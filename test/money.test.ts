@@ -1,0 +1,154 @@
+// Deposit, withdrawal and transfer requests, built and signed offline with the official toolkit.
+import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
+import { recoverTypedDataAddress, type Hex } from 'viem';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig } from '../src/core/account.js';
+import { seedToWords, wordsToSeed } from '../src/core/backup.js';
+import { PERMIT2 } from '../src/core/chain.js';
+import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
+import { depositRequest } from '../src/core/deposit.js';
+import { DexScreenerPrices } from '../src/core/market.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
+import { parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
+
+const chain = chainOf(SNAPSHOT);
+const usdt = cashToken(chain);
+const b64 = (s: string) => Buffer.from(s, 'base64');
+
+async function ownedUsdt(keyring: ReturnType<typeof keyringFromSeed>, amount: string): Promise<AppResource> {
+  const cfg = toChainConfig(chain);
+  const tb = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+  const r = tb.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, 18), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: usdt.address as Hex });
+  return { ...r.encode(), chainId: 56, network: 'bsc', erc20TokenAddress: usdt.address as Hex, forwarder: cfg.forwarderAddress };
+}
+
+describe('backup words', () => {
+  it('turns the seed into 24 words and back, and rejects wrong words', () => {
+    const seed = newSeed();
+    const words = seedToWords(seed);
+    expect(words.split(' ')).toHaveLength(24);
+    expect(Buffer.from(wordsToSeed(words)!).equals(Buffer.from(seed))).toBe(true);
+    expect(Buffer.from(wordsToSeed(`  ${words.toUpperCase().replace(/ /g, '\n')} `)!).equals(Buffer.from(seed))).toBe(true);
+    expect(wordsToSeed(words.split(' ').slice(0, 23).join(' '))).toBeNull();
+    const swapped = words.split(' ');
+    swapped[3] = swapped[3] === 'zoo' ? 'able' : 'zoo';
+    expect(wordsToSeed(swapped.join(' '))).toBeNull();
+  });
+});
+
+describe('deposit: from the ordinary address into the hidden account', () => {
+  beforeAll(() => initSdkNode());
+
+  it('signs one Permit2 message with the deposit address, bound to this token, amount, spender and deposit', async () => {
+    const seed = newSeed();
+    const keyring = keyringFromSeed(seed);
+    const from = depositAccountFromSeed(seed);
+    const amount = toUnits('3', 18);
+    const now = Date.UTC(2026, 11, 22);
+    const { parameters: p, permit, signature } = await depositRequest({ chain, token: usdt, amount, keyring, from, now });
+
+    expect(p.resources.map((r) => ('consumed' in r ? 'consumed' : 'created'))).toEqual(['consumed', 'created']);
+    const consumed = (p.resources[0] as { consumed: { resource: { quantity: bigint; isEphemeral: boolean }; witnessData: any } }).consumed;
+    const created = (p.resources[1] as { created: { resource: { quantity: bigint; isEphemeral: boolean }; witnessData: any } }).created;
+    expect(BigInt(consumed.resource.quantity)).toBe(amount);
+    expect(BigInt(created.resource.quantity)).toBe(amount);
+    expect(created.resource.isEphemeral).toBe(false);
+
+    const wrap = consumed.witnessData.TokenTransferEphemeralWrap;
+    expect(wrap.senderWalletAddress).toBe(from.address);
+    expect(wrap.tokenContractAddress).toBe(usdt.address);
+    expect(wrap.permit2Data.deadline).toBe(now / 1000 + 1800);
+    expect(b64(wrap.permit2Data.nonce)).toHaveLength(32);
+    // The request carries the very signature that was made, and its signer is the deposit address.
+    expect(`0x${b64(wrap.permit2Data.signature).toString('hex')}`).toBe(signature);
+    expect(await recoverTypedDataAddress({ ...permit, signature })).toBe(from.address);
+    // What was signed: Permit2 on BNB Chain, this token and amount, pulled only by AnomaPay's forwarder.
+    expect(permit.domain).toEqual({ name: 'Permit2', chainId: 56, verifyingContract: PERMIT2 });
+    expect(permit.message.permitted).toEqual({ token: usdt.address, amount });
+    expect(permit.message.spender).toBe(chain.forwarderAddress);
+    expect(permit.message.witness.actionTreeRoot).toMatch(/^0x[0-9a-f]{64}$/i);
+    // The hidden account that receives it is this keyring's.
+    expect(b64(created.witnessData.TokenTransferPersistent.receiverEncryptionPublicKey).toString()).toContain(Buffer.from(keyring.encryptionKeyPair.publicKey).toString('hex').toUpperCase());
+  });
+
+  it('binds each signature to its own deposit: another amount or account gives another root', async () => {
+    const seed = newSeed();
+    const from = depositAccountFromSeed(seed);
+    const a = await depositRequest({ chain, token: usdt, amount: toUnits('3', 18), keyring: keyringFromSeed(seed), from });
+    const b = await depositRequest({ chain, token: usdt, amount: toUnits('4', 18), keyring: keyringFromSeed(seed), from });
+    const c = await depositRequest({ chain, token: usdt, amount: toUnits('3', 18), keyring: keyringFromSeed(newSeed()), from });
+    const roots = [a, b, c].map((x) => x.permit.message.witness.actionTreeRoot);
+    expect(new Set(roots).size).toBe(3);
+    expect(new Set([a, b, c].map((x) => x.permit.message.nonce)).size).toBe(3);
+  });
+});
+
+describe('sending out of the hidden account', () => {
+  beforeAll(() => initSdkNode());
+
+  it('tells an AnomaPay address from a wallet address from nonsense', () => {
+    const pay = payAddressOf(keyringFromSeed(newSeed()));
+    expect(parseDestination(pay)).toEqual({ kind: 'anomapay', payAddress: pay });
+    expect(parseDestination(' 0x55d398326f99059fF775485246999027B3197955 ')).toMatchObject({ kind: 'wallet' });
+    expect(parseDestination('0x55d3')).toBeNull();
+    expect(parseDestination(pay.slice(0, -2))).toBeNull();
+    expect(parseDestination('hello')).toBeNull();
+  });
+
+  it('builds a withdrawal of 20 USDT to a wallet: 20 leaves, the fee is paid, the rest comes back', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const to = '0x1111111111111111111111111111111111111111' as Hex;
+    const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('20', 18), to: { kind: 'wallet', address: to }, resources: [await ownedUsdt(keyring, '50')], keyring });
+    const p = build(toUnits('0.05', 18));
+    const created = p.resources.flatMap((r) => ('created' in r ? [r.created] : []));
+    expect(created.map((c) => BigInt(c.resource.quantity)).sort()).toEqual([toUnits('0.05', 18), toUnits('20', 18), toUnits('29.95', 18)].sort());
+    const out = created.find((c) => 'TokenTransferEphemeralUnwrap' in (c.witnessData as object))!;
+    expect((out.witnessData as any).TokenTransferEphemeralUnwrap.receiverWalletAddress.toLowerCase()).toBe(to);
+    const consumed = p.resources.flatMap((r) => ('consumed' in r ? [r.consumed] : []));
+    expect((consumed[0].witnessData as any).TokenTransferPersistent.senderAuthorizationSignature).toHaveLength(88);
+  });
+
+  it('builds a hidden transfer to another AnomaPay address', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const friend = keyringFromSeed(newSeed());
+    const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('5', 18), to: { kind: 'anomapay', payAddress: payAddressOf(friend) }, resources: [await ownedUsdt(keyring, '8')], keyring });
+    const p = build(0n);
+    const created = p.resources.flatMap((r) => ('created' in r ? [r.created] : []));
+    expect(created.every((c) => 'TokenTransferPersistent' in (c.witnessData as object))).toBe(true);
+    const toFriend = created.find((c) => b64((c.witnessData as any).TokenTransferPersistent.receiverEncryptionPublicKey).toString().includes(Buffer.from(friend.encryptionKeyPair.publicKey).toString('hex').toUpperCase()))!;
+    expect(BigInt(toFriend.resource.quantity)).toBe(toUnits('5', 18));
+  });
+
+  it('refuses to build when the hidden balance cannot cover amount plus fee', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('50', 18), to: { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' }, resources: [await ownedUsdt(keyring, '50')], keyring });
+    expect(() => build(0n)).not.toThrow();
+    expect(() => build(toUnits('0.05', 18))).toThrow();
+  });
+});
+
+describe('live prices (DexScreener format)', () => {
+  it('takes the deepest pool, caches briefly, and drops prices that got old', async () => {
+    let calls = 0;
+    let now = 1_000_000;
+    const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    const fake = (async (url: string) => {
+      calls++;
+      expect(url).toContain(pepe);
+      return new Response(JSON.stringify([
+        { baseToken: { address: pepe.toUpperCase().replace('0X', '0x') }, priceUsd: '0.0000039', liquidity: { usd: 240000 } },
+        { baseToken: { address: pepe }, priceUsd: '0.0000099', liquidity: { usd: 900 } },
+        { baseToken: { address: '0x0000000000000000000000000000000000000001' }, priceUsd: '5', liquidity: { usd: 9e9 } },
+      ]));
+    }) as unknown as typeof fetch;
+    const src = new DexScreenerPrices(chain, fake, 20_000, () => now);
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 0.0000039 });
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 0.0000039 });
+    expect(calls).toBe(1);
+    now += 21_000;
+    await src.prices(['PEPE']);
+    expect(calls).toBe(2);
+    const down = new DexScreenerPrices(chain, (async () => new Response('', { status: 500 })) as unknown as typeof fetch, 20_000, () => now);
+    expect(await down.prices(['PEPE'])).toEqual({});
+  });
+});

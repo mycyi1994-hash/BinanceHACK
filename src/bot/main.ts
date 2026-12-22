@@ -1,17 +1,27 @@
 // Starts the bot: Telegram on one side, the conversation engine on the other.
-//   BOT_TOKEN     the token @BotFather gives (required)
-//   MODE          practice (default) or live
-//   MINIAPP_URL   public https address where this server is reachable (needed for the phone screens)
-//   PORT          port of the mini app server (default 8787)
-//   DATA_FILE     where users and orders are kept (default ./data/store.json)
-//   DATA_KEY      32 random bytes, base64: encrypts the see-only keys at rest (required in live mode)
-import { ApiError, AnomaPayBackend } from '../core/anomapay.js';
+//   BOT_TOKEN          the token @BotFather gives (required)
+//   MODE               practice (default) or live
+//   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens)
+//   PORT               port of the mini app server (default 8787)
+//   DATA_FILE          where users and orders are kept (default ./data/store.json)
+//   DATA_KEY           32 random bytes, base64: encrypts the see-only keys at rest (required in live mode)
+//   GAS_FUNDER_KEY     optional, live: private key of an ordinary address holding a little BNB; it pays
+//                      each new account's one-time approval gas (a fraction of a cent per account)
+//   AI_ORDERS          optional, "on": sentences the built-in reader does not understand are sent to
+//                      Claude to name the order (see src/bot/understand.ts); needs Anthropic credentials
+import { GrammyError } from 'grammy';
+import { privateKeyToAccount } from 'viem/accounts';
+import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import { type Settings, NETWORK, SNAPSHOT, chainOf } from '../core/config.js';
-import { AnomaPayPrices, PracticePrices, type PriceSource } from '../core/prices.js';
+import { DexScreenerPrices } from '../core/market.js';
+import { PracticePrices, type PriceSource } from '../core/prices.js';
+import { initSdkNode } from '../core/sdk-node.js';
 import { Engine } from './engine.js';
 import { createMiniAppServer } from './server.js';
 import { Sealer, Store } from './store.js';
 import { createBot } from './telegram.js';
+import { createUnderstand } from './understand.js';
+import { Watcher } from './watcher.js';
 
 const env = process.env;
 const token = env.BOT_TOKEN;
@@ -25,37 +35,83 @@ if (mode === 'live' && (!env.DATA_KEY || !env.MINIAPP_URL)) {
   process.exit(1);
 }
 
-const backend = new AnomaPayBackend();
+// The server needs only AnomaPay's public settings (token list, contract addresses). If AnomaPay
+// does not answer from where this server runs, the copy bundled with the code is used. Orders are
+// not affected: the phone gets its own fresh settings and prices from AnomaPay when it signs.
 let settings: Settings = SNAPSHOT;
-let prices: PriceSource = new PracticePrices();
 if (mode === 'live') {
   try {
-    settings = await backend.settings();
+    settings = await new AnomaPayBackend().settings();
   } catch (e) {
-    console.error(e instanceof ApiError && e.regionBlocked ? 'AnomaPay does not serve the region this server runs in (HTTP 451). Run it from an allowed region.' : `Could not read AnomaPay settings: ${String(e)}`);
-    process.exit(1);
+    console.warn(`AnomaPay settings not readable from here (${String(e)}); using the bundled copy.`);
   }
 }
 const chain = chainOf(settings, NETWORK);
-if (mode === 'live') prices = new AnomaPayPrices(backend, NETWORK, (s) => chain.tokens.find((t) => t.symbol === s)?.address);
+const prices: PriceSource = mode === 'live' ? new DexScreenerPrices(chain) : new PracticePrices();
 
 const store = new Store(env.DATA_FILE ?? './data/store.json');
-const engine = new Engine({ store, sealer: new Sealer(env.DATA_KEY), chain, prices, mode, miniAppUrl: env.MINIAPP_URL });
+const sealer = new Sealer(env.DATA_KEY);
+let watcher: Watcher | undefined;
+const engine = new Engine({
+  store,
+  sealer,
+  chain,
+  prices,
+  mode,
+  miniAppUrl: env.MINIAPP_URL,
+  refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
+  understand: env.AI_ORDERS === 'on' ? createUnderstand(chain) : undefined,
+});
 const { bot, send } = createBot(token, engine);
 
-// The watcher: looks at prices once a minute and speaks first when a stop line is reached.
+if (mode === 'live') {
+  await initSdkNode();
+  watcher = new Watcher({
+    store,
+    sealer,
+    engine,
+    chain,
+    indexer: new AnomaPayIndexer(),
+    send,
+    gasFunder: env.GAS_FUNDER_KEY ? privateKeyToAccount(env.GAS_FUNDER_KEY as `0x${string}`) : undefined,
+    log: (line) => console.log(line),
+  });
+}
+
+// The watcher: every half minute it reads balances and prices, and speaks first when money
+// arrived or a stop line was reached. It never trades.
+let busy = false;
 setInterval(async () => {
+  if (busy) return;
+  busy = true;
   try {
-    for (const { userId, reply } of await engine.checkStops()) await send(userId, [reply]);
+    if (watcher) await watcher.tick();
+    else for (const { userId, reply } of await engine.checkStops()) await send(userId, [reply]);
   } catch (e) {
     console.error('watcher failed:', e);
+  } finally {
+    busy = false;
   }
-}, 60_000);
+}, 30_000);
 
 const port = Number(env.PORT ?? 8787);
-createMiniAppServer({ engine, store, botToken: token, mode, staticDir: new URL('../../miniapp/dist', import.meta.url).pathname, send }).listen(port, () => {
+createMiniAppServer({
+  engine,
+  store,
+  botToken: token,
+  mode,
+  staticDir: new URL('../../miniapp/dist', import.meta.url).pathname,
+  send,
+  onChanged: (userId) => watcher?.soon(userId),
+  onGasAsked: async (userId) => (await watcher?.checkDeposit(userId))?.gasSent ?? false,
+}).listen(port, () => {
   console.log(`mini app server on :${port}`);
 });
 
 console.log(`bot starting in ${mode} mode on ${chain.chain}`);
-await bot.start();
+try {
+  await bot.start();
+} catch (e) {
+  console.error(e instanceof GrammyError && e.error_code === 401 ? 'Telegram rejected BOT_TOKEN. Copy the token again from @BotFather.' : `The bot stopped: ${String(e)}`);
+  process.exit(1);
+}

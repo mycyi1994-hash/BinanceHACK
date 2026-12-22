@@ -31,26 +31,3 @@ export class PracticePrices implements PriceSource {
     return out;
   }
 }
-
-/** Live prices from AnomaPay's own price endpoint (US dollars, treated as USDT). Not yet run live. */
-export class AnomaPayPrices implements PriceSource {
-  constructor(
-    private backend: { prices(tokenIds: string[]): Promise<Record<string, number>> },
-    private network: string,
-    private addressOf: (symbol: string) => string | undefined,
-  ) {}
-  async prices(symbols: string[]): Promise<Record<string, number>> {
-    const ids = new Map<string, string>();
-    for (const s of symbols) {
-      const a = this.addressOf(s);
-      if (a) ids.set(`${this.network}:${a.toLowerCase()}`, s);
-    }
-    const byId = await this.backend.prices([...ids.keys()]);
-    const out: Record<string, number> = {};
-    for (const [id, p] of Object.entries(byId)) {
-      const symbol = ids.get(id);
-      if (symbol !== undefined) out[symbol] = p;
-    }
-    return out;
-  }
-}

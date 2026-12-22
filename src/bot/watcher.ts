@@ -1,0 +1,121 @@
+// The part of the bot that looks without being asked. With each account's see-only keys it reads
+// the hidden balance from the chain, and it reads the ordinary deposit address like anyone can.
+// It can tell the user "money arrived" or "your stop line was reached". It cannot move money:
+// the only key it ever holds for an account is see-only.
+import type { Hex, PrivateKeyAccount } from 'viem';
+import type { AnomaPayIndexer } from '../core/anomapay.js';
+import { balancesOf, loadSettled } from '../core/balance.js';
+import { type DepositState, depositState, sendGas } from '../core/chain.js';
+import { type ChainSettings, cashToken, exactUnits, toUnits } from '../core/config.js';
+import type { Engine, Reply } from './engine.js';
+import type { Sealer, Store, ViewKeys } from './store.js';
+
+export interface WatcherOptions {
+  store: Store;
+  sealer: Sealer;
+  engine: Engine;
+  chain: ChainSettings;
+  indexer: AnomaPayIndexer;
+  send: (userId: number, replies: Reply[]) => Promise<void>;
+  /** Reads the ordinary deposit address. Replaced in tests. */
+  readDeposit?: (owner: Hex, token: Hex) => Promise<DepositState>;
+  /** Optional: an ordinary funded address that pays each new account's one-time approval gas. */
+  gasFunder?: PrivateKeyAccount;
+  sendGas?: (from: PrivateKeyAccount, to: Hex, wei: bigint) => Promise<Hex>;
+  log?: (line: string) => void;
+}
+
+const bare = (hex: string) => hex.replace(/^0x/, '');
+
+export class Watcher {
+  /** Discovery keys already registered with the indexer (an account can be replaced by another). */
+  private registered = new Set<string>();
+  private running = new Map<number, Promise<void>>();
+  private gasQueue: Promise<unknown> = Promise.resolve();
+  private readDeposit: (owner: Hex, token: Hex) => Promise<DepositState>;
+  private log: (line: string) => void;
+
+  constructor(private o: WatcherOptions) {
+    this.readDeposit = o.readDeposit ?? depositState;
+    this.log = o.log ?? (() => undefined);
+  }
+
+  private accounts() {
+    return this.o.store.users().filter((u) => u.account?.sealedViewKeys);
+  }
+
+  /** Reads one hidden account from the chain and tells the user if money arrived. */
+  syncUser(userId: number): Promise<void> {
+    // One read per account at a time: a second request joins the one already running.
+    let run = this.running.get(userId);
+    if (!run) {
+      run = this.readHidden(userId).finally(() => this.running.delete(userId));
+      this.running.set(userId, run);
+    }
+    return run;
+  }
+
+  private async readHidden(userId: number): Promise<void> {
+    const account = this.o.store.user(userId).account;
+    if (!account?.sealedViewKeys) return;
+    const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
+    if (!this.registered.has(keys.discoveryPublicKey)) {
+      // Tells AnomaPay's indexer to collect this account's records. Safe to repeat.
+      await this.o.indexer.addKeys(bare(keys.discoveryPublicKey), bare(keys.discoveryPrivateKey));
+      this.registered.add(keys.discoveryPublicKey);
+    }
+    const read = { discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex };
+    // Only a settled reading is taken (see loadSettled): a half-way one could look like money
+    // leaving and arriving again. If it is not settled, the next round reads again.
+    const unspent = await loadSettled(this.o.indexer, read, this.o.chain);
+    if (!unspent) return;
+    // The account may have been replaced from the phone while we were reading the old one.
+    if (this.o.store.user(userId).account?.payAddress !== account.payAddress) return;
+    const units = balancesOf(unspent, this.o.chain);
+    const seen: Record<string, number> = {};
+    for (const [symbol, amount] of units) seen[symbol] = Number(exactUnits(amount, this.o.chain.tokens.find((t) => t.symbol === symbol)!.decimals));
+    await this.o.send(userId, await this.o.engine.onBalances(userId, seen));
+  }
+
+  /** Reads again a few times after the phone says something changed; the chain needs a moment. */
+  soon(userId: number): void {
+    for (const ms of [4_000, 20_000, 50_000]) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync ${userId}: ${String(e)}`)), ms).unref();
+  }
+
+  /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */
+  async checkDeposit(userId: number): Promise<{ gasSent: boolean }> {
+    const u = this.o.store.user(userId);
+    if (!u.account?.depositAddress) return { gasSent: false };
+    const token = cashToken(this.o.chain);
+    const state = await this.readDeposit(u.account.depositAddress as Hex, token.address as Hex);
+    await this.o.send(userId, this.o.engine.onDepositWaiting(userId, Number(exactUnits(state.tokenBalance, token.decimals))));
+
+    // The deposit address must send one approval transaction in its life, and that needs a few
+    // cents' worth of BNB. If a gas helper is configured it sends that once, and only to an
+    // address that really holds a deposit, so it cannot be drained by empty accounts.
+    const funder = this.o.gasFunder;
+    const needsGas = state.allowance < state.tokenBalance && state.gasBalance < state.approvalCost;
+    if (!funder || !needsGas || u.gasSentAt || state.tokenBalance < toUnits('1', token.decimals)) return { gasSent: false };
+    this.o.store.update(userId, (x) => (x.gasSentAt = Date.now()));
+    const send = this.o.sendGas ?? sendGas;
+    const job = this.gasQueue.then(() => send(funder, u.account!.depositAddress as Hex, state.approvalCost * 2n));
+    this.gasQueue = job.catch(() => undefined);
+    try {
+      this.log(`gas sent to user ${userId}: ${await job}`);
+      return { gasSent: true };
+    } catch (e) {
+      this.o.store.update(userId, (x) => (x.gasSentAt = undefined));
+      this.log(`gas for ${userId} failed: ${String(e)}`);
+      return { gasSent: false };
+    }
+  }
+
+  /** One round over every account, then the stop lines. Run on a timer. */
+  async tick(): Promise<void> {
+    for (const u of this.accounts()) {
+      await this.syncUser(u.id).catch((e) => this.log(`sync ${u.id}: ${String(e)}`));
+      await this.checkDeposit(u.id).catch((e) => this.log(`deposit ${u.id}: ${String(e)}`));
+    }
+    for (const { userId, reply } of await this.o.engine.checkStops()) await this.o.send(userId, [reply]);
+  }
+}

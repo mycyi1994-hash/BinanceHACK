@@ -1,0 +1,52 @@
+// Live prices from DexScreener's public API (no key, not limited by region), by token address.
+// Used by the bot server for balances and stop alerts. The price an order really gets always
+// comes from AnomaPay's own quote on the phone, never from here.
+import type { ChainSettings } from './config.js';
+import type { PriceSource } from './prices.js';
+
+interface Pair {
+  baseToken: { address: string };
+  priceUsd?: string;
+  liquidity?: { usd?: number };
+}
+
+export class DexScreenerPrices implements PriceSource {
+  private cache = new Map<string, { price: number; at: number }>();
+
+  constructor(
+    private chain: ChainSettings,
+    private fetchFn: typeof fetch = fetch,
+    private maxAgeMs = 20_000,
+    private now: () => number = Date.now,
+  ) {}
+
+  async prices(symbols: string[]): Promise<Record<string, number>> {
+    const tokens = symbols.flatMap((s) => this.chain.tokens.filter((t) => t.symbol === s));
+    const stale = tokens.filter((t) => (this.cache.get(t.symbol)?.at ?? 0) < this.now() - this.maxAgeMs);
+    // The endpoint takes at most 30 addresses per call.
+    for (let i = 0; i < stale.length; i += 30) {
+      const batch = stale.slice(i, i + 30);
+      const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${batch.map((t) => t.address).join(',')}`);
+      if (!res.ok) continue;
+      const best = new Map<string, { price: number; liquidity: number }>();
+      for (const p of (await res.json()) as Pair[]) {
+        const address = p.baseToken.address.toLowerCase();
+        const price = Number(p.priceUsd);
+        const liquidity = p.liquidity?.usd ?? 0;
+        // Several pools trade the same token: trust the deepest one.
+        if (price > 0 && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity });
+      }
+      for (const t of batch) {
+        const found = best.get(t.address.toLowerCase());
+        if (found) this.cache.set(t.symbol, { price: found.price, at: this.now() });
+      }
+    }
+    const out: Record<string, number> = {};
+    for (const t of tokens) {
+      const hit = this.cache.get(t.symbol);
+      // A price older than five minutes is not shown as current.
+      if (hit && hit.at >= this.now() - 300_000) out[t.symbol] = hit.price;
+    }
+    return out;
+  }
+}

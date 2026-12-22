@@ -1,0 +1,7 @@
+node_modules
+miniapp/dist
+data
+.env
+.git
+docs
+test

@@ -47,6 +47,12 @@ export interface UserRecord {
   cash: number;
   positions: Position[];
   spent: { day: string; amount: number };
+  /** Live mode: when the hidden balance was last read from the chain. */
+  syncedAt?: number;
+  /** Live mode: the amount waiting in the deposit address that the user was last told about. */
+  waitingTold?: string;
+  /** Live mode: when the gas helper sent this account its one-time BNB. */
+  gasSentAt?: number;
 }
 
 interface Data {

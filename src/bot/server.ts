@@ -18,6 +18,10 @@ export interface ServerOptions {
   staticDir: string;
   /** Sends the bot's replies into the user's chat. */
   send: (userId: number, replies: Reply[]) => Promise<void>;
+  /** Live mode: the phone says the hidden balance changed, so read it from the chain again. */
+  onChanged?: (userId: number) => void;
+  /** Live mode: the phone asks for the one-time approval gas. Resolves true if it was sent. */
+  onGasAsked?: (userId: number) => Promise<boolean>;
 }
 
 const TYPES: Record<string, string> = {
@@ -64,15 +68,29 @@ export function createMiniAppServer(o: ServerOptions) {
         HEX(32).test(v.encryptionPrivateKey ?? '') && HEX(32).test(v.nullifierKey ?? '') &&
         HEX(32).test(v.discoveryPrivateKey ?? '') && HEX(33).test(v.discoveryPublicKey ?? '');
       if (!valid) return json(res, 400, { error: 'invalid-account' });
-      // An account with keys is never replaced: its money would become unreachable from the chat.
-      if (o.store.user(userId).account?.payAddress) return json(res, 409, { error: 'account-exists' });
+      // The phone reports its account every time it opens. The same account again changes nothing.
+      // A different one is taken only when the user chose that on the phone, after a warning there:
+      // the bot would stop watching the old account (its money stays where its own key is).
+      const existing = o.store.user(userId).account?.payAddress;
+      if (existing === b.payAddress) return json(res, 200, { ok: true, known: true });
+      if (existing && (b as { replace?: boolean }).replace !== true) return json(res, 409, { error: 'account-exists', payAddress: existing });
       const replies = o.engine.onAccountCreated(userId, {
         payAddress: b.payAddress!,
         depositAddress: b.depositAddress!,
         viewKeys: { encryptionPrivateKey: v.encryptionPrivateKey, nullifierKey: v.nullifierKey, discoveryPrivateKey: v.discoveryPrivateKey, discoveryPublicKey: v.discoveryPublicKey },
       });
       await o.send(userId, replies);
+      o.onChanged?.(userId);
       return json(res, 200, { ok: true });
+    }
+
+    if (req.method === 'POST' && path === '/api/sync') {
+      o.onChanged?.(userId);
+      return json(res, 200, { ok: true });
+    }
+
+    if (req.method === 'POST' && path === '/api/gas') {
+      return json(res, 200, { ok: o.onGasAsked ? await o.onGasAsked(userId).catch(() => false) : false });
     }
 
     const m = /^\/api\/order\/([A-Za-z0-9_-]{6,32})(\/result)?$/.exec(path);
@@ -86,12 +104,14 @@ export function createMiniAppServer(o: ServerOptions) {
       if (req.method === 'POST' && m[2]) {
         if (o.mode !== 'live') return json(res, 409, { error: 'practice-mode' });
         const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string };
-        // The phone's word is taken for now. Next step: confirm the fill from the chain with the see-only keys.
+        // The phone's word is used for the chat message only. The balance the bot shows is read
+        // from the chain with the see-only keys right after this.
         const result =
           b.ok === true && typeof b.received === 'number' && b.received > 0
             ? { ok: true as const, received: b.received, txHash: typeof b.txHash === 'string' ? b.txHash.slice(0, 80) : undefined }
             : { ok: false as const, error: String(b.error ?? 'unknown').slice(0, 200) };
         await o.send(userId, o.engine.onOrderResult(userId, order.id, result));
+        o.onChanged?.(userId);
         return json(res, 200, { ok: true });
       }
     }
