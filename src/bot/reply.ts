@@ -1,0 +1,34 @@
+// What the bot says: a text, with buttons under it. No chat app is named here.
+
+export interface Button {
+  text: string;
+  /** Sent back to the bot when pressed. */
+  data?: string;
+  /** Opens the phone screens at this address instead. */
+  webApp?: string;
+  /** Opens a web page. */
+  url?: string;
+  /** Puts this text on the phone's clipboard. */
+  copy?: string;
+  /** green, red or blue, in chat apps that know button colours. */
+  style?: 'success' | 'danger' | 'primary';
+}
+
+export interface Reply {
+  /** Telegram HTML. */
+  text: string;
+  buttons?: Button[][];
+  /** Take the place of the message whose button was pressed, instead of adding another one. */
+  edit?: boolean;
+  /** This message shows that order: where it stands is remembered. */
+  card?: string;
+  /** Take the place of the message that shows that order. */
+  replaces?: string;
+}
+
+/** Lays buttons out in rows of so many. */
+export const rowsOf = <T>(items: T[], perRow: number): T[][] => Array.from({ length: Math.ceil(items.length / perRow) }, (_, i) => items.slice(i * perRow, (i + 1) * perRow));
+
+/** The answer if it comes in time, otherwise nothing. */
+export const within = <T>(ms: number, job: Promise<T> | undefined): Promise<T | undefined> =>
+  Promise.race([Promise.resolve(job).catch(() => undefined), new Promise<undefined>((ok) => void setTimeout(() => ok(undefined), ms).unref?.())]);
