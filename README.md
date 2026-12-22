@@ -113,6 +113,10 @@ every push.
    You can close the phone; the bot tells you when it is done.
 4. **Look back as a stranger.**
 
+Counted on the real screens, and counted again on every push: a first practice trade takes **five taps** after
+Start. With real money it is two for the account, six to write down and prove the 24 words, three to put money
+in and five for the trade.
+
 There are 31 things to trade, all paid in USDT: 11 memecoins, 12 of Binance's tokenized stocks such as Tesla
 and NVIDIA, and 8 coins, among them BNB, ETH and gold. The bot reads whole sentences in English and Korean:
 
@@ -189,15 +193,15 @@ Further limits:
 
 | Part | How it was tried |
 |---|---|
-| Deposit and private swap | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
-| Selling, sending out, an order started in the Telegram chat | Against stand-ins for AnomaPay's servers. **Not yet with real money** |
+| Deposit and a private swap into PEPE | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
+| Selling, sending out, an order started in the Telegram chat, any other coin or stock | Against stand-ins for AnomaPay's servers. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
 | The deposit signature | Checked by the real Permit2 contract on BNB Chain in a simulated call that moves nothing: the right one passes; another key, caller, amount or deposit is refused |
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
 | The code | 171 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 72 and 42 checks |
+| The phone app and the web page | Pressed through in a real browser: 74 and 42 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 

@@ -475,6 +475,70 @@ const acts: Record<string, () => Promise<void>> = {
     worlds.push(world);
   },
 
+  async 'how many taps the first trade takes'() {
+    // Every press counts, in the chat and on the phone. Buttons only: typing "buy 10 PEPE" saves two or three.
+    let taps = 0;
+    const lap = () => { const n = taps; taps = 0; return n; };
+    /** Presses a button of the bot's last answer: the chat's next answer, or the phone screen it opens. */
+    const press = async (id: number, replies: any[], label: string): Promise<{ replies: any[]; opens: string }> => {
+      const b = replies.flatMap((r) => r.buttons ?? []).flat().find((x: any) => x.text.includes(label));
+      if (!b) throw new Error(`no button "${label}" in: ${replies.flatMap((r) => r.buttons ?? []).flat().map((x: any) => x.text).join(' | ')}`);
+      taps++;
+      return { replies: b.data ? await engine.onButton(id, b.data) : [], opens: b.webApp ? `${web}?${new URL(b.webApp).search.slice(1)}${signedIn(id, 'en')}` : '' };
+    };
+    const tap = async (p: any, what: string) => {
+      await p.locator(what).click();
+      taps++;
+    };
+    const order = async (p: any, id: number, start: any[]) => {
+      const coin = await press(id, start, 'PEPE');
+      const card = await press(id, coin.replies, '10 USDT');
+      await p.goto((await press(id, card.replies, 'Approve on my phone')).opens);
+      await p.locator('#approve:not([disabled])').waitFor();
+      await tap(p, '#approve');
+      await p.locator('#compare').waitFor({ timeout: 40_000 });
+    };
+
+    const [A, B] = [7171, 7272];
+    engine.see(A, 'en');
+    const a = await stage.phone(newWorld({ blocked: true }), { lang: 'en' });
+    await order(a, A, (await press(A, await engine.onStart(A), 'pretend money')).replies);
+    const practice = lap();
+    check('taps: from Start to a first practice trade, five', practice === 5 && store.user(A).practice!.positions.length === 1, String(practice));
+
+    engine.see(B, 'en');
+    const world = newWorld();
+    const p = await stage.phone(world, { lang: 'en' });
+    await p.goto((await press(B, await engine.onStart(B), 'real account')).opens);
+    await tap(p, '#open');
+    await p.locator('.stampmark').waitFor();
+    const account = lap();
+    await tap(p, '#words');
+    await tap(p, '#show');
+    const words: string[] = await p.locator('.words li span').allInnerTexts();
+    await tap(p, '#wrote');
+    for (let i = 0; i < 3; i++) {
+      await p.locator('.choices').waitFor();
+      const at = Number((await p.locator('h1').innerText()).match(/\d+/)![0]);
+      await tap(p, `.choices [data-with="${words[at - 1]}"]`);
+      await pause(420);
+    }
+    await p.locator('.stampmark').waitFor();
+    const proof = lap();
+    await until(() => sent.some((m) => m.to === B));
+    const copied = (await engine.onText(B, 'deposit')).flatMap((r) => r.buttons ?? []).flat().find((x: any) => x.copy)?.copy;
+    if (copied === store.user(B).account!.depositAddress) taps++; // "Copy the address"
+    world.deposit = { token: 10n ** 20n, gas: 10n ** 15n, allowance: 0n };
+    await p.goto((await press(B, engine.onDepositWaiting(B, 100), 'Move it in')).opens);
+    await tap(p, '#move');
+    await p.locator('#buy').waitFor({ timeout: 60_000 });
+    const money = lap();
+    await order(p, B, (await press(B, await engine.onBalances(B, { USDT: 100 }), 'Buy')).replies);
+    const trade = lap();
+    check('taps: with real money two for the account, six for the 24 words, three to put money in, five for the trade', [account, proof, money, trade].join() === '2,6,3,5', [account, proof, money, trade].join(' + '));
+    worlds.push(world);
+  },
+
   async 'a second phone'() {
     const ID = 6161;
     const at = `${web}?screen=create${signedIn(ID)}`;
