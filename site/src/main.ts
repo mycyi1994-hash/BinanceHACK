@@ -7,7 +7,7 @@ import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat } from './chat';
-import { type Bot, type Count, type Seen, START_WAIT, answers, chain, hiding, page, slip } from './page';
+import { type Bot, type Count, type Seen, START_WAIT, answers, chain, film, hiding, page, slip } from './page';
 import { SITE } from './texts';
 
 const root = document.documentElement;
@@ -96,6 +96,23 @@ async function lookUp(): Promise<void> {
   el('whose').textContent = SITE[lang].look.yours;
 }
 
+// ---------- the film ----------
+
+/** Lays the film over the page. Nothing of it is loaded before somebody asks for it. */
+function showFilm(play: boolean): void {
+  const cinema = document.createElement('dialog');
+  cinema.className = 'cinema';
+  cinema.setAttribute('aria-label', SITE[lang].film.name);
+  cinema.innerHTML = film(lang);
+  cinema.onclick = (e) => {
+    if (e.target === cinema || (e.target as Element).closest('button')) cinema.close();
+  };
+  cinema.onclose = () => cinema.remove();
+  document.body.append(cinema);
+  cinema.showModal();
+  if (play) void cinema.querySelector('video')!.play().catch(() => undefined);
+}
+
 // ---------- how well hidden ----------
 
 /**
@@ -159,6 +176,11 @@ function begin(): void {
   el('secret').onclick = () => void document.querySelector('h1')!.classList.toggle('struck');
 
   onSwitch('eyes', (at) => shut(at === '1'));
+  for (const way of document.querySelectorAll<HTMLAnchorElement>('a.film'))
+    way.onclick = (e) => {
+      e.preventDefault();
+      showFilm(true);
+    };
   // In braces: a handler that hands back `false` would call off the click, and with it the sending of the form.
   el('try').onclick = () => {
     if (el('in').classList.contains('shut')) shut(false);
@@ -229,6 +251,8 @@ dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark
 
 if (lang === 'en' && el('page').childElementCount) begin();
 else draw();
+// A link that leads straight to the film.
+if (location.hash === '#film') showFilm(false);
 
 crowd.read().then(
   (c) => {

@@ -9,7 +9,7 @@ bot leaves your wallet address on every trade, so anyone can look you up, follow
 trades inside [AnomaPay](https://anomapay.app): the public record shows what was traded, and nothing where
 the trader would be.
 
-### [Try it in your browser](https://mycyi1994-hash.github.io/BinanceHACK/)
+### [Try it in your browser](https://mycyi1994-hash.github.io/BinanceHACK/) · [Watch the film, 2:16](https://mycyi1994-hash.github.io/BinanceHACK/#film)
 
 No wallet, no sign-up, no money, any country. The chat on that page runs the bot's real code, with live
 prices and pretend money. The bot itself is [@AnomaEASYbot](https://t.me/AnomaEASYbot); its server is not
@@ -196,7 +196,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
 | The code | 171 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 72 and 34 checks |
+| The phone app and the web page | Pressed through in a real browser: 72 and 42 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
@@ -217,6 +217,13 @@ These press through the screens in a real browser and need [Playwright](https://
 npm run walk:money     # the phone app
 npm run walk:page      # the web page, after npm run site:build
 npm run pictures       # draws the pictures on this page
+```
+
+The film is made in the same way, from the real app and the bot's real code (it also needs `ffmpeg`, and the
+voice first, see [`scripts/film/speak.py`](scripts/film/speak.py)):
+
+```bash
+npm run film
 ```
 
 Your own bot, with a token from [@BotFather](https://t.me/BotFather):
@@ -271,11 +278,12 @@ src/core/     the parts that need no Telegram and no server: used by the phone, 
 src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage
 miniapp/      the phone app, inside Telegram or alone in a browser
 site/         the web page, with the bot's own code in it
-scripts/      prove-server, the walks through the screens, the pictures
-docs/         what GitHub Pages serves: the page, the app in docs/app, the pictures
+scripts/      prove-server, the walks through the screens, the pictures, the film
+docs/         what GitHub Pages serves: the page, the app in docs/app, the pictures, the film
 ```
 
 ## Licence
 
 [MIT](LICENSE). The font is [Wanted Sans](https://github.com/wanteddev/wanted-sans) under the
-[SIL Open Font License](miniapp/src/fonts/OFL.txt), cut down to the letters used here.
+[SIL Open Font License](miniapp/src/fonts/OFL.txt), cut down to the letters used here. The voice in the film is
+made by the open model [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).

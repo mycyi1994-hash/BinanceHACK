@@ -25,9 +25,17 @@ h2 + .lead { margin-top: 22px; }
 .ways { display: flex; flex-wrap: wrap; gap: 10px; }
 .ways .pill { width: auto; padding-inline: 28px; text-decoration: none; white-space: nowrap; }
 .round { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--grey); }
+.film svg { fill: currentColor; margin-left: -4px; }
+.film small { font-size: 14px; font-weight: 500; color: var(--grey); }
+/* The film lies over the page, as large as the window allows. */
+.cinema { width: min(1280px, 100vw - 32px, (100dvh - 136px) * 16 / 9); max-width: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
+.cinema::backdrop { background: rgba(8, 8, 10, .88); }
+.cinema video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 16px; background: #000; }
+.cinema .round { position: absolute; right: 0; top: -52px; color: #fff; background: rgba(255, 255, 255, .16); }
 @media (hover: hover) {
   .pill:hover { opacity: .86; }
   .round:hover { background: var(--soft); color: var(--ink); }
+  .cinema .round:hover { background: #fff; color: #131417; }
   nav a:hover, .tools a:hover, .tools button:hover, .fine a:hover { text-decoration: underline; }
 }
 
@@ -151,7 +159,6 @@ nav a, .tools a { text-decoration: none; }
 .panel .seg { background: var(--soft-2); }
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--soft-2); min-height: 172px; }
 .verdict .level { font-size: 34px; line-height: 1.2; letter-spacing: -.03em; margin-top: 2px; }
-.panel .meter i { background: var(--soft-2); }
 .crowd-side { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .crowd-dots { width: min(100%, 520px); margin: 18px 0 8px; }
 .crowd-dots svg { display: block; width: 100%; }
@@ -286,6 +293,7 @@ details p { color: var(--grey); padding: 0 44px 24px 0; max-width: 42em; }
 @media (max-width: 600px) {
   .wrap { width: calc(100% - 40px); }
   .out { padding: 0 20px; }
+  .ways .pill { padding-inline: 13px; gap: 6px; }
   .find small { display: none; }
   .answer .paper { padding: 12px 18px; font-size: 15px; }
   .panel { padding: 20px 18px; border-radius: 22px; }

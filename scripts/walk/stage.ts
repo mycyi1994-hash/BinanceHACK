@@ -1,4 +1,4 @@
-// Everything the browser walk and the pictures need around the phone app: the app itself on its
+// Everything the browser walk, the pictures and the film need around the phone app: the app itself on its
 // dev server, the bot's own server and conversation code, and stand-ins for what lies outside.
 //
 // Real: every screen and all wallet code, the official toolkit building and signing each request,
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { type Hex, keccak256, maxUint256 } from 'viem';
-import { createServer } from 'vite';
+import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
@@ -34,6 +34,7 @@ export interface World {
   /** Makes the price move: 0.9 means 10% worse. */
   rate: number;
   expiryIn: number;
+  now: () => number;
   /** Stages AnomaPay reports before the outcome, used up one per question. */
   stages: string[];
   /** AnomaPay refuses this region. */
@@ -54,7 +55,7 @@ export interface World {
   errors: string[];
 }
 export const newWorld = (o: Partial<World> = {}): World => ({
-  outcome: 'completed', rate: 1, expiryIn: 60, stages: [], blocked: false, livePrices: false,
+  outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, livePrices: false,
   holds: [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past: [], costs: [],
   deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: { total: 11_659, perDay: 18 }, submitted: [], asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], ...o,
 });
@@ -71,7 +72,8 @@ const walk = window.__walk;
 Wallet.prototype.balances = async function () {
   const chain = await this.chain();
   if (walk.patience) this.patience = walk.patience;
-  if (!made.has(this.payAddress)) {
+  const key = this.payAddress + JSON.stringify(walk.holds);
+  if (!made.has(key)) {
     const cfg = toChainConfig(chain);
     const tb = await TransferBuilder.init(chain.transferLogicVerifyingKey);
     const one = ([symbol, amount]) => {
@@ -79,9 +81,9 @@ Wallet.prototype.balances = async function () {
       const r = tb.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: getUserPublicKeysFromKeyring(this.keyring), token: token.address });
       return { ...r.encode(), chainId: chain.chainId, network: chain.chain, erc20TokenAddress: token.address, forwarder: cfg.forwarderAddress };
     };
-    made.set(this.payAddress, walk.holds.map(one));
+    made.set(key, walk.holds.map(one));
   }
-  const { usable, settling } = this.usable(made.get(this.payAddress));
+  const { usable, settling } = this.usable(made.get(key));
   return { bySymbol: balancesOf(usable, chain), unspent: usable, synced: true, settling, past: walk.past, costs: new Map(walk.costs) };
 };
 await import('${ROOT}/miniapp/src/main.ts');
@@ -108,7 +110,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     const amount = Number(asked) / 10 ** sell.decimals;
     const price = (symbol: string) => (symbol === 'USDT' ? 1 : (PRICES[symbol]?.[0] ?? 1));
     const buyAmount = units(((amount * price(sell.symbol)) / price(buy.symbol)) * world.rate, buy.decimals);
-    return answer(route, { quotes: [{ provider: 'bebop', buyAmount: buyAmount.toString(), minBuyAmount: ((buyAmount * 99n) / 100n).toString(), expiry: Math.floor(Date.now() / 1000) + world.expiryIn, approvalTarget: `0x${'3'.repeat(40)}`, tx: { to: `0x${'4'.repeat(40)}`, data: '0x123456', value: '0' } }] });
+    return answer(route, { quotes: [{ provider: 'bebop', buyAmount: buyAmount.toString(), minBuyAmount: ((buyAmount * 99n) / 100n).toString(), expiry: Math.floor(world.now() / 1000) + world.expiryIn, approvalTarget: `0x${'3'.repeat(40)}`, tx: { to: `0x${'4'.repeat(40)}`, data: '0x123456', value: '0' } }] });
   }
   if (url.pathname === '/transactions/bsc/estimate-duration') return world.asked.durations++, answer(route, { estimatedTotalSeconds: 45 });
   if (url.pathname === '/transactions/bsc/estimate-fee') {
@@ -128,7 +130,7 @@ const HEAD = 100_000_000;
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-  const timeOf = (block: number) => Math.floor(Date.now() / 1000 - (HEAD - block) * 0.45);
+  const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
     const block = typeof r.params?.[1] === 'string' && r.params[1].startsWith('0x') ? Number(r.params[1]) : HEAD;
@@ -175,7 +177,7 @@ export interface Look {
   patience?: { total: number; pause: number };
 }
 
-export async function openBrowser() {
+export async function openBrowser(args: string[] = []) {
   let chromium: any;
   try {
     ({ chromium } = createRequire(import.meta.url)('playwright'));
@@ -183,7 +185,7 @@ export async function openBrowser() {
     console.error('This needs Playwright: npm i -D playwright && npx playwright install chromium');
     process.exit(2);
   }
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args });
   return {
     close: () => browser.close(),
     /** A browser window. With a world it finds that world outside, without one the real internet. */
@@ -207,12 +209,15 @@ export async function openBrowser() {
   };
 }
 
-export async function openStage(ports: { web: number; api: number }) {
+/** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings. */
+export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[] } = {}) {
   const vite = await createServer({
+    ...o.vite,
     configFile: `${ROOT}/miniapp/vite.config.ts`,
     logLevel: 'error',
     server: { port: ports.web, strictPort: true, proxy: { '/api': `http://localhost:${ports.api}` } },
     plugins: [
+      ...(o.vite?.plugins ?? []),
       {
         name: 'walk-harness',
         resolveId: (id: string) => (id === '/walk-harness.js' ? '\0walk-harness.js' : undefined),
@@ -232,23 +237,23 @@ export async function openStage(ports: { web: number; api: number }) {
 
   // The bot's own server and conversation, with a made-up token.
   const store = new Store();
-  const sent: Array<{ to: number; text: string; links: string[] }> = [];
+  const sent: Array<{ to: number; text: string; links: string[]; reply: Reply }> = [];
   const engine = new Engine({
-    store, sealer: new Sealer(randomBytes(32).toString('base64')), chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`,
+    store, sealer: new Sealer(randomBytes(32).toString('base64')), chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now: o.now,
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
   const apiServer = createMiniAppServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    send: async (to: number, replies: Reply[]) => void replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])) })), onChanged: () => undefined, onGasAsked: async () => false,
+    send: async (to: number, replies: Reply[]) => void replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])), reply: r })), onChanged: () => undefined, onGasAsked: async () => false,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
-  const browser = await openBrowser();
+  const browser = await openBrowser(o.browser);
   return {
     web: `http://localhost:${ports.web}/walk.html`,
     engine, store, sent,
     /** What Telegram adds to the address when it opens the app for this person. */
-    signedIn: (id: number, lang: 'en' | 'ko' = 'ko') =>
-      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, TOKEN))}&tgWebAppVersion=8.0&tgWebAppPlatform=ios`,
+    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '8.0') =>
+      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, TOKEN))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
     /** The phone app: open `web` in it. */
     async phone(world: World, o: Look = {}) {
       const page = await browser.window(o, world);

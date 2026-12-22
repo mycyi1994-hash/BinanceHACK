@@ -37,12 +37,12 @@ const en = {
     tryIt: '🧪 Try it with pretend money',
     openReal: 'Open a real account',
     otherLang: '한국어',
-    buy: 'Buy', sell: 'Sell', balance: '💰 Balance', eye: '👁 Stranger view', alerts: '🔔 Price alerts', plans: '🗓 Scheduled buys',
+    buy: 'Buy', sell: 'Sell', balance: '💰 Balance', eye: '👁️ Stranger view', alerts: '🔔 Price alerts', plans: '🗓️ Scheduled buys',
     add: '➕ Add money', out: '📤 Send out', limits: '⚙️ My limits', help: 'Help', wallet: '📱 Open my wallet', menu: '← Menu', back: '← Back',
     practiceOn: '🧪 Practice', practiceOff: 'Leave practice', topUp: '+100 pretend USDT',
     approve: 'Approve', approveOnPhone: 'Approve on my phone', cancel: 'Cancel', again: 'Ask for a new price',
     words: '📝 Write down my 24 words', moveIn: '➡️ Move it into my hidden account', openDeposit: 'Open the deposit screen', copyAddress: '📋 Copy the address', openSend: 'Open the send screen',
-    seeEye: '👁 See it as a stranger does', eyeOnPhone: '📱 See it on my phone', publicRecord: '🔎 Open the public record',
+    seeEye: '👁️ See it as a stranger does', eyeOnPhone: '📱 See it on my phone', publicRecord: '🔎 Open the public record',
     sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', stopPlan: 'Stop this plan',
     alertMe: '🔔 Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', tradeList: 'What can I trade?',
@@ -100,7 +100,7 @@ const en = {
   pickCoin: '<b>What would you like to buy?</b>',
   pickAlertCoin: '🔔 <b>Which coin should I watch?</b>',
   pickAlertLine: (c: Coin, px: number) => `${c.emoji} <b>${title(c)}</b>\nPrice now ${price(px)} USDT\n\nHow far must it move before I tell you?`,
-  pickPlanCoin: '🗓 <b>What would you like to buy regularly?</b>',
+  pickPlanCoin: '🗓️ <b>What would you like to buy regularly?</b>',
   pickPlanAmount: (c: Coin) => `${c.emoji} <b>${title(c)}</b>\n\nHow much each time?`,
   pickPlanEvery: (c: Coin, n: number) => `${c.emoji} <b>${USDT(n)} of ${title(c)}</b>\n\nHow often should I ask? For another time, type for example <code>buy ${cash(n)} ${esc(c.short)} every Friday at 21:30</code>.`,
   pickAmount: (c: Coin, px: number | undefined, money: number) =>
@@ -137,7 +137,7 @@ const en = {
   cashLeft: (money: number) => `\nYou have ${USDT(money)} left`,
   soonInBalance: '\nYour balance follows as soon as the chain shows it, usually within a minute.',
   record: (r: RecordLine, practice: boolean, first: boolean) =>
-    `\n\n👁 ${practice ? 'In a real trade, this is all everyone else would see' : 'This is all everyone else sees'}:\n<blockquote>Paid  ${esc(r.paid)}\nGot  ${esc(r.got)}\nTrader  ${BAR}</blockquote>` +
+    `\n\n👁️ ${practice ? 'In a real trade, this is all everyone else would see' : 'This is all everyone else sees'}:\n<blockquote>Paid  ${esc(r.paid)}\nGot  ${esc(r.got)}\nTrader  ${BAR}</blockquote>` +
     (first ? '\nWith an ordinary trading bot, your wallet address would stand where the black bar is.' : ''),
   linkLater: 'Here is the public record of your last trade. It shows what was traded and when. It does not say who.',
 
@@ -145,7 +145,7 @@ const en = {
   arrived: (n: number, total: number, first: boolean) =>
     `💵 <b>${USDT(n)} is in your hidden account</b>\n\nYou can use ${USDT(total)}.` +
     (first ? '\n\n<b>Step 3 of 3.</b> Make a first small trade, for example <code>buy 5 PEPE</code>.' : '') +
-    '\n\n👁 A stranger can see that this money came in, but not what you do with it. If you trade right away, the two are easy to connect. Later, when others have traded too, it is harder.',
+    '\n\n👁️ A stranger can see that this money came in, but not what you do with it. If you trade right away, the two are easy to connect. Later, when others have traded too, it is harder.',
   waiting: (n: number) =>
     `📥 <b>${USDT(n)} has arrived at your deposit address</b>\n\nIt is still at an ordinary address that everyone can see. One tap moves it into your hidden account. Only your phone can sign that.`,
   deposit: (address: string) =>
@@ -166,14 +166,14 @@ const en = {
   // ---------- balance ----------
   balanceUnread: 'I have not been able to read your balance yet. Please send <code>balance</code> again in a moment.',
   balance: (total: number, lines: string[], ageMinutes: number | undefined) =>
-    `💰 <b>${USDT(total)}</b>  only you see this\n\n${lines.join('\n')}\n\n👁 A stranger sees: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
+    `💰 <b>${USDT(total)}</b>  only you see this\n\n${lines.join('\n')}\n\n👁️ A stranger sees: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
   cashLine: (money: number) => `💵 USDT  ${cash(money)}`,
   holding: (c: Coin, units: number, value: number | undefined, change: number | undefined) =>
     `${c.emoji} ${esc(coinLabel(c))}  ${some(units, c)}${value === undefined ? '  (no price right now)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
 
   // ---------- the stranger's view ----------
   eye: {
-    head: `👁 <b>You, as a stranger sees you</b>\n\nBalance  ${BAR}\nCoins  ${BAR}\nName  ${BAR}`,
+    head: `👁️ <b>You, as a stranger sees you</b>\n\nBalance  ${BAR}\nCoins  ${BAR}\nName  ${BAR}`,
     canFind: '\n\n<b>What a stranger can find</b>',
     nothing: '\n\nThere is nothing about you on the chain yet.',
     in: (when: string, what: string) => `\n• ${when}: an address put ${esc(what)} into AnomaPay`,
@@ -205,7 +205,7 @@ const en = {
   },
   waitCrowdSet: (day?: number) =>
     `🔔 I will tell you once enough other people have used AnomaPay since your money went in.${day === undefined ? '' : ` In the last 24 hours they added ${day} hidden records, and I wait for 20, so this can take a while.`}`,
-  goodMoment: (others: number) => `👁 <b>A better moment to trade</b>\n\nSince your money went in, other people have added ${others} hidden records to AnomaPay. A trade now is harder to connect with you.`,
+  goodMoment: (others: number) => `👁️ <b>A better moment to trade</b>\n\nSince your money went in, other people have added ${others} hidden records to AnomaPay. A trade now is harder to connect with you.`,
 
   // ---------- the bot speaks first ----------
   stop: (c: Coin, change: number, cost: number, value: number, line: number) =>
@@ -227,11 +227,11 @@ const en = {
     return p.every === 'day' ? `every day at ${at}` : p.every === 'week' ? `every ${DAYS_EN[p.weekday ?? 1]} at ${at}` : `every month on the ${ordinal(p.monthday ?? 1)} at ${at}`;
   },
   plans: (lines: string[]) =>
-    `🗓 <b>Scheduled buys</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap a number to stop it.` : 'None yet.'}\n\nTo add one, type <code>buy 5 BNB every day at 9</code> or <code>buy 20 Tesla every Monday at 8pm</code>.\n\nI only ask. Every buy still needs your approval.`,
+    `🗓️ <b>Scheduled buys</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap a number to stop it.` : 'None yet.'}\n\nTo add one, type <code>buy 5 BNB every day at 9</code> or <code>buy 20 Tesla every Monday at 8pm</code>.\n\nI only ask. Every buy still needs your approval.`,
   planLine: (c: Coin, n: number, when: string) => `${c.emoji} ${USDT(n)} of ${esc(coinLabel(c))}, ${when}`,
-  planSet: (line: string, next: string, zone: string) => `🗓 I will ask you, and only ask:\n${line}\n\nFirst time: ${next} (${esc(zone)}). Every buy still needs your approval.`,
+  planSet: (line: string, next: string, zone: string) => `🗓️ I will ask you, and only ask:\n${line}\n\nFirst time: ${next} (${esc(zone)}). Every buy still needs your approval.`,
   planDue: (c: Coin, n: number, when: string, px: number | undefined) =>
-    `🗓 <b>Time for your scheduled buy</b>\n\n${c.emoji} ${USDT(n)} of ${title(c)}, ${when}${px === undefined ? '' : `\nPrice now ${price(px)} USDT`}\n\nNothing is bought until you approve.`,
+    `🗓️ <b>Time for your scheduled buy</b>\n\n${c.emoji} ${USDT(n)} of ${title(c)}, ${when}${px === undefined ? '' : `\nPrice now ${price(px)} USDT`}\n\nNothing is bought until you approve.`,
   planSkipped: 'Skipped. I will ask again next time.',
   planStopped: 'Stopped. I will not ask for this one again.',
   tooManyPlans: 'I keep up to 10 scheduled buys. Please stop one first.',
@@ -271,12 +271,12 @@ const ko: Words = {
     tryIt: '🧪 가짜 돈으로 해 보기',
     openReal: '진짜 계좌 만들기',
     otherLang: 'English',
-    buy: '사기', sell: '팔기', balance: '💰 잔고', eye: '👁 남의 눈으로 보기', alerts: '🔔 가격 알림', plans: '🗓 예약 매수',
+    buy: '사기', sell: '팔기', balance: '💰 잔고', eye: '👁️ 남의 눈으로 보기', alerts: '🔔 가격 알림', plans: '🗓️ 예약 매수',
     add: '➕ 입금', out: '📤 보내기', limits: '⚙️ 내 한도', help: '도움말', wallet: '📱 내 지갑 열기', menu: '← 메뉴', back: '← 뒤로',
     practiceOn: '🧪 연습', practiceOff: '연습 끝내기', topUp: '가짜 돈 100 USDT 더',
     approve: '승인', approveOnPhone: '폰에서 승인하기', cancel: '취소', again: '새 가격 받기',
     words: '📝 24개 단어 적어 두기', moveIn: '➡️ 숨은 계좌로 옮기기', openDeposit: '입금 화면 열기', copyAddress: '📋 주소 복사', openSend: '보내기 화면 열기',
-    seeEye: '👁 남의 눈으로 보기', eyeOnPhone: '📱 폰 화면으로 보기', publicRecord: '🔎 공개 기록 열기',
+    seeEye: '👁️ 남의 눈으로 보기', eyeOnPhone: '📱 폰 화면으로 보기', publicRecord: '🔎 공개 기록 열기',
     sellAll: '전부 팔기', sellHalf: '절반 팔기', keep: '그냥 두기', skip: '이번은 건너뛰기', stopPlan: '예약 끝내기',
     alertMe: '🔔 사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', tradeList: '살 수 있는 것 보기',
@@ -331,7 +331,7 @@ const ko: Words = {
   pickCoin: '<b>무엇을 살까요?</b>',
   pickAlertCoin: '🔔 <b>어떤 코인을 지켜볼까요?</b>',
   pickAlertLine: (c, px) => `${c.emoji} <b>${title(c)}</b>\n지금 가격 ${price(px)} USDT\n\n얼마나 움직이면 알려 드릴까요?`,
-  pickPlanCoin: '🗓 <b>무엇을 정기적으로 살까요?</b>',
+  pickPlanCoin: '🗓️ <b>무엇을 정기적으로 살까요?</b>',
   pickPlanAmount: (c) => `${c.emoji} <b>${title(c)}</b>\n\n한 번에 얼마어치 살까요?`,
   pickPlanEvery: (c, n) => `${c.emoji} <b>${title(c)} ${USDT(n)}어치</b>\n\n얼마나 자주 물어볼까요? 다른 시간은 <code>매주 금요일 밤 9시 ${esc(coinLabel(c))} ${cash(n)}달러 사줘</code>처럼 보내면 됩니다.`,
   pickAmount: (c, px, money) =>
@@ -366,14 +366,14 @@ const ko: Words = {
   cashLeft: (money) => `, 남은 돈 ${USDT(money)}`,
   soonInBalance: '\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.',
   record: (r, practice, first) =>
-    `\n\n👁 ${practice ? '진짜 거래였다면 남들에게는 이것만 보입니다' : '남들에게는 이것만 보입니다'}\n<blockquote>낸 것  ${esc(r.paid)}\n받은 것  ${esc(r.got)}\n거래한 사람  ${BAR}</blockquote>` +
+    `\n\n👁️ ${practice ? '진짜 거래였다면 남들에게는 이것만 보입니다' : '남들에게는 이것만 보입니다'}\n<blockquote>낸 것  ${esc(r.paid)}\n받은 것  ${esc(r.got)}\n거래한 사람  ${BAR}</blockquote>` +
     (first ? '\n보통 거래 봇이었다면 검은 줄 자리에 내 지갑 주소가 적혔을 것입니다.' : ''),
   linkLater: '방금 거래의 공개 기록입니다. 무엇을 언제 거래했는지는 나오지만, 누가 했는지는 나오지 않습니다.',
 
   arrived: (n, total, first) =>
     `💵 <b>숨은 계좌에 ${USDT(n)}가 들어왔습니다</b>\n\n쓸 수 있는 돈은 ${USDT(total)}입니다.` +
     (first ? '\n\n<b>3단계 중 3단계.</b> 작은 거래를 한 번 해 보세요. 예: <code>페페 5달러 사</code>' : '') +
-    '\n\n👁 이 돈이 들어온 것은 남도 볼 수 있지만, 이 돈으로 무엇을 하는지는 못 봅니다. 다만 지금 바로 거래하면 둘을 짝짓기 쉽습니다. 남들도 거래한 뒤라면 어려워집니다.',
+    '\n\n👁️ 이 돈이 들어온 것은 남도 볼 수 있지만, 이 돈으로 무엇을 하는지는 못 봅니다. 다만 지금 바로 거래하면 둘을 짝짓기 쉽습니다. 남들도 거래한 뒤라면 어려워집니다.',
   waiting: (n) =>
     `📥 <b>입금 주소에 ${USDT(n)}가 도착했습니다</b>\n\n아직은 누구나 볼 수 있는 보통 주소에 있습니다. 한 번만 더 누르면 숨은 계좌로 옮겨집니다. 이 서명은 폰에서만 할 수 있습니다.`,
   deposit: (address) =>
@@ -393,13 +393,13 @@ const ko: Words = {
 
   balanceUnread: '아직 잔고를 읽지 못했습니다. 잠시 뒤 <code>잔고</code>라고 다시 보내 주세요.',
   balance: (total, lines, ageMinutes) =>
-    `💰 <b>${USDT(total)}</b>  나만 보는 숫자\n\n${lines.join('\n')}\n\n👁 남에게 보이는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
+    `💰 <b>${USDT(total)}</b>  나만 보는 숫자\n\n${lines.join('\n')}\n\n👁️ 남에게 보이는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
   cashLine: (money) => `💵 USDT  ${cash(money)}`,
   holding: (c, units, value, change) =>
     `${c.emoji} ${esc(coinLabel(c))}  ${some(units, c)}${value === undefined ? '  (지금 가격 없음)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
 
   eye: {
-    head: `👁 <b>남의 눈으로 본 나</b>\n\n잔고  ${BAR}\n가진 코인  ${BAR}\n이름  ${BAR}`,
+    head: `👁️ <b>남의 눈으로 본 나</b>\n\n잔고  ${BAR}\n가진 코인  ${BAR}\n이름  ${BAR}`,
     canFind: '\n\n<b>남이 찾아낼 수 있는 것</b>',
     nothing: '\n\n아직 체인에 나에 대한 것은 아무것도 없습니다.',
     in: (when, what) => `\n• ${when}: 어떤 주소가 AnomaPay에 ${esc(what)} 넣음`,
@@ -431,7 +431,7 @@ const ko: Words = {
   },
   waitCrowdSet: (day) =>
     `🔔 돈이 들어간 뒤로 다른 사람들이 충분히 쓰면 알려 드리겠습니다.${day === undefined ? '' : ` 최근 24시간에 늘어난 숨은 기록은 ${day}개이고 20개를 기다리니, 시간이 좀 걸릴 수 있습니다.`}`,
-  goodMoment: (others) => `👁 <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 ${others}개 남겼습니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
+  goodMoment: (others) => `👁️ <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 ${others}개 남겼습니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
 
   stop: (c, change, cost, value, line) =>
     `📉 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 내렸습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 −${line}%입니다.\n\n팔까요? 승인하기 전에는 아무것도 팔지 않습니다.`,
@@ -452,11 +452,11 @@ const ko: Words = {
     return p.every === 'day' ? `매일 ${at}` : p.every === 'week' ? `매주 ${DAYS_KO[p.weekday ?? 1]} ${at}` : `매달 ${p.monthday ?? 1}일 ${at}`;
   },
   plans: (lines) =>
-    `🗓 <b>예약 매수</b>\n\n${lines.length ? `${lines.join('\n')}\n\n번호를 누르면 끝납니다.` : '아직 없습니다.'}\n\n<code>매일 9시 비앤비 5달러 사줘</code>, <code>매주 월요일 저녁 8시 테슬라 20달러</code>처럼 보내면 추가됩니다.\n\n저는 물어보기만 합니다. 살 때마다 승인이 필요합니다.`,
+    `🗓️ <b>예약 매수</b>\n\n${lines.length ? `${lines.join('\n')}\n\n번호를 누르면 끝납니다.` : '아직 없습니다.'}\n\n<code>매일 9시 비앤비 5달러 사줘</code>, <code>매주 월요일 저녁 8시 테슬라 20달러</code>처럼 보내면 추가됩니다.\n\n저는 물어보기만 합니다. 살 때마다 승인이 필요합니다.`,
   planLine: (c, n, when) => `${c.emoji} ${esc(coinLabel(c))} ${USDT(n)}어치, ${when}`,
-  planSet: (line, next, zone) => `🗓 때가 되면 물어보겠습니다. 물어보기만 합니다.\n${line}\n\n첫 번째: ${next} (${esc(zone)}). 살 때마다 승인이 필요합니다.`,
+  planSet: (line, next, zone) => `🗓️ 때가 되면 물어보겠습니다. 물어보기만 합니다.\n${line}\n\n첫 번째: ${next} (${esc(zone)}). 살 때마다 승인이 필요합니다.`,
   planDue: (c, n, when, px) =>
-    `🗓 <b>예약한 매수 시간입니다</b>\n\n${c.emoji} ${title(c)} ${USDT(n)}어치, ${when}${px === undefined ? '' : `\n지금 가격 ${price(px)} USDT`}\n\n승인하기 전에는 아무것도 사지 않습니다.`,
+    `🗓️ <b>예약한 매수 시간입니다</b>\n\n${c.emoji} ${title(c)} ${USDT(n)}어치, ${when}${px === undefined ? '' : `\n지금 가격 ${price(px)} USDT`}\n\n승인하기 전에는 아무것도 사지 않습니다.`,
   planSkipped: '이번은 건너뜁니다. 다음 때에 다시 물어보겠습니다.',
   planStopped: '끝냈습니다. 이 예약은 다시 묻지 않습니다.',
   tooManyPlans: '예약은 10개까지 걸 수 있습니다. 먼저 하나를 끝내 주세요.',

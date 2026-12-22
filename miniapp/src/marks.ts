@@ -26,6 +26,7 @@ const PATHS = {
   wait: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2',
   up: 'M12 20V5m0 0-6.5 6.5M12 5l6.5 6.5',
   again: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5',
+  play: 'M8 5.8v12.4L18 12z',
 } as const;
 export type Icon = keyof typeof PATHS;
 export const icon = (name: Icon, size = 24, stroke = 2) =>
