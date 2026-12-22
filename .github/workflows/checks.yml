@@ -1,0 +1,52 @@
+# Runs on every push what a visitor can run at home.
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Everything the bot's server has cannot move money
+        run: npm run prove:server
+      - run: npm audit
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --global playwright@1.63.0 && playwright install --with-deps chromium
+      - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+      - run: npm run site:build
+      - name: The phone app, pressed through in a real browser
+        run: npm run walk:money
+      - name: The web page, pressed through in a real browser
+        run: npm run walk:page
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t anomaeasy .
+      - name: The server starts and answers
+        run: |
+          # No real token here, so Telegram is out of reach on purpose: the server waits for it.
+          docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e MINIAPP_URL=https://bot.example anomaeasy
+          for i in $(seq 20); do curl -fs http://localhost:8787/health && exit 0; sleep 1; done
+          docker logs bot; exit 1
