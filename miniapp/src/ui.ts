@@ -3,44 +3,18 @@
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, exactUnits } from '../../src/core/config';
 import { amount, cash } from '../../src/core/format';
+import { barOf, esc, icon, type Icon, kv } from './marks';
 import { state, t } from './state';
 
-/** Makes a value from outside safe to put into HTML, also inside an attribute. */
-export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export { esc, icon, type Icon, kv };
+
 /** The other way round, for places that take plain text. */
 export const plain = (html: string) => new DOMParser().parseFromString(html.replace(/<br\s*\/?>/g, ' '), 'text/html').body.textContent ?? '';
 
-const PATHS = {
-  plus: 'M12 5v14M5 12h14',
-  minus: 'M5 12h14',
-  down: 'M12 4v15m0 0 6.5-6.5M12 19l-6.5-6.5',
-  out: 'M6 18 18 6m0 0H8.5M18 6v9.5',
-  back: 'M15 5l-7 7 7 7',
-  chev: 'M9 6l6 6-6 6',
-  dn: 'M7 10l5 5 5-5',
-  x: 'M6 6l12 12M18 6 6 18',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  copy: 'M9 9h10v10H9zM5 15V5h10',
-  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
-  bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
-  dots: 'M5 12h.01M12 12h.01M19 12h.01',
-  del: 'M9 6h11v12H9l-6-6zM12.5 9.5l4 5m0-5-4 5',
-  swap: 'M7 4v15m0 0-3.5-3.5M7 19l3.5-3.5M17 20V5m0 0-3.5 3.5M17 5l3.5 3.5',
-  search: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4',
-  pen: 'M5 19l1-4L16.5 4.5l3 3L9 18zM14 7l3 3',
-  alert: 'M12 4.5 21 19.5H3zM12 10v4.5M12 17h.01',
-  wait: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2',
-} as const;
-export type Icon = keyof typeof PATHS;
-export const icon = (name: Icon, size = 24, stroke = 2) =>
-  `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:${size}px;height:${size}px;stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
-
 /** The black bar. For a screen reader it says "hidden". */
-export const bar = (width = 9.2) => `<i class="bar" role="img" aria-label="${t().paper.hidden}" style="width:${width}em"></i>`;
+export const bar = (width?: number) => barOf(t().paper.hidden, width);
 /** A grey shimmer where a value is still on its way. */
 export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i>`;
-
-export const kv = (label: string, value: string, id = '') => `<div class="kv"${id ? ` id="${id}"` : ''}><span>${label}</span><span>${value}</span></div>`;
 
 /** A page of the public record: always white paper, whoever looks at it. */
 export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; small?: boolean; id?: string } = {}) =>

@@ -1,0 +1,243 @@
+import './style.css';
+import { coinLabel, coinOf } from '../../src/core/coins';
+import { CASH_SYMBOL } from '../../src/core/config';
+import { CrowdReader } from '../../src/core/crowd';
+import { amount, cash, percent } from '../../src/core/format';
+import type { Lang } from '../../src/core/lang';
+import type { Leg } from '../../src/core/outside';
+import type { Step } from '../../src/core/trail';
+import { Chat } from './chat';
+import { type Bot, type Count, type Seen, START_WAIT, answers, chain, hiding, page, slip } from './page';
+import { SITE } from './texts';
+
+const root = document.documentElement;
+const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
+const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
+const crowd = new CrowdReader(chain.protocolAdapterAddress);
+
+let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
+let chat: Chat;
+let count: Count | undefined;
+let wait = START_WAIT;
+let size = 0;
+
+const two = (n: number) => String(n).padStart(2, '0');
+const clock = (at: number, seconds = false) => {
+  const d = new Date(at);
+  return `${two(d.getHours())}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ''}`;
+};
+/** "3 USDT", "742,500 PEPE". */
+const leg = (l: Leg | undefined) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coinOf(l.symbol, lang).short}` : '');
+
+/** Moves the thumb of a switch and tells which side it is on. */
+function slide(seg: HTMLElement, to: string): void {
+  seg.dataset.at = to;
+  for (const b of seg.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.at === to));
+}
+function onSwitch(id: string, act: (at: string) => void): void {
+  const seg = el(id);
+  seg.onclick = (e) => {
+    const b = (e.target as Element).closest('button');
+    if (!b) return;
+    slide(seg, b.dataset.at!);
+    act(b.dataset.at!);
+  };
+}
+
+// ---------- the first screen ----------
+
+/** The other side of the page as everybody else sees it: struck out, line by line. */
+function shut(on: boolean): void {
+  slide(el('eyes'), on ? '1' : '0');
+  el('in').classList.toggle('shut', on);
+  el('own').textContent = SITE[lang].hero[on ? 'shut' : 'own'];
+  // Nothing on that side can be pressed while it is struck out; a press opens it again.
+  for (const part of ['log', 'chips', 'ask']) el(part).inert = on;
+}
+
+/** Another slip of paper comes out. The older ones stay underneath. */
+function print(step: Step): void {
+  const w = SITE[lang].hero;
+  const slips = el('slips');
+  slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: w.now, paid: leg(step.paid), got: leg(step.got) }));
+  while (slips.children.length > 3) slips.firstElementChild!.remove();
+  el('outcap').textContent = w.outYours;
+}
+
+function newChat(): void {
+  chat?.stop();
+  chat = new Chat({ log: el('log'), chips: el('chips'), prices: el('prices') }, lang, crowd, (trade) => {
+    if (trade) print(trade);
+    void lookUp();
+  });
+  void chat.start();
+}
+
+// ---------- the visitor's own practice trades, looked up by a stranger ----------
+
+async function lookUp(): Promise<void> {
+  const mine = chat;
+  const book = mine.book;
+  const trades = (book?.trail ?? []).filter((s) => s.kind === 'trade').reverse();
+  if (!book || !trades.length) return;
+  const prices = await mine.worth(book.positions.map((p) => p.symbol));
+  if (mine !== chat) return;
+  const came = (book.trail ?? []).filter((s) => s.kind === 'in').reduce((sum, s) => sum + (s.got?.amount ?? 0), 0);
+  const worth = book.cash + book.positions.reduce((sum, p) => sum + p.amount * (prices[p.symbol] ?? 0), 0);
+  const seen: Seen = {
+    own: true,
+    came,
+    trades: trades.map((s) => ({ at: clock(s.at), paid: leg(s.paid), got: leg(s.got) })),
+    holds: [...book.positions.map((p) => `${amount(p.amount)} ${coinLabel(coinOf(p.symbol, lang))}`), `${cash(book.cash)} USDT`],
+    change: percent((worth / came - 1) * 100),
+  };
+  el('answers').innerHTML = answers(lang, seen);
+  el('whose').textContent = SITE[lang].look.yours;
+}
+
+// ---------- how well hidden ----------
+
+/**
+ * The first time that part comes into view the slider walks from one minute to one day by itself,
+ * and the crowd grows with it. It stops as soon as somebody takes the slider.
+ */
+function walkSlider(): void {
+  const slider = el<HTMLInputElement>('wait');
+  const to = START_WAIT;
+  const go = (at: number) => {
+    if (!slider.isConnected || taken) return;
+    wait = at;
+    slider.value = String(at);
+    measure();
+    if (at < to) setTimeout(go, 620, at + 1);
+  };
+  new IntersectionObserver((seen, me) => {
+    if (!seen[0].isIntersecting) return;
+    me.disconnect();
+    go(0);
+  }, { threshold: 1 }).observe(slider);
+}
+let taken = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function measure(): void {
+  const h = hiding(lang, wait, size, count);
+  el('waited').textContent = h.waited;
+  el('wait').setAttribute('aria-valuetext', h.waited);
+  el('wait').style.setProperty('--at', String(wait / 6));
+  el('verdict').innerHTML = h.say;
+  el('crowd').innerHTML = h.crowd;
+  el('dots').textContent = h.dots;
+  el('counted').textContent = h.counted;
+}
+
+// ---------- drawing the page ----------
+
+/** Bars of a part further down are drawn when it comes into view. */
+const inView = new IntersectionObserver(
+  (all) => {
+    for (const e of all) if (e.isIntersecting) {
+      e.target.classList.replace('later', 'draw');
+      inView.unobserve(e.target);
+    }
+  },
+  { rootMargin: '0px 0px -18% 0px' },
+);
+
+/** Is there a wallet of the app in this browser? Only whether, never what. */
+function hasWallet(): boolean {
+  try {
+    return localStorage.getItem('seed-v1') !== null;
+  } catch {
+    return false;
+  }
+}
+
+function begin(): void {
+  el('have').classList.toggle('gone', !hasWallet());
+  setTimeout(() => document.querySelector('h1')?.classList.add('struck'), 1100);
+  el('secret').onclick = () => void document.querySelector('h1')!.classList.toggle('struck');
+
+  onSwitch('eyes', (at) => shut(at === '1'));
+  // In braces: a handler that hands back `false` would call off the click, and with it the sending of the form.
+  el('try').onclick = () => {
+    if (el('in').classList.contains('shut')) shut(false);
+  };
+  el('again').onclick = () => {
+    el('slips').innerHTML = '';
+    el('outcap').textContent = SITE[lang].hero.out;
+    el('answers').innerHTML = answers(lang);
+    el('whose').textContent = SITE[lang].look.example;
+    newChat();
+  };
+  el<HTMLFormElement>('ask').onsubmit = (e) => {
+    e.preventDefault();
+    const line = el<HTMLInputElement>('line');
+    void chat.say(line.value);
+    line.value = '';
+  };
+  el('lang').onclick = () => {
+    lang = lang === 'ko' ? 'en' : 'ko';
+    try {
+      localStorage.setItem('lang-v1', lang);
+    } catch {
+      /* The browser keeps nothing. The choice then holds until the page is closed. */
+    }
+    draw();
+  };
+
+  el<HTMLInputElement>('wait').oninput = (e) => {
+    taken = true;
+    wait = Number((e.target as HTMLInputElement).value);
+    measure();
+  };
+  onSwitch('size', (at) => {
+    size = Number(at);
+    measure();
+  });
+  onSwitch('crowdeyes', (at) => {
+    el('hidden').classList.toggle('others', at === '1');
+    el('which').setAttribute('aria-hidden', String(at !== '1'));
+  });
+  measure();
+  walkSlider();
+
+  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
+    b.onclick = () => {
+      shut(false);
+      el('try').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      void chat.pick(b.dataset.coin!);
+    };
+  for (const part of document.querySelectorAll('.answers, .who table')) {
+    part.classList.add('later');
+    inView.observe(part);
+  }
+  newChat();
+}
+
+/** Draws the whole page in the language that was chosen. */
+function draw(): void {
+  root.lang = lang;
+  document.title = SITE[lang].title;
+  el('page').innerHTML = page(lang, bot);
+  root.classList.remove('hold');
+  begin();
+}
+
+const dark = matchMedia('(prefers-color-scheme: dark)');
+dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark' : 'light'));
+
+if (lang === 'en' && el('page').childElementCount) begin();
+else draw();
+
+crowd.read().then(
+  (c) => {
+    count = c;
+    measure();
+  },
+  () => undefined,
+);
+// Now and then the bot looks at prices on its own, as it does on its server.
+setInterval(() => {
+  if (!document.hidden) void chat.tick().catch(() => undefined);
+}, 20_000);

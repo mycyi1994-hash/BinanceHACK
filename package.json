@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Telegram trading bot whose trades happen inside AnomaPay's shielded pool on BNB Chain. The bot holds see-only keys; the signing key stays on the phone.",
+  "description": "Telegram trading bot whose trades cannot be traced to a wallet: private swaps inside AnomaPay on BNB Chain. The bot can look, only the phone can pay.",
+  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
@@ -14,8 +15,12 @@
     "preview:chat": "tsx scripts/preview-chat.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "site:build": "npm run miniapp:build && node scripts/publish-site.mjs",
-    "walk:money": "tsx scripts/walk-money-screens.ts"
+    "site:dev": "vite --config site/vite.config.ts",
+    "site:build": "npm run miniapp:build && vite build --config site/vite.config.ts && node scripts/publish-site.mjs",
+    "walk:money": "tsx scripts/walk-money-screens.ts",
+    "walk:page": "tsx scripts/walk-page.ts",
+    "prove:server": "tsx scripts/prove-server.ts",
+    "pictures": "tsx scripts/pictures.ts"
   },
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",
