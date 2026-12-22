@@ -194,13 +194,13 @@ Further limits:
 | Part | How it was tried |
 |---|---|
 | Deposit and a private swap into PEPE | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
-| Selling, sending out, an order started in the Telegram chat, any other coin or stock | Against stand-ins for AnomaPay's servers. **Not yet with real money** |
+| Selling, sending out, an order started in the Telegram chat, every other coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
 | The deposit signature | Checked by the real Permit2 contract on BNB Chain in a simulated call that moves nothing: the right one passes; another key, caller, amount or deposit is refused |
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
-| The code | 171 tests, no network needed |
+| The code | 172 tests, no network needed |
 | The phone app and the web page | Pressed through in a real browser: 74 and 42 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
