@@ -36,11 +36,14 @@ const world = {
   /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
   rawSent: [] as Hex[],
   receiptAsked: 0,
+  /** AnomaPay's own estimate of how long a request will take; 0 means it gives none. */
+  duration: 45,
+  durationAsked: 0,
 };
 const fresh = () => ({
   submitted: [], feeAsked: 0, quoteAsked: [], fee: toUnits('0.05', 18), quoteError: false, settingsStatus: 200,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -71,6 +74,11 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
       const sent = JSON.parse(body);
       if (!sent.feeToken || !Array.isArray(sent.transaction?.resources)) return json({ error: 'bad fee request' }, 400);
       return json({ baseFee: world.fee.toString(), percentageFee: '0' });
+    }
+    if (url.pathname === '/transactions/bsc/estimate-duration') {
+      world.durationAsked++;
+      if (!Array.isArray(JSON.parse(body).resources)) return json({ error: 'bad duration request' }, 400);
+      return world.duration ? json({ estimatedTotalSeconds: world.duration }) : json({ error: 'no estimate' }, 500);
     }
     if (url.pathname === '/transactions/bsc' && method === 'POST') {
       world.submitted.push(JSON.parse(body));
@@ -145,6 +153,72 @@ describe('the phone wallet against stand-in servers', () => {
     steps.length = 0;
   });
 
+  it('shows each stage AnomaPay reports and its own estimate of the wait, and says the moment AnomaPay has taken the request', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 2 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.statusScript = [{ status: 'pending' }, { status: 'validating' }, { status: 'proofGeneration' }, { status: 'proofGeneration' }, { status: 'broadcast' }];
+    const shown: Array<[string, number | undefined]> = [];
+    const taken: Array<{ requestId: string; statusAsked: number }> = [];
+    await wallet.swap(usdt, pepe, p.sellAmount, p.quote, bal.unspent, (t, seconds) => void shown.push([t, seconds]), {
+      accepted: (requestId) => void taken.push({ requestId, statusAsked: world.statusAsked }),
+    });
+    // The caller hears "taken" once, before the first look at how it ended: from then on the phone is not needed.
+    expect(taken).toEqual([{ requestId: 'req-1', statusAsked: 0 }]);
+    // The estimate is AnomaPay's own (45 here), asked with the very request that was sent.
+    expect(world.durationAsked).toBe(1);
+    expect(shown).toContainEqual(['AnomaPay가 받았습니다. 차례를 기다리는 중', 45]);
+    // Each stage is shown once, in the order the server went through them, without restarting the count.
+    const stages = shown.filter(([t]) => /검사하는 중|증명을 만드는 중|체인에 올리는 중/.test(t));
+    expect(stages.map(([t]) => t)).toEqual(['AnomaPay가 요청을 검사하는 중', 'AnomaPay가 증명을 만드는 중 (가장 오래 걸리는 단계)', '체인에 올리는 중']);
+    expect(stages.every(([, seconds]) => seconds === undefined)).toBe(true);
+    expect(diagnostics()).toMatch(/proofGeneration after \d+ s/);
+    expect(JSON.stringify(shown)).not.toContain('13초');
+  });
+
+  it('falls back to one minute, like the official app, when AnomaPay gives no estimate', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 2 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.duration = 0;
+    const shown: Array<[string, number | undefined]> = [];
+    const done = await wallet.swap(usdt, pepe, p.sellAmount, p.quote, bal.unspent, (t, seconds) => void shown.push([t, seconds]));
+    expect(done.txHash).toBe('0xfeed');
+    expect(shown).toContainEqual(['AnomaPay가 받았습니다. 차례를 기다리는 중', 60]);
+  });
+
+  it('starts from the fee it was shown, which saves a round trip, and never pays a fee that turned out too high', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 2 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    const feeOf = (sent: any) => quantities(created(sent));
+
+    world.feeAsked = 0;
+    await wallet.swap(usdt, pepe, p.sellAmount, p.quote, bal.unspent, step, { feeHint: p.fee });
+    expect(world.feeAsked).toBe(1);
+    expect(feeOf(world.submitted[0])).toContain(toUnits('0.05', 18));
+
+    // Without the hint: once to learn the fee, once to confirm it.
+    const other = new Wallet(newSeed());
+    other.patience = { total: 5000, pause: 2 };
+    const bal2 = await holding(other, usdt, '50');
+    world.feeAsked = 0;
+    await other.swap(usdt, pepe, p.sellAmount, p.quote, bal2.unspent, step);
+    expect(world.feeAsked).toBe(2);
+
+    // A hint ten times too high is not paid: the request is built again with what the server asks.
+    const third = new Wallet(newSeed());
+    third.patience = { total: 5000, pause: 2 };
+    const bal3 = await holding(third, usdt, '50');
+    await third.swap(usdt, pepe, p.sellAmount, p.quote, bal3.unspent, step, { feeHint: toUnits('0.5', 18) });
+    const out = feeOf(world.submitted.at(-1));
+    expect(out).toContain(toUnits('0.05', 18));
+    expect(out).not.toContain(toUnits('0.5', 18));
+  });
+
   it('reads an empty account and says when the indexer is still catching up', async () => {
     const wallet = new Wallet(newSeed());
     const bal = await wallet.balances();
@@ -210,7 +284,7 @@ describe('the phone wallet against stand-in servers', () => {
     // 50 in: 3 to the swap, 0.05 fee, 46.95 back. Out of the swap: the quoted minimum of PEPE.
     const out = quantities(created(sent));
     for (const expected of [toUnits('0.05', 18), toUnits('46.95', 18), BigInt(p.quote.minBuyAmount)]) expect(out).toContain(expected);
-    expect(steps.at(-1)).toContain('체인에 올라가는 중');
+    expect(steps.at(-1)).toContain('AnomaPay가 받았습니다');
 
     // The indexer keeps listing the record that was just spent for a few seconds. The wallet
     // must not offer it again in the meantime, and must say that something is still settling.
@@ -329,7 +403,7 @@ describe('the phone wallet against stand-in servers', () => {
 
     // AnomaPay's node was asked until it had the receipt, and only then was the deposit handed in.
     expect(world.receiptAsked).toBe(2);
-    expect(steps).toEqual(expect.arrayContaining(['처음 한 번만 하는 허용 거래 보내는 중', 'AnomaPay가 허용 거래를 확인하는 중', '서명하는 중']));
+    expect(steps).toEqual(expect.arrayContaining(['처음 한 번만 하는 허용 거래 보내는 중', 'AnomaPay가 허용 거래를 확인하는 중 (처음 한 번만)', '서명하는 중']));
     expect(world.submitted).toHaveLength(1);
     // The account's key reached the indexer before any money was sent to it.
     expect(world.keysAdded).toHaveLength(1);

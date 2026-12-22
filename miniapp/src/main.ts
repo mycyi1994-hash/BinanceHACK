@@ -13,7 +13,7 @@ import { parseDestination } from '../../src/core/transfer';
 import { type OrderView, type Prepared, executeOrder, prepareOrder } from './live';
 import './style.css';
 import { type Kept, api, inTelegram, keep, recall, tg } from './telegram';
-import { type Balances, Wallet, diagnostics, explain, log } from './wallet';
+import { type Balances, type Step, Wallet, diagnostics, explain, log } from './wallet';
 
 const SEED_KEY = 'seed-v1';
 const app = document.getElementById('app')!;
@@ -76,19 +76,40 @@ function pendingScreen(): void {
  * Runs a money step: locks the button, shows each stage, and on failure says why in one sentence.
  * `moved`: the step trades or sends money out (not a deposit); see nudgeBot.
  */
-async function run(buttonId: string, work: (step: (t: string) => void) => Promise<string>, moved = true): Promise<void> {
+async function run(buttonId: string, work: (step: Step) => Promise<string>, moved = true): Promise<void> {
   const button = el<HTMLButtonElement>(buttonId);
   const line = el<HTMLParagraphElement>('status');
   button.disabled = true;
   line.className = 'hint';
+  // The line says what is happening now. Once a step says how long it usually takes, the seconds
+  // are counted next to it, so a long wait is never a frozen screen.
+  let text = '';
+  let since = 0;
+  let expect = 0;
+  const paint = () => {
+    if (!since) return void (line.textContent = `${text}…`);
+    const waited = Math.round((Date.now() - since) / 1000);
+    line.textContent = `${text}… ${waited}초 지남 · 보통 ${expect}초쯤${waited > expect * 2 + 30 ? ' (평소보다 오래 걸리고 있습니다)' : ''}`;
+  };
+  const clock = setInterval(paint, 1000);
+  const step: Step = (t, expectSeconds) => {
+    text = t;
+    if (expectSeconds !== undefined) {
+      since = expectSeconds > 0 ? Date.now() : 0;
+      expect = expectSeconds;
+    }
+    paint();
+  };
   try {
-    const said = await work((t) => (line.textContent = `${t}…`));
+    const said = await work(step);
+    clearInterval(clock);
     // An empty answer means the work already showed its own closing screen.
     if (said) {
       line.textContent = said;
       line.className = 'good';
     }
   } catch (e) {
+    clearInterval(clock);
     log(`failed: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
     if (e instanceof PendingError) {
       // It may still go through: the bot is told to look at the chain, and this screen is left,
@@ -447,31 +468,42 @@ async function tradeScreen(side: 'buy' | 'sell' = 'buy'): Promise<void> {
       el<HTMLButtonElement>('approve').disabled = false;
       el<HTMLButtonElement>('price').disabled = false;
       el<HTMLButtonElement>('price').textContent = '가격 다시 받기';
-      return '이 가격은 잠깐만 유효합니다. 맞으면 승인을 눌러 주세요.';
+      return '이 가격은 잠깐만 유효합니다. 맞으면 승인을 눌러 주세요.\n승인하면 AnomaPay가 거래한 사람을 가리는 증명을 만들어 체인에 올립니다. 보통 1분쯤 걸립니다.';
     }),
   );
   on('approve', () =>
     run('approve', async (step) => {
-      if (!prepared) throw new Error('먼저 "가격 받기"를 눌러 주세요.');
-      // A price is only good for a short while. If the person took longer, get a new one first,
-      // and go on only if it is about as good as the one they saw.
-      if (!quoteIsFresh(prepared.quote, preparedAt)) {
-        const before = BigInt(prepared.quote.minBuyAmount);
-        step('가격 다시 받는 중');
-        await price();
-        if (BigInt(prepared.quote.minBuyAmount) * 1000n < before * 995n) throw new Error('그사이 가격이 바뀌었습니다. 위의 새 숫자를 확인하고 다시 승인해 주세요.');
+      // While a trade is on its way, asking for a new price would only confuse this screen.
+      const priceButton = el<HTMLButtonElement>('price');
+      priceButton.disabled = true;
+      try {
+        return await trade(step);
+      } catch (e) {
+        priceButton.disabled = false;
+        throw e;
       }
-      const { sell, buy, sellAmount, quote } = prepared;
-      const done = await w.swap(sell, buy, sellAmount, quote, bal.unspent, step);
-      void nudgeBot(true);
-      doneScreen(
-        `${fromUnits(sellAmount, sell.decimals, 6)} ${sell.symbol}를 내고 ${fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 6)} ${buy.symbol}를 받았습니다.${done.txHash ? ` (기록 ${short(done.txHash)})` : ''}`,
-        '계속 거래하기',
-        () => tradeScreen(side),
-      );
-      return '';
     }),
   );
+  const trade = async (step: Step): Promise<string> => {
+    if (!prepared) throw new Error('먼저 "가격 받기"를 눌러 주세요.');
+    // A price is only good for a short while. If the person took longer, get a new one first,
+    // and go on only if it is about as good as the one they saw.
+    if (!quoteIsFresh(prepared.quote, preparedAt)) {
+      const before = BigInt(prepared.quote.minBuyAmount);
+      step('가격 다시 받는 중');
+      await price();
+      if (BigInt(prepared.quote.minBuyAmount) * 1000n < before * 995n) throw new Error('그사이 가격이 바뀌었습니다. 위의 새 숫자를 확인하고 다시 승인해 주세요.');
+    }
+    const { sell, buy, sellAmount, quote, fee } = prepared;
+    const done = await w.swap(sell, buy, sellAmount, quote, bal.unspent, step, { feeHint: fee });
+    void nudgeBot(true);
+    doneScreen(
+      `${fromUnits(sellAmount, sell.decimals, 6)} ${sell.symbol}를 내고 ${fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 6)} ${buy.symbol}를 받았습니다.${done.txHash ? ` (기록 ${short(done.txHash)})` : ''}`,
+      '계속 거래하기',
+      () => tradeScreen(side),
+    );
+    return '';
+  };
 }
 
 // ---------- withdraw ----------
@@ -595,7 +627,8 @@ async function orderScreen(id: string): Promise<void> {
   show(`
     <h1>주문 승인</h1>
     <div class="card" id="quote"><p class="hint">AnomaPay에서 실제 가격 받는 중…</p></div>
-    <p class="hint">승인하면 이 폰이 서명해서 AnomaPay로 보냅니다. 보통 13초쯤 걸립니다.</p>
+    <p class="hint">승인하면 이 폰이 서명해서 AnomaPay로 보냅니다. AnomaPay가 거래한 사람을 가리는 증명을 만들어 체인에 올리는 데 보통 1분쯤 걸립니다.</p>
+    <p id="sent" class="good" hidden>AnomaPay가 주문을 받았습니다. 이 화면은 닫아도 됩니다. 끝나면 봇이 채팅으로 알려 드립니다.</p>
     <p id="status" class="hint"></p>
     <button id="approve" disabled>승인</button>
     <button id="cancel" class="secondary">닫기</button>`);
@@ -644,7 +677,12 @@ async function orderScreen(id: string): Promise<void> {
       }
       let result;
       try {
-        result = await executeOrder(w, prepared!, step);
+        result = await executeOrder(w, prepared!, step, () => {
+          // AnomaPay has the order. The bot is told at once and watches the chain from here, so
+          // this screen is no longer needed for the trade to finish.
+          void api(`${path}/result`, { sent: true }).catch(() => undefined);
+          el('sent').hidden = false;
+        });
       } catch (e) {
         // "Not known yet" is told apart from "failed": the trade may still go through.
         await api(`${path}/result`, { ok: false, pending: e instanceof PendingError, error: explain(e) }).catch(() => undefined);

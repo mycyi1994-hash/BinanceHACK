@@ -139,3 +139,59 @@ describe('private swap request (official toolkit, offline)', () => {
     expect(wire).not.toContain(Buffer.from(keyring.authorityKeyPair.privateKey).toString('hex'));
   });
 });
+
+describe('following a request on AnomaPay', () => {
+  const answers = (list: Array<unknown>) => {
+    const asked: string[] = [];
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`);
+      const next = list.shift();
+      return typeof next === 'number' ? new Response('{}', { status: next }) : new Response(JSON.stringify(next), { status: 200 });
+    }) as typeof fetch;
+    return { asked, fetchFn };
+  };
+
+  it('reports each stage once on the way, and only the server\'s own word ends the wait', async () => {
+    const { AnomaPayBackend } = await import('../src/core/anomapay.js');
+    const { asked, fetchFn } = answers([{ status: 'pending' }, { status: 'pending' }, 503, { status: 'proofGeneration' }, { status: 'broadcast' }, { status: 'completed', transactionHash: '0xdone' }]);
+    const stages: string[] = [];
+    const result = await new AnomaPayBackend('https://stand-in.test', fetchFn).waitFor('r1', 5000, 1, (s) => void stages.push(s));
+    expect(result).toEqual({ status: 'completed', transactionHash: '0xdone' });
+    expect(stages).toEqual(['pending', 'proofGeneration', 'broadcast']);
+    expect(asked.every((a) => a === 'GET /transactions/r1')).toBe(true);
+  });
+
+  it('asks AnomaPay how long a request should take, with the same body it would send', async () => {
+    const { AnomaPayBackend } = await import('../src/core/anomapay.js');
+    const { asked, fetchFn } = answers([{ estimatedTotalSeconds: 42.4 }, { somethingElse: true }, 500]);
+    const backend = new AnomaPayBackend('https://stand-in.test', fetchFn);
+    const parameters = { resources: [] } as never;
+    expect(await backend.estimateDuration('bsc', parameters)).toBe(42);
+    expect(asked).toEqual(['POST /transactions/bsc/estimate-duration']);
+    // An answer without a usable number, or no answer, is an error: the caller then shows the usual minute.
+    await expect(backend.estimateDuration('bsc', parameters)).rejects.toThrow();
+    await expect(backend.estimateDuration('bsc', parameters)).rejects.toThrow();
+  });
+});
+
+describe('the key that encrypts stored see-only keys', () => {
+  it('may be 32 random bytes in base64 or a typed phrase, and what one seals only the same one opens', async () => {
+    const { Sealer } = await import('../src/bot/store.js');
+    const { randomBytes } = await import('node:crypto');
+    const base64 = randomBytes(32).toString('base64');
+    const phrase = 'a phrase typed into a settings page, long enough';
+    for (const secret of [base64, phrase]) {
+      const sealed = new Sealer(secret).seal('see-only keys');
+      expect(sealed).not.toContain('see-only');
+      expect(new Sealer(secret).open(sealed)).toBe('see-only keys');
+      expect(() => new Sealer(`${secret}x`).open(sealed)).toThrow();
+    }
+    // A base64 key is used as it is (as before), not stretched like a phrase.
+    const { createDecipheriv } = await import('node:crypto');
+    const raw = Buffer.from(new Sealer(base64).seal('x'), 'base64');
+    const d = createDecipheriv('aes-256-gcm', Buffer.from(base64, 'base64'), raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    expect(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString()).toBe('x');
+    expect(() => new Sealer('too short')).toThrow(/20 characters/);
+  });
+});

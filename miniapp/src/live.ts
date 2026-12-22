@@ -45,7 +45,8 @@ export async function prepareOrder(wallet: Wallet, order: OrderView): Promise<Pr
   return { sell, buy, sellAmount, quote, fee, balances, received: Number(fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 12).replace(/,/g, '')) };
 }
 
-export async function executeOrder(wallet: Wallet, p: Prepared, step: Step): Promise<{ received: number; txHash?: string }> {
-  const done = await wallet.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step);
+/** `accepted` is called once AnomaPay has taken the order; the rest happens on AnomaPay's side. */
+export async function executeOrder(wallet: Wallet, p: Prepared, step: Step, accepted?: (requestId: string) => void): Promise<{ received: number; txHash?: string }> {
+  const done = await wallet.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { feeHint: p.fee, accepted });
   return { received: p.received, txHash: done.txHash };
 }

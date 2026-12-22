@@ -46,8 +46,10 @@ export function quoteExpiresAt(quote: SwapQuote): number | undefined {
 }
 
 /**
- * Whether a quote received at `receivedAt` can still be signed and sent. AnomaPay needs about
- * 13 seconds to prove and submit, so a quote about to run out is fetched again first.
+ * Whether a quote received at `receivedAt` can still be signed and sent. AnomaPay needs a while
+ * to prove and submit, so a quote about to run out is fetched again first. The official app
+ * refreshes a price when it has 5 seconds left; this is stricter (15 seconds, and never older
+ * than 25 seconds).
  */
 export function quoteIsFresh(quote: SwapQuote, receivedAt: number, now = Date.now()): boolean {
   const expires = quoteExpiresAt(quote);
@@ -92,17 +94,24 @@ export async function swapRequestBuilder(plan: SwapPlan): Promise<(fee: bigint) 
       .build();
 }
 
-/** The official app's fee loop: stop once the fee used is within 5% of what the server asks. */
+/**
+ * The official app's fee loop: stop once the fee used is within 5% of what the server asks.
+ * `startFee`: a fee the server named a moment ago for the same request (for example when the
+ * price was shown). Starting from it usually saves one round trip before sending.
+ */
 export async function settleFee(
   build: (fee: bigint) => Parameters,
   estimate: (parameters: Parameters) => Promise<bigint>,
   maxRounds = 6,
+  startFee = 0n,
 ): Promise<{ parameters: Parameters; fee: bigint }> {
-  let fee = 0n;
+  let fee = startFee;
   let parameters = build(fee);
   for (let i = 0; i < maxRounds; i++) {
     const asked = await estimate(parameters);
-    if (fee * 100n >= asked * 95n) return { parameters, fee };
+    // A starting fee that turns out clearly too high is not paid: build again with what is asked.
+    const startedTooHigh = i === 0 && startFee > 0n && fee * 100n > asked * 105n;
+    if (fee * 100n >= asked * 95n && !startedTooHigh) return { parameters, fee };
     fee = asked;
     parameters = build(fee);
   }

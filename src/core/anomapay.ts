@@ -5,8 +5,9 @@
 // Status: the indexer calls were run live with throwaway keys (it answers from any region; it
 // takes keys with or without 0x, answers 401 for a key it has not been given, and accepts the
 // same key twice).
-// The backend calls (quote, fee, submit) are not run yet: AnomaPay answers HTTP 451 to blocked
-// regions, so they must be tried from an allowed one (for example South Korea).
+// The backend answers HTTP 451 to blocked regions. Quote, fee, submit, result and receipt were
+// run with real money from South Korea on 2026-12-22 (a deposit and a swap went through).
+// estimateDuration is written from the official app's code and not yet seen answering.
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';
 
@@ -47,7 +48,8 @@ export interface SwapQuote {
 }
 
 export interface TransactionResult {
-  status: 'pending' | 'completed' | 'failed' | string;
+  /** On the way: pending, validating, proofGeneration, broadcast. At the end: completed or failed. */
+  status: 'pending' | 'validating' | 'proofGeneration' | 'broadcast' | 'completed' | 'failed' | string;
   transactionHash?: string;
   error?: string;
 }
@@ -145,15 +147,30 @@ export class AnomaPayBackend {
   }
 
   /**
+   * How long AnomaPay expects this request to take, in seconds, given its queue right now.
+   * AnomaPay makes the proof that hides who is behind a transaction on its own servers, and that
+   * is most of the wait. The official app asks the same and assumes 60 seconds when it gets no answer.
+   */
+  async estimateDuration(network: string, parameters: Parameters): Promise<number> {
+    const r = await this.http.post<{ estimatedTotalSeconds?: number }>(`/transactions/${network}/estimate-duration`, toWire(parameters));
+    const seconds = Number(r?.estimatedTotalSeconds);
+    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('No duration estimate');
+    return Math.round(seconds);
+  }
+
+  /**
    * Asks every two seconds until AnomaPay itself says the transaction completed or failed.
    * A status check that fails (network, server hiccup) is simply tried again: only the server's
    * own word counts as an outcome. If none comes in time, the answer is PendingError, not failure.
+   * `onStage` hears each stage the server reports on the way (see TransactionResult.status).
    */
-  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000): Promise<TransactionResult> {
+  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void): Promise<TransactionResult> {
     const deadline = Date.now() + timeoutMs;
+    let stage = '';
     for (let misses = 0; ; ) {
       const r = await this.result(requestId).catch(() => undefined);
       if (r && (r.status === 'completed' || r.status === 'failed')) return r;
+      if (r && r.status !== stage) onStage?.((stage = r.status));
       misses = r ? 0 : misses + 1;
       if (Date.now() > deadline) throw new PendingError(requestId);
       await new Promise((ok) => setTimeout(ok, Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000)));

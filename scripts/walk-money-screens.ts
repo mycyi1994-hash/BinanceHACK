@@ -107,6 +107,10 @@ const world = {
   submitted: [] as any[],
   quotes: 0,
   statusAsked: 0,
+  /** Stages AnomaPay reports before the outcome, used up one per question. */
+  stages: [] as string[],
+  feeAsked: 0,
+  durationAsked: 0,
   /** What the stand-in chain node says about the deposit address, and the signed transactions it was handed. */
   deposit: { token: 0n, gas: 0n, allowance: 0n },
   rawSent: [] as Hex[],
@@ -129,12 +133,15 @@ async function standIn(route: any) {
     const buyAmount = units(got, buy.decimals);
     return answer(route, { quotes: [{ provider: 'bebop', buyAmount: buyAmount.toString(), minBuyAmount: ((buyAmount * 99n) / 100n).toString(), expiry: Math.floor(Date.now() / 1000) + world.expiryIn, approvalTarget: '0x3333333333333333333333333333333333333333', tx: { to: '0x4444444444444444444444444444444444444444', data: '0x123456', value: '0' } }] });
   }
+  if (url.pathname === '/transactions/bsc/estimate-duration') return world.durationAsked++, answer(route, { estimatedTotalSeconds: 45 });
   if (url.pathname === '/transactions/bsc/estimate-fee') {
+    world.feeAsked++;
     const t = tokenAt(JSON.parse(req.postData() ?? '{}').feeToken);
     return answer(route, { baseFee: units(t.symbol === 'USDT' ? 0.05 : 12_500, t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') return world.submitted.push(JSON.parse(req.postData() ?? '{}')), answer(route, { requestId: 'req-1' });
   if (url.pathname.startsWith('/transactions/receipt/')) return answer(route, { status: 'success' });
+  if (url.pathname === '/transactions/req-1' && world.stages.length) return world.statusAsked++, answer(route, { status: world.stages.shift() });
   if (url.pathname === '/transactions/req-1') return world.statusAsked++, answer(route, world.outcome === 'completed' ? { status: 'completed', transactionHash: `0x${'ab'.repeat(32)}` } : world.outcome === 'failed' ? { status: 'failed', error: 'slippage too high' } : { status: 'pending' });
   return answer(route, { error: 'no stand-in' }, 404);
 }
@@ -215,8 +222,19 @@ await a.locator('#amount').fill('4');
 check('changing the amount hides approve', !(await a.locator('#approve').isVisible()));
 await a.locator('#price').click();
 await a.locator('#approve:not([disabled])').waitFor({ timeout: 30000 });
+const before1 = await text(a, '#status');
+check('buy: the wait is announced honestly before approving (about a minute, not 13 seconds)', /보통 1분쯤/.test(before1) && !/13초/.test(await text(a)), before1);
+// AnomaPay goes through its stages slowly: the screen must name the stage and count the seconds.
+world.stages = ['pending', 'pending', 'validating', 'validating', ...Array(8).fill('proofGeneration'), 'broadcast', 'broadcast'];
+const feeBefore = world.feeAsked;
 await a.locator('#approve').click();
+const proving = a.locator('#status', { hasText: /증명을 만드는 중 \(가장 오래 걸리는 단계\)… \d+초 지남 · 보통 45초쯤/ });
+const sawProving = await proving.waitFor({ timeout: 20000 }).then(() => true, () => false);
+const during = await text(a, '#status').catch(() => '');
+check('buy: while waiting, the screen names the stage, counts the seconds and shows AnomaPay\'s own estimate', sawProving && world.durationAsked === 1, during);
+await shot(a, 'f7-waiting');
 await a.getByRole('heading', { name: '끝났습니다' }).waitFor({ timeout: 30000 });
+check('buy: the fee shown with the price is reused, so one fee question before sending instead of two', world.feeAsked - feeBefore === 1, `fee questions after pressing approve: ${world.feeAsked - feeBefore}`);
 const done1 = await text(a);
 check('buy: done screen', /4 USDT를 내고 990,000 PEPE를 받았습니다/.test(done1), done1.slice(0, 120));
 check('buy: one request sent, built from real records', world.submitted.length === 1 && consumed(world.submitted[0]) >= 1 && created(world.submitted[0]) >= 3, `consumed ${consumed(world.submitted[0])}, created ${created(world.submitted[0])}`);
@@ -387,10 +405,35 @@ await t.goto(o1.open);
 await t.locator('#approve:not([disabled])').waitFor({ timeout: 30000 });
 check('order screen: AnomaPay\'s own numbers', /내는 것 3 USDT/.test(await text(t, '#quote')) && /받는 것 742,500 PEPE/.test(await text(t, '#quote')), await text(t, '#quote'));
 await shot(t, 'f6-order');
+world.stages = ['pending', 'validating', 'proofGeneration', 'proofGeneration', 'broadcast'];
 await t.locator('#approve').click();
+const notice = await t.locator('#sent:not([hidden])').waitFor({ timeout: 20000 }).then(() => true, () => false);
+for (let i = 0; i < 30 && sent.length === 0; i++) await new Promise((ok) => setTimeout(ok, 100));
+check('order: as soon as AnomaPay takes it, the screen says it may be closed and the chat is told it was sent', notice && store.order(o1.id)?.status !== 'pending' && /AnomaPay로 보냈습니다/.test(sent[0] ?? '') && /닫아도 됩니다/.test(sent[0] ?? ''), `${await text(t, '#sent').catch(() => '')} | chat: ${(sent[0] ?? '').replace(/\n+/g, ' ').slice(0, 80)}`);
+await shot(t, 'f8-order-sent');
 await t.locator('#status.good').waitFor({ timeout: 30000 });
-check('order approved: the chat is told, with a public record link, and the order is closed', store.order(o1.id)?.status === 'filled' && /샀습니다/.test(sent.join(' ')) && /bscscan\.com\/tx\/0x(ab){32}/.test(sent.join(' ')), sent.join(' ').replace(/\n+/g, ' ').slice(0, 150));
+check('order approved: the chat is told, with a public record link, and the order is closed', store.order(o1.id)?.status === 'filled' && sent.length === 2 && /샀습니다/.test(sent[1]) && /bscscan\.com\/tx\/0x(ab){32}/.test(sent[1]), sent.join(' | ').replace(/\n+/g, ' ').slice(0, 220));
 check('the bot\'s balance did not move on the phone\'s word', store.user(USER.id).cash === 50);
+check('the buy counts once against today\'s limit', store.user(USER.id).spent.amount === 3, `spent today: ${store.user(USER.id).spent.amount}`);
+
+// The person closes the phone screen right after AnomaPay took the order. The trade still
+// finishes on AnomaPay's side, and the bot reports it from what the chain shows.
+sent.length = 0;
+world.stages = Array(200).fill('proofGeneration');
+const oc = await order('페페 2달러어치 사');
+await t.goto(oc.open);
+await t.locator('#approve:not([disabled])').waitFor({ timeout: 30000 });
+await t.locator('#approve').click();
+await t.locator('#sent:not([hidden])').waitFor({ timeout: 20000 });
+for (let i = 0; i < 30 && store.order(oc.id)?.status !== 'sent'; i++) await new Promise((ok) => setTimeout(ok, 100));
+await t.goto('about:blank');
+world.stages = [];
+check('closed screen: the order is on its way, nothing is called done or failed yet', store.order(oc.id)?.status === 'sent' && sent.length === 1 && !/샀습니다|실패/.test(sent.join(' ')), `order ${store.order(oc.id)?.status}, chat messages ${sent.length}`);
+// What the watcher does with its see-only keys: read the account and hand the balances to the engine.
+const expectedC = Number(store.order(oc.id)!.expected);
+for (const r of await engine.onBalances(USER.id, { USDT: 47.95, PEPE: 1_000_000 + expectedC * 0.98 })) sent.push(r.text);
+check('closed screen: the bot itself reports the fill once the chain shows it', store.order(oc.id)?.status === 'filled' && /샀습니다/.test(sent.at(-1) ?? '') && /체인에서 확인했습니다/.test(sent.at(-1) ?? ''), (sent.at(-1) ?? '').replace(/\n+/g, ' ').slice(0, 140));
+await engine.onBalances(USER.id, { USDT: 50, PEPE: 1_000_000 });
 
 // The chat's picture is out of date: it thinks there are 3,000,000 PEPE, the account has 1,000,000.
 store.update(USER.id, (u: any) => (u.positions = [{ symbol: 'PEPE', amount: 3_000_000, cost: 12, alerted: false }]));

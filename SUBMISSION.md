@@ -1,13 +1,15 @@
 # Submission kit (drafts)
 
 For the BNB Chain Privacy Hackathon, AnomaPay track. The submission form asks for four links.
-**Post nothing below until a real deposit, swap and withdrawal have gone through**: the drafts
-describe the bot as working with real money, and that has not been shown yet.
+
+State on 2026-12-22: a real deposit and a real private swap went through from the stand-alone
+page. **Post nothing below until selling, sending out and one order started from the Telegram
+chat have also gone through with real money**: the drafts describe the whole bot as working.
 
 | Link the form asks for | What to give | State |
 |---|---|---|
 | Codebase | This repository | Ready |
-| App website | The bot's Telegram link (`https://t.me/<bot name>`), or the stand-alone wallet page built into `docs/` | Needs a bot from @BotFather and a host; the page needs GitHub Pages turned on |
+| App website | The bot's Telegram link: `https://t.me/AnomaEASYbot` (second choice: the stand-alone wallet page built into `docs/`) | The bot exists; its server still has to be hosted (README, "Hosting it") |
 | X post | Draft below | Draft |
 | Video pitch | Script below | Draft |
 
@@ -48,7 +50,7 @@ Record on a phone, in Telegram, with real money and small amounts. One take per 
 | 1 | A block explorer page of an ordinary wallet: a list of token buys | "This is what a normal trading-bot wallet looks like to everyone else. What I bought, how much, when. Trackers and copy traders live on this." |
 | 2 | Telegram: press Start, then 계좌 만들기; the account appears | "This bot trades inside AnomaPay instead. Making an account takes one tap. No sign-up, no email. The key that moves money is made on my phone and stays there." |
 | 3 | The bot shows the deposit address; then its message that money arrived; tap "move" | "I send USDT from an exchange. The bot tells me when it lands, and one tap moves it into the hidden account." |
-| 4 | Type `페페 30달러어치 사`; the order card; tap 승인; the phone screen with exact amounts; "샀습니다" | "I type what I want. The bot shows the order and my own limits apply. I approve on my phone, which signs it. About thirteen seconds." |
+| 4 | Type `페페 30달러어치 사`; the order card; tap 승인; the phone screen with exact amounts; "샀습니다" | "I type what I want. The bot shows the order and my own limits apply. I approve on my phone, which signs it. Making the trade private takes AnomaPay about a minute, so I do not wait: I close the screen and the bot tells me when it is done." (Cut the wait in the edit; show the two chat messages.) |
 | 5 | The transaction on a block explorer | "Here is that trade on the chain. It shows a swap happened. It does not show who made it. My wallet is not there." |
 | 6 | `잔고` with profit and loss; then the stop alert arriving with its two buttons | "The server holds see-only keys, so it can watch my hidden balance and speak first: the price reached my stop line, sell or keep? It cannot sell by itself. It cannot move money at all." |
 | 7 | 출금 screen, then the repository | "Withdraw whenever, to a wallet or to another AnomaPay address. Private trading, in the app people already trade in. The code is open." |

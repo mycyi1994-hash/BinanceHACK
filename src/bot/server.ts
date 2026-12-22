@@ -19,7 +19,8 @@ export interface ServerOptions {
   /** Sends the bot's replies into the user's chat. */
   send: (userId: number, replies: Reply[]) => Promise<void>;
   /** Live mode: the phone says the hidden balance changed, so read it from the chain again. */
-  onChanged?: (userId: number) => void;
+  /** `awaiting`: an order is on its way, so the chain is read more often for a few minutes. */
+  onChanged?: (userId: number, awaiting?: boolean) => void;
   /** Live mode: the phone asks for the one-time approval gas. Resolves true if it was sent. */
   onGasAsked?: (userId: number) => Promise<boolean>;
 }
@@ -105,7 +106,13 @@ export function createMiniAppServer(o: ServerOptions) {
       }
       if (req.method === 'POST' && m[2]) {
         if (o.mode !== 'live') return json(res, 409, { error: 'practice-mode' });
-        const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string; pending?: boolean };
+        const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string; pending?: boolean; sent?: boolean };
+        if (b.sent === true) {
+          // AnomaPay has taken the order. From here the bot watches the chain for it.
+          await o.send(userId, o.engine.onOrderSent(userId, order.id));
+          o.onChanged?.(userId, true);
+          return json(res, 200, { ok: true });
+        }
         // The phone's word is used for the chat message only. The balance the bot shows is read
         // from the chain with the see-only keys right after this.
         const result =
@@ -122,6 +129,11 @@ export function createMiniAppServer(o: ServerOptions) {
 
   return createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://x').pathname;
+    // For the host's "is it up" check.
+    if (path === '/health') {
+      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+      return;
+    }
     if (path.startsWith('/api/')) {
       api(req, res, path).catch(() => json(res, 400, { error: 'bad-request' }));
       return;
