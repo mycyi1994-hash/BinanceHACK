@@ -3,7 +3,7 @@
 // (read from its code on 2026-12-22), using the same toolkit classes.
 //
 // This runs on the phone only, because it signs with the authority key.
-// Status: a swap made this way went through with real money on 2026-12-22.
+// Status: a swap made this way has gone through with real money.
 import {
   type AppResource,
   type Parameters,

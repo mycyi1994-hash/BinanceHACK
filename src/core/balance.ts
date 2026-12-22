@@ -2,7 +2,7 @@
 // Nothing here can spend. The bot server uses this to watch; the phone uses it to pick what to sell.
 // Mirrors the official web app's steps (read from its code on 2026-12-22).
 //
-// Status: run with real money on 2026-12-22: the record of a deposit was found, opened and then
+// Status: run with real money: the record of a deposit was found, opened and then
 // spent in a private trade.
 import { type AppResource, attachNullifiers, deserializeResourcesPayload, pickNonEphemeralResources } from '@anomaorg/anoma-app-sdk';
 import { NullifierKey } from '@anomaorg/arm-bindings';

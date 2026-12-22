@@ -4,7 +4,7 @@
 // Each step is written to a diagnostics log (never keys, never request bodies), so that when a
 // real-money step fails the exact server answer can be copied and looked at.
 //
-// Status: a deposit and a swap went through with real money on 2026-12-22. Selling and sending out
+// Status: a deposit and a swap have gone through with real money. Selling and sending out
 // use the same steps and are covered by offline tests, but have not been run with real money yet.
 import { type AppResource, type Parameters, type UserKeyring, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
 import type { Hex, PrivateKeyAccount } from 'viem';

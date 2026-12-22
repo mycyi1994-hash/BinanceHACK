@@ -6,35 +6,16 @@
 // What is real and what is a stand-in is written at the top of scripts/walk/stage.ts. No real
 // money and no real AnomaPay transaction is involved.
 // Needs Playwright with a Chromium browser on this machine (npm i -D playwright; npx playwright install chromium).
-import { mkdirSync } from 'node:fs';
 import { parseTransaction } from 'viem';
 import { seedToWords } from '../src/core/backup.js';
+import { check, pause, perform, shot, text, until } from './walk/report.js';
 import { type World, chain, newWorld, openStage } from './walk/stage.js';
-
-const shotsAt = process.argv.indexOf('--shots');
-const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
-if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 const stage = await openStage({ web: 5199, api: 8798 });
 const { web, engine, store, sent, signedIn } = stage;
 const said = (id: number) => sent.filter((m) => m.to === id).map((m) => m.text);
-const text = async (p: any, sel = '#app') => (await p.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
-const shot = async (p: any, name: string) => void (SHOTS && (await p.waitForTimeout(400), await p.screenshot({ path: `${SHOTS}/${name}.png` })));
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until(is: () => boolean | Promise<boolean>, ms = 15_000): Promise<boolean> {
-  for (const end = Date.now() + ms; Date.now() < end; await pause(100)) if (await is()) return true;
-  return false;
-}
 const created = (b: any) => b.resources.filter((r: any) => r.created).length;
 const consumed = (b: any) => b.resources.filter((r: any) => r.consumed).length;
-
-let failed = 0;
-let passed = 0;
-const check = (label: string, ok: boolean, detail = '') => {
-  if (ok) passed++;
-  else failed++;
-  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
-};
 
 // ---------- what a person does, in small steps ----------
 /** A new account, straight to the home screen. */
@@ -511,18 +492,4 @@ const acts: Record<string, () => Promise<void>> = {
 };
 const worlds: World[] = [];
 
-const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
-await Promise.all(
-  Object.entries(acts)
-    .filter(([name]) => !only || name.includes(only))
-    .map(([name, act]) =>
-      act().catch((e) => {
-        failed++;
-        console.log(`FAIL ${name} stopped: ${String(e).slice(0, 600)}`);
-      }),
-    ),
-);
-const errors = worlds.flatMap((w) => w.errors);
-console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed}) | requests handed to the stand-in: ${worlds.reduce((n, w) => n + w.submitted.length, 0)} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`);
-await stage.close();
-process.exit(failed || errors.length ? 1 : 0);
+await perform(acts, worlds, stage.close, () => ` | requests handed to the stand-in: ${worlds.reduce((n, w) => n + w.submitted.length, 0)}`);

@@ -175,7 +175,7 @@ export interface Look {
   patience?: { total: number; pause: number };
 }
 
-export async function openStage(ports: { web: number; api: number }) {
+export async function openBrowser() {
   let chromium: any;
   try {
     ({ chromium } = createRequire(import.meta.url)('playwright'));
@@ -183,6 +183,31 @@ export async function openStage(ports: { web: number; api: number }) {
     console.error('This needs Playwright: npm i -D playwright && npx playwright install chromium');
     process.exit(2);
   }
+  const browser = await chromium.launch();
+  return {
+    close: () => browser.close(),
+    /** A browser window. With a world it finds that world outside, without one the real internet. */
+    async window(o: Look, world?: World) {
+      const [width, height] = [o.width ?? 390, o.height ?? 844];
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.scale ?? 1, locale: (o.lang ?? 'ko') === 'ko' ? 'ko-KR' : 'en-US', timezoneId: 'Asia/Seoul', colorScheme: o.dark ? 'dark' : 'light', hasTouch: width < 600 });
+      if (world) {
+        await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
+        await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
+        if (!world.livePrices) await ctx.route('https://api.dexscreener.com/**', prices);
+      }
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(30_000);
+      if (world) {
+        // A refusal the walk itself arranged is no error of the page.
+        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
+        page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+      }
+      return page;
+    },
+  };
+}
+
+export async function openStage(ports: { web: number; api: number }) {
   const vite = await createServer({
     configFile: `${ROOT}/miniapp/vite.config.ts`,
     logLevel: 'error',
@@ -217,28 +242,21 @@ export async function openStage(ports: { web: number; api: number }) {
     send: async (to: number, replies: Reply[]) => void replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])) })), onChanged: () => undefined, onGasAsked: async () => false,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
-  const browser = await chromium.launch();
-
+  const browser = await openBrowser();
   return {
     web: `http://localhost:${ports.web}/walk.html`,
     engine, store, sent,
     /** What Telegram adds to the address when it opens the app for this person. */
     signedIn: (id: number, lang: 'en' | 'ko' = 'ko') =>
       `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, TOKEN))}&tgWebAppVersion=8.0&tgWebAppPlatform=ios`,
+    /** The phone app: open `web` in it. */
     async phone(world: World, o: Look = {}) {
-      const lang = o.lang ?? 'ko';
-      const ctx = await browser.newContext({ viewport: { width: o.width ?? 390, height: o.height ?? 844 }, deviceScaleFactor: o.scale ?? 1, locale: lang === 'ko' ? 'ko-KR' : 'en-US', timezoneId: 'Asia/Seoul', colorScheme: o.dark ? 'dark' : 'light', hasTouch: true });
-      await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
-      await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
-      if (!world.livePrices) await ctx.route('https://api.dexscreener.com/**', prices);
-      await ctx.addInitScript((w: unknown) => ((window as any).__walk = w), { holds: world.holds, past: world.past, costs: world.costs, patience: o.patience });
-      const page = await ctx.newPage();
-      page.setDefaultTimeout(30_000);
-      // A refusal the walk itself arranged is no error of the page.
-      page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
-      page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+      const page = await browser.window(o, world);
+      await page.context().addInitScript((w: unknown) => ((window as any).__walk = w), { holds: world.holds, past: world.past, costs: world.costs, patience: o.patience });
       return page;
     },
+    /** Any other page, such as the web page. */
+    window: browser.window,
     async close() {
       await browser.close();
       apiServer.close();

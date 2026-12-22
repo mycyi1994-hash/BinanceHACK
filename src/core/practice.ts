@@ -5,7 +5,7 @@ import { type Position, applyFill } from './rules.js';
 import { type Step, remember } from './trail.js';
 
 export const PRACTICE_GRANT = 100;
-/** Taken from every practice trade: about what AnomaPay kept from a real one on 2026-12-22. */
+/** Taken from every practice trade: about what AnomaPay kept from a real one. */
 export const PRACTICE_FEE = 0.026;
 
 export interface Book {

@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "test", "scripts", "miniapp/src", "miniapp/vite.config.ts"]
+  "include": ["src", "test", "scripts", "miniapp/src", "miniapp/vite.config.ts", "site/src", "site/vite.config.ts"]
 }

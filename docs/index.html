@@ -1,19 +1,139 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app https://bsc-rpc.publicnode.com https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org https://api.dexscreener.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.dexscreener.com https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>남들이 못 보는 계좌</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script type="module" crossorigin src="./assets/index-DIIkX_K8.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/utils-CV4PQoMQ.js">
-    <link rel="modulepreload" crossorigin href="./assets/withTimeout-CtWtO5rf.js">
-    <link rel="modulepreload" crossorigin href="./assets/secp256k1-DbwR4vRR.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-CvagavJI.css">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+    <title>AnomaEASY: everyone sees the trade, no one sees you</title>
+    <meta name="description" content="A Telegram bot for private trading on BNB Chain. The public record shows what was traded, never who did it. Try the real bot on this page with pretend money." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mycyi1994-hash.github.io/BinanceHACK/" />
+    <meta property="og:title" content="AnomaEASY: everyone sees the trade, no one sees you" />
+    <meta property="og:description" content="A Telegram bot for private trading on BNB Chain. The public record shows what was traded, never who did it. Try the real bot on this page with pretend money." />
+    <meta property="og:image" content="https://mycyi1994-hash.github.io/BinanceHACK/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Is the bot's server running? "yes" makes Telegram the first button on the page. -->
+    <meta name="bot" content="no" data-link="https://t.me/AnomaEASYbot?start=practice" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%23ffe11c'/%3E%3Cpath d='M15 22l34-1 .4 13.4L15.4 35.4z' fill='%23131417'/%3E%3C/svg%3E" />
+    <script src="./forward.js"></script>
+    <script type="module" crossorigin src="./assets/index-CRiDWUmI.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CBEMxWBL.css">
   </head>
   <body>
-    <main id="app"></main>
+    <div id="page"><a class="strip gone" id="have" href="./app/"><span>Your wallet is in this browser.</span><b>Open it<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;stroke-width:2.4"><path d="M9 6l6 6-6 6"/></svg></b></a>
+<header class="hero">
+  <div class="out">
+    <div class="bar-top">
+      <a class="name" href="./"><svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg><b>AnomaEASY</b></a>
+      <nav><a href="#seen">What others see</a><a href="#how">How it works</a><a href="#limits">What it cannot hide</a></nav>
+    </div>
+    <div class="say-it">
+      <h1>Everyone sees the trade.<br>No one sees <span class="mine secret" id="secret">you</span>.</h1>
+      <p class="lead">A Telegram bot that buys and sells memecoins, stocks and coins on BNB Chain. Other bots leave your wallet address on every trade. This one leaves a black bar.</p>
+      <div class="ways"><a class="pill" href="./app/">Open the app</a><a class="pill soft" href="https://github.com/mycyi1994-hash/BinanceHACK">Source code</a></div>
+      <p class="small sub note">The bot’s server is not switched on yet. Its real code already runs in the chat on this page, and the app works on its own.</p>
+    </div>
+    <div class="slot">
+      <p class="told"><b id="outcap">This is all that gets out</b><small class="small sub">An ordinary bot writes your wallet address where the black bar is.</small></p>
+      <div class="slips" id="slips"><div class="paper draw"><div class="cap"><span>BNB Chain public record</span><span>anyone can read</span></div><div class="kv"><span>Time</span><span>18:42:07<small>example</small></span></div><div class="kv"><span>Paid</span><span>3 USDT</span></div><div class="kv"><span>Got</span><span>742,500 PEPE</span></div><div class="kv"><span>Trader</span><span><i class="bar" role="img" aria-label="hidden" style="width:9.2em"></i></span></div></div></div>
+    </div>
+  </div>
+  <div class="in" id="in">
+    <div class="bar-top">
+      <span class="own" id="own">Only you see this side</span>
+      <span class="tools"><button type="button" id="lang" lang="ko" aria-label="Change language">한국어</button><a href="https://github.com/mycyi1994-hash/BinanceHACK">Source code</a></span>
+    </div>
+    <div class="seg eyes" id="eyes" data-at="0"><button type="button" data-at="0" aria-pressed="true">You see</button><button type="button" data-at="1" aria-pressed="false">Others see</button></div>
+    <section class="chat" id="try" aria-label="Try the bot">
+      <div class="chat-top"><svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg><span><b>AnomaEASY</b><small id="prices">live prices, pretend money</small></span><button type="button" class="round" id="again" aria-label="Start over" title="Start over"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;stroke-width:2"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5"/></svg></button></div>
+      <div class="log" id="log" role="log" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" spellcheck="false" placeholder="Type to the bot" aria-label="Type to the bot"><button aria-label="Send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;stroke-width:2.4"><path d="M12 20V5m0 0-6.5 6.5M12 5l6.5 6.5"/></svg></button></form>
+    </section>
+    <p class="small real">This is the bot’s real code, running inside this page.</p>
+  </div>
+</header><main>
+<section class="look night" id="seen">
+  <div class="wrap">
+    <div class="two"><h2>Now look yourself up</h2><p class="lead">Anyone can search any address on BNB Chain. No login, no permission, and you never find out who did.</p></div>
+    <div class="find"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:26px;height:26px;stroke-width:2"><path d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4"/></svg><span class="num">0x1234567890abcdef1234567890abcdef12345678</span><small>example address</small></div>
+    <p class="whose" id="whose">This is an example. Make a trade in the chat above, and your own will be here.</p>
+    <div class="answers" id="answers"><div class="answer naked"><h3>With an ordinary trading bot</h3><div class="paper"><div class="kv"><span>Money in</span><span><span class="open">100 USDT</span></span></div><div class="kv"><span>Trades</span><span><span class="open"><small>18:42</small>3 USDT → 742,500 PEPE</span><span class="open"><small>09:15</small>25 USDT → 0.0621 Tesla</span></span></div><div class="kv"><span>Holds now</span><span><span class="open">742,500 PEPE</span><span class="open">0.0621 Tesla</span><span class="open">72 USDT</span></span></div><div class="kv"><span>Winning or losing</span><span><span class="open">+4.2%</span></span></div></div><p>Whoever finds this address sees all of it, forever, and can copy each trade as it happens.</p></div><div class="answer hidden"><h3>With AnomaEASY</h3><div class="paper"><div class="kv"><span>Money in</span><span><span>100 USDT into AnomaPay</span></span></div><div class="kv"><span>Trades</span><span><i class="bar" role="img" aria-label="hidden" style="width:12em"></i></span></div><div class="kv"><span>Holds now</span><span><i class="bar" role="img" aria-label="hidden" style="width:8em"></i></span></div><div class="kv"><span>Winning or losing</span><span><i class="bar" role="img" aria-label="hidden" style="width:4em"></i></span></div></div><p>They see that money went into AnomaPay. The trail ends there.</p></div></div>
+    <p class="copy small">Copying is automatic by now. <a href="https://www.quicknode.com/guides/quicknode-products/streams/copytrading-bot" rel="noopener" target="_blank">Quicknode’s public guide</a> builds a BNB Chain bot that repeats the purchases of any wallet you point it at.</p>
+  </div>
+</section>
+<section class="hide" id="hidden">
+  <div class="wrap split">
+    <div class="ask-it">
+      <h2>How well hidden?<br>The bot tells you.</h2>
+      <p class="lead">Hiding is not yes or no. If you put money in and trade a minute later, a stranger can guess that it was you. Wait, and others trade in the meantime.</p>
+      <div class="panel">
+        <label for="wait">I put in 100 USDT and trade <b id="waited">1 day</b> later</label>
+        <input type="range" id="wait" min="0" max="6" step="1" value="4" aria-label="How long you wait" aria-valuetext="1 day">
+        <div class="ends small sub"><span>1 minute</span><span>1 week</span></div>
+        <div class="line-of"><span class="sub">How much you trade</span><div class="seg" id="size" data-at="0"><button type="button" data-at="0" aria-pressed="true">10 USDT</button><button type="button" data-at="1" aria-pressed="false">100 USDT</button></div></div>
+        <div class="verdict"><p class="sub">Could a stranger tell that it was me?</p><div id="verdict" aria-live="polite"><p class="level" data-level="possible">With some luck.</p><div class="meter" data-level="possible"><i></i><i></i><i></i></div><p>Other people added only 18 hidden records in between.</p></div></div>
+      </div>
+      <p class="small sub">This is the same rule the bot uses. It is a rule of thumb, not a proof.</p>
+    </div>
+    <div class="crowd-side">
+      <div class="seg eyes" id="crowdeyes" data-at="0"><button type="button" data-at="0" aria-pressed="true">You see</button><button type="button" data-at="1" aria-pressed="false">Others see</button></div>
+      <div class="crowd-dots" id="crowd"><svg viewBox="-100 -100 200 200" role="img" aria-label="Other people leave about 18 hidden records in that time. Each dot is one of them."><circle cx="8.5" cy="0.0" r="7.44"/><circle cx="-10.8" cy="9.9" r="7.44"/><circle cx="1.7" cy="-18.9" r="7.44"/><circle cx="13.7" cy="17.8" r="7.44"/><circle cx="-25.1" cy="-4.4" r="7.44"/><circle cx="23.7" cy="-15.1" r="7.44"/><circle cx="-7.9" cy="29.5" r="7.44"/><circle cx="-15.1" cy="-29.2" r="7.44" class="you"/><circle cx="32.9" cy="12.0" r="7.44"/><circle cx="-34.2" cy="14.1" r="7.44"/><circle cx="16.5" cy="-35.2" r="7.44"/><circle cx="12.2" cy="38.8" r="7.44"/><circle cx="-36.7" cy="-21.3" r="7.44"/><circle cx="43.1" cy="-9.5" r="7.44"/><circle cx="-26.3" cy="37.4" r="7.44"/><circle cx="-6.1" cy="-46.9" r="7.44"/><circle cx="37.3" cy="31.4" r="7.44"/><circle cx="-50.2" cy="2.1" r="7.44"/><circle cx="36.6" cy="-36.4" r="7.44"/></svg></div>
+      <p class="which" id="which" aria-hidden="true">Which one is you?</p>
+      <p class="sub" id="dots">Other people leave about 18 hidden records in that time. Each dot is one of them.</p>
+      <p class="small sub num" id="counted">Counted on BNB Chain on December 22, 2026: 11,659 hidden records, 18 from 24 hours, 280 from 7 days.</p>
+    </div>
+  </div>
+</section>
+<section class="steps" id="how">
+  <div class="wrap"><h2>From Start to your first trade</h2></div>
+  <ol class="phones"><li><img src="./shots/en-open.webp" width="390" height="844" loading="lazy" decoding="async" alt="The screen after opening an account"><h3><i>1</i>Open an account</h3><p>One tap. No name, no email, no waiting. The key that moves money is made on your phone and stays there.</p></li><li><img src="./shots/en-deposit.webp" width="390" height="844" loading="lazy" decoding="async" alt="The deposit screen"><h3><i>2</i>Put in a little USDT</h3><p>Send it to your own deposit address from an exchange or a wallet. The bot tells you when it is there, and one tap moves it in.</p></li><li><img src="./shots/en-approve.webp" width="390" height="844" loading="lazy" decoding="async" alt="The approval screen with its yellow button"><h3><i>3</i>Order in the chat, approve on the phone</h3><p>Type “buy 10 PEPE” or tap a button. The phone shows what you get, what it costs and what others will see. Only the yellow button moves money.</p></li><li><img src="./shots/en-others.webp" width="390" height="844" loading="lazy" decoding="async" alt="The account as others see it, with black bars"><h3><i>4</i>Look back as a stranger</h3><p>About a minute later the trade is done. One switch shows your account the way everyone else sees it.</p></li></ol>
+</section>
+<section class="who">
+  <div class="wrap">
+    <div class="two"><h2>The bot can look.<br>Only your phone can pay.</h2><p class="lead">The bot’s server keeps keys that open your balance, so it can warn you in time. The key that signs a payment is made on your phone and never leaves it.</p></div>
+    <table><thead><tr><td></td><th scope="col">What you have</th><th scope="col">What you trade</th><th scope="col">Who you are</th><th scope="col">Can spend it</th></tr></thead>
+    <tbody><tr><th scope="row">You</th><td data-col="What you have">all of it</td><td data-col="What you trade">all of it</td><td data-col="Who you are">only you know</td><td data-col="Can spend it"><b class="mine">Yes, with the yellow button</b></td></tr><tr><th scope="row">The bot’s server</th><td data-col="What you have">sees it, to warn you in time</td><td data-col="What you trade">sees it</td><td data-col="Who you are">your Telegram number</td><td data-col="Can spend it">No</td></tr><tr><th scope="row">AnomaPay’s servers</th><td data-col="What you have">only what a trade uses</td><td data-col="What you trade">see it, to make the proof</td><td data-col="Who you are">an account without a name</td><td data-col="Can spend it">No</td></tr><tr><th scope="row">Everyone else</th><td data-col="What you have"><i class="bar" role="img" aria-label="hidden" style="width:7em"></i></td><td data-col="What you trade">the trade, without a name</td><td data-col="Who you are"><i class="bar" role="img" aria-label="hidden" style="width:7em"></i></td><td data-col="Can spend it">No</td></tr></tbody></table>
+    <div class="cards"><div><h3>Do not take our word for it</h3><p><code>npm run prove:server</code> opens an account the way a phone does, takes everything the server was given, and tries to spend with it. It cannot.</p></div><p>A bot that can sign for you can be made to sign for someone else. Attackers drained 3 million dollars from 11 users of <a href="https://cointelegraph.com/news/banana-gun-crypto-bot-refunds-3m" rel="noopener" target="_blank">Banana Gun</a> in September 2024, and 953,000 dollars from 48 wallets of <a href="https://cointelegraph.com/news/bloom-bot-hackers-953k-faster-popcorn" rel="noopener" target="_blank">Bloom</a> users in October 2026. Both promised to pay it back.</p></div>
+  </div>
+</section>
+<section class="first">
+  <div class="wrap split">
+    <div><h2>It speaks first.<br>It never trades alone.</h2><p class="lead">Prices move while you work and while you sleep. The bot watches, tells you, and waits for your answer.</p><p class="small">Three of its real messages, with example numbers.</p></div>
+    <ul class="notes"><li><span class="who-says"><svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg>AnomaEASY<time>03:12</time></span><p><span class="t">📉 <b>Pepe (PEPE) is down 11.4% since you bought it</b>
+You paid 10 USDT, now it is worth 8.86 USDT. Your line is −10%.
+Sell? Nothing is sold until you approve.</span></p></li><li><span class="who-says"><svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg>AnomaEASY<time>09:00</time></span><p><span class="t">🗓 <b>Time for your scheduled buy</b>
+🔶 5 USDT of BNB, every day at 09:00
+Price now 871.2 USDT
+Nothing is bought until you approve.</span></p></li><li><span class="who-says"><svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg>AnomaEASY<time>14:26</time></span><p><span class="t">🔔 <b>Tesla (TSLAB) reached 440 USDT</b>
+Now 440.6 USDT, +4.6% since you set this alert.
+Nothing was traded.</span></p></li></ul>
+  </div>
+  <div class="wrap shelf">
+    <div class="two"><h3>31 things to trade</h3><p>All paid in USDT, all inside AnomaPay. Tap one to try it in the chat.</p></div>
+    <div class="row"><b>Memecoins</b><span><button type="button" data-coin="PEPE"><i aria-hidden="true">🐸</i>PEPE</button><button type="button" data-coin="FLOKI"><i aria-hidden="true">🐕</i>FLOKI</button><button type="button" data-coin="CHEEMS"><i aria-hidden="true">🐶</i>CHEEMS</button><button type="button" data-coin="BABYDOGE"><i aria-hidden="true">🐾</i>BABYDOGE</button><button type="button" data-coin="$BANANA"><i aria-hidden="true">🍌</i>BANANA</button><button type="button" data-coin="MUBARAK"><i aria-hidden="true">🌙</i>MUBARAK</button><button type="button" data-coin="TUT"><i aria-hidden="true">🎓</i>TUT</button><button type="button" data-coin="BROCCOLI"><i aria-hidden="true">🥦</i>BROCCOLI</button><button type="button" data-coin="币安人生"><i aria-hidden="true">🌴</i>BinanceLife</button><button type="button" data-coin="哈基米"><i aria-hidden="true">🐱</i>Hajimi</button><button type="button" data-coin="龙虾"><i aria-hidden="true">🦞</i>Lobster</button></span></div><div class="row"><b>Stocks</b><span><button type="button" data-coin="QQQB"><i aria-hidden="true">📊</i>Nasdaq 100</button><button type="button" data-coin="SPYB"><i aria-hidden="true">🏛</i>S&#38;P 500</button><button type="button" data-coin="TSLAB"><i aria-hidden="true">🚗</i>Tesla</button><button type="button" data-coin="NVDAB"><i aria-hidden="true">🎮</i>NVIDIA</button><button type="button" data-coin="AAPLB"><i aria-hidden="true">🍎</i>Apple</button><button type="button" data-coin="SPCXB"><i aria-hidden="true">🚀</i>SpaceX</button><button type="button" data-coin="CRCLB"><i aria-hidden="true">⭕</i>Circle</button><button type="button" data-coin="MUB"><i aria-hidden="true">🧠</i>Micron</button><button type="button" data-coin="SNDKB"><i aria-hidden="true">💾</i>Sandisk</button><button type="button" data-coin="MSTRB"><i aria-hidden="true">🟠</i>Strategy</button><button type="button" data-coin="GMEB"><i aria-hidden="true">🕹</i>GameStop</button><button type="button" data-coin="BNCB"><i aria-hidden="true">🏦</i>CEA Industries</button></span></div><div class="row"><b>Coins and gold</b><span><button type="button" data-coin="WBNB"><i aria-hidden="true">🔶</i>BNB</button><button type="button" data-coin="ETH"><i aria-hidden="true">💎</i>ETH</button><button type="button" data-coin="XAN"><i aria-hidden="true">🕶</i>XAN</button><button type="button" data-coin="XAUM"><i aria-hidden="true">🥇</i>XAUM</button><button type="button" data-coin="LINK"><i aria-hidden="true">🔗</i>LINK</button><button type="button" data-coin="UNI"><i aria-hidden="true">🦄</i>UNI</button><button type="button" data-coin="AAVE"><i aria-hidden="true">👻</i>AAVE</button><button type="button" data-coin="WLFI"><i aria-hidden="true">🦅</i>WLFI</button></span></div>
+  </div>
+</section>
+<section class="limits" id="limits">
+  <div class="wrap">
+    <div class="two"><h2>What it cannot hide</h2><p class="lead">Better to hear it here than to find out later.</p></div>
+    <dl><div><dt>The trade itself</dt><dd>What was swapped, how much and when stands in the public record. Only the name is missing.</dd></div><div><dt>Money going in and out</dt><dd>Your deposit address and the address you send to are ordinary ones. Everyone can see them, and the amounts.</dd></div><div><dt>A small crowd</dt><dd>AnomaPay on BNB Chain is young. When few people trade, a guess is easier. That is why the bot counts them for you.</dd></div><div><dt>AnomaPay’s own servers</dt><dd>They make the proof that hides you, so they see the trade and can tell that two trades belong to one account. They get no name, and no key that signs.</dd></div><div><dt>The bot’s server</dt><dd>It can read your balance, and the app inside Telegram comes from it. Someone who breaks in cannot pay with what is there, but could show you a changed app the next time you open it. The app without the bot avoids both. Then nobody warns you either.</dd></div><div><dt>Time</dt><dd>The proof takes about a minute, so this is not a tool for being first.</dd></div></dl>
+  </div>
+</section>
+<section class="questions">
+  <div class="wrap split">
+    <h2>Questions</h2>
+    <div><details><summary>Did Anoma or Binance make this?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. AnomaEASY is an independent, open-source project. It uses AnomaPay’s public servers and Anoma’s open-source toolkit. The stock tokens are Binance’s.</p></details><details><summary>What does it cost?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>The bot takes nothing. AnomaPay charges a fee for putting a trade on the chain. It was about 0.03 USDT when we traded for real. The app shows the fee before you approve.</p></details><details><summary>What if I lose my phone?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>Your 24 words bring everything back on a new one. Without the words nobody can do that: not the bot, and not us.</p></details><details><summary>What if the bot disappears?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>Your money is in AnomaPay, not with the bot. The app works without it in any browser, and all of the code is public.</p></details><details><summary>Where does it work?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>Wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.</p></details><details><summary>Should I use a lot of money?<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px;stroke-width:2"><path d="M12 5v14M5 12h14"/></svg></summary><p>No. This is new and nobody has audited it. A real deposit and a real trade have gone through, with very little money. Start like that.</p></details></div>
+  </div>
+</section></main>
+<footer class="end night">
+  <div class="wrap">
+    <div class="last"><div><h2>Let them look.</h2><p class="lead">The trade is there for everyone. You are not.</p><div class="ways"><a class="pill" href="./app/">Open the app</a><a class="pill soft" href="https://github.com/mycyi1994-hash/BinanceHACK">Source code</a></div></div><div class="paper draw"><div class="cap"><span>BNB Chain public record</span><span>anyone can read</span></div><div class="kv"><span>Time</span><span>18:42:07<small></small></span></div><div class="kv"><span>Paid</span><span>3 USDT</span></div><div class="kv"><span>Got</span><span>742,500 PEPE</span></div><div class="kv"><span>Trader</span><span><i class="bar" role="img" aria-label="hidden" style="width:9.2em"></i></span></div></div></div>
+    <div class="fine small"><p>Independent and open source, with no fee of its own. Not made by Anoma, AnomaPay, Binance or Telegram. For adults (18+) and personal use.</p><p>An entry to the BNB Chain Privacy Hackathon, AnomaPay track.</p><p><a href="https://github.com/mycyi1994-hash/BinanceHACK">Source code</a> · <a href="https://github.com/mycyi1994-hash/BinanceHACK/blob/HEAD/LICENSE">MIT licence</a></p></div>
+  </div>
+</footer></div>
   </body>
 </html>

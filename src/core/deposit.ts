@@ -3,7 +3,7 @@
 // so the deposit address needs gas only once, for the approval of Permit2 (see chain.ts).
 // Mirrors the official web app (read from its code on 2026-12-22).
 //
-// Status: a deposit made this way went through with real money on 2026-12-22.
+// Status: a deposit made this way has gone through with real money.
 import { type Parameters, type UserKeyring, TransferBuilder } from '@anomaorg/anoma-app-sdk';
 import { type Hex, type PrivateKeyAccount, hexToBytes } from 'viem';
 import { PERMIT2 } from './chain.js';
