@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
@@ -432,16 +432,19 @@ describe('looking after the bot', () => {
   });
   it('tells the operator about trouble once an hour, without saying who or which address', async () => {
     const sent: string[] = [];
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let now = 0;
     const op = new Operator(77, async (_id, text) => sent.push(text), () => now);
     op.report('Something broke', new Error(`user 123456789 at 0x${'ab'.repeat(20)} <b>`));
     op.report('Something broke', 'again');
     expect(sent).toEqual(['⚠️ Something broke\nuser … at 0x…  b ']);
+    expect(log.mock.calls[0]).toEqual(['Something broke: user … at 0x… <b>']);
     now = 3600_001;
     op.report('Something broke', 'again');
     expect(sent).toHaveLength(2);
     new Operator(undefined, async (_id, text) => sent.push(text)).report('quiet');
     expect(sent).toHaveLength(2);
+    log.mockRestore();
   });
   it('counts accounts and trades without naming anyone', async () => {
     const { engine, press, practising } = setup();

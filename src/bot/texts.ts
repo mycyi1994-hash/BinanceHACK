@@ -83,7 +83,7 @@ const en = {
     '<code>buy 5 BNB every day at 9</code>\n' +
     '<code>deposit</code>, <code>withdraw</code>, <code>limits</code>, <code>coins</code>, <code>practice</code>\n\n' +
     '<b>Who can do what</b>\n' +
-    'I can look and ask. I cannot trade: every order waits for the yellow button on your phone.\n\n' +
+    'I can look and ask. I cannot trade: every order waits for the yellow button on your phone. Telegram keeps chats with bots on its servers, so it could read this one.\n\n' +
     '<i>AnomaEASY is an independent, open-source project. It is not made by Anoma, AnomaPay, Binance or Telegram, and it takes no fee of its own.</i>',
   unclear: 'I did not understand that.\n\nTry <code>buy 10 PEPE</code>, <code>sell all PEPE</code> or <code>balance</code>.',
   noToken: (word?: string) => `${word ? `“${esc(word)}” is not` : 'That is not'} on AnomaPay’s list, so it cannot be traded there.`,
@@ -315,7 +315,7 @@ const ko: Words = {
     '<code>매일 9시 비앤비 5달러 사줘</code>\n' +
     '<code>입금</code>, <code>출금</code>, <code>한도</code>, <code>목록</code>, <code>연습</code>\n\n' +
     '<b>누가 무엇을 할 수 있나</b>\n' +
-    '저는 보고 물어볼 수만 있습니다. 거래는 못 합니다. 모든 주문은 폰의 노란 버튼을 눌러야 나갑니다.\n\n' +
+    '저는 보고 물어볼 수만 있습니다. 거래는 못 합니다. 모든 주문은 폰의 노란 버튼을 눌러야 나갑니다. 봇과의 대화는 텔레그램 서버에 남으므로, 텔레그램은 이 글을 볼 수 있습니다.\n\n' +
     '<i>AnomaEASY는 독립적으로 만든 공개 소스 프로젝트입니다. Anoma, AnomaPay, Binance, Telegram이 만든 것이 아니며, 따로 받는 수수료가 없습니다.</i>',
   unclear: '무슨 뜻인지 모르겠습니다.\n\n<code>페페 10달러 사</code>, <code>페페 전부 팔아</code>, <code>잔고</code>처럼 보내 보세요.',
   noToken: (word) => `${word ? `“${esc(word)}”: ` : ''}AnomaPay 목록에 없어서 거래할 수 없습니다.`,

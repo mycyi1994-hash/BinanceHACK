@@ -88,7 +88,7 @@ const en = {
     in: (what: string) => `${what} put into AnomaPay`, out: (what: string) => `${what} paid out`,
     maybe: 'if an ordinary address was used',
     askTrade: 'Could they put your deposit and your trade together?', askNow: 'If you traded right now, could they put the two together?',
-    levels: { easy: 'Easily', possible: 'With luck', hard: 'Hardly' },
+    levels: { easy: 'Easily', possible: 'With some luck', hard: 'Hardly' },
     tips: ['Wait a while after you add money.', 'Use round amounts such as 5, 10, 25 or 50.', 'Never send money back to the wallet it came from.'],
     tipsHead: 'To hide better',
     rule: 'This is a rule of thumb, not a proof.',
@@ -97,6 +97,12 @@ const en = {
     checkYes: 'We read the public record of your last trade. <b>Your deposit address is in it.</b>',
     checkFail: 'No public node answered. Please try again in a moment.',
     crowd: (total: string, day: string) => `<b>${total}</b> hidden records are in AnomaPay on BNB Chain, <b>${day}</b> of them from the last 24 hours. The more there are, the harder it is to pick you out.`,
+    more: 'Who sees more than a stranger',
+    helpers: {
+      bot: ['The bot’s server', 'Your balance and your orders, so that it can warn you in time. It cannot pay.'],
+      telegram: ['Telegram', 'What you and the bot write to each other. It keeps chats with bots on its servers.'],
+      anomaPay: ['AnomaPay', 'Each trade, because it makes the proof that hides you. It gets no name.'],
+    },
   },
 
   trade: {
@@ -316,6 +322,12 @@ const ko: PhoneWords = {
     checkYes: '마지막 거래의 공개 기록을 읽어 봤습니다. <b>내 입금 주소가 들어 있습니다.</b>',
     checkFail: '답하는 공개 서버가 없습니다. 잠시 뒤 다시 해 주세요.',
     crowd: (total, day) => `BNB Chain의 AnomaPay에는 숨은 기록이 <b>${total}개</b> 있고, 그중 <b>${day}개</b>가 최근 24시간에 생겼습니다. 많을수록 나를 골라내기 어렵습니다.`,
+    more: '남보다 더 보는 곳',
+    helpers: {
+      bot: ['봇 서버', '잔액과 주문을 봅니다. 그래야 제때 알려 줄 수 있습니다. 돈은 보낼 수 없습니다.'],
+      telegram: ['텔레그램', '나와 봇이 주고받은 글을 볼 수 있습니다. 봇과의 대화는 텔레그램 서버에 남습니다.'],
+      anomaPay: ['AnomaPay', '나를 가리는 증명을 만드느라 거래를 하나하나 봅니다. 이름은 받지 않습니다.'],
+    },
   },
 
   trade: {

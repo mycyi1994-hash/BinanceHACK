@@ -6,7 +6,7 @@
 // takes keys with or without 0x, answers 401 for a key it has not been given, and accepts the
 // same key twice).
 // The backend answers HTTP 451 to blocked regions. Quote, fee, submit, result and receipt were
-// run with real money from South Korea (a deposit and a swap went through).
+// run with real money (a deposit and a swap went through).
 // estimateDuration is written from the official app's code and not yet seen answering.
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';

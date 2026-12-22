@@ -143,19 +143,19 @@ describe('calling the network from a web page', () => {
     } finally {
       vi.stubGlobal('fetch', real);
     }
-    expect(calledOn).toHaveLength(3);
+    expect(calledOn).toHaveLength(4);
     for (const self of calledOn) expect(self === undefined || self === globalThis).toBe(true);
   });
 });
 
 describe('live prices (DexScreener format)', () => {
   it('takes the deepest pool, caches briefly, and drops prices that got old', async () => {
-    let calls = 0;
     let now = 1_000_000;
+    const asked: string[] = [];
     const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
     const fake = (async (url: string) => {
-      calls++;
-      expect(url).toContain(pepe);
+      asked.push(url);
+      if (!url.includes(pepe)) return new Response('[]');
       return new Response(JSON.stringify([
         { baseToken: { address: pepe.toUpperCase().replace('0X', '0x') }, priceUsd: '0.0000039', liquidity: { usd: 240000 } },
         { baseToken: { address: pepe }, priceUsd: '0.0000099', liquidity: { usd: 900 } },
@@ -163,13 +163,26 @@ describe('live prices (DexScreener format)', () => {
       ]));
     }) as unknown as typeof fetch;
     const src = new DexScreenerPrices(chain, fake, 20_000, () => now);
+    expect(await Promise.all([src.prices(['PEPE']), src.prices(['PEPE'])])).toEqual([{ PEPE: 0.0000039 }, { PEPE: 0.0000039 }]);
     expect(await src.prices(['PEPE'])).toEqual({ PEPE: 0.0000039 });
-    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 0.0000039 });
-    expect(calls).toBe(1);
+    // The list has more tokens than one call takes.
+    expect(asked).toHaveLength(2);
     now += 21_000;
     await src.prices(['PEPE']);
-    expect(calls).toBe(2);
+    expect(asked).toHaveLength(4);
     const down = new DexScreenerPrices(chain, (async () => new Response('', { status: 500 })) as unknown as typeof fetch, 20_000, () => now);
     expect(await down.prices(['PEPE'])).toEqual({});
+  });
+
+  it('asks for the whole list whatever is wanted, so the price source cannot tell what an account holds', async () => {
+    const asked = async (symbols: string[]) => {
+      const urls: string[] = [];
+      await new DexScreenerPrices(chain, (async (url: string) => (urls.push(url), new Response('[]'))) as unknown as typeof fetch).prices(symbols);
+      return urls;
+    };
+    const one = await asked(['PEPE']);
+    expect(await asked(['TSLAB', 'BNB'])).toEqual(one);
+    for (const t of chain.tokens) expect(one.join()).toContain(t.address);
+    expect(await asked([])).toEqual([]);
   });
 });

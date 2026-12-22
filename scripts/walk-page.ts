@@ -138,12 +138,13 @@ const acts: Record<string, () => Promise<void>> = {
   },
 
   async 'the app next door'() {
-    const { p } = await visitor({ lang: 'en', width: 390, height: 844 });
+    const { p, hosts } = await visitor({ lang: 'en', width: 390, height: 844 });
     await arrive(p);
     await p.locator('.ways .pill').first().click();
     await p.locator('#open').click();
     await p.locator('.stampmark').waitFor();
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
+    check('without the bot, Telegram never hears of it', ![...hosts].some((h) => /telegram/.test(h)), [...hosts].join(' '));
     await arrive(p);
     check('back on the page: it says that a wallet is here', await p.locator('#have').isVisible(), await text(p, '#have'));
     await p.locator('#have').click();

@@ -1,7 +1,7 @@
 // Live prices from DexScreener's public API (no key, not limited by region), by token address.
 // Used by the bot server for balances and stop alerts. The price an order really gets always
 // comes from AnomaPay's own quote on the phone, never from here.
-import type { ChainSettings } from './config.js';
+import type { ChainSettings, TokenInfo } from './config.js';
 import type { PriceSource } from './prices.js';
 
 interface Pair {
@@ -19,6 +19,9 @@ export interface Market {
 
 export class DexScreenerPrices implements PriceSource {
   private cache = new Map<string, Market & { at: number }>();
+  /** When the whole list was last read without a gap. */
+  private readAt = -Infinity;
+  private reading?: Promise<void>;
 
   constructor(
     private chain: ChainSettings,
@@ -33,32 +36,42 @@ export class DexScreenerPrices implements PriceSource {
   }
 
   async market(symbols: string[]): Promise<Record<string, Market>> {
-    const tokens = symbols.flatMap((s) => this.chain.tokens.filter((t) => t.symbol === s));
-    const stale = tokens.filter((t) => (this.cache.get(t.symbol)?.at ?? 0) < this.now() - this.maxAgeMs);
-    // The endpoint takes at most 30 addresses per call.
-    for (let i = 0; i < stale.length; i += 30) {
-      const batch = stale.slice(i, i + 30);
-      const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${batch.map((t) => t.address).join(',')}`);
-      if (!res.ok) continue;
-      const best = new Map<string, Market & { liquidity: number }>();
-      for (const p of (await res.json()) as Pair[]) {
-        const address = p.baseToken.address.toLowerCase();
-        const price = Number(p.priceUsd);
-        const liquidity = p.liquidity?.usd ?? 0;
-        // Several pools trade the same token: trust the deepest one.
-        if (price > 0 && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: p.priceChange?.h24 });
-      }
-      for (const t of batch) {
-        const found = best.get(t.address.toLowerCase());
-        if (found) this.cache.set(t.symbol, { price: found.price, day: found.day, at: this.now() });
-      }
-    }
+    if (symbols.length && this.readAt < this.now() - this.maxAgeMs) await (this.reading ??= this.readAll().finally(() => (this.reading = undefined)));
     const out: Record<string, Market> = {};
-    for (const t of tokens) {
-      const hit = this.cache.get(t.symbol);
+    for (const symbol of symbols) {
+      const hit = this.cache.get(symbol);
       // A price older than five minutes is not shown as current.
-      if (hit && hit.at >= this.now() - 300_000) out[t.symbol] = { price: hit.price, day: hit.day };
+      if (hit && hit.at >= this.now() - 300_000) out[symbol] = { price: hit.price, day: hit.day };
     }
     return out;
+  }
+
+  /**
+   * Always the whole list, in the same order for everybody. Asking only for the coins an account
+   * holds would tell the price source what is in it.
+   */
+  private async readAll(): Promise<void> {
+    // The endpoint takes at most 30 addresses per call.
+    const calls = Array.from({ length: Math.ceil(this.chain.tokens.length / 30) }, (_, i) => this.chain.tokens.slice(i * 30, i * 30 + 30));
+    const came = await Promise.all(calls.map((tokens) => this.read(tokens)));
+    if (came.every(Boolean)) this.readAt = this.now();
+  }
+
+  private async read(tokens: TokenInfo[]): Promise<boolean> {
+    const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`);
+    if (!res.ok) return false;
+    const best = new Map<string, Market & { liquidity: number }>();
+    for (const p of (await res.json()) as Pair[]) {
+      const address = p.baseToken.address.toLowerCase();
+      const price = Number(p.priceUsd);
+      const liquidity = p.liquidity?.usd ?? 0;
+      // Several pools trade the same token: trust the deepest one.
+      if (price > 0 && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: p.priceChange?.h24 });
+    }
+    for (const t of tokens) {
+      const found = best.get(t.address.toLowerCase());
+      if (found) this.cache.set(t.symbol, { price: found.price, day: found.day, at: this.now() });
+    }
+    return true;
   }
 }

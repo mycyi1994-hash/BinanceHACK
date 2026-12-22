@@ -4,7 +4,7 @@
 // nobody else used AnomaPay in between. This file turns that into an honest, plain answer.
 // It is a rule of thumb, not a proof, and every place that shows it says so.
 
-/** Hidden records an own deposit and an own trade add. Measured on BNB Chain on 2026-12-22: 1 and 4. */
+/** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
 export const RECORDS_PER_DEPOSIT = 1;
 export const RECORDS_PER_TRADE = 4;
 /** From this many records by other people in between, the bot calls it a good moment. */

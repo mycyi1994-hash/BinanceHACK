@@ -24,7 +24,7 @@ import { DexScreenerPrices } from '../core/market.js';
 import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
 import { Engine } from './engine.js';
-import { Operator } from './operator.js';
+import { Operator, anonymous } from './operator.js';
 import { createMiniAppServer } from './server.js';
 import { Sealer, Store } from './store.js';
 import { createBot, setProfile } from './telegram.js';
@@ -89,7 +89,7 @@ if (mode === 'live') {
     indexer: new AnomaPayIndexer(),
     send,
     gasFunder: env.GAS_FUNDER_KEY ? privateKeyToAccount(env.GAS_FUNDER_KEY as `0x${string}`) : undefined,
-    log: (line) => console.log(line),
+    log: (line) => console.log(anonymous(line)),
   });
 }
 

@@ -83,6 +83,7 @@ const en = {
     rows: [
       ['You', 'all of it', 'all of it', 'only you know', 'Yes, with the yellow button'],
       ['The bot’s server', 'sees it, to warn you in time', 'sees it', 'your Telegram number', 'No'],
+      ['Telegram', 'only what the chat says', 'only what the chat says', 'your Telegram account', 'No'],
       ['AnomaPay’s servers', 'only what a trade uses', 'see it, to make the proof', 'an account without a name', 'No'],
       ['Everyone else', '#', 'the trade, without a name', '#', 'No'],
     ],
@@ -107,8 +108,8 @@ const en = {
       ['Money going in and out', 'Your deposit address and the address you send to are ordinary ones. Everyone can see them, and the amounts.'],
       ['A small crowd', 'AnomaPay on BNB Chain is young. When few people trade, a guess is easier. That is why the bot counts them for you.'],
       ['AnomaPay’s own servers', 'They make the proof that hides you, so they see the trade and can tell that two trades belong to one account. They get no name, and no key that signs.'],
-      ['The bot’s server', 'It can read your balance, and the app inside Telegram comes from it. Someone who breaks in cannot pay with what is there, but could show you a changed app the next time you open it. The app without the bot avoids both. Then nobody warns you either.'],
-      ['Time', 'The proof takes about a minute, so this is not a tool for being first.'],
+      ['The bot’s server', 'It can read your balance, and the app inside Telegram comes from it. Someone who breaks in cannot pay with what is there, but could show you a changed app the next time you open it.'],
+      ['Telegram', 'It keeps chats with bots on its servers, so it could read your orders and the bot’s answers. If you use the app without the bot, neither Telegram nor the bot’s server sees anything. Then nobody warns you either.'],
     ] as Array<[string, string]>,
   },
 
@@ -117,6 +118,7 @@ const en = {
     list: [
       ['Did Anoma or Binance make this?', 'No. AnomaEASY is an independent, open-source project. It uses AnomaPay’s public servers and Anoma’s open-source toolkit. The stock tokens are Binance’s.'],
       ['What does it cost?', 'The bot takes nothing. AnomaPay charges a fee for putting a trade on the chain. It was about 0.03 USDT when we traded for real. The app shows the fee before you approve.'],
+      ['How long does a trade take?', 'About a minute. That is how long AnomaPay needs for the proof that hides you, so this is not a tool for being first. You can close the app, and the bot tells you when it is done.'],
       ['What if I lose my phone?', 'Your 24 words bring everything back on a new one. Without the words nobody can do that: not the bot, and not us.'],
       ['What if the bot disappears?', 'Your money is in AnomaPay, not with the bot. The app works without it in any browser, and all of the code is public.'],
       ['Where does it work?', 'Wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.'],
@@ -215,6 +217,7 @@ const ko: SiteWords = {
     rows: [
       ['나', '전부', '전부', '나만 압니다', '예, 노란 버튼으로'],
       ['봇 서버', '제때 알리려고 봅니다', '봅니다', '텔레그램 번호', '아니요'],
+      ['텔레그램', '대화에 나온 만큼만', '대화에 나온 만큼만', '내 텔레그램 계정', '아니요'],
       ['AnomaPay 서버', '거래에 쓰는 만큼만', '증명을 만드느라 봅니다', '이름 없는 계좌 하나', '아니요'],
       ['그 밖의 모두', '#', '이름 없는 거래만', '#', '아니요'],
     ],
@@ -239,8 +242,8 @@ const ko: SiteWords = {
       ['들어오고 나가는 돈', '입금 주소와 돈을 보내는 주소는 보통 주소입니다. 주소도 금액도 누구나 볼 수 있습니다.'],
       ['아직 적은 사람 수', 'BNB Chain의 AnomaPay는 나온 지 얼마 안 됐습니다. 거래하는 사람이 적으면 짐작하기 쉽습니다. 그래서 봇이 대신 세어 줍니다.'],
       ['AnomaPay 서버', '나를 가리는 증명을 여기서 만들기 때문에 거래 내용을 보고, 두 거래가 한 계좌의 것임을 알 수 있습니다. 이름과 서명 열쇠는 받지 않습니다.'],
-      ['봇 서버', '내 잔고를 읽을 수 있고, 텔레그램 안의 앱도 여기서 옵니다. 누가 침입해도 거기 있는 것으로 돈을 보낼 수는 없지만, 다음에 열 때 가짜 앱을 보여 줄 수는 있습니다. 봇 없이 앱만 쓰면 둘 다 피할 수 있습니다. 대신 제때 알려 주는 사람도 없습니다.'],
-      ['시간', '증명에 1분쯤 걸립니다. 남보다 먼저 사는 용도로는 맞지 않습니다.'],
+      ['봇 서버', '내 잔고를 읽을 수 있고, 텔레그램 안의 앱도 여기서 옵니다. 누가 침입해도 거기 있는 것으로 돈을 보낼 수는 없지만, 다음에 열 때 가짜 앱을 보여 줄 수는 있습니다.'],
+      ['텔레그램', '봇과의 대화는 텔레그램 서버에 남으므로, 텔레그램은 내 주문과 봇의 대답을 볼 수 있습니다. 봇 없이 앱만 쓰면 봇 서버도 텔레그램도 아무것도 못 봅니다. 대신 제때 알려 주는 사람도 없습니다.'],
     ],
   },
 
@@ -249,6 +252,7 @@ const ko: SiteWords = {
     list: [
       ['Anoma나 Binance가 만든 것인가요?', '아닙니다. AnomaEASY는 독립적으로 만든 공개 소스 프로젝트입니다. AnomaPay의 공개 서버와 Anoma의 공개 도구를 씁니다. 주식 토큰은 Binance의 것입니다.'],
       ['비용은 얼마인가요?', '봇은 아무것도 받지 않습니다. 거래를 체인에 올리는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 승인하기 전에 앱이 수수료를 보여 줍니다.'],
+      ['거래는 얼마나 걸리나요?', '1분쯤 걸립니다. 나를 가리는 증명을 AnomaPay가 만드는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다. 앱을 닫아도 되고, 끝나면 봇이 알려 줍니다.'],
       ['폰을 잃어버리면요?', '24개 단어가 있으면 새 폰에서 전부 되찾습니다. 단어가 없으면 봇도, 만든 사람도 되찾아 줄 수 없습니다.'],
       ['봇이 사라지면요?', '돈은 봇이 아니라 AnomaPay 안에 있습니다. 앱은 봇 없이도 아무 브라우저에서나 되고, 코드는 전부 공개되어 있습니다.'],
       ['어디서 쓸 수 있나요?', 'AnomaPay가 서비스하는 곳에서 됩니다. 예를 들어 미국에서는 안 됩니다. 연습은 어디서나 됩니다.'],
