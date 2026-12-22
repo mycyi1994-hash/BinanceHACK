@@ -42,3 +42,4 @@ button.small { padding: 9px; font-size: 14px; font-weight: 500; }
 ol.words { columns: 2; margin: 0; padding-left: 28px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; line-height: 1.9; }
 pre.log { background: var(--card); border-radius: 10px; padding: 12px; font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-all; max-height: 60vh; overflow: auto; }
 [hidden] { display: none !important; }
+#status { white-space: pre-line; }

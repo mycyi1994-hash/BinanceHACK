@@ -15,7 +15,8 @@ export class DexScreenerPrices implements PriceSource {
 
   constructor(
     private chain: ChainSettings,
-    private fetchFn: typeof fetch = fetch,
+    // Wrapped, not stored bare: a browser refuses `fetch` called as a method of another object.
+    private fetchFn: typeof fetch = (input, init) => fetch(input, init),
     private maxAgeMs = 20_000,
     private now: () => number = Date.now,
   ) {}

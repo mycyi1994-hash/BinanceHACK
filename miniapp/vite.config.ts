@@ -28,6 +28,7 @@ export default defineConfig({
   plugins: [lockDown()],
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
-  optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'] },
+  // Its one old-style (CommonJS) dependency still has to be pre-bundled, or the dev server cannot load it.
+  optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'], include: ['@anomaorg/anoma-app-sdk > crc-32'] },
   server: { proxy: { '/api': 'http://localhost:8787' } },
 });

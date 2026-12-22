@@ -25,11 +25,10 @@ export interface WatcherOptions {
   log?: (line: string) => void;
 }
 
-const bare = (hex: string) => hex.replace(/^0x/, '');
+/** How many deposit addresses of one Telegram user the gas helper pays for, ever. */
+const MAX_GAS_GIFTS = 3;
 
 export class Watcher {
-  /** Discovery keys already registered with the indexer (an account can be replaced by another). */
-  private registered = new Set<string>();
   private running = new Map<number, Promise<void>>();
   private gasQueue: Promise<unknown> = Promise.resolve();
   private readDeposit: (owner: Hex, token: Hex) => Promise<DepositState>;
@@ -59,12 +58,8 @@ export class Watcher {
     const account = this.o.store.user(userId).account;
     if (!account?.sealedViewKeys) return;
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
-    if (!this.registered.has(keys.discoveryPublicKey)) {
-      // Tells AnomaPay's indexer to collect this account's records. Safe to repeat.
-      await this.o.indexer.addKeys(bare(keys.discoveryPublicKey), bare(keys.discoveryPrivateKey));
-      this.registered.add(keys.discoveryPublicKey);
-    }
-    const read = { discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex };
+    // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
+    const read = { discoveryPublicKey: keys.discoveryPublicKey as Hex, discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex };
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
     const unspent = await loadSettled(this.o.indexer, read, this.o.chain);
@@ -91,20 +86,26 @@ export class Watcher {
     await this.o.send(userId, this.o.engine.onDepositWaiting(userId, Number(exactUnits(state.tokenBalance, token.decimals))));
 
     // The deposit address must send one approval transaction in its life, and that needs a few
-    // cents' worth of BNB. If a gas helper is configured it sends that once, and only to an
-    // address that really holds a deposit, so it cannot be drained by empty accounts.
+    // cents' worth of BNB. If a gas helper is configured it sends that once per deposit address,
+    // only to an address that really holds a deposit, and for at most a few addresses per user,
+    // so it cannot be drained by empty or throwaway accounts.
     const funder = this.o.gasFunder;
+    const address = u.account.depositAddress;
     const needsGas = state.allowance < state.tokenBalance && state.gasBalance < state.approvalCost;
-    if (!funder || !needsGas || u.gasSentAt || state.tokenBalance < toUnits('1', token.decimals)) return { gasSent: false };
-    this.o.store.update(userId, (x) => (x.gasSentAt = Date.now()));
+    if (!funder || !needsGas || u.gasSentFor === address || (u.gasCount ?? 0) >= MAX_GAS_GIFTS || state.tokenBalance < toUnits('1', token.decimals)) return { gasSent: false };
+    const before = { gasSentFor: u.gasSentFor, gasCount: u.gasCount };
+    this.o.store.update(userId, (x) => {
+      x.gasSentFor = address;
+      x.gasCount = (x.gasCount ?? 0) + 1;
+    });
     const send = this.o.sendGas ?? sendGas;
-    const job = this.gasQueue.then(() => send(funder, u.account!.depositAddress as Hex, state.approvalCost * 2n));
+    const job = this.gasQueue.then(() => send(funder, address as Hex, state.approvalCost * 2n));
     this.gasQueue = job.catch(() => undefined);
     try {
       this.log(`gas sent to user ${userId}: ${await job}`);
       return { gasSent: true };
     } catch (e) {
-      this.o.store.update(userId, (x) => (x.gasSentAt = undefined));
+      this.o.store.update(userId, (x) => Object.assign(x, before));
       this.log(`gas for ${userId} failed: ${String(e)}`);
       return { gasSent: false };
     }

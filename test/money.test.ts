@@ -1,8 +1,9 @@
 // Deposit, withdrawal and transfer requests, built and signed offline with the official toolkit.
 import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { recoverTypedDataAddress, type Hex } from 'viem';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig } from '../src/core/account.js';
+import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
@@ -124,6 +125,26 @@ describe('sending out of the hidden account', () => {
     const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('50', 18), to: { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' }, resources: [await ownedUsdt(keyring, '50')], keyring });
     expect(() => build(0n)).not.toThrow();
     expect(() => build(toUnits('0.05', 18))).toThrow();
+  });
+});
+
+describe('calling the network from a web page', () => {
+  it('never calls fetch as a method of another object: a browser refuses that ("Illegal invocation")', async () => {
+    const calledOn: unknown[] = [];
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', function (this: unknown) {
+      calledOn.push(this);
+      return Promise.resolve(new Response('[]'));
+    });
+    try {
+      await new DexScreenerPrices(chain).prices(['PEPE']);
+      await new AnomaPayBackend().settings();
+      await new AnomaPayIndexer().syncStatus('0x00');
+    } finally {
+      vi.stubGlobal('fetch', real);
+    }
+    expect(calledOn).toHaveLength(3);
+    for (const self of calledOn) expect(self === undefined || self === globalThis).toBe(true);
   });
 });
 

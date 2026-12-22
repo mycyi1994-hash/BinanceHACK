@@ -2,9 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring, isValidPayAddress } from '@anomaorg/anoma-app-sdk';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { toWire, type SwapQuote } from '../src/core/anomapay.js';
-import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, toUnits, tradableTokens } from '../src/core/config.js';
+import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, parseAmount, toUnits, tradableTokens } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
-import { bestQuote, settleFee, swapRequestBuilder } from '../src/core/swap.js';
+import { bestQuote, quoteExpiresAt, quoteIsFresh, settleFee, swapRequestBuilder } from '../src/core/swap.js';
 
 const chain = chainOf(SNAPSHOT);
 
@@ -32,6 +32,28 @@ describe('settings snapshot', () => {
     expect(toUnits('1.23456789', 9)).toBe(1234567890n);
     expect(fromUnits(1234567890123456789012n, 18)).toBe('1,234.5678');
     expect(fromUnits(10n ** 17n, 18)).toBe('0.1');
+  });
+
+  it('reads a typed amount the way the person meant it, or refuses: "1,000" is never 1', () => {
+    expect(parseAmount('1,000', 18)).toBe(1000n * 10n ** 18n);
+    expect(parseAmount(' 2,500.5 ', 18)).toBe(25005n * 10n ** 17n);
+    expect(parseAmount('1,234,567', 0)).toBe(1234567n);
+    expect(parseAmount('12.5', 18)).toBe(125n * 10n ** 17n);
+    for (const unclear of ['2,5', '1,00', '1,0000', '1.000,5', ',5', '', 'abc', '-3']) expect(() => parseAmount(unclear, 18), unclear).toThrow('Not a plain number');
+  });
+
+  it('knows when a price has run out, whether the provider counts in seconds or milliseconds', () => {
+    const now = Date.UTC(2026, 11, 22);
+    const quote = (expiry?: number): SwapQuote => ({ provider: 'x', buyAmount: '1', minBuyAmount: '1', expiry });
+    expect(quoteExpiresAt(quote(now / 1000 + 60))).toBe(now + 60_000);
+    expect(quoteExpiresAt(quote(now + 60_000))).toBe(now + 60_000);
+    expect(quoteExpiresAt(quote())).toBeUndefined();
+    // No expiry given: good for 25 seconds after it arrived.
+    expect(quoteIsFresh(quote(), now - 20_000, now)).toBe(true);
+    expect(quoteIsFresh(quote(), now - 26_000, now)).toBe(false);
+    // An expiry closer than the 15 seconds AnomaPay needs to prove and submit is too close, however new the quote is.
+    expect(quoteIsFresh(quote(now / 1000 + 10), now - 1000, now)).toBe(false);
+    expect(quoteIsFresh(quote(now / 1000 + 40), now - 1000, now)).toBe(true);
   });
 });
 

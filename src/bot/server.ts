@@ -85,6 +85,8 @@ export function createMiniAppServer(o: ServerOptions) {
     }
 
     if (req.method === 'POST' && path === '/api/sync') {
+      // `moved`: the phone traded or sent money out (not a deposit), see Engine.onPhoneMoved.
+      if (((await body(req)) as { moved?: boolean }).moved === true) o.engine.onPhoneMoved(userId);
       o.onChanged?.(userId);
       return json(res, 200, { ok: true });
     }
@@ -103,13 +105,13 @@ export function createMiniAppServer(o: ServerOptions) {
       }
       if (req.method === 'POST' && m[2]) {
         if (o.mode !== 'live') return json(res, 409, { error: 'practice-mode' });
-        const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string };
+        const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string; pending?: boolean };
         // The phone's word is used for the chat message only. The balance the bot shows is read
         // from the chain with the see-only keys right after this.
         const result =
           b.ok === true && typeof b.received === 'number' && b.received > 0
             ? { ok: true as const, received: b.received, txHash: typeof b.txHash === 'string' ? b.txHash.slice(0, 80) : undefined }
-            : { ok: false as const, error: String(b.error ?? 'unknown').slice(0, 200) };
+            : { ok: false as const, error: String(b.error ?? 'unknown').slice(0, 200), pending: b.pending === true };
         await o.send(userId, o.engine.onOrderResult(userId, order.id, result));
         o.onChanged?.(userId);
         return json(res, 200, { ok: true });

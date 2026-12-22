@@ -98,6 +98,15 @@ export function toUnits(amount: string, decimals: number): bigint {
   return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt(frac || '0');
 }
 
+/**
+ * Reads an amount a person typed. "1,000" is one thousand; a dot is the decimal point.
+ * Anything else (for example "2,5") is refused rather than guessed.
+ */
+export function parseAmount(text: string, decimals: number): bigint {
+  const t = text.trim();
+  return toUnits(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t, decimals);
+}
+
 /** Turns the smallest unit back into a short decimal string for people to read. */
 export function fromUnits(units: bigint, decimals: number, maxFraction = 4): string {
   const neg = units < 0n;

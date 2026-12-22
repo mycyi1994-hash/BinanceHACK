@@ -35,6 +35,11 @@ export async function prepareOrder(wallet: Wallet, order: OrderView): Promise<Pr
   const have = balances.bySymbol.get(sell.symbol) ?? 0n;
   const asked = toUnits(Number(order.sellAmount).toFixed(Math.min(sell.decimals, 12)), sell.decimals);
   // The chat works with rounded numbers: a sell within 0.1% of the whole balance means "all".
+  // A sell of clearly more than the account holds is not quietly turned into "all": the chat's
+  // picture was out of date, and "half" of an old number could be everything there is now.
+  if (order.side === 'sell' && asked * 1000n > have * 1001n) {
+    throw new Error(`계좌에 있는 ${sell.symbol}(${fromUnits(have, sell.decimals, 6)})이 주문한 양(${fromUnits(asked, sell.decimals, 6)})보다 적습니다. 채팅에서 "잔고"를 확인하고 다시 주문해 주세요.`);
+  }
   const wanted = order.side === 'sell' && have > 0n && asked * 1000n >= have * 999n ? 'all' : asked;
   const { sellAmount, quote, fee } = await wallet.prepareSwap(sell, buy, wanted, balances);
   return { sell, buy, sellAmount, quote, fee, balances, received: Number(fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 12).replace(/,/g, '')) };

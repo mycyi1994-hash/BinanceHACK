@@ -130,6 +130,31 @@ describe('mini app server', () => {
     expect(store.user(7).spent.amount).toBe(30);
   });
 
+  it('an order the phone could not follow to the end is recorded as unknown, not failed, and the chain is asked', async () => {
+    const offer = await engine.onText(7, '페페 20달러어치 사');
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    changed.length = 0;
+    const res = await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: false, pending: true, error: 'no answer in time' }) });
+    expect(res.status).toBe(200);
+    expect(store.order(id)!.status).toBe('unknown');
+    expect(sent.at(-1)!.replies[0].text).toContain('다시 주문하지 마세요');
+    expect(sent.at(-1)!.replies[0].text).not.toContain('실패');
+    expect(changed).toEqual([7]);
+    // A plain failure is still a failure.
+    const again = await engine.onText(7, '페페 20달러어치 사');
+    const id2 = new URL(again[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    await fetch(`${base}/api/order/${id2}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: false, error: 'slippage' }) });
+    expect(store.order(id2)!.status).toBe('failed');
+  });
+
+  it('notes when the phone says it traded or sent money out, so arriving cash is not announced as a deposit', async () => {
+    store.update(7, (u) => (u.movedAt = undefined));
+    await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: '{}' });
+    expect(store.user(7).movedAt).toBeUndefined();
+    await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: JSON.stringify({ moved: true }) });
+    expect(store.user(7).movedAt).toBeGreaterThan(0);
+  });
+
   it('passes on "something changed" and the gas request, for the signed user only', async () => {
     changed.length = 0;
     expect((await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: '{}' })).status).toBe(200);

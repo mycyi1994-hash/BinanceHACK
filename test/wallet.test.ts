@@ -2,12 +2,14 @@
 // The stand-ins answer in the formats read from the official app's code, so this checks that the
 // wallet's steps fit together (amounts, fees, "all", error messages). It cannot show that the
 // real servers accept the requests: that needs a real-money run from an allowed region.
-import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
-import type { Hex } from 'viem';
+import { type AppResource, InsufficientResourcesError, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
+import { type Hex, decodeFunctionData, erc20Abi, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type OrderView, executeOrder, prepareOrder } from '../miniapp/src/live.js';
 import { Wallet, diagnostics, explain } from '../miniapp/src/wallet.js';
-import { newSeed, toChainConfig } from '../src/core/account.js';
-import { ApiError } from '../src/core/anomapay.js';
+import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
+import { ApiError, PendingError } from '../src/core/anomapay.js';
+import { PERMIT2 } from '../src/core/chain.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 
@@ -25,7 +27,21 @@ const world = {
   outcome: { status: 'completed', transactionHash: '0xfeed' } as Record<string, string>,
   settingsStatus: 200,
   deposit: { token: 0n, gas: 0n, allowance: 0n },
+  /** Answers to "how did the transaction end", used up one by one before `outcome`: a number is an HTTP error. */
+  statusScript: [] as Array<number | Record<string, string>>,
+  statusAsked: 0,
+  /** The indexer: keys it was handed, and the key each read came with. */
+  keysAdded: [] as Array<{ public_key: string; secret_key: string }>,
+  readWith: [] as string[],
+  /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
+  rawSent: [] as Hex[],
+  receiptAsked: 0,
 };
+const fresh = () => ({
+  submitted: [], feeAsked: 0, quoteAsked: [], fee: toUnits('0.05', 18), quoteError: false, settingsStatus: 200,
+  outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0,
+});
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`;
@@ -60,12 +76,21 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
       world.submitted.push(JSON.parse(body));
       return json({ requestId: 'req-1' });
     }
-    if (url.pathname === '/transactions/req-1') return json(world.outcome);
+    if (url.pathname === '/transactions/req-1') {
+      world.statusAsked++;
+      const next = world.statusScript.shift() ?? world.outcome;
+      return typeof next === 'number' ? json({ error: 'try later' }, next) : json(next);
+    }
+    // AnomaPay's own node sees an ordinary transaction a moment after the public node does.
+    if (url.pathname.startsWith('/transactions/receipt/bsc/')) return ++world.receiptAsked < 2 ? json({ error: 'not found' }, 404) : json({ status: 'success' });
   }
   if (url.host === 'galileo.v2.prod.heliax.app') {
-    if (url.pathname === '/add_key') return json({ status: 'ok' });
-    if (url.pathname === '/tags') return json({ resources: [] });
-    if (url.pathname === '/sync-status') return json([{ chain_id: 56, synced: false, delay: 100 }]);
+    // Like the real indexer: 401 for a key it was never handed.
+    const key = new Headers(request?.headers ?? init?.headers).get('x-discovery-key') ?? '';
+    const known = world.keysAdded.some((k) => k.secret_key === key);
+    if (url.pathname === '/add_key') return world.keysAdded.push(JSON.parse(body)), json({ status: 'ok' });
+    if (url.pathname === '/tags') return world.readWith.push(key), known ? json({ resources: [] }) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
+    if (url.pathname === '/sync-status') return known ? json([{ chain_id: 56, synced: false, delay: 100 }]) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
   }
   if (method === 'POST' && body.includes('"jsonrpc"')) {
     const rpc = JSON.parse(body);
@@ -77,6 +102,15 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
         : r.method === 'eth_getBalance' ? `0x${world.deposit.gas.toString(16)}`
         : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(world.deposit.token)
         : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(world.deposit.allowance)
+        // What sending one ordinary transaction needs: a nonce, a gas estimate, the fee level, then the receipt.
+        : r.method === 'eth_getTransactionCount' ? '0x0'
+        : r.method === 'eth_estimateGas' ? '0xb3b0'
+        : r.method === 'eth_maxPriorityFeePerGas' ? '0x0'
+        : r.method === 'eth_blockNumber' ? '0x10'
+        : r.method === 'eth_getBlockByNumber' ? { number: '0x10', hash: word(16n), parentHash: word(15n), timestamp: '0x6770a000', baseFeePerGas: '0x0', gasLimit: '0x5f5e100', gasUsed: '0x0', transactions: [] }
+        : r.method === 'eth_sendRawTransaction' ? (world.rawSent.push(r.params[0]), (world.deposit.allowance = maxUint256), keccak256(r.params[0]))
+        : r.method === 'eth_getTransactionReceipt' && world.rawSent.length
+          ? { transactionHash: r.params[0], status: '0x1', blockNumber: '0x10', blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: null, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
         : undefined;
       return result === undefined ? { jsonrpc: '2.0', id: r.id, error: { code: -32601, message: `no stand-in for ${r.method}` } } : { jsonrpc: '2.0', id: r.id, result };
     };
@@ -107,7 +141,7 @@ describe('the phone wallet against stand-in servers', () => {
   });
   afterAll(() => vi.stubGlobal('fetch', realFetch));
   beforeEach(() => {
-    Object.assign(world, { submitted: [], feeAsked: 0, quoteAsked: [], fee: toUnits('0.05', 18), quoteError: false, settingsStatus: 200, outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n } });
+    Object.assign(world, fresh());
     steps.length = 0;
   });
 
@@ -116,6 +150,43 @@ describe('the phone wallet against stand-in servers', () => {
     const bal = await wallet.balances();
     expect([...bal.bySymbol]).toEqual([]);
     expect(bal.synced).toBe(false);
+  });
+
+  it('hands its key to the indexer only when the indexer does not know it, written the way the official app writes it', async () => {
+    const wallet = new Wallet(newSeed());
+    await wallet.balances();
+    await wallet.balances();
+    const keys = viewKeysOf(wallet.keyring);
+    // First read: unknown (401), so the key pair is handed over once and the read repeated. Second read: known.
+    expect(world.keysAdded).toEqual([{ public_key: keys.discoveryPublicKey, secret_key: keys.discoveryPrivateKey }]);
+    expect(keys.discoveryPrivateKey).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(world.readWith).toEqual([keys.discoveryPrivateKey, keys.discoveryPrivateKey, keys.discoveryPrivateKey]);
+  });
+
+  it('keeps asking when a status check fails or says "not yet": only the server\'s own word ends the wait', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 2 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.statusScript = [500, { status: 'pending' }, 502, { status: 'submitted' }];
+    const done = await wallet.swap(usdt, pepe, p.sellAmount, p.quote, bal.unspent, step);
+    expect(done.txHash).toBe('0xfeed');
+    expect(world.statusAsked).toBe(5);
+  });
+
+  it('when the outcome cannot be learned in time, says so, never calls it failed, and keeps the sent records aside', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 40, pause: 5 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.outcome = { status: 'pending' };
+    const e = await wallet.swap(usdt, pepe, p.sellAmount, p.quote, bal.unspent, step).catch((x) => x);
+    expect(e).toBeInstanceOf(PendingError);
+    expect(explain(e)).toContain('다시 시도하지 마세요');
+    expect(explain(e)).not.toContain('실패');
+    // The same money must not be offered for a second try while the first may still go through.
+    expect(wallet.usable(bal.unspent)).toEqual({ usable: [], settling: true });
+    expect(world.submitted).toHaveLength(1);
   });
 
   it('buys: best usable quote, fee on top, change back, every created record accounted for', async () => {
@@ -195,7 +266,10 @@ describe('the phone wallet against stand-in servers', () => {
     expect(all.amount).toBe(toUnits('49.945', 18));
     await expect(wallet.sendOut(usdt, toUnits('50', 18), { kind: 'wallet', address: to }, bal, step)).rejects.toThrow('수수료');
     await expect(wallet.sendOut(usdt, toUnits('60', 18), { kind: 'wallet', address: to }, bal, step)).rejects.toThrow('잔고가 모자랍니다');
+    // Sending to one's own hidden account would only burn a fee; the official app refuses it too.
+    await expect(wallet.sendOut(usdt, toUnits('1', 18), { kind: 'anomapay', payAddress: wallet.payAddress }, bal, step)).rejects.toThrow('자기 계좌');
     expect(world.submitted).toHaveLength(2);
+    expect(explain(new InsufficientResourcesError(5n, 3n))).toContain('잔고가 모자랍니다');
   });
 
   it('deposits what waits in the ordinary address, and asks for gas only when the approval is missing', async () => {
@@ -215,6 +289,51 @@ describe('the phone wallet against stand-in servers', () => {
     await expect(wallet.deposit(usdt, toUnits('4', 18), step)).rejects.toThrow('그만큼의 돈이 없습니다');
     expect(world.submitted).toHaveLength(1);
   });
+
+  it('carries out a chat order with the real balance: exact amounts, "all" only when it is all, never more than there is', async () => {
+    const wallet = new Wallet(newSeed());
+    const order = (o: Partial<OrderView>): OrderView => ({ id: 'o1', side: 'buy', symbol: 'PEPE', sellAmount: '3', expected: '0', status: 'pending', expiresAt: Date.now() + 60_000, ...o });
+    const fee = toUnits('0.05', pepe.decimals);
+    world.fee = fee;
+
+    vi.spyOn(wallet, 'balances').mockResolvedValue(await holding(wallet, usdt, '50'));
+    const buy = await prepareOrder(wallet, order({}));
+    expect(buy).toMatchObject({ sellAmount: toUnits('3', 18), sell: { symbol: 'USDT' }, buy: { symbol: 'PEPE' } });
+    expect(buy.received).toBeGreaterThan(0);
+    expect(await executeOrder(wallet, buy, step)).toEqual({ received: buy.received, txHash: '0xfeed' });
+
+    vi.spyOn(wallet, 'balances').mockResolvedValue(await holding(wallet, pepe, '1000000'));
+    // Half is half, to the unit.
+    expect((await prepareOrder(wallet, order({ side: 'sell', sellAmount: '500000' }))).sellAmount).toBe(toUnits('500000', pepe.decimals));
+    // The chat's rounded "everything" becomes everything there is, less room for the fee (kept with a 10% margin).
+    expect((await prepareOrder(wallet, order({ side: 'sell', sellAmount: '999999.99' }))).sellAmount).toBe(toUnits('1000000', pepe.decimals) - (fee * 11n) / 10n);
+    // The chat believed there was more than there is: no quiet "sell everything".
+    await expect(prepareOrder(wallet, order({ side: 'sell', sellAmount: '1500000' }))).rejects.toThrow('보다 적습니다');
+    expect(world.submitted).toHaveLength(1);
+  });
+
+  it('a first deposit sends the one approval from the deposit address, waits until AnomaPay has seen it, then deposits', async () => {
+    const wallet = new Wallet(newSeed());
+    world.deposit = { token: toUnits('3', 18), gas: toUnits('0.001', 18), allowance: 0n };
+    const done = await wallet.deposit(usdt, toUnits('3', 18), step);
+    expect(done.txHash).toBe('0xfeed');
+
+    // Exactly one ordinary transaction left the phone: approve(Permit2, unlimited) on the USDT contract, signed by the deposit address.
+    expect(world.rawSent).toHaveLength(1);
+    const tx = parseTransaction(world.rawSent[0]);
+    expect(tx.to?.toLowerCase()).toBe(usdt.address.toLowerCase());
+    expect(tx.chainId).toBe(56);
+    expect(tx.value ?? 0n).toBe(0n);
+    expect(decodeFunctionData({ abi: erc20Abi, data: tx.data! })).toEqual({ functionName: 'approve', args: [PERMIT2, maxUint256] });
+    expect(await recoverTransactionAddress({ serializedTransaction: world.rawSent[0] as never })).toBe(wallet.depositAccount.address);
+
+    // AnomaPay's node was asked until it had the receipt, and only then was the deposit handed in.
+    expect(world.receiptAsked).toBe(2);
+    expect(steps).toEqual(expect.arrayContaining(['처음 한 번만 하는 허용 거래 보내는 중', 'AnomaPay가 허용 거래를 확인하는 중', '서명하는 중']));
+    expect(world.submitted).toHaveLength(1);
+    // The account's key reached the indexer before any money was sent to it.
+    expect(world.keysAdded).toHaveLength(1);
+  }, 30_000);
 
   it('reports a failed transaction and a blocked region in plain words, and logs no secrets', async () => {
     const wallet = new Wallet(newSeed());
