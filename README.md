@@ -114,8 +114,8 @@ every push.
 4. **Look back as a stranger.**
 
 Counted on the real screens, and counted again on every push: a first practice trade takes **five taps** after
-Start. With real money it is two for the account, six to write down and prove the 24 words, three to put money
-in and five for the trade.
+Start. With real money it is **sixteen**, besides the steps at your exchange: two for the account, six to write
+down and prove the 24 words, three to put money in and five for the trade.
 
 There are 31 things to trade, all paid in USDT: 11 memecoins, 12 of Binance's tokenized stocks such as Tesla
 and NVIDIA, and 8 coins, among them BNB, ETH and gold. The bot reads whole sentences in English and Korean:
