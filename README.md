@@ -241,7 +241,9 @@ That is practice only and never touches money. [`.env.example`](.env.example) ex
 Any host works that runs a Docker image all the time, gives it an https address and keeps one folder. On
 [Railway](https://railway.com) it takes no command line:
 
-1. **New Project → Deploy from GitHub repo**, and pick this repository. Railway builds the `Dockerfile`.
+1. Sign in with GitHub: a trial account that Railway has not verified gets limited outgoing connections, and
+   the bot has to reach Telegram. Then **New Project → GitHub repo**, and pick this repository. Railway
+   builds the `Dockerfile`. The trial stops after 30 days or when its 5 dollars are spent.
 2. Under **Variables**, add `BOT_TOKEN`, `MODE` = `live`, `DATA_KEY` (any phrase of 20 characters or more,
    made up by you and kept) and `PORT` = `8787`.
 3. Add a **Volume** with the mount path `/data`. People, orders and the encrypted see-only keys live there.
