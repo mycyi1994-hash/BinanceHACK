@@ -38,8 +38,8 @@ export function reconcile(prev: Ledger, seen: Record<string, number>, cashSymbol
       anySold = true;
       positions.push({ ...old, amount: now, cost: old.cost * (now / before) });
     } else {
-      // More than before: a new buy re-arms the stop alert.
-      const position: Position = { symbol, amount: now, cost: old?.cost ?? 0, alerted: false };
+      // More than before: a new buy re-arms both alerts.
+      const position: Position = { symbol, amount: now, cost: old?.cost ?? 0, alerted: false, cheered: false };
       positions.push(position);
       grown.push({ position, delta: now - before });
     }

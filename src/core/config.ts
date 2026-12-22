@@ -70,10 +70,12 @@ const ALIASES: Record<string, string> = {
   페페: 'PEPE', 플로키: 'FLOKI', 베이비도지: 'BABYDOGE', 침스: 'CHEEMS', 바나나: '$BANANA', banana: '$BANANA',
   무바라크: 'MUBARAK', 브로콜리: 'BROCCOLI', 튜토리얼: 'TUT',
   하키미: '哈基米', hajimi: '哈基米', 랍스터: '龙虾', lobster: '龙虾', 바이낸스라이프: '币安人生', binancelife: '币安人生',
-  금: 'XAUM', 골드: 'XAUM', 체인링크: 'LINK', 유니스왑: 'UNI', 에이브: 'AAVE',
+  금: 'XAUM', 골드: 'XAUM', gold: 'XAUM', 아노마: 'XAN', anoma: 'XAN', 월드리버티: 'WLFI', 체인링크: 'LINK', 유니스왑: 'UNI', 에이브: 'AAVE',
   테슬라: 'TSLAB', tesla: 'TSLAB', 엔비디아: 'NVDAB', nvidia: 'NVDAB', 애플: 'AAPLB', apple: 'AAPLB',
-  스페이스x: 'SPCXB', spacex: 'SPCXB', 서클: 'CRCLB', 마이크론: 'MUB', 게임스탑: 'GMEB', 샌디스크: 'SNDKB',
-  나스닥: 'QQQB', qqq: 'QQQB', sp500: 'SPYB', spy: 'SPYB', 스트래티지: 'MSTRB',
+  스페이스x: 'SPCXB', spacex: 'SPCXB', 서클: 'CRCLB', circle: 'CRCLB', 마이크론: 'MUB', micron: 'MUB', 게임스탑: 'GMEB', gamestop: 'GMEB',
+  샌디스크: 'SNDKB', sandisk: 'SNDKB', 나스닥: 'QQQB', nasdaq: 'QQQB', 에스앤피: 'SPYB', sp500: 'SPYB', 's&p': 'SPYB', 's&p500': 'SPYB', 스트래티지: 'MSTRB', strategy: 'MSTRB', microstrategy: 'MSTRB',
+  // The same stocks by their ordinary ticker, without the B that marks a Binance stock token.
+  tsla: 'TSLAB', nvda: 'NVDAB', aapl: 'AAPLB', spcx: 'SPCXB', crcl: 'CRCLB', mu: 'MUB', gme: 'GMEB', sndk: 'SNDKB', qqq: 'QQQB', spy: 'SPYB', mstr: 'MSTRB', bnc: 'BNCB',
 };
 
 /** Finds a listed token by symbol, name, common nickname or contract address. Never guesses. */

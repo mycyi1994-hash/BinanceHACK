@@ -1,0 +1,105 @@
+// Scheduled buys and price alerts: what a person asked to be reminded of, and when it is due.
+// Reaching the time or the price only makes the bot ask. Buying still needs the phone.
+
+export type Every = 'day' | 'week' | 'month';
+
+export interface PlanTime {
+  every: Every;
+  /** The person's own clock. */
+  hour: number;
+  minute: number;
+  /** 0 = Sunday. For `week`. */
+  weekday?: number;
+  /** 1 to 28. For `month`. */
+  monthday?: number;
+}
+
+export interface Plan extends PlanTime {
+  id: string;
+  symbol: string;
+  /** Cash per buy. */
+  amount: number;
+  /** When the bot asks next. */
+  nextAt: number;
+  practice?: boolean;
+}
+
+export interface PriceAlert {
+  id: string;
+  symbol: string;
+  when: 'above' | 'below';
+  price: number;
+  /** The price when the alert was set, to say how far it has moved. */
+  from: number;
+  setAt: number;
+}
+
+interface Clock {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+  weekday: number;
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Whether this name is a time zone this machine knows. */
+export function isZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What a clock on the wall in `zone` shows at this moment. */
+export function clockIn(zone: string, at: number): Clock {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short',
+  }).formatToParts(at);
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  return { year: +get('year'), month: +get('month'), day: +get('day'), hour: +get('hour'), minute: +get('minute'), weekday: WEEKDAYS.indexOf(get('weekday')) };
+}
+
+/** The calendar day in `zone`, as 2026-12-22. */
+export function dayIn(zone: string, at: number): string {
+  const c = clockIn(zone, at);
+  return `${c.year}-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`;
+}
+
+/** The moment at which a clock in `zone` shows this date and time. */
+function momentOf(zone: string, year: number, month: number, day: number, hour: number, minute: number): number {
+  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  let at = wanted;
+  // Two rounds are enough also on the days the clocks change.
+  for (let i = 0; i < 2; i++) {
+    const c = clockIn(zone, at);
+    at += wanted - Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute);
+  }
+  return at;
+}
+
+/** The first due moment after `after`. */
+export function nextDue(p: PlanTime, zone: string, after: number): number {
+  const today = clockIn(zone, after);
+  for (let add = 0; add <= 62; add++) {
+    const date = new Date(Date.UTC(today.year, today.month - 1, today.day + add));
+    if (p.every === 'week' && date.getUTCDay() !== (p.weekday ?? 1)) continue;
+    if (p.every === 'month' && date.getUTCDate() !== (p.monthday ?? 1)) continue;
+    const at = momentOf(zone, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), p.hour, p.minute);
+    if (at > after) return at;
+  }
+  throw new Error('no due date found');
+}
+
+/** Alerts whose price has been reached. */
+export function alertsReached(alerts: PriceAlert[], priceOf: (symbol: string) => number | undefined): Array<{ alert: PriceAlert; price: number }> {
+  return alerts.flatMap((alert) => {
+    const price = priceOf(alert.symbol);
+    if (price === undefined) return [];
+    return (alert.when === 'above' ? price >= alert.price : price <= alert.price) ? [{ alert, price }] : [];
+  });
+}

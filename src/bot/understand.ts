@@ -13,7 +13,7 @@ import { type ChainSettings, CASH_SYMBOL, tradableTokens } from '../core/config.
 import type { Intent } from '../core/orders.js';
 
 const MODEL = 'claude-opus-5-6';
-const ACTIONS = ['buy', 'sell', 'balance', 'deposit', 'withdraw', 'rules', 'tokens', 'help', 'none'] as const;
+const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules', 'alerts', 'plans', 'tokens', 'help', 'none'] as const;
 
 const ANSWER = {
   type: 'object',
@@ -45,9 +45,12 @@ The actions:
 - buy: needs symbol and spend_usdt (how many dollars to spend).
 - sell: needs symbol and sell_percent (100 for all of it, 50 for half).
 - balance: see holdings and profit or loss.
+- eye: see what other people can find out about this person from the public record.
 - deposit: how to put money in.
 - withdraw: how to take money out.
-- rules: see or change spending limits and the stop-loss alert.
+- rules: see or change spending limits and the stop and profit lines.
+- alerts: see or set price alerts.
+- plans: see or set scheduled buys.
 - tokens: see what can be traded.
 - help: how to use the bot.
 - none: anything else.
