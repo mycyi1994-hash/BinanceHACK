@@ -62,7 +62,27 @@ export function explain(e: unknown): string {
 
 // ---------- the wallet ----------
 
-export type Step = (text: string) => void;
+/**
+ * Says what is happening now. `expectSeconds`: from this moment the screen counts the seconds
+ * and shows this estimate next to them.
+ */
+export type Step = (text: string, expectSeconds?: number) => void;
+
+/** What a caller may want to hear while a request is on its way. */
+export interface SendOptions {
+  /** AnomaPay has taken the request. From here the phone is no longer needed for it to finish. */
+  accepted?: (requestId: string) => void;
+}
+
+/** The stages AnomaPay reports while it works on a request, in plain words. */
+const STAGE: Record<string, string> = {
+  pending: 'AnomaPay가 받았습니다. 차례를 기다리는 중',
+  validating: 'AnomaPay가 요청을 검사하는 중',
+  proofGeneration: 'AnomaPay가 증명을 만드는 중 (가장 오래 걸리는 단계)',
+  broadcast: '체인에 올리는 중',
+};
+/** The official app assumes this many seconds when AnomaPay gives no estimate. */
+const USUAL_SECONDS = 60;
 export interface Balances {
   bySymbol: Map<string, bigint>;
   unspent: AppResource[];
@@ -152,25 +172,33 @@ export class Wallet {
     return depositState(this.depositAccount.address, token.address as Hex);
   }
 
-  private async send(chain: ChainSettings, parameters: Parameters, step: Step): Promise<Done> {
-    step('AnomaPay로 보내는 중');
+  private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}): Promise<Done> {
+    step('AnomaPay로 보내는 중', 0);
+    // Asked alongside, like the official app does: how long AnomaPay expects to need right now.
+    const expected = this.backend.estimateDuration(chain.chain, parameters).catch(() => USUAL_SECONDS);
     const { requestId } = await this.backend.submit(chain.chain, parameters);
+    const sentAt = Date.now();
     log(`request accepted: ${requestId}`);
     // From here the records are on their way out. Like the official app, they are set aside the
     // moment AnomaPay accepts, and come back only if AnomaPay itself says the transaction failed.
     const used = parameters.resources.flatMap((r) => ('consumed' in r ? [recordId(r.consumed.resource)] : []));
     for (const id of used) this.justSpent.set(id, Date.now());
-    step('체인에 올라가는 중 (보통 13초쯤)');
-    const slow = setTimeout(() => step('평소보다 오래 걸리고 있습니다. 화면을 닫지 말고 기다려 주세요'), 40_000);
+    options.accepted?.(requestId);
+    // The estimate must not hold anything up: if it is not here within a second, the usual time is shown.
+    const seconds = await Promise.race([expected, new Promise<number>((ok) => setTimeout(() => ok(USUAL_SECONDS), 1000))]);
+    log(`request ${requestId}: AnomaPay expects about ${seconds} s`);
+    step(STAGE.pending, seconds);
     let result;
     try {
-      result = await this.backend.waitFor(requestId, this.patience.total, this.patience.pause);
+      result = await this.backend.waitFor(requestId, this.patience.total, this.patience.pause, (stage) => {
+        log(`request ${requestId}: ${stage} after ${Math.round((Date.now() - sentAt) / 1000)} s`);
+        if (STAGE[stage]) step(STAGE[stage]);
+      });
     } catch (e) {
       log(`request ${requestId}: outcome not known (${String(e)})`);
       throw e;
-    } finally {
-      clearTimeout(slow);
     }
+    log(`request ${requestId}: finished after ${Math.round((Date.now() - sentAt) / 1000)} s`);
     log(`request ${requestId}: ${result.status} ${result.transactionHash ?? ''} ${result.error ?? ''}`);
     if (result.status !== 'completed') {
       for (const id of used) this.justSpent.delete(id);
@@ -193,8 +221,11 @@ export class Wallet {
       log(`approval tx: ${approval}`);
       // The official app goes on only once AnomaPay's own node has seen the approval. Same here,
       // but without getting stuck: a public node has already confirmed it.
-      step('AnomaPay가 허용 거래를 확인하는 중');
-      for (let i = 0; i < 30 && !(await this.backend.receipt(chain.chain, approval).catch(() => undefined)); i++) await new Promise((ok) => setTimeout(ok, 1000));
+      step('AnomaPay가 허용 거래를 확인하는 중 (처음 한 번만)', 15);
+      const asked = Date.now();
+      let seen = false;
+      for (let i = 0; i < 30 && !(seen = !!(await this.backend.receipt(chain.chain, approval).catch(() => undefined))); i++) await new Promise((ok) => setTimeout(ok, 1000));
+      log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round((Date.now() - asked) / 1000)} s`);
     }
     step('서명하는 중');
     const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount });
@@ -238,13 +269,22 @@ export class Wallet {
   }
 
   /** Sells inside the hidden account. The account receives exactly quote.minBuyAmount of `buy`. */
-  async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step): Promise<Done> {
+  async swap(
+    sell: TokenInfo,
+    buy: TokenInfo,
+    sellAmount: bigint,
+    quote: SwapQuote,
+    unspent: AppResource[],
+    step: Step,
+    /** `feeHint`: the fee AnomaPay named when the price was shown; saves one round trip. */
+    options: SendOptions & { feeHint?: bigint } = {},
+  ): Promise<Done> {
     const chain = await this.chain();
     step('서명하는 중');
     const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources: getResourcesForToken(sell.address as Hex, unspent), keyring: this.keyring });
-    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p));
+    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p), 6, options.feeHint ?? 0n);
     log(`swap fee: ${fee} (smallest unit of ${sell.symbol})`);
-    return this.send(chain, parameters, step);
+    return this.send(chain, parameters, step, options);
   }
 
   /**

@@ -72,9 +72,14 @@ export class Watcher {
     await this.o.send(userId, await this.o.engine.onBalances(userId, seen));
   }
 
-  /** Reads again a few times after the phone says something changed; the chain needs a moment. */
-  soon(userId: number): void {
-    for (const ms of [4_000, 20_000, 50_000]) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync ${userId}: ${String(e)}`)), ms).unref();
+  /**
+   * Reads again a few times after the phone says something changed; the chain needs a moment.
+   * `awaiting`: an order was just sent. AnomaPay needs about a minute for it, so the account is
+   * read every 15 seconds or so until well past that.
+   */
+  soon(userId: number, awaiting = false): void {
+    const at = awaiting ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
+    for (const ms of at) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync ${userId}: ${String(e)}`)), ms).unref();
   }
 
   /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */

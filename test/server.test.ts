@@ -17,6 +17,7 @@ describe('mini app server', () => {
   const sent: Array<{ userId: number; replies: Reply[] }> = [];
   const engine = new Engine({ store, sealer, chain: chainOf(SNAPSHOT), prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test' });
   const changed: number[] = [];
+  const awaited: number[] = [];
   const gasAsked: number[] = [];
   const server = createMiniAppServer({
     engine,
@@ -25,7 +26,7 @@ describe('mini app server', () => {
     mode: 'live',
     staticDir: new URL('../miniapp', import.meta.url).pathname,
     send: async (userId, replies) => void (replies.length && sent.push({ userId, replies })),
-    onChanged: (userId) => void changed.push(userId),
+    onChanged: (userId, awaiting) => void (changed.push(userId), awaiting && awaited.push(userId)),
     onGasAsked: async (userId) => {
       gasAsked.push(userId);
       return true;
@@ -145,6 +146,32 @@ describe('mini app server', () => {
     const id2 = new URL(again[0].buttons![0][0].webApp!).searchParams.get('order')!;
     await fetch(`${base}/api/order/${id2}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: false, error: 'slippage' }) });
     expect(store.order(id2)!.status).toBe('failed');
+  });
+
+  it('hears from the phone that AnomaPay took an order: the chat is told at once and the chain is watched closely', async () => {
+    const offer = await engine.onText(7, '페페 10달러어치 사');
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(9), body: JSON.stringify({ sent: true }) })).status).toBe(404);
+    expect(store.order(id)!.status).toBe('pending');
+    changed.length = 0;
+    awaited.length = 0;
+    const chats = sent.length;
+    expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ sent: true }) })).status).toBe(200);
+    expect(store.order(id)!.status).toBe('sent');
+    expect(sent.at(-1)!.replies[0].text).toContain('AnomaPay로 보냈습니다');
+    expect(awaited).toEqual([7]);
+    // The same word twice changes nothing; the phone's result then closes the order as usual.
+    await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ sent: true }) });
+    expect(sent.length).toBe(chats + 1);
+    await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: true, received: 1_000_000, txHash: `0x${'12'.repeat(32)}` }) });
+    expect(store.order(id)!.status).toBe('filled');
+    expect(sent.at(-1)!.replies[0].text).toContain('샀습니다');
+  });
+
+  it('answers the host\'s "is it up" check without a signature', async () => {
+    const res = await fetch(`${base}/health`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
   });
 
   it('notes when the phone says it traded or sent money out, so arriving cash is not announced as a deposit', async () => {

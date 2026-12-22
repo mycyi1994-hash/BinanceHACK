@@ -45,6 +45,9 @@ export interface EngineOptions {
 const ORDER_LIFETIME_MS = 60_000;
 /** After the phone trades or sends out, arriving cash is not announced as a deposit for this long. */
 const QUIET_AFTER_MOVE_MS = 3 * 60_000;
+/** A sent order that the chain still does not show after this long is closed as not done. */
+const SENT_ORDER_PATIENCE_MS = 10 * 60_000;
+const TX_HASH = /^0x[0-9a-f]{64}$/i;
 const PRACTICE_GRANT = 100;
 
 const MEMES = new Set(['PEPE', '币安人生', 'FLOKI', 'CHEEMS', '$BANANA', 'BABYDOGE', 'MUBARAK', 'TUT', 'BROCCOLI', '哈基米', '龙虾']);
@@ -198,35 +201,107 @@ export class Engine {
     ];
   }
 
+  /**
+   * Called the moment AnomaPay takes an order the phone signed. AnomaPay then needs about a
+   * minute to make the proof and put the trade on the chain. The phone is not needed for that:
+   * the user may close the screen, and the bot reports the outcome when it sees it.
+   */
+  onOrderSent(userId: number, orderId: string): Reply[] {
+    const order = this.store.order(orderId);
+    if (!order || order.userId !== userId || order.status !== 'pending') return [];
+    const held = this.store.user(userId).positions.find((p) => p.symbol === order.symbol)?.amount ?? 0;
+    this.store.updateOrder(orderId, (o) => {
+      o.status = 'sent';
+      o.sentAt = this.now();
+      o.before = held;
+    });
+    this.store.update(userId, (x) => {
+      x.movedAt = this.now();
+      // It is on its way, so a buy counts against today's limit at once.
+      this.countBuy(x, order, +1);
+    });
+    return [
+      {
+        text:
+          `${this.tag}${order.symbol} ${order.side === 'buy' ? '사는' : '파는'} 주문을 AnomaPay로 보냈습니다.\n\n` +
+          'AnomaPay가 "누가 거래했는지"를 가리는 증명을 만들어 체인에 올리는 데 보통 1분쯤 걸립니다.\n\n' +
+          '폰 화면은 닫아도 됩니다. 끝나면 여기로 알려 드립니다.',
+      },
+    ];
+  }
+
   /** Called when the phone finished (or failed) a real order. */
   onOrderResult(userId: number, orderId: string, result: { ok: true; received: number; txHash?: string } | { ok: false; error: string; pending?: boolean }): Reply[] {
     const order = this.store.order(orderId);
-    if (!order || order.userId !== userId || order.status !== 'pending') return [];
+    if (!order || order.userId !== userId) return [];
+    if (order.status === 'filled' && !order.txHash && result.ok && result.txHash && TX_HASH.test(result.txHash)) {
+      // The bot saw this order on the chain before the phone reported it. Only the link is new.
+      this.store.updateOrder(orderId, (o) => (o.txHash = result.txHash));
+      return [{ text: `거래 기록: https://bscscan.com/tx/${result.txHash}\n이 기록에는 무엇을 얼마나 바꿨는지만 남고, 누가 했는지는 남지 않습니다.` }];
+    }
+    if (order.status !== 'pending' && order.status !== 'sent') return [];
+    const counted = order.status === 'sent';
     if (!result.ok && result.pending) {
       // AnomaPay took the request, but the phone could not learn how it ended. It may still go
       // through, so this is not called a failure, and the user is told not to order again yet.
-      this.store.updateOrder(orderId, (o) => (o.status = 'unknown'));
+      const held = this.store.user(userId).positions.find((p) => p.symbol === order.symbol)?.amount ?? 0;
+      this.store.updateOrder(orderId, (o) => {
+        o.status = 'unknown';
+        o.sentAt ??= this.now();
+        o.before ??= held;
+      });
       this.store.update(userId, (x) => {
         x.movedAt = this.now();
-        // It may well have gone through, so a buy counts against today's limit at once.
-        if (order.side === 'buy') {
-          const day = dayOf(this.now());
-          x.spent = { day, amount: (x.spent.day === day ? x.spent.amount : 0) + Number(order.sellAmount) };
-        }
+        // It may well have gone through, so a buy counts against today's limit (once).
+        if (!counted) this.countBuy(x, order, +1);
       });
       return [
         {
           text:
             `${order.symbol} 주문을 AnomaPay가 받았지만, 결과를 아직 확인하지 못했습니다.\n\n` +
-            '지금 다시 주문하지 마세요. 같은 주문이 두 번 될 수 있습니다. 몇 분 뒤 "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.',
+            '지금 다시 주문하지 마세요. 같은 주문이 두 번 될 수 있습니다. 체인에 나타나면 여기로 알려 드립니다. "잔고"라고 보내면 체인에 실제로 있는 값을 볼 수 있습니다.',
         },
       ];
     }
     if (!result.ok) {
       this.store.updateOrder(orderId, (o) => (o.status = 'failed'));
+      // AnomaPay itself said it failed: nothing was spent, so it no longer counts against the limit.
+      if (counted) this.store.update(userId, (x) => this.countBuy(x, order, -1));
       return [{ text: `주문이 끝까지 가지 못했습니다.\n사유: ${result.error}\n\n잠시 뒤 "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.` }];
     }
     return [this.fill(this.store.user(userId), order, result.received, result.txHash)];
+  }
+
+  /** Adds a buy to (or takes it back from) what was spent today. Sells do not count. */
+  private countBuy(x: UserRecord, order: Order, sign: 1 | -1): void {
+    if (order.side !== 'buy') return;
+    const day = dayOf(this.now());
+    const today = x.spent.day === day ? x.spent.amount : 0;
+    x.spent = { day, amount: Math.max(0, today + sign * Number(order.sellAmount)) };
+  }
+
+  /**
+   * Compares what the chain shows now with what the account held when each awaited order was
+   * sent. This is how the user hears "bought" even if the phone screen was closed right after
+   * signing. The amounts in the message are the chain's, not the phone's.
+   */
+  private settleAwaited(u: UserRecord, seen: Record<string, number>): Reply[] {
+    const out: Reply[] = [];
+    for (const order of this.store.awaited(u.id)) {
+      const before = order.before ?? 0;
+      const now = seen[order.symbol] ?? 0;
+      const moved = order.side === 'buy' ? now - before : before - now;
+      const least = (order.side === 'buy' ? Number(order.expected) : Number(order.sellAmount)) * 0.5;
+      if (moved > 0 && moved >= least) {
+        const received = order.side === 'buy' ? moved : Math.max(0, (seen[CASH_SYMBOL] ?? 0) - u.cash);
+        out.push(this.fill(u, order, received, undefined, true));
+      } else if (order.status === 'sent' && this.now() - (order.sentAt ?? 0) > SENT_ORDER_PATIENCE_MS) {
+        this.store.updateOrder(order.id, (o) => (o.status = 'failed'));
+        this.store.update(u.id, (x) => this.countBuy(x, order, -1));
+        out.push({ text: `${order.symbol} 주문이 10분이 지나도 체인에 나타나지 않았습니다. 거래되지 않은 것으로 보고 주문을 닫았습니다. "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.` });
+      }
+    }
+    return out;
   }
 
   /**
@@ -247,6 +322,8 @@ export class Engine {
   async onBalances(userId: number, seen: Record<string, number>): Promise<Reply[]> {
     const u = this.store.user(userId);
     if (!u.account) return [];
+    // Orders on their way are checked first, against the balance as it was before this reading.
+    const settled = this.settleAwaited(u, seen);
     const grew = Object.keys(seen).filter((s) => s !== CASH_SYMBOL && (seen[s] ?? 0) > (u.positions.find((p) => p.symbol === s)?.amount ?? 0));
     const prices = grew.length ? await this.prices.prices(grew).catch(() => ({}) as Record<string, number>) : {};
     const next = reconcile({ cash: u.cash, positions: u.positions }, seen, CASH_SYMBOL, (s) => prices[s]);
@@ -255,8 +332,10 @@ export class Engine {
       x.positions = next.positions;
       x.syncedAt = this.now();
     });
-    if (next.cashIn <= 0 || (u.movedAt !== undefined && this.now() - u.movedAt < QUIET_AFTER_MOVE_MS)) return [];
+    const moved = this.store.user(userId).movedAt;
+    if (next.cashIn <= 0 || (moved !== undefined && this.now() - moved < QUIET_AFTER_MOVE_MS)) return settled;
     return [
+      ...settled,
       {
         text: `남들이 못 보는 계좌에 ${cash(next.cashIn)} ${CASH_SYMBOL}가 들어왔습니다.\n\n쓸 수 있는 돈: ${cash(next.cash)} ${CASH_SYMBOL}\n\n이제 사 보세요. 예: 페페 30달러어치 사`,
       },
@@ -608,15 +687,19 @@ export class Engine {
   }
 
   /** Books a finished order. `received` is what came back: tokens for a buy, cash for a sell. */
-  private fill(u: UserRecord, order: Order, received: number, txHash?: string): Reply {
+  /** `onChain`: the bot itself saw the trade in the account, so the balance already includes it. */
+  private fill(u: UserRecord, order: Order, received: number, txHash?: string, onChain = false): Reply {
     const sold = Number(order.sellAmount);
-    this.store.updateOrder(order.id, (o) => (o.status = 'filled'));
+    // A sent or unknown order was already counted against today's limit when it was sent.
+    const counted = order.status === 'sent' || order.status === 'unknown';
+    const hash = txHash && TX_HASH.test(txHash) ? txHash : undefined;
+    this.store.updateOrder(order.id, (o) => {
+      o.status = 'filled';
+      if (hash) o.txHash = hash;
+    });
     const fresh = this.store.update(u.id, (x) => {
       if (this.mode === 'live') x.movedAt = this.now();
-      if (order.side === 'buy') {
-        const day = dayOf(this.now());
-        x.spent = { day, amount: (x.spent.day === day ? x.spent.amount : 0) + sold };
-      }
+      if (!counted) this.countBuy(x, order, +1);
       // Live: the balance itself is not taken from the phone's word. It changes when the chain shows it.
       if (this.mode === 'live') return;
       if (order.side === 'buy') {
@@ -628,8 +711,13 @@ export class Engine {
       }
     });
     // A link anyone can open: the public record shows what was swapped, and no wallet of the user's.
-    const proof = txHash && /^0x[0-9a-f]{64}$/i.test(txHash) ? `\n\n거래 기록: https://bscscan.com/tx/${txHash}\n이 기록에는 무엇을 얼마나 바꿨는지만 남고, 누가 했는지는 남지 않습니다.` : '';
-    const left = (label: string) => (this.mode === 'live' ? '\n\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.' : `\n${label}: ${cash(fresh.cash)} ${CASH_SYMBOL}`);
+    const proof = hash ? `\n\n거래 기록: https://bscscan.com/tx/${hash}\n이 기록에는 무엇을 얼마나 바꿨는지만 남고, 누가 했는지는 남지 않습니다.` : '';
+    const left = (label: string) =>
+      onChain
+        ? '\n\n체인에서 확인했습니다. "잔고"라고 보내면 지금 가진 것을 보여 드립니다.'
+        : this.mode === 'live'
+          ? '\n\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.'
+          : `\n${label}: ${cash(fresh.cash)} ${CASH_SYMBOL}`;
     if (order.side === 'buy') {
       return { text: `${this.tag}샀습니다.\n\n${order.symbol} ${amount(received)}개 (${cash(sold)} ${CASH_SYMBOL})${left('남은 돈')}${proof}` };
     }

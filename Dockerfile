@@ -14,9 +14,11 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/src ./src
 COPY --from=build /app/miniapp/dist ./miniapp/dist
-# Users, orders and the encrypted see-only keys live here: mount a volume so they survive restarts.
+COPY --from=build /app/scripts/docker-start.sh ./docker-start.sh
+# Users, orders and the encrypted see-only keys live in /data: mount a volume there so they
+# survive restarts and new versions. (No VOLUME line: some hosts refuse images that have one.)
 RUN mkdir -p /data && chown node:node /data
-VOLUME /data
 EXPOSE 8787
-USER node
+# Starts as root only to hand a freshly mounted /data to the "node" user, then runs as that user.
+ENTRYPOINT ["sh", "/app/docker-start.sh"]
 CMD ["node", "--import", "tsx", "src/bot/main.ts"]

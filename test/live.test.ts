@@ -167,9 +167,137 @@ describe('the conversation in live mode', () => {
     expect(store.user(7).spent.amount).toBe(30);
     expect(engine.onOrderResult(7, id, { ok: true, received: 1 })).toEqual([]);
     expect(store.user(7).spent.amount).toBe(30);
-    // The chain decides: when the trade shows up, it is booked like any other.
-    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 })).toEqual([]);
+    // The chain decides: when the trade shows up, it is booked like any other, and the user is told.
+    const seen = text(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 }));
+    expect(seen).toContain('샀습니다');
+    expect(seen).toContain('체인에서 확인했습니다');
+    expect(store.order(id)!.status).toBe('filled');
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
+    expect(store.user(7).spent.amount).toBe(30);
+    // Told once.
+    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 })).toEqual([]);
+  });
+
+  /** A buy order as the chat offers it, and the amount of PEPE the preview promised. */
+  const offerBuy = async (engine: Engine, store: Store, sentence = '페페 30달러어치 사') => {
+    const offer = await engine.onText(7, sentence);
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    return { offer, id, expected: Number(store.order(id)!.expected) };
+  };
+
+  it('says so the moment AnomaPay takes an order, and reports the fill from the chain even if the phone screen was closed', async () => {
+    const { store, engine, account, tick } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 100 });
+    const { offer, id, expected } = await offerBuy(engine, store);
+
+    const told = text(engine.onOrderSent(7, id));
+    expect(told).toContain('AnomaPay로 보냈습니다');
+    expect(told).toContain('보통 1분쯤');
+    expect(told).toContain('닫아도 됩니다');
+    expect(store.order(id)).toMatchObject({ status: 'sent', before: 0 });
+    // On its way, so it counts against today's limit at once, and only once.
+    expect(store.user(7).spent.amount).toBe(30);
+    expect(engine.onOrderSent(7, id)).toEqual([]);
+    expect(engine.onOrderSent(8, id)).toEqual([]);
+    // It can no longer be cancelled or approved again from the chat.
+    expect(text(await engine.onButton(7, offer[0].buttons![0][1].data!))).toContain('이미 처리된 주문');
+
+    // Nothing on the chain yet: the bot says nothing more.
+    tick(20_000);
+    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(store.order(id)!.status).toBe('sent');
+
+    // The phone never reports (its screen was closed). The chain shows the trade: the bot reports it,
+    // with the amount the chain shows, not a number from the phone.
+    tick(40_000);
+    const got = expected * 0.97;
+    const filled = text(await engine.onBalances(7, { USDT: 69.95, PEPE: got }));
+    expect(filled).toContain('샀습니다');
+    expect(filled).toContain('체인에서 확인했습니다');
+    expect(filled).not.toContain('들어왔습니다');
+    expect(store.order(id)!.status).toBe('filled');
+    expect(store.user(7).spent.amount).toBe(30);
+    expect(store.user(7).positions[0]).toMatchObject({ symbol: 'PEPE', amount: got });
+    expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
+
+    // If the phone does report afterwards, only the public record link is new. Then nothing.
+    const hash = `0x${'ab'.repeat(32)}`;
+    const late = engine.onOrderResult(7, id, { ok: true, received: got, txHash: hash });
+    expect(text(late)).toContain(`https://bscscan.com/tx/${hash}`);
+    expect(text(late)).not.toContain('샀습니다');
+    expect(engine.onOrderResult(7, id, { ok: true, received: got, txHash: hash })).toEqual([]);
+    expect(store.user(7).spent.amount).toBe(30);
+  });
+
+  it('a sent order the phone then reports is told once and counted once', async () => {
+    const { store, engine, account } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 100 });
+    const { id, expected } = await offerBuy(engine, store);
+    engine.onOrderSent(7, id);
+    const hash = `0x${'cd'.repeat(32)}`;
+    const done = text(engine.onOrderResult(7, id, { ok: true, received: expected, txHash: hash }));
+    expect(done).toContain('샀습니다');
+    expect(done).toContain(hash);
+    expect(store.order(id)).toMatchObject({ status: 'filled', txHash: hash });
+    expect(store.user(7).spent.amount).toBe(30);
+    // The chain showing the same trade a moment later is not a second fill.
+    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: expected })).toEqual([]);
+    expect(store.user(7).spent.amount).toBe(30);
+  });
+
+  it('gives the day\'s limit back when AnomaPay says a sent order failed, or when it never shows on the chain', async () => {
+    const { store, engine, account, tick } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 100 });
+    const first = await offerBuy(engine, store);
+    engine.onOrderSent(7, first.id);
+    expect(store.user(7).spent.amount).toBe(30);
+    expect(text(engine.onOrderResult(7, first.id, { ok: false, error: 'slippage too high' }))).toContain('끝까지 가지 못했습니다');
+    expect(store.order(first.id)!.status).toBe('failed');
+    expect(store.user(7).spent.amount).toBe(0);
+
+    const second = await offerBuy(engine, store);
+    engine.onOrderSent(7, second.id);
+    tick(9 * 60_000);
+    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(store.order(second.id)!.status).toBe('sent');
+    tick(2 * 60_000);
+    const closed = text(await engine.onBalances(7, { USDT: 100 }));
+    expect(closed).toContain('체인에 나타나지 않았습니다');
+    expect(store.order(second.id)!.status).toBe('failed');
+    expect(store.user(7).spent.amount).toBe(0);
+    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+  });
+
+  it('does not take an unrelated small arrival for the fill of a sent order', async () => {
+    const { store, engine, account } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 100 });
+    const { id, expected } = await offerBuy(engine, store);
+    engine.onOrderSent(7, id);
+    // Someone sent a little PEPE to the account: far less than the order would bring.
+    expect(text(await engine.onBalances(7, { USDT: 100, PEPE: expected * 0.01 }))).not.toContain('샀습니다');
+    expect(store.order(id)!.status).toBe('sent');
+  });
+
+  it('reports a sent sell from the chain with the cash that came back', async () => {
+    const { store, engine, account } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 10, PEPE: 2_000_000 });
+    const offer = await engine.onText(7, '페페 전부 팔아');
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    expect(text(engine.onOrderSent(7, id))).toContain('파는 주문을 AnomaPay로 보냈습니다');
+    expect(store.order(id)).toMatchObject({ status: 'sent', before: 2_000_000 });
+    // Selling does not count against the daily buying limit.
+    expect(store.user(7).spent.amount).toBe(0);
+    const sold = text(await engine.onBalances(7, { USDT: 29.5 }));
+    expect(sold).toContain('팔았습니다');
+    expect(sold).toContain('19.5');
+    expect(sold).not.toContain('들어왔습니다');
+    expect(store.order(id)!.status).toBe('filled');
+    expect(store.user(7)).toMatchObject({ cash: 29.5, positions: [] });
   });
 
   it('reads "1,000" as one thousand and asks again about any other comma', async () => {

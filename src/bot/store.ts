@@ -1,6 +1,6 @@
 // What the bot remembers about each user. A single JSON file is enough for the skeleton;
 // the same interface can sit on a database later.
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
@@ -32,12 +32,20 @@ export interface Order {
   sellAmount: string;
   /** What the preview promised, in the other token. Informational only. */
   expected: string;
-  /** `unknown`: AnomaPay accepted it but the phone could not learn the outcome; the chain will tell. */
-  status: 'pending' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
+  /**
+   * `sent`: the phone signed it and AnomaPay took it; AnomaPay needs about a minute to finish.
+   * `unknown`: AnomaPay took it but the phone could not learn the outcome; the chain will tell.
+   */
+  status: 'pending' | 'sent' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
   reason: 'user' | 'stop';
   createdAt: number;
   expiresAt: number;
   messageId?: number;
+  /** When the phone said AnomaPay took the order. */
+  sentAt?: number;
+  /** How much of `symbol` the bot saw in the account at that moment: the chain is compared with it. */
+  before?: number;
+  txHash?: string;
 }
 
 export interface UserRecord {
@@ -64,12 +72,23 @@ interface Data {
   orders: Record<string, Order>;
 }
 
-/** Encrypts small secrets at rest with AES-256-GCM. */
+/**
+ * Encrypts small secrets at rest with AES-256-GCM. The key is either 32 random bytes in base64,
+ * or any phrase of 20 characters or more (stretched into a key), so that it can be typed straight
+ * into a host's settings page without running a command first.
+ */
 export class Sealer {
   private key: Buffer;
-  constructor(keyBase64?: string) {
-    this.key = keyBase64 ? Buffer.from(keyBase64, 'base64') : randomBytes(32);
-    if (this.key.length !== 32) throw new Error('DATA_KEY must be 32 bytes, base64 encoded');
+  constructor(secret?: string) {
+    if (!secret) {
+      this.key = randomBytes(32);
+      return;
+    }
+    const raw = Buffer.from(secret, 'base64');
+    const isBase64Key = raw.length === 32 && raw.toString('base64').replace(/=+$/, '') === secret.trim().replace(/=+$/, '');
+    if (isBase64Key) this.key = raw;
+    else if (secret.length >= 20) this.key = scryptSync(secret, 'anomapay-telegram-bot/data-key', 32);
+    else throw new Error('DATA_KEY must be 32 random bytes in base64, or any phrase of 20 characters or more');
   }
   seal(plain: string): string {
     const iv = randomBytes(12);
@@ -127,6 +146,13 @@ export class Store {
 
   order(id: string): Order | undefined {
     return this.data.orders[id];
+  }
+
+  /** Orders AnomaPay has taken whose outcome the bot has not seen yet, oldest first. */
+  awaited(userId: number): Order[] {
+    return Object.values(this.data.orders)
+      .filter((o) => o.userId === userId && (o.status === 'sent' || o.status === 'unknown') && o.before !== undefined)
+      .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0));
   }
 
   updateOrder(id: string, change: (o: Order) => void): Order | undefined {
