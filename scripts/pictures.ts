@@ -253,8 +253,18 @@ async function preview(): Promise<void> {
   await p.context().close();
 }
 
+/** The mark on yellow, for places that want a square picture, and often cut it round. */
+async function logo(): Promise<void> {
+  const p = await window_(1024, 1024, 1);
+  await p.evaluate(() => {
+    document.body.innerHTML = '<div style="height: 1024px; background: #ffe11c; display: grid; place-items: center"><svg viewBox="0 0 64 64" width="600" height="600" style="margin-top: 28px"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#fff"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg></div>';
+  });
+  await p.screenshot({ path: `${WIDE}/logo.png` });
+  await p.context().close();
+}
+
 const phones = await Promise.all((['en', 'ko'] as const).map(async (lang) => ({ lang, ...(await phone(lang)) })));
-await Promise.all([sections(), cover(), twoEyes(phones[0].home, phones[0].others), keys(), preview()]);
+await Promise.all([sections(), cover(), twoEyes(phones[0].home, phones[0].others), keys(), preview(), logo()]);
 const p = await window_(800, 600, 1);
 for (const { lang, ...shots } of phones) for (const name of ['open', 'deposit', 'approve', 'others'] as const) writeFileSync(`${SHOTS}/${lang}-${name}.webp`, await toWebp(p, shots[name]));
 

@@ -13,10 +13,12 @@ const en = {
   paper: { cap: 'BNB Chain public record', anyone: 'anyone can read', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden' },
   eyes: { mine: 'You see', others: 'Others see' },
 
+  film: { name: 'The film about AnomaEASY', close: 'Close', subtitles: { en: 'English', ko: 'Korean' } },
+
   hero: {
     one: 'Everyone sees the trade.', two: ['No one sees ', 'you', '.'],
     sub: 'A Telegram bot that buys and sells memecoins, stocks and coins on BNB Chain. Other bots leave your wallet address on every trade. This one leaves a black bar.',
-    telegram: 'Open in Telegram', app: 'Open the app',
+    telegram: 'Open in Telegram', app: 'Open the app', film: 'Watch the film', length: '2:16',
     soon: 'The bot’s server is not switched on yet. Its real code already runs in the chat on this page, and the app works on its own.',
     out: 'This is all that gets out', outYours: 'You just traded. With real money, this is all that would get out',
     outNote: 'An ordinary bot writes your wallet address where the black bar is.',
@@ -147,10 +149,12 @@ const ko: SiteWords = {
   paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐' },
   eyes: { mine: '내 눈', others: '남의 눈' },
 
+  film: { name: 'AnomaEASY 소개 영상', close: '닫기', subtitles: { en: '영어', ko: '한국어' } },
+
   hero: {
     one: '거래는 보여도,', two: ['', '당신', '은 안 보입니다.'],
     sub: 'BNB Chain에서 밈코인, 주식, 코인을 사고파는 텔레그램 봇입니다. 다른 봇은 거래마다 내 지갑 주소를 남깁니다. 이 봇이 남기는 것은 검은 줄뿐입니다.',
-    telegram: '텔레그램에서 열기', app: '앱 열기',
+    telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상 보기', length: '2분 16초',
     soon: '봇 서버는 아직 켜지 않았습니다. 진짜 봇 코드는 이 페이지의 대화창에서 이미 돌고 있고, 앱은 혼자서도 됩니다.',
     out: '밖으로 나가는 것은 이게 전부입니다', outYours: '방금 거래하셨습니다. 진짜 돈이었다면 밖으로 나가는 것은 이게 전부입니다',
     outNote: '보통 봇은 검은 줄 자리에 내 지갑 주소를 적습니다.',

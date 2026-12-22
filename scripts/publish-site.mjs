@@ -8,7 +8,7 @@ const built = [
   [new URL('../site/dist/', import.meta.url), docs],
   [new URL('../miniapp/dist/', import.meta.url), new URL('app/', docs)],
 ];
-// Built files carry a new name with every change. The pictures in docs/pictures/ stay.
+// Built files carry a new name with every change. docs/pictures/ and docs/film/ have their own programs and stay.
 for (const old of ['assets/', 'shots/', 'app/']) rmSync(new URL(old, docs), { recursive: true, force: true });
 for (const [from, to] of built) {
   mkdirSync(to, { recursive: true });

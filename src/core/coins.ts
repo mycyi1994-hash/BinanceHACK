@@ -23,7 +23,7 @@ const LOOKS: Record<string, Look> = {
   USDe: { emoji: '💵', shelf: 'cash' },
   WBNB: { emoji: '🔶', shelf: 'coin', short: 'BNB', name: 'BNB', ko: '비앤비' },
   ETH: { emoji: '💎', shelf: 'coin', name: 'Ethereum', ko: '이더리움' },
-  XAN: { emoji: '🕶', shelf: 'coin', name: 'Anoma', ko: '아노마' },
+  XAN: { emoji: '🕶️', shelf: 'coin', name: 'Anoma', ko: '아노마' },
   XAUM: { emoji: '🥇', shelf: 'coin', name: 'Gold', ko: '금' },
   LINK: { emoji: '🔗', shelf: 'coin', name: 'Chainlink', ko: '체인링크' },
   UNI: { emoji: '🦄', shelf: 'coin', name: 'Uniswap', ko: '유니스왑' },
@@ -41,7 +41,7 @@ const LOOKS: Record<string, Look> = {
   哈基米: { emoji: '🐱', shelf: 'meme', short: 'Hajimi', name: 'Hajimi (哈基米)', ko: '하지미' },
   龙虾: { emoji: '🦞', shelf: 'meme', short: 'Lobster', name: 'Lobster (龙虾)', ko: '랍스터' },
   QQQB: { emoji: '📊', shelf: 'stock', name: 'Nasdaq 100', ko: '나스닥 100' },
-  SPYB: { emoji: '🏛', shelf: 'stock', name: 'S&P 500', ko: 'S&P 500' },
+  SPYB: { emoji: '🏛️', shelf: 'stock', name: 'S&P 500', ko: 'S&P 500' },
   TSLAB: { emoji: '🚗', shelf: 'stock', name: 'Tesla', ko: '테슬라' },
   NVDAB: { emoji: '🎮', shelf: 'stock', name: 'NVIDIA', ko: '엔비디아' },
   AAPLB: { emoji: '🍎', shelf: 'stock', name: 'Apple', ko: '애플' },
@@ -50,7 +50,7 @@ const LOOKS: Record<string, Look> = {
   MUB: { emoji: '🧠', shelf: 'stock', name: 'Micron', ko: '마이크론' },
   SNDKB: { emoji: '💾', shelf: 'stock', name: 'Sandisk', ko: '샌디스크' },
   MSTRB: { emoji: '🟠', shelf: 'stock', name: 'Strategy', ko: '스트래티지' },
-  GMEB: { emoji: '🕹', shelf: 'stock', name: 'GameStop', ko: '게임스탑' },
+  GMEB: { emoji: '🕹️', shelf: 'stock', name: 'GameStop', ko: '게임스탑' },
   BNCB: { emoji: '🏦', shelf: 'stock', name: 'CEA Industries', ko: 'CEA 인더스트리' },
 };
 

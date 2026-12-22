@@ -14,7 +14,7 @@ import { type Look, ROOT, type World, newWorld, openBrowser } from './walk/stage
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
 const HOME = `http://localhost:${PORT}${PATH}`;
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.vtt': 'text/vtt' };
 const server = createServer((req, res) => {
   const { pathname } = new URL(req.url!, HOME);
   const file = `${ROOT}/docs/${pathname.slice(PATH.length)}${pathname.endsWith('/') ? 'index.html' : ''}`;
@@ -94,6 +94,35 @@ const acts: Record<string, () => Promise<void>> = {
     check('typed words are understood', await until(async () => /BNB/.test(await text(p, '#log .msg:last-child')) && (await p.locator('#log .msg:last-child .go').count()) === 1), (await text(p, '#log .msg:last-child')).slice(0, 110));
     await p.locator('#again').click();
     check('start over: a new chat and the example again', await until(async () => (await p.locator('#slips .paper').count()) === 0 && /This is an example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1));
+  },
+
+  async 'the film'() {
+    const { p } = await visitor({ lang: 'en' });
+    const asked: string[] = [];
+    p.on('request', (r: any) => /film/.test(r.url()) && asked.push(r.url()));
+    await arrive(p);
+    check('the film is not loaded before somebody asks for it', asked.length === 0, asked.join(' '));
+    await p.locator('.hero a.film').click();
+    await p.locator('.cinema video').waitFor();
+    // How long it is according to the page, and according to its subtitles.
+    const said = (await text(p, '.hero a.film small')).split(':').map(Number);
+    const last = readFileSync(`${ROOT}/docs/film/en.vtt`, 'utf8').match(/--> 00:(\d\d):(\d\d)/g)!.at(-1)!.match(/(\d\d):(\d\d)$/)!;
+    const rest = said[0] * 60 + said[1] - (Number(last[1]) * 60 + Number(last[2]));
+    check('it opens over the page, and the page says how long it is', rest >= 0 && rest < 6, `${said.join(':')}, last words at ${last[0]}`);
+    const cues = () => p.locator('.cinema track[srclang=en]').evaluate((t: HTMLTrackElement) => (t.track.mode === 'showing' ? t.track.cues?.length ?? 0 : 0));
+    check('English subtitles are on', await until(async () => (await cues()) > 25), String(await cues()));
+    check('everything it needs is there', asked.length > 1 && asked.every((u) => existsSync(`${ROOT}/docs/film/${u.split('/').at(-1)}`)), asked.join(' '));
+    await p.keyboard.press('Escape');
+    const gone = () => until(async () => (await p.locator('.cinema').count()) === 0);
+    check('Escape closes it, and it stops', await gone());
+    await p.locator('#lang').click();
+    await p.locator('.end a.film').click();
+    check('on the Korean page the subtitles are Korean', (await p.locator('.cinema track[default]').getAttribute('srclang')) === 'ko');
+    await p.locator('.cinema .round').click();
+    check('the round button closes it too', await gone());
+    await p.goto('about:blank');
+    await arrive(p, `${HOME}#film`);
+    check('a link can lead straight to the film', (await p.locator('.cinema video').count()) === 1);
   },
 
   async 'two languages'() {

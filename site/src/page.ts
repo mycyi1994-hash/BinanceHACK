@@ -31,7 +31,16 @@ const eyes = (lang: Lang, id: string) =>
 const ways = (lang: Lang, bot: Bot) => {
   const h = SITE[lang].hero;
   const app = `<a class="pill${bot.on ? ' soft' : ''}" href="./app/">${h.app}</a>`;
-  return bot.on ? `<a class="pill" href="${esc(bot.link)}">${h.telegram}</a>${app}` : `${app}<a class="pill soft" href="${SOURCE}">${SITE[lang].source}</a>`;
+  return `${bot.on ? `<a class="pill" href="${esc(bot.link)}">${h.telegram}</a>` : ''}${app}<a class="pill soft film" href="${FILM}AnomaEASY.mp4">${icon('play', 18)}${h.film}<small>${h.length}</small></a>`;
+};
+
+/** Where `npm run film` puts what the page shows of the film. */
+const FILM = './film/';
+/** The film, with subtitles in the language of the page. */
+export const film = (lang: Lang): string => {
+  const w = SITE[lang].film;
+  const track = (l: Lang) => `<track kind="captions" srclang="${l}" label="${w.subtitles[l]}" src="${FILM}${l}.vtt"${l === lang ? ' default' : ''}>`;
+  return `<button type="button" class="round" aria-label="${w.close}">${icon('x', 22)}</button><video controls playsinline poster="${FILM}poster.webp" src="${FILM}AnomaEASY.mp4">${track('en')}${track('ko')}</video>`;
 };
 
 // ---------- the first screen: what gets out, and what stays with you ----------
