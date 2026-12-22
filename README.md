@@ -68,6 +68,13 @@ every server answer (never keys). `npm run site:build` puts that build in `docs/
 static host such as GitHub Pages. The picture above is that build in a real browser, with a new,
 empty account.
 
+![Money screens](docs/preview-money.png)
+
+The same screens with money in the account: holdings, the price before a buy, a chat order waiting
+for approval, and the second press before sending out. These four pictures come from
+`npm run walk:money`, where the balance, AnomaPay's transaction server and the chain node are
+stand-ins. No real money is in them.
+
 ## Who holds what
 
 | | Phone | Bot server | AnomaPay |
