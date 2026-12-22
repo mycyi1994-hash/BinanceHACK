@@ -12,6 +12,7 @@ import { Wallet, diagnostics } from '../miniapp/src/wallet.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { PERMIT2 } from '../src/core/chain.js';
+import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 
@@ -304,6 +305,36 @@ describe('the phone wallet against stand-in servers', () => {
     expect(after.usable).toEqual([another]);
     expect(after.settling).toBe(true);
     expect(wallet.usable([another]).settling).toBe(false);
+  });
+
+  it('buys and sells every coin and stock on offer, each by its own address and number of decimals', async () => {
+    const offered = (['meme', 'stock', 'coin'] as const).flatMap((shelf) => shelfOf(chain, shelf)).map((c) => findToken(chain, c.symbol)!);
+    expect(offered).toHaveLength(31);
+    const labels = new Set<string>();
+    for (const token of offered) {
+      const wallet = new Wallet(newSeed());
+      wallet.patience = { total: 5000, pause: 1 };
+      const cash = await holding(wallet, usdt, '50');
+      const buy = await wallet.prepareSwap(usdt, token, toUnits('10', usdt.decimals), cash);
+      expect(world.quoteAsked.at(-1)!.get('buy_token')!.toLowerCase(), token.symbol).toBe(token.address.toLowerCase());
+      expect((await wallet.swap(usdt, token, buy.sellAmount, buy.quote, cash.unspent, step, { feeHint: buy.fee })).txHash).toBe('0xfeed');
+      // What the person gets is a record of this very coin: the same label as a record made for it directly.
+      const mine = consumed({ resources: [{ consumed: await owned(wallet, token, '1') }] })[0] as any;
+      const label = JSON.stringify(mine.resource?.label_ref ?? mine.labelRef ?? mine.label_ref);
+      const got = created(world.submitted.at(-1)).filter((c: any) => BigInt(c.resource.quantity) === BigInt(buy.quote.minBuyAmount));
+      expect(got.map((c: any) => JSON.stringify(c.resource.label_ref)), token.symbol).toContain(label);
+      labels.add(label);
+
+      world.fee = toUnits('0.5', token.decimals);
+      const holds = await holding(wallet, token, '20');
+      const sell = await wallet.prepareSwap(token, usdt, 'all', holds);
+      expect(sell.sellAmount, token.symbol).toBe(toUnits('19.5', token.decimals));
+      expect(world.quoteAsked.at(-1)!.get('sell_token')!.toLowerCase()).toBe(token.address.toLowerCase());
+      await wallet.swap(token, usdt, sell.sellAmount, sell.quote, holds.unspent, step, { feeHint: sell.fee });
+      world.fee = toUnits('0.05', 18);
+    }
+    expect(labels.size).toBe(31);
+    expect(world.submitted).toHaveLength(62);
   });
 
   it('a failed transaction does not mark anything as spent', async () => {
