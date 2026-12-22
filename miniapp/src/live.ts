@@ -1,8 +1,10 @@
-// A chat order, carried out on the phone: work out the real price, show it, sign, send.
-import { CASH_SYMBOL, fromUnits, toUnits } from '../../src/core/config';
+// A trade before it is signed: the exact amounts, AnomaPay's real price and the fee. The trade
+// screen and an order from the chat both end up here, with real or with pretend money.
+import { CASH_SYMBOL, exactUnits, fromUnits, toUnits } from '../../src/core/config';
 import type { SwapQuote } from '../../src/core/anomapay';
 import type { TokenInfo } from '../../src/core/config';
-import type { Balances, Step, Wallet } from './wallet';
+import type { Balances, Done, Purse, SendOptions, Step } from './purse';
+import { Trouble } from './trouble';
 
 export interface OrderView {
   id: string;
@@ -12,6 +14,7 @@ export interface OrderView {
   expected: string;
   status: string;
   expiresAt: number;
+  practice?: boolean;
 }
 
 export interface Prepared {
@@ -19,34 +22,51 @@ export interface Prepared {
   buy: TokenInfo;
   sellAmount: bigint;
   quote: SwapQuote;
+  /** In the token that is sold. */
   fee: bigint;
   balances: Balances;
   /** What the account will receive, as a plain number for the chat. */
   received: number;
+  /** When this price came in. */
+  at: number;
 }
 
-/** Turns the chat order into an exact swap with AnomaPay's real price. Nothing is signed yet. */
-export async function prepareOrder(wallet: Wallet, order: OrderView): Promise<Prepared> {
-  const chain = await wallet.chain();
-  const cash = wallet.token(chain, CASH_SYMBOL);
-  const other = wallet.token(chain, order.symbol);
-  const [sell, buy] = order.side === 'buy' ? [cash, other] : [other, cash];
-  const balances = await wallet.balances();
+const numberOf = (units: bigint, token: TokenInfo) => Number(exactUnits(units, token.decimals));
+
+/** The two tokens of a trade of `symbol` against cash. */
+async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promise<{ sell: TokenInfo; buy: TokenInfo }> {
+  const chain = await purse.chain();
+  const cash = purse.token(chain, CASH_SYMBOL);
+  const coin = purse.token(chain, symbol);
+  return side === 'buy' ? { sell: cash, buy: coin } : { sell: coin, buy: cash };
+}
+
+/** Works out a trade with the price of now. Nothing is signed yet. `wanted` is in the token that is sold. */
+export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: bigint | 'all', balances?: Balances): Promise<Prepared> {
+  const { sell, buy } = await pairOf(purse, side, symbol);
+  const bal = balances ?? (await purse.balances());
+  const { sellAmount, quote, fee } = await purse.prepareSwap(sell, buy, wanted, bal);
+  return { sell, buy, sellAmount, quote, fee, balances: bal, received: numberOf(BigInt(quote.minBuyAmount), buy), at: Date.now() };
+}
+
+/** The same for an order from the chat, which works with rounded numbers. */
+export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prepared> {
+  const { sell } = await pairOf(purse, order.side, order.symbol);
+  const balances = await purse.balances();
   const have = balances.bySymbol.get(sell.symbol) ?? 0n;
   const asked = toUnits(Number(order.sellAmount).toFixed(Math.min(sell.decimals, 12)), sell.decimals);
-  // The chat works with rounded numbers: a sell within 0.1% of the whole balance means "all".
   // A sell of clearly more than the account holds is not quietly turned into "all": the chat's
   // picture was out of date, and "half" of an old number could be everything there is now.
   if (order.side === 'sell' && asked * 1000n > have * 1001n) {
-    throw new Error(`계좌에 있는 ${sell.symbol}(${fromUnits(have, sell.decimals, 6)})이 주문한 양(${fromUnits(asked, sell.decimals, 6)})보다 적습니다. 채팅에서 "잔고"를 확인하고 다시 주문해 주세요.`);
+    throw new Trouble({ code: 'orderOutdated', coin: sell.symbol, have: fromUnits(have, sell.decimals, 6), wanted: fromUnits(asked, sell.decimals, 6) });
   }
-  const wanted = order.side === 'sell' && have > 0n && asked * 1000n >= have * 999n ? 'all' : asked;
-  const { sellAmount, quote, fee } = await wallet.prepareSwap(sell, buy, wanted, balances);
-  return { sell, buy, sellAmount, quote, fee, balances, received: Number(fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 12).replace(/,/g, '')) };
+  // Within 0.1% of everything there is means "all" (for a buy: all the cash, fee included).
+  const all = have > 0n && asked * 1000n >= have * 999n && asked * 1000n <= have * 1001n;
+  return prepareTrade(purse, order.side, order.symbol, all ? 'all' : asked, balances);
 }
 
-/** `accepted` is called once AnomaPay has taken the order; the rest happens on AnomaPay's side. */
-export async function executeOrder(wallet: Wallet, p: Prepared, step: Step, accepted?: (requestId: string) => void): Promise<{ received: number; txHash?: string }> {
-  const done = await wallet.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { feeHint: p.fee, accepted });
-  return { received: p.received, txHash: done.txHash };
+/** Signs and sends. `options.accepted` is called once AnomaPay has taken it; the rest happens on AnomaPay's side. */
+export async function executeTrade(purse: Purse, p: Prepared, step: Step, options: SendOptions = {}): Promise<Done & { received: number }> {
+  const done = await purse.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { feeHint: p.fee, ...options });
+  return { received: done.received ?? p.received, txHash: done.txHash };
 }

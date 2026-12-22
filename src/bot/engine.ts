@@ -815,11 +815,11 @@ export class Engine {
     }
   }
 
-  practiceSend(userId: number, symbol: string, units: number, open: boolean): boolean {
+  practiceSend(userId: number, symbol: string, units: number, open: boolean, fee = 0): boolean {
     const u = this.store.user(userId);
     if (!u.practice || !this.practising(u)) return false;
     try {
-      const book = practiceSend(u.practice, symbol, units, open, this.now());
+      const book = practiceSend(u.practice, symbol, units, open, this.now(), fee);
       this.store.update(userId, (x) => (x.practice = book));
       return true;
     } catch {

@@ -160,8 +160,9 @@ export function createMiniAppServer(o: ServerOptions) {
       }
 
       case 'POST /api/practice': {
-        const b = (await body(req)) as { do?: string; side?: string; symbol?: string; amount?: number; open?: boolean };
-        const units = typeof b.amount === 'number' && Number.isFinite(b.amount) ? b.amount : 0;
+        const b = (await body(req)) as { do?: string; side?: string; symbol?: string; amount?: number; fee?: number; open?: boolean };
+        const plainNumber = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
+        const units = plainNumber(b.amount);
         const symbol = String(b.symbol ?? '');
         if (b.do === 'on' || b.do === 'off' || b.do === 'top') o.engine.practice(userId, b.do);
         else if (b.do === 'trade' && (b.side === 'buy' || b.side === 'sell')) {
@@ -169,7 +170,7 @@ export function createMiniAppServer(o: ServerOptions) {
           if ('error' in result) return json(res, 409, result);
           return json(res, 200, { ...describe(o.store.user(userId)), received: result.received });
         } else if (b.do === 'send') {
-          if (!o.engine.practiceSend(userId, symbol, units, b.open === true)) return json(res, 409, { error: 'not-enough' });
+          if (!o.engine.practiceSend(userId, symbol, units, b.open === true, plainNumber(b.fee))) return json(res, 409, { error: 'not-enough' });
         } else return json(res, 400, { error: 'bad-request' });
         return json(res, 200, describe(o.store.user(userId)));
       }

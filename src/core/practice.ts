@@ -49,14 +49,18 @@ export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', sym
   };
 }
 
-/** Sends pretend money away. `open`: to an ordinary address, which a stranger could see. */
-export function practiceSend<B extends Book>(book: B, symbol: string, amount: number, open: boolean, at: number): B {
+/**
+ * Sends pretend money away, with a fee on top in the same coin. `open`: to an ordinary address,
+ * which a stranger could see.
+ */
+export function practiceSend<B extends Book>(book: B, symbol: string, amount: number, open: boolean, at: number, fee = 0): B {
   const have = held(book, symbol);
-  if (!(amount > 0) || amount > have) throw new Error('not-enough');
+  const gone = amount + fee;
+  if (!(amount > 0) || fee < 0 || gone > have * (1 + 1e-9)) throw new Error('not-enough');
   return {
     ...book,
-    cash: symbol === CASH_SYMBOL ? book.cash - amount : book.cash,
-    positions: symbol === CASH_SYMBOL ? book.positions : applyFill(book.positions, { side: 'sell', symbol, amount, cash: 0 }),
+    cash: symbol === CASH_SYMBOL ? Math.max(0, book.cash - gone) : book.cash,
+    positions: symbol === CASH_SYMBOL ? book.positions : applyFill(book.positions, { side: 'sell', symbol, amount: gone, cash: 0 }),
     trail: open ? remember(book.trail, { kind: 'out', at, paid: { symbol, amount } }) : book.trail,
   };
 }

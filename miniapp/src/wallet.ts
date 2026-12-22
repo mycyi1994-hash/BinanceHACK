@@ -4,18 +4,21 @@
 // Each step is written to a diagnostics log (never keys, never request bodies), so that when a
 // real-money step fails the exact server answer can be copied and looked at.
 //
-// Status: the requests are built and signed the way the official AnomaPay app does it and are
-// covered by offline tests; talking to AnomaPay with real money has not been run yet.
-import { type AppResource, type Parameters, type UserKeyring, InsufficientResourcesError, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
+// Status: a deposit and a swap went through with real money on 2026-12-22. Selling and sending out
+// use the same steps and are covered by offline tests, but have not been run with real money yet.
+import { type AppResource, type Parameters, type UserKeyring, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
-import { balancesOf, loadUnspent } from '../../src/core/balance';
+import { balancesOf, loadAccount } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
-import { type ChainSettings, type TokenInfo, NETWORK, chainOf, fromUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, NETWORK, chainOf, exactUnits, fromUnits } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
+import { costsOf } from '../../src/core/history';
 import { bestQuote, settleFee, swapRequestBuilder } from '../../src/core/swap';
 import { type Destination, transferRequestBuilder } from '../../src/core/transfer';
+import type { Balances, Done, Purse, SendOptions, Stage, Step } from './purse';
+import { Trouble } from './trouble';
 
 // ---------- diagnostics ----------
 
@@ -43,62 +46,18 @@ const loggedFetch: typeof fetch = async (input, init) => {
   }
 };
 
-/** Turns any failure into one sentence a person can act on. The raw detail stays in the log. */
-export function explain(e: unknown): string {
-  if (e instanceof PendingError) return 'AnomaPay가 요청을 받았지만, 결과를 아직 확인하지 못했습니다. 다시 시도하지 마세요 (같은 거래가 두 번 될 수 있습니다). 몇 분 뒤 잔고를 확인해 주세요.';
-  if (e instanceof InsufficientResourcesError) return '잔고가 모자랍니다 (수수료까지 낼 만큼 있어야 합니다).';
-  if (e instanceof ApiError) {
-    if (e.regionBlocked) return 'AnomaPay가 지금 접속한 지역에서는 열리지 않습니다.';
-    const detail = typeof e.body === 'object' && e.body ? JSON.stringify(e.body).slice(0, 200) : '';
-    return `AnomaPay 서버가 요청을 받지 않았습니다 (${e.status}). ${detail}`;
-  }
-  // Chain-library errors carry a short summary next to a very long message.
-  const short = (e as { shortMessage?: unknown } | null)?.shortMessage;
-  const message = typeof short === 'string' ? short : e instanceof Error ? e.message : String(e);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return '인터넷 연결을 확인해 주세요. 서버에 닿지 못했습니다.';
-  if (/^Not a plain number/.test(message)) return '수량을 숫자로 넣어 주세요. 예: 3 또는 0.5';
-  return message;
-}
-
 // ---------- the wallet ----------
 
-/**
- * Says what is happening now. `expectSeconds`: from this moment the screen counts the seconds
- * and shows this estimate next to them.
- */
-export type Step = (text: string, expectSeconds?: number) => void;
-
-/** What a caller may want to hear while a request is on its way. */
-export interface SendOptions {
-  /** AnomaPay has taken the request. From here the phone is no longer needed for it to finish. */
-  accepted?: (requestId: string) => void;
-}
-
-/** The stages AnomaPay reports while it works on a request, in plain words. */
-const STAGE: Record<string, string> = {
-  pending: 'AnomaPay가 받았습니다. 차례를 기다리는 중',
-  validating: 'AnomaPay가 요청을 검사하는 중',
-  proofGeneration: 'AnomaPay가 증명을 만드는 중 (가장 오래 걸리는 단계)',
-  broadcast: '체인에 올리는 중',
-};
+/** The stages AnomaPay reports while it works on a request. */
+const WORKING = ['pending', 'validating', 'proofGeneration', 'broadcast'] as const satisfies readonly Stage[];
 /** The official app assumes this many seconds when AnomaPay gives no estimate. */
 const USUAL_SECONDS = 60;
-export interface Balances {
-  bySymbol: Map<string, bigint>;
-  unspent: AppResource[];
-  /** False while AnomaPay's indexer is still catching up for this account. */
-  synced: boolean;
-  /** True while a transaction this phone just made is not yet in what the indexer shows. */
-  settling: boolean;
-}
-export interface Done {
-  txHash?: string;
-}
 
 /** What tells one record from another: its nonce and random seed are unique to it. */
 const recordId = (r: { nonce: string; randSeed: string }) => `${r.nonce}:${r.randSeed}`;
 
-export class Wallet {
+export class Wallet implements Purse {
+  readonly practice = false;
   readonly keyring: UserKeyring;
   readonly depositAccount: PrivateKeyAccount;
   readonly payAddress: string;
@@ -131,7 +90,7 @@ export class Wallet {
 
   token(chain: ChainSettings, symbol: string): TokenInfo {
     const t = chain.tokens.find((x) => x.symbol === symbol);
-    if (!t) throw new Error(`${symbol}: 지금 AnomaPay 목록에 없습니다`);
+    if (!t) throw new Trouble({ code: 'listed', coin: symbol });
     return t;
   }
 
@@ -149,11 +108,18 @@ export class Wallet {
   async balances(): Promise<Balances> {
     const chain = await this.chain();
     const v = viewKeysOf(this.keyring);
-    const unspent = await loadUnspent(this.indexer, v, chain);
+    const { unspent, steps } = await loadAccount(this.indexer, v, chain);
     const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling } = this.usable(unspent);
-    return { bySymbol: balancesOf(usable, chain), unspent: usable, synced: here ? here.synced : true, settling };
+    const bySymbol = balancesOf(usable, chain);
+    // A cost is only shown when the past adds up to exactly what is there now.
+    const adds = (p: { symbol: string; amount: number }) => {
+      const have = Number(exactUnits(bySymbol.get(p.symbol) ?? 0n, this.token(chain, p.symbol).decimals));
+      return Math.abs(have - p.amount) <= have * 1e-6;
+    };
+    const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
+    return { bySymbol, unspent: usable, synced: here ? here.synced : true, settling, past: steps, costs };
   }
 
   /**
@@ -173,26 +139,35 @@ export class Wallet {
   }
 
   private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}): Promise<Done> {
-    step('AnomaPay로 보내는 중', 0);
+    step('sending', 0);
     // Asked alongside, like the official app does: how long AnomaPay expects to need right now.
     const expected = this.backend.estimateDuration(chain.chain, parameters).catch(() => USUAL_SECONDS);
-    const { requestId } = await this.backend.submit(chain.chain, parameters);
+    // Like the official app, the records are set aside the moment AnomaPay accepts, and come back
+    // only if AnomaPay itself says the transaction failed.
+    const used = parameters.resources.flatMap((r) => ('consumed' in r ? [recordId(r.consumed.resource)] : []));
+    const setAside = () => used.forEach((id) => this.justSpent.set(id, Date.now()));
+    const { requestId } = await this.backend.submit(chain.chain, parameters).catch((e) => {
+      // AnomaPay said no: nothing happened. But when the connection breaks while the request is
+      // being handed over, it may have arrived all the same. Then the outcome is not known.
+      if (e instanceof ApiError && ![502, 504].includes(e.status)) throw e;
+      log(`no answer to the request, outcome not known (${String(e)})`);
+      setAside();
+      throw new PendingError('(no answer)');
+    });
     const sentAt = Date.now();
     log(`request accepted: ${requestId}`);
-    // From here the records are on their way out. Like the official app, they are set aside the
-    // moment AnomaPay accepts, and come back only if AnomaPay itself says the transaction failed.
-    const used = parameters.resources.flatMap((r) => ('consumed' in r ? [recordId(r.consumed.resource)] : []));
-    for (const id of used) this.justSpent.set(id, Date.now());
+    setAside();
     options.accepted?.(requestId);
     // The estimate must not hold anything up: if it is not here within a second, the usual time is shown.
     const seconds = await Promise.race([expected, new Promise<number>((ok) => setTimeout(() => ok(USUAL_SECONDS), 1000))]);
     log(`request ${requestId}: AnomaPay expects about ${seconds} s`);
-    step(STAGE.pending, seconds);
+    step('pending', seconds);
     let result;
     try {
       result = await this.backend.waitFor(requestId, this.patience.total, this.patience.pause, (stage) => {
         log(`request ${requestId}: ${stage} after ${Math.round((Date.now() - sentAt) / 1000)} s`);
-        if (STAGE[stage]) step(STAGE[stage]);
+        const known = WORKING.find((s) => s === stage);
+        if (known) step(known);
       });
     } catch (e) {
       log(`request ${requestId}: outcome not known (${String(e)})`);
@@ -202,34 +177,34 @@ export class Wallet {
     log(`request ${requestId}: ${result.status} ${result.transactionHash ?? ''} ${result.error ?? ''}`);
     if (result.status !== 'completed') {
       for (const id of used) this.justSpent.delete(id);
-      throw new Error(result.error ?? '거래가 실패했습니다');
+      throw new Trouble({ code: 'failed', reason: result.error ?? '' });
     }
     return { txHash: result.transactionHash };
   }
 
   /** Moves tokens from the deposit address into the hidden account. */
-  async deposit(token: TokenInfo, amount: bigint, step: Step): Promise<Done> {
+  async deposit(token: TokenInfo, amount: bigint, step: Step, options: SendOptions = {}): Promise<Done> {
     const chain = await this.chain();
     await this.register();
-    step('입금 주소 확인 중');
+    step('checking');
     const state = await this.waiting(token);
-    if (state.tokenBalance < amount) throw new Error('입금 주소에 그만큼의 돈이 없습니다');
+    if (state.tokenBalance < amount) throw new Trouble({ code: 'depositShort' });
     if (state.allowance < amount) {
-      if (state.gasBalance < state.approvalCost) throw new Error('입금 주소에 수수료로 쓸 BNB가 모자랍니다. 같은 주소로 BNB를 아주 조금 보낸 뒤 다시 해 주세요.');
-      step('처음 한 번만 하는 허용 거래 보내는 중');
+      if (state.gasBalance < state.approvalCost) throw new Trouble({ code: 'noGas' });
+      step('allowing');
       const approval = await approvePermit2(this.depositAccount, token.address as Hex);
       log(`approval tx: ${approval}`);
       // The official app goes on only once AnomaPay's own node has seen the approval. Same here,
       // but without getting stuck: a public node has already confirmed it.
-      step('AnomaPay가 허용 거래를 확인하는 중 (처음 한 번만)', 15);
+      step('allow-seen', 15);
       const asked = Date.now();
       let seen = false;
       for (let i = 0; i < 30 && !(seen = !!(await this.backend.receipt(chain.chain, approval).catch(() => undefined))); i++) await new Promise((ok) => setTimeout(ok, 1000));
       log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round((Date.now() - asked) / 1000)} s`);
     }
-    step('서명하는 중');
+    step('signing');
     const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount });
-    return this.send(chain, parameters, step);
+    return this.send(chain, parameters, step, options);
   }
 
   /** The best price AnomaPay offers right now for selling `sellAmount` of `sell` into `buy`. */
@@ -238,78 +213,87 @@ export class Wallet {
     const { quotes } = await this.backend.swapQuote(chain.chain, { sellToken: sell.address, buyToken: buy.address, sellAmount, taker: chain.genericCallForwarderAddress });
     log(`quotes: ${quotes.map((q) => `${q.provider}=${q.error?.message ?? q.minBuyAmount}`).join(', ') || 'none'}`);
     const best = bestQuote(quotes);
-    if (!best) throw new Error(quotes.some((q) => q.error?.message?.includes('InsufficientLiquidity')) ? '지금은 이 거래를 받아 줄 물량이 부족합니다' : '지금은 가격을 받지 못했습니다');
+    if (!best) throw new Trouble({ code: quotes.some((q) => q.error?.message?.includes('InsufficientLiquidity')) ? 'noLiquidity' : 'noQuote' });
     return best;
   }
 
+  /** Refuses an amount that is zero or more than there is. */
+  private enough(token: TokenInfo, amount: bigint, have: bigint): void {
+    if (amount <= 0n) throw new Trouble({ code: 'badAmount' });
+    if (amount > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: fromUnits(have, token.decimals, 6) });
+  }
+
   /**
-   * Works out what a swap would be before anything is signed: the amount, the best price and
-   * AnomaPay's fee (charged in the token being sold). "all" leaves just enough to pay that fee.
+   * Finds the amount and AnomaPay's fee (charged in the same token) that fit the balance together.
+   * `look` prices a request for an amount with a given fee already in it.
+   *
+   * "All" uses up the balance to the last unit: what is sold or sent, plus the fee. So no crumbs
+   * are left behind, and the request has one record less to prove (no change). Only when the fee
+   * keeps moving is a little room left instead.
    */
+  private async fit<T extends { fee: bigint }>(token: TokenInfo, wanted: bigint | 'all', have: bigint, look: (amount: bigint, withFee: bigint) => Promise<T>): Promise<T & { amount: bigint }> {
+    const asked = wanted === 'all' ? have : wanted;
+    this.enough(token, asked, have);
+    const first = await look(asked, 0n);
+    if (asked + first.fee <= have) return { ...first, amount: asked };
+    if (wanted !== 'all') throw new Trouble({ code: 'feeShort', fee: `${fromUnits(first.fee, token.decimals, 6)} ${token.symbol}` });
+    const without = (fee: bigint) => {
+      if (fee >= have) throw new Trouble({ code: 'nothingLeft' });
+      return have - fee;
+    };
+    let fee = first.fee;
+    for (let i = 0; i < 3; i++) {
+      const amount = without(fee);
+      const next = await look(amount, fee);
+      // The same tolerance settleFee uses when the request is sent: within 5% of what is asked.
+      if (fee * 100n >= next.fee * 95n && fee * 100n <= next.fee * 105n) return { ...next, fee, amount };
+      fee = next.fee;
+    }
+    const amount = without((fee * 110n) / 100n);
+    return { ...(await look(amount, 0n)), amount };
+  }
+
+  /** Works out what a swap would be before anything is signed: the amount, the best price and the fee. */
   async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: bigint | 'all', bal: Balances): Promise<{ sellAmount: bigint; quote: SwapQuote; fee: bigint }> {
     const chain = await this.chain();
-    const have = bal.bySymbol.get(sell.symbol) ?? 0n;
     const resources = getResourcesForToken(sell.address as Hex, bal.unspent);
-    const look = async (amount: bigint) => {
-      const quote = await this.quote(sell, buy, amount);
-      const build = await swapRequestBuilder({ chain, sell, buy, sellAmount: amount, quote, resources, keyring: this.keyring });
-      return { quote, fee: await this.backend.estimateFee(chain.chain, sell.address, build(0n)) };
-    };
-    let sellAmount = wanted === 'all' ? have : wanted;
-    if (sellAmount <= 0n) throw new Error('수량을 확인해 주세요');
-    if (sellAmount > have) throw new Error(`${sell.symbol} 잔고가 모자랍니다 (있는 양 ${fromUnits(have, sell.decimals, 6)})`);
-    let { quote, fee } = await look(sellAmount);
-    if (sellAmount + fee > have) {
-      if (wanted !== 'all') throw new Error(`수수료 ${fromUnits(fee, sell.decimals, 6)} ${sell.symbol}까지 내기에는 잔고가 모자랍니다`);
-      sellAmount = have - (fee * 110n) / 100n;
-      if (sellAmount <= 0n) throw new Error('수수료를 내고 나면 팔 것이 남지 않습니다');
-      ({ quote, fee } = await look(sellAmount));
-    }
-    return { sellAmount, quote, fee };
+    const { amount, quote, fee } = await this.fit(sell, wanted, bal.bySymbol.get(sell.symbol) ?? 0n, async (sellAmount, withFee) => {
+      const quote = await this.quote(sell, buy, sellAmount);
+      const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
+      return { quote, fee: await this.backend.estimateFee(chain.chain, sell.address, build(withFee)) };
+    });
+    return { sellAmount: amount, quote, fee };
   }
 
   /** Sells inside the hidden account. The account receives exactly quote.minBuyAmount of `buy`. */
-  async swap(
-    sell: TokenInfo,
-    buy: TokenInfo,
-    sellAmount: bigint,
-    quote: SwapQuote,
-    unspent: AppResource[],
-    step: Step,
-    /** `feeHint`: the fee AnomaPay named when the price was shown; saves one round trip. */
-    options: SendOptions & { feeHint?: bigint } = {},
-  ): Promise<Done> {
+  async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
     const chain = await this.chain();
-    step('서명하는 중');
+    step('signing');
     const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources: getResourcesForToken(sell.address as Hex, unspent), keyring: this.keyring });
     const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p), 6, options.feeHint ?? 0n);
-    log(`swap fee: ${fee} (smallest unit of ${sell.symbol})`);
+    log(`swap fee: ${fee} (smallest unit of ${sell.symbol}), records: ${parameters.resources.length}`);
     return this.send(chain, parameters, step, options);
   }
 
-  /**
-   * Sends out of the hidden account: to an AnomaPay address (stays hidden) or a wallet address
-   * (public). The fee is charged in the same token; "all" sends what is left after the fee.
-   */
-  async sendOut(token: TokenInfo, wanted: bigint | 'all', to: Destination, bal: Balances, step: Step): Promise<Done & { amount: bigint; fee: bigint }> {
+  /** What a payment out of the hidden account would be: the amount that arrives and the fee on top, in the same token. */
+  async prepareSend(token: TokenInfo, wanted: bigint | 'all', to: Destination, bal: Balances): Promise<{ amount: bigint; fee: bigint }> {
+    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Trouble({ code: 'ownAddress' });
     const chain = await this.chain();
-    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Error('자기 계좌 주소입니다. 보낼 다른 주소를 넣어 주세요.');
-    const have = bal.bySymbol.get(token.symbol) ?? 0n;
     const resources = getResourcesForToken(token.address as Hex, bal.unspent);
-    const builderFor = (amount: bigint) => transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
-    let amount = wanted === 'all' ? have : wanted;
-    if (amount <= 0n) throw new Error('수량을 확인해 주세요');
-    if (amount > have) throw new Error(`${token.symbol} 잔고가 모자랍니다 (있는 양 ${fromUnits(have, token.decimals, 6)})`);
-    step('수수료 확인 중');
-    const firstFee = await this.backend.estimateFee(chain.chain, token.address, (await builderFor(amount))(0n));
-    if (amount + firstFee > have) {
-      if (wanted !== 'all') throw new Error(`수수료 ${fromUnits(firstFee, token.decimals, 6)} ${token.symbol}까지 내기에는 잔고가 모자랍니다`);
-      amount = have - (firstFee * 110n) / 100n;
-      if (amount <= 0n) throw new Error('수수료를 내고 나면 보낼 것이 남지 않습니다');
-    }
-    step('서명하는 중');
-    const { parameters, fee } = await settleFee(await builderFor(amount), (p) => this.backend.estimateFee(chain.chain, token.address, p));
-    log(`transfer fee: ${fee} (smallest unit of ${token.symbol})`);
-    return { ...(await this.send(chain, parameters, step)), amount, fee };
+    return this.fit(token, wanted, bal.bySymbol.get(token.symbol) ?? 0n, async (amount, withFee) => {
+      const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
+      return { fee: await this.backend.estimateFee(chain.chain, token.address, build(withFee)) };
+    });
+  }
+
+  /** Sends out of the hidden account: to an AnomaPay address (stays hidden) or a wallet address (public). */
+  async sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
+    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Trouble({ code: 'ownAddress' });
+    const chain = await this.chain();
+    step('signing');
+    const build = await transferRequestBuilder({ chain, token, amount, to, resources: getResourcesForToken(token.address as Hex, unspent), keyring: this.keyring });
+    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, token.address, p), 6, options.feeHint ?? 0n);
+    log(`transfer fee: ${fee} (smallest unit of ${token.symbol}), records: ${parameters.resources.length}`);
+    return this.send(chain, parameters, step, options);
   }
 }

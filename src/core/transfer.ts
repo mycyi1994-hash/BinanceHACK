@@ -2,7 +2,8 @@
 // ordinary BNB Chain address (a withdrawal, visible on the chain). Signed with the authority key,
 // so this runs on the phone only. Mirrors the official web app (read from its code on 2026-12-22).
 //
-// Status: builds and signs offline (see test/money.test.ts); not yet submitted to AnomaPay.
+// Status: builds and signs offline and runs against stand-in servers (test/money.test.ts,
+// test/wallet.test.ts); not yet run with real money.
 import {
   type AppResource,
   type Parameters,
