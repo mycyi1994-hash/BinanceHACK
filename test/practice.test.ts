@@ -1,0 +1,128 @@
+// The phone's practice account: the same screens' worth of money logic as the real one, with
+// pretend money and real prices.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
+import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
+import { CASH_SYMBOL, toUnits } from '../src/core/config.js';
+import { PRACTICE_FEE } from '../src/core/practice.js';
+
+const kept = new Map<string, string>();
+const market = { price: 0.000005, asked: 0, market: async (symbols: string[]) => (market.asked++, market.price ? Object.fromEntries(symbols.map((s) => [s, { price: market.price }])) : {}) };
+const stages: string[] = [];
+const step = (stage: string) => void stages.push(stage);
+const open = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as const };
+
+function purse(books = new BrowserBooks()): PracticeWallet {
+  const w = new PracticeWallet(books, market);
+  w.pace = 0;
+  return w;
+}
+
+describe('the practice account in a browser', () => {
+  beforeEach(() => {
+    kept.clear();
+    stages.length = 0;
+    Object.assign(market, { price: 0.000005, asked: 0 });
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('starts with 100 pretend USDT, buys at the real price with a fee, and remembers it', async () => {
+    const w = purse();
+    expect((await w.balances()).bySymbol.get(CASH_SYMBOL)).toBeGreaterThan(toUnits('99.999999', 18));
+    const p = await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18));
+    expect(p.received).toBeCloseTo((10 - PRACTICE_FEE) / 0.000005, 3);
+    expect(p.fee).toBeLessThanOrEqual(toUnits(String(PRACTICE_FEE), 18));
+    // The price moves between looking and approving: what was shown is what is given, as with a real quote.
+    market.price = 0.00001;
+    let taken = 0;
+    const done = await executeTrade(w, p, step, { accepted: () => taken++ });
+    expect(done.received / p.received).toBeCloseTo(1, 9);
+    expect(taken).toBe(1);
+    expect(stages).toEqual(['signing', 'signing', 'sending', 'proofGeneration', 'broadcast']);
+
+    // Another visit to the page finds the same account.
+    const again = await purse().balances();
+    expect(again.past.map((s) => s.kind)).toEqual(['in', 'trade']);
+    expect(again.costs.get('PEPE')).toBeCloseTo(10, 9);
+    expect(again.synced && !again.settling).toBe(true);
+  });
+
+  it('sells everything without leaving a crumb', async () => {
+    const w = purse();
+    await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', 'all'), step);
+    expect([...(await w.balances()).bySymbol.keys()]).toEqual(['PEPE']);
+    await executeTrade(w, await prepareTrade(w, 'sell', 'PEPE', 'all'), step);
+    const { bySymbol } = await w.balances();
+    expect([...bySymbol.keys()]).toEqual(['USDT']);
+    expect(Number(bySymbol.get('USDT')) / 1e18).toBeCloseTo(100 - 2 * PRACTICE_FEE, 6);
+  });
+
+  it('refuses what a real account would refuse', async () => {
+    const w = purse();
+    await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('100.5', 18))).rejects.toMatchObject({ problem: { code: 'notEnough' } });
+    await expect(prepareTrade(w, 'buy', 'PEPE', 0n)).rejects.toMatchObject({ problem: { code: 'badAmount' } });
+    await expect(prepareTrade(w, 'sell', 'PEPE', 'all')).rejects.toMatchObject({ problem: { code: 'badAmount' } });
+    await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('0.01', 18))).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
+    market.price = 0;
+    await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18))).rejects.toMatchObject({ problem: { code: 'noQuote' } });
+  });
+
+  it('sends with a fee on top; only an ordinary address leaves a trace', async () => {
+    const w = purse();
+    const usdt = w.token(await w.chain(), CASH_SYMBOL);
+    const p = await w.prepareSend(usdt, toUnits('20', 18), open, await w.balances());
+    expect(p.amount).toBe(toUnits('20', 18));
+    await w.sendOut(usdt, p.amount, open, [], step, { feeHint: p.fee });
+    const after = await w.balances();
+    expect(Number(after.bySymbol.get('USDT')) / 1e18).toBeCloseTo(80 - PRACTICE_FEE, 9);
+    expect(after.past.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'USDT', amount: 20 } });
+
+    const hidden = { kind: 'anomapay' as const, payAddress: 'x' };
+    const rest = await w.prepareSend(usdt, 'all', hidden, after);
+    await w.sendOut(usdt, rest.amount, hidden, [], step, { feeHint: rest.fee });
+    const end = await w.balances();
+    expect([...end.bySymbol]).toEqual([]);
+    expect(end.past).toHaveLength(after.past.length);
+  });
+
+  it('takes a chat order with its rounded "everything"', async () => {
+    const w = purse();
+    await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18)), step);
+    const have = Number((await w.balances()).bySymbol.get('PEPE')) / 1e18;
+    const order = { id: 'o', side: 'sell' as const, symbol: 'PEPE', sellAmount: have.toFixed(2), expected: '9.9', status: 'pending', expiresAt: 0 };
+    expect((await prepareOrder(w, order)).sellAmount).toBe((await w.balances()).bySymbol.get('PEPE'));
+    await expect(prepareOrder(w, { ...order, sellAmount: String(have * 2) })).rejects.toMatchObject({ problem: { code: 'orderOutdated' } });
+  });
+});
+
+describe('the practice account inside Telegram', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is the one the bot keeps, and the bot’s refusals become plain reasons', async () => {
+    const asked: Array<[string, unknown]> = [];
+    let answer: [number, object] = [200, {}];
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      asked.push([path, init.body ? JSON.parse(String(init.body)) : undefined]);
+      return new Response(JSON.stringify(answer[1]), { status: answer[0] });
+    });
+    const books = new ServerBooks();
+    answer = [200, { practice: { cash: 42, positions: [], trail: [] } }];
+    expect((await purse(books as never).balances()).bySymbol.get('USDT')).toBeGreaterThan(toUnits('41.999999', 18));
+    answer = [200, { practice: null }];
+    await expect(books.read()).rejects.toMatchObject({ problem: { code: 'practiceOver' } });
+    answer = [200, { received: 7 }];
+    expect(await books.trade('buy', 'PEPE', 10)).toBe(7);
+    expect(asked.at(-1)).toEqual(['/api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 }]);
+    for (const [error, code] of [['no-price', 'noQuote'], ['not-enough', 'short'], ['not-practising', 'practiceOver']]) {
+      answer = [409, { error }];
+      await expect(books.trade('buy', 'PEPE', 10)).rejects.toMatchObject({ problem: { code } });
+    }
+
+    answer = [200, { ok: true, received: 5 }];
+    expect(await purse(books as never).approve('order-1', step)).toEqual({ received: 5 });
+    expect(asked.at(-1)).toEqual(['/api/order/order-1/approve', {}]);
+    answer = [409, { error: 'refused' }];
+    await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'orderClosed' } });
+  });
+});

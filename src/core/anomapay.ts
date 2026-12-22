@@ -62,6 +62,13 @@ export interface IndexedRecord {
   chainId: number;
 }
 
+/** A record that was spent: its nullifier (`tag`), the transaction that spent it, and when (seconds). */
+export interface SpentRecord {
+  tag: string;
+  transaction_hash?: string;
+  timestamp?: number;
+}
+
 /** Wrapped, not stored bare: a browser refuses `fetch` called as a method of another object. */
 const plainFetch: typeof fetch = (input, init) => fetch(input, init);
 const bigintAsString = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
@@ -229,9 +236,9 @@ export class AnomaPayIndexer {
     return this.http.get('/sync-status', { 'x-discovery-key': discoveryPrivateKeyHex });
   }
 
-  /** Which of these nullifiers are already on the chain, i.e. which records were spent. Asked 1,000 at a time, like the official app. */
-  async spent(nullifiers: string[]): Promise<{ chain_id: number; nullifiers: { tag: string }[] }[]> {
-    const out: { chain_id: number; nullifiers: { tag: string }[] }[] = [];
+  /** Which of these nullifiers are already on the chain, i.e. which records were spent, and where. Asked 1,000 at a time, like the official app. */
+  async spent(nullifiers: string[]): Promise<{ chain_id: number; nullifiers: SpentRecord[] }[]> {
+    const out: { chain_id: number; nullifiers: SpentRecord[] }[] = [];
     for (let i = 0; i < nullifiers.length; i += 1000) out.push(...(await this.http.post<typeof out>('/nullifying-transactions', { nullifiers: nullifiers.slice(i, i + 1000) })));
     return out;
   }

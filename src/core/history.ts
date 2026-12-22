@@ -1,0 +1,82 @@
+// What an account has done, worked out again from its own hidden records. AnomaPay's indexer says
+// in which transaction each record was made and in which one it was spent. Added up per
+// transaction, that gives back every deposit, trade and payment, on any phone that has the 24
+// words, without asking the bot and without anyone else being able to do the same.
+import { CASH_SYMBOL } from './config.js';
+import type { Leg } from './outside.js';
+import { type Position, applyFill } from './rules.js';
+import { type Step, sideOf } from './trail.js';
+
+/** A transaction and when it was put on the chain (milliseconds since 1970). */
+export interface Moment {
+  hash: string;
+  at: number;
+}
+
+/** One hidden record of the account: what it holds, where it came from and, if spent, where it went. */
+export interface OwnRecord {
+  symbol: string;
+  amount: number;
+  made: Moment;
+  spent?: Moment;
+}
+
+/** Hashes come with and without 0x and in both cases; times come in seconds or milliseconds. */
+export const momentOf = (hash: string, time: number): Moment => ({
+  hash: `0x${hash.toLowerCase().replace(/^0x/, '')}`,
+  at: time > 1e12 ? time : time * 1000,
+});
+
+/** What is left of a sum of large and small numbers after everything cancelled out. */
+const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-9;
+
+/**
+ * The account's past, oldest first. In a trade, `paid` includes AnomaPay's fee: the records show
+ * what left the account, not what it was split into.
+ */
+export function historyOf(records: OwnRecord[]): Step[] {
+  const byTx = new Map<string, { at: number; tokens: Map<string, { net: number; moved: number }> }>();
+  const add = (m: Moment, symbol: string, amount: number) => {
+    const tx = byTx.get(m.hash) ?? { at: 0, tokens: new Map() };
+    tx.at = Math.max(tx.at, m.at);
+    const t = tx.tokens.get(symbol) ?? { net: 0, moved: 0 };
+    tx.tokens.set(symbol, { net: t.net + amount, moved: t.moved + Math.abs(amount) });
+    byTx.set(m.hash, tx);
+  };
+  for (const r of records) {
+    add(r.made, r.symbol, r.amount);
+    if (r.spent) add(r.spent, r.symbol, -r.amount);
+  }
+  const steps: Step[] = [];
+  for (const [hash, { at, tokens }] of byTx) {
+    const changed = [...tokens].filter(([, t]) => !nothing(t.net, t.moved));
+    const largest = (sign: 1 | -1): Leg | undefined =>
+      changed
+        .filter(([, t]) => Math.sign(t.net) === sign)
+        .map(([symbol, t]) => ({ symbol, amount: Math.abs(t.net) }))
+        .sort((a, b) => b.amount - a.amount)[0];
+    const got = largest(1);
+    const paid = largest(-1);
+    if (!got && !paid) continue;
+    steps.push({ kind: got && paid ? 'trade' : got ? 'in' : 'out', at, paid, got, hash, seen: true });
+  }
+  return steps.sort((a, b) => a.at - b.at);
+}
+
+/**
+ * What each holding cost, replayed from the past, next to the amount that should be there. A coin
+ * that ever came in without a trade (somebody sent it) has no known cost and is left out.
+ */
+export function costsOf(steps: Step[]): Position[] {
+  let positions: Position[] = [];
+  const unknown = new Set<string>();
+  for (const s of steps) {
+    if (s.kind === 'trade' && s.paid && s.got) {
+      const buy = sideOf(s) === 'buy';
+      const [coin, cash] = buy ? [s.got, s.paid] : [s.paid, s.got];
+      positions = applyFill(positions, { side: buy ? 'buy' : 'sell', symbol: coin.symbol, amount: coin.amount, cash: cash.amount });
+    } else if (s.kind === 'in' && s.got && s.got.symbol !== CASH_SYMBOL) unknown.add(s.got.symbol);
+    else if (s.kind === 'out' && s.paid && s.paid.symbol !== CASH_SYMBOL) positions = applyFill(positions, { side: 'sell', symbol: s.paid.symbol, amount: s.paid.amount, cash: 0 });
+  }
+  return positions.filter((p) => !unknown.has(p.symbol) && p.cost > 0);
+}
