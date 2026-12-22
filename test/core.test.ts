@@ -1,0 +1,119 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring, isValidPayAddress } from '@anomaorg/anoma-app-sdk';
+import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
+import { toWire, type SwapQuote } from '../src/core/anomapay.js';
+import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, toUnits, tradableTokens } from '../src/core/config.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
+import { bestQuote, settleFee, swapRequestBuilder } from '../src/core/swap.js';
+
+const chain = chainOf(SNAPSHOT);
+
+describe('settings snapshot', () => {
+  it('lists BNB Chain with USDT, memecoins and tokenized stocks that can be traded', () => {
+    expect(chain.chainId).toBe(56);
+    expect(cashToken(chain).address).toBe('0x55d398326f99059ff775485246999027b3197955');
+    const symbols = tradableTokens(chain).map((t) => t.symbol);
+    expect(symbols).toEqual(expect.arrayContaining(['PEPE', 'FLOKI', '哈基米', 'TSLAB', 'NVDAB', 'WBNB']));
+    expect(tradableTokens(chain).length).toBe(35);
+  });
+
+  it('finds tokens by symbol, nickname and address, and never guesses', () => {
+    expect(findToken(chain, 'pepe')?.symbol).toBe('PEPE');
+    expect(findToken(chain, '페페')?.symbol).toBe('PEPE');
+    expect(findToken(chain, 'banana')?.symbol).toBe('$BANANA');
+    expect(findToken(chain, '테슬라')?.symbol).toBe('TSLAB');
+    expect(findToken(chain, '0x25D887CE7A35172C62FEBFD67A1856F20FAEBB00')?.symbol).toBe('PEPE');
+    expect(findToken(chain, 'dogecoin')).toBeUndefined();
+  });
+
+  it('converts amounts without rounding errors', () => {
+    expect(toUnits('30', 18)).toBe(30n * 10n ** 18n);
+    expect(toUnits('0.1', 18)).toBe(10n ** 17n);
+    expect(toUnits('1.23456789', 9)).toBe(1234567890n);
+    expect(fromUnits(1234567890123456789012n, 18)).toBe('1,234.5678');
+    expect(fromUnits(10n ** 17n, 18)).toBe('0.1');
+  });
+});
+
+describe('account (official toolkit, offline)', () => {
+  beforeAll(() => initSdkNode());
+
+  it('makes a valid AnomaPay address from a fresh seed, and the same one from the same seed', () => {
+    const seed = newSeed();
+    const a = payAddressOf(keyringFromSeed(seed));
+    expect(a).toHaveLength(184);
+    expect(isValidPayAddress(a)).toBe(true);
+    expect(payAddressOf(keyringFromSeed(seed))).toBe(a);
+    expect(payAddressOf(keyringFromSeed(newSeed()))).not.toBe(a);
+    expect(depositAccountFromSeed(seed).address).toMatch(/^0x[0-9a-fA-F]{40}$/);
+    expect(depositAccountFromSeed(seed).address).toBe(depositAccountFromSeed(seed).address);
+  });
+
+  it('gives the bot keys to look, and leaves the signing key out', () => {
+    const keyring = keyringFromSeed(newSeed());
+    const view = viewKeysOf(keyring);
+    expect(Object.keys(view).sort()).toEqual(['discoveryPrivateKey', 'discoveryPublicKey', 'encryptionPrivateKey', 'nullifierKey']);
+    const signing = Buffer.from(keyring.authorityKeyPair.privateKey).toString('hex');
+    expect(JSON.stringify(view)).not.toContain(signing);
+  });
+});
+
+describe('private swap request (official toolkit, offline)', () => {
+  beforeAll(() => initSdkNode());
+
+  it('builds and signs "sell 30 USDT for PEPE" from a hidden balance of 50 USDT', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const usdt = cashToken(chain);
+    const pepe = findToken(chain, 'PEPE')!;
+    const cfg = toChainConfig(chain);
+
+    // A made-up starting balance: one record of 50 USDT that belongs to this account.
+    const tb = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const start = tb.client.createTransferResource({
+      forwarderAddress: cfg.forwarderAddress,
+      quantity: toUnits('50', usdt.decimals),
+      receiverPublicKeys: getUserPublicKeysFromKeyring(keyring),
+      token: usdt.address as `0x${string}`,
+    });
+    const owned: AppResource = { ...start.encode(), chainId: 56, network: 'bsc', erc20TokenAddress: usdt.address as `0x${string}`, forwarder: cfg.forwarderAddress };
+
+    // A made-up quote in the format AnomaPay's server answers with.
+    const quotes: SwapQuote[] = [
+      { provider: 'bebop', buyAmount: '3100000000000000000000000', minBuyAmount: '3069000000000000000000000', tx: { to: '0x00000000000000000000000000000000000000aa', data: '0xabcdef', value: '0' } },
+      { provider: 'fynd', buyAmount: '3190000000000000000000000', minBuyAmount: '3158000000000000000000000', tx: { to: '0x00000000000000000000000000000000000000bb', data: '0x123456', value: '0' } },
+      { provider: 'broken', buyAmount: '9', minBuyAmount: '9', error: { message: 'InsufficientLiquidity' } },
+    ];
+    const quote = bestQuote(quotes)!;
+    expect(quote.provider).toBe('fynd');
+
+    const sellAmount = toUnits('30', usdt.decimals);
+    const build = await swapRequestBuilder({ chain, sell: usdt, buy: pepe, sellAmount, quote, resources: [owned], keyring });
+
+    // The server's fee answer is made up too: 0.05 USDT.
+    const serverFee = toUnits('0.05', usdt.decimals);
+    let asked = 0;
+    const { parameters, fee } = await settleFee(build, async () => (asked++, serverFee));
+    expect(fee).toBe(serverFee);
+    expect(asked).toBe(2);
+
+    const kinds = parameters.resources.map((r) => ('consumed' in r ? 'consumed' : 'created'));
+    expect(kinds.filter((k) => k === 'consumed').length).toBeGreaterThanOrEqual(1);
+    const created = parameters.resources.flatMap((r) => ('created' in r ? [BigInt(r.created.resource.quantity)] : []));
+    // What comes back to the account: the bought token (at least the promised minimum) and the USDT change.
+    expect(created).toContain(BigInt(quote.minBuyAmount));
+    expect(created).toContain(toUnits('50', 18) - sellAmount - serverFee);
+    expect(created).toContain(serverFee);
+
+    const wire = JSON.stringify(toWire(parameters), (_k, v) => (typeof v === 'bigint' ? v.toString() : v));
+    expect(wire).toContain('"nk_commitment"');
+    expect(wire).not.toContain('nkCommitment');
+    // The spent record carries the owner's signature; without the phone's signing key it would be empty.
+    const spent = parameters.resources.flatMap((r) => ('consumed' in r ? [r.consumed.witnessData as Record<string, { senderAuthorizationSignature?: string }>] : []));
+    expect(spent[0].TokenTransferPersistent?.senderAuthorizationSignature).toHaveLength(88);
+    // The swap itself: approve, the provider's call, approve for wrapping the bought token.
+    const call = spent.find((w) => 'GenericCallEphemeral' in w) as unknown as { GenericCallEphemeral: { forwarderAddress: string; calls: unknown[] } };
+    expect(call.GenericCallEphemeral.forwarderAddress.toLowerCase()).toBe(chain.genericCallForwarderAddress);
+    expect(call.GenericCallEphemeral.calls).toHaveLength(3);
+    expect(wire).not.toContain(Buffer.from(keyring.authorityKeyPair.privateKey).toString('hex'));
+  });
+});

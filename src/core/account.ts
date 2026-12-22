@@ -1,0 +1,98 @@
+// An AnomaPay account is a set of keys made on the device. There is no sign-up: the address
+// exists as soon as the keys do. This file runs on the phone (mini app); the bot server only
+// ever receives what `viewKeysOf` returns.
+//
+// The caller must have run the toolkit's `initSdk()` first.
+import {
+  type UserKeyring,
+  type SupportedChainConfig,
+  createUserKeyringFromIkm,
+  getPayAddressFromKeyring,
+  getUserPublicKeysFromKeyring,
+  isValidPayAddress,
+} from '@anomaorg/anoma-app-sdk';
+import { hkdf } from '@noble/hashes/hkdf';
+import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, hexToBytes, type Hex } from 'viem';
+import { type PrivateKeyAccount, privateKeyToAccount } from 'viem/accounts';
+import type { ChainSettings } from './config.js';
+
+/** The one secret a user has: 32 random bytes. Everything else is derived from it. */
+export function newSeed(): Uint8Array<ArrayBuffer> {
+  return crypto.getRandomValues(new Uint8Array(new ArrayBuffer(32)));
+}
+
+/** Separates this app's keys from any other app that might derive keys from the same bytes. */
+const SALT = 'anomapay-telegram-trading-bot/v1';
+
+export function keyringFromSeed(seed: Uint8Array<ArrayBuffer>): UserKeyring {
+  if (seed.length !== 32) throw new Error('Seed must be 32 bytes');
+  return createUserKeyringFromIkm(seed, `${SALT}/account`);
+}
+
+/**
+ * An ordinary BNB Chain address, made from the same seed, that money is sent to before it moves
+ * into the hidden account. Its key also never leaves the phone.
+ */
+export function depositAccountFromSeed(seed: Uint8Array<ArrayBuffer>): PrivateKeyAccount {
+  if (seed.length !== 32) throw new Error('Seed must be 32 bytes');
+  return privateKeyToAccount(bytesToHex(hkdf(sha256, seed, `${SALT}/deposit`, '', 32)));
+}
+
+/** The address other people (and the bot) use for this account. Safe to share. */
+export function payAddressOf(keyring: UserKeyring): string {
+  const address = getPayAddressFromKeyring(keyring);
+  if (!isValidPayAddress(address)) throw new Error('Toolkit produced an invalid pay address');
+  return address;
+}
+
+/**
+ * Keys that let someone see the account but not spend from it:
+ * - discovery keys find the account's encrypted records,
+ * - the encryption key opens them (incoming amounts and tokens),
+ * - the nullifier key tells which records were already spent.
+ * Spending also needs a signature from the authority key, which is NOT included here.
+ */
+export interface ViewKeysHex {
+  encryptionPrivateKey: Hex;
+  nullifierKey: Hex;
+  discoveryPrivateKey: Hex;
+  discoveryPublicKey: Hex;
+}
+
+export function viewKeysOf(keyring: UserKeyring): ViewKeysHex {
+  return {
+    encryptionPrivateKey: bytesToHex(keyring.encryptionKeyPair.privateKey),
+    nullifierKey: bytesToHex(keyring.nullifierKeyPair.nk),
+    discoveryPrivateKey: bytesToHex(keyring.discoveryKeyPair.privateKey),
+    discoveryPublicKey: bytesToHex(keyring.discoveryKeyPair.publicKey),
+  };
+}
+
+/** Turns one network of AnomaPay's settings into the shape the toolkit works with. */
+export function toChainConfig(chain: ChainSettings): SupportedChainConfig {
+  const bytes = (hex: string) => hexToBytes(`0x${hex.replace(/^0x/, '')}`) as Uint8Array<ArrayBuffer>;
+  return {
+    chainId: chain.chainId,
+    enabled: chain.enabled,
+    testnet: chain.testnet,
+    protocolAdapterAddress: chain.protocolAdapterAddress as Hex,
+    transferLogicVerifyingKey: chain.transferLogicVerifyingKey,
+    forwarderAddress: chain.forwarderAddress as Hex,
+    percentageFee: chain.percentageFee,
+    baseFee: 0,
+    resourceFee: 0,
+    genericCallForwarderAddress: chain.genericCallForwarderAddress as Hex,
+    genericCallLogicVerifyingKey: chain.genericCallLogicVerifyingKey,
+    network: chain.chain,
+    tokens: chain.tokens.map((t) => ({ ...t, address: t.address as Hex, network: chain.chain, swapProviders: t.swapProviders as never })),
+    feePublicKeys: {
+      discoveryPublicKey: bytes(chain.feeDiscoveryPk),
+      encryptionPublicKey: bytes(chain.feeEncryptionPk),
+      authorityPublicKey: bytes(chain.feeAuthorityPk),
+      nullifierKeyCommitment: bytes(chain.feeNullifierKeyCommitment),
+    },
+  };
+}
+
+export { getUserPublicKeysFromKeyring };
