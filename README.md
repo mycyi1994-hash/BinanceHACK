@@ -106,7 +106,8 @@ every push.
 
 1. **Open an account.** One tap. No name, no email, no waiting: an AnomaPay account is a set of keys.
 2. **Put in a little USDT.** Send it to your own deposit address from an exchange or a wallet. The bot tells
-   you when it is there, and one tap moves it in.
+   you when it is there, and one tap moves it in. The first time only, that address also needs about a cent of
+   BNB for the network fee; whoever runs the bot can [have it pay that](#host-it).
 3. **Order in the chat, approve on the phone.** Type `buy 10 PEPE` or tap a button. The phone shows what you
    get, the fee, and what others will see. AnomaPay then needs about a minute for the proof that hides you.
    You can close the phone; the bot tells you when it is done.
