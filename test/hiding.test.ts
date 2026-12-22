@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { CrowdReader } from '../src/core/crowd.js';
+import { howHidden } from '../src/core/hiding.js';
+import { readRecord } from '../src/core/outside.js';
+import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
+
+const chain = chainOf(SNAPSHOT);
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+describe('how easily a stranger could guess', () => {
+  const now = Date.UTC(2026, 11, 22, 12);
+  it('says so plainly when nobody else used AnomaPay in between, however long that was', () => {
+    expect(howHidden({ at: now, cash: 0.1 }, [{ at: now - 86_000, amount: 1 }], 0)).toEqual({ level: 'easy', why: 'nobody-else', minutes: 1, others: 0 });
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 9 * HOUR, amount: 100 }], 2).level).toBe('easy');
+  });
+  it('counts a trade minutes after the deposit as easy, and the same amount as possible', () => {
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 10 * MIN, amount: 100 }], 40)).toMatchObject({ level: 'easy', why: 'minutes-after' });
+    expect(howHidden({ at: now, cash: 99 }, [{ at: now - 5 * HOUR, amount: 100 }], 400)).toMatchObject({ level: 'possible', why: 'same-amount' });
+  });
+  it('gets better with company, and never claims "hard" without having counted it', () => {
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 5 * HOUR, amount: 100 }], 30)).toMatchObject({ level: 'possible', why: 'few-others' });
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }], 240)).toMatchObject({ level: 'hard', why: 'mixed-in' });
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }])).toMatchObject({ level: 'possible' });
+  });
+  it('looks at the last deposit before the trade, not one after it', () => {
+    expect(howHidden({ at: now, cash: 5 }, [{ at: now + HOUR, amount: 5 }, { at: now - 20 * HOUR, amount: 50 }], 300).level).toBe('hard');
+    expect(howHidden({ at: now, cash: 5 }, []).why).toBe('no-deposit');
+  });
+});
+
+describe('counting the company', () => {
+  // A stand-in node: one block every 450 ms, one new record every 1,000 blocks.
+  const head = 10_000_000;
+  const t0 = Date.UTC(2026, 11, 22);
+  const asked: number[] = [];
+  const fetchFn = (async (_url: string, init: { body: string }) => {
+    const { method, params } = JSON.parse(init.body) as { method: string; params: unknown[] };
+    const block = method === 'eth_call' ? Number(params[1]) : Number(params[0]);
+    if (method === 'eth_call') asked.push(block);
+    const result = method === 'eth_blockNumber' ? `0x${head.toString(16)}` : method === 'eth_call' ? `0x${Math.floor(block / 1000).toString(16)}` : { timestamp: `0x${Math.round((t0 - (head - block) * 450) / 1000).toString(16)}` };
+    return new Response(JSON.stringify({ result }));
+  }) as unknown as typeof fetch;
+
+  it('gives the total, the last day and the last week', async () => {
+    const c = await new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0).read();
+    expect(c).toEqual({ total: 10_000, day: 192, week: 1344, at: t0 });
+  });
+  it('asks for whole ten minutes only, so the node cannot tell which trade is meant', async () => {
+    const reader = new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0);
+    await reader.read();
+    asked.length = 0;
+    const n = await reader.between(t0 - 5 * HOUR - 123_456, t0 - HOUR - 77_777);
+    expect(n).toBeGreaterThanOrEqual(31);
+    const moments = asked.map((b) => t0 - (head - b) * 450);
+    for (const m of moments) expect(Math.abs(m / 600_000 - Math.round(m / 600_000)) * 600_000).toBeLessThan(1000);
+  });
+  it('moves on to the next node when one fails', async () => {
+    let calls = 0;
+    const flaky = (async (url: string, init: { body: string }) => {
+      calls += 1;
+      if (url === 'http://down') throw new Error('down');
+      return (fetchFn as unknown as (u: string, i: { body: string }) => Promise<Response>)(url, init);
+    }) as unknown as typeof fetch;
+    const c = await new CrowdReader(chain.protocolAdapterAddress, flaky, ['http://down', 'http://node'], () => t0).read();
+    expect(c.total).toBe(10_000);
+    expect(calls).toBeGreaterThan(6);
+  });
+});
+
+describe('reading a trade the way a stranger does', () => {
+  // Shaped like a real AnomaPay swap on BNB Chain, with made-up parties and amounts.
+  const T = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  const pad = (a: string) => `0x${'0'.repeat(24)}${a.slice(2).toLowerCase()}`;
+  const units = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`;
+  const usdt = chain.tokens.find((t) => t.symbol === 'USDT')!.address;
+  const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+  const pot = chain.forwarderAddress;
+  const inner = chain.genericCallForwarderAddress;
+  const relayer = `0x${'ab'.repeat(20)}`;
+  const maker = `0x${'cd'.repeat(20)}`;
+  const me = `0x${'1f'.repeat(20)}`;
+  const swap = {
+    from: relayer, to: chain.protocolAdapterAddress, blockNumber: '0x1',
+    logs: [
+      { address: usdt, topics: [T, pad(pot), pad(inner)], data: units(10n * 10n ** 18n) },
+      { address: usdt, topics: [T, pad(inner), pad(maker)], data: units(10n * 10n ** 18n) },
+      { address: pepe, topics: [T, pad(maker), pad(inner)], data: units(2_320_185n * 10n ** 18n) },
+      { address: pepe, topics: [T, pad(inner), pad(pot)], data: units(2_311_904n * 10n ** 18n) },
+    ],
+  };
+
+  it('finds what was traded, and that the trader is not named', () => {
+    const r = readRecord({ input: '0xdeadbeef' }, swap, 1, chain, [me]);
+    expect(r).toMatchObject({ paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_311_904 }, sentBy: relayer, mineFound: false });
+    expect(r.paidTo).toBeUndefined();
+  });
+  it('finds the person’s address wherever it hides: in a transfer, a log or the data sent along', () => {
+    const deposit = { ...swap, logs: [{ address: usdt, topics: [T, pad(me), pad(pot)], data: units(10n ** 18n) }] };
+    expect(readRecord({ input: '0x' }, deposit, 1, chain, [me.toUpperCase().replace('0X', '0x')])).toMatchObject({ got: { symbol: 'USDT', amount: 1 }, mineFound: true });
+    expect(readRecord({ input: `0x1234${me.slice(2)}99` }, swap, 1, chain, [me]).mineFound).toBe(true);
+    expect(readRecord({ input: '0x' }, swap, 1, chain, ['']).mineFound).toBe(false);
+  });
+  it('says when money left to an ordinary address, because that is in the open', () => {
+    const out = { ...swap, logs: [{ address: usdt, topics: [T, pad(pot), pad(me)], data: units(5n * 10n ** 18n) }] };
+    expect(readRecord({ input: '0x' }, out, 1, chain, [me])).toMatchObject({ paid: { symbol: 'USDT', amount: 5 }, paidTo: me, mineFound: true });
+  });
+});
+
+describe('when a reminder is due', () => {
+  const at = (iso: string) => Date.parse(iso);
+  it('counts in the person’s own clock', () => {
+    // 9:00 in Seoul is midnight UTC.
+    expect(nextDue({ every: 'day', hour: 9, minute: 0 }, 'Asia/Seoul', at('2026-12-22T10:00:00Z'))).toBe(at('2026-12-23T00:00:00Z'));
+    expect(nextDue({ every: 'day', hour: 9, minute: 0 }, 'UTC', at('2026-12-22T08:59:00Z'))).toBe(at('2026-12-22T09:00:00Z'));
+    expect(nextDue({ every: 'week', weekday: 5, hour: 15, minute: 30 }, 'Asia/Seoul', at('2026-12-22T00:00:00Z'))).toBe(at('2026-12-25T06:30:00Z'));
+    expect(nextDue({ every: 'month', monthday: 5, hour: 9, minute: 0 }, 'UTC', at('2026-12-22T00:00:00Z'))).toBe(at('2027-01-05T09:00:00Z'));
+  });
+  it('is never the same moment again, and survives the days clocks change', () => {
+    const plan = { every: 'day', hour: 9, minute: 0 } as const;
+    const first = nextDue(plan, 'UTC', at('2026-12-22T09:00:00Z'));
+    expect(first).toBe(at('2026-12-23T09:00:00Z'));
+    // New York moves its clocks on 8 March 2026: 9:00 is 14:00 UTC the day before and 13:00 UTC after.
+    expect(nextDue(plan, 'America/New_York', at('2026-03-07T10:00:00Z'))).toBe(at('2026-03-07T14:00:00Z'));
+    expect(nextDue(plan, 'America/New_York', at('2026-03-07T15:00:00Z'))).toBe(at('2026-03-08T13:00:00Z'));
+  });
+  it('names the day a person is in', () => {
+    expect(dayIn('Asia/Seoul', at('2026-12-22T16:00:00Z'))).toBe('2026-12-23');
+    expect(dayIn('UTC', at('2026-12-22T16:00:00Z'))).toBe('2026-12-22');
+    expect(clockIn('UTC', at('2026-12-22T00:05:00Z'))).toMatchObject({ hour: 0, minute: 5, weekday: 2 });
+    expect(isZone('Asia/Seoul')).toBe(true);
+    expect(isZone('Mars/Olympus')).toBe(false);
+  });
+  it('tells which price alerts have been reached', () => {
+    const alert = (when: 'above' | 'below', price: number) => ({ id: when, symbol: 'PEPE', when, price, from: 5, setAt: 0 });
+    expect(alertsReached([alert('above', 6), alert('below', 4)], () => 6).map((h) => h.alert.id)).toEqual(['above']);
+    expect(alertsReached([alert('above', 6), alert('below', 4)], () => 3.9).map((h) => h.alert.id)).toEqual(['below']);
+    expect(alertsReached([alert('above', 6)], () => undefined)).toEqual([]);
+  });
+});

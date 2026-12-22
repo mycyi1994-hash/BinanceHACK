@@ -1,17 +1,18 @@
 // The part of the bot that looks without being asked. With each account's see-only keys it reads
 // the hidden balance from the chain, and it reads the ordinary deposit address like anyone can.
-// It can tell the user "money arrived" or "your stop line was reached". It cannot move money:
-// the only key it ever holds for an account is see-only.
+// That is how the bot can say "money arrived" or "your order went through" on its own. It cannot
+// move money: the only keys it ever holds for an account are see-only.
 import type { Hex, PrivateKeyAccount } from 'viem';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { balancesOf, loadSettled } from '../core/balance.js';
 import { type DepositState, depositState, sendGas } from '../core/chain.js';
 import { type ChainSettings, cashToken, exactUnits, toUnits } from '../core/config.js';
 import type { Engine, Reply } from './engine.js';
-import type { Sealer, Store, ViewKeys } from './store.js';
+import type { Records, ViewKeys } from './records.js';
+import type { Sealer } from './store.js';
 
 export interface WatcherOptions {
-  store: Store;
+  store: Records;
   sealer: Sealer;
   engine: Engine;
   chain: ChainSettings;
@@ -27,9 +28,11 @@ export interface WatcherOptions {
 
 /** How many deposit addresses of one Telegram user the gas helper pays for, ever. */
 const MAX_GAS_GIFTS = 3;
+/** Accounts read at the same moment. */
+const AT_ONCE = 5;
 
 export class Watcher {
-  private running = new Map<number, Promise<void>>();
+  private running = new Map<number, Promise<boolean>>();
   private gasQueue: Promise<unknown> = Promise.resolve();
   private readDeposit: (owner: Hex, token: Hex) => Promise<DepositState>;
   private log: (line: string) => void;
@@ -40,11 +43,11 @@ export class Watcher {
   }
 
   private accounts() {
-    return this.o.store.users().filter((u) => u.account?.sealedViewKeys);
+    return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked);
   }
 
-  /** Reads one hidden account from the chain and tells the user if money arrived. */
-  syncUser(userId: number): Promise<void> {
+  /** Reads one hidden account from the chain and tells the user if money arrived. False: no settled picture was to be had. */
+  syncUser(userId: number): Promise<boolean> {
     // One read per account at a time: a second request joins the one already running.
     let run = this.running.get(userId);
     if (!run) {
@@ -54,22 +57,23 @@ export class Watcher {
     return run;
   }
 
-  private async readHidden(userId: number): Promise<void> {
+  private async readHidden(userId: number): Promise<boolean> {
     const account = this.o.store.user(userId).account;
-    if (!account?.sealedViewKeys) return;
+    if (!account?.sealedViewKeys) return false;
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     const read = { discoveryPublicKey: keys.discoveryPublicKey as Hex, discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex };
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
     const unspent = await loadSettled(this.o.indexer, read, this.o.chain);
-    if (!unspent) return;
+    if (!unspent) return false;
     // The account may have been replaced from the phone while we were reading the old one.
-    if (this.o.store.user(userId).account?.payAddress !== account.payAddress) return;
+    if (this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
     const units = balancesOf(unspent, this.o.chain);
     const seen: Record<string, number> = {};
     for (const [symbol, amount] of units) seen[symbol] = Number(exactUnits(amount, this.o.chain.tokens.find((t) => t.symbol === symbol)!.decimals));
     await this.o.send(userId, await this.o.engine.onBalances(userId, seen));
+    return true;
   }
 
   /**
@@ -79,7 +83,7 @@ export class Watcher {
    */
   soon(userId: number, awaiting = false): void {
     const at = awaiting ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
-    for (const ms of at) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync ${userId}: ${String(e)}`)), ms).unref();
+    for (const ms of at) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`)), ms).unref();
   }
 
   /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */
@@ -107,21 +111,31 @@ export class Watcher {
     const job = this.gasQueue.then(() => send(funder, address as Hex, state.approvalCost * 2n));
     this.gasQueue = job.catch(() => undefined);
     try {
-      this.log(`gas sent to user ${userId}: ${await job}`);
+      this.log(`approval gas sent: ${await job}`);
       return { gasSent: true };
     } catch (e) {
       this.o.store.update(userId, (x) => Object.assign(x, before));
-      this.log(`gas for ${userId} failed: ${String(e)}`);
+      this.log(`approval gas failed: ${String(e)}`);
       return { gasSent: false };
     }
   }
 
-  /** One round over every account, then the stop lines. Run on a timer. */
-  async tick(): Promise<void> {
-    for (const u of this.accounts()) {
-      await this.syncUser(u.id).catch((e) => this.log(`sync ${u.id}: ${String(e)}`));
-      await this.checkDeposit(u.id).catch((e) => this.log(`deposit ${u.id}: ${String(e)}`));
+  /**
+   * One round over every account, a few at a time. Run on a timer. The counts let whoever runs
+   * the bot hear when no account can be read any more.
+   */
+  async tick(): Promise<{ read: number; unread: number }> {
+    const count = { read: 0, unread: 0 };
+    const accounts = this.accounts();
+    while (accounts.length) {
+      await Promise.all(
+        accounts.splice(0, AT_ONCE).map(async (u) => {
+          const read = await this.syncUser(u.id).catch((e) => (this.log(`sync failed: ${String(e)}`), false));
+          count[read ? 'read' : 'unread'] += 1;
+          await this.checkDeposit(u.id).catch((e) => this.log(`deposit address not read: ${String(e)}`));
+        }),
+      );
     }
-    for (const { userId, reply } of await this.o.engine.checkStops()) await this.o.send(userId, [reply]);
+    return count;
   }
 }

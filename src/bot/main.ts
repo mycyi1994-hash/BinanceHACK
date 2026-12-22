@@ -1,6 +1,7 @@
 // Starts the bot: Telegram on one side, the conversation engine on the other.
 //   BOT_TOKEN          the token @BotFather gives (required)
-//   MODE               practice (default) or live
+//   MODE               practice (default: pretend money only) or live (real accounts, and pretend
+//                      money for whoever wants to try first). Prices are real in both.
 //   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens).
 //                      On Railway it may be left out: the generated domain is used.
 //   PORT               port of the mini app server (default 8787)
@@ -9,19 +10,24 @@
 //                      base64, or any phrase of 20 characters or more
 //   GAS_FUNDER_KEY     optional, live: private key of an ordinary address holding a little BNB; it pays
 //                      each new account's one-time approval gas (a fraction of a cent per account)
+//   OPERATOR_CHAT_ID   optional: the Telegram number of whoever runs the bot (send it /id to learn
+//                      yours). Gets a short message when something breaks, at most one an hour per
+//                      kind of trouble, and never about whom.
 //   AI_ORDERS          optional, "on": sentences the built-in reader does not understand are sent to
 //                      Claude to name the order (see src/bot/understand.ts); needs Anthropic credentials
 import { GrammyError } from 'grammy';
 import { privateKeyToAccount } from 'viem/accounts';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import { type Settings, NETWORK, SNAPSHOT, chainOf } from '../core/config.js';
+import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
-import { PracticePrices, type PriceSource } from '../core/prices.js';
+import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
 import { Engine } from './engine.js';
+import { Operator } from './operator.js';
 import { createMiniAppServer } from './server.js';
 import { Sealer, Store } from './store.js';
-import { createBot } from './telegram.js';
+import { createBot, setProfile } from './telegram.js';
 import { createUnderstand } from './understand.js';
 import { Watcher } from './watcher.js';
 
@@ -54,7 +60,6 @@ if (mode === 'live') {
   }
 }
 const chain = chainOf(settings, NETWORK);
-const prices: PriceSource = mode === 'live' ? new DexScreenerPrices(chain) : new PracticePrices();
 
 const store = new Store(env.DATA_FILE ?? './data/store.json');
 const sealer = new Sealer(env.DATA_KEY);
@@ -63,13 +68,16 @@ const engine = new Engine({
   store,
   sealer,
   chain,
-  prices,
+  prices: new DexScreenerPrices(chain),
   mode,
   miniAppUrl,
   refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
   understand: env.AI_ORDERS === 'on' ? createUnderstand(chain) : undefined,
+  crowd: new CrowdReader(chain.protocolAdapterAddress),
+  lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
 });
-const { bot, send } = createBot(token, engine);
+const operator: Operator = new Operator(Number(env.OPERATOR_CHAT_ID) || undefined, (chatId, text) => bot.api.sendMessage(chatId, text));
+const { bot, send } = createBot(token, engine, store, { operator });
 
 if (mode === 'live') {
   await initSdkNode();
@@ -85,21 +93,33 @@ if (mode === 'live') {
   });
 }
 
-// The watcher: every half minute it reads balances and prices, and speaks first when money
-// arrived or a stop line was reached. It never trades.
-let busy = false;
-setInterval(async () => {
-  if (busy) return;
-  busy = true;
-  try {
-    if (watcher) await watcher.tick();
-    else for (const { userId, reply } of await engine.checkStops()) await send(userId, [reply]);
-  } catch (e) {
-    console.error('watcher failed:', e);
-  } finally {
+/** Does `job` again every half minute, never twice at the same moment, and tells the operator when it breaks. */
+function everyHalfMinute(what: string, job: () => Promise<void>): void {
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    await job().catch((e) => operator.report(what, e));
     busy = false;
-  }
-}, 30_000);
+  }, 30_000);
+}
+
+// The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
+// buy is due. It never trades. One message that cannot be delivered does not hold up the others.
+everyHalfMinute('Prices and schedules could not be checked', async () => {
+  for (const { userId, reply } of await engine.tick()) await send(userId, [reply]).catch((e) => operator.report('A message could not be delivered', e));
+});
+
+if (watcher) {
+  const eyes = watcher;
+  let lastRead = Date.now();
+  everyHalfMinute('Accounts could not be read', async () => {
+    const { read, unread } = await eyes.tick();
+    if (read > 0 || unread === 0) lastRead = Date.now();
+    // One missed round is normal: the reading server may be catching up with the chain.
+    else if (Date.now() - lastRead > 10 * 60_000) operator.report('No account could be read for ten minutes', "AnomaPay's reading server did not answer for any of them.");
+  });
+}
 
 const port = Number(env.PORT ?? 8787);
 createMiniAppServer({
@@ -115,21 +135,8 @@ createMiniAppServer({
   console.log(`mini app server on :${port}`);
 });
 
-// What people read before they press Start, and the command menu. Set one after another: sent
-// at the same moment, Telegram kept the texts but lost the menu. Failing here must not stop the bot.
-try {
-  await bot.api.setMyCommands([{ command: 'start', description: '처음 화면' }]);
-  await bot.api.setMyShortDescription('AnomaPay 안에서 사고파는 트레이딩 봇. 누가 샀는지 체인에 남지 않고, 서명 열쇠는 폰에만 있습니다.');
-  await bot.api.setMyDescription(
-    'AnomaPay 안에서 코인을 사고파는 봇입니다.\n\n' +
-      '· 누가 샀는지 체인에 남지 않습니다\n' +
-      '· 돈을 옮기는 서명 열쇠는 폰에만 있습니다. 봇은 잔고를 볼 수만 있습니다\n' +
-      '· 정해 둔 손절선에 닿으면 봇이 먼저 묻습니다. 혼자 팔지 않습니다\n\n' +
-      '아래 시작을 누르세요.',
-  );
-} catch (e) {
-  console.warn(`bot profile texts not set: ${String(e)}`);
-}
+// Failing here must not stop the bot.
+await setProfile(bot, miniAppUrl).catch((e) => console.warn(`bot profile texts not set: ${String(e)}`));
 
 console.log(`bot starting in ${mode} mode on ${chain.chain}${miniAppUrl ? `, phone screens at ${miniAppUrl}` : ''}`);
 try {

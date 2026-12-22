@@ -1,4 +1,4 @@
-// Number formatting for chat messages.
+// Number formatting, shared by the chat and the phone so both show the same figure the same way.
 
 const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
 const commas = (s: string) => {
@@ -9,6 +9,12 @@ const commas = (s: string) => {
 /** Cash amounts: at most two decimals. */
 export function cash(n: number): string {
   return commas(trim(n.toFixed(2)));
+}
+
+/** Money with a dollar sign: always two decimals, so a column of them lines up. */
+export function dollars(n: number): string {
+  if (n > 0 && n < 0.01) return '<$0.01';
+  return `${n < 0 ? '−' : ''}$${commas(Math.abs(n).toFixed(2))}`;
 }
 
 /** Token amounts: whole numbers when large, more decimals when small. */
@@ -26,8 +32,10 @@ export function price(n: number): string {
   return commas(trim(n.toFixed(decimals)));
 }
 
+/** A change in percent, with its sign. */
 export function percent(n: number): string {
-  return `${n > 0 ? '+' : ''}${trim(n.toFixed(1))}%`;
+  const s = trim(Math.abs(n).toFixed(1));
+  return s === '0' ? '0%' : `${n > 0 ? '+' : '−'}${s}%`;
 }
 
 export function shortAddress(a: string): string {

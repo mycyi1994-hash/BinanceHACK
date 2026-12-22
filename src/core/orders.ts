@@ -1,51 +1,72 @@
-// Reads what a person typed in the chat and turns it into an order. No guessing: when the
-// sentence is unclear the answer is "unknown" and the bot asks again.
+// Reads what a person typed in the chat, in English or Korean, and names what they want. No
+// guessing: when the sentence is unclear the answer is "unknown" and the bot asks again, and
+// when only a part is missing (which coin, how much) the bot offers buttons for that part.
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, findToken } from './config.js';
+import type { PlanTime } from './schedule.js';
 
 export type Intent =
   | { kind: 'buy'; token: TokenInfo; spend: string }
   | { kind: 'sell'; token: TokenInfo; fraction: number }
-  | { kind: 'balance' }
-  | { kind: 'deposit' }
-  | { kind: 'withdraw' }
-  | { kind: 'rules' }
-  | { kind: 'tokens' }
-  | { kind: 'help' }
+  /** Wants to buy or sell but left out the coin or the amount: offer buttons. */
+  | { kind: 'pick'; side: 'buy' | 'sell'; token?: TokenInfo }
+  /** `price` is absolute; `pct` is a move from now. Without `when`, the bot compares with the price now. */
+  | { kind: 'alert'; token: TokenInfo; price?: number; pct?: number; when?: 'above' | 'below' }
+  | ({ kind: 'plan'; token: TokenInfo; spend: string } & PlanTime)
+  | { kind: 'balance' | 'eye' | 'deposit' | 'withdraw' | 'rules' | 'alerts' | 'plans' | 'tokens' | 'help' | 'menu' | 'practice' | 'language' }
   | { kind: 'unknown'; reason: 'no-token' | 'no-amount' | 'not-tradable' | 'cash-token' | 'unclear'; word?: string };
 
-const BUY = /(사줘|사자|살래|매수|사|buy)(?![a-z])/i;
-const SELL = /(팔아줘|팔아|팔자|팔래|매도|sell)(?![a-z])/i;
-/** A word that states an amount of cash: "30", "30달러", "$30", "30달러어치", "12.5usdt". */
-const CASH_WORD = /^\$?(\d+(?:\.\d+)?)(달러|불|usdt|usd|어치|달러어치|불어치|\$)?$/i;
-/** Any word that is only a number with a unit, so it is never taken for a token name. */
-const NUMBER_WORD = /^\$?[\d.,]+(달러|불|usdt|usd|개|%|퍼센트|프로|어치|달러어치|불어치|\$)?$/i;
+const BUY = /(사줘|사자|살래|매수|사|(?:^|[^a-z])(?:buy|get|grab|purchase|ape))(?![a-z])/i;
+const SELL = /(팔아줘|팔아|팔자|팔래|매도|(?:^|[^a-z])(?:sell|dump))(?![a-z])/i;
+const ALERT = /(알려|알림|알람|(?:^|[^a-z])(?:alert|notify|tell me|let me know|ping me))/i;
+const EVERY_DAY = /(매일|날마다|(?:^|[^a-z])(?:every\s*day|daily|each day))/i;
+const EVERY_WEEK = /(매주|(?:^|[^a-z])(?:every\s*week|weekly|every\s+(?:sun|mon|tues?|wed|wednes|thurs?|fri|satur|sat)(?:day)?s?))/i;
+const EVERY_MONTH = /(매달|매월|(?:^|[^a-z])(?:every\s*month|monthly))/i;
+const UP = /(오르|올라|올랐|상승|넘|이상|위로|\+|(?:^|[^a-z])(?:above|over|rises?|up|gains?|climbs?|reaches))/i;
+const DOWN = /(내리|내려|떨어|하락|아래|이하|밑|(?:^|\s)-\s*\d|(?:^|[^a-z])(?:below|under|drops?|falls?|down|dips?|loses))/i;
 
-const SIMPLE: Array<[RegExp, Intent['kind']]> = [
-  [/^(잔고|잔액|내\s*잔고|balance|portfolio)$/i, 'balance'],
-  [/^(입금|충전|deposit)$/i, 'deposit'],
-  [/^(출금|인출|withdraw)$/i, 'withdraw'],
-  [/^(규칙|한도|설정|rules|settings)$/i, 'rules'],
-  [/^(목록|코인|종목|토큰|tokens|list)$/i, 'tokens'],
+/** A word that states an amount of cash: "30", "30달러", "$30", "30달러어치", "12.5usdt". */
+const CASH_WORD = /^\$?(\d+(?:\.\d+)?)(달러|불|usdt|usd|bucks?|어치|달러어치|불어치|달러씩|불씩|usdt씩|씩|\$)?$/i;
+/** Any word that is only a number with a unit, so it is never taken for a coin's name. */
+const NUMBER_WORD = /^[+-]?\$?[\d.,:]+(달러|불|usdt|usd|bucks?|개|%|퍼센트|프로|어치|달러어치|불어치|달러씩|불씩|usdt씩|씩|시|시에|분|분에|일|am|pm|\$)*$/i;
+
+type Simple = 'balance' | 'eye' | 'deposit' | 'withdraw' | 'rules' | 'alerts' | 'plans' | 'tokens' | 'help' | 'menu' | 'practice' | 'language';
+const SIMPLE: Array<[RegExp, Simple]> = [
+  [/^(잔고|잔액|내\s*잔고|내\s*계좌|balance|portfolio|holdings|wallet)$/i, 'balance'],
+  [/^(남의\s*눈|남의\s*눈으로\s*보기|남들\s*눈|남|stranger|strangers?\s*view|what\s*(do\s*)?(others|strangers)\s*see|eye|spy)\??$/i, 'eye'],
+  [/^(입금|충전|deposit|add\s*money|top\s*up)$/i, 'deposit'],
+  [/^(출금|인출|보내기|withdraw|send|send\s*out)$/i, 'withdraw'],
+  [/^(규칙|한도|설정|rules|limits|settings)$/i, 'rules'],
+  [/^(알림|알람|가격\s*알림|alerts?|price\s*alerts?)$/i, 'alerts'],
+  [/^(예약|예약\s*매수|정기\s*매수|자동\s*매수|plans?|schedules?|scheduled\s*buys?)$/i, 'plans'],
+  [/^(목록|코인|종목|토큰|주식|tokens|coins|stocks|list)$/i, 'tokens'],
   [/^(도움말|도움|help|\?)$/i, 'help'],
+  [/^(메뉴|시작|처음|안녕|안녕하세요|menu|start|hi|hello|hey|gm)[!.]*$/i, 'menu'],
+  [/^(연습|연습\s*모드|practice|demo|try)$/i, 'practice'],
+  [/^(언어|한국어|영어|한글|language|english|korean)$/i, 'language'],
 ];
 
-/** Words that are never a token name. */
+/** Words that are never a coin's name. */
 const FILLER = new Set([
-  '사', '사줘', '사자', '살래', '매수', 'buy', '팔아', '팔아줘', '팔자', '팔래', '매도', 'sell', 'of', 'for', 'worth',
-  '달러어치', '불', '불어치', '어치', 'usd', '$', '전부', '다', '전량', '모두', 'all', '절반', '반', 'half', '만', '좀', '코인',
+  '사', '사줘', '사자', '살래', '매수', 'buy', 'get', 'grab', 'purchase', 'ape', '팔아', '팔아줘', '팔자', '팔래', '매도', 'sell', 'dump',
+  'of', 'for', 'worth', 'with', 'into', 'in', 'my', 'me', 'the', 'a', 'please', 'at', 'on', 'to', 'some', 'and', 'if', 'it', 'is', 'goes',
+  '달러어치', '불', '불어치', '어치', '씩', 'usd', '$', 'dollar', 'dollars', 'buck', 'bucks',
+  '전부', '다', '전량', '모두', 'all', 'everything', '절반', '반', 'half', 'quarter', '만', '좀', '코인',
+  'alert', 'notify', 'tell', 'let', 'know', 'ping', 'when', 'hits', 'hit', 'reaches', 'above', 'over', 'below', 'under', 'up', 'down', 'rises', 'rise', 'drops', 'drop', 'falls', 'fall', 'by', 'price',
+  '알려줘', '알려', '알림', '되면', '오르면', '내리면', '넘으면', '떨어지면', '이상', '이하', '가격', '위로', '아래로', '가면',
+  '매일', '매주', '매달', '매월', 'every', 'each', 'day', 'daily', 'week', 'weekly', 'month', 'monthly', '오전', '오후', '아침', '아침에', '저녁', '저녁에', '밤', '밤에', '새벽', '낮', '정오',
 ]);
 
 const wordsOf = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
 function tokenIn(chain: ChainSettings, text: string): { token?: TokenInfo; word?: string } {
-  const words = wordsOf(text).filter((w) => !FILLER.has(w.toLowerCase()) && !NUMBER_WORD.test(w));
+  const words = wordsOf(text).map((w) => w.replace(/[!?.]+$/, '')).filter((w) => w && !FILLER.has(w.toLowerCase()) && !NUMBER_WORD.test(w));
   let cash: TokenInfo | undefined;
   // Longest words first, so "베이비도지" is tried before a shorter word that is part of it.
   for (const w of [...words].sort((a, b) => b.length - a.length)) {
     const bare = w.replace(/(을|를|은|는|이|가|도|로|으로)$/u, '');
-    for (const candidate of [w, bare, bare.replace(/(코인|토큰)$/u, '')]) {
+    for (const candidate of [w, bare, bare.replace(/(코인|토큰|주식)$/u, '')]) {
       const t = candidate ? findToken(chain, candidate) : undefined;
-      // "usdt" or "달러" next to another token is the unit of the amount, not the thing to trade.
+      // "usdt" or "달러" next to another coin is the unit of the amount, not the thing to trade.
       if (t?.symbol === CASH_SYMBOL) cash = t;
       else if (t) return { token: t };
     }
@@ -53,33 +74,125 @@ function tokenIn(chain: ChainSettings, text: string): { token?: TokenInfo; word?
   return cash ? { token: cash } : { word: words[0] };
 }
 
-export function parseIntent(chain: ChainSettings, raw: string): Intent {
-  // "1,000" is one thousand. Any other comma inside a number is unclear, so the bot asks again.
-  const text = raw.trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
-  for (const [re, kind] of SIMPLE) if (re.test(text)) return { kind } as Intent;
+/** Takes the time of day out of a sentence. Nine in the morning when none is given. */
+function timeIn(text: string): { hour: number; minute: number; rest: string } | undefined {
+  const ko = /(오전|오후|아침|저녁|밤|새벽|낮)?\s*(\d{1,2})\s*시\s*(?:(\d{1,2})\s*분|(반))?\s*에?/.exec(text);
+  const en = ko ? null : (/(?:\bat\s+)?\b(\d{1,2}):(\d{2})\s*(am|pm)?\b/i.exec(text) ?? /\bat\s+(\d{1,2})()\s*(am|pm)?\b/i.exec(text) ?? /\b(\d{1,2})()\s*(am|pm)\b/i.exec(text));
+  const found = ko ?? en;
+  if (!found) return { hour: 9, minute: 0, rest: text };
+  let hour = Number(ko ? ko[2] : en![1]);
+  const minute = ko ? (ko[4] ? 30 : Number(ko[3] ?? 0)) : Number(en![2] || 0);
+  const half = (ko ? ko[1] : en![3])?.toLowerCase();
+  if ((half === 'pm' || half === '오후' || half === '저녁' || half === '낮') && hour < 12) hour += 12;
+  // "밤 10시" is 22, "밤 12시" is midnight.
+  if (half === '밤') hour = hour === 12 ? 0 : hour >= 6 && hour < 12 ? hour + 12 : hour;
+  if ((half === 'am' || half === '오전' || half === '새벽') && hour === 12) hour = 0;
+  if (hour > 23 || minute > 59) return undefined;
+  return { hour, minute, rest: text.replace(found[0], ' ') };
+}
 
-  const wantsSell = SELL.test(text);
-  const wantsBuy = !wantsSell && BUY.test(text);
-  if (!wantsBuy && !wantsSell) return { kind: 'unknown', reason: 'unclear' };
+const DAYS: Array<[RegExp, number]> = [
+  [/일요일|\bsun(day)?s?\b/i, 0], [/월요일|\bmon(day)?s?\b/i, 1], [/화요일|\btue(s|sday)?s?\b/i, 2], [/수요일|\bwed(nesday)?s?\b/i, 3],
+  [/목요일|\bthu(r|rs|rsday)?s?\b/i, 4], [/금요일|\bfri(day)?s?\b/i, 5], [/토요일|\bsat(urday)?s?\b/i, 6],
+];
 
+function planTime(text: string): { time: PlanTime; rest: string } | undefined {
+  const every = EVERY_MONTH.test(text) ? 'month' : EVERY_WEEK.test(text) ? 'week' : EVERY_DAY.test(text) ? 'day' : undefined;
+  if (!every) return undefined;
+  const t = timeIn(text);
+  if (!t) return undefined;
+  let rest = t.rest;
+  const time: PlanTime = { every, hour: t.hour, minute: t.minute };
+  if (every === 'week') {
+    const day = DAYS.find(([re]) => re.test(rest));
+    time.weekday = day ? day[1] : 1;
+    for (const [re] of DAYS) rest = rest.replace(re, ' ');
+  }
+  if (every === 'month') {
+    const day = /(\d{1,2})\s*일/.exec(rest) ?? /\b(?:on\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i.exec(rest);
+    // The 29th and later do not exist in every month.
+    time.monthday = Math.min(28, Math.max(1, day ? Number(day[1]) : 1));
+    if (day) rest = rest.replace(day[0], ' ');
+  }
+  return { time, rest: rest.replace(EVERY_MONTH, ' ').replace(EVERY_WEEK, ' ').replace(EVERY_DAY, ' ') };
+}
+
+function cashIn(text: string): string | undefined {
+  // "10 dollars of pepe" and "$10 pepe" both name ten.
+  return wordsOf(text).map((w) => CASH_WORD.exec(w)).find(Boolean)?.[1];
+}
+
+/** `ok` when the coin can be traded; otherwise the answer to give. */
+function tradable(token: TokenInfo): Intent | undefined {
+  if (token.symbol === CASH_SYMBOL) return { kind: 'unknown', reason: 'cash-token' };
+  if (token.swapProviders.length === 0) return { kind: 'unknown', reason: 'not-tradable', word: token.symbol };
+  return undefined;
+}
+
+function readAlert(chain: ChainSettings, text: string): Intent {
   const { token, word } = tokenIn(chain, text);
   if (!token) return { kind: 'unknown', reason: 'no-token', word };
   if (token.symbol === CASH_SYMBOL) return { kind: 'unknown', reason: 'cash-token' };
-  if (token.swapProviders.length === 0) return { kind: 'unknown', reason: 'not-tradable', word: token.symbol };
+  const down = DOWN.test(text);
+  const when = down ? 'below' : UP.test(text) ? 'above' : undefined;
+  const pct = /(\d+(?:\.\d+)?)\s*(%|퍼센트|프로|percent)/i.exec(text);
+  if (pct) {
+    const n = Number(pct[1]);
+    if (!(n > 0) || (down && n >= 100) || !when) return { kind: 'unknown', reason: 'no-amount' };
+    return { kind: 'alert', token, pct: n, when };
+  }
+  const price = wordsOf(text).map((w) => /^\$?(\d+(?:\.\d+)?)(달러|불|usdt|usd|\$)?(?:이|가|에|을|를)?$/i.exec(w)).find(Boolean);
+  if (!price || !(Number(price[1]) > 0)) return { kind: 'unknown', reason: 'no-amount' };
+  return { kind: 'alert', token, price: Number(price[1]), when };
+}
+
+export function parseIntent(chain: ChainSettings, raw: string): Intent {
+  // "1,000" is one thousand. Any other comma inside a number is unclear, so the bot asks again.
+  const text = raw
+    .trim()
+    .replace(/^\//, '')
+    .replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+    // The number in an index's name is not an amount.
+    .replace(/(s&p)\s*500/gi, '$1')
+    .replace(/(nasdaq|나스닥)\s*100/gi, '$1');
+  for (const [re, kind] of SIMPLE) if (re.test(text)) return { kind };
+
+  if (ALERT.test(text)) return readAlert(chain, text);
+
+  const wantsSell = SELL.test(text);
+  const wantsBuy = !wantsSell && BUY.test(text);
+
+  const plan = wantsSell ? undefined : planTime(text);
+  if (plan) {
+    const { token, word } = tokenIn(chain, plan.rest);
+    if (!token) return { kind: 'unknown', reason: 'no-token', word };
+    const no = tradable(token);
+    if (no) return no;
+    const spend = cashIn(plan.rest);
+    if (!spend || !(Number(spend) > 0)) return { kind: 'unknown', reason: 'no-amount' };
+    return { kind: 'plan', token, spend, ...plan.time };
+  }
+
+  if (!wantsBuy && !wantsSell) return { kind: 'unknown', reason: 'unclear' };
+
+  const { token, word } = tokenIn(chain, text);
+  if (!token) return word ? { kind: 'unknown', reason: 'no-token', word } : { kind: 'pick', side: wantsBuy ? 'buy' : 'sell' };
+  const no = tradable(token);
+  if (no) return no;
 
   if (wantsBuy) {
     if (/\d,\d/.test(text)) return { kind: 'unknown', reason: 'no-amount' };
-    const m = wordsOf(text).map((w) => CASH_WORD.exec(w)).find(Boolean);
-    if (!m) return { kind: 'unknown', reason: 'no-amount' };
-    return { kind: 'buy', token, spend: m[1] };
+    const spend = cashIn(text);
+    return spend ? { kind: 'buy', token, spend } : { kind: 'pick', side: 'buy', token };
   }
 
-  if (/(전부|전량|모두|다\s|다$|all)/i.test(text)) return { kind: 'sell', token, fraction: 1 };
-  if (/(절반|반\s|반$|half)/i.test(text)) return { kind: 'sell', token, fraction: 0.5 };
-  const pct = /(\d+(?:\.\d+)?)\s*(%|퍼센트|프로)/.exec(text);
+  if (/(전부|전량|모두|다\s|다$|\ball\b|everything)/i.test(text)) return { kind: 'sell', token, fraction: 1 };
+  if (/(절반|반\s|반$|\bhalf\b)/i.test(text)) return { kind: 'sell', token, fraction: 0.5 };
+  if (/\bquarter\b/i.test(text)) return { kind: 'sell', token, fraction: 0.25 };
+  const pct = /(\d+(?:\.\d+)?)\s*(%|퍼센트|프로|percent)/i.exec(text);
   if (pct) {
     const f = Number(pct[1]) / 100;
     if (f > 0 && f <= 1) return { kind: 'sell', token, fraction: f };
   }
-  return { kind: 'unknown', reason: 'no-amount' };
+  return { kind: 'pick', side: 'sell', token };
 }

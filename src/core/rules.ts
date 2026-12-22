@@ -1,4 +1,5 @@
-// The limits a person sets for themselves, and the check that runs before every order.
+// The limits a person sets for themselves, the check that runs before every order, and the
+// moments at which the bot speaks first. Nothing here trades.
 
 export interface Rules {
   /** Most cash one buy may spend. null = no limit. */
@@ -7,9 +8,11 @@ export interface Rules {
   maxPerDay: number | null;
   /** Ask to sell when a holding is this many percent below its cost. null = no alert. */
   stopLossPct: number | null;
+  /** Ask to sell when a holding is this many percent above its cost. null = no alert. */
+  takeProfitPct: number | null;
 }
 
-export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLossPct: 10 };
+export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLossPct: 10, takeProfitPct: 50 };
 
 export type RuleCheck = { ok: true } | { ok: false; rule: 'maxPerTrade' | 'maxPerDay' | 'balance'; limit: number; wanted: number };
 
@@ -31,9 +34,12 @@ export interface Position {
   cost: number;
   /** True once the stop alert was sent, so it is not sent again every minute. */
   alerted?: boolean;
+  /** The same for the profit alert. */
+  cheered?: boolean;
 }
 
-export interface StopHit {
+export interface LineHit {
+  line: 'stop' | 'profit';
   symbol: string;
   amount: number;
   cost: number;
@@ -41,16 +47,18 @@ export interface StopHit {
   changePct: number;
 }
 
-/** Holdings whose value fell to the stop line and that were not alerted yet. */
-export function stopHits(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): StopHit[] {
-  if (rules.stopLossPct === null) return [];
-  const hits: StopHit[] = [];
+/** Holdings whose value reached the stop line or the profit line and that were not told yet. */
+export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): LineHit[] {
+  const hits: LineHit[] = [];
   for (const p of positions) {
     const price = priceOf(p.symbol);
-    if (price === undefined || p.amount <= 0 || p.cost <= 0 || p.alerted) continue;
+    if (price === undefined || p.amount <= 0 || p.cost <= 0) continue;
     const value = p.amount * price;
     const changePct = (value / p.cost - 1) * 100;
-    if (changePct <= -rules.stopLossPct) hits.push({ symbol: p.symbol, amount: p.amount, cost: p.cost, value, changePct });
+    const at = { symbol: p.symbol, amount: p.amount, cost: p.cost, value, changePct };
+    if (rules.stopLossPct !== null && !p.alerted && changePct <= -rules.stopLossPct) hits.push({ line: 'stop', ...at });
+    // An older saved file has no profit line yet: no line means no alert.
+    else if (rules.takeProfitPct && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });
   }
   return hits;
 }
@@ -60,7 +68,7 @@ export function applyFill(positions: Position[], fill: { side: 'buy' | 'sell'; s
   const rest = positions.filter((p) => p.symbol !== fill.symbol);
   const cur = positions.find((p) => p.symbol === fill.symbol) ?? { symbol: fill.symbol, amount: 0, cost: 0 };
   if (fill.side === 'buy') {
-    return [...rest, { symbol: fill.symbol, amount: cur.amount + fill.amount, cost: cur.cost + fill.cash, alerted: false }];
+    return [...rest, { symbol: fill.symbol, amount: cur.amount + fill.amount, cost: cur.cost + fill.cash, alerted: false, cheered: false }];
   }
   const left = Math.max(0, cur.amount - fill.amount);
   if (left <= cur.amount * 1e-9) return rest;

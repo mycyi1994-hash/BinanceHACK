@@ -1,67 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { Engine, type Reply } from '../src/bot/engine.js';
+import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { Limiter } from '../src/bot/limiter.js';
+import { Operator } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { parseIntent } from '../src/core/orders.js';
-import { PracticePrices } from '../src/core/prices.js';
-import { applyFill, checkBuy, DEFAULT_RULES, stopHits } from '../src/core/rules.js';
+import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
+import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { applyFill, checkBuy, DEFAULT_RULES, lineHits } from '../src/core/rules.js';
 import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
+import { remember } from '../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
+const START = Date.UTC(2026, 11, 22, 3, 0, 0);
+const said = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
+const find = (r: Reply[], label: string) => {
+  const b = r.flatMap((x) => x.buttons ?? []).flat().find((x) => x.text.includes(label));
+  if (!b) throw new Error(`no button "${label}" in ${JSON.stringify(r.flatMap((x) => x.buttons ?? []).flat().map((x) => x.text))}`);
+  return b;
+};
 
-describe('reading what the user typed', () => {
-  const p = (t: string) => parseIntent(chain, t);
-  it('understands buys', () => {
-    expect(p('페페 30달러어치 사')).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'PEPE' } });
-    expect(p('PEPE를 12.5 usdt 매수')).toMatchObject({ kind: 'buy', spend: '12.5', token: { symbol: 'PEPE' } });
-    expect(p('buy $50 tesla')).toMatchObject({ kind: 'buy', spend: '50', token: { symbol: 'TSLAB' } });
-    expect(p('哈基米 20불 사줘')).toMatchObject({ kind: 'buy', spend: '20', token: { symbol: '哈基米' } });
-    expect(p('usd1 30달러어치 사')).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'USD1' } });
-    expect(p('0x25d887ce7a35172c62febfd67a1856f20faebb00 40달러 사')).toMatchObject({ kind: 'buy', spend: '40', token: { symbol: 'PEPE' } });
-  });
-  it('reads "1,000" as one thousand, and never turns a comma into a different amount', () => {
-    expect(p('페페 1,000달러어치 사')).toMatchObject({ kind: 'buy', spend: '1000', token: { symbol: 'PEPE' } });
-    expect(p('buy $1,250.5 pepe')).toMatchObject({ kind: 'buy', spend: '1250.5' });
-    expect(p('페페, 30달러어치 사')).toMatchObject({ kind: 'buy', spend: '30' });
-    expect(p('페페 2,5달러어치 사')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
-    expect(p('페페 1,00달러 사')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
-  });
-  it('understands sells', () => {
-    expect(p('페페 전부 팔아')).toMatchObject({ kind: 'sell', fraction: 1, token: { symbol: 'PEPE' } });
-    expect(p('플로키 절반 팔아줘')).toMatchObject({ kind: 'sell', fraction: 0.5, token: { symbol: 'FLOKI' } });
-    expect(p('sell 30% pepe')).toMatchObject({ kind: 'sell', fraction: 0.3 });
-  });
-  it('asks again instead of guessing', () => {
-    expect(p('도지코인 30달러 사')).toMatchObject({ kind: 'unknown', reason: 'no-token' });
-    expect(p('페페 사')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
-    expect(p('페페 팔아')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
-    expect(p('usdt 30달러 사')).toMatchObject({ kind: 'unknown', reason: 'cash-token' });
-    expect(p('안녕')).toMatchObject({ kind: 'unknown', reason: 'unclear' });
-  });
-  it('knows the simple words', () => {
-    expect(p('잔고').kind).toBe('balance');
-    expect(p('입금').kind).toBe('deposit');
-    expect(p('규칙').kind).toBe('rules');
-    expect(p('목록').kind).toBe('tokens');
-  });
-});
+function setup(o: Partial<EngineOptions> = {}) {
+  let now = START;
+  const prices = new PracticePrices();
+  const store = new Store();
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', now: () => now, ...o });
+  const press = (replies: Reply[], label: string, user = 1) => engine.onButton(user, find(replies, label).data!);
+  /** Practice from the first tap, in the given language. */
+  const practising = async (lang: 'en' | 'ko' = 'en', user = 1) => {
+    engine.see(user, lang);
+    await engine.onStart(user, 'practice');
+    return store.user(user).practice!;
+  };
+  return { engine, store, prices, press, practising, tick: (ms: number) => (now += ms), at: () => now };
+}
 
-describe('the user\'s own limits', () => {
+describe('the person’s own limits', () => {
   it('refuses buys over the per-trade limit, the daily limit or the balance', () => {
     expect(checkBuy(DEFAULT_RULES, 30, 0, 100)).toEqual({ ok: true });
     expect(checkBuy(DEFAULT_RULES, 150, 0, 500)).toMatchObject({ ok: false, rule: 'maxPerTrade' });
     expect(checkBuy(DEFAULT_RULES, 80, 250, 500)).toMatchObject({ ok: false, rule: 'maxPerDay' });
     expect(checkBuy(DEFAULT_RULES, 80, 0, 50)).toMatchObject({ ok: false, rule: 'balance' });
   });
-  it('tracks cost through buys and partial sells, and finds stop hits once', () => {
+  it('tracks cost through buys and partial sells, and finds the stop and profit lines once each', () => {
     let pos = applyFill([], { side: 'buy', symbol: 'PEPE', amount: 1000, cash: 30 });
     pos = applyFill(pos, { side: 'buy', symbol: 'PEPE', amount: 1000, cash: 50 });
-    expect(pos).toEqual([{ symbol: 'PEPE', amount: 2000, cost: 80, alerted: false }]);
+    expect(pos).toMatchObject([{ symbol: 'PEPE', amount: 2000, cost: 80 }]);
     pos = applyFill(pos, { side: 'sell', symbol: 'PEPE', amount: 500, cash: 25 });
     expect(pos[0]).toMatchObject({ amount: 1500, cost: 60 });
-    expect(stopHits(DEFAULT_RULES, pos, () => 0.037)).toEqual([]); // -7.5%
-    expect(stopHits(DEFAULT_RULES, pos, () => 0.035)[0]).toMatchObject({ symbol: 'PEPE' }); // -12.5%
-    expect(stopHits(DEFAULT_RULES, [{ ...pos[0], alerted: true }], () => 0.035)).toEqual([]);
+    expect(lineHits(DEFAULT_RULES, pos, () => 0.037)).toEqual([]); // -7.5%
+    expect(lineHits(DEFAULT_RULES, pos, () => 0.035)[0]).toMatchObject({ symbol: 'PEPE', line: 'stop' }); // -12.5%
+    expect(lineHits(DEFAULT_RULES, pos, () => 0.0596)).toEqual([]); // +49%
+    expect(lineHits(DEFAULT_RULES, pos, () => 0.0604)[0]).toMatchObject({ symbol: 'PEPE', line: 'profit' }); // +51%
+    expect(lineHits(DEFAULT_RULES, [{ ...pos[0], alerted: true }], () => 0.035)).toEqual([]);
+    expect(lineHits(DEFAULT_RULES, [{ ...pos[0], cheered: true }], () => 0.0604)).toEqual([]);
+    // Buying more makes both speak again.
+    expect(applyFill([{ ...pos[0], alerted: true, cheered: true }], { side: 'buy', symbol: 'PEPE', amount: 1, cash: 1 })[0]).toMatchObject({ alerted: false, cheered: false });
     expect(applyFill(pos, { side: 'sell', symbol: 'PEPE', amount: 1500, cash: 50 })).toEqual([]);
   });
 });
@@ -78,101 +72,381 @@ describe('telegram mini app sign-in data', () => {
   });
 });
 
-describe('a whole conversation in practice mode', () => {
-  const setup = () => {
-    let now = Date.UTC(2026, 11, 22, 3, 0, 0);
-    const prices = new PracticePrices();
-    const store = new Store();
-    const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', now: () => now });
-    const press = (replies: Reply[], label: string) => {
-      const b = replies.flatMap((r) => r.buttons ?? []).flat().find((x) => x.text.startsWith(label));
-      if (!b?.data) throw new Error(`no button "${label}"`);
-      return engine.onButton(1, b.data);
+describe('both languages', () => {
+  it('have every sentence, and no Korean is left in the English ones', () => {
+    const walk = (en: unknown, ko: unknown, at: string): void => {
+      expect(typeof ko, at).toBe(typeof en);
+      if (typeof en === 'string') {
+        if (!['b.otherLang', 'profile.commands.language'].includes(at)) expect(en, at).not.toMatch(/[가-힣]/);
+      } else if (en && typeof en === 'object') {
+        expect(Object.keys(ko as object).sort(), at).toEqual(Object.keys(en).sort());
+        for (const k of Object.keys(en)) walk((en as never)[k], (ko as never)[k], at ? `${at}.${k}` : k);
+      }
     };
-    return { engine, store, prices, press, tick: (ms: number) => (now += ms) };
-  };
-
-  it('start → account → deposit → buy → balance → stop alert → sell', async () => {
-    const { engine, store, prices, press } = setup();
+    walk(WORDS.en, WORDS.ko, '');
+  });
+  it('fit Telegram’s limits for the bot’s own page', () => {
+    for (const { profile } of Object.values(WORDS)) {
+      expect(profile.short.length).toBeLessThanOrEqual(120);
+      expect(profile.about.length).toBeLessThanOrEqual(512);
+      for (const name of Object.keys(profile.commands)) expect(name).toMatch(/^[a-z0-9_]{1,32}$/);
+    }
+  });
+  it('follow the person’s Telegram the first time, and their own choice after that', async () => {
+    const { engine, store, press } = setup();
+    engine.see(1, 'ko-KR');
     let r = await engine.onStart(1);
-    expect(r[0].text).toContain('연습 모드');
-    r = await press(r, '계좌 만들기');
-    expect(r[0].text).toContain('연습 계좌가 만들어졌습니다');
-    r = await press(r, '입금');
-    r = await press(r, '연습용 100 USDT 받기');
-    expect(store.user(1).cash).toBe(100);
+    expect(said(r)).toContain('거래는 보여도, 당신은 안 보입니다');
+    r = await press(r, 'English');
+    expect(said(r)).toContain('Everyone sees the trade. No one sees you.');
+    engine.see(1, 'ko-KR');
+    expect(store.user(1).lang).toBe('en');
+    engine.see(2, 'fr');
+    expect(said(await engine.onStart(2))).toContain('No one sees you');
+    expect(said(await engine.onText(2, '한국어'))).toContain('거래는 보여도');
+  });
+});
 
-    r = await engine.onText(1, '페페 30달러어치 사');
-    expect(r[0].text).toContain('주문 확인');
-    expect(r[0].text).toContain('쓸 돈: 30 USDT');
-    expect(store.user(1).cash).toBe(100); // nothing happens before approval
-    r = await press(r, '승인');
-    expect(r[0].text).toContain('샀습니다');
-    expect(store.user(1).cash).toBe(70);
-    expect(store.user(1).positions[0]).toMatchObject({ symbol: 'PEPE', cost: 30 });
+describe('trying it with pretend money', () => {
+  it('start → one tap → buy without typing → what others see → stop line → sell', async () => {
+    const { engine, store, prices, press } = setup();
+    engine.see(1, 'en');
+    let r = await engine.onStart(1);
+    r = await press(r, 'Try it with pretend money');
+    expect(said(r)).toContain('You have 100 pretend USDT');
+    r = await press(r, 'PEPE');
+    expect(said(r)).toContain('You have 100 USDT');
+    expect(r[0].buttons![0].map((b) => b.text)).toEqual(['5 USDT', '10 USDT', '25 USDT', '50 USDT']);
+    r = await press(r, '25 USDT');
+    expect(said(r)).toContain('Buy Pepe (PEPE) with 25 USDT');
+    expect(r[0]).toMatchObject({ edit: true, card: expect.any(String) });
+    expect(store.user(1).practice!.cash).toBe(100); // nothing happens before approval
+    r = await press(r, 'Approve');
+    const coins = (25 - PRACTICE_FEE) / PRACTICE_PRICES.PEPE;
+    expect(said(r)).toContain('You bought');
+    expect(said(r)).toContain('You have 75 USDT left');
+    // The same trade as everyone else sees it: what was paid, what came back, and a bar for the name.
+    expect(said(r)).toMatch(/Paid {2}25 USDT\nGot {2}[\d,]+ PEPE\nTrader {2}█+/);
+    expect(said(r)).toContain('your wallet address would stand where the black bar is');
+    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'PEPE', amount: coins, cost: 25 });
+    // The real account knows nothing of it.
+    expect(store.user(1)).toMatchObject({ cash: 0, positions: [] });
 
-    r = await engine.onText(1, '잔고');
-    expect(r[0].text).toContain('합계 100 USDT');
+    r = await engine.onText(1, 'balance');
+    expect(said(r)).toContain('Practice');
+    expect(said(r)).toContain('only you see this');
+    expect(said(r)).toMatch(/🐸 PEPE {2}2,6\d\d,\d\d\d PEPE, 24\.97 USDT, −0\.1%/);
 
-    expect(await engine.checkStops()).toEqual([]);
-    prices.set('PEPE', 0.0000094 * 0.88); // price falls 12%
-    const alerts = await engine.checkStops();
+    expect(await engine.tick()).toEqual([]);
+    prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
+    const alerts = await engine.tick();
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].reply.text).toContain('12% 내렸습니다');
-    expect(store.user(1).positions[0].amount).toBeGreaterThan(0); // the bot did not sell by itself
-    expect(await engine.checkStops()).toEqual([]); // and does not nag
+    expect(alerts[0].reply.text).toContain('is down 12.1%');
+    expect(store.user(1).practice!.positions[0].amount).toBeGreaterThan(0); // the bot did not sell by itself
+    expect(await engine.tick()).toEqual([]); // and does not nag
 
-    r = await press([alerts[0].reply], '전부 팔기');
-    expect(r[0].text).toContain('팔 것: PEPE');
+    r = await press([alerts[0].reply], 'Sell all');
+    expect(said(r)).toMatch(/Sell 2,6\d\d,\d\d\d PEPE<\/b> \(all of it\)/);
+    r = await press(r, 'Approve');
+    expect(said(r)).toContain('You sold');
+    // Only the first trade explains the bar.
+    expect(said(r)).not.toContain('would stand where the black bar is');
+    expect(store.user(1).practice!.positions).toEqual([]);
+    expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * PRACTICE_PRICES.PEPE * 0.88 - PRACTICE_FEE, 9);
+  });
+
+  it('works the same in Korean, typed', async () => {
+    const { engine, press, practising } = setup();
+    await practising('ko');
+    let r = await engine.onText(1, '페페 10달러 사');
+    expect(said(r)).toContain('10 USDT로 페페 (PEPE) 사기');
     r = await press(r, '승인');
-    expect(r[0].text).toContain('팔았습니다');
-    expect(store.user(1).positions).toEqual([]);
-    expect(store.user(1).cash).toBeCloseTo(96.4, 5);
+    expect(said(r)).toContain('샀습니다');
+    expect(said(r)).toMatch(/낸 것 {2}10 USDT\n받은 것 {2}[\d,]+ PEPE\n거래한 사람 {2}█+/);
+    expect(said(await engine.onText(1, '잔고'))).toContain('나만 보는 숫자');
+  });
+
+  it('speaks up once when a coin rises past the profit line', async () => {
+    const { engine, prices, press, practising } = setup();
+    await practising();
+    await press(await engine.onText(1, 'buy 10 tesla'), 'Approve');
+    prices.set('TSLAB', PRACTICE_PRICES.TSLAB * 1.6);
+    const alerts = await engine.tick();
+    expect(alerts.map((a) => a.reply.text).join()).toContain('Tesla (TSLAB) is up 59.6%');
+    expect(await engine.tick()).toEqual([]);
+    const kept = await press([alerts[0].reply], 'Keep it');
+    expect(said(kept)).toContain('Tesla (TSLAB) stays');
   });
 
   it('refuses orders over the limits, and an approved order cannot be used twice or late', async () => {
-    const { engine, store, press, tick } = setup();
-    await press(await engine.onStart(1), '계좌 만들기');
-    await engine.onButton(1, 'dep:practice');
-    await engine.onButton(1, 'dep:practice');
+    const { engine, store, press, practising, tick } = setup();
+    await practising();
+    await engine.onButton(1, 'practice:top');
+    const money = () => store.user(1).practice!.cash;
+    expect(money()).toBe(200);
 
-    let r = await engine.onText(1, '테슬라 150달러어치 사');
-    expect(r[0].text).toContain('한 번에 100 USDT까지만');
-    expect(r[0].text).toContain('주문을 넣지 않았습니다');
+    let r = await engine.onText(1, 'buy 150 tesla');
+    expect(said(r)).toContain('limit of 100 USDT per buy');
+    expect(said(r)).toContain('No order was made');
 
-    r = await engine.onButton(1, 'set:maxPerTrade:30');
+    await engine.onButton(1, 'set:maxPerTrade:30');
     expect(store.user(1).rules.maxPerTrade).toBe(30);
-    r = await engine.onText(1, '테슬라 50달러어치 사');
-    expect(r[0].text).toContain('한 번에 30 USDT까지만');
+    expect(said(await engine.onText(1, 'buy 50 tesla'))).toContain('limit of 30 USDT per buy');
+    // The amounts offered on buttons keep to the limit as well.
+    expect((await engine.onButton(1, 'buy:c:TSLAB'))[0].buttons![0].map((b) => b.text)).toEqual(['5 USDT', '10 USDT', '25 USDT']);
 
-    r = await engine.onText(1, '테슬라 30달러어치 사');
-    const first = r;
-    r = await press(first, '승인');
-    expect(r[0].text).toContain('샀습니다');
-    r = await press(first, '승인');
-    expect(r[0].text).toContain('이미 처리된 주문');
+    const first = await engine.onText(1, 'buy 30 tesla');
+    expect(said(await press(first, 'Approve'))).toContain('You bought');
+    expect(said(await press(first, 'Approve'))).toContain('already closed');
 
-    r = await engine.onText(1, '페페 20달러어치 사');
+    r = await engine.onText(1, 'buy 20 pepe');
     tick(61_000);
-    r = await press(r, '승인');
-    expect(r[0].text).toContain('60초가 지나');
-    expect(store.user(1).cash).toBe(170);
+    r = await press(r, 'Approve');
+    expect(said(r)).toContain('60 seconds are over');
+    expect(money()).toBe(170);
+    // "Ask for a new price" makes a fresh order for the same amount.
+    expect(said(await press(r, 'Ask for a new price'))).toContain('Buy Pepe (PEPE) with 20 USDT');
 
-    r = await engine.onText(1, '페페 20달러어치 사');
-    r = await press(r, '취소');
-    expect(r[0].text).toContain('취소했습니다');
-    expect(store.user(1).cash).toBe(170);
+    r = await engine.onText(1, 'buy 20 pepe');
+    expect(said(await press(r, 'Cancel'))).toContain('Nothing was traded');
+    expect(money()).toBe(170);
+
+    await engine.onButton(1, 'set:maxPerDay:off');
+    await engine.onButton(1, 'set:maxPerTrade:off');
+    expect(said(await engine.onText(1, 'buy 500 pepe'))).toContain('You have 170 USDT to spend');
   });
 
-  it('keeps one user from touching another user\'s order', async () => {
-    const { engine, store, press } = setup();
-    await press(await engine.onStart(1), '계좌 만들기');
-    await engine.onButton(1, 'dep:practice');
-    const offer = await engine.onText(1, '페페 30달러어치 사');
-    const data = offer[0].buttons![0][0].data!;
-    await engine.onButton(2, 'acct:practice');
-    const r = await engine.onButton(2, data);
-    expect(r[0].text).toContain('찾지 못했습니다');
-    expect(store.user(1).cash).toBe(100);
+  it('counts the daily limit by the person’s own day', async () => {
+    const { engine, store, press, practising, tick } = setup();
+    await practising();
+    await engine.onButton(1, 'practice:top');
+    engine.setZone(1, 'America/New_York'); // 22:00 on 21 December there
+    await engine.onButton(1, 'set:maxPerDay:100');
+    await press(await engine.onText(1, 'buy 90 pepe'), 'Approve');
+    expect(said(await engine.onText(1, 'buy 20 pepe'))).toContain('You have spent 90 USDT today');
+    tick(2 * 3600_000 + 60_000); // past midnight in New York
+    expect(said(await engine.onText(1, 'buy 20 pepe'))).toContain('Buy Pepe');
+    engine.setZone(1, 'Nowhere/Land');
+    expect(store.user(1).tz).toBe('America/New_York');
+  });
+
+  it('keeps one person from touching another person’s order', async () => {
+    const { engine, store, press, practising } = setup();
+    await practising();
+    await practising('en', 2);
+    const offer = await engine.onText(1, 'buy 30 pepe');
+    expect(said(await press(offer, 'Approve', 2))).toContain('cannot find that order');
+    expect(said(await press(offer, 'Cancel', 2))).toContain('cannot find that order');
+    expect(store.user(1).practice!.cash).toBe(100);
+    expect(store.user(2).practice!.cash).toBe(100);
+  });
+
+  it('answers people without an account by offering both ways in, and never makes an order for them', async () => {
+    const { engine, store } = setup({ mode: 'live', miniAppUrl: 'https://example.test' });
+    const r = await engine.onText(1, 'buy 10 pepe');
+    expect(said(r)).toContain('You have no account here yet');
+    expect(find(r, 'pretend money').data).toBe('practice:on');
+    expect(find(r, 'real account').webApp).toBe('https://example.test/?screen=create');
+    expect(store.awaited(1)).toEqual([]);
+    // Reading along is free: the list and the help need no account.
+    expect(said(await engine.onText(1, 'stocks'))).toContain('Tesla');
+    expect(said(await engine.onText(1, 'help'))).toContain('not made by Anoma');
+    expect(said(await engine.onButton(1, 'bal'))).toContain('You have no account here yet');
+  });
+
+  it('answers old or made-up buttons politely', async () => {
+    const { engine, practising } = setup();
+    await practising();
+    for (const data of ['nonsense', 'buy:a:PEPE:-5', 'buy:a:DOGE:5', 'sell:f:PEPE:500', 'set:cash:1000000', 'set:maxPerTrade:-1', 'rule:nothing', 'plan:e:PEPE:5:hour', 'sell:f:PEPE:100:r', 'keep:NOPE']) {
+      expect(said(await engine.onButton(1, data)), data).toContain('no longer works');
+    }
+  });
+
+  it('books pretend trades and sends exactly, and refuses what is not there', () => {
+    let book = newBook(1);
+    expect(book).toMatchObject({ cash: 100, positions: [], trail: [{ kind: 'in' }] });
+    const bought = practiceTrade(book, 'buy', 'PEPE', 10, 0.00001, 2);
+    expect(bought.received).toBeCloseTo((10 - PRACTICE_FEE) / 0.00001, 6);
+    book = bought.book;
+    expect(() => practiceTrade(book, 'buy', 'PEPE', 91, 0.00001, 3)).toThrow('not-enough');
+    expect(() => practiceTrade(book, 'sell', 'TSLAB', 1, 400, 3)).toThrow('not-enough');
+    const half = practiceSend(book, 'PEPE', bought.received / 2, true, 4);
+    expect(half.positions[0].amount).toBeCloseTo(bought.received / 2, 6);
+    expect(half.trail!.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'PEPE' } });
+    // Sent to another hidden account, there is nothing a stranger could find.
+    expect(practiceSend(book, 'USDT', 5, false, 4).trail).toEqual(book.trail);
+    expect(() => practiceSend(book, 'USDT', 1000, true, 4)).toThrow('not-enough');
+    // The list of steps does not grow without end.
+    let trail = book.trail;
+    for (let i = 0; i < 80; i++) trail = remember(trail, { kind: 'in', at: 100 + i });
+    expect(trail).toHaveLength(30);
+    expect(trail!.at(-1)!.at).toBe(179);
+  });
+});
+
+describe('price alerts', () => {
+  it('can be set by typing or by buttons, speak once, and trade nothing', async () => {
+    const { engine, store, prices, press, practising } = setup();
+    await practising();
+    let r = await engine.onText(1, 'tell me when BNB hits 1000');
+    expect(said(r)).toContain('🔶 BNB above 1,000 USDT');
+    expect(said(r)).toContain('Now 880 USDT, so that is +13.6% away');
+    r = await engine.onButton(1, 'pick:alert');
+    r = await press(r, 'NVIDIA');
+    r = await press(r, '−10%');
+    expect(said(r)).toContain('🎮 NVIDIA below 169.2 USDT');
+    expect(said(await engine.onText(1, 'alert BNB below 900'))).toContain('already there: 880 USDT');
+    expect(store.user(1).alerts).toHaveLength(2);
+
+    expect(await engine.tick()).toEqual([]);
+    prices.set('WBNB', 1003);
+    const hit = await engine.tick();
+    expect(hit.map((h) => h.reply.text).join()).toContain('BNB reached 1,000 USDT');
+    expect(hit[0].reply.text).toContain('Nothing was traded');
+    expect(find([hit[0].reply], 'Buy').data).toBe('buy:c:WBNB');
+    expect(await engine.tick()).toEqual([]);
+
+    r = await engine.onText(1, 'alerts');
+    expect(said(r)).toContain('1. 🎮 NVIDIA below 169.2 USDT');
+    r = await press(r, '✕ 1');
+    expect(said(r)).toContain('None yet');
+    expect(store.user(1).alerts).toEqual([]);
+  });
+  it('stop at twenty', async () => {
+    const { engine, practising } = setup();
+    await practising();
+    for (let i = 0; i < 20; i++) await engine.onText(1, `alert BNB above ${1000 + i}`);
+    expect(said(await engine.onText(1, 'alert BNB above 2000'))).toContain('up to 20 alerts');
+  });
+});
+
+describe('scheduled buys', () => {
+  it('ask at the person’s own time and buy only after approval, at the price of that moment', async () => {
+    const { engine, store, prices, press, practising, tick } = setup(); // 03:00 UTC
+    await practising('ko'); // Korea time until the phone says otherwise: 12:00
+    let r = await engine.onText(1, '매일 21시 비앤비 5달러 사줘');
+    expect(said(r)).toContain('🔶 BNB 5 USDT어치, 매일 21:00');
+    expect(said(r)).toContain('Asia/Seoul');
+    tick(9 * 3600_000 - 60_000);
+    expect(await engine.tick()).toEqual([]);
+    tick(60_000);
+    prices.set('WBNB', 900);
+    const due = await engine.tick();
+    expect(due).toHaveLength(1);
+    expect(due[0].reply.text).toContain('예약한 매수 시간입니다');
+    expect(store.user(1).practice!.positions).toEqual([]);
+    expect(await engine.tick()).toEqual([]); // asked once
+
+    r = await press([due[0].reply], '사기');
+    expect(said(r)).toContain('가격 900 USDT');
+    r = await press(r, '승인');
+    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 });
+
+    tick(86_400_000);
+    const next = await engine.tick();
+    expect(next).toHaveLength(1);
+    expect(said(await press([next[0].reply], '예약 끝내기'))).toContain('다시 묻지 않습니다');
+    tick(86_400_000);
+    expect(await engine.tick()).toEqual([]);
+  });
+
+  it('can be made with buttons alone, and move with the person’s clock', async () => {
+    const { engine, store, press, practising } = setup();
+    await practising();
+    let r = await engine.onButton(1, 'plans');
+    r = await press(r, 'New scheduled buy');
+    r = await press(r, 'Tesla');
+    r = await press(r, '10 USDT');
+    r = await press(r, 'every Tuesday at 09:00');
+    expect(said(r)).toContain('10 USDT of Tesla, every Tuesday at 09:00');
+    expect(store.user(1).plans![0]).toMatchObject({ every: 'week', weekday: 2, nextAt: Date.UTC(2026, 11, 22, 9), practice: true });
+    engine.setZone(1, 'Asia/Seoul'); // where nine o'clock on Tuesday has passed already
+    expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 29, 0));
+  });
+
+  it('skip a turn that was missed by hours, and keep to the per-buy limit', async () => {
+    const { engine, practising, tick } = setup();
+    await practising();
+    await engine.onText(1, 'buy 5 bnb every day at 9');
+    tick(6 * 3600_000 + 7 * 3600_000); // the bot was off from before nine until sixteen
+    expect(await engine.tick()).toEqual([]);
+    tick(17 * 3600_000);
+    expect(await engine.tick()).toHaveLength(1);
+    expect(said(await engine.onText(1, 'buy 500 bnb every day'))).toContain('limit of 100 USDT per buy');
+  });
+});
+
+describe('the stranger’s view', () => {
+  const crowd = (between: number) => ({ read: async () => ({ total: 11_659, day: 18, week: 280, at: START }), between: async () => between });
+
+  it('shows what practice would have left behind, and how easily it could be put together', async () => {
+    const { engine, press, practising, tick } = setup({ crowd: crowd(6) });
+    await practising();
+    let r = await engine.onText(1, 'stranger');
+    expect(said(r)).toMatch(/Balance {2}█+\nCoins {2}█+\nName {2}█+/);
+    expect(said(r)).toContain('Practice never reaches the chain');
+    expect(said(r)).toContain('If you traded right now');
+    tick(3 * 60_000);
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    r = await engine.onText(1, 'what others see');
+    expect(said(r)).toMatch(/an address put 100 USDT into AnomaPay/);
+    expect(said(r)).toMatch(/someone swapped 10 USDT for 1,06\d,\d\d\d PEPE\. No name\./);
+    // Six new records in between, five of them this account's own.
+    expect(said(r)).toContain('Easily. The trade came 3 minutes after the money went in, and almost nobody else used AnomaPay in between.');
+    expect(said(r)).toContain('To hide better');
+    expect(said(r)).toContain('11,659, 18 of them from the last 24 hours');
+    expect(said(r)).toContain('rule of thumb, not a proof');
+  });
+
+  it('says so when it is hard to tell, and still answers when the counter does not', async () => {
+    const { engine, press, practising, tick } = setup({ crowd: crowd(400) });
+    await practising('ko');
+    tick(3 * 86_400_000);
+    await press(await engine.onText(1, '페페 10달러 사'), '승인');
+    const r = said(await engine.onText(1, '남의 눈'));
+    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 395개 남겼고');
+    expect(r).not.toContain('더 잘 숨으려면');
+
+    const broken = setup({ crowd: { read: async () => Promise.reject(new Error('down')), between: async () => Promise.reject(new Error('down')) } });
+    await broken.practising();
+    broken.tick(3 * 86_400_000);
+    await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
+    expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count');
+  });
+
+  it('has nothing to show for someone new', async () => {
+    const { engine } = setup();
+    expect((await engine.eyeData(9)).steps).toEqual([]);
+    expect((await engine.eyeData(9)).verdict).toBeUndefined();
+  });
+});
+
+describe('looking after the bot', () => {
+  it('lets a person do a few things at once and then slows them down', () => {
+    let now = 0;
+    const l = new Limiter(3, 3_000, () => now);
+    expect([l.take(1), l.take(1), l.take(1), l.take(1)]).toEqual([true, true, true, false]);
+    expect(l.take(2)).toBe(true);
+    now = 1_000;
+    expect([l.take(1), l.take(1)]).toEqual([true, false]);
+  });
+  it('tells the operator about trouble once an hour, without saying who or which address', async () => {
+    const sent: string[] = [];
+    let now = 0;
+    const op = new Operator(77, async (_id, text) => sent.push(text), () => now);
+    op.report('Something broke', new Error(`user 123456789 at 0x${'ab'.repeat(20)} <b>`));
+    op.report('Something broke', 'again');
+    expect(sent).toEqual(['⚠️ Something broke\nuser … at 0x…  b ']);
+    now = 3600_001;
+    op.report('Something broke', 'again');
+    expect(sent).toHaveLength(2);
+    new Operator(undefined, async (_id, text) => sent.push(text)).report('quiet');
+    expect(sent).toHaveLength(2);
+  });
+  it('counts accounts and trades without naming anyone', async () => {
+    const { engine, press, practising } = setup();
+    await practising();
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    expect(engine.totals()).toEqual({ accounts: 0, trades: 0, practising: 1, practiceTrades: 1 });
   });
 });
