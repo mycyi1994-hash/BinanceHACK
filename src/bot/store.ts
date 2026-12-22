@@ -32,7 +32,8 @@ export interface Order {
   sellAmount: string;
   /** What the preview promised, in the other token. Informational only. */
   expected: string;
-  status: 'pending' | 'filled' | 'failed' | 'cancelled' | 'expired';
+  /** `unknown`: AnomaPay accepted it but the phone could not learn the outcome; the chain will tell. */
+  status: 'pending' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
   reason: 'user' | 'stop';
   createdAt: number;
   expiresAt: number;
@@ -51,8 +52,11 @@ export interface UserRecord {
   syncedAt?: number;
   /** Live mode: the amount waiting in the deposit address that the user was last told about. */
   waitingTold?: string;
-  /** Live mode: when the gas helper sent this account its one-time BNB. */
-  gasSentAt?: number;
+  /** Live mode: the deposit address the gas helper last paid for, and how many it has paid for this user. */
+  gasSentFor?: string;
+  gasCount?: number;
+  /** Live mode: when this user's phone last traded or sent money out. Cash arriving right after is proceeds or change, not a deposit. */
+  movedAt?: number;
 }
 
 interface Data {

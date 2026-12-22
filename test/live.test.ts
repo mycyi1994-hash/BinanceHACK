@@ -8,7 +8,7 @@ import { Sealer, Store } from '../src/bot/store.js';
 import { createUnderstand, intentFromAnswer } from '../src/bot/understand.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
-import type { AnomaPayIndexer } from '../src/core/anomapay.js';
+import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import type { DepositState } from '../src/core/chain.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { reconcile } from '../src/core/ledger.js';
@@ -53,6 +53,15 @@ describe('bookkeeping from what the chain shows', () => {
   it('does not book a withdrawal as the price of an unrelated arrival', () => {
     const r = reconcile({ cash: 500, positions: [] }, { USDT: 0, PEPE: 1_000_000 }, 'USDT', price({ PEPE: 0.00001 }));
     expect(r.positions[0].cost).toBeCloseTo(10, 9);
+  });
+
+  it('cash that shows up together with a bought token is change coming back, not a deposit', () => {
+    // The indexer can show a spent record as gone before it shows what the trade gave back.
+    const gap = reconcile({ cash: 50, positions: [] }, {}, 'USDT', price({}));
+    expect(gap).toEqual({ cash: 0, positions: [], cashIn: 0 });
+    const settled = reconcile(gap, { USDT: 46.95, PEPE: 300_000 }, 'USDT', price({ PEPE: 0.00001 }));
+    expect(settled.cashIn).toBe(0);
+    expect(settled.positions[0].cost).toBeCloseTo(3, 9);
   });
 
   it('nothing changed means nothing changes', () => {
@@ -129,6 +138,49 @@ describe('the conversation in live mode', () => {
     expect(store.user(7)).toMatchObject({ cash: 93.9, positions: [] });
   });
 
+  it('does not call sale proceeds a deposit, even when the chain shows them late', async () => {
+    const { store, engine, account, tick } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 10, PEPE: 1_000_000 });
+    // The phone sold on its own trade screen and said so; the token is seen gone first, the cash later.
+    engine.onPhoneMoved(7);
+    expect(await engine.onBalances(7, { USDT: 10 })).toEqual([]);
+    tick(40_000);
+    expect(await engine.onBalances(7, { USDT: 19 })).toEqual([]);
+    expect(store.user(7).cash).toBe(19);
+    // Long after, new cash is a deposit again.
+    tick(10 * 60_000);
+    expect(text(await engine.onBalances(7, { USDT: 69 }))).toContain('50 USDT가 들어왔습니다');
+  });
+
+  it('an order whose outcome the phone could not learn is not called failed, and cannot be reported twice', async () => {
+    const { store, engine, account } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 100 });
+    const offer = await engine.onText(7, '페페 30달러어치 사');
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    const said = text(engine.onOrderResult(7, id, { ok: false, pending: true, error: 'timeout' }));
+    expect(said).toContain('다시 주문하지 마세요');
+    expect(said).not.toContain('실패');
+    expect(store.order(id)!.status).toBe('unknown');
+    // It may well have gone through, so it already counts against today's limit.
+    expect(store.user(7).spent.amount).toBe(30);
+    expect(engine.onOrderResult(7, id, { ok: true, received: 1 })).toEqual([]);
+    expect(store.user(7).spent.amount).toBe(30);
+    // The chain decides: when the trade shows up, it is booked like any other.
+    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 })).toEqual([]);
+    expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
+  });
+
+  it('reads "1,000" as one thousand and asks again about any other comma', async () => {
+    const { engine, account } = liveEngine();
+    engine.onAccountCreated(7, account);
+    await engine.onBalances(7, { USDT: 5000 });
+    expect(text(await engine.onText(7, '페페 1,000달러어치 사'))).toContain('한 번에 100 USDT까지만');
+    expect(text(await engine.onText(7, '페페 12,5달러어치 사'))).toContain('얼마나 할지 알려 주세요');
+    expect(text(await engine.onText(7, '페페 12.5달러어치 사'))).toContain('쓸 돈: 12.5 USDT');
+  });
+
   it('counts a reported buy against the daily limit at once', async () => {
     const { store, engine, account } = liveEngine();
     engine.onAccountCreated(7, account);
@@ -198,11 +250,18 @@ describe('the watcher: see-only keys in, notices out', () => {
     engine.onAccountCreated(7, account);
     const calls = { addKeys: [] as string[][], records: 0, gas: [] as Array<{ to: string; wei: bigint }>, read: [] as string[][] };
     // What the stand-in indexer says: whether it has caught up, and how many records it lists.
-    const said = { synced: true, growing: false };
+    const said = { synced: true, growing: false, statusDown: false };
     const indexer = {
       addKeys: async (pub: string, priv: string) => void calls.addKeys.push([pub, priv]),
-      records: async () => (calls.records++, said.growing && calls.records % 2 === 0 ? [{ chainId: 1 }] : []),
-      syncStatus: async () => [{ chain_id: 56, synced: said.synced, delay: 0 }],
+      // Like the real one: a key it was never given gets 401.
+      records: async () => {
+        if (calls.addKeys.length === 0) throw new ApiError('GET /tags failed: 401', 401, null);
+        return calls.records++, said.growing && calls.records % 2 === 0 ? [{ chainId: 1 }] : [];
+      },
+      syncStatus: async () => {
+        if (said.statusDown) throw new ApiError('GET /sync-status failed: 503', 503, null);
+        return [{ chain_id: 56, synced: said.synced, delay: 0 }];
+      },
       spent: async () => [],
     } as unknown as AnomaPayIndexer;
     const sent: Reply[] = [];
@@ -221,13 +280,13 @@ describe('the watcher: see-only keys in, notices out', () => {
     return { store, account, watcher, calls, sent, said };
   }
 
-  it('registers the account with the indexer once, reads it, and tells of a waiting deposit once', async () => {
+  it('hands the indexer a key it does not know, once, reads the account, and tells of a waiting deposit once', async () => {
     const { store, account, watcher, calls, sent } = setup({ tokenBalance: toUnits('5', 18) });
     await watcher.tick();
     await watcher.tick();
     expect(calls.addKeys).toHaveLength(1);
-    expect(calls.addKeys[0][0]).toMatch(/^[0-9a-f]{66}$/);
-    expect(calls.addKeys[0][1]).toBe(account.viewKeys.discoveryPrivateKey.slice(2));
+    expect(calls.addKeys[0][0]).toMatch(/^0x[0-9a-f]{66}$/);
+    expect(calls.addKeys[0][1]).toBe(account.viewKeys.discoveryPrivateKey);
     // Each reading asks for the records twice: before and after, to see that nothing moved meanwhile.
     expect(calls.records).toBe(4);
     expect(store.user(7).syncedAt).toBeGreaterThan(0);
@@ -253,6 +312,17 @@ describe('the watcher: see-only keys in, notices out', () => {
     expect([empty, approved, hasGas, noFunder].flatMap((x) => x.calls.gas)).toEqual([]);
   });
 
+  it('pays gas again for a replaced account, but only for a few addresses per user', async () => {
+    const { store, watcher, calls } = setup({ tokenBalance: toUnits('5', 18) });
+    const paid: boolean[] = [];
+    for (let i = 0; i < 5; i++) {
+      store.update(7, (u) => (u.account!.depositAddress = `0x${String(i + 1).repeat(40)}`));
+      paid.push((await watcher.checkDeposit(7)).gasSent);
+    }
+    expect(paid).toEqual([true, true, true, false, false]);
+    expect(calls.gas).toHaveLength(3);
+  });
+
   it('reads one account once even when asked twice at the same moment', async () => {
     const { watcher, calls } = setup({});
     await Promise.all([watcher.syncUser(7), watcher.syncUser(7)]);
@@ -267,7 +337,11 @@ describe('the watcher: see-only keys in, notices out', () => {
     Object.assign(said, { synced: true, growing: true });
     await watcher.syncUser(7);
     expect(store.user(7).syncedAt).toBeUndefined();
-    said.growing = false;
+    // Not being told whether the indexer has caught up is not the same as being told that it has.
+    Object.assign(said, { growing: false, statusDown: true });
+    await watcher.syncUser(7);
+    expect(store.user(7).syncedAt).toBeUndefined();
+    said.statusDown = false;
     await watcher.syncUser(7);
     expect(store.user(7).syncedAt).toBeGreaterThan(0);
   });

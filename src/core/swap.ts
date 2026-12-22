@@ -39,6 +39,21 @@ export function bestQuote(quotes: SwapQuote[]): SwapQuote | undefined {
     .sort((a, b) => (BigInt(b.minBuyAmount) > BigInt(a.minBuyAmount) ? 1 : -1))[0];
 }
 
+/** When a quote stops being valid, in milliseconds since 1970, if the provider says. Providers answer in seconds or milliseconds. */
+export function quoteExpiresAt(quote: SwapQuote): number | undefined {
+  if (!quote.expiry) return undefined;
+  return quote.expiry > 1e12 ? quote.expiry : quote.expiry * 1000;
+}
+
+/**
+ * Whether a quote received at `receivedAt` can still be signed and sent. AnomaPay needs about
+ * 13 seconds to prove and submit, so a quote about to run out is fetched again first.
+ */
+export function quoteIsFresh(quote: SwapQuote, receivedAt: number, now = Date.now()): boolean {
+  const expires = quoteExpiresAt(quote);
+  return now - receivedAt <= 25_000 && (expires === undefined || expires - now >= 15_000);
+}
+
 const registry = (t: TokenInfo, network: string): TokenRegistry => ({ ...t, address: t.address as Hex, network, swapProviders: t.swapProviders as never });
 
 /**

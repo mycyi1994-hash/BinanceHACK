@@ -14,7 +14,8 @@
     "preview:chat": "tsx scripts/preview-chat.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "site:build": "npm run miniapp:build && node scripts/publish-site.mjs"
+    "site:build": "npm run miniapp:build && node scripts/publish-site.mjs",
+    "walk:money": "tsx scripts/walk-money-screens.ts"
   },
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",

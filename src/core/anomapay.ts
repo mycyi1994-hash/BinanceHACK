@@ -2,7 +2,9 @@
 // uses (read from its code on 2026-12-22). The official app sends no login, key or token, and
 // neither does this client. Runs in Node and in the browser.
 //
-// Status: the indexer calls were run live with a throwaway key (it answers from any region).
+// Status: the indexer calls were run live with throwaway keys (it answers from any region; it
+// takes keys with or without 0x, answers 401 for a key it has not been given, and accepts the
+// same key twice).
 // The backend calls (quote, fee, submit) are not run yet: AnomaPay answers HTTP 451 to blocked
 // regions, so they must be tried from an allowed one (for example South Korea).
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
@@ -19,6 +21,17 @@ export class ApiError extends Error {
   /** AnomaPay does not serve the caller's region. */
   get regionBlocked(): boolean {
     return this.status === 451;
+  }
+}
+
+/**
+ * AnomaPay accepted a request, but its outcome could not be learned in time. The transaction may
+ * still go through, so this must never be shown or handled as "failed".
+ */
+export class PendingError extends Error {
+  constructor(readonly requestId: string) {
+    super(`Transaction ${requestId} was accepted but its outcome is not known yet`);
+    this.name = 'PendingError';
   }
 }
 
@@ -47,6 +60,8 @@ export interface IndexedRecord {
   chainId: number;
 }
 
+/** Wrapped, not stored bare: a browser refuses `fetch` called as a method of another object. */
+const plainFetch: typeof fetch = (input, init) => fetch(input, init);
 const bigintAsString = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
 const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`).replace(/^_/, '');
 
@@ -91,7 +106,7 @@ class Http {
 /** The server that prices, proves and submits transactions. */
 export class AnomaPayBackend {
   private http: Http;
-  constructor(base = BACKEND_URL, fetchFn: typeof fetch = fetch) {
+  constructor(base = BACKEND_URL, fetchFn: typeof fetch = plainFetch) {
     this.http = new Http(base, fetchFn);
   }
 
@@ -129,18 +144,28 @@ export class AnomaPayBackend {
     return this.http.get(`/transactions/${requestId}`);
   }
 
-  /** Asks every two seconds until the transaction is on the chain or has failed. */
-  async waitFor(requestId: string, timeoutMs = 120_000): Promise<TransactionResult> {
+  /**
+   * Asks every two seconds until AnomaPay itself says the transaction completed or failed.
+   * A status check that fails (network, server hiccup) is simply tried again: only the server's
+   * own word counts as an outcome. If none comes in time, the answer is PendingError, not failure.
+   */
+  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000): Promise<TransactionResult> {
     const deadline = Date.now() + timeoutMs;
-    for (;;) {
-      const r = await this.result(requestId).catch((e: unknown) => {
-        if (e instanceof ApiError && e.status < 500) return undefined;
-        throw e;
-      });
+    for (let misses = 0; ; ) {
+      const r = await this.result(requestId).catch(() => undefined);
       if (r && (r.status === 'completed' || r.status === 'failed')) return r;
-      if (Date.now() > deadline) throw new Error(`Transaction ${requestId} did not finish in ${timeoutMs / 1000} s`);
-      await new Promise((ok) => setTimeout(ok, 2000));
+      misses = r ? 0 : misses + 1;
+      if (Date.now() > deadline) throw new PendingError(requestId);
+      await new Promise((ok) => setTimeout(ok, Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000)));
     }
+  }
+
+  /**
+   * Whether AnomaPay's own node has seen an ordinary chain transaction (the one-time approval
+   * before a first deposit). Empty until it has.
+   */
+  receipt(network: string, txHash: string): Promise<unknown> {
+    return this.http.get(`/transactions/receipt/${network}/${txHash}`);
   }
 
   /** Prices in US dollars. Token ids look like "bsc:0x55d3...". */
@@ -159,11 +184,11 @@ export class AnomaPayBackend {
 /** The server that keeps every account's encrypted records, found by the account's discovery key. */
 export class AnomaPayIndexer {
   private http: Http;
-  constructor(base = INDEXER_URL, fetchFn: typeof fetch = fetch) {
+  constructor(base = INDEXER_URL, fetchFn: typeof fetch = plainFetch) {
     this.http = new Http(base, fetchFn);
   }
 
-  /** Registers an account's discovery key pair so the indexer starts collecting its records. */
+  /** Registers an account's discovery key pair so the indexer starts collecting its records. Safe to repeat. Keys as 0x hex, like the official app sends them. */
   addKeys(discoveryPublicKeyHex: string, discoveryPrivateKeyHex: string): Promise<unknown> {
     return this.http.post('/add_key', { public_key: discoveryPublicKeyHex, secret_key: discoveryPrivateKeyHex });
   }
@@ -187,8 +212,10 @@ export class AnomaPayIndexer {
     return this.http.get('/sync-status', { 'x-discovery-key': discoveryPrivateKeyHex });
   }
 
-  /** Which of these nullifiers are already on the chain, i.e. which records were spent. */
-  spent(nullifiers: string[]): Promise<unknown> {
-    return this.http.post('/nullifying-transactions', { nullifiers });
+  /** Which of these nullifiers are already on the chain, i.e. which records were spent. Asked 1,000 at a time, like the official app. */
+  async spent(nullifiers: string[]): Promise<{ chain_id: number; nullifiers: { tag: string }[] }[]> {
+    const out: { chain_id: number; nullifiers: { tag: string }[] }[] = [];
+    for (let i = 0; i < nullifiers.length; i += 1000) out.push(...(await this.http.post<typeof out>('/nullifying-transactions', { nullifiers: nullifiers.slice(i, i + 1000) })));
+    return out;
   }
 }

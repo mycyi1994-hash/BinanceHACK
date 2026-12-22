@@ -5,8 +5,10 @@ import { initSdk } from '@anomaorg/anoma-app-sdk';
 import { bytesToHex, hexToBytes, type Hex } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { seedToWords, wordsToSeed } from '../../src/core/backup';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, toUnits, tradableTokens } from '../../src/core/config';
+import { PendingError } from '../../src/core/anomapay';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, parseAmount, tradableTokens } from '../../src/core/config';
 import { DexScreenerPrices } from '../../src/core/market';
+import { quoteIsFresh } from '../../src/core/swap';
 import { parseDestination } from '../../src/core/transfer';
 import { type OrderView, type Prepared, executeOrder, prepareOrder } from './live';
 import './style.css';
@@ -14,8 +16,6 @@ import { type Kept, api, inTelegram, keep, recall, tg } from './telegram';
 import { type Balances, Wallet, diagnostics, explain, log } from './wallet';
 
 const SEED_KEY = 'seed-v1';
-/** How long a price from AnomaPay is used before a new one is fetched. */
-const QUOTE_FRESH_MS = 25_000;
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
 
@@ -56,8 +56,27 @@ const KEPT_TEXT: Record<Kept, string> = {
   browser: '이 브라우저의 저장소',
 };
 
-/** Runs a money step: locks the button, shows each stage, and on failure says why in one sentence. */
-async function run(buttonId: string, work: (step: (t: string) => void) => Promise<string>): Promise<void> {
+/**
+ * AnomaPay took a request but did not say how it ended. Nothing can be tried again from here:
+ * the only thing to do is look at the balance later.
+ */
+function pendingScreen(): void {
+  show(`
+    <h1>결과 확인 중</h1>
+    <p>AnomaPay가 요청을 받았지만, 결과를 아직 알려 주지 않았습니다.</p>
+    <p class="error">같은 것을 다시 하지 마세요. 두 번 될 수 있습니다.</p>
+    <p class="hint">몇 분 뒤 처음 화면에서 잔고를 확인해 주세요. 됐다면 잔고가 바뀌어 있고, 안 됐다면 그대로입니다.</p>
+    <button id="gohome">처음 화면으로</button>
+    <button id="tolog" class="secondary">진단 기록 보기</button>`);
+  on('gohome', home);
+  on('tolog', logScreen);
+}
+
+/**
+ * Runs a money step: locks the button, shows each stage, and on failure says why in one sentence.
+ * `moved`: the step trades or sends money out (not a deposit); see nudgeBot.
+ */
+async function run(buttonId: string, work: (step: (t: string) => void) => Promise<string>, moved = true): Promise<void> {
   const button = el<HTMLButtonElement>(buttonId);
   const line = el<HTMLParagraphElement>('status');
   button.disabled = true;
@@ -71,6 +90,12 @@ async function run(buttonId: string, work: (step: (t: string) => void) => Promis
     }
   } catch (e) {
     log(`failed: ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
+    if (e instanceof PendingError) {
+      // It may still go through: the bot is told to look at the chain, and this screen is left,
+      // so the same thing cannot be sent twice from it.
+      void nudgeBot(moved);
+      return pendingScreen();
+    }
     line.className = 'error';
     line.innerHTML = `${esc(explain(e))}<br><a href="#" id="tolog" class="link">진단 기록 보기</a>`;
     on('tolog', logScreen);
@@ -84,8 +109,11 @@ async function load(): Promise<{ chain: ChainSettings; bal: Balances }> {
   return { chain, bal: balances };
 }
 
-/** Tells the bot (when there is one) that the hidden balance changed, so the chat catches up. */
-const nudgeBot = () => (inTelegram ? api('/api/sync', {}).catch(() => undefined) : undefined);
+/**
+ * Tells the bot (when there is one) that the hidden balance changed, so the chat catches up.
+ * `moved`: this was a trade or a send, not a deposit, so cash that shows up next is not a deposit either.
+ */
+const nudgeBot = (moved: boolean) => (inTelegram ? api('/api/sync', { moved }).catch(() => undefined) : undefined);
 
 // ---------- no account yet ----------
 
@@ -229,6 +257,8 @@ async function home(): Promise<void> {
     const held = [...bal.bySymbol.entries()].filter(([, v]) => v > 0n);
     const prices = await new DexScreenerPrices(chain).prices(held.map(([s]) => s)).catch(() => ({}) as Record<string, number>);
     let total = 0;
+    // A coin whose price could not be fetched is left out of the total, and the total says so.
+    const unpriced = held.some(([s]) => s !== CASH_SYMBOL && !prices[s]);
     const rows = held
       .sort(([a], [b]) => (a === CASH_SYMBOL ? -1 : b === CASH_SYMBOL ? 1 : a.localeCompare(b)))
       .map(([symbol, units]) => {
@@ -239,7 +269,7 @@ async function home(): Promise<void> {
         return `<div class="row"><span>${esc(symbol)}</span><span>${fromUnits(units, token.decimals, 6)}${worth}</span></div>`;
       });
     box.innerHTML =
-      (rows.length ? rows.join('') + `<div class="row total"><span>합계</span><span>≈ ${total.toFixed(2)} ${CASH_SYMBOL}</span></div>` : '<p>아직 비어 있습니다. 입금부터 해 보세요.</p>') +
+      (rows.length ? rows.join('') + `<div class="row total"><span>${unpriced ? '합계 (시세를 못 받은 코인 제외)' : '합계'}</span><span>≈ ${total.toFixed(2)} ${CASH_SYMBOL}</span></div>` : '<p>아직 비어 있습니다. 입금부터 해 보세요.</p>') +
       (bal.synced ? '' : '<p class="hint">AnomaPay가 이 계좌의 기록을 아직 모으는 중입니다. 20초쯤 뒤에 새로 고침 해 주세요.</p>') +
       (bal.settling ? '<p class="hint">방금 한 거래가 아직 반영되는 중입니다. 잠시 뒤 새로 고침 해 주세요.</p>' : '');
   } catch (e) {
@@ -313,14 +343,14 @@ async function depositScreen(): Promise<void> {
     button.addEventListener('click', () =>
       void run('move', async (step) => {
         const done = await w.deposit(token, state.tokenBalance, step);
-        void nudgeBot();
+        void nudgeBot(false);
         doneScreen(
           `${fromUnits(state.tokenBalance, token.decimals, 6)} ${CASH_SYMBOL}가 남들이 못 보는 계좌에 들어갔습니다.${done.txHash ? ` (기록 ${short(done.txHash)})` : ''}`,
           '사고팔기',
           () => tradeScreen(),
         );
         return '';
-      }),
+      }, false),
     );
   } catch (e) {
     log(`failed: ${String(e)}`);
@@ -395,20 +425,24 @@ async function tradeScreen(side: 'buy' | 'sell' = 'buy'): Promise<void> {
     forget();
   });
 
+  /** Gets AnomaPay's price for what is typed now and shows exactly what would be paid and received. */
+  const price = async (): Promise<void> => {
+    const sell = sellToken();
+    const buy = side === 'buy' ? chosen() : cash;
+    const wanted = wantAll ? 'all' : parseAmount(el<HTMLInputElement>('amount').value, sell.decimals);
+    prepared = { ...(await w.prepareSwap(sell, buy, wanted, bal)), sell, buy };
+    preparedAt = Date.now();
+    const box = el('quote');
+    box.hidden = false;
+    box.innerHTML = `
+      <div class="row"><span>내는 것</span><span>${fromUnits(prepared.sellAmount, sell.decimals, 6)} ${esc(sell.symbol)}</span></div>
+      <div class="row"><span>받는 것</span><span>${fromUnits(BigInt(prepared.quote.minBuyAmount), buy.decimals, 6)} ${esc(buy.symbol)}</span></div>
+      <div class="row"><span>AnomaPay 수수료</span><span>${fromUnits(prepared.fee, sell.decimals, 6)} ${esc(sell.symbol)}</span></div>
+      <div class="row"><span>가격 제공</span><span>${esc(prepared.quote.provider)}</span></div>`;
+  };
   on('price', () =>
     run('price', async () => {
-      const sell = sellToken();
-      const buy = side === 'buy' ? chosen() : cash;
-      const wanted = wantAll ? 'all' : toUnits(el<HTMLInputElement>('amount').value.replace(',', '.'), sell.decimals);
-      prepared = { ...(await w.prepareSwap(sell, buy, wanted, bal)), sell, buy };
-      preparedAt = Date.now();
-      const box = el('quote');
-      box.hidden = false;
-      box.innerHTML = `
-        <div class="row"><span>내는 것</span><span>${fromUnits(prepared.sellAmount, sell.decimals, 6)} ${esc(sell.symbol)}</span></div>
-        <div class="row"><span>받는 것</span><span>${fromUnits(BigInt(prepared.quote.minBuyAmount), buy.decimals, 6)} ${esc(buy.symbol)}</span></div>
-        <div class="row"><span>AnomaPay 수수료</span><span>${fromUnits(prepared.fee, sell.decimals, 6)} ${esc(sell.symbol)}</span></div>
-        <div class="row"><span>가격 제공</span><span>${esc(prepared.quote.provider)}</span></div>`;
+      await price();
       el('approve').hidden = false;
       el<HTMLButtonElement>('approve').disabled = false;
       el<HTMLButtonElement>('price').disabled = false;
@@ -418,13 +452,18 @@ async function tradeScreen(side: 'buy' | 'sell' = 'buy'): Promise<void> {
   );
   on('approve', () =>
     run('approve', async (step) => {
-      if (!prepared || Date.now() - preparedAt > QUOTE_FRESH_MS) {
-        el<HTMLButtonElement>('approve').disabled = false;
-        throw new Error('가격을 받은 지 시간이 지났습니다. "가격 다시 받기"를 누른 뒤 승인해 주세요.');
+      if (!prepared) throw new Error('먼저 "가격 받기"를 눌러 주세요.');
+      // A price is only good for a short while. If the person took longer, get a new one first,
+      // and go on only if it is about as good as the one they saw.
+      if (!quoteIsFresh(prepared.quote, preparedAt)) {
+        const before = BigInt(prepared.quote.minBuyAmount);
+        step('가격 다시 받는 중');
+        await price();
+        if (BigInt(prepared.quote.minBuyAmount) * 1000n < before * 995n) throw new Error('그사이 가격이 바뀌었습니다. 위의 새 숫자를 확인하고 다시 승인해 주세요.');
       }
       const { sell, buy, sellAmount, quote } = prepared;
       const done = await w.swap(sell, buy, sellAmount, quote, bal.unspent, step);
-      void nudgeBot();
+      void nudgeBot(true);
       doneScreen(
         `${fromUnits(sellAmount, sell.decimals, 6)} ${sell.symbol}를 내고 ${fromUnits(BigInt(quote.minBuyAmount), buy.decimals, 6)} ${buy.symbol}를 받았습니다.${done.txHash ? ` (기록 ${short(done.txHash)})` : ''}`,
         '계속 거래하기',
@@ -480,14 +519,31 @@ async function withdrawScreen(): Promise<void> {
         ? '일반 지갑 주소입니다. 이 출금은 체인에 공개됩니다 (받는 주소와 금액이 보입니다).'
         : 'AnomaPay 계좌 주소입니다. 누가 누구에게 보냈는지 밖에서는 보이지 않습니다.';
   });
+  // Sending out cannot be undone, so it takes two presses: the first shows exactly what will go where.
+  let confirmed = '';
+  const forget = () => {
+    confirmed = '';
+    el('send').textContent = '보내기';
+  };
+  for (const id of ['token', 'amount', 'to']) for (const event of ['input', 'change']) el(id).addEventListener(event, forget);
+  on('all', forget);
   on('send', () =>
     run('send', async (step) => {
       const to = parseDestination(el<HTMLTextAreaElement>('to').value);
       if (!to) throw new Error('받는 주소를 확인해 주세요. 0x로 시작하는 지갑 주소나 AnomaPay 계좌 주소여야 합니다.');
       const token = chosen();
-      const wanted = wantAll ? 'all' : toUnits(el<HTMLInputElement>('amount').value.replace(',', '.'), token.decimals);
+      const wanted = wantAll ? 'all' : parseAmount(el<HTMLInputElement>('amount').value, token.decimals);
+      const where = to.kind === 'wallet' ? to.address : `AnomaPay 계좌 ${short(to.payAddress)}`;
+      const what = `${wanted === 'all' ? `전부 (${fromUnits(bal.bySymbol.get(token.symbol)!, token.decimals, 6)}, 수수료 제외)` : fromUnits(wanted, token.decimals, 6)} ${token.symbol}`;
+      const key = `${token.symbol}|${String(wanted)}|${to.kind === 'wallet' ? to.address : to.payAddress}`;
+      if (confirmed !== key) {
+        confirmed = key;
+        el<HTMLButtonElement>('send').disabled = false;
+        el('send').textContent = '맞습니다, 보내기';
+        return `${what} → ${where}\n보내면 되돌릴 수 없습니다. 맞으면 한 번 더 눌러 주세요.`;
+      }
       const done = await w.sendOut(token, wanted, to, bal, step);
-      void nudgeBot();
+      void nudgeBot(true);
       doneScreen(
         `${fromUnits(done.amount, token.decimals, 6)} ${token.symbol}를 보냈습니다 (수수료 ${fromUnits(done.fee, token.decimals, 6)} ${token.symbol}).${done.txHash ? ` 기록 ${short(done.txHash)}` : ''}`,
         '또 보내기',
@@ -574,28 +630,30 @@ async function orderScreen(id: string): Promise<void> {
   }
   on('approve', () =>
     run('approve', async (step) => {
+      // An order is meant to be approved right away. A screen left open for minutes is an old order.
+      if (Date.now() > order.expiresAt + 120_000) throw new Error('주문한 지 시간이 많이 지났습니다. 채팅에서 다시 주문해 주세요.');
       // The order may have been cancelled in the chat while this screen was open.
       const latest = await api<OrderView>(path).catch(() => null);
       if (latest?.status === 200 && latest.data.status !== 'pending') throw new Error('이 주문은 채팅에서 취소되었거나 이미 처리되었습니다. 채팅에서 다시 주문해 주세요.');
       // A price is only good for a short while. If the person took longer, show the new one first.
-      if (Date.now() - preparedAt > QUOTE_FRESH_MS) {
+      if (!quoteIsFresh(prepared!.quote, preparedAt)) {
         const before = prepared!.received;
         step('가격 다시 받는 중');
         await price();
-        if (prepared!.received < before * 0.995) {
-          el<HTMLButtonElement>('approve').disabled = false;
-          throw new Error('그사이 가격이 바뀌었습니다. 위의 새 숫자를 확인하고 다시 승인해 주세요.');
-        }
+        if (prepared!.received < before * 0.995) throw new Error('그사이 가격이 바뀌었습니다. 위의 새 숫자를 확인하고 다시 승인해 주세요.');
       }
+      let result;
       try {
-        const result = await executeOrder(w, prepared!, step);
-        await api(`${path}/result`, { ok: true, ...result });
-        setTimeout(() => tg?.close(), 1500);
-        return '끝났습니다. 결과는 채팅에 보냈습니다.';
+        result = await executeOrder(w, prepared!, step);
       } catch (e) {
-        await api(`${path}/result`, { ok: false, error: explain(e) }).catch(() => undefined);
+        // "Not known yet" is told apart from "failed": the trade may still go through.
+        await api(`${path}/result`, { ok: false, pending: e instanceof PendingError, error: explain(e) }).catch(() => undefined);
         throw e;
       }
+      // The trade is done whether or not the bot hears of it; the bot reads the chain anyway.
+      const told = await api(`${path}/result`, { ok: true, ...result }).catch(() => null);
+      setTimeout(() => tg?.close(), 1500);
+      return told?.status === 200 ? '끝났습니다. 결과는 채팅에 보냈습니다.' : '끝났습니다. 채팅에는 잔고가 확인되는 대로 반영됩니다.';
     }),
   );
 }

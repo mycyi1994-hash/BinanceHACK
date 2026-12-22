@@ -50,7 +50,13 @@ The picture is produced by the real bot code (`npm run preview:chat`), in practi
 5. `잔고` shows holdings and profit or loss, read from the chain with the see-only keys.
 6. When a holding falls to your stop line, the bot tells you and asks. It never sells by itself.
 7. `출금` opens the phone screen to send to a wallet address (public) or to another AnomaPay
-   address (stays hidden).
+   address (stays hidden). Sending out takes two presses: the first shows exactly what goes where.
+
+If AnomaPay accepts a request and then never says how it ended, the phone keeps asking for five
+minutes. If it still does not know, it says exactly that. It does not call the trade failed, it
+sets the money in that request aside so the same money cannot be sent twice, and the bot tells you
+to look at the balance in a few minutes instead of ordering again. The balance always comes from
+the chain, so it shows what really happened.
 
 ### The phone screens, also usable without the bot
 
@@ -87,8 +93,11 @@ warns when that is worse than what the chat said.
 | Account creation, 24-word backup and restore | Works, in Node and in a real browser build. Tested. |
 | Key split | Tested: the signing key is never in what the phone sends, nor in the diagnostics log. |
 | Deposit (Permit2 signature from the deposit address), private swap, withdrawal, hidden transfer | Built with the official toolkit the way the official app does it, signed offline, and run end to end against **stand-in** servers. **Not yet accepted by AnomaPay's real server.** |
-| AnomaPay indexer (register key, read records, spent check, sync status) | **Run live** with a throwaway key, from Node and from a browser page. Opening a real incoming payment is not run yet. |
-| Public BNB Chain node (deposit address balance, allowance, gas price) | **Run live** from a browser page. The approval transaction itself is not run yet. |
+| The money screens in a real browser | `npm run walk:money` opens the real screens with a stand-in balance and stand-in servers and presses through 32 checks: first deposit (approval, then deposit), buy, sell all, a price that runs out or gets worse, withdrawal with its second press, a failed transaction, a transaction whose outcome never comes, and chat orders approved on the phone. All pass. This shows the screens and the wallet fit together; it does not show that AnomaPay accepts the requests. |
+| Deposit signature | **Checked against the real Permit2 contract on BNB Chain** in a simulated call that moves nothing: the signature passes the contract's check when AnomaPay's forwarder is the caller, and a different key, caller, amount or deposit is rejected. |
+| Requests compared with the official app | Every request this project sends was compared with the official app's own code in a separate review. What differed (how long to wait for an outcome, how keys are written for the indexer, when a price runs out, amounts typed with commas) is fixed and tested. |
+| AnomaPay indexer (unknown key, hand over the key, read records, spent check, sync status) | **Run live** with throwaway keys, from Node, from a browser page and through the server's own reading code. Opening a real incoming payment is not run yet. |
+| Public BNB Chain node (deposit address balance, allowance, gas price) | **Run live** from a browser page. The one approval transaction is built, signed and checked against a stand-in node (right token, right spender, signed by the deposit address); **not sent on the real chain yet.** |
 | Live prices (DexScreener, by token address) | **Run live**: prices for all 35 listed tokens. |
 | Watcher: balances from the chain, deposit notices, gas helper, stop alerts | Tested with stand-ins for the chain. |
 | AnomaPay backend (settings, quote, fee, submit) | Answers HTTP 451 where this was developed. Request formats are read from the official app's code; **not run**. |
@@ -122,17 +131,19 @@ src/bot/       the server
   store.ts       users, orders; see-only keys are encrypted at rest
 miniapp/       the phone screens (inside Telegram, or stand-alone in a browser)
   src/wallet.ts  everything the phone does with money, and the diagnostics log
-scripts/       preview-chat.ts plays a conversation without Telegram
-test/          60 tests
+scripts/       preview-chat.ts plays a conversation without Telegram;
+               walk-money-screens.ts presses through the money screens in a real browser
+test/          76 tests
 ```
 
 ## Run
 
 ```bash
 npm install
-npm test              # 60 tests, no network
+npm test              # 76 tests, no network
 npm run preview:chat  # plays the conversation in the terminal
 npm run miniapp:dev   # the phone screens in a browser, stand-alone
+npm run walk:money    # presses through the money screens in a real browser (needs Playwright)
 ```
 
 With a bot token from @BotFather:
@@ -156,8 +167,9 @@ Telegram opens the phone screens from it). `.env.example` explains each setting.
 - The **phone** must be in a region AnomaPay serves, because the phone is what talks to
   AnomaPay's transaction server.
 - `GAS_FUNDER_KEY` (optional) lets the server pay each new account's one-time approval gas, so a
-  user who deposits from an exchange never needs BNB. Without it, the deposit screen asks the
-  user to send a little BNB to the deposit address once.
+  user who deposits from an exchange never needs BNB. It pays only for an address that already
+  holds a deposit, once per address, and for at most three addresses per Telegram user. Without
+  it, the deposit screen asks the user to send a little BNB to the deposit address once.
 - `AI_ORDERS=on` (optional) sends sentences the built-in reader does not understand to Claude
   through the Anthropic API. Only that sentence and the public token list are sent. The answer is
   checked against the real token list and then goes through the same limits and approval.
@@ -182,4 +194,6 @@ docker run --env-file .env -p 8787:8787 -v botdata:/data private-trading-bot
   be moved by anyone.
 - **Stand-alone in a browser** the key sits in that browser's storage, which is weaker than a
   phone's secure storage. Meant for trying it out with small amounts.
+- **Many small pieces.** AnomaPay's settings allow at most 50 records in one transaction. This
+  project does not check that itself: a transaction over the limit is refused by AnomaPay.
 - **Terms.** AnomaPay's terms allow personal use only. This project charges nothing.

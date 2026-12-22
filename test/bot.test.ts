@@ -19,6 +19,13 @@ describe('reading what the user typed', () => {
     expect(p('usd1 30달러어치 사')).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'USD1' } });
     expect(p('0x25d887ce7a35172c62febfd67a1856f20faebb00 40달러 사')).toMatchObject({ kind: 'buy', spend: '40', token: { symbol: 'PEPE' } });
   });
+  it('reads "1,000" as one thousand, and never turns a comma into a different amount', () => {
+    expect(p('페페 1,000달러어치 사')).toMatchObject({ kind: 'buy', spend: '1000', token: { symbol: 'PEPE' } });
+    expect(p('buy $1,250.5 pepe')).toMatchObject({ kind: 'buy', spend: '1250.5' });
+    expect(p('페페, 30달러어치 사')).toMatchObject({ kind: 'buy', spend: '30' });
+    expect(p('페페 2,5달러어치 사')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
+    expect(p('페페 1,00달러 사')).toMatchObject({ kind: 'unknown', reason: 'no-amount' });
+  });
   it('understands sells', () => {
     expect(p('페페 전부 팔아')).toMatchObject({ kind: 'sell', fraction: 1, token: { symbol: 'PEPE' } });
     expect(p('플로키 절반 팔아줘')).toMatchObject({ kind: 'sell', fraction: 0.5, token: { symbol: 'FLOKI' } });

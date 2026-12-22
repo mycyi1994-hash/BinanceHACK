@@ -43,6 +43,8 @@ export interface EngineOptions {
 }
 
 const ORDER_LIFETIME_MS = 60_000;
+/** After the phone trades or sends out, arriving cash is not announced as a deposit for this long. */
+const QUIET_AFTER_MOVE_MS = 3 * 60_000;
 const PRACTICE_GRANT = 100;
 
 const MEMES = new Set(['PEPE', '币安人生', 'FLOKI', 'CHEEMS', '$BANANA', 'BABYDOGE', 'MUBARAK', 'TUT', 'BROCCOLI', '哈基米', '龙虾']);
@@ -182,7 +184,7 @@ export class Engine {
       x.positions = [];
       x.syncedAt = undefined;
       x.waitingTold = undefined;
-      x.gasSentAt = undefined;
+      x.movedAt = undefined;
     });
     return [
       {
@@ -197,14 +199,42 @@ export class Engine {
   }
 
   /** Called when the phone finished (or failed) a real order. */
-  onOrderResult(userId: number, orderId: string, result: { ok: true; received: number; txHash?: string } | { ok: false; error: string }): Reply[] {
+  onOrderResult(userId: number, orderId: string, result: { ok: true; received: number; txHash?: string } | { ok: false; error: string; pending?: boolean }): Reply[] {
     const order = this.store.order(orderId);
     if (!order || order.userId !== userId || order.status !== 'pending') return [];
+    if (!result.ok && result.pending) {
+      // AnomaPay took the request, but the phone could not learn how it ended. It may still go
+      // through, so this is not called a failure, and the user is told not to order again yet.
+      this.store.updateOrder(orderId, (o) => (o.status = 'unknown'));
+      this.store.update(userId, (x) => {
+        x.movedAt = this.now();
+        // It may well have gone through, so a buy counts against today's limit at once.
+        if (order.side === 'buy') {
+          const day = dayOf(this.now());
+          x.spent = { day, amount: (x.spent.day === day ? x.spent.amount : 0) + Number(order.sellAmount) };
+        }
+      });
+      return [
+        {
+          text:
+            `${order.symbol} 주문을 AnomaPay가 받았지만, 결과를 아직 확인하지 못했습니다.\n\n` +
+            '지금 다시 주문하지 마세요. 같은 주문이 두 번 될 수 있습니다. 몇 분 뒤 "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.',
+        },
+      ];
+    }
     if (!result.ok) {
       this.store.updateOrder(orderId, (o) => (o.status = 'failed'));
       return [{ text: `주문이 끝까지 가지 못했습니다.\n사유: ${result.error}\n\n잠시 뒤 "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.` }];
     }
     return [this.fill(this.store.user(userId), order, result.received, result.txHash)];
+  }
+
+  /**
+   * The phone says it has just traded or sent money out. Used for one thing only: cash that
+   * shows up in the next few minutes is proceeds or change, so it is not announced as a deposit.
+   */
+  onPhoneMoved(userId: number): void {
+    if (this.store.user(userId).account) this.store.update(userId, (x) => (x.movedAt = this.now()));
   }
 
   // ---------- what the chain shows (live mode, read with the see-only keys) ----------
@@ -225,7 +255,7 @@ export class Engine {
       x.positions = next.positions;
       x.syncedAt = this.now();
     });
-    if (next.cashIn <= 0) return [];
+    if (next.cashIn <= 0 || (u.movedAt !== undefined && this.now() - u.movedAt < QUIET_AFTER_MOVE_MS)) return [];
     return [
       {
         text: `남들이 못 보는 계좌에 ${cash(next.cashIn)} ${CASH_SYMBOL}가 들어왔습니다.\n\n쓸 수 있는 돈: ${cash(next.cash)} ${CASH_SYMBOL}\n\n이제 사 보세요. 예: 페페 30달러어치 사`,
@@ -582,6 +612,7 @@ export class Engine {
     const sold = Number(order.sellAmount);
     this.store.updateOrder(order.id, (o) => (o.status = 'filled'));
     const fresh = this.store.update(u.id, (x) => {
+      if (this.mode === 'live') x.movedAt = this.now();
       if (order.side === 'buy') {
         const day = dayOf(this.now());
         x.spent = { day, amount: (x.spent.day === day ? x.spent.amount : 0) + sold };

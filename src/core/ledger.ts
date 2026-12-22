@@ -10,7 +10,7 @@ export interface Ledger {
 }
 
 export interface Reconciled extends Ledger {
-  /** Cash that arrived while nothing was sold: a deposit or a payment from someone. 0 if none. */
+  /** Cash that arrived while no holding changed: a deposit or a payment from someone. 0 if none. */
   cashIn: number;
 }
 
@@ -60,5 +60,6 @@ export function reconcile(prev: Ledger, seen: Record<string, number>, cashSymbol
     g.position.cost += spent > 0 && plausible ? share : (value ?? 0);
   });
 
-  return { cash, positions, cashIn: cashDelta > 0.005 && !anySold ? cashDelta : 0 };
+  // Cash that rises together with a holding is change coming back from a trade, not a deposit.
+  return { cash, positions, cashIn: cashDelta > 0.005 && !anySold && grown.length === 0 ? cashDelta : 0 };
 }

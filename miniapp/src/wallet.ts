@@ -6,10 +6,10 @@
 //
 // Status: the requests are built and signed the way the official AnomaPay app does it and are
 // covered by offline tests; talking to AnomaPay with real money has not been run yet.
-import { type AppResource, type Parameters, type UserKeyring, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
+import { type AppResource, type Parameters, type UserKeyring, InsufficientResourcesError, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
-import { type SwapQuote, AnomaPayBackend, AnomaPayIndexer, ApiError } from '../../src/core/anomapay';
+import { type SwapQuote, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
 import { balancesOf, loadUnspent } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
 import { type ChainSettings, type TokenInfo, NETWORK, chainOf, fromUnits } from '../../src/core/config';
@@ -45,6 +45,8 @@ const loggedFetch: typeof fetch = async (input, init) => {
 
 /** Turns any failure into one sentence a person can act on. The raw detail stays in the log. */
 export function explain(e: unknown): string {
+  if (e instanceof PendingError) return 'AnomaPay가 요청을 받았지만, 결과를 아직 확인하지 못했습니다. 다시 시도하지 마세요 (같은 거래가 두 번 될 수 있습니다). 몇 분 뒤 잔고를 확인해 주세요.';
+  if (e instanceof InsufficientResourcesError) return '잔고가 모자랍니다 (수수료까지 낼 만큼 있어야 합니다).';
   if (e instanceof ApiError) {
     if (e.regionBlocked) return 'AnomaPay가 지금 접속한 지역에서는 열리지 않습니다.';
     const detail = typeof e.body === 'object' && e.body ? JSON.stringify(e.body).slice(0, 200) : '';
@@ -55,7 +57,6 @@ export function explain(e: unknown): string {
   const message = typeof short === 'string' ? short : e instanceof Error ? e.message : String(e);
   if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return '인터넷 연결을 확인해 주세요. 서버에 닿지 못했습니다.';
   if (/^Not a plain number/.test(message)) return '수량을 숫자로 넣어 주세요. 예: 3 또는 0.5';
-  if (e instanceof Error && e.name === 'InsufficientResourcesError') return '잔고가 모자랍니다 (수수료까지 낼 만큼 있어야 합니다).';
   return message;
 }
 
@@ -74,7 +75,6 @@ export interface Done {
   txHash?: string;
 }
 
-const bare = (hex: string) => hex.replace(/^0x/, '');
 /** What tells one record from another: its nonce and random seed are unique to it. */
 const recordId = (r: { nonce: string; randSeed: string }) => `${r.nonce}:${r.randSeed}`;
 
@@ -88,6 +88,8 @@ export class Wallet {
   private registered = false;
   /** Records this phone spent a moment ago, and when. */
   private justSpent = new Map<string, number>();
+  /** How long to keep asking AnomaPay how a transaction ended, and how often (milliseconds). */
+  patience = { total: 300_000, pause: 2000 };
 
   constructor(readonly seed: Uint8Array<ArrayBuffer>) {
     this.keyring = keyringFromSeed(seed);
@@ -113,19 +115,22 @@ export class Wallet {
     return t;
   }
 
-  /** Tells AnomaPay's indexer to collect this account's records. Safe to repeat. */
+  /**
+   * Makes sure AnomaPay's indexer collects this account's records before money is sent to it.
+   * Reading the balance does this by itself; a deposit can be the very first thing an account does.
+   */
   private async register(): Promise<void> {
     if (this.registered) return;
     const v = viewKeysOf(this.keyring);
-    await this.indexer.addKeys(bare(v.discoveryPublicKey), bare(v.discoveryPrivateKey));
+    await this.indexer.addKeys(v.discoveryPublicKey, v.discoveryPrivateKey);
     this.registered = true;
   }
 
   async balances(): Promise<Balances> {
-    await this.register();
     const chain = await this.chain();
     const v = viewKeysOf(this.keyring);
-    const [unspent, status] = await Promise.all([loadUnspent(this.indexer, v, chain), this.indexer.syncStatus(bare(v.discoveryPrivateKey)).catch(() => [])]);
+    const unspent = await loadUnspent(this.indexer, v, chain);
+    const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling } = this.usable(unspent);
     return { bySymbol: balancesOf(usable, chain), unspent: usable, synced: here ? here.synced : true, settling };
@@ -151,11 +156,26 @@ export class Wallet {
     step('AnomaPay로 보내는 중');
     const { requestId } = await this.backend.submit(chain.chain, parameters);
     log(`request accepted: ${requestId}`);
+    // From here the records are on their way out. Like the official app, they are set aside the
+    // moment AnomaPay accepts, and come back only if AnomaPay itself says the transaction failed.
+    const used = parameters.resources.flatMap((r) => ('consumed' in r ? [recordId(r.consumed.resource)] : []));
+    for (const id of used) this.justSpent.set(id, Date.now());
     step('체인에 올라가는 중 (보통 13초쯤)');
-    const result = await this.backend.waitFor(requestId);
+    const slow = setTimeout(() => step('평소보다 오래 걸리고 있습니다. 화면을 닫지 말고 기다려 주세요'), 40_000);
+    let result;
+    try {
+      result = await this.backend.waitFor(requestId, this.patience.total, this.patience.pause);
+    } catch (e) {
+      log(`request ${requestId}: outcome not known (${String(e)})`);
+      throw e;
+    } finally {
+      clearTimeout(slow);
+    }
     log(`request ${requestId}: ${result.status} ${result.transactionHash ?? ''} ${result.error ?? ''}`);
-    if (result.status !== 'completed') throw new Error(result.error ?? '거래가 실패했습니다');
-    for (const r of parameters.resources) if ('consumed' in r) this.justSpent.set(recordId(r.consumed.resource), Date.now());
+    if (result.status !== 'completed') {
+      for (const id of used) this.justSpent.delete(id);
+      throw new Error(result.error ?? '거래가 실패했습니다');
+    }
     return { txHash: result.transactionHash };
   }
 
@@ -169,7 +189,12 @@ export class Wallet {
     if (state.allowance < amount) {
       if (state.gasBalance < state.approvalCost) throw new Error('입금 주소에 수수료로 쓸 BNB가 모자랍니다. 같은 주소로 BNB를 아주 조금 보낸 뒤 다시 해 주세요.');
       step('처음 한 번만 하는 허용 거래 보내는 중');
-      log(`approval tx: ${await approvePermit2(this.depositAccount, token.address as Hex)}`);
+      const approval = await approvePermit2(this.depositAccount, token.address as Hex);
+      log(`approval tx: ${approval}`);
+      // The official app goes on only once AnomaPay's own node has seen the approval. Same here,
+      // but without getting stuck: a public node has already confirmed it.
+      step('AnomaPay가 허용 거래를 확인하는 중');
+      for (let i = 0; i < 30 && !(await this.backend.receipt(chain.chain, approval).catch(() => undefined)); i++) await new Promise((ok) => setTimeout(ok, 1000));
     }
     step('서명하는 중');
     const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount });
@@ -228,6 +253,7 @@ export class Wallet {
    */
   async sendOut(token: TokenInfo, wanted: bigint | 'all', to: Destination, bal: Balances, step: Step): Promise<Done & { amount: bigint; fee: bigint }> {
     const chain = await this.chain();
+    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Error('자기 계좌 주소입니다. 보낼 다른 주소를 넣어 주세요.');
     const have = bal.bySymbol.get(token.symbol) ?? 0n;
     const resources = getResourcesForToken(token.address as Hex, bal.unspent);
     const builderFor = (amount: bigint) => transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });

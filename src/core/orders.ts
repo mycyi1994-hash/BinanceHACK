@@ -16,7 +16,7 @@ export type Intent =
 const BUY = /(사줘|사자|살래|매수|사|buy)(?![a-z])/i;
 const SELL = /(팔아줘|팔아|팔자|팔래|매도|sell)(?![a-z])/i;
 /** A word that states an amount of cash: "30", "30달러", "$30", "30달러어치", "12.5usdt". */
-const CASH_WORD = /^\$?(\d+(?:[.,]\d+)?)(달러|불|usdt|usd|어치|달러어치|불어치|\$)?$/i;
+const CASH_WORD = /^\$?(\d+(?:\.\d+)?)(달러|불|usdt|usd|어치|달러어치|불어치|\$)?$/i;
 /** Any word that is only a number with a unit, so it is never taken for a token name. */
 const NUMBER_WORD = /^\$?[\d.,]+(달러|불|usdt|usd|개|%|퍼센트|프로|어치|달러어치|불어치|\$)?$/i;
 
@@ -54,7 +54,8 @@ function tokenIn(chain: ChainSettings, text: string): { token?: TokenInfo; word?
 }
 
 export function parseIntent(chain: ChainSettings, raw: string): Intent {
-  const text = raw.trim();
+  // "1,000" is one thousand. Any other comma inside a number is unclear, so the bot asks again.
+  const text = raw.trim().replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   for (const [re, kind] of SIMPLE) if (re.test(text)) return { kind } as Intent;
 
   const wantsSell = SELL.test(text);
@@ -67,9 +68,10 @@ export function parseIntent(chain: ChainSettings, raw: string): Intent {
   if (token.swapProviders.length === 0) return { kind: 'unknown', reason: 'not-tradable', word: token.symbol };
 
   if (wantsBuy) {
+    if (/\d,\d/.test(text)) return { kind: 'unknown', reason: 'no-amount' };
     const m = wordsOf(text).map((w) => CASH_WORD.exec(w)).find(Boolean);
     if (!m) return { kind: 'unknown', reason: 'no-amount' };
-    return { kind: 'buy', token, spend: m[1].replace(',', '.') };
+    return { kind: 'buy', token, spend: m[1] };
   }
 
   if (/(전부|전량|모두|다\s|다$|all)/i.test(text)) return { kind: 'sell', token, fraction: 1 };
