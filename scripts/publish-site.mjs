@@ -1,7 +1,7 @@
 // Copies the built web page and the built phone app into docs/, the folder a static host (GitHub
 // Pages) serves: the page at the top, the app in app/. Opened there in an ordinary browser, the
 // app works without any bot.
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 const docs = new URL('../docs/', import.meta.url);
 const built = [
@@ -14,6 +14,14 @@ for (const [from, to] of built) {
   mkdirSync(to, { recursive: true });
   cpSync(from, to, { recursive: true });
 }
+// Without a bot there is no Telegram either: the app loads nothing from it here, and may not.
+const app = new URL('app/index.html', docs);
+let html = readFileSync(app, 'utf8');
+for (const theirs of ['<script src="https://telegram.org/js/telegram-web-app.js"></script>', ' https://telegram.org']) {
+  if (!html.includes(theirs)) throw new Error(`Not found in the built app, so it could not be taken out: ${theirs}`);
+  html = html.replace(theirs, '');
+}
+writeFileSync(app, html);
 // Tells GitHub Pages to serve the files as they are.
 writeFileSync(new URL('.nojekyll', docs), '');
 console.log('docs/ updated');

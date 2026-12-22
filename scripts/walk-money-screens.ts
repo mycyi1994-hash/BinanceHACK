@@ -329,6 +329,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('others see: neither balance nor coins nor address', /내 주소 잔액 가진 코인 거래/.test(hidden) && !/\$54/.test(await text(p, '.paper')), hidden.slice(0, 160));
     check('others see: honest about a trade right after the deposit', (await p.locator('.level').getAttribute('data-level')) === 'easy', await text(p, '.level'));
     check('others see: how many hidden records there are, from the chain', /11,659/.test(await text(p, '.crowd')), await text(p, '.crowd'));
+    check('others see: without the bot, only AnomaPay sees more than a stranger', /남보다 더 보는 곳 AnomaPay/.test(hidden) && !/봇 서버/.test(hidden));
     const before = world.asked.durations;
     await p.locator('#compare [data-at="1"]').click();
     check('an ordinary bot: address, balance, coins and trades in the open', /내 주소 0x/.test(await text(p, '.paper')) && /\$54\.00/.test(await text(p, '.paper')) && /PEPE/.test(await text(p, '.paper')) && before === world.asked.durations, await text(p, '.paper'));
@@ -373,6 +374,9 @@ const acts: Record<string, () => Promise<void>> = {
     const at = (query: string) => `${web}?${query}${signedIn(ID)}`;
     await open(t, at('screen=create'));
     check('telegram: the see-only keys reached the bot, the signing key did not', Boolean(store.user(ID).account?.payAddress) && !JSON.stringify(store.user(ID)).includes((await t.evaluate(() => localStorage.getItem('seed-v1')))!.slice(2)));
+    await t.goto(at('screen=eye'));
+    await t.getByText('남보다 더 보는 곳').waitFor();
+    check('telegram: the stranger view also names the ones that see more, the bot itself first', /남보다 더 보는 곳 봇 서버 .*텔레그램 .*AnomaPay /.test(await text(t)), (await text(t)).split('남보다 더 보는 곳')[1]?.slice(0, 160));
     await engine.onBalances(ID, { USDT: 50, PEPE: 1_000_000 });
     const order = async (words: string) => {
       const card = (await engine.onText(ID, words)).pop()!;

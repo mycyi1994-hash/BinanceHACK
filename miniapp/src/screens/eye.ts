@@ -91,10 +91,17 @@ function lookup(l: Look, f: Findings): string {
   return `<h2 class="part">${w.check}</h2><p class="said" style="margin-bottom:12px">${f.search === 'failed' ? w.checkFail : w.checkNote}</p>${pill('lookup', w.checkDo, 'soft', f.search === 'asking')}`;
 }
 
+/** The ones that are no strangers: what the services behind this app get to see. */
+function helpers(): string {
+  const w = t().eye;
+  const list = inTelegram ? [w.helpers.bot, w.helpers.telegram, w.helpers.anomaPay] : [w.helpers.anomaPay];
+  return `<h2 class="part">${w.more}</h2><div class="list">${list.map(([who, what]) => `<div class="row"><span><b>${who}</b><small>${what}</small></span></div>`).join('')}</div>`;
+}
+
 export function eyePanel(l: Look, f: Findings, ordinary: boolean): string {
   const count = (n: number) => n.toLocaleString('en-US');
   return `${comparison(l, ordinary)}
-    ${ordinary ? '' : `${traces(l)}${guess(f)}${lookup(l, f)}${f.crowd ? `<p class="said crowd">${t().eye.crowd(count(f.crowd.total), count(f.crowd.day))}</p>` : ''}`}`;
+    ${ordinary ? '' : `${traces(l)}${guess(f)}${lookup(l, f)}${f.crowd ? `<p class="said crowd">${t().eye.crowd(count(f.crowd.total), count(f.crowd.day))}</p>` : ''}${helpers()}`}`;
 }
 
 /** Finds out what the panel cannot know by itself. `changed` is called whenever something came in. */

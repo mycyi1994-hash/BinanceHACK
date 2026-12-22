@@ -207,7 +207,7 @@ async function keys(): Promise<void> {
         <div class="step" style="left:586px;top:275px"><i>4</i>“Bought!”</div>
         <div class="step" style="left:586px;top:401px"><i>2</i>one signature</div>
         <div class="step" style="left:812px;top:520px"><i>3</i>a proof, without a name</div>
-        <div class="row" style="top:168px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you.</p></div><span class="no">Cannot pay</span></div>
+        <div class="row" style="top:168px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
         <div class="row" style="top:362px"><div><h3>AnomaPay’s servers</h3><p>See each signed trade. They make the proof, put it on the chain and pay the gas.</p></div><span class="no">Cannot change it</span></div>
         <div class="row" style="top:576px"><div><h3>Everyone else</h3><p>Sees the trade, but not the name.</p></div>${paper}</div>
       </div>`;
