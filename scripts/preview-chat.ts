@@ -39,6 +39,13 @@ const lastOrder = async (text: string) => {
   show([card]);
   await press(card.buttons![0][0].data!);
 };
+/** What the bot says by itself. */
+const listen = async () => {
+  for (const { reply, told } of await engine.tick()) {
+    show([reply]);
+    told();
+  }
+};
 const scene = (title: string) => console.log(`\n\n━━━ ${title} ━━━`);
 
 engine.see(ME, lang);
@@ -53,11 +60,11 @@ scene(say('What others see', '남의 눈으로 보기'));
 await type(say('stranger', '남의 눈'));
 scene(say('The bot speaks first', '봇이 먼저 말하기'));
 prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
-show((await engine.tick()).map((x) => x.reply));
+await listen();
 await type(say('alert BNB above 1000', '비앤비 1000 넘으면 알려줘'));
 await type(say('buy 5 BNB every day at 9', '매일 9시에 비앤비 5달러 사'));
 now = store.user(ME).plans![0].nextAt;
-show((await engine.tick()).map((x) => x.reply));
+await listen();
 scene(say('My limits', '내 한도'));
 await type(say('buy 150 tesla', '테슬라 150달러 사'));
 await type(say('limits', '한도'));

@@ -32,6 +32,8 @@ export interface PriceAlert {
   /** The price when the alert was set, to say how far it has moved. */
   from: number;
   setAt: number;
+  /** The price at which it was reached. Set until the person has been told, even if the price turns again before that. */
+  hit?: number;
 }
 
 interface Clock {
@@ -98,6 +100,7 @@ export function nextDue(p: PlanTime, zone: string, after: number): number {
 /** Alerts whose price has been reached. */
 export function alertsReached(alerts: PriceAlert[], priceOf: (symbol: string) => number | undefined): Array<{ alert: PriceAlert; price: number }> {
   return alerts.flatMap((alert) => {
+    if (alert.hit !== undefined) return [{ alert, price: alert.hit }];
     const price = priceOf(alert.symbol);
     if (price === undefined) return [];
     return (alert.when === 'above' ? price >= alert.price : price <= alert.price) ? [{ alert, price }] : [];

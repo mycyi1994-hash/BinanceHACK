@@ -20,7 +20,8 @@ jobs:
       - run: npm test
       - name: Everything the bot's server has cannot move money
         run: npm run prove:server
-      - run: npm audit
+      - name: Known weak spots in what the bot and the phone app run on
+        run: npm audit --omit=dev
   screens:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -34,6 +35,8 @@ jobs:
       - run: npm install --global playwright@1.63.0 && playwright install --with-deps chromium
       - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
       - run: npm run site:build
+      - name: The published page in docs/ is built from exactly this code
+        run: git diff --exit-code --stat -- docs
       - name: The phone app, pressed through in a real browser
         run: npm run walk:money
       - name: The web page, pressed through in a real browser
@@ -50,3 +53,8 @@ jobs:
           docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e MINIAPP_URL=https://bot.example anomaeasy
           for i in $(seq 20); do curl -fs http://localhost:8787/health && exit 0; sleep 1; done
           docker logs bot; exit 1
+      - name: It stops in order when the host asks it to
+        run: |
+          docker stop --time 15 bot
+          docker logs bot
+          test "$(docker inspect --format '{{.State.ExitCode}}' bot)" = 0

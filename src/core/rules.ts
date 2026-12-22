@@ -32,7 +32,7 @@ export interface Position {
   symbol: string;
   amount: number;
   cost: number;
-  /** True once the stop alert was sent, so it is not sent again every minute. */
+  /** True once the stop alert was sent, so it is not sent again every minute. Cleared when the holding recovers. */
   alerted?: boolean;
   /** The same for the profit alert. */
   cheered?: boolean;
@@ -61,6 +61,21 @@ export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: 
     else if (rules.takeProfitPct && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });
   }
   return hits;
+}
+
+/**
+ * Lines that were told and may be told again: the holding has come halfway back to what it cost.
+ * Without this the bot would warn once and then stay silent through every later fall.
+ */
+export function recovered(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): Array<{ symbol: string; line: LineHit['line'] }> {
+  return positions.flatMap((p): Array<{ symbol: string; line: LineHit['line'] }> => {
+    const price = priceOf(p.symbol);
+    if (price === undefined || p.cost <= 0) return [];
+    const changePct = ((p.amount * price) / p.cost - 1) * 100;
+    if (p.alerted && changePct > -(rules.stopLossPct ?? 0) / 2) return [{ symbol: p.symbol, line: 'stop' as const }];
+    if (p.cheered && changePct < (rules.takeProfitPct ?? 0) / 2) return [{ symbol: p.symbol, line: 'profit' as const }];
+    return [];
+  });
 }
 
 /** Updates a holding after a buy (adds amount and cost) or a sell (removes the same share of both). */

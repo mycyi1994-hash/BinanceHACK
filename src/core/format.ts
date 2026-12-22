@@ -6,6 +6,9 @@ const commas = (s: string) => {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac ? `.${frac}` : '');
 };
 
+/** A number as a person would type it, for a machine to read back: no commas, and never like 5e-7. */
+export const plain = (n: number): string => n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 18 });
+
 /** Cash amounts: at most two decimals. */
 export function cash(n: number): string {
   return commas(trim(n.toFixed(2)));

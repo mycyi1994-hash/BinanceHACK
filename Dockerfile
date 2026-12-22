@@ -5,7 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run miniapp:build && npm prune --omit=dev && npm install --no-save tsx
+RUN npm run miniapp:build && npm prune --omit=dev
 
 FROM node:22-slim
 WORKDIR /app

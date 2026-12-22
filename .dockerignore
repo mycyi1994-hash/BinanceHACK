@@ -2,6 +2,7 @@ node_modules
 miniapp/dist
 site
 docs
+film
 test
 data
 .env

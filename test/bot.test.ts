@@ -11,6 +11,13 @@ import { applyFill, checkBuy, DEFAULT_RULES, lineHits } from '../src/core/rules.
 import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
 import { remember } from '../src/core/trail.js';
 
+/** One round of the bot's timer, with every message delivered. */
+const round = async (engine: Engine) => {
+  const words = await engine.tick();
+  for (const w of words) w.told();
+  return words;
+};
+
 const chain = chainOf(SNAPSHOT);
 const START = Date.UTC(2026, 11, 22, 3, 0, 0);
 const said = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
@@ -137,13 +144,13 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toContain('only you see this');
     expect(said(r)).toMatch(/🐸 PEPE {2}2,6\d\d,\d\d\d PEPE, 24\.97 USDT, −0\.1%/);
 
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
-    const alerts = await engine.tick();
+    const alerts = await round(engine);
     expect(alerts).toHaveLength(1);
     expect(alerts[0].reply.text).toContain('is down 12.1%');
     expect(store.user(1).practice!.positions[0].amount).toBeGreaterThan(0); // the bot did not sell by itself
-    expect(await engine.tick()).toEqual([]); // and does not nag
+    expect(await round(engine)).toEqual([]); // and does not nag
 
     r = await press([alerts[0].reply], 'Sell all');
     expect(said(r)).toMatch(/Sell 2,6\d\d,\d\d\d PEPE<\/b> \(all of it\)/);
@@ -171,9 +178,9 @@ describe('trying it with pretend money', () => {
     await practising();
     await press(await engine.onText(1, 'buy 10 tesla'), 'Approve');
     prices.set('TSLAB', PRACTICE_PRICES.TSLAB * 1.6);
-    const alerts = await engine.tick();
+    const alerts = await round(engine);
     expect(alerts.map((a) => a.reply.text).join()).toContain('Tesla (TSLAB) is up 59.6%');
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     const kept = await press([alerts[0].reply], 'Keep it');
     expect(said(kept)).toContain('Tesla (TSLAB) stays');
   });
@@ -298,13 +305,13 @@ describe('price alerts', () => {
     expect(said(await engine.onText(1, 'alert BNB below 900'))).toContain('already there: 880 USDT');
     expect(store.user(1).alerts).toHaveLength(2);
 
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     prices.set('WBNB', 1003);
-    const hit = await engine.tick();
+    const hit = await round(engine);
     expect(hit.map((h) => h.reply.text).join()).toContain('BNB reached 1,000 USDT');
     expect(hit[0].reply.text).toContain('Nothing was traded');
     expect(find([hit[0].reply], 'Buy').data).toBe('buy:c:WBNB');
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
 
     r = await engine.onText(1, 'alerts');
     expect(said(r)).toContain('1. 🎮 NVIDIA below 169.2 USDT');
@@ -328,14 +335,14 @@ describe('scheduled buys', () => {
     expect(said(r)).toContain('🔶 BNB 5 USDT어치, 매일 21:00');
     expect(said(r)).toContain('Asia/Seoul');
     tick(9 * 3600_000 - 60_000);
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     tick(60_000);
     prices.set('WBNB', 900);
-    const due = await engine.tick();
+    const due = await round(engine);
     expect(due).toHaveLength(1);
     expect(due[0].reply.text).toContain('예약한 매수 시간입니다');
     expect(store.user(1).practice!.positions).toEqual([]);
-    expect(await engine.tick()).toEqual([]); // asked once
+    expect(await round(engine)).toEqual([]); // asked once
 
     r = await press([due[0].reply], '사기');
     expect(said(r)).toContain('가격 900 USDT');
@@ -343,11 +350,11 @@ describe('scheduled buys', () => {
     expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 });
 
     tick(86_400_000);
-    const next = await engine.tick();
+    const next = await round(engine);
     expect(next).toHaveLength(1);
     expect(said(await press([next[0].reply], '예약 끝내기'))).toContain('다시 묻지 않습니다');
     tick(86_400_000);
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
   });
 
   it('can be made with buttons alone, and move with the person’s clock', async () => {
@@ -369,9 +376,9 @@ describe('scheduled buys', () => {
     await practising();
     await engine.onText(1, 'buy 5 bnb every day at 9');
     tick(6 * 3600_000 + 7 * 3600_000); // the bot was off from before nine until sixteen
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     tick(17 * 3600_000);
-    expect(await engine.tick()).toHaveLength(1);
+    expect(await round(engine)).toHaveLength(1);
     expect(said(await engine.onText(1, 'buy 500 bnb every day'))).toContain('limit of 100 USDT per buy');
   });
 });

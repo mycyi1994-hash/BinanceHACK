@@ -127,6 +127,7 @@ await watcher.syncUser(USER);
 check('25 USDT arrive in the hidden account, and the server sees them', store.user(USER).cash === 25);
 
 await engine.onText(USER, 'buy 10 PEPE');
+store.flush();
 const order = Object.values((JSON.parse(readFileSync(file, 'utf8')) as { orders: Record<string, { id: string; status: string }> }).orders)[0];
 const approve = await api(`/api/order/${order.id}/approve`, {});
 check('An order is typed in the chat. The server cannot approve it: it answers "signed-on-the-phone"', approve.status === 409 && approve.data.error === 'signed-on-the-phone' && store.order(order.id)?.status === 'pending');
@@ -159,6 +160,7 @@ function everythingIn(...roots: unknown[]): string[] {
   return out;
 }
 const wasSent = Buffer.concat(line).toString('latin1');
+store.flush();
 const onDisk = readFileSync(file, 'utf8');
 const loot = [wasSent, onDisk, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
 rmSync(folder, { recursive: true });

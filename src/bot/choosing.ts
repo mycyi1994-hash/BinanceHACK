@@ -51,10 +51,15 @@ export function choosing(desk: Desk) {
     const room = roomFor(u, practice);
     const fits = (list: number[]) => list.filter((n) => n <= room);
     const amounts = fits(COMMON_AMOUNTS).length ? fits(COMMON_AMOUNTS) : fits([1, 2, 3]);
+    // With money there but no room, it is the person's own limit for today that is used up.
+    const m = money(u, practice);
+    const { maxPerDay } = u.rules;
+    const usedUp = amounts.length === 0 && maxPerDay !== null && m.cash >= 1;
+    const more = usedUp ? { text: w.b.limits, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
     return {
-      text: bookTag(u, practice) + w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), money(u, practice).cash),
+      text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(coin(u, token.symbol), maxPerDay, spentToday(u, m)) : w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), m.cash)),
       buttons: [
-        amounts.length ? amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${n}` })) : [practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' }],
+        amounts.length ? amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${n}` })) : [more],
         [{ text: w.b.back, data: 'pick:buy' }, { text: w.b.alertMe, data: `alert:c:${token.symbol}` }],
       ],
     };

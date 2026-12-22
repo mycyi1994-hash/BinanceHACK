@@ -86,7 +86,7 @@ export function findToken(chain: ChainSettings, query: string): TokenInfo | unde
   return (
     bySymbol(q) ??
     bySymbol(`$${q}`) ??
-    (ALIASES[q] ? bySymbol(ALIASES[q]) : undefined) ??
+    (Object.hasOwn(ALIASES, q) ? bySymbol(ALIASES[q]) : undefined) ??
     chain.tokens.find((t) => t.address.toLowerCase() === q) ??
     chain.tokens.find((t) => t.name.toLowerCase() === q)
   );

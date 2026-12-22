@@ -6,7 +6,7 @@ import { newBook, topUp } from '../core/practice.js';
 import { type Rules, DEFAULT_RULES } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
-import type { UserRecord } from './records.js';
+import { type UserRecord, leaveAccount } from './records.js';
 import { type Reply, within } from './reply.js';
 
 const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
@@ -148,8 +148,8 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   function ruleChoices(u: UserRecord, rule: keyof Rules): Reply {
     const w = words(u);
+    if (!Object.hasOwn(RULE_CHOICES, rule)) return { text: w.oldButton };
     const choices = RULE_CHOICES[rule];
-    if (!choices) return { text: w.oldButton };
     const money = rule === 'maxPerTrade' || rule === 'maxPerDay';
     const label = (n: number) => (money ? String(n) : `${rule === 'stopLossPct' ? '−' : '+'}${n}%`);
     return { text: w.ruleAsk[rule], buttons: [choices.map((n) => ({ text: label(n), data: `set:${rule}:${n}` })), [{ text: money ? w.b.noLimit : w.b.off, data: `set:${rule}:off` }], [{ text: w.b.back, data: 'rules' }]] };
@@ -158,9 +158,41 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** False when there is no such limit or the number makes no sense. */
   function setRule(u: UserRecord, rule: keyof Rules, value: number | null): boolean {
     if (!Object.hasOwn(RULE_CHOICES, rule) || (value !== null && !(value > 0 && value <= 1_000_000))) return false;
-    store.update(u.id, (x) => (x.rules[rule] = value));
+    store.update(u.id, (x) => {
+      x.rules[rule] = value;
+      // A new line is a new wish: what was told about the old one says nothing about it.
+      for (const p of [...x.positions, ...(x.practice?.positions ?? [])]) {
+        if (rule === 'stopLossPct') p.alerted = false;
+        if (rule === 'takeProfitPct') p.cheered = false;
+      }
+    });
     return true;
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule };
+  // ---------- being forgotten ----------
+
+  function askForget(u: UserRecord): Reply {
+    const { b, forgetAsk } = words(u);
+    return { text: forgetAsk, buttons: [[{ text: b.forget, data: 'forget:yes', style: 'danger' }], [{ text: b.keep, data: 'menu' }]] };
+  }
+
+  /** Takes out everything kept about this person. Their money is not touched: its key was never here. */
+  function forget(u: UserRecord): Reply {
+    const { forgotten } = words(u);
+    store.remove(u.id);
+    return { text: forgotten };
+  }
+
+  /** The person switched the bot's watching off on the phone: the see-only keys and what was read with them go. */
+  function stopWatching(u: UserRecord): Reply[] {
+    if (!hasAccount(u)) return [];
+    store.closeOrders(u.id);
+    store.update(u.id, (x) => {
+      leaveAccount(x);
+      x.plans = x.plans?.filter((p) => p.practice);
+    });
+    return [{ text: words(u).notWatching }];
+  }
+
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
 }
