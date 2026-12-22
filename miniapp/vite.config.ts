@@ -1,8 +1,31 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { type Plugin, defineConfig } from 'vite';
+
+// The built page holds the key that moves money, so it may load code only from itself (and
+// Telegram's own script) and may talk only to the servers it needs: AnomaPay, public BNB Chain
+// nodes, the public price source, and the bot server it was loaded from.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://telegram.org",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app https://bsc-rpc.publicnode.com https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org https://api.dexscreener.com",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "object-src 'none'",
+].join('; ');
+
+const lockDown = (): Plugin => ({
+  name: 'content-security-policy',
+  apply: 'build',
+  transformIndexHtml: (html) => html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />`),
+});
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
+  // Relative paths, so the same build works at the bot server's root and under a sub-path on a static host.
+  base: './',
+  plugins: [lockDown()],
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
   optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'] },

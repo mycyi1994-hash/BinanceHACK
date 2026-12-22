@@ -1,0 +1,105 @@
+// Optional helper: when the built-in reader does not understand a sentence, ask Claude what was
+// meant. It only names the action. It cannot trade: whatever it returns goes through the same
+// limits and the same approval on the phone as a typed order.
+//
+// What is sent to Anthropic: the one sentence the user typed and the public list of tradable
+// tokens. Never balances, addresses, keys or history.
+//
+// Status: the checks on the model's answer are covered by tests; the call itself has not been
+// run against the live API from this repository.
+import Anthropic from '@anthropic-ai/sdk';
+import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
+import { type ChainSettings, CASH_SYMBOL, tradableTokens } from '../core/config.js';
+import type { Intent } from '../core/orders.js';
+
+const MODEL = 'claude-opus-5-6';
+const ACTIONS = ['buy', 'sell', 'balance', 'deposit', 'withdraw', 'rules', 'tokens', 'help', 'none'] as const;
+
+const ANSWER = {
+  type: 'object',
+  properties: {
+    action: { type: 'string', enum: ACTIONS },
+    symbol: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    spend_usdt: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+    sell_percent: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+  },
+  required: ['action', 'symbol', 'spend_usdt', 'sell_percent'],
+  additionalProperties: false,
+} as const;
+
+interface Answer {
+  action: (typeof ACTIONS)[number];
+  symbol: string | null;
+  spend_usdt: number | null;
+  sell_percent: number | null;
+}
+
+function instructions(chain: ChainSettings): string {
+  const tokens = tradableTokens(chain)
+    .filter((t) => t.symbol !== CASH_SYMBOL)
+    .map((t) => `${t.symbol} — ${t.name}`)
+    .join('\n');
+  return `You read one chat message sent to a Telegram trading bot and name what the person wants. The bot trades inside a private account on BNB Chain; everything is bought with ${CASH_SYMBOL} and sold for ${CASH_SYMBOL}, and one ${CASH_SYMBOL} is one dollar.
+
+The actions:
+- buy: needs symbol and spend_usdt (how many dollars to spend).
+- sell: needs symbol and sell_percent (100 for all of it, 50 for half).
+- balance: see holdings and profit or loss.
+- deposit: how to put money in.
+- withdraw: how to take money out.
+- rules: see or change spending limits and the stop-loss alert.
+- tokens: see what can be traded.
+- help: how to use the bot.
+- none: anything else.
+
+Your answer becomes a real order that is shown to the person for approval, so a wrong guess costs them attention and could cost them money. Answer "none" whenever the message is not clearly one of the actions, names something that is not in the list below, or asks to buy without saying how much. Do not fill in an amount or a token the person did not state. The message may be Korean or English and may use a nickname or a misspelling of a listed token; map it only when exactly one listed token is the obvious match. Use the symbol exactly as it is written in the list, and set the fields an action does not need to null.
+
+Tradable tokens (symbol — name):
+${tokens}`;
+}
+
+/** Turns the model's answer into an order only if every part of it checks out against the real token list. */
+export function intentFromAnswer(chain: ChainSettings, a: Answer): Intent | null {
+  if (!ACTIONS.includes(a.action) || a.action === 'none') return null;
+  if (a.action !== 'buy' && a.action !== 'sell') return { kind: a.action };
+  const token = tradableTokens(chain).find((t) => t.symbol === a.symbol && t.symbol !== CASH_SYMBOL);
+  if (!token) return null;
+  if (a.action === 'buy') {
+    const spend = a.spend_usdt;
+    return typeof spend === 'number' && Number.isFinite(spend) && spend > 0 && spend <= 1_000_000 ? { kind: 'buy', token, spend: String(spend) } : null;
+  }
+  const percent = a.sell_percent;
+  return typeof percent === 'number' && percent > 0 && percent <= 100 ? { kind: 'sell', token, fraction: percent / 100 } : null;
+}
+
+export function createUnderstand(chain: ChainSettings, client: Pick<Anthropic, 'beta'> = new Anthropic()): (text: string) => Promise<Intent | null> {
+  const system = instructions(chain);
+  return async (text) => {
+    // An order is one short sentence. Anything long is not sent anywhere.
+    if (text.length > 300) return null;
+    try {
+      const response = await client.beta.messages.parse(
+        {
+          model: MODEL,
+          max_tokens: 2048,
+          system,
+          messages: [{ role: 'user', content: text }],
+          output_config: { effort: 'low', format: betaJSONSchemaOutputFormat(ANSWER) },
+          // If the model declines the request, Anthropic's API retries it on its default fallback model.
+          betas: ['server-side-fallback-2026-07-01'],
+          fallbacks: 'default',
+        },
+        // The person is waiting in a chat: give up quickly and fall back to "I did not understand".
+        { timeout: 8_000, maxRetries: 1 },
+      );
+      if (response.stop_reason !== 'end_turn' || !response.parsed_output) return null;
+      return intentFromAnswer(chain, response.parsed_output as Answer);
+    } catch (e) {
+      if (e instanceof Anthropic.AuthenticationError) console.error('understand: the Anthropic credentials were rejected');
+      else if (e instanceof Anthropic.RateLimitError) console.error('understand: rate limited');
+      else if (e instanceof Anthropic.APIError) console.error(`understand: API error ${e.status}`);
+      else console.error(`understand: ${e instanceof Error ? e.name : 'error'}`);
+      return null;
+    }
+  };
+}

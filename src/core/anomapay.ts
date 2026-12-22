@@ -2,8 +2,9 @@
 // uses (read from its code on 2026-12-22). The official app sends no login, key or token, and
 // neither does this client. Runs in Node and in the browser.
 //
-// Status: not yet run against the live servers. AnomaPay answers HTTP 451 to blocked regions,
-// so this must be tried from an allowed one (for example South Korea).
+// Status: the indexer calls were run live with a throwaway key (it answers from any region).
+// The backend calls (quote, fee, submit) are not run yet: AnomaPay answers HTTP 451 to blocked
+// regions, so they must be tried from an allowed one (for example South Korea).
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';
 
@@ -179,6 +180,11 @@ export class AnomaPayIndexer {
         chainId: c.chain,
       })),
     );
+  }
+
+  /** Whether the indexer has caught up for this key, per network. A new key takes about 20 seconds. */
+  syncStatus(discoveryPrivateKeyHex: string): Promise<{ chain_id: number; synced: boolean; delay: number }[]> {
+    return this.http.get('/sync-status', { 'x-discovery-key': discoveryPrivateKeyHex });
   }
 
   /** Which of these nullifiers are already on the chain, i.e. which records were spent. */

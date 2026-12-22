@@ -3,7 +3,8 @@
 // (read from its code on 2026-12-22), using the same toolkit classes.
 //
 // This runs on the phone only, because it signs with the authority key.
-// Status: builds and signs offline (see test/swap.test.ts); not yet submitted to AnomaPay.
+// Status: builds and signs offline (see test/core.test.ts) and runs against stand-in servers
+// (test/wallet.test.ts); not yet submitted to AnomaPay.
 import {
   type AppResource,
   type Parameters,

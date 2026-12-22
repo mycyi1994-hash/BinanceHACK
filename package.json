@@ -13,12 +13,15 @@
     "miniapp:build": "vite build --config miniapp/vite.config.ts",
     "preview:chat": "tsx scripts/preview-chat.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "site:build": "npm run miniapp:build && node scripts/publish-site.mjs"
   },
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",
     "@anomaorg/arm-bindings": "^2.0.0",
+    "@anthropic-ai/sdk": "^1.24.0",
     "@noble/hashes": "^1.8.0",
+    "@scure/bip39": "^1.6.0",
     "grammy": "^1.48.0",
     "viem": "^2.58.15"
   },

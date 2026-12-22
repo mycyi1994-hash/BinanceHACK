@@ -107,3 +107,10 @@ export function fromUnits(units: bigint, decimals: number, maxFraction = 4): str
   const frac = (abs % base).toString().padStart(decimals, '0').slice(0, maxFraction).replace(/0+$/, '');
   return `${neg ? '-' : ''}${whole.toLocaleString('en-US')}${frac ? `.${frac}` : ''}`;
 }
+
+/** The exact decimal string of an amount, with no rounding and no thousands separators. */
+export function exactUnits(units: bigint, decimals: number): string {
+  const base = 10n ** BigInt(decimals);
+  const frac = (units % base).toString().padStart(decimals, '0').replace(/0+$/, '');
+  return `${units / base}${frac ? `.${frac}` : ''}`;
+}

@@ -2,12 +2,12 @@
 // Nothing here can spend. The bot server uses this to watch; the phone uses it to pick what to sell.
 // Mirrors the official web app's steps (read from its code on 2026-12-22).
 //
-// Status: not yet run against the live indexer. Offline, a stranger's key opens none of the
-// real records taken from BNB Chain (checked earlier with the same toolkit call).
+// Status: run against the live indexer with a throwaway key (register, read, spent check: all
+// answer as expected for an empty account). Opening a real incoming payment is not run yet.
 import { type AppResource, attachNullifiers, deserializeResourcesPayload, pickNonEphemeralResources } from '@anomaorg/anoma-app-sdk';
 import { NullifierKey } from '@anomaorg/arm-bindings';
 import { hexToBytes, type Hex } from 'viem';
-import type { AnomaPayIndexer } from './anomapay.js';
+import type { AnomaPayIndexer, IndexedRecord } from './anomapay.js';
 import type { ChainSettings } from './config.js';
 
 export interface ReadKeys {
@@ -18,9 +18,9 @@ export interface ReadKeys {
 
 const bare = (hex: string) => hex.toLowerCase().replace(/^0x/, '');
 
-/** The account's unspent records on one network. */
-export async function loadUnspent(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings): Promise<AppResource[]> {
-  const records = (await indexer.records(bare(keys.discoveryPrivateKey))).filter((r) => r.chainId === chain.chainId);
+/** The account's unspent records on one network. `all` lets a caller pass records it already fetched. */
+export async function loadUnspent(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, all?: IndexedRecord[]): Promise<AppResource[]> {
+  const records = (all ?? (await indexer.records(bare(keys.discoveryPrivateKey)))).filter((r) => r.chainId === chain.chainId);
   const opened = await deserializeResourcesPayload(hexToBytes(keys.encryptionPrivateKey) as Uint8Array<ArrayBuffer>, records);
   const mine = attachNullifiers(pickNonEphemeralResources(opened), new NullifierKey(hexToBytes(keys.nullifierKey)));
   if (mine.length === 0) return [];
@@ -30,6 +30,23 @@ export async function loadUnspent(indexer: AnomaPayIndexer, keys: ReadKeys, chai
   return mine
     .filter((r) => !spent.has(bare(r.nullifierHex)))
     .map((r) => ({ ...r.encoded, chainId: r.chainId, network: chain.chain, erc20TokenAddress: r.erc20TokenAddress, forwarder: r.forwarder }));
+}
+
+/**
+ * A reading that is safe to act on, or null when it might mix "before" and "after" of a
+ * transaction: the indexer finds an account's new records and learns of spent ones in separate
+ * steps, so a reading taken in between could show money missing that is only in transit.
+ * Null when the indexer says it is still catching up for this account, or when new records
+ * turned up while we were reading. The caller simply reads again a little later.
+ */
+export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings): Promise<AppResource[] | null> {
+  const key = bare(keys.discoveryPrivateKey);
+  const first = await indexer.records(key);
+  const unspent = await loadUnspent(indexer, keys, chain, first);
+  const [again, status] = await Promise.all([indexer.records(key), indexer.syncStatus(key).catch(() => [])]);
+  const here = status.find((s) => s.chain_id === chain.chainId);
+  if (again.length !== first.length || (here && !here.synced)) return null;
+  return unspent;
 }
 
 /** Sums unspent records per listed token, in each token's smallest unit. */

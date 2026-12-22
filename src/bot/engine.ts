@@ -6,7 +6,8 @@
 // - The user's own limits are checked before an order is even offered.
 // - In practice mode nothing touches money or AnomaPay; every message says so.
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, findToken, tradableTokens } from '../core/config.js';
-import { parseIntent } from '../core/orders.js';
+import { reconcile } from '../core/ledger.js';
+import { type Intent, parseIntent } from '../core/orders.js';
 import type { PriceSource } from '../core/prices.js';
 import { type Rules, applyFill, checkBuy, stopHits } from '../core/rules.js';
 import { amount, cash, percent, price, shortAddress } from './format.js';
@@ -34,6 +35,10 @@ export interface EngineOptions {
   mode: 'practice' | 'live';
   /** Public https address of the mini app. Without it, practice mode uses a key-less practice account. */
   miniAppUrl?: string;
+  /** Live mode: re-reads this user's hidden balance from the chain before it is shown. */
+  refresh?: (userId: number) => Promise<void>;
+  /** Optional: turns a sentence the built-in reader did not understand into an order. It never trades. */
+  understand?: (text: string) => Promise<Intent | null>;
   now?: () => number;
 }
 
@@ -55,6 +60,8 @@ export class Engine {
   private prices: PriceSource;
   private mode: 'practice' | 'live';
   private miniAppUrl?: string;
+  private refresh?: (userId: number) => Promise<void>;
+  private understand?: (text: string) => Promise<Intent | null>;
   private now: () => number;
 
   constructor(o: EngineOptions) {
@@ -64,6 +71,8 @@ export class Engine {
     this.prices = o.prices;
     this.mode = o.mode;
     this.miniAppUrl = o.miniAppUrl?.replace(/\/$/, '');
+    this.refresh = o.refresh;
+    this.understand = o.understand;
     this.now = o.now ?? Date.now;
   }
 
@@ -91,7 +100,11 @@ export class Engine {
   async onText(userId: number, text: string): Promise<Reply[]> {
     const u = this.store.user(userId);
     if (!u.account) return this.onStart(userId);
-    const intent = parseIntent(this.chain, text);
+    let intent = parseIntent(this.chain, text);
+    if (intent.kind === 'unknown' && this.understand) {
+      // The helper only names what was asked. The order still goes through the same limits and approval.
+      intent = (await this.understand(text).catch(() => null)) ?? intent;
+    }
     switch (intent.kind) {
       case 'buy':
         return this.offerBuy(u, intent.token, Number(intent.spend));
@@ -100,9 +113,9 @@ export class Engine {
       case 'balance':
         return [await this.balance(u)];
       case 'deposit':
-        return [this.deposit(u)];
+        return this.deposit(u);
       case 'withdraw':
-        return [{ text: '출금은 아직 연결되지 않았습니다. (다음 단계에서 만듭니다)' }];
+        return [this.withdraw()];
       case 'rules':
         return [this.rules(u)];
       case 'tokens':
@@ -125,7 +138,9 @@ export class Engine {
       case 'bal':
         return [await this.balance(u)];
       case 'dep':
-        return a === 'practice' ? this.practiceDeposit(u) : [this.deposit(u)];
+        return a === 'practice' ? this.practiceDeposit(u) : this.deposit(u);
+      case 'wd':
+        return [this.withdraw()];
       case 'tokens':
         return [this.tokenList()];
       case 'help':
@@ -162,6 +177,12 @@ export class Engine {
         sealedViewKeys: this.sealer.seal(JSON.stringify(account.viewKeys)),
         createdAt: this.now(),
       };
+      // A different account starts with an empty picture; the chain fills it in.
+      x.cash = 0;
+      x.positions = [];
+      x.syncedAt = undefined;
+      x.waitingTold = undefined;
+      x.gasSentAt = undefined;
     });
     return [
       {
@@ -181,9 +202,53 @@ export class Engine {
     if (!order || order.userId !== userId || order.status !== 'pending') return [];
     if (!result.ok) {
       this.store.updateOrder(orderId, (o) => (o.status = 'failed'));
-      return [{ text: `주문이 실패했습니다. 돈은 그대로입니다.\n사유: ${result.error}` }];
+      return [{ text: `주문이 끝까지 가지 못했습니다.\n사유: ${result.error}\n\n잠시 뒤 "잔고"라고 보내면 체인에 실제로 있는 값을 보여 드립니다.` }];
     }
     return [this.fill(this.store.user(userId), order, result.received, result.txHash)];
+  }
+
+  // ---------- what the chain shows (live mode, read with the see-only keys) ----------
+
+  /**
+   * Called with the hidden account's balances as just read from the chain. The chain's amounts
+   * replace whatever the bot believed, so a phone cannot make the bot show a balance that is not
+   * there. Returns a notice when money arrived.
+   */
+  async onBalances(userId: number, seen: Record<string, number>): Promise<Reply[]> {
+    const u = this.store.user(userId);
+    if (!u.account) return [];
+    const grew = Object.keys(seen).filter((s) => s !== CASH_SYMBOL && (seen[s] ?? 0) > (u.positions.find((p) => p.symbol === s)?.amount ?? 0));
+    const prices = grew.length ? await this.prices.prices(grew).catch(() => ({}) as Record<string, number>) : {};
+    const next = reconcile({ cash: u.cash, positions: u.positions }, seen, CASH_SYMBOL, (s) => prices[s]);
+    this.store.update(userId, (x) => {
+      x.cash = next.cash;
+      x.positions = next.positions;
+      x.syncedAt = this.now();
+    });
+    if (next.cashIn <= 0) return [];
+    return [
+      {
+        text: `남들이 못 보는 계좌에 ${cash(next.cashIn)} ${CASH_SYMBOL}가 들어왔습니다.\n\n쓸 수 있는 돈: ${cash(next.cash)} ${CASH_SYMBOL}\n\n이제 사 보세요. 예: 페페 30달러어치 사`,
+      },
+    ];
+  }
+
+  /** Called with the amount of cash sitting in the ordinary deposit address. Speaks once per arrival. */
+  onDepositWaiting(userId: number, waiting: number): Reply[] {
+    const u = this.store.user(userId);
+    if (!u.account) return [];
+    const told = waiting.toFixed(4);
+    if (u.waitingTold === told) return [];
+    this.store.update(userId, (x) => (x.waitingTold = told));
+    if (waiting < 0.01) return [];
+    return [
+      {
+        text:
+          `입금 주소에 ${cash(waiting)} ${CASH_SYMBOL}가 도착했습니다.\n\n` +
+          '아직은 보통 주소에 있어서 밖에서 보입니다. 아래 버튼을 눌러 남들이 못 보는 계좌로 옮기세요. 옮기는 서명은 폰에서만 할 수 있습니다.',
+        buttons: this.miniAppUrl ? [[{ text: '남들이 못 보는 계좌로 옮기기', webApp: `${this.miniAppUrl}/?screen=deposit` }]] : undefined,
+      },
+    ];
   }
 
   // ---------- what the bot does on its own: watch and speak first ----------
@@ -247,8 +312,9 @@ export class Engine {
         '· 페페 전부 팔아\n' +
         '· 잔고',
       buttons: [
-        [{ text: '입금', data: 'dep' }, { text: '잔고', data: 'bal' }],
+        [{ text: '입금', data: 'dep' }, { text: '잔고', data: 'bal' }, { text: '출금', data: 'wd' }],
         [{ text: '살 수 있는 것', data: 'tokens' }, { text: '내 규칙', data: 'rules' }],
+        ...(this.mode === 'live' && this.miniAppUrl ? [[{ text: '지갑 화면 열기', webApp: `${this.miniAppUrl}/` }]] : []),
       ],
     };
   }
@@ -261,6 +327,7 @@ export class Engine {
         '· 페페 전부 팔아 / 절반 팔아 / 30% 팔아\n' +
         '· 잔고 — 가진 것과 손익\n' +
         '· 입금 — 돈 넣는 방법\n' +
+        '· 출금 — 돈 꺼내는 방법\n' +
         '· 규칙 — 한 번·하루 한도와 손절 알림\n' +
         '· 목록 — 살 수 있는 코인과 주식 토큰\n\n' +
         '봇은 스스로 사고팔지 않습니다. 가격이 정해 둔 선까지 내리면 먼저 알려 주고, 팔지 말지는 직접 정합니다.',
@@ -289,22 +356,45 @@ export class Engine {
     return { text: `AnomaPay 안에서 사고팔 수 있는 것 (BNB Chain)\n\n${lines.join('\n\n')}\n\n값은 모두 ${CASH_SYMBOL}로 치릅니다.` };
   }
 
-  private deposit(u: UserRecord): Reply {
+  private deposit(u: UserRecord): Reply[] {
     if (this.mode === 'practice') {
-      return {
-        text: `[연습] 실제 입금 대신 연습용 돈을 넣습니다.\n\n실거래에서는 여기에 입금 주소가 나오고, 거래소나 지갑에서 ${CASH_SYMBOL}(BNB Chain)를 보내면 됩니다.`,
-        buttons: [[{ text: `연습용 ${PRACTICE_GRANT} ${CASH_SYMBOL} 받기`, data: 'dep:practice' }]],
-      };
+      return [
+        {
+          text: `[연습] 실제 입금 대신 연습용 돈을 넣습니다.\n\n실거래에서는 여기에 입금 주소가 나오고, 거래소나 지갑에서 ${CASH_SYMBOL}(BNB Chain)를 보내면 됩니다.`,
+          buttons: [[{ text: `연습용 ${PRACTICE_GRANT} ${CASH_SYMBOL} 받기`, data: 'dep:practice' }]],
+        },
+      ];
+    }
+    return [
+      {
+        text:
+          '입금 방법\n\n' +
+          `1. 아래 주소로 ${CASH_SYMBOL}를 BNB Chain(BEP20) 네트워크로 보내세요. 거래소 출금이나 지갑 전송 모두 됩니다.\n` +
+          '2. 도착하면 제가 먼저 알려 드립니다.\n' +
+          '3. 알림의 버튼을 눌러 "남들이 못 보는 계좌로 옮기기"를 하면 끝입니다.\n\n' +
+          '이 입금 주소는 보통 주소라서 밖에서 보입니다. 옮긴 뒤부터는 무엇을 사고파는지 보이지 않습니다.',
+        buttons: this.miniAppUrl ? [[{ text: '입금 화면 열기', webApp: `${this.miniAppUrl}/?screen=deposit` }]] : undefined,
+      },
+      // The address alone in its own message, so it can be copied with one long press.
+      { text: u.account?.depositAddress ?? '' },
+    ];
+  }
+
+  private withdraw(): Reply {
+    if (this.mode === 'practice') {
+      return { text: '[연습] 연습 모드에는 꺼낼 실제 돈이 없습니다.\n\n실거래에서는 폰 화면에서 받는 주소와 수량을 넣고 승인합니다. 돈을 옮기는 서명 열쇠가 폰에만 있기 때문입니다.' };
     }
     return {
       text:
-        `입금 주소 (BNB Chain, ${CASH_SYMBOL})\n${u.account?.depositAddress}\n\n` +
-        '이 주소로 들어온 돈을 남들이 못 보는 계좌로 옮기는 단계는 아직 연결되지 않았습니다. 지금은 보내지 마세요.',
+        '출금은 폰 화면에서 합니다. 돈을 옮기는 서명 열쇠가 폰에만 있기 때문입니다.\n\n' +
+        '· 보통 지갑 주소(0x…)로 보내면 그 출금은 밖에서 보입니다.\n' +
+        '· AnomaPay 계좌 주소로 보내면 누가 누구에게 보냈는지 보이지 않습니다.',
+      buttons: this.miniAppUrl ? [[{ text: '출금 화면 열기', webApp: `${this.miniAppUrl}/?screen=withdraw` }]] : undefined,
     };
   }
 
   private practiceDeposit(u: UserRecord): Reply[] {
-    if (this.mode !== 'practice') return [this.deposit(u)];
+    if (this.mode !== 'practice') return this.deposit(u);
     const fresh = this.store.update(u.id, (x) => (x.cash += PRACTICE_GRANT));
     return [
       {
@@ -314,6 +404,13 @@ export class Engine {
   }
 
   private async balance(u: UserRecord): Promise<Reply> {
+    if (this.mode === 'live') {
+      // Ask the chain again first; if that fails, the last picture is shown with its age.
+      // Wait a few seconds at most, so a slow indexer does not leave the chat hanging.
+      await Promise.race([this.refresh?.(u.id).catch(() => undefined), new Promise((ok) => setTimeout(ok, 6000).unref?.())]);
+      u = this.store.user(u.id);
+      if (!u.syncedAt) return { text: '잔고를 아직 읽지 못했습니다. 잠시 뒤 다시 "잔고"라고 보내 주세요.' };
+    }
     const prices = await this.prices.prices(u.positions.map((p) => p.symbol));
     let total = u.cash;
     const lines = [`${CASH_SYMBOL} ${cash(u.cash)}`];
@@ -325,9 +422,14 @@ export class Engine {
       }
       const value = p.amount * px;
       total += value;
-      lines.push(`${p.symbol} ${amount(p.amount)}개 · 지금 ${cash(value)} · 산 값 ${cash(p.cost)} · ${percent((value / p.cost - 1) * 100)}`);
+      lines.push(
+        p.cost > 0
+          ? `${p.symbol} ${amount(p.amount)}개 · 지금 ${cash(value)} · 산 값 ${cash(p.cost)} · ${percent((value / p.cost - 1) * 100)}`
+          : `${p.symbol} ${amount(p.amount)}개 · 지금 ${cash(value)}`,
+      );
     }
-    return { text: `${this.tag}잔고\n\n${lines.join('\n')}\n\n합계 ${cash(total)} ${CASH_SYMBOL}` };
+    const age = this.mode === 'live' && u.syncedAt && this.now() - u.syncedAt > 120_000 ? `\n\n(${Math.round((this.now() - u.syncedAt) / 60_000)}분 전에 읽은 값입니다)` : '';
+    return { text: `${this.tag}잔고\n\n${lines.join('\n')}\n\n합계 ${cash(total)} ${CASH_SYMBOL}${age}` };
   }
 
   private rules(u: UserRecord): Reply {
@@ -417,7 +519,7 @@ export class Engine {
           `${this.tag}주문 확인\n\n` +
           `팔 것: ${token.symbol} ${amount(sellAmount)}개${fraction < 1 ? ` (가진 것의 ${Math.round(fraction * 100)}%)` : ' (전부)'}\n` +
           `받을 돈(예상): 약 ${cash(expected)} ${CASH_SYMBOL}\n` +
-          `산 값: ${cash(cost)} ${CASH_SYMBOL} → 손익 ${percent((expected / cost - 1) * 100)}\n\n` +
+          (cost > 0 ? `산 값: ${cash(cost)} ${CASH_SYMBOL} → 손익 ${percent((expected / cost - 1) * 100)}\n\n` : '\n') +
           '승인을 눌러야 팝니다. 60초 뒤에는 이 주문이 사라집니다.',
         buttons: [this.approveButtons(order)],
       },
@@ -481,19 +583,25 @@ export class Engine {
     this.store.updateOrder(order.id, (o) => (o.status = 'filled'));
     const fresh = this.store.update(u.id, (x) => {
       if (order.side === 'buy') {
-        x.cash -= sold;
-        x.positions = applyFill(x.positions, { side: 'buy', symbol: order.symbol, amount: received, cash: sold });
         const day = dayOf(this.now());
         x.spent = { day, amount: (x.spent.day === day ? x.spent.amount : 0) + sold };
+      }
+      // Live: the balance itself is not taken from the phone's word. It changes when the chain shows it.
+      if (this.mode === 'live') return;
+      if (order.side === 'buy') {
+        x.cash -= sold;
+        x.positions = applyFill(x.positions, { side: 'buy', symbol: order.symbol, amount: received, cash: sold });
       } else {
         x.cash += received;
         x.positions = applyFill(x.positions, { side: 'sell', symbol: order.symbol, amount: sold, cash: received });
       }
     });
-    const proof = txHash ? `\n\n거래 기록: ${shortAddress(txHash)}\n이 기록에는 무엇을 얼마나 바꿨는지만 남고, 누가 했는지는 남지 않습니다.` : '';
+    // A link anyone can open: the public record shows what was swapped, and no wallet of the user's.
+    const proof = txHash && /^0x[0-9a-f]{64}$/i.test(txHash) ? `\n\n거래 기록: https://bscscan.com/tx/${txHash}\n이 기록에는 무엇을 얼마나 바꿨는지만 남고, 누가 했는지는 남지 않습니다.` : '';
+    const left = (label: string) => (this.mode === 'live' ? '\n\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.' : `\n${label}: ${cash(fresh.cash)} ${CASH_SYMBOL}`);
     if (order.side === 'buy') {
-      return { text: `${this.tag}샀습니다.\n\n${order.symbol} ${amount(received)}개 (${cash(sold)} ${CASH_SYMBOL})\n남은 돈: ${cash(fresh.cash)} ${CASH_SYMBOL}${proof}` };
+      return { text: `${this.tag}샀습니다.\n\n${order.symbol} ${amount(received)}개 (${cash(sold)} ${CASH_SYMBOL})${left('남은 돈')}${proof}` };
     }
-    return { text: `${this.tag}팔았습니다.\n\n${order.symbol} ${amount(sold)}개 → ${cash(received)} ${CASH_SYMBOL}\n쓸 수 있는 돈: ${cash(fresh.cash)} ${CASH_SYMBOL}${proof}` };
+    return { text: `${this.tag}팔았습니다.\n\n${order.symbol} ${amount(sold)}개 → ${cash(received)} ${CASH_SYMBOL}${left('쓸 수 있는 돈')}${proof}` };
   }
 }
