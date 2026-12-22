@@ -48,8 +48,6 @@ export interface Order {
   messageId?: number;
   /** When the phone said AnomaPay took the order. */
   sentAt?: number;
-  /** How much of `symbol` the bot saw in the account at that moment: the chain is compared with it. */
-  before?: number;
   txHash?: string;
 }
 
@@ -77,6 +75,8 @@ export interface UserRecord extends Money {
   plans?: Plan[];
   /** Set when the person asked to be told once enough others have used AnomaPay since their deposit. */
   waitForCrowd?: boolean;
+  /** The language of the button next to the message box, once it was changed from English. */
+  buttonLang?: Lang;
   /** Telegram says this person has blocked the bot. Cleared when they write again. */
   blocked?: boolean;
   /** When the hidden balance was last read from the chain. */
@@ -97,6 +97,18 @@ export interface Data {
   counts?: Record<string, number>;
 }
 
+/** Takes the hidden account, and all that was read of it, out of a person's record. */
+export function leaveAccount(u: UserRecord): void {
+  u.account = undefined;
+  u.cash = 0;
+  u.positions = [];
+  u.trail = undefined;
+  u.syncedAt = undefined;
+  u.waitingTold = undefined;
+  u.movedAt = undefined;
+  u.waitForCrowd = undefined;
+}
+
 export class Records {
   protected data: Data = { users: {}, orders: {} };
 
@@ -104,7 +116,7 @@ export class Records {
   protected save(): void {}
 
   user(id: number): UserRecord {
-    let u = this.data.users[String(id)];
+    let u = this.has(id) ? this.data.users[String(id)] : undefined;
     if (!u) {
       u = { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: { day: '', amount: 0 } };
       this.data.users[String(id)] = u;
@@ -118,6 +130,17 @@ export class Records {
     change(u);
     this.save();
     return u;
+  }
+
+  has(id: number): boolean {
+    return Object.hasOwn(this.data.users, String(id));
+  }
+
+  /** Takes a person out for good: everything kept about them, and their orders. */
+  remove(id: number): void {
+    delete this.data.users[String(id)];
+    for (const o of Object.values(this.data.orders)) if (o.userId === id) delete this.data.orders[o.id];
+    this.save();
   }
 
   users(): UserRecord[] {
@@ -138,7 +161,7 @@ export class Records {
   }
 
   order(id: string): Order | undefined {
-    return this.data.orders[id];
+    return Object.hasOwn(this.data.orders, id) ? this.data.orders[id] : undefined;
   }
 
   count(what: 'trades' | 'practiceTrades'): void {
@@ -151,12 +174,18 @@ export class Records {
   /** Orders AnomaPay has taken whose outcome the bot has not seen yet, oldest first. */
   awaited(userId: number): Order[] {
     return Object.values(this.data.orders)
-      .filter((o) => o.userId === userId && (o.status === 'sent' || o.status === 'unknown') && o.before !== undefined)
+      .filter((o) => o.userId === userId && (o.status === 'sent' || o.status === 'unknown'))
       .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0));
   }
 
+  /** Closes every real order that is still open: the account it was made for is no longer looked at. */
+  closeOrders(userId: number): void {
+    for (const o of Object.values(this.data.orders)) if (o.userId === userId && !o.practice && (o.status === 'pending' || o.status === 'sent' || o.status === 'unknown')) o.status = 'cancelled';
+    this.save();
+  }
+
   updateOrder(id: string, change: (o: Order) => void): Order | undefined {
-    const o = this.data.orders[id];
+    const o = this.order(id);
     if (!o) return undefined;
     change(o);
     this.save();

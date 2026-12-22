@@ -1,0 +1,466 @@
+// The bot stays up and keeps its word: odd requests, slow answers, chats that cannot be reached,
+// a disk that fails, two orders at once, and people who want to be forgotten.
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
+import { type AddressInfo, connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { createMiniAppServer } from '../src/bot/server.js';
+import { Sealer, Store } from '../src/bot/store.js';
+import { Lines } from '../src/bot/telegram.js';
+import { Watcher } from '../src/bot/watcher.js';
+import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
+import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { plain } from '../src/core/format.js';
+import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { type Position, DEFAULT_RULES, recovered } from '../src/core/rules.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
+import { settledBy, shareOut } from '../src/core/settle.js';
+import { signInitData } from '../src/core/telegram-auth.js';
+
+const chain = chainOf(SNAPSHOT);
+const text = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
+const folders: string[] = [];
+const folder = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'anomaeasy-'));
+  folders.push(dir);
+  return dir;
+};
+afterAll(() => folders.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+function setup(extra: Partial<EngineOptions> = {}) {
+  let now = Date.UTC(2026, 11, 22, 3);
+  const store = new Store();
+  const sealer = new Sealer();
+  const prices = new PracticePrices();
+  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test', now: () => now, ...extra });
+  const newAccount = () => {
+    const seed = newSeed();
+    const keyring = keyringFromSeed(seed);
+    return { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) };
+  };
+  /** A person with a real account and this much in it. */
+  const person = async (id: number, seen: Record<string, number>) => {
+    engine.see(id, 'en');
+    engine.onAccountCreated(id, newAccount());
+    await engine.onBalances(id, seen);
+    return store.user(id);
+  };
+  const order = async (id: number, said: string) => {
+    const [card] = await engine.onText(id, said);
+    const url = card.buttons?.[0][0].webApp;
+    if (!url) throw new Error(card.text);
+    return new URL(url).searchParams.get('order')!;
+  };
+  return { engine, store, sealer, prices, newAccount, person, order, wait: (ms: number) => (now += ms), at: () => now };
+}
+
+beforeAll(() => initSdkNode());
+
+describe('the web server', () => {
+  const BOT_TOKEN = '1:TEST';
+  const { engine, store, person, order } = setup();
+  const trouble: string[] = [];
+  const changed: number[] = [];
+  const dir = folder();
+  const script = 'const a = 1;\n'.repeat(500);
+  writeFileSync(join(dir, 'index.html'), '<p>hello</p>'.repeat(200));
+  writeFileSync(join(dir, 'app.js'), script);
+  writeFileSync(join(dir, 'pic.png'), 'not packed');
+  const server = createMiniAppServer({
+    engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: dir,
+    send: async () => Promise.reject(new Error('the chat cannot be reached')),
+    onChanged: (id) => void changed.push(id),
+    onTrouble: (what) => void trouble.push(what),
+  });
+  let port = 0;
+  beforeAll(async () => {
+    await new Promise<void>((ok) => server.listen(0, ok));
+    port = (server.address() as AddressInfo).port;
+  });
+  afterAll(() => void server.close());
+
+  /** Sends the line as it is. A browser, or fetch, would tidy the address first. */
+  const raw = (line: string) =>
+    new Promise<string>((done) => {
+      const s = connect(port, '127.0.0.1', () => s.write(`${line}\r\nHost: x\r\nConnection: close\r\n\r\n`));
+      let got = '';
+      s.on('data', (d) => (got += d)).on('close', () => done(got.split('\r\n')[0])).on('error', (e) => done(String(e)));
+    });
+  const get = (path: string, headers: Record<string, string> = {}, method = 'GET') =>
+    new Promise<{ status: number; headers: Record<string, unknown>; body: Buffer }>((done, fail) => {
+      const parts: Buffer[] = [];
+      request({ port, path, method, headers }, (res) => void res.on('data', (d) => parts.push(d)).on('end', () => done({ status: res.statusCode!, headers: res.headers, body: Buffer.concat(parts) }))).on('error', fail).end();
+    });
+
+  it('answers requests that make no sense, and stays up', async () => {
+    // One "GET //" from anybody used to end the whole bot.
+    for (const path of ['//', '///', 'http://[', '/%', '/%00', '/..%2f..%2fetc/passwd', '/../../etc/passwd', '*', '/api/order/%']) expect(await raw(`GET ${path} HTTP/1.1`), path).toMatch(/^HTTP\/1\.1 4\d\d /);
+    expect(await raw('GET /health HTTP/1.1')).toContain('200');
+  });
+
+  it('packs what gets smaller, lets nobody but Telegram frame the wallet, and takes only GET', async () => {
+    const page = await get('/', { 'accept-encoding': 'gzip, br' });
+    expect(page.headers).toMatchObject({ 'content-encoding': 'br', 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', vary: 'accept-encoding' });
+    expect(page.headers['content-security-policy']).toBe("frame-ancestors 'self' https://*.telegram.org");
+    expect(brotliDecompressSync(page.body).toString()).toBe('<p>hello</p>'.repeat(200));
+    const js = await get('/app.js', { 'accept-encoding': 'gzip' });
+    expect(gunzipSync(js.body).toString()).toBe(script);
+    expect(js.body.length).toBeLessThan(script.length / 10);
+    expect((await get('/app.js')).body.toString()).toBe(script);
+    const picture = await get('/pic.png', { 'accept-encoding': 'gzip, br' });
+    expect(picture.headers['content-encoding']).toBeUndefined();
+    expect(picture.body.toString()).toBe('not packed');
+    const head = await get('/app.js', {}, 'HEAD');
+    expect(head).toMatchObject({ status: 200, body: Buffer.alloc(0) });
+    expect(head.headers['content-length']).toBe(String(script.length));
+    expect((await get('/app.js', {}, 'POST')).status).toBe(405);
+  });
+
+  it('tells the phone that its work was done even when the chat cannot be reached', async () => {
+    await person(7, { USDT: 100 });
+    const id = await order(7, 'buy 10 pepe');
+    changed.length = 0;
+    const res = await fetch(`http://127.0.0.1:${port}/api/order/${id}/result`, { method: 'POST', headers: { 'x-telegram-init-data': signInitData({ id: 7 }, BOT_TOKEN) }, body: JSON.stringify({ sent: true }) });
+    expect(res.status).toBe(200);
+    expect(store.order(id)!.status).toBe('sent');
+    expect(changed).toEqual([7]);
+    expect(trouble).toContain('A message could not be delivered');
+  });
+
+  it('stops watching when the phone says so: the keys and what was read with them are gone', async () => {
+    const headers = { 'x-telegram-init-data': signInitData({ id: 8 }, BOT_TOKEN) };
+    await person(8, { USDT: 100, PEPE: 5 });
+    const id = await order(8, 'buy 10 pepe');
+    engine.onOrderSent(8, id);
+    const me = await (await fetch(`http://127.0.0.1:${port}/api/unwatch`, { method: 'POST', headers, body: '{}' })).json();
+    expect(me).toMatchObject({ hasAccount: false, payAddress: null, trail: [], costs: {} });
+    expect(store.user(8).account).toBeUndefined();
+    expect(store.awaited(8)).toEqual([]);
+  });
+});
+
+describe('orders', () => {
+  it('writes amounts so that the phone can read them, however small', async () => {
+    expect([5e-7, 1e-18, 0.1, 1234567.25, 1e21].map(plain)).toEqual(['0.0000005', '0.000000000000000001', '0.1', '1234567.25', '1000000000000000000000']);
+    const { engine, store, person, order } = setup();
+    await person(1, { USDT: 1, WBNB: 5e-7 });
+    expect(store.order(await order(1, 'sell all bnb'))!.sellAmount).toBe('0.0000005');
+    expect(text(await engine.onText(1, 'balance'))).not.toMatch(/e-7/);
+  });
+
+  it('checks the limits again when the phone opens an order: another one may have gone out since', async () => {
+    const { engine, store, person, order } = setup();
+    await person(1, { USDT: 500 });
+    store.update(1, (u) => (u.rules.maxPerDay = 100));
+    const [first, second] = [await order(1, 'buy 60 pepe'), await order(1, 'buy 60 tesla')];
+    expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: 60_000 });
+    engine.onOrderSent(1, first);
+    const opened = engine.openOrder(1, second) as { refused: Reply };
+    expect(opened.refused.text).toContain('You set a limit of 100 USDT per day. You have spent 60 USDT today');
+    expect(store.order(second)!.status).toBe('cancelled');
+    expect(engine.openOrder(2, first)).toBeUndefined();
+  });
+
+  it('says how long an order is still good for, whatever the phone thinks the time is', async () => {
+    const { engine, person, order, wait } = setup();
+    await person(1, { USDT: 100 });
+    const id = await order(1, 'buy 10 pepe');
+    wait(45_000);
+    expect(engine.openOrder(1, id)).toMatchObject({ left: 15_000 });
+    wait(45_000);
+    expect(engine.openOrder(1, id)).toMatchObject({ left: 0 });
+  });
+
+  it('fills a practice order once, even when Approve is pressed twice while the price is being read', async () => {
+    const { engine, store } = setup({ miniAppUrl: undefined, mode: 'practice' });
+    engine.see(1, 'en');
+    await engine.onStart(1, 'practice');
+    const [card] = await engine.onText(1, 'buy 10 pepe');
+    const approve = card.buttons![0][0].data!;
+    const both = await Promise.all([engine.onButton(1, approve), engine.onButton(1, approve)]);
+    expect(both.map(text).filter((t) => t.includes('You bought'))).toHaveLength(1);
+    expect(store.user(1).practice).toMatchObject({ cash: 90, spent: { amount: 10 } });
+  });
+
+  it('asks again with the same kind of money the expired order was made with', async () => {
+    const { engine, store, person, wait } = setup({ miniAppUrl: undefined });
+    await person(1, { USDT: 100 });
+    const [card] = await engine.onText(1, 'buy 10 pepe');
+    await engine.onStart(1, 'practice');
+    wait(61_000);
+    const [late] = await engine.onButton(1, card.buttons![1][0].data!);
+    expect(late.text).toContain('60 seconds are over');
+    const [again] = await engine.onButton(1, late.buttons![0][0].data!);
+    expect(again.text).not.toContain('Practice');
+    expect(store.order(again.card!)!.practice).toBeUndefined();
+  });
+
+  it('does not offer "add money" when it is the day’s own limit that is used up', async () => {
+    const { engine, store, person } = setup();
+    await person(1, { USDT: 500 });
+    store.update(1, (u) => {
+      u.rules.maxPerDay = 100;
+      u.spent = { day: '2026-12-22', amount: 100 };
+    });
+    const [reply] = await engine.onButton(1, 'buy:c:PEPE');
+    expect(reply.text).toContain('have spent 100 USDT today');
+    expect(reply.buttons!.flat().map((b) => b.data)).toContain('rules');
+    expect(reply.buttons!.flat().map((b) => b.data)).not.toContain('dep');
+  });
+});
+
+describe('two orders at once', () => {
+  const w = (units: number) => ({ units });
+  it('finds the orders whose amounts come nearest to what moved', () => {
+    const [a, b, c] = [w(100), w(100), w(10)];
+    expect(settledBy([a], 104)).toEqual([a]);
+    expect(settledBy([a], 40)).toEqual([]);
+    expect(settledBy([a, b], 101)).toEqual([a]);
+    expect(settledBy([a, b], 190)).toEqual([a, b]);
+    expect(settledBy([c, a], 101)).toEqual([a]);
+    expect(shareOut([a, b], 190)).toMatchObject([{ got: 95 }, { got: 95 }]);
+    // Far more than they explain: something else came too, and it is not theirs.
+    expect(shareOut([c], 200)).toMatchObject([{ got: 10 }]);
+  });
+
+  it('does not count one change of the balance for both', async () => {
+    const { engine, store, prices, person, order } = setup();
+    prices.set('PEPE', 0.00001);
+    await person(1, { USDT: 500 });
+    const [a, b] = [await order(1, 'buy 50 pepe'), await order(1, 'buy 50 pepe')];
+    engine.onOrderSent(1, a);
+    engine.onOrderSent(1, b);
+    const each = 5_000_000;
+    const news = await engine.onBalances(1, { USDT: 450, PEPE: each });
+    expect(news).toHaveLength(1);
+    expect(news[0].text).toContain('You bought 5,000,000 PEPE');
+    expect([a, b].map((id) => store.order(id)!.status).sort()).toEqual(['filled', 'sent']);
+    const rest = await engine.onBalances(1, { USDT: 400, PEPE: each * 2 });
+    expect(rest).toHaveLength(1);
+    expect(rest[0].text).toContain('You bought 5,000,000 PEPE');
+    expect(store.awaited(1)).toEqual([]);
+    expect(store.user(1).trail!.filter((s) => s.kind === 'trade')).toHaveLength(2);
+  });
+
+  it('tells a buy and a sell apart that finish together', async () => {
+    const { engine, prices, person, order } = setup();
+    prices.set('PEPE', 0.00001);
+    await person(1, { USDT: 100, TSLAB: 1 });
+    const [buy, sell] = [await order(1, 'buy 20 pepe'), await order(1, 'sell all tesla')];
+    engine.onOrderSent(1, buy);
+    engine.onOrderSent(1, sell);
+    const got = PRACTICE_PRICES.TSLAB;
+    const news = text(await engine.onBalances(1, { USDT: 100 - 20 + got, PEPE: 2_000_000 }));
+    expect(news).toContain('You bought 2,000,000 PEPE</b> for 20 USDT');
+    expect(news).toContain(`You sold 1 TSLAB</b> for ${got} USDT`);
+  });
+
+  it('closes what the old account was waiting for when the account is changed', async () => {
+    const { engine, store, person, order, newAccount, wait } = setup();
+    await person(1, { USDT: 100, PEPE: 3_000_000 });
+    const id = await order(1, 'sell all pepe');
+    engine.onOrderSent(1, id);
+    engine.onAccountCreated(1, newAccount());
+    expect(store.awaited(1)).toEqual([]);
+    // The new account is empty: that is not "you sold", and later not "your order did not show up".
+    expect(await engine.onBalances(1, { USDT: 0 })).toEqual([]);
+    wait(11 * 60_000);
+    expect(await engine.onBalances(1, { USDT: 0 })).toEqual([]);
+  });
+
+  it('closes an order quietly when the chain had shown the trade before the phone could say "sent"', async () => {
+    const { engine, store, person, order, wait } = setup();
+    await person(1, { USDT: 100 });
+    const id = await order(1, 'buy 10 pepe');
+    wait(50_000);
+    expect(text(await engine.onBalances(1, { USDT: 90, PEPE: 1_000_000 }))).toContain('You bought 1,000,000 PEPE');
+    expect(engine.onOrderSent(1, id)).toEqual([]);
+    expect(store.order(id)!.status).toBe('filled');
+    wait(11 * 60_000);
+    expect(await engine.onBalances(1, { USDT: 90, PEPE: 1_000_000 })).toEqual([]);
+  });
+});
+
+describe('what the bot says by itself', () => {
+  it('says it again when Telegram did not take the message, and only then', async () => {
+    const { engine, store, prices, person } = setup();
+    await person(1, { USDT: 100 });
+    await engine.onText(1, 'alert pepe above 0.00002');
+    prices.set('PEPE', 0.000021);
+    expect(await engine.tick()).toHaveLength(1);
+    // Not delivered, and by now the price has turned. It was reached all the same.
+    prices.set('PEPE', 0.00001);
+    const [again] = await engine.tick();
+    expect(again.reply.text).toContain('Now 0.000021 USDT');
+    again.told();
+    expect(await engine.tick()).toEqual([]);
+    expect(store.user(1).alerts).toEqual([]);
+  });
+
+  it('asks for a scheduled buy until the message got through, then waits for the next time', async () => {
+    const { engine, store, person, at, wait } = setup();
+    await person(1, { USDT: 100 });
+    await engine.onText(1, 'buy 5 bnb every day at 9');
+    const first = store.user(1).plans![0].nextAt;
+    wait(first - at());
+    expect(await engine.tick()).toHaveLength(1);
+    const [word] = await engine.tick();
+    word.told();
+    expect(await engine.tick()).toEqual([]);
+    expect(store.user(1).plans![0].nextAt).toBe(first + 86_400_000);
+  });
+
+  it('warns at the stop line a second time once the coin has recovered in between', async () => {
+    const at = (alerted: boolean, cheered: boolean): Position[] => [{ symbol: 'PEPE', amount: 100, cost: 100, alerted, cheered }];
+    expect(recovered(DEFAULT_RULES, at(true, false), () => 0.94)).toEqual([]);
+    expect(recovered(DEFAULT_RULES, at(true, false), () => 0.96)).toEqual([{ symbol: 'PEPE', line: 'stop' }]);
+    expect(recovered(DEFAULT_RULES, at(false, true), () => 1.3)).toEqual([]);
+    expect(recovered(DEFAULT_RULES, at(false, true), () => 1.2)).toEqual([{ symbol: 'PEPE', line: 'profit' }]);
+
+    const { engine, prices, person } = setup();
+    await person(1, { USDT: 100, PEPE: 1_000_000 });
+    const round = async (price: number) => {
+      prices.set('PEPE', price);
+      const words = await engine.tick();
+      words.forEach((x) => x.told());
+      return words.length;
+    };
+    const px = PRACTICE_PRICES.PEPE;
+    expect([await round(px * 0.88), await round(px * 0.85), await round(px * 0.97), await round(px * 0.88)]).toEqual([1, 0, 0, 1]);
+    // A new line is a new wish.
+    await engine.onButton(1, 'set:stopLossPct:5');
+    expect(await round(px * 0.88)).toBe(1);
+  });
+
+  it('takes no alert or plan that can never come true', async () => {
+    const { engine, store, person } = setup();
+    await person(1, { USDT: 100 });
+    for (const data of ['alert:p:PEPE:-100', 'alert:p:PEPE:-250', 'plan:e:PEPE:0:day', 'plan:e:PEPE:-5:day', 'rule:constructor', 'rule:__proto__']) expect(text(await engine.onButton(1, data)), data).not.toMatch(/I will/);
+    expect(store.user(1).alerts ?? []).toEqual([]);
+    expect(store.user(1).plans ?? []).toEqual([]);
+  });
+});
+
+describe('being forgotten', () => {
+  it('deletes everything after asking once, and has nothing left to say', async () => {
+    const { engine, store, person, order } = setup();
+    await person(1, { USDT: 100, PEPE: 5_000_000 });
+    await person(2, { USDT: 50 });
+    const id = await order(1, 'buy 10 pepe');
+    const [ask] = await engine.onText(1, '/forget');
+    expect(ask.text).toContain('Your money is not touched');
+    expect(store.user(1).account).toBeDefined();
+    const [word] = await engine.tick();
+    const [done] = await engine.onButton(1, ask.buttons![0][0].data!);
+    expect(done.text).toContain('I know nothing about you any more');
+    expect(store.has(1)).toBe(false);
+    expect(store.order(id)).toBeUndefined();
+    // A message that was on its way at that moment does not bring the record back.
+    word?.told();
+    expect(store.has(1)).toBe(false);
+    expect(store.user(2).cash).toBe(50);
+  });
+
+  it('understands the wish in both languages', async () => {
+    const { engine } = setup();
+    for (const said of ['forget me', 'delete my data', '내 정보 모두 지우기', '내 정보 지워줘', '탈퇴']) expect((await engine.onText(9, said))[0].buttons![0][0].data, said).toBe('forget:yes');
+  });
+});
+
+describe('the file on the disk', () => {
+  it('is complete, readable by this program only, and survives a damaged copy', () => {
+    const file = join(folder(), 'deep', 'store.json');
+    const store = new Store(file);
+    store.update(1, (u) => (u.lang = 'ko'));
+    store.flush();
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(new Store(file).user(1).lang).toBe('ko');
+    writeFileSync(file, '{"users":{"1":{"id"');
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const again = new Store(file);
+    expect(again.user(1).lang).toBe('ko');
+    expect(readFileSync(`${file}.damaged`, 'utf8')).toBe('{"users":{"1":{"id"');
+    // With no usable copy it does not start with an empty memory, which would then be written over it.
+    writeFileSync(file, 'x');
+    writeFileSync(`${file}.bak`, 'y');
+    expect(() => new Store(file)).toThrow(/is damaged/);
+    quiet.mockRestore();
+  });
+
+  it('is written by itself a moment after a change, and says when it cannot be', async () => {
+    const dir = folder();
+    const file = join(dir, 'store.json');
+    const store = new Store(file);
+    store.update(1, (u) => (u.lang = 'ko'));
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(file, 'utf8')).users['1'].lang).toBe('ko'));
+    const told: unknown[] = [];
+    store.onTrouble = (e) => void told.push(e);
+    rmSync(dir, { recursive: true });
+    store.update(1, (u) => (u.lang = 'en'));
+    await vi.waitFor(() => expect(told).toHaveLength(1));
+  });
+
+  it('knows whether the key is the one the accounts were sealed with', () => {
+    const phrase = 'a phrase of twenty characters';
+    const sealed = new Sealer(phrase).seal('secret');
+    expect(new Sealer(phrase).fits(sealed)).toBe(true);
+    expect(new Sealer(`${phrase}!`).fits(sealed)).toBe(false);
+    expect(new Sealer(phrase).fits('nonsense')).toBe(false);
+  });
+});
+
+describe('the watcher', () => {
+  afterEach(() => vi.useRealTimers());
+  const HOUR = 3600_000;
+
+  it('reads every account closely for two hours after its owner was here, then each in its turn', async () => {
+    let now = 0;
+    const { engine, store, sealer, person } = setup();
+    for (const id of [1, 2, 3]) await person(id, { USDT: 1 });
+    const read: number[] = [];
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined, readDeposit: async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n }) as never, now: () => now });
+    watcher.syncUser = async (id: number) => (read.push(id), true);
+    await watcher.tick();
+    expect(read).toEqual([1, 2, 3]);
+    now = 3 * HOUR;
+    watcher.here(2);
+    read.length = 0;
+    for (let i = 0; i < 10; i++) await watcher.tick();
+    expect(read.filter((id) => id === 2)).toHaveLength(10);
+    expect(read.filter((id) => id === 1)).toHaveLength(1);
+    expect(read.filter((id) => id === 3)).toHaveLength(1);
+  });
+
+  it('plans one row of looks per person, however often the phone reports', async () => {
+    vi.useFakeTimers();
+    const { engine, store, sealer, person } = setup();
+    await person(1, { USDT: 1 });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined });
+    let looks = 0;
+    watcher.syncUser = async () => (looks++, true);
+    for (let i = 0; i < 20; i++) watcher.soon(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(looks).toBe(3);
+  });
+});
+
+describe('one line per chat', () => {
+  it('keeps the order inside a chat and lets nobody wait for anybody else', async () => {
+    const lines = new Lines();
+    const log: string[] = [];
+    const slow = async (name: string, ms: number) => {
+      await new Promise((ok) => setTimeout(ok, ms));
+      log.push(name);
+    };
+    void lines.run(1, () => slow('a1', 40));
+    void lines.run(1, async () => Promise.reject(new Error('lost'))).catch(() => log.push('a2 failed'));
+    void lines.run(1, () => slow('a3', 0));
+    void lines.run(2, () => slow('b1', 0));
+    await lines.idle();
+    expect(log).toEqual(['b1', 'a1', 'a2 failed', 'a3']);
+  });
+});

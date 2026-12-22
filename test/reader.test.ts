@@ -149,3 +149,45 @@ describe('how coins are shown', () => {
     expect(coinOf('NEWCOIN').short).toBe('NEWCOIN');
   });
 });
+
+describe('sentences that are easy to misread', () => {
+  const kind = (text: string) => parseIntent(chain, text).kind;
+  it('never takes "don’t buy" or "not this one" for an order', () => {
+    for (const text of ["don't buy pepe 10", 'do not sell pepe', 'never buy 10 pepe', '페페 10달러 사지 마', '페페 팔지마', '페페 안 사', '페페 말고 비앤비 10달러 사', 'cancel buy 10 pepe']) expect(kind(text), text).toBe('unknown');
+  });
+  it('sees the wish to buy only where it is one', () => {
+    for (const text of ['감사합니다', '회사 어디야', '사람 있어요?', '이사 갔어']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'unknown', reason: 'unclear' });
+    for (const text of ['페페 10달러 사', '페페10달러사', '페페 10달러 사줘', '페페 10달러 사고 싶어', '페페 10달러 살게']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'buy', spend: '10', token: { symbol: 'PEPE' } });
+    expect(parseIntent(chain, '사기')).toEqual({ kind: 'pick', side: 'buy' });
+    expect(parseIntent(chain, '팔기')).toEqual({ kind: 'pick', side: 'sell' });
+  });
+  it('sells what is left over when told what to keep', () => {
+    const share = (text: string) => {
+      const i = parseIntent(chain, text);
+      return i.kind === 'sell' ? Number(i.fraction.toFixed(6)) : i.kind;
+    };
+    expect(share('sell all pepe but 10%')).toBe(0.9);
+    expect(share('페페 10%만 남기고 다 팔아')).toBe(0.9);
+    expect(share('페페 절반만 남기고 팔아')).toBe(0.5);
+    expect(share('sell everything except 100 pepe')).toBe('pick');
+    expect(share('sell all pepe')).toBe(1);
+    expect(share('sell 0% pepe')).toBe('pick');
+    expect(share('sell 150% pepe')).toBe('pick');
+  });
+  it('asks again instead of taking the first digit of "2,5"', () => {
+    for (const text of ['매일 2,5달러 페페', 'buy 2,5 bnb every day at 9', 'alert bnb above 1,5', '비앤비 1,5 넘으면 알려줘', 'buy 2,5 pepe']) expect(parseIntent(chain, text), text).toEqual({ kind: 'unknown', reason: 'no-amount' });
+    expect(parseIntent(chain, 'buy 1,000 pepe')).toMatchObject({ kind: 'buy', spend: '1000' });
+  });
+  it('takes the number with a unit for the money, and asks when two could be meant', () => {
+    expect(parseIntent(chain, 'buy 3 pepe for $20')).toMatchObject({ spend: '20' });
+    expect(parseIntent(chain, 'buy 10 20 pepe')).toMatchObject({ kind: 'pick', side: 'buy', token: { symbol: 'PEPE' } });
+    expect(parseIntent(chain, 'buy 0 pepe')).toMatchObject({ kind: 'pick' });
+  });
+  it('finds the wish inside a polite sentence, and a command with the bot’s name behind it', () => {
+    for (const text of ['잔고 보여줘', '내 잔고 확인', 'show me my balance', 'my balance', 'what do I have?', '/balance@AnomaEASYbot']) expect(kind(text), text).toBe('balance');
+    expect(kind('알림 보여줘')).toBe('alerts');
+  });
+  it('is not confused by words every object knows', () => {
+    for (const text of ['buy 10 constructor', 'buy 10 __proto__', 'alert toString above 5']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'unknown', reason: 'no-token' });
+  });
+});

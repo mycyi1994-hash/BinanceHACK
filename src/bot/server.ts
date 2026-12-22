@@ -1,14 +1,13 @@
 // The small web server behind the phone screens: it serves their files and takes what the phone
 // reports. Every request must carry Telegram's signed start data, so the server knows which
 // person is calling without any login of its own.
-import { createReadStream, existsSync, statSync } from 'node:fs';
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http';
-import { extname, join, normalize, resolve, sep } from 'node:path';
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Leg } from '../core/outside.js';
 import type { Rules } from '../core/rules.js';
 import { verifyInitData } from '../core/telegram-auth.js';
 import type { Ask, Engine, Reply } from './engine.js';
+import { fileServer } from './files.js';
 import { Limiter } from './limiter.js';
 import type { Records, UserRecord } from './records.js';
 
@@ -30,12 +29,12 @@ export interface ServerOptions {
   onGasAsked?: (userId: number) => Promise<boolean>;
   /** Requests one person may make at once, and how fast they come back. */
   limiter?: Limiter;
+  /** Told whenever a person's phone asks for something. */
+  onHere?: (userId: number) => void;
+  /** Told when something went wrong that the phone cannot do anything about. */
+  onTrouble?: (what: string, error: unknown) => void;
 }
 
-const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
-};
 const HEX = (bytes: number) => new RegExp(`^0x[0-9a-f]{${bytes * 2}}$`);
 
 async function body(req: IncomingMessage, limit = 16_384): Promise<Record<string, unknown>> {
@@ -65,8 +64,16 @@ function legOf(v: unknown): Leg | undefined {
 }
 
 export function createMiniAppServer(o: ServerOptions) {
-  const root = resolve(o.staticDir);
+  const file = fileServer(o.staticDir);
   const limiter = o.limiter ?? new Limiter(60, 60_000);
+
+  /**
+   * Writes into the person's chat without the phone waiting for it. What the phone asked for is
+   * done by then: a chat that cannot be reached must not make it look as if it had failed.
+   */
+  const tell = (userId: number, replies: Reply[]): void => {
+    if (replies.length) void o.send(userId, replies).catch((e) => o.onTrouble?.('A message could not be delivered', e));
+  };
 
   const describe = (u: UserRecord) => ({
     mode: o.mode,
@@ -86,6 +93,7 @@ export function createMiniAppServer(o: ServerOptions) {
     if (!auth.ok) return json(res, 401, { error: auth.reason });
     const userId = auth.user.id;
     if (!limiter.take(userId)) return json(res, 429, { error: 'too-many-requests' });
+    o.onHere?.(userId);
     const zone = req.headers['x-time-zone'];
     if (typeof zone === 'string' && zone) o.engine.setZone(userId, zone);
     const route = `${req.method} ${path}`;
@@ -127,10 +135,14 @@ export function createMiniAppServer(o: ServerOptions) {
           depositAddress: b.depositAddress!,
           viewKeys: { encryptionPrivateKey: v.encryptionPrivateKey, nullifierKey: v.nullifierKey, discoveryPrivateKey: v.discoveryPrivateKey, discoveryPublicKey: v.discoveryPublicKey },
         });
-        await o.send(userId, replies);
+        tell(userId, replies);
         o.onChanged?.(userId);
         return json(res, 200, { ok: true });
       }
+
+      case 'POST /api/unwatch':
+        tell(userId, o.engine.stopWatching(userId));
+        return json(res, 200, describe(o.store.user(userId)));
 
       case 'POST /api/sync': {
         // `moved`: the phone traded or sent money out (not a deposit), see Engine.onPhoneMoved.
@@ -182,15 +194,18 @@ export function createMiniAppServer(o: ServerOptions) {
       const order = o.store.order(m[1]);
       if (!order || order.userId !== userId) return json(res, 404, { error: 'no-order' });
       if (req.method === 'GET' && !m[2]) {
-        const { id, side, symbol, sellAmount, expected, status, expiresAt, practice } = order;
-        return json(res, 200, { id, side, symbol, sellAmount, expected, status, expiresAt, practice: practice === true });
+        const opened = o.engine.openOrder(userId, order.id)!;
+        if ('refused' in opened) return json(res, 409, { error: 'refused', text: plain(opened.refused.text) });
+        const { id, side, symbol, sellAmount, expected, status, practice } = opened.order;
+        // How long is left, not until when: the phone's clock may be wrong.
+        return json(res, 200, { id, side, symbol, sellAmount, expected, status, left: opened.left, practice: practice === true });
       }
       if (req.method === 'POST' && m[2] === '/approve') {
         // Pretend money only. A real order is signed on the phone; this server could not do it.
         if (!order.practice) return json(res, 409, { error: 'signed-on-the-phone' });
         const { ok, received, reply } = await o.engine.approvePractice(userId, order.id);
         if (!ok) return json(res, 409, { error: 'refused', text: plain(reply.text) });
-        await o.send(userId, [{ ...reply, replaces: order.id }]);
+        tell(userId, [{ ...reply, replaces: order.id }]);
         return json(res, 200, { ok: true, received });
       }
       if (req.method === 'POST' && m[2] === '/result') {
@@ -198,7 +213,7 @@ export function createMiniAppServer(o: ServerOptions) {
         const b = (await body(req)) as { ok?: boolean; received?: number; txHash?: string; error?: string; pending?: boolean; sent?: boolean };
         if (b.sent === true) {
           // AnomaPay has taken the order. From here the bot watches the chain for it.
-          await o.send(userId, o.engine.onOrderSent(userId, order.id));
+          tell(userId, o.engine.onOrderSent(userId, order.id));
           o.onChanged?.(userId, true);
           return json(res, 200, { ok: true });
         }
@@ -208,7 +223,7 @@ export function createMiniAppServer(o: ServerOptions) {
           b.ok === true && typeof b.received === 'number' && b.received > 0
             ? { ok: true as const, received: b.received, txHash: typeof b.txHash === 'string' ? b.txHash.slice(0, 80) : undefined }
             : { ok: false as const, error: String(b.error ?? 'unknown').slice(0, 200), pending: b.pending === true };
-        await o.send(userId, o.engine.onOrderResult(userId, order.id, result));
+        tell(userId, o.engine.onOrderResult(userId, order.id, result));
         o.onChanged?.(userId);
         return json(res, 200, { ok: true });
       }
@@ -216,25 +231,19 @@ export function createMiniAppServer(o: ServerOptions) {
     return json(res, 404, { error: 'not-found' });
   };
 
-  return createServer((req, res) => {
-    const path = new URL(req.url ?? '/', 'http://x').pathname;
+  /** The path asked for, or nothing if the request line makes no sense (anyone can send anything). */
+  const pathOf = (url = '/'): string | undefined => (URL.canParse(url, 'http://x') ? new URL(url, 'http://x').pathname : undefined);
+
+  const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const path = pathOf(req.url);
+    if (path === undefined) return void res.writeHead(400, { 'content-type': 'text/plain' }).end('Bad request');
     // For the host's "is it up" check.
-    if (path === '/health') {
-      res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
-      return;
-    }
-    if (path.startsWith('/api/')) {
-      api(req, res, path).catch(() => (res.headersSent ? res.end() : json(res, 400, { error: 'bad-request' })));
-      return;
-    }
-    const file = normalize(join(root, path === '/' ? 'index.html' : path));
-    if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
-      res.writeHead(404).end('Not found');
-      return;
-    }
-    // Built files carry their content's fingerprint in the name, so a phone may keep them for good.
-    const keep = /^\/assets\//.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache';
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': keep });
-    createReadStream(file).pipe(res);
+    if (path === '/health') return void res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
+    return path.startsWith('/api/') ? api(req, res, path) : file(req, res, path);
+  };
+
+  // Whatever a request brings, it ends in an answer to that request and never in the bot stopping.
+  return createServer((req, res) => {
+    answer(req, res).catch(() => (res.headersSent ? res.destroy() : json(res, 400, { error: 'bad-request' })));
   });
 }

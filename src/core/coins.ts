@@ -63,7 +63,7 @@ export interface Coin {
 }
 
 export function coinOf(symbol: string, lang: Lang = 'en', token?: TokenInfo): Coin {
-  const look = LOOKS[symbol];
+  const look = Object.hasOwn(LOOKS, symbol) ? LOOKS[symbol] : undefined;
   const short = look?.short ?? symbol;
   const name = (lang === 'ko' ? look?.ko : undefined) ?? look?.name ?? token?.name ?? symbol;
   return { symbol, emoji: look?.emoji ?? '🪙', shelf: look?.shelf ?? (token?.kind === 'bstock' ? 'stock' : 'coin'), short, name };

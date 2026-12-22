@@ -26,6 +26,14 @@ export interface Reply {
   replaces?: string;
 }
 
+/** Something the bot says by itself, without having been asked. */
+export interface Word {
+  userId: number;
+  reply: Reply;
+  /** To be called once the message has reached the chat. Until then the bot says it again next time. */
+  told: () => void;
+}
+
 /** Lays buttons out in rows of so many. */
 export const rowsOf = <T>(items: T[], perRow: number): T[][] => Array.from({ length: Math.ceil(items.length / perRow) }, (_, i) => items.slice(i * perRow, (i + 1) * perRow));
 

@@ -45,11 +45,15 @@ export function eyeView(desk: Desk) {
   }
 
   async function recordOf(hash: string, u: UserRecord): Promise<PublicRecord | undefined> {
-    const known = records.get(hash);
-    if (known || !o.lookUp) return known;
-    const record = await o.lookUp(hash, [u.account?.depositAddress ?? '']);
+    // The answer says whether this person's address stands in it, so it is kept for this address only.
+    const mine = u.account?.depositAddress;
+    if (!mine || !o.lookUp) return undefined;
+    const key = `${hash} ${mine}`;
+    const known = records.get(key);
+    if (known) return known;
+    const record = await o.lookUp(hash, [mine]);
     if (records.size > 1_000) records.clear();
-    records.set(hash, record);
+    records.set(key, record);
     return record;
   }
 
@@ -86,16 +90,18 @@ export function eyeView(desk: Desk) {
   }
 
   /** For someone who asked to be told: have enough others used AnomaPay since their money came in? Counted every ten minutes. */
-  async function betterMoment(u: UserRecord): Promise<Reply | undefined> {
+  async function betterMoment(u: UserRecord): Promise<{ reply: Reply; told: (x: UserRecord) => void } | undefined> {
     const now = clock();
     if (!u.waitForCrowd || !o.crowd || now - (crowdAskedAt.get(u.id) ?? 0) < 600_000) return undefined;
     crowdAskedAt.set(u.id, now);
     const verdict = await within(7_000, assess(u.trail ?? [], now, (a, b) => o.crowd!.between(a, b), true));
     const others = verdict?.hiding.others;
     if (others === undefined || others < GOOD_COMPANY) return undefined;
-    store.update(u.id, (x) => (x.waitForCrowd = undefined));
     const w = words(u);
-    return { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.seeEye, data: 'eye' }]] };
+    return {
+      reply: { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.seeEye, data: 'eye' }]] },
+      told: (x) => (x.waitForCrowd = undefined),
+    };
   }
 
   return { eyeData, eye, waitForCrowd, betterMoment };

@@ -117,7 +117,10 @@ export class Chat {
     if (this.busy) return;
     const said = await this.engine.tick();
     if (this.over) return;
-    for (const { reply } of said) this.put(reply);
+    for (const { reply, told } of said) {
+      this.put(reply);
+      told();
+    }
     if (said.length) this.after();
   }
 

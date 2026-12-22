@@ -47,7 +47,7 @@ const en = {
     alertMe: '🔔 Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', tradeList: 'What can I trade?',
     perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
-    waitCrowd: '🔔 Tell me when it is a better moment',
+    waitCrowd: '🔔 Tell me when it is a better moment', forget: 'Delete everything',
   },
   practiceTag: '🧪 <i>Practice</i>\n\n',
 
@@ -92,6 +92,7 @@ const en = {
   noAmount: 'How much? For example <code>buy 10 PEPE</code> spends 10 USDT, and <code>alert PEPE -10%</code> waits for a 10% fall.',
   oldButton: 'That button no longer works.',
   tooFast: 'That was a lot at once. Please try again in a few seconds.',
+  onlyText: 'I can only read text. Type for example <code>buy 10 PEPE</code>, or tap Menu.',
   yourId: (id: number) => `Your Telegram number is <code>${id}</code>. Whoever runs this bot can put it into OPERATOR_CHAT_ID to be told when something breaks.`,
 
   // ---------- choosing ----------
@@ -105,6 +106,7 @@ const en = {
   pickPlanEvery: (c: Coin, n: number) => `${c.emoji} <b>${USDT(n)} of ${title(c)}</b>\n\nHow often should I ask? For another time, type for example <code>buy ${cash(n)} ${esc(c.short)} every Friday at 21:30</code>.`,
   pickAmount: (c: Coin, px: number | undefined, money: number) =>
     `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${USDT(money)}\n\nHow much would you like to spend? Round amounts like these are common, so they stand out less.`,
+  dayUsedUp: (c: Coin, limit: number, spent: number) => `${c.emoji} <b>${title(c)}</b>\n\nYou set a limit of ${USDT(limit)} per day and have spent ${USDT(spent)} today. You can buy again tomorrow, or change the limit.`,
   pickSell: '<b>What would you like to sell?</b>',
   nothingToSell: 'You have nothing to sell yet.',
   pickShare: (c: Coin, held: number, value: number | undefined) =>
@@ -212,7 +214,7 @@ const en = {
     `📉 <b>${title(c)} is down ${percent(change).slice(1)} since you bought it</b>\n\nYou paid ${USDT(cost)}, now it is worth ${USDT(value)}. Your line is −${line}%.\n\nSell? Nothing is sold until you approve.`,
   profit: (c: Coin, change: number, cost: number, value: number, line: number) =>
     `📈 <b>${title(c)} is up ${percent(change).slice(1)} since you bought it</b>\n\nYou paid ${USDT(cost)}, now it is worth ${USDT(value)}. Your line is +${line}%.\n\nTake the profit? Nothing is sold until you approve.`,
-  kept: (c: Coin) => `${title(c)} stays. I will not repeat this alert unless you buy more.`,
+  kept: (c: Coin) => `${title(c)} stays. I will stay quiet about this line until the price has come halfway back, or you buy more.`,
 
   alerts: (lines: string[]) =>
     `🔔 <b>Price alerts</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap a number to delete it.` : 'None yet.'}\n\nTo add one, type <code>alert BNB above 1000</code> or <code>alert PEPE -10%</code>.`,
@@ -249,6 +251,15 @@ const en = {
   },
   ruleSet: 'Changed.\n\n',
 
+  // ---------- being forgotten ----------
+  forgetAsk:
+    '<b>Delete everything I know about you?</b>\n\n' +
+    'That is the see-only keys of your account, your limits, alerts, scheduled buys and orders, and the list of your trades. After that I can no longer read your balance or warn you.\n\n' +
+    'Your money is not touched. It stays in your account, and the key to it is on your phone. This chat itself is kept by Telegram, so delete it there if you want it gone.',
+  forgotten:
+    '<b>Done. I know nothing about you any more.</b>\n\nYour account and your money are still in your wallet. If you want me to watch over it again, open the wallet and switch that on in the settings.',
+  notWatching: '<b>I no longer watch your account</b>\n\nI deleted its see-only keys, so I can neither read your balance nor warn you. You can switch it on again in the wallet’s settings.',
+
   // ---------- the bot's own page in Telegram ----------
   profile: {
     short: 'Trade on BNB Chain without being watched. The record shows the trade, not you. Unofficial, open source.',
@@ -259,7 +270,7 @@ const en = {
       '• It speaks first: price alerts, scheduled buys, stop and profit lines\n' +
       '• Try everything with pretend money\n\n' +
       'Independent open-source project, not made by Anoma, AnomaPay or Binance.',
-    commands: { start: 'Menu', buy: 'Buy', sell: 'Sell', balance: 'What I have', stranger: 'How a stranger sees me', alerts: 'Price alerts', plans: 'Scheduled buys', limits: 'My limits', practice: 'Practice with pretend money', language: 'English / 한국어', help: 'What you can type' },
+    commands: { start: 'Menu', buy: 'Buy', sell: 'Sell', balance: 'What I have', stranger: 'How a stranger sees me', alerts: 'Price alerts', plans: 'Scheduled buys', limits: 'My limits', practice: 'Practice with pretend money', language: 'English / 한국어', help: 'What you can type', forget: 'Delete what the bot knows about me' },
     menuButton: 'Wallet',
   },
 };
@@ -281,7 +292,7 @@ const ko: Words = {
     alertMe: '🔔 사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', tradeList: '살 수 있는 것 보기',
     perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
-    waitCrowd: '🔔 더 좋은 때 알려 주기',
+    waitCrowd: '🔔 더 좋은 때 알려 주기', forget: '모두 지우기',
   },
   practiceTag: '🧪 <i>연습</i>\n\n',
 
@@ -324,6 +335,7 @@ const ko: Words = {
   noAmount: '얼마나 할까요? <code>페페 10달러 사</code>는 10 USDT어치를 사고, <code>페페 10% 내리면 알려줘</code>는 10% 내리기를 기다립니다.',
   oldButton: '이 버튼은 이제 쓸 수 없습니다.',
   tooFast: '한꺼번에 너무 많이 왔습니다. 몇 초 뒤에 다시 해 주세요.',
+  onlyText: '저는 글자만 읽을 수 있습니다. <code>페페 10달러 사</code>처럼 적거나 메뉴를 눌러 주세요.',
   yourId: (id) => `내 텔레그램 번호는 <code>${id}</code>입니다. 이 봇을 운영하는 사람은 이 번호를 OPERATOR_CHAT_ID에 넣으면 고장이 났을 때 알림을 받습니다.`,
 
   list: (memes, stocks, coins) =>
@@ -336,6 +348,7 @@ const ko: Words = {
   pickPlanEvery: (c, n) => `${c.emoji} <b>${title(c)} ${USDT(n)}어치</b>\n\n얼마나 자주 물어볼까요? 다른 시간은 <code>매주 금요일 밤 9시 ${esc(coinLabel(c))} ${cash(n)}달러 사줘</code>처럼 보내면 됩니다.`,
   pickAmount: (c, px, money) =>
     `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}가진 돈 ${USDT(money)}\n\n얼마어치 살까요? 이런 딱 떨어지는 금액은 남들도 많이 써서 덜 눈에 띕니다.`,
+  dayUsedUp: (c, limit, spent) => `${c.emoji} <b>${title(c)}</b>\n\n하루에 ${USDT(limit)}까지만 사도록 정해 두셨고, 오늘 ${USDT(spent)}를 썼습니다. 내일 다시 살 수 있고, 한도를 바꿔도 됩니다.`,
   pickSell: '<b>무엇을 팔까요?</b>',
   nothingToSell: '아직 팔 것이 없습니다.',
   pickShare: (c, held, value) => `${c.emoji} <b>${title(c)}</b>\n가진 양 ${some(held, c)}${value === undefined ? '' : `, 지금 ${USDT(value)}`}\n\n얼마나 팔까요?`,
@@ -437,7 +450,7 @@ const ko: Words = {
     `📉 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 내렸습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 −${line}%입니다.\n\n팔까요? 승인하기 전에는 아무것도 팔지 않습니다.`,
   profit: (c, change, cost, value, line) =>
     `📈 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 올랐습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 +${line}%입니다.\n\n이익을 챙길까요? 승인하기 전에는 아무것도 팔지 않습니다.`,
-  kept: (c) => `${title(c)}: 그대로 둡니다. 더 사기 전에는 같은 알림을 보내지 않습니다.`,
+  kept: (c) => `${title(c)}: 그대로 둡니다. 가격이 절반쯤 되돌아오거나 더 사기 전에는 같은 알림을 보내지 않습니다.`,
 
   alerts: (lines) =>
     `🔔 <b>가격 알림</b>\n\n${lines.length ? `${lines.join('\n')}\n\n번호를 누르면 지워집니다.` : '아직 없습니다.'}\n\n<code>비앤비 1000 넘으면 알려줘</code>, <code>페페 10% 내리면 알려줘</code>처럼 보내면 추가됩니다.`,
@@ -473,6 +486,14 @@ const ko: Words = {
   },
   ruleSet: '바꿨습니다.\n\n',
 
+  forgetAsk:
+    '<b>제가 아는 것을 모두 지울까요?</b>\n\n' +
+    '계좌를 보기만 하는 열쇠, 내 한도, 알림, 예약 매수, 주문, 거래 목록이 지워집니다. 그다음부터는 잔고를 읽거나 미리 알려 드릴 수 없습니다.\n\n' +
+    '돈은 그대로입니다. 돈은 내 계좌에 있고 그 열쇠는 내 휴대폰에 있습니다. 이 대화는 텔레그램에 보관되니, 지우려면 텔레그램에서 지우세요.',
+  forgotten:
+    '<b>모두 지웠습니다</b>\n\n계좌와 돈은 지갑에 그대로 있습니다. 다시 지켜봐 주길 원하면 지갑의 설정에서 켜세요.',
+  notWatching: '<b>이제 이 계좌를 지켜보지 않습니다</b>\n\n보기만 하는 열쇠를 지웠습니다. 그래서 잔고를 읽거나 미리 알려 드릴 수 없습니다. 지갑의 설정에서 다시 켤 수 있습니다.',
+
   profile: {
     short: '남이 못 보는 BNB Chain 거래 봇. 기록에는 거래만 남고 나는 안 남습니다. 비공식, 공개 소스.',
     about:
@@ -482,7 +503,7 @@ const ko: Words = {
       '• 가격 알림, 예약 매수, 손절·익절 선에 닿으면 먼저 말을 겁니다\n' +
       '• 가짜 돈으로 전부 해 볼 수 있습니다\n\n' +
       '독립적으로 만든 공개 소스 프로젝트이며 Anoma, AnomaPay, Binance가 만든 것이 아닙니다.',
-    commands: { start: '메뉴', buy: '사기', sell: '팔기', balance: '내가 가진 것', stranger: '남의 눈으로 본 나', alerts: '가격 알림', plans: '예약 매수', limits: '내 한도', practice: '가짜 돈으로 연습', language: '한국어 / English', help: '쓸 수 있는 말' },
+    commands: { start: '메뉴', buy: '사기', sell: '팔기', balance: '내가 가진 것', stranger: '남의 눈으로 본 나', alerts: '가격 알림', plans: '예약 매수', limits: '내 한도', practice: '가짜 돈으로 연습', language: '한국어 / English', help: '쓸 수 있는 말', forget: '봇이 아는 내 정보 지우기' },
     menuButton: '지갑',
   },
 };

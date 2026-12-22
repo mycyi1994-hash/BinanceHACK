@@ -24,26 +24,47 @@ export interface WatcherOptions {
   gasFunder?: PrivateKeyAccount;
   sendGas?: (from: PrivateKeyAccount, to: Hex, wei: bigint) => Promise<Hex>;
   log?: (line: string) => void;
+  now?: () => number;
 }
 
 /** How many deposit addresses of one Telegram user the gas helper pays for, ever. */
 const MAX_GAS_GIFTS = 3;
 /** Accounts read at the same moment. */
 const AT_ONCE = 5;
+/** Whoever was here within this time has the account read in every round. */
+const LATELY_MS = 2 * 3600_000;
+/** Everybody else's is read in one round out of so many, each in its turn. */
+const QUIET_ROUNDS = 10;
 
 export class Watcher {
   private running = new Map<number, Promise<boolean>>();
   private gasQueue: Promise<unknown> = Promise.resolve();
   private readDeposit: (owner: Hex, token: Hex) => Promise<DepositState>;
   private log: (line: string) => void;
+  private now: () => number;
+  /** When each person last wrote, pressed or opened something. In memory only. */
+  private lastHere = new Map<number, number>();
+  private startedAt: number;
+  private round = 0;
+  private planned = new Map<number, Array<ReturnType<typeof setTimeout>>>();
 
   constructor(private o: WatcherOptions) {
     this.readDeposit = o.readDeposit ?? depositState;
     this.log = o.log ?? (() => undefined);
+    this.now = o.now ?? Date.now;
+    this.startedAt = this.now();
   }
 
+  /** The person is here: their account is watched closely from now on. */
+  here(userId: number): void {
+    this.lastHere.set(userId, this.now());
+  }
+
+  /** The accounts to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
   private accounts() {
-    return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked);
+    const turn = this.round++ % QUIET_ROUNDS;
+    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt) < LATELY_MS || this.o.store.awaited(id).length > 0;
+    return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked && (close(u.id) || u.id % QUIET_ROUNDS === turn));
   }
 
   /** Reads one hidden account from the chain and tells the user if money arrived. False: no settled picture was to be had. */
@@ -58,7 +79,7 @@ export class Watcher {
   }
 
   private async readHidden(userId: number): Promise<boolean> {
-    const account = this.o.store.user(userId).account;
+    const account = this.o.store.has(userId) ? this.o.store.user(userId).account : undefined;
     if (!account?.sealedViewKeys) return false;
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
@@ -67,8 +88,8 @@ export class Watcher {
     // leaving and arriving again. If it is not settled, the next round reads again.
     const unspent = await loadSettled(this.o.indexer, read, this.o.chain);
     if (!unspent) return false;
-    // The account may have been replaced from the phone while we were reading the old one.
-    if (this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
+    // The account may have been replaced or taken out while we were reading the old one.
+    if (!this.o.store.has(userId) || this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
     const units = balancesOf(unspent, this.o.chain);
     const seen: Record<string, number> = {};
     for (const [symbol, amount] of units) seen[symbol] = Number(exactUnits(amount, this.o.chain.tokens.find((t) => t.symbol === symbol)!.decimals));
@@ -82,8 +103,12 @@ export class Watcher {
    * read every 15 seconds or so until well past that.
    */
   soon(userId: number, awaiting = false): void {
-    const at = awaiting ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
-    for (const ms of at) setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`)), ms).unref();
+    // The newest word replaces what was planned after an older one, so looks do not pile up.
+    for (const t of this.planned.get(userId) ?? []) clearTimeout(t);
+    const at = awaiting || this.o.store.awaited(userId).length ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
+    const timers = at.map((ms) => setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`)), ms));
+    for (const t of timers) t.unref();
+    this.planned.set(userId, timers);
   }
 
   /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */
@@ -121,7 +146,7 @@ export class Watcher {
   }
 
   /**
-   * One round over every account, a few at a time. Run on a timer. The counts let whoever runs
+   * One round over the accounts, a few at a time. Run on a timer. The counts let whoever runs
    * the bot hear when no account can be read any more.
    */
   async tick(): Promise<{ read: number; unread: number }> {

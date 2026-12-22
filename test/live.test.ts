@@ -15,6 +15,13 @@ import { reconcile } from '../src/core/ledger.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 
+/** One round of the bot's timer, with every message delivered. */
+const round = async (engine: Engine) => {
+  const words = await engine.tick();
+  for (const w of words) w.told();
+  return words;
+};
+
 const chain = chainOf(SNAPSHOT);
 const PEPE = findToken(chain, 'PEPE')!;
 const text = (replies: Reply[]) => replies.map((r) => r.text).join('\n---\n');
@@ -130,10 +137,10 @@ describe('the conversation in live mode', () => {
 
     // The price falls past the stop line: the bot speaks first, once.
     prices.set('PEPE', 0.0000094 * 0.85);
-    const alerts = await engine.tick();
+    const alerts = await round(engine);
     expect(alerts).toHaveLength(1);
     expect(alerts[0].reply.text).toContain('Sell? Nothing is sold until you approve.');
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
 
     // The person sells from the alert: its button opens the phone, which asks for an order at the price of now.
     const button = new URL(alerts[0].reply.buttons![0][0].webApp!).searchParams;
@@ -226,7 +233,7 @@ describe('the conversation in live mode', () => {
     expect(told).toContain('is on its way');
     expect(told).toContain('about a minute');
     expect(told).toContain('You can close the phone screen');
-    expect(store.order(id)).toMatchObject({ status: 'sent', before: 0 });
+    expect(store.order(id)).toMatchObject({ status: 'sent' });
     // On its way, so it counts against today's limit at once, and only once.
     expect(store.user(7).spent.amount).toBe(30);
     expect(engine.onOrderSent(7, id)).toEqual([]);
@@ -317,7 +324,7 @@ describe('the conversation in live mode', () => {
     await engine.onBalances(7, { USDT: 10, PEPE: 2_000_000 });
     const id = orderIn(await engine.onText(7, 'sell all pepe'));
     expect(text(engine.onOrderSent(7, id))).toContain('Your order to sell Pepe (PEPE) is on its way');
-    expect(store.order(id)).toMatchObject({ status: 'sent', before: 2_000_000 });
+    expect(store.order(id)).toMatchObject({ status: 'sent' });
     // Selling does not count against the daily buying limit.
     expect(store.user(7).spent.amount).toBe(0);
     const sold = text(await engine.onBalances(7, { USDT: 29.5 }));
@@ -403,7 +410,7 @@ describe('the conversation in live mode', () => {
     // A deposit into the real account is told as usual.
     expect(text(await engine.onBalances(7, { USDT: 60, PEPE: 1_000_000 }))).toContain('10 USDT is in your hidden account');
     prices.set('PEPE', 0.0000094 * 0.8);
-    const alerts = (await engine.tick()).map((a) => a.reply);
+    const alerts = (await round(engine)).map((a) => a.reply);
     expect(alerts).toHaveLength(2);
     expect(alerts[0].text).not.toContain('Practice');
     expect(new URL(alerts[0].buttons![0][0].webApp!).searchParams.get('practice')).toBeNull();
@@ -428,18 +435,18 @@ describe('the conversation in live mode', () => {
     const wait = arrived[0].buttons!.flat().find((b) => b.data === 'wait')!;
     expect(text(await engine.onButton(7, wait.data!))).toContain('they added 18 hidden records, and I wait for 20');
     tick(3 * 3600_000);
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     others = 45;
     // Counted every ten minutes, not every half minute.
     tick(30_000);
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
     tick(600_000);
-    const told = await engine.tick();
+    const told = await round(engine);
     expect(told).toHaveLength(1);
     expect(told[0].reply.text).toContain('45 hidden records');
     expect(store.user(7).waitForCrowd).toBeFalsy();
     tick(600_000);
-    expect(await engine.tick()).toEqual([]);
+    expect(await round(engine)).toEqual([]);
   });
 
   it('reads the last trade from a public node, searches it for the person’s own address, and asks only once', async () => {

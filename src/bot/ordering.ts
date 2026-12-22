@@ -1,13 +1,13 @@
 // Orders: checked against the person's own limits, shown first, and carried out only once approved.
 // A real order is signed on the phone; what the phone then reports comes in here too.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
-import { amount, cash } from '../core/format.js';
+import { amount, cash, plain } from '../core/format.js';
 import type { Leg } from '../core/outside.js';
 import { practiceQuote, practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { checkBuy } from '../core/rules.js';
 import { lastTrade, remember } from '../core/trail.js';
 import type { Desk } from './desk.js';
-import { type Order, type UserRecord, type ViewKeys, newOrderId } from './records.js';
+import { type Order, type UserRecord, type ViewKeys, leaveAccount, newOrderId } from './records.js';
 import type { Button, Reply } from './reply.js';
 
 /** What the phone may ask an order for when a button of the bot's own message opened it. */
@@ -32,20 +32,26 @@ const TX_HASH = /^0x[0-9a-f]{64}$/i;
 export function ordering(desk: Desk) {
   const { bookTag, chain, clock, coin, countBuy, hasAccount, miniAppUrl, money, practising, priceOf, screen, sealer, spentToday, store, tokenOf, toMenu, words } = desk;
 
+  /** Why this buy is not possible now: the money is not there, or one of the person's own limits says no. */
+  function refusedBuy(u: UserRecord, spend: number, practice: boolean): Reply | undefined {
+    const w = words(u);
+    const m = money(u, practice);
+    const spent = spentToday(u, m);
+    const check = checkBuy(u.rules, spend, spent, m.cash);
+    if (check.ok) return undefined;
+    const more = practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
+    const said = { balance: w.refusedMoney(check.limit, spend), maxPerTrade: w.refusedTrade(check.limit, spend), maxPerDay: w.refusedDay(check.limit, spent, check.wanted) }[check.rule];
+    return { text: bookTag(u, practice) + said, buttons: [[check.rule === 'balance' ? more : { text: w.b.limits, data: 'rules' }]] };
+  }
+
   /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. */
   async function makeBuy(u: UserRecord, token: TokenInfo, spend: number, reason: Order['reason'], practice: boolean): Promise<Offer> {
     const w = words(u);
     const c = coin(u, token.symbol);
     const tag = bookTag(u, practice);
     if (!(spend > 0)) return { reply: { text: w.noAmount } };
-    const m = money(u, practice);
-    const spent = spentToday(u, m);
-    const check = checkBuy(u.rules, spend, spent, m.cash);
-    if (!check.ok) {
-      const limits = [{ text: w.b.limits, data: 'rules' }];
-      if (check.rule === 'balance') return { reply: { text: tag + w.refusedMoney(check.limit, spend), buttons: [[practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' }]] } };
-      return { reply: { text: tag + (check.rule === 'maxPerTrade' ? w.refusedTrade(check.limit, spend) : w.refusedDay(check.limit, spent, check.wanted)), buttons: [limits] } };
-    }
+    const refusal = refusedBuy(u, spend, practice);
+    if (refusal) return { reply: refusal };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { reply: { text: tag + w.noPrice(c) } };
     const expected = practice ? practiceQuote('buy', spend, px) : spend / px;
@@ -70,7 +76,7 @@ export function ordering(desk: Desk) {
 
   function newOrder(userId: number, side: Order['side'], symbol: string, sellAmount: number, expected: number, reason: Order['reason'], practice: boolean): Order {
     const now = clock();
-    const order: Order = { id: newOrderId(), userId, side, symbol, sellAmount: String(sellAmount), expected: String(expected), status: 'pending', reason, createdAt: now, expiresAt: now + ORDER_LIFETIME_MS, ...(practice ? { practice } : {}) };
+    const order: Order = { id: newOrderId(), userId, side, symbol, sellAmount: plain(sellAmount), expected: plain(expected), status: 'pending', reason, createdAt: now, expiresAt: now + ORDER_LIFETIME_MS, ...(practice ? { practice } : {}) };
     store.putOrder(order);
     return order;
   }
@@ -94,20 +100,42 @@ export function ordering(desk: Desk) {
     if (order.status !== 'pending') return { text: w.orderClosed };
     if (clock() > order.expiresAt) {
       store.updateOrder(order.id, (o) => (o.status = 'expired'));
-      const again = order.side === 'buy' ? `buy:a:${order.symbol}:${order.sellAmount}` : `sell:c:${order.symbol}`;
+      const again = order.side === 'buy' ? `buy:a:${order.symbol}:${order.sellAmount}:${order.practice ? 'p' : 'r'}` : `sell:c:${order.symbol}`;
       return { text: w.orderExpired, buttons: [[{ text: w.b.again, data: again }]] };
     }
     return order;
+  }
+
+  /**
+   * The phone opens an order to show it. `left`: how long it may still be approved, so that the
+   * phone's own clock does not matter. A buy that has come to break a limit since it was made,
+   * because another one went out in between, is closed here and not shown any more.
+   */
+  function openOrder(userId: number, orderId: string): { order: Order; left: number } | { refused: Reply } | undefined {
+    const order = store.order(orderId);
+    if (!order || order.userId !== userId) return undefined;
+    const u = store.user(userId);
+    if (order.status === 'pending' && order.side === 'buy' && (!order.practice || u.practice)) {
+      const refused = refusedBuy(u, Number(order.sellAmount), order.practice === true);
+      if (refused) {
+        store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
+        return { refused };
+      }
+    }
+    return { order, left: Math.max(0, order.expiresAt - clock()) };
   }
 
   /** Fills a practice order at the price of this moment. A real one is signed on the phone, never here. */
   async function approvePractice(userId: number, orderId: string | undefined): Promise<{ ok: boolean; received?: number; reply: Reply }> {
     const u = store.user(userId);
     const w = words(u);
+    const asked = pendingOrder(u, orderId);
+    if ('text' in asked) return { ok: false, reply: asked };
+    const px = await priceOf(asked.symbol);
+    // Looked at again after the wait for the price: a second press may have filled it by now.
     const order = pendingOrder(u, orderId);
     if ('text' in order) return { ok: false, reply: order };
     if (!order.practice || !u.practice) return { ok: false, reply: { text: w.approveOnPhone } };
-    const px = await priceOf(order.symbol);
     if (px === undefined) return { ok: false, reply: { text: w.noPrice(coin(u, order.symbol)) } };
     const given = Number(order.sellAmount);
     try {
@@ -163,22 +191,18 @@ export function ordering(desk: Desk) {
   /** Called when the phone made the keys. The server receives the address and see-only keys, never the signing key. */
   function onAccountCreated(userId: number, account: { payAddress: string; depositAddress: string; viewKeys: ViewKeys }): Reply[] {
     const u = store.update(userId, (x) => {
+      // A different account starts with an empty picture; the chain fills it in.
+      leaveAccount(x);
       x.account = {
         payAddress: account.payAddress,
         depositAddress: account.depositAddress,
         sealedViewKeys: sealer.seal(JSON.stringify(account.viewKeys)),
         createdAt: clock(),
       };
-      // A different account starts with an empty picture; the chain fills it in.
-      x.cash = 0;
-      x.positions = [];
-      x.trail = undefined;
-      x.syncedAt = undefined;
-      x.waitingTold = undefined;
-      x.movedAt = undefined;
-      x.waitForCrowd = undefined;
       x.practising = false;
     });
+    // What the old account was waiting for would be looked for in the new one.
+    store.closeOrders(userId);
     const w = words(u);
     const backup = screen('?screen=backup');
     return [{ text: w.accountOpen, buttons: [...(backup ? [[{ text: w.b.words, webApp: backup, style: 'primary' as const }]] : []), [{ text: w.b.add, data: 'dep' }, { text: w.b.menu, data: 'menu' }]] }];
@@ -193,11 +217,19 @@ export function ordering(desk: Desk) {
     const order = store.order(orderId);
     if (!order || order.userId !== userId || order.status !== 'pending' || order.practice) return [];
     const u = store.user(userId);
-    const held = u.positions.find((p) => p.symbol === order.symbol)?.amount ?? 0;
+    // A phone that was offline reports late: the chain may have shown this very trade already.
+    const units = Number(order.side === 'buy' ? order.expected : order.sellAmount);
+    const shown = u.trail?.findLast((s) => {
+      const leg = order.side === 'buy' ? s.got : s.paid;
+      return s.kind === 'trade' && s.seen && !s.hash && leg?.symbol === order.symbol && s.at >= order.createdAt && leg.amount > units / 2 && leg.amount < units * 1.5;
+    });
+    if (shown) {
+      store.updateOrder(orderId, (o) => (o.status = 'filled'));
+      return [];
+    }
     store.updateOrder(orderId, (o) => {
       o.status = 'sent';
       o.sentAt = clock();
-      o.before = held;
     });
     store.update(userId, (x) => {
       x.movedAt = clock();
@@ -226,11 +258,9 @@ export function ordering(desk: Desk) {
     if (!result.ok && result.pending) {
       // AnomaPay took the request, but the phone could not learn how it ended. It may still go
       // through, so this is not called a failure, and the person is told not to order again yet.
-      const held = u.positions.find((p) => p.symbol === order.symbol)?.amount ?? 0;
       store.updateOrder(orderId, (o) => {
         o.status = 'unknown';
         o.sentAt ??= clock();
-        o.before ??= held;
       });
       store.update(userId, (x) => {
         x.movedAt = clock();
@@ -268,7 +298,7 @@ export function ordering(desk: Desk) {
       x.movedAt = at;
       if (!counted && order.side === 'buy') countBuy(x, x, given);
       const [gave, got] = order.side === 'buy' ? [CASH_SYMBOL, order.symbol] : [order.symbol, CASH_SYMBOL];
-      x.trail = remember(x.trail, { kind: 'trade', at, paid: { symbol: gave, amount: given }, got: { symbol: got, amount: received }, hash });
+      x.trail = remember(x.trail, { kind: 'trade', at, paid: { symbol: gave, amount: given }, got: { symbol: got, amount: received }, hash, ...(onChain ? { seen: true } : {}) });
     });
     return done(u, order.side, order.symbol, given, received, { first, hash, onChain });
   }
@@ -349,7 +379,7 @@ export function ordering(desk: Desk) {
     return makeSell(u, token, share / 100, 'stop', practice);
   }
 
-  return { makeBuy, makeSell, approvePractice, cancel, done, fill, offerSale, onAccountCreated, onOrderSent, onOrderResult, onPhoneMoved, practiceTrade, practiceSend };
+  return { makeBuy, makeSell, openOrder, approvePractice, cancel, done, fill, offerSale, onAccountCreated, onOrderSent, onOrderResult, onPhoneMoved, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

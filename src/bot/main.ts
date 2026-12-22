@@ -13,8 +13,11 @@
 //   OPERATOR_CHAT_ID   optional: the Telegram number of whoever runs the bot (send it /id to learn
 //                      yours). Gets a short message when something breaks, at most one an hour per
 //                      kind of trouble, and never about whom.
+//   TELEGRAM_API_ROOT  optional: where Telegram's Bot API answers, if you run a copy of its server
 //   AI_ORDERS          optional, "on": sentences the built-in reader does not understand are sent to
 //                      Claude to name the order (see src/bot/understand.ts); needs Anthropic credentials
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { GrammyError } from 'grammy';
 import { privateKeyToAccount } from 'viem/accounts';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
@@ -48,21 +51,29 @@ if (mode === 'live' && (!env.DATA_KEY || !miniAppUrl)) {
   process.exit(1);
 }
 
+const store = new Store(env.DATA_FILE ?? './data/store.json');
+const sealer = new Sealer(env.DATA_KEY);
+// With another key than they were saved with, no account could be read, and nobody would be told
+// anything any more. Better not to start at all.
+const sealed = store.users().flatMap((u) => u.account?.sealedViewKeys || []);
+if (sealed.length && !sealed.some((s) => sealer.fits(s))) {
+  console.error('DATA_KEY does not open the accounts kept in DATA_FILE. Use the key they were saved with.');
+  process.exit(1);
+}
+
 // The server needs only AnomaPay's public settings (token list, contract addresses). If AnomaPay
 // does not answer from where this server runs, the copy bundled with the code is used. Orders are
 // not affected: the phone gets its own fresh settings and prices from AnomaPay when it signs.
-let settings: Settings = SNAPSHOT;
-if (mode === 'live') {
+const freshSettings = async (): Promise<Settings | undefined> => {
   try {
-    settings = await new AnomaPayBackend().settings();
+    return await new AnomaPayBackend().settings();
   } catch (e) {
-    console.warn(`AnomaPay settings not readable from here (${String(e)}); using the bundled copy.`);
+    console.warn(`AnomaPay settings not readable from here (${String(e)}); going on with the copy at hand.`);
+    return undefined;
   }
-}
-const chain = chainOf(settings, NETWORK);
+};
+const chain = chainOf((mode === 'live' && (await freshSettings())) || SNAPSHOT, NETWORK);
 
-const store = new Store(env.DATA_FILE ?? './data/store.json');
-const sealer = new Sealer(env.DATA_KEY);
 let watcher: Watcher | undefined;
 const engine = new Engine({
   store,
@@ -77,7 +88,10 @@ const engine = new Engine({
   lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
 });
 const operator: Operator = new Operator(Number(env.OPERATOR_CHAT_ID) || undefined, (chatId, text) => bot.api.sendMessage(chatId, text));
-const { bot, send } = createBot(token, engine, store, { operator });
+const { bot, send, idle } = createBot(token, engine, store, { operator, miniAppUrl, apiRoot: env.TELEGRAM_API_ROOT || undefined, onHere: (userId) => watcher?.here(userId) });
+store.onTrouble = (e) => operator.report('What the bot knows could not be saved', e);
+// One forgotten promise somewhere must not end the bot for everybody.
+process.on('unhandledRejection', (e) => operator.report('Something went wrong inside the bot', e));
 
 if (mode === 'live') {
   await initSdkNode();
@@ -93,27 +107,32 @@ if (mode === 'live') {
   });
 }
 
-/** Does `job` again every half minute, never twice at the same moment, and tells the operator when it breaks. */
-function everyHalfMinute(what: string, job: () => Promise<void>): void {
+const HALF_A_MINUTE = 30_000;
+const timers: Array<ReturnType<typeof setInterval>> = [];
+/** Does `job` again and again, never twice at the same moment, and tells the operator when it breaks. */
+function every(ms: number, what: string, job: () => Promise<void>): void {
   let busy = false;
-  setInterval(async () => {
-    if (busy) return;
-    busy = true;
-    await job().catch((e) => operator.report(what, e));
-    busy = false;
-  }, 30_000);
+  timers.push(
+    setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      await job().catch((e) => operator.report(what, e));
+      busy = false;
+    }, ms),
+  );
 }
 
 // The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
-// buy is due. It never trades. One message that cannot be delivered does not hold up the others.
-everyHalfMinute('Prices and schedules could not be checked', async () => {
-  for (const { userId, reply } of await engine.tick()) await send(userId, [reply]).catch((e) => operator.report('A message could not be delivered', e));
+// buy is due. It never trades. One message that cannot be delivered does not hold up the others,
+// and it is said again in the next round.
+every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
+  await Promise.all((await engine.tick()).map(({ userId, reply, told }) => send(userId, [reply]).then(told, (e) => operator.report('A message could not be delivered', e))));
 });
 
 if (watcher) {
   const eyes = watcher;
   let lastRead = Date.now();
-  everyHalfMinute('Accounts could not be read', async () => {
+  every(HALF_A_MINUTE, 'Accounts could not be read', async () => {
     const { read, unread } = await eyes.tick();
     if (read > 0 || unread === 0) lastRead = Date.now();
     // One missed round is normal: the reading server may be catching up with the chain.
@@ -121,27 +140,65 @@ if (watcher) {
   });
 }
 
+// AnomaPay adds coins and changes its contracts from time to time.
+if (mode === 'live') {
+  every(6 * 3600_000, 'AnomaPay settings could not be read', async () => {
+    const settings = await freshSettings();
+    if (settings) Object.assign(chain, chainOf(settings, NETWORK));
+  });
+}
+
 const port = Number(env.PORT ?? 8787);
-createMiniAppServer({
+const server = createMiniAppServer({
   engine,
   store,
   botToken: token,
   mode,
-  staticDir: new URL('../../miniapp/dist', import.meta.url).pathname,
+  staticDir: fileURLToPath(new URL('../../miniapp/dist', import.meta.url)),
   send,
+  onHere: (userId) => watcher?.here(userId),
+  onTrouble: (what, e) => operator.report(what, e),
   onChanged: (userId, awaiting) => watcher?.soon(userId, awaiting),
   onGasAsked: async (userId) => (await watcher?.checkDeposit(userId))?.gasSent ?? false,
 }).listen(port, () => {
-  console.log(`mini app server on :${port}`);
+  console.log(`mini app server on :${(server.address() as AddressInfo).port}`);
 });
 
 // Failing here must not stop the bot.
 await setProfile(bot, miniAppUrl).catch((e) => console.warn(`bot profile texts not set: ${String(e)}`));
 
+// The host stops the old copy of the bot when a new one goes up. What was begun is finished first,
+// and what the bot knows is written down.
+let stopping = false;
+const stop = async (): Promise<void> => {
+  if (stopping) return;
+  stopping = true;
+  store.flush();
+  for (const t of timers) clearInterval(t);
+  server.close();
+  const patience = new Promise((ok) => setTimeout(ok, 8_000));
+  await Promise.race([bot.stop().then(idle).catch(() => undefined), patience]);
+  store.flush();
+  process.exit(0);
+};
+process.on('SIGTERM', () => void stop());
+process.on('SIGINT', () => void stop());
+
 console.log(`bot starting in ${mode} mode on ${chain.chain}${miniAppUrl ? `, phone screens at ${miniAppUrl}` : ''}`);
-try {
-  await bot.start();
-} catch (e) {
-  console.error(e instanceof GrammyError && e.error_code === 401 ? 'Telegram rejected BOT_TOKEN. Copy the token again from @BotFather.' : `The bot stopped: ${String(e)}`);
-  process.exit(1);
+const codeOf = (e: unknown) => (e instanceof GrammyError ? e.error_code : 0);
+for (let tries = 0; !stopping; tries++) {
+  try {
+    await bot.start();
+    break;
+  } catch (e) {
+    // 409: the old copy is still listening. It is on its way out, so wait for it.
+    if (codeOf(e) === 409 && tries < 20) {
+      console.warn('Another copy of this bot is still running. Waiting for it to stop.');
+      await new Promise((ok) => setTimeout(ok, 3_000));
+      continue;
+    }
+    console.error(codeOf(e) === 401 ? 'Telegram rejected BOT_TOKEN. Copy the token again from @BotFather.' : `The bot stopped: ${String(e)}`);
+    store.flush();
+    process.exit(1);
+  }
 }
