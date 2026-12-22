@@ -238,7 +238,7 @@ const steps = (lang: Lang): string => {
   const w = SITE[lang].steps;
   return `
 <section class="steps" id="how">
-  <div class="wrap"><h2>${w.head}</h2></div>
+  <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
   <ol class="phones">${w.list
     .map(([title, text], i) => `<li><img src="./shots/${lang}-${SHOTS[i]}.webp" width="390" height="844" loading="lazy" decoding="async" alt="${esc(w.alt[i])}"><h3><i>${i + 1}</i>${title}</h3><p>${text}</p></li>`)
     .join('')}</ol>

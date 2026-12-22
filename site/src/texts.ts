@@ -69,9 +69,10 @@ const en = {
 
   steps: {
     head: 'From Start to your first trade',
+    sub: 'Five taps to a first practice trade. With real money it is sixteen, and six of them are for writing down and proving your 24 words.',
     list: [
       ['Open an account', 'One tap. No name, no email, no waiting. The key that moves money is made on your phone and stays there.'],
-      ['Put in a little USDT', 'Send it to your own deposit address from an exchange or a wallet. The bot tells you when it is there, and one tap moves it in.'],
+      ['Put in a little USDT', 'Send it to your own deposit address from an exchange or a wallet. The bot tells you when it is there, and one tap moves it in. The first time, that address also needs about a cent of BNB for the network fee.'],
       ['Order in the chat, approve on the phone', 'Type “buy 10 PEPE” or tap a button. The phone shows what you get, what it costs and what others will see. Only the yellow button moves money.'],
       ['Look back as a stranger', 'About a minute later the trade is done. One switch shows your account the way everyone else sees it.'],
     ] as Array<[string, string]>,
@@ -205,9 +206,10 @@ const ko: SiteWords = {
 
   steps: {
     head: '시작부터 첫 거래까지',
+    sub: '첫 연습 거래까지 다섯 번 누릅니다. 진짜 돈이면 열여섯 번이고, 그중 여섯 번은 24개 단어를 적고 확인하는 데 씁니다.',
     list: [
       ['계좌를 엽니다', '한 번 누르면 됩니다. 이름도 이메일도 기다림도 없습니다. 돈을 움직이는 열쇠는 내 폰에서 만들어지고 거기에만 있습니다.'],
-      ['USDT를 조금 넣습니다', '거래소나 지갑에서 내 입금 주소로 보냅니다. 도착하면 봇이 알려 주고, 한 번 누르면 숨은 계좌로 옮겨집니다.'],
+      ['USDT를 조금 넣습니다', '거래소나 지갑에서 내 입금 주소로 보냅니다. 도착하면 봇이 알려 주고, 한 번 누르면 숨은 계좌로 옮겨집니다. 처음 한 번은 네트워크 수수료로 BNB도 1센트어치쯤 필요합니다.'],
       ['대화창에서 주문하고 폰에서 승인합니다', '“페페 10달러 사”라고 보내거나 버튼을 누릅니다. 받을 것, 드는 돈, 남에게 보일 것이 폰에 나옵니다. 돈을 움직이는 것은 노란 버튼뿐입니다.'],
       ['남의 눈으로 돌아봅니다', '1분쯤 뒤 거래가 끝납니다. 스위치를 한 번 누르면 내 계좌가 남들에게 보이는 모습 그대로 나옵니다.'],
     ],
