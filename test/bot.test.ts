@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
-import { Operator } from '../src/bot/operator.js';
+import { Operator, reasonOf } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
@@ -136,6 +136,8 @@ describe('trying it with pretend money', () => {
     const coins = 25 / PRACTICE_PRICES.PEPE;
     expect(said(r)).toContain('You bought');
     expect(said(r)).toContain('You have 74.97 USDT left');
+    // Nothing of it stands in the public record, so there is nothing to open there either.
+    expect(said(r)).not.toContain('BscScan');
     // The same trade as everyone else sees it: what was paid, what came back, and a bar for the name.
     expect(said(r)).toMatch(/Paid {2}25 USDT\nGot {2}[\d,]+ PEPE\nTrader {2}█+/);
     expect(said(r)).toContain('your wallet address would stand where the black bar is');
@@ -493,6 +495,17 @@ describe('looking after the bot', () => {
     now = 1_000;
     expect([l.take(1), l.take(1)]).toEqual([true, false]);
   });
+  it('forgets whoever has been quiet for long enough, however many there were', () => {
+    let now = 0;
+    const l = new Limiter(3, 3_000, () => now);
+    const known = () => [...(l as any).left.keys()];
+    for (let i = 0; i < 1000; i++) l.take(i);
+    now = 1_000;
+    l.take(7);
+    now = 3_000;
+    l.take('new');
+    expect(known()).toEqual([7, 'new']);
+  });
   it('tells the operator about trouble once an hour, without saying who or which address', async () => {
     const sent: string[] = [];
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -507,6 +520,41 @@ describe('looking after the bot', () => {
     expect(sent).toHaveLength(2);
     new Operator(undefined, async (_id, text) => sent.push(text)).report('quiet');
     expect(sent).toHaveLength(2);
+    log.mockRestore();
+  });
+  it('greets the operator at the start. If that does not arrive, the log says what to do', async () => {
+    const [told, log] = [[] as string[], vi.spyOn(console, 'error').mockImplementation(() => undefined)];
+    await new Operator(77, async (_id, text) => told.push(text)).greet();
+    expect([told, log.mock.calls]).toEqual([['✅ The bot is running. When something breaks, it tells you here.'], []]);
+    const lost = Object.assign(new Error("Network request for 'sendMessage' failed!"), { error: { code: 'ECONNRESET', message: 'https://api.telegram.org/bot123:SECRET/sendMessage' } });
+    await new Operator(77, () => Promise.reject(lost)).greet();
+    expect(log.mock.calls).toEqual([["Reports to OPERATOR_CHAT_ID do not arrive (Network request for 'sendMessage' failed! (ECONNRESET)). Open the bot in Telegram and press Start there."]]);
+    // Node says it in another place than the Telegram library.
+    const [away, plain] = [new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo EAI_AGAIN api.telegram.org'), { code: 'EAI_AGAIN' }) }), new Error('no')];
+    // A code that is a mere number tells nobody anything.
+    const off = new Error('called off', { cause: new DOMException('off', 'AbortError') });
+    expect([away, plain, off, 'only a word', undefined].map(reasonOf)).toEqual(['fetch failed (EAI_AGAIN)', 'no', 'called off', 'only a word', '']);
+    await new Operator(undefined, async (_id, text) => told.push(text)).greet();
+    expect(told).toHaveLength(1);
+    log.mockRestore();
+  });
+  it('tells trouble again after a minute when the first word of it did not get through', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let [now, tries, away] = [0, 0, true];
+    const op = new Operator(77, async () => {
+      tries += 1;
+      if (away) throw new Error('away');
+    }, () => now);
+    const report = async (at: number) => {
+      now = at;
+      op.report('Something broke');
+      await Promise.resolve();
+      await Promise.resolve();
+      return tries;
+    };
+    expect([await report(0), await report(59_000), await report(60_000)]).toEqual([1, 1, 2]);
+    away = false;
+    expect([await report(120_000), await report(180_000), await report(120_000 + 3600_000)]).toEqual([3, 3, 4]);
     log.mockRestore();
   });
   it('counts accounts and trades without naming anyone', async () => {

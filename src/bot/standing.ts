@@ -22,8 +22,7 @@ const MAX_PLANS = 10;
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
   const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
 
-  /** A message to this person. They may have asked to be forgotten while it was on its way. */
-  const word = (u: UserRecord, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, reply, told: () => void (store.has(u.id) && store.update(u.id, told)) });
+  const word = (u: UserRecord, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, reply, told: () => void store.update(u.id, told) });
 
   /**
    * Run on a timer. Returns what to say to whom. It never trades. Nothing is ticked off here: a
@@ -40,6 +39,8 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const wanted = new Set(people.flatMap((u) => [...books(u).flatMap((b) => money(u, b).positions.map((p) => p.symbol)), ...(u.alerts ?? []).map((a) => a.symbol), ...due(u).map((p) => p.symbol)]));
     const prices = await pricesOf([...wanted]);
     for (const u of people) {
+      // Asked to be forgotten while the prices were on their way.
+      if (store.user(u.id) !== u) continue;
       const say = (reply: Reply, told: (x: UserRecord) => void) => out.push(word(u, reply, told));
       const mark = (practice: boolean, symbol: string, line: LineHit['line'], on: boolean) => (x: UserRecord) => {
         const p = (practice ? x.practice : x)?.positions.find((q) => q.symbol === symbol);

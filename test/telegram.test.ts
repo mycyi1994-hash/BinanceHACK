@@ -1,5 +1,8 @@
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it, vi } from 'vitest';
 import { Engine } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
@@ -27,6 +30,10 @@ const tap = (data: string, messageId = 1) => ({
   callback_query: { id: String(updateId), from: person(), chat_instance: 'x', data, message: { message_id: messageId, date: 0, chat: { id: 5, type: 'private' as const, first_name: 'U' } } },
 });
 
+/** What is set of the bot's page in Telegram, with the language where it is for one only. */
+const nameOf = ({ method, payload }: { method: string; payload: any }) => `${method}${payload.language_code ? `:${payload.language_code}` : ''}`;
+const PROFILE = ['setMyCommands', 'setMyShortDescription', 'setMyDescription', 'setMyCommands:ko', 'setMyShortDescription:ko', 'setMyDescription:ko', 'setChatMenuButton'];
+
 type Answer = { ok: true; result: unknown } | { ok: false; error_code: number; description: string; parameters?: { retry_after?: number } };
 
 function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
@@ -51,6 +58,30 @@ function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: L
   const buttons = () => (calls.filter((c) => c.payload.reply_markup).at(-1)?.payload.reply_markup.inline_keyboard ?? []).flat() as any[];
   return { bot, hear, idle, send, calls, store, engine, prices, buttons, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') };
 }
+
+describe('a Telegram that does not answer', () => {
+  it('is waited for twenty seconds, and as long again as it was asked to hold the line', async () => {
+    // Takes every question and says nothing.
+    const silent = createServer(() => undefined).listen(0, '127.0.0.1');
+    await once(silent, 'listening');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const { engine, store } = setup();
+      const { bot } = createBot('1:TEST', engine, store, { botInfo: BOT as never, apiRoot: `http://127.0.0.1:${(silent.address() as AddressInfo).port}` });
+      const ended: Record<string, number> = {};
+      const began = Date.now();
+      const ask = (question: Promise<unknown>) => void question.catch((e) => (ended[e.message] = Math.round((Date.now() - began) / 1000)));
+      ask(bot.api.sendMessage(5, 'x'));
+      ask(bot.api.getUpdates({ timeout: 30 }));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(ended).toEqual({ 'No answer within 20 seconds': 20, 'No answer within 50 seconds': 50 });
+    } finally {
+      vi.useRealTimers();
+      silent.closeAllConnections();
+      silent.close();
+    }
+  });
+});
 
 describe('telegram wiring', () => {
   it('answers in the language of the person’s Telegram, and a pressed button changes the message it was on', async () => {
@@ -194,12 +225,18 @@ describe('telegram wiring', () => {
   it('forgets someone who blocked the bot until they write again, and waits when Telegram asks for it', async () => {
     let answer: Answer | undefined = { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' };
     const { hear, send, store, calls } = setup({ answer: (m) => (m === 'sendMessage' ? answer : undefined) });
+    store.meet(5);
     await send(5, [{ text: 'a' }, { text: 'b' }]);
     expect(calls).toHaveLength(1);
     expect(store.user(5).blocked).toBe(true);
+    // One the bot does not know is not made known by that.
+    await send(6, [{ text: 'a' }]);
+    expect(store.has(6)).toBe(false);
     answer = undefined;
+    // Their Telegram speaks English, but they had chosen Korean. That stays.
+    store.update(5, (u) => (u.lang = 'ko'));
     await hear(text('/start'));
-    expect(store.user(5).blocked).toBeFalsy();
+    expect(store.user(5)).toMatchObject({ blocked: undefined, lang: 'ko' });
 
     const slow = setup({ answer: (m, _p, nth) => (m === 'sendMessage' && nth === 0 ? { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 1 } } : undefined) });
     await slow.send(5, [{ text: 'a' }]);
@@ -254,6 +291,21 @@ describe('telegram wiring', () => {
     expect(english.calls.some((c) => c.method === 'setChatMenuButton')).toBe(false);
   });
 
+  it('gives the wallet button its first name back when somebody is forgotten, and meets them anew with their next word', async () => {
+    const { hear, calls, store, engine, sent } = setup({ miniAppUrl: 'https://example.test' });
+    await hear(text('/start', { lang: 'ko' }));
+    await hear(text('/forget', { lang: 'ko' }));
+    // Both arrive at once, and the price list or the chain may take a moment: still one after the other.
+    const forget = engine.onButton.bind(engine);
+    engine.onButton = async (...args) => (await new Promise((ok) => setTimeout(ok, 20)), forget(...args));
+    calls.length = 0;
+    await Promise.all([hear(tap('forget:yes')), hear(text('/start', { lang: 'en' }))]);
+    expect(calls.filter((c) => c.method === 'setChatMenuButton').map((c) => c.payload)).toEqual([{ chat_id: 5 }]);
+    expect(sent().map((c) => c.payload.text)).toEqual([expect.stringContaining('모두 지웠습니다'), expect.stringContaining('No one sees you')]);
+    expect(store.user(5)).toMatchObject({ lang: 'en' });
+    expect(store.user(5).buttonLang).toBeUndefined();
+  });
+
   it('sets the bot’s own page in both languages, one call after another', async () => {
     const { bot, calls } = setup();
     let running = 0;
@@ -264,13 +316,35 @@ describe('telegram wiring', () => {
       return r;
     });
     await setProfile(bot, 'https://example.test');
-    expect(calls.map((c) => `${c.method}${c.payload.language_code ? `:${c.payload.language_code}` : ''}`)).toEqual([
-      'setMyCommands', 'setMyShortDescription', 'setMyDescription',
-      'setMyCommands:ko', 'setMyShortDescription:ko', 'setMyDescription:ko',
-      'setChatMenuButton',
-    ]);
-    expect(calls[0].payload.commands.map((c: any) => c.command)).toContain('stranger');
-    expect(calls.at(-1)!.payload.menu_button).toMatchObject({ type: 'web_app', web_app: { url: 'https://example.test/' } });
+    const set = calls.filter((c) => c.method.startsWith('set'));
+    expect(set.map(nameOf)).toEqual(PROFILE);
+    expect(set[0].payload.commands.map((c: any) => c.command)).toContain('stranger');
+    expect(set.at(-1)!.payload.menu_button).toMatchObject({ type: 'web_app', web_app: { url: 'https://example.test/' } });
+  });
+
+  it('sets of its page only what is not right yet, and one refused part does not keep the others from being set', async () => {
+    const kept: Record<string, unknown> = {};
+    let refused = 'setMyDescription:ko';
+    const telegram = setup({
+      answer: (method, payload) => {
+        const name = nameOf({ method, payload });
+        if (name === refused) return { ok: false, error_code: 429, description: 'Too Many Requests: retry after 3600', parameters: { retry_after: 3600 } };
+        const { commands, short_description, description, menu_button } = payload;
+        if (method.startsWith('set')) kept[name.slice(3)] = commands ?? menu_button ?? (description ? { description } : { short_description });
+        return { ok: true, result: method.startsWith('get') ? (kept[name.slice(3)] ?? {}) : true };
+      },
+    });
+    const { bot, calls } = telegram;
+    const setNow = async () => {
+      calls.length = 0;
+      const failed = await setProfile(bot, 'https://example.test').then(() => undefined, (e: Error) => e.message);
+      return { failed, set: calls.filter((c) => c.method.startsWith('set')).map(nameOf) };
+    };
+    expect(await setNow()).toEqual({ failed: expect.stringContaining('Too Many Requests'), set: PROFILE });
+    expect(await setNow()).toEqual({ failed: expect.stringContaining('Too Many Requests'), set: [refused] });
+    refused = '';
+    expect(await setNow()).toEqual({ failed: undefined, set: ['setMyDescription:ko'] });
+    expect(await setNow()).toEqual({ failed: undefined, set: [] });
   });
 
   it('gives itself a picture only while it has none', async () => {
@@ -306,7 +380,7 @@ describe('telegram wiring', () => {
     const { bot, hear, calls, engine, sent } = setup();
     await engine.onStart(5, 'practice');
     await setProfile(bot);
-    const listed = calls[0].payload.commands.map((c: any) => c.command) as string[];
+    const listed = calls.find((c) => c.method === 'setMyCommands')!.payload.commands.map((c: any) => c.command) as string[];
     for (const name of listed) {
       await hear(text(`/${name}`));
       expect(sent().at(-1)!.payload.text, name).not.toContain('did not understand');

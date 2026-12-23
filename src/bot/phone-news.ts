@@ -7,7 +7,7 @@ import { tailOf } from '../core/format.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
-import { type Account, type Order, leaveAccount } from './records.js';
+import type { Account, Order } from './records.js';
 import type { Reply } from './reply.js';
 import { type UnderWay, type Word, pastOf } from './under-way.js';
 
@@ -37,7 +37,7 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
    * have its 24 words already.
    */
   function onAccount(userId: number, { viewKeys, ...addresses }: { payAddress: string; depositAddress: string; viewKeys: ViewKeys }, { swap = false, backedUp = false } = {}): { known: true } | { other: string } | { say: Reply[] } {
-    const { account: old, hadAccount } = store.user(userId);
+    const { account: old, hadAccount } = store.meet(userId);
     const kept: Account = { ...addresses, sealedViewKeys: sealer.seal(JSON.stringify(viewKeys)), createdAt: clock() };
     if (old?.payAddress === kept.payAddress) {
       // Whoever has the keys knows best which deposit address belongs to them.
@@ -48,11 +48,10 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
       return { known: true };
     }
     if (old && !swap) return { other: old.payAddress };
-    // What the old account was waiting for would be looked for in the new one.
-    store.dropOrders(userId);
+    // A different account starts with an empty picture; the chain fills it in. And what the old one
+    // was waiting for would be looked for in the new one.
+    if (old) store.dropAccount(userId);
     const u = store.update(userId, (x) => {
-      // A different account starts with an empty picture; the chain fills it in.
-      leaveAccount(x);
       x.account = kept;
       x.practising = false;
     });

@@ -148,6 +148,7 @@ describe('the conversation in live mode', () => {
     expect(text(report)).toContain('With an ordinary trading bot, your wallet address would stand');
     expect(text(report)).toMatch(/This is all everyone else sees:\n<blockquote>Paid {2}30 USDT\nGot {2}3,000,000 PEPE\nTrader {2}█+/);
     expect(report[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);
+    expect(text(report)).toContain('BscScan sees your internet address');
     expect(report[0].replaces).toBe(id);
     expect(store.user(7)).toMatchObject({ cash: 100, positions: [] });
 
@@ -892,8 +893,13 @@ describe('the optional sentence helper', () => {
   it('sends only the sentence and the public token list, and gives up quietly on anything unusual', async () => {
     const requests: any[] = [];
     let reply: any = { stop_reason: 'end_turn', parsed_output: { action: 'buy', symbol: 'PEPE', spend_usdt: 30, sell_percent: null } };
-    const client = { beta: { messages: { parse: async (params: any, options: any) => (requests.push({ params, options }), typeof reply === 'function' ? reply() : reply) } } };
-    const understand = createUnderstand(chain, client as never);
+    const asked: string[] = [];
+    const client = {
+      beta: { messages: { parse: async (params: any, options: any) => (requests.push({ params, options }), typeof reply === 'function' ? reply() : reply) } },
+      models: { retrieve: async (id: string) => (asked.push(id), typeof reply === 'function' ? reply() : {}) },
+    };
+    const told: unknown[] = [];
+    const { read: understand, check } = createUnderstand(chain, (e) => told.push(e), client as never);
 
     expect(await understand('개구리 코인 삼십 불만 담아줘')).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'PEPE' } });
     const { params, options } = requests[0];
@@ -907,10 +913,17 @@ describe('the optional sentence helper', () => {
     expect(await understand('뭐든 사')).toBeNull();
     reply = { stop_reason: 'schema_enforcement_failed', parsed_output: { action: 'buy', symbol: 'PEPE', spend_usdt: 30, sell_percent: null } };
     expect(await understand('뭐든 사')).toBeNull();
+    // Whoever runs the bot hears when Claude does not answer, and at the start already whether the credentials are good.
+    await check();
+    expect([asked, told]).toEqual([[params.model], []]);
+    const lost = new Error('network');
     reply = () => {
-      throw new Error('network');
+      throw lost;
     };
     expect(await understand('뭐든 사')).toBeNull();
+    expect(told).toEqual([lost]);
+    await check();
+    expect(told).toEqual([lost, lost]);
     const before = requests.length;
     expect(await understand('가'.repeat(301))).toBeNull();
     expect(requests.length).toBe(before);

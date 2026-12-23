@@ -101,8 +101,9 @@ export class Chat {
     // An answer that chat is still working on may be a trade: this one speaks after it.
     if (same) this.line = same.line;
     this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s }, chain, prices: this.prices, mode: 'practice', crowd });
+    this.engine.see(ME, lang, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    // Drawn again in the other language.
     this.engine.setLang(ME, lang);
-    this.engine.setZone(ME, Intl.DateTimeFormat().resolvedOptions().timeZone);
     at.log.replaceChildren();
     at.chips.replaceChildren();
   }

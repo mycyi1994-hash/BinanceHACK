@@ -88,6 +88,10 @@ describe('opening the app', () => {
     bot.answer = () => [200, me({ lang: 'ko' })];
     await again.meet();
     expect(again.state.lang).toBe('ko');
+    // A bot that has not met this person yet has nothing to say about it.
+    bot.answer = () => [200, me({ lang: null })];
+    await again.meet();
+    expect(again.state.lang).toBe('ko');
   });
 
   it('does not wait for a silent bot, and then goes by what this phone remembers', async () => {

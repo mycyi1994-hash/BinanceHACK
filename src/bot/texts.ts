@@ -28,6 +28,11 @@ const gapEn = (minutes: number) => {
 };
 const gapKo = (minutes: number) => (minutes < 90 ? `${Math.max(1, minutes)}분` : minutes < 2880 ? `${Math.round(minutes / 60)}시간` : `${Math.round(minutes / 1440)}일`);
 const pad = (n: number) => String(n).padStart(2, '0');
+/** What was taken out of the memory still lies on a disk that takes no changes. */
+const NOT_ERASED: Record<Lang, string> = {
+  en: 'My disk does not take the change at the moment, so an older copy still lies there. I try again every minute until it is gone.',
+  ko: '지금 제 디스크에 쓸 수가 없어서 예전 사본이 아직 남아 있습니다. 지워질 때까지 1분마다 다시 해 보겠습니다.',
+};
 
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAYS_KO = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
@@ -195,6 +200,8 @@ const en = {
   record: (r: RecordLine, practice: boolean, first: boolean) =>
     `\n\n👁️ ${practice ? 'In a real trade, this is all everyone else would see' : 'This is all everyone else sees'}:\n<blockquote>Paid  ${esc(r.paid)}\nGot  ${esc(r.got)}\nTrader  ${BAR}</blockquote>` +
     (first ? '\nWith an ordinary trading bot, your wallet address would stand where the black bar is.' : ''),
+  /** Above the button that opens the record. */
+  recordNote: '\n\n<i>If you open the public record, BscScan sees your internet address.</i>',
   swapped: (paid: string, got: string) => `🔁 <b>${esc(paid)} became ${esc(got)}</b>\n\nThis was done with your account but not through me, for example on another device.`,
 
   // ---------- money in and out ----------
@@ -347,11 +354,13 @@ const en = {
   // ---------- being forgotten ----------
   forgetAsk:
     '<b>Delete everything I know about you?</b>\n\n' +
-    'That is the see-only keys of your account, your limits, alerts, scheduled buys and orders, and the list of your trades. After that I can no longer read your balance or warn you.\n\n' +
+    'That is your Telegram number, your language and time zone, the addresses and see-only keys of your account, your limits, alerts, scheduled buys and orders, your pretend money, and the list of your trades. After that I can no longer read your balance or warn you.\n\n' +
     'Your money is not touched. It stays in your account, and the key to it is on your phone. This chat itself is kept by Telegram, so delete it there if you want it gone.',
-  forgotten:
-    '<b>Done. I know nothing about you any more.</b>\n\nYour account and your money are still in your wallet. If you want me to watch over it again, open the wallet and switch that on in the settings.',
-  notWatching: '<b>I no longer watch your account</b>\n\nI deleted its see-only keys, so I can neither read your balance nor warn you. You can switch it on again in the wallet’s settings.',
+  forgotten: (erased: boolean) =>
+    (erased ? '<b>Done. I know nothing about you any more.</b>' : `<b>Forgotten, but not yet erased</b>\n\n${NOT_ERASED.en}`) +
+    '\n\nYour account and your money are still in your wallet. If you want me to watch over it again, open the wallet and switch that on in the settings.',
+  notWatching: (erased: boolean) =>
+    `<b>I no longer watch your account</b>\n\nI deleted its see-only keys, so I can neither read your balance nor warn you.${erased ? '' : ` ${NOT_ERASED.en}`}\n\nThese keys cannot be changed. If you think that somebody copied them before, open a new account in the wallet’s settings. You can switch me on again there, too.`,
 
   // ---------- the bot's own page in Telegram ----------
   profile: {
@@ -515,6 +524,7 @@ const ko: Words = {
   record: (r, practice, first) =>
     `\n\n👁️ ${practice ? '진짜 거래였다면 남들에게는 이것만 보입니다' : '남들에게는 이것만 보입니다'}\n<blockquote>낸 것  ${esc(r.paid)}\n받은 것  ${esc(r.got)}\n거래한 사람  ${BAR}</blockquote>` +
     (first ? '\n보통 거래 봇이었다면 검은 줄 자리에 내 지갑 주소가 적혔을 것입니다.' : ''),
+  recordNote: '\n\n<i>공개 기록을 열어 보면 BscScan이 내 인터넷 주소를 알게 됩니다.</i>',
   swapped: (paid, got) => `🔁 <b>${esc(paid)} → ${esc(got)}</b>\n\n이 봇을 거치지 않고 내 계좌에서 바꾼 것입니다. 예를 들면 다른 기기에서 한 것입니다.`,
 
   arrived: (n, total, first) =>
@@ -656,11 +666,12 @@ const ko: Words = {
 
   forgetAsk:
     '<b>제가 아는 것을 모두 지울까요?</b>\n\n' +
-    '계좌를 보기만 하는 열쇠, 내 한도, 알림, 예약 구매, 주문, 거래 목록이 지워집니다. 그다음부터는 잔고를 읽거나 미리 알려 드릴 수 없습니다.\n\n' +
+    '텔레그램 번호, 언어와 시간대, 계좌의 주소와 보기 전용 열쇠, 내 한도, 알림, 예약 구매, 주문, 가짜 돈, 거래 목록이 지워집니다. 그다음부터는 잔고를 읽거나 미리 알려 드릴 수 없습니다.\n\n' +
     '돈은 그대로입니다. 돈은 내 계좌에 있고 그 열쇠는 내 휴대폰에 있습니다. 이 대화는 텔레그램에 보관되니, 지우려면 텔레그램에서 지우세요.',
-  forgotten:
-    '<b>모두 지웠습니다</b>\n\n계좌와 돈은 지갑에 그대로 있습니다. 다시 지켜봐 주길 원하면 지갑의 설정에서 켜세요.',
-  notWatching: '<b>이제 이 계좌를 지켜보지 않습니다</b>\n\n보기만 하는 열쇠를 지웠습니다. 그래서 잔고를 읽거나 미리 알려 드릴 수 없습니다. 지갑의 설정에서 다시 켤 수 있습니다.',
+  forgotten: (erased) =>
+    (erased ? '<b>모두 지웠습니다</b>' : `<b>잊었지만, 아직 다 지우지는 못했습니다</b>\n\n${NOT_ERASED.ko}`) + '\n\n계좌와 돈은 지갑에 그대로 있습니다. 다시 지켜봐 주길 원하면 지갑의 설정에서 켜세요.',
+  notWatching: (erased) =>
+    `<b>이제 이 계좌를 지켜보지 않습니다</b>\n\n보기 전용 열쇠를 지웠습니다. 그래서 잔고를 읽거나 미리 알려 드릴 수 없습니다.${erased ? '' : ` ${NOT_ERASED.ko}`}\n\n이 열쇠는 바꿀 수 없습니다. 누가 전에 베껴 갔을 것 같으면 지갑 설정에서 새 계좌를 만드세요. 저를 다시 켜는 것도 거기서 할 수 있습니다.`,
 
   profile: {
     short: '남이 못 보는 BNB Chain 거래 봇. 기록에는 거래만 남고 나는 안 남습니다. 비공식, 공개 소스.',

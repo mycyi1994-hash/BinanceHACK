@@ -11,13 +11,17 @@ export class Limiter {
   /** True if this one may pass. */
   take(key: string | number): boolean {
     const now = this.now();
+    // Whoever has all of it back is forgotten. They stand in the order in which they were here last.
+    for (const [k, { at }] of this.left) {
+      if (now - at < this.perMs) break;
+      this.left.delete(k);
+    }
     const cur = this.left.get(key) ?? { n: this.burst, at: now };
     // A clock that was set back must not lock anybody out.
     const n = Math.min(this.burst, cur.n + (Math.max(0, now - cur.at) / this.perMs) * this.burst);
     const ok = n >= 1;
+    this.left.delete(key);
     this.left.set(key, { n: ok ? n - 1 : n, at: now });
-    // Forget keys that have long been full again.
-    if (this.left.size > 5_000) for (const [k, v] of this.left) if (now - v.at > this.perMs) this.left.delete(k);
     return ok;
   }
 }

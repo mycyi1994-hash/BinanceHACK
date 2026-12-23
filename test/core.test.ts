@@ -230,12 +230,39 @@ describe('the key that encrypts stored see-only keys', () => {
       expect(new Sealer(secret).open(sealed)).toBe('see-only keys');
       expect(() => new Sealer(`${secret}x`).open(sealed)).toThrow();
     }
-    // A base64 key is used as it is (as before), not stretched like a phrase.
-    const { createDecipheriv } = await import('node:crypto');
-    const raw = Buffer.from(new Sealer(base64).seal('x'), 'base64');
-    const d = createDecipheriv('aes-256-gcm', Buffer.from(base64, 'base64'), raw.subarray(0, 12));
-    d.setAuthTag(raw.subarray(12, 28));
-    expect(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString()).toBe('x');
+    // A key of 32 random bytes is used as it is. A phrase is stretched, with the salt that stands in front.
+    const { createDecipheriv, scryptSync } = await import('node:crypto');
+    const opened = (sealed: string, keyOf: (salt: Buffer) => Buffer) => {
+      const raw = Buffer.from(sealed, 'base64');
+      const d = createDecipheriv('aes-256-gcm', keyOf(raw.subarray(0, 16)), raw.subarray(16, 28));
+      d.setAuthTag(raw.subarray(28, 44));
+      return Buffer.concat([d.update(raw.subarray(44)), d.final()]).toString();
+    };
+    expect(opened(new Sealer(base64).seal('x'), () => Buffer.from(base64, 'base64'))).toBe('x');
+    expect(opened(new Sealer(phrase).seal('x'), (salt) => scryptSync(phrase, salt, 32, { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 }))).toBe('x');
     expect(() => new Sealer('too short')).toThrow(/20 characters/);
+  });
+
+  it('may be any phrase, also one that looks like base64, and never seals the same text the same way twice', async () => {
+    const { Sealer } = await import('../src/bot/store.js');
+    const sealer = new Sealer('twentyfourlettersorabout');
+    const twice = [sealer.seal('the same'), sealer.seal('the same')].map((s) => Buffer.from(s, 'base64'));
+    expect(twice.map((raw) => sealer.open(raw.toString('base64')))).toEqual(['the same', 'the same']);
+    // A number that was to be used once, used again, would give away what two versions of the file have in common.
+    expect(twice[0].subarray(16, 28)).not.toEqual(twice[1].subarray(16, 28));
+    expect(twice[0].subarray(44)).not.toEqual(twice[1].subarray(44));
+  });
+
+  it('is another one for every data file, although the phrase is the same, and stays the same one for one file', async () => {
+    const { Sealer } = await import('../src/bot/store.js');
+    const phrase = 'a phrase typed into a settings page, long enough';
+    const saltOf = (sealed: string) => Buffer.from(sealed, 'base64').subarray(0, 16).toString('hex');
+    const [one, two] = [new Sealer(phrase), new Sealer(phrase)];
+    const first = one.seal('x');
+    expect(saltOf(two.seal('x'))).not.toBe(saltOf(first));
+    // Started again: whatever it opens first tells which salt it goes on with.
+    const later = new Sealer(phrase);
+    expect(later.open(first)).toBe('x');
+    expect(saltOf(later.seal('y'))).toBe(saltOf(first));
   });
 });

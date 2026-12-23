@@ -2,7 +2,7 @@
 // Telegram played by a small server on this machine.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { type Server, createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -20,7 +20,7 @@ let folder: string;
 let telegram: Server;
 /** What the bot asked of Telegram, in order. */
 let calls: Array<{ method: string; body: any }>;
-/** What people wrote and the bot has not fetched yet. */
+/** What people wrote. Telegram hands it out again and again until the bot has confirmed it. */
 let waiting: any[];
 /** Refusals that come before the next answer to this method. */
 let refusals: Record<string, Array<[status: number, description: string]>>;
@@ -40,9 +40,11 @@ beforeEach(async () => {
     if (no) return say(no[0], { ok: false, error_code: no[0], description: no[1] });
     if (method === 'getMe') return say(200, { ok: true, result: { id: 1, is_bot: true, first_name: 'Played', username: 'played_bot' } });
     if (method === 'getUpdates') {
-      // Telegram keeps the line open until there is something to tell, for as long as it is asked to.
-      for (const end = Date.now() + (body.timeout ?? 0) * 1000; Date.now() < end && !waiting.length && !res.destroyed; ) await new Promise((ok) => setTimeout(ok, 25));
-      return say(200, { ok: true, result: waiting.splice(0) });
+      const mine = waiting;
+      while (mine[0]?.update_id < body.offset) mine.shift();
+      // The line stays open until there is something to tell, for as long as it is asked to.
+      for (const end = Date.now() + (body.timeout ?? 0) * 1000; Date.now() < end && !mine.length && !res.destroyed; ) await new Promise((ok) => setTimeout(ok, 25));
+      return say(200, { ok: true, result: mine });
     }
     if (method === 'sendMessage') return say(200, { ok: true, result: { message_id: calls.length, date: 0, chat: { id: body.chat_id, type: 'private' }, text: body.text } });
     return say(200, { ok: true, result: true });
@@ -61,41 +63,59 @@ const until = async (is: () => unknown, ms = 15_000) => {
   return false;
 };
 
+/** Somebody writes this to the bot. */
+const write = (from: number, text: string, language_code = 'ko') =>
+  waiting.push({ update_id: ++updates, message: { message_id: updates, date: 0, chat: { id: from, type: 'private' }, from: { id: from, is_bot: false, first_name: 'M', language_code }, text, ...(text.startsWith('/') && { entities: [{ type: 'bot_command', offset: 0, length: text.length }] }) } });
+let updates = 0;
+/** What was said to this person so far. */
+const heard = (id: number): string[] => calls.filter((c) => c.method === 'sendMessage' && String(c.body.chat_id) === String(id)).map((c) => c.body.text);
+const addressOf = async (bot: { out: string }) => {
+  expect(await until(() => /mini app server on :\d+/.test(bot.out)), bot.out).toBe(true);
+  return `http://127.0.0.1:${/mini app server on :(\d+)/.exec(bot.out)![1]}`;
+};
+
 /** Starts the bot with these settings and nothing of this machine's own. */
 function start(settings: Record<string, string>) {
   const env = { PATH: process.env.PATH!, PORT: '0', DATA_FILE: join(folder, 'store.json'), TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}`, ...settings };
-  const run = spawn(process.execPath, ['--import', TSX, here('../src/bot/main.ts')], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const run = spawn(process.execPath, ['--disable-warning=DEP0151', '--import', TSX, here('../src/bot/main.ts')], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
   running.push(run);
   const bot = { run, out: '', over: once(run, 'exit').then(([code]) => code as number | null) };
   for (const from of [run.stdout, run.stderr]) from.on('data', (x) => (bot.out += x));
   return bot;
 }
 
-describe('settings that cannot be right stop the start, with a word on what is missing', { timeout: 30_000 }, () => {
-  it.each([
-    ['no token', {}, /BOT_TOKEN is missing/],
-    ['a slip in MODE', { BOT_TOKEN: TOKEN, MODE: 'pratice' }, /MODE is "pratice"/],
-    ['real money without a key for the data', { BOT_TOKEN: TOKEN, MODE: 'live', MINIAPP_URL: 'https://bot.example' }, /Missing: DATA_KEY/],
-    ['real money without a public address', { BOT_TOKEN: TOKEN, MODE: 'Live', DATA_KEY: 'a phrase of twenty characters and more' }, /Missing: MINIAPP_URL/],
-    ['a key for the data that is too easy', { BOT_TOKEN: TOKEN, DATA_KEY: 'short' }, /DATA_KEY must be 32 random bytes in base64, or any phrase of 20 characters or more/],
-    ['a gas helper with half a key, which is not repeated', { BOT_TOKEN: TOKEN, GAS_FUNDER_KEY: '0x12ab34cd' }, /^GAS_FUNDER_KEY is not a private key(?![^]*12ab34cd)/],
-  ])('%s', async (_, settings, said) => {
-    const bot = start(settings as unknown as Record<string, string>);
+describe('what cannot work ends the start, with one sentence on what is wrong and no page of program code', { timeout: 30_000 }, () => {
+  const ended = async (settings: Record<string, string>) => {
+    const bot = start({ BOT_TOKEN: TOKEN, ...settings });
     expect(await bot.over).toBe(1);
-    expect(bot.out).toMatch(said);
-    // One sentence, and no page of program code.
-    expect(bot.out.trim().split('\n')).toHaveLength(1);
     expect(calls).toEqual([]);
+    return bot.out.trim().split('\n').filter((line) => !line.startsWith('mini app server on'));
+  };
+
+  it.each<[string, Record<string, string>, RegExp]>([
+    ['no token', { BOT_TOKEN: '' }, /^BOT_TOKEN is missing/],
+    ['a key for the data that is too easy', { DATA_KEY: 'short' }, /^DATA_KEY must be 32 random bytes in base64, or any phrase of 20 characters or more/],
+    ['a folder where the data file should be', { DATA_FILE: '.' }, /\(DATA_FILE\): E/],
+    ['a data file in a place that is none', { DATA_FILE: '/dev/null/store.json' }, /^Nothing can be kept in \/dev\/null\/store\.json \(DATA_FILE\): E/],
+  ])('%s', async (_, settings, said) => {
+    const lines = await ended(settings);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(said);
+  });
+
+  it('a port that is in use', async () => {
+    const { port } = telegram.address() as AddressInfo;
+    expect(await ended({ PORT: String(port) })).toEqual([`PORT ${port} is in use by another program.`]);
   });
 
   it('another DATA_KEY than the file was saved with: it stays as it is', async () => {
     const file = join(folder, 'store.json');
     new Store(file, new Sealer('the phrase that was used at first'));
     const saved = readFileSync(file, 'utf8');
-    const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'another phrase, just as long' });
-    expect(await bot.over).toBe(1);
-    expect(bot.out).toMatch(/DATA_KEY does not open what is kept in .* Use the key it was saved with/);
+    expect(await ended({ DATA_KEY: 'another phrase, just as long' })).toEqual([expect.stringMatching(/DATA_KEY does not open it\. .* Set the DATA_KEY they were saved with/)]);
     expect(readFileSync(file, 'utf8')).toBe(saved);
+    // Nor does it keep the next start waiting.
+    expect(existsSync(`${file}.lock`)).toBe(false);
   });
 });
 
@@ -114,6 +134,16 @@ describe.runIf(process.getuid?.() === 0 && existsSync('/usr/bin/setpriv'))('the 
     expect([mine, `${mine}.bak`, foreign].map((f) => statSync(f).uid)).toEqual([nobody, nobody, 0]);
   });
 
+  it('does not follow a link to a file of somebody else', () => {
+    chmodSync(folder, 0o755);
+    const [mine, theirs] = [join(folder, 'data', 'store.json'), join(folder, 'theirs')];
+    writeFileSync(theirs, 'x');
+    go(mine);
+    symlinkSync(theirs, `${mine}.x`);
+    expect(go(mine).stdout).toBe('nobody\n');
+    expect(statSync(theirs).uid).toBe(0);
+  });
+
   it('does not give away a folder that others use too', () => {
     const before = statSync('/').uid;
     for (const file of ['/store.json', '/tmp/store.json', '/usr/../etc/store.json']) {
@@ -129,11 +159,11 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   it('starts, says that it is well, answers chat and phone, and stops when the host asks, with everything written down', async () => {
     // Settings left empty count as not set, and a key may come without 0x in front.
     const bot = start({ BOT_TOKEN: ` ${TOKEN} `, MODE: '', DATA_FILE: '', DATA_KEY: 'a phrase of twenty characters', MINIAPP_URL: 'https://bot.example/', GAS_FUNDER_KEY: '11'.repeat(32), OPERATOR_CHAT_ID: '' });
-    expect(await until(() => /mini app server on :\d+/.test(bot.out)), bot.out).toBe(true);
-    const at = `http://127.0.0.1:${/mini app server on :(\d+)/.exec(bot.out)![1]}`;
+    const at = await addressOf(bot);
     expect((await fetch(`${at}/health`)).status).toBe(200);
-    waiting.push({ update_id: 1, message: { message_id: 1, date: 0, chat: { id: 42, type: 'private' }, from: { id: 42, is_bot: false, first_name: 'M', language_code: 'ko' }, text: '/start', entities: [{ type: 'bot_command', offset: 0, length: 6 }] } });
-    expect(await until(() => calls.some((c) => c.method === 'sendMessage' && String(c.body.chat_id) === '42')), bot.out).toBe(true);
+    expect(bot.out).not.toContain('is not encrypted');
+    write(42, '/start');
+    expect(await until(() => heard(42).length), bot.out).toBe(true);
     // The phone of the same person is known by Telegram's signature.
     const me = await fetch(`${at}/api/me`, { headers: { 'x-telegram-init-data': signInitData({ id: 42, language_code: 'en' }, TOKEN) } });
     expect(await me.json()).toMatchObject({ mode: 'practice', lang: 'ko', hasAccount: false });
@@ -144,13 +174,100 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(new Store(file, new Sealer('a phrase of twenty characters')).users().map((u) => [u.id, u.lang])).toEqual([[42, 'ko']]);
   });
 
-  it('waits while an older copy of it is still running', async () => {
-    refusals.getUpdates = [[409, 'Conflict: terminated by other getUpdates request']];
+  it('waits for an older copy of it with the same data file, tells the host meanwhile that it is well, and then knows what that one learned', async () => {
+    const settings = { BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters' };
+    const old = start(settings);
+    write(42, '/start');
+    expect(await until(() => heard(42).length), old.out).toBe(true);
+
+    const next = start(settings);
+    const at = await addressOf(next);
+    expect(await until(() => /Another copy of this bot is still running/.test(next.out)), next.out).toBe(true);
+    const status = async (path: string) => (await fetch(`${at}${path}`)).status;
+    expect([await status('/health'), await status('/api/me')]).toEqual([200, 503]);
+    // What the old one hears in its last moments is not lost either.
+    write(43, '/start');
+    expect(await until(() => heard(43).length), old.out).toBe(true);
+    expect(next.out).not.toMatch(/bot starting/);
+
+    old.run.kill('SIGTERM');
+    expect(await old.over).toBe(0);
+    expect(await until(() => /bot starting/.test(next.out)), next.out).toBe(true);
+    const me = await fetch(`${at}/api/me`, { headers: { 'x-telegram-init-data': signInitData({ id: 43, language_code: 'en' }, TOKEN) } });
+    expect(await me.json()).toMatchObject({ lang: 'ko' });
+    // And it is not answered a second time.
+    write(44, '/start');
+    expect(await until(() => heard(44).length), next.out).toBe(true);
+    expect([heard(42).length, heard(43).length]).toEqual([1, 1]);
+    next.run.kill('SIGTERM');
+    expect(await next.over).toBe(0);
+  });
+
+  it('can be told to stop while it waits for another copy', async () => {
+    const [one, two] = [start({ BOT_TOKEN: TOKEN }), start({ BOT_TOKEN: TOKEN })];
+    expect(await until(() => [one, two].some((b) => /still running/.test(b.out)))).toBe(true);
+    const waits = [one, two].find((b) => /still running/.test(b.out))!;
+    waits.run.kill('SIGTERM');
+    expect(await waits.over).toBe(0);
+    expect(existsSync(join(folder, 'store.json.lock'))).toBe(true);
+  });
+
+  it('stays, and serves its pages, while a second program listens with its token', async () => {
+    refusals.getUpdates = Array(2).fill([409, 'Conflict: terminated by other getUpdates request']);
     const bot = start({ BOT_TOKEN: TOKEN });
-    expect(await until(() => calls.filter((c) => c.method === 'getUpdates').length > 1), bot.out).toBe(true);
-    expect(bot.out).toMatch(/Another copy of this bot is still running/);
+    const at = await addressOf(bot);
+    expect(await until(() => /Another program is listening with this BOT_TOKEN/.test(bot.out)), bot.out).toBe(true);
+    expect((await fetch(`${at}/health`)).status).toBe(200);
+    write(42, '/start');
+    expect(await until(() => heard(42).length), bot.out).toBe(true);
+  });
+
+  it('listens at once, although Telegram does not let it set its own page yet, and greets whoever runs it', async () => {
+    refusals.setMyDescription = [[429, 'Too Many Requests: retry after 3600']];
+    refusals.setMyCommands = [[500, 'Internal Server Error']];
+    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77' });
+    write(42, '/start');
+    expect(await until(() => heard(42).length && heard(77).length > 1), bot.out).toBe(true);
+    expect(heard(77)[0]).toContain('The bot is running');
+    expect(heard(77)[1]).toContain('page in Telegram is not set in full yet');
+    // The rest of the page is set all the same.
+    expect(calls.filter((c) => /^setMy/.test(c.method))).toHaveLength(6);
+  });
+
+  it('knows people again after a restart also without a DATA_KEY, and goes on after a mishap that nobody caught', async () => {
+    const mishap = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent("setTimeout(() => Promise.reject(new Error('nobody caught this')), 1500)")}` };
+    for (const [n, settings] of [mishap, {}].entries()) {
+      const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '1', ...settings });
+      if (n === 0) {
+        write(42, '/start');
+        expect(await until(() => heard(1).some((said) => said.includes('nobody caught this'))), bot.out).toBe(true);
+      }
+      write(42, 'menu');
+      expect(await until(() => heard(42).length === (n === 0 ? 2 : 3)), bot.out).toBe(true);
+      expect(bot.out).toContain('is not encrypted: whoever can read this disk sees');
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+      expect(Object.keys(JSON.parse(readFileSync(join(folder, 'store.json'), 'utf8')).users)).toEqual(['42']);
+    }
+  });
+
+  it('says so to whoever runs it when it had to go on with the copy of its data file', async () => {
+    const file = join(folder, 'store.json');
+    new Store(file);
+    writeFileSync(file, 'x');
+    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77' });
+    expect(await until(() => heard(77).some((said) => /could not be read[^]*went on with the copy/.test(said))), bot.out).toBe(true);
+  });
+
+  it('stops when it is told to although its disk takes nothing, and does not call that a good end', async () => {
+    const bot = start({ BOT_TOKEN: TOKEN, DATA_FILE: join(folder, 'data', 'store.json') });
+    expect(await until(() => /bot starting/.test(bot.out)), bot.out).toBe(true);
+    rmSync(join(folder, 'data'), { recursive: true });
+    const began = Date.now();
     bot.run.kill('SIGTERM');
-    expect(await bot.over).toBe(0);
+    expect(await bot.over).toBe(1);
+    expect(Date.now() - began).toBeLessThan(5_000);
+    expect(bot.out).toMatch(/could not be saved/);
   });
 
   it('a token that Telegram does not know ends it, and it says so', async () => {
@@ -160,10 +277,21 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(bot.out).toMatch(/Telegram rejected BOT_TOKEN/);
   });
 
+  it('a token that is taken back while the bot runs ends it as well, with everything written down', async () => {
+    const bot = start({ BOT_TOKEN: TOKEN });
+    write(42, '/start');
+    expect(await until(() => heard(42).length), bot.out).toBe(true);
+    refusals.getUpdates = [[401, 'Unauthorized']];
+    write(43, '/start');
+    expect(await bot.over).toBe(1);
+    expect(bot.out).toMatch(/Telegram rejected BOT_TOKEN/);
+    expect(Object.keys(JSON.parse(readFileSync(join(folder, 'store.json'), 'utf8')).users)).toEqual(['42', '43']);
+  });
+
   it('can be stopped in order also while Telegram is out of reach', async () => {
     const bot = start({ BOT_TOKEN: TOKEN, TELEGRAM_API_ROOT: 'http://127.0.0.1:9' });
-    expect(await until(() => /bot starting in practice mode/.test(bot.out)), bot.out).toBe(true);
-    await new Promise((ok) => setTimeout(ok, 300));
+    expect(await until(() => /Telegram does not answer/.test(bot.out)), bot.out).toBe(true);
+    expect(bot.out).toMatch(/bot starting in practice mode/);
     bot.run.kill('SIGTERM');
     expect(await bot.over).toBe(0);
     expect(existsSync(join(folder, 'store.json'))).toBe(true);

@@ -124,41 +124,54 @@ export interface Data {
   counts?: Record<string, number>;
 }
 
-/** Takes the hidden account, and all that was read of it, out of a person's record. */
-export function leaveAccount(u: UserRecord): void {
-  u.account = undefined;
-  u.cash = 0;
-  u.positions = [];
-  u.trail = undefined;
-  u.syncedAt = undefined;
-  u.waitingTold = undefined;
-  u.going = undefined;
-  u.waitForCrowd = undefined;
-}
+/** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, gasSentFor: undefined, going: undefined, waitForCrowd: undefined } satisfies Partial<UserRecord>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;
 
+/** An order is of no use to anyone after this time. */
+const ORDER_KEPT_MS = 7 * 86_400_000;
+
 export class Records {
   protected data: Data = { users: {}, orders: {} };
+  private leaving: Array<(id: number) => void> = [];
 
   /** Called after every change. */
   protected save(): void {}
 
-  user(id: number): UserRecord {
-    let u = this.has(id) ? this.data.users[String(id)] : undefined;
-    if (!u) {
-      u = { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: { day: '', amount: 0 } };
+  /**
+   * Called after something was taken out that has to be gone at once and everywhere, not only from
+   * here. False: that did not work yet.
+   */
+  protected erase(): boolean {
+    return true;
+  }
+
+  /**
+   * Somebody writes, presses or decides something: from now on they are known. Nothing else makes a
+   * person. So whatever was still under way when they asked to be forgotten does not bring them back.
+   */
+  meet(id: number): UserRecord {
+    const u = this.user(id);
+    if (!this.has(id)) {
       this.data.users[String(id)] = u;
       this.save();
     }
     return u;
   }
 
+  /** What is known about a person. Of a stranger that is an empty record, and it is not kept. */
+  user(id: number): UserRecord {
+    if (this.has(id)) return this.data.users[String(id)];
+    return { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: { day: '', amount: 0 } };
+  }
+
+  /** Changes what is known about a person. Of a stranger, nothing is kept. */
   update(id: number, change: (u: UserRecord) => void): UserRecord {
     const u = this.user(id);
     change(u);
-    this.save();
+    if (this.has(id)) this.save();
     return u;
   }
 
@@ -166,24 +179,44 @@ export class Records {
     return Object.hasOwn(this.data.users, String(id));
   }
 
-  /** Takes a person out for good: everything kept about them, and their orders. */
-  remove(id: number): void {
+  /** For any part of the bot that keeps something about people outside of this: it is told whom to forget. */
+  whenLeaving(forget: (id: number) => void): void {
+    this.leaving.push(forget);
+  }
+
+  /** Takes a person out for good: everything kept about them, and their orders. False: not gone everywhere yet. */
+  remove(id: number): boolean {
     delete this.data.users[String(id)];
     for (const o of Object.values(this.data.orders)) if (o.userId === id) delete this.data.orders[o.id];
-    this.save();
+    for (const forget of this.leaving) forget(id);
+    return this.erase();
+  }
+
+  /** Takes out the hidden account of a person and all that was made for it. False: not gone everywhere yet. */
+  dropAccount(id: number): boolean {
+    for (const o of Object.values(this.data.orders)) if (o.userId === id && !o.practice) delete this.data.orders[o.id];
+    Object.assign(this.user(id), NO_ACCOUNT, { positions: [] });
+    return this.erase();
   }
 
   users(): UserRecord[] {
     return Object.values(this.data.users);
   }
 
-  /** Keeps an order. Of each person only the newest ones are kept, and none for longer than a week: older ones are of no use to anyone. */
+  /** Keeps an order, and of each person only the newest ones. */
   putOrder(order: Order): void {
+    if (!this.has(order.userId)) return;
     this.data.orders[order.id] = order;
     const mine = Object.values(this.data.orders).filter((o) => o.userId === order.userId).sort((a, b) => b.createdAt - a.createdAt);
-    mine.forEach((o, i) => {
-      if (i >= KEPT_ORDERS || order.createdAt - o.createdAt > 7 * 86_400_000) delete this.data.orders[o.id];
-    });
+    for (const { id } of mine.slice(KEPT_ORDERS)) delete this.data.orders[id];
+    this.save();
+  }
+
+  /** Run on a timer: takes out everybody's old orders. */
+  dropOldOrders(now: number): void {
+    const old = Object.values(this.data.orders).filter((o) => now - o.createdAt > ORDER_KEPT_MS);
+    if (!old.length) return;
+    for (const { id } of old) delete this.data.orders[id];
     this.save();
   }
 
@@ -200,18 +233,12 @@ export class Records {
 
   /** Whether something of this person's is on its way that the chain has not shown yet. */
   awaits(userId: number): boolean {
-    return this.has(userId) && (this.user(userId).going ?? []).some((g) => g.state === 'handed' || g.state === 'going' || g.state === 'unknown');
+    return (this.user(userId).going ?? []).some((g) => g.state === 'handed' || g.state === 'going' || g.state === 'unknown');
   }
 
   /** Orders that nobody has decided on, as far as the bot knows. Oldest first. */
   pending(userId: number): Order[] {
     return Object.values(this.data.orders).filter((o) => o.userId === userId && o.status === 'pending');
-  }
-
-  /** Forgets every real order: the account they were made for is no longer looked at. */
-  dropOrders(userId: number): void {
-    for (const o of Object.values(this.data.orders)) if (o.userId === userId && !o.practice) delete this.data.orders[o.id];
-    this.save();
   }
 
   updateOrder(id: string, change: (o: Order) => void): Order | undefined {

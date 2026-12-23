@@ -9,19 +9,23 @@ export class NoAnswer extends Error {
   }
 }
 
-/** Does something that can be called off, and calls it off once it takes longer than `ms`. */
-export async function inTime<T>(ms: number, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+/** Does something that can be called off, and calls it off once it takes longer than `ms`, or when `also` says so. */
+export async function inTime<T>(ms: number, work: (signal: AbortSignal) => Promise<T>, also?: AbortSignal): Promise<T> {
   const stop = new AbortController();
+  const abort = () => stop.abort();
+  if (also?.aborted) abort();
+  also?.addEventListener('abort', abort);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       reject(new NoAnswer(ms));
-      stop.abort();
+      abort();
     }, ms);
   });
   try {
     return await Promise.race([work(stop.signal), late]);
   } finally {
     clearTimeout(timer);
+    also?.removeEventListener('abort', abort);
   }
 }

@@ -17,6 +17,10 @@ export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLoss
 /** What the chat and the phone offer to choose from. "No limit" and "off" come on top. */
 export const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
 
+/** Whether this can be set: a limit that exists, and a sensible number for it or none at all. No coin falls by more than all of it. */
+export const isRule = (rule: string, value: unknown): rule is keyof Rules =>
+  Object.hasOwn(RULE_CHOICES, rule) && (value === null || (typeof value === 'number' && value > 0 && (rule === 'stopLossPct' ? value < 100 : value <= 1_000_000)));
+
 /** The limit that a buy of this size would go over, if there is one. */
 export function limitBroken(rules: Rules, spend: number, spentToday: number): { rule: 'maxPerTrade' | 'maxPerDay'; limit: number } | undefined {
   if (rules.maxPerTrade !== null && spend > rules.maxPerTrade) return { rule: 'maxPerTrade', limit: rules.maxPerTrade };

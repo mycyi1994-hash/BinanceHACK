@@ -68,14 +68,19 @@ export class Engine {
   hasAccount = (u: UserRecord): boolean => this.desk.hasAccount(u);
   practising = (u: UserRecord): boolean => this.desk.practising(u);
 
-  /** Called for every message and button: takes the language of the person's Telegram the first time. */
-  see(userId: number, languageTag?: string): void {
-    const u = this.desk.store.user(userId);
-    if (u.lang && !u.blocked) return;
-    this.desk.store.update(userId, (x) => {
-      x.lang ??= langOf(languageTag);
-      x.blocked = undefined;
-    });
+  /**
+   * Called for every message and button, and for what a person decides on the phone. The first time
+   * it takes over the language of their Telegram.
+   */
+  see(userId: number, languageTag?: string, zone = ''): void {
+    const u = this.desk.store.meet(userId);
+    if (!u.lang || u.blocked) {
+      this.desk.store.update(userId, (x) => {
+        x.lang ??= langOf(languageTag);
+        x.blocked = undefined;
+      });
+    }
+    this.setZone(userId, zone);
   }
 
   /** The phone reports its time zone, so "every day at 9" means the person's nine o'clock. */
@@ -96,12 +101,12 @@ export class Engine {
 
   /** `payload` comes from a link such as t.me/bot?start=practice. */
   async onStart(userId: number, payload = ''): Promise<Reply[]> {
-    const u = this.desk.store.user(userId);
+    const u = this.desk.store.meet(userId);
     return this.asking(u, [payload === 'practice' && !this.desk.practising(u) ? this.menus.startPractice(u) : this.home(u)]);
   }
 
   async onText(userId: number, text: string): Promise<Reply[]> {
-    const u = this.desk.store.user(userId);
+    const u = this.desk.store.meet(userId);
     // Before anything else sees the text.
     const secret = secretIn(text);
     if (secret) return this.asking(u, [this.menus.secretSeen(u, secret)]);
@@ -223,7 +228,7 @@ export class Engine {
 
   /** A pressed button. The answer takes the place of the message the button was on, unless that one is to stay. */
   async onButton(userId: number, data: string): Promise<Reply[]> {
-    const u = this.desk.store.user(userId);
+    const u = this.desk.store.meet(userId);
     const stays = data.startsWith(BELOW);
     const reply = await this.press(u, stays ? data.slice(BELOW.length) : data);
     return this.asking(u, [{ ...reply, ...(!stays && { edit: true }) }]);
@@ -318,7 +323,7 @@ export class Engine {
       case 'rule':
         return this.menus.ruleChoices(u, a as keyof Rules);
       case 'set':
-        if (this.menus.setRule(u, a as keyof Rules, b === 'off' ? null : Number(b))) return { ...this.menus.rules(u), text: w.ruleSet + this.menus.rules(u).text };
+        if (this.menus.setRule(u, a, b === 'off' ? null : Number(b))) return { ...this.menus.rules(u), text: w.ruleSet + this.menus.rules(u).text };
         break;
       case 'ok':
         return (await this.orders.approvePractice(u.id, a)).reply;
@@ -356,7 +361,7 @@ export class Engine {
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
-  setRule = (u: UserRecord, rule: keyof Rules, value: number | null): boolean => this.menus.setRule(u, rule, value);
+  setRule = (userId: number, rule: string, value: number | null): boolean => this.menus.setRule(this.desk.store.user(userId), rule, value);
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);
   approvePractice: Ordering['approvePractice'] = (userId, orderId) => this.orders.approvePractice(userId, orderId);
   /** For a buy made on the phone's own screens: which of the person's limits it goes over, in words. */
