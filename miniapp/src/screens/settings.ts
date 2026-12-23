@@ -3,8 +3,9 @@ import { depositKeyFromSeed } from '../../../src/core/account';
 import { shortAddress } from '../../../src/core/format';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setLang, setRule, unlinkBot, wordsChecked } from '../session';
+import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
+import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
 import { esc, group, icon, pill, segments, topRow } from '../ui';
 import type { Wallet } from '../wallet';
@@ -63,8 +64,9 @@ export function settings(): void {
   let others: Wallet[] = [];
   if (wallet) {
     void otherAccounts().then((found) => {
-      others = found;
-      if (found.length) page.fill('others', `<h2 class="part">${w.others}</h2>${group(found.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })))}<p class="said below">${w.othersSub}</p>`);
+      others = found.wallets;
+      const rows = [...others.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })), found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : ''];
+      if (rows.some(Boolean)) page.fill('others', `<h2 class="part">${w.others}</h2>${group(rows)}${others.length ? `<p class="said below">${w.othersSub}</p>` : ''}`);
     }, () => undefined);
   }
 
@@ -87,8 +89,13 @@ export function settings(): void {
     second: secondSheet,
     restore: () => go(restore()),
     rescue: () => rescueSheet(wallet!),
-    remove: removeSheet,
+    remove: () => removeSheet(wallet!),
     other: (i) => otherSheet(others[Number(i)]),
+    wake: async () => {
+      const all = await wakeOtherAccounts();
+      redraw();
+      if (!all) throw new Trouble({ code: 'notWoken' });
+    },
     log: logSheet,
     source: () => openLink(SOURCE),
   });
@@ -131,13 +138,17 @@ function rescueSheet(wallet: Wallet): void {
   s.on('showkey', () => addressSheet(w.rescue, w.rescueSub, depositKeyFromSeed(wallet.seed)));
 }
 
-function removeSheet(): void {
+function removeSheet(wallet: Wallet): void {
   const w = t().settings;
   const safe = wordsChecked();
   const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}</p><div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
   s.on('forget', async () => {
-    await removeAccount();
-    restart(home);
+    await removeAccount(wallet);
+    // Another account on this phone would otherwise be out of sight: these settings lead to it, and they need an open one.
+    const [next] = (await otherAccounts().catch(() => undefined))?.wallets ?? [];
+    if (!next) return restart(home);
+    await openWallet(next.seed);
+    opened('other');
   });
   s.on('check', () => {
     s.close();
@@ -165,7 +176,7 @@ function otherSheet(other: Wallet): void {
   const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.othersSub}</p><p class="long card">${esc(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
   s.on('openthis', async () => {
     await openWallet(other.seed);
-    opened('woken');
+    opened('other');
   });
 }
 

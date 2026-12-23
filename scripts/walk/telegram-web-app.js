@@ -31,15 +31,21 @@
     const drawer = `telegram-${name}`;
     const all = () => JSON.parse(localStorage.getItem(drawer) ?? '{}');
     const put = (next) => localStorage.setItem(drawer, JSON.stringify(next));
+    /** What this installation wrote itself, or got back. */
+    const wake = (key) => sessionStorage.setItem(`${drawer}-awake-${key}`, 'yes');
     const answer = (callback, run) => {
       if (asked[name] === 'silent') return;
       setTimeout(() => (asked[name] === 'broken' ? callback?.('UNKNOWN_ERROR') : run()), 5);
     };
     return {
-      setItem: since('9.0', name, (key, value, callback) => answer(callback, () => (put({ ...all(), [key]: value }), callback?.(null, true)))),
+      setItem: since('9.0', name, (key, value, callback) => answer(callback, () => {
+        put({ ...all(), [key]: value });
+        wake(key);
+        callback?.(null, true);
+      })),
       getItem: since('9.0', name, (key, callback) => answer(callback, () => {
         const value = all()[key] ?? null;
-        const asleep = asked[name] === 'asleep' && value !== null && !sessionStorage.getItem(`${drawer}-awake`);
+        const asleep = asked[name] === 'asleep' && value !== null && !sessionStorage.getItem(`${drawer}-awake-${key}`);
         callback?.(null, asleep ? null : value, asleep);
       })),
       removeItem: since('9.0', name, (key, callback) => answer(callback, () => {
@@ -47,7 +53,7 @@
         put(rest);
         callback?.(null, true);
       })),
-      ...(name === 'secure' ? { restoreItem: since('9.0', name, (key, callback) => answer(callback, () => (sessionStorage.setItem(`${drawer}-awake`, 'yes'), callback?.(null, all()[key] ?? null)))) } : {}),
+      ...(name === 'secure' ? { restoreItem: since('9.0', name, (key, callback) => answer(callback, () => (wake(key), callback?.(null, all()[key] ?? null)))) } : {}),
     };
   };
 

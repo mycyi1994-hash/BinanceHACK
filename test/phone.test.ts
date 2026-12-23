@@ -182,18 +182,20 @@ describe('the account on this phone', () => {
     expect(b.payAddress).not.toBe(a.payAddress);
     expect(app.wordsChecked()).toBe(false);
     app.setWordsChecked();
-    expect((await app.otherAccounts()).map((w) => w.payAddress)).toEqual([a.payAddress]);
+    const rest = async () => (await app.otherAccounts()).wallets;
+    expect((await rest()).map((w) => w.payAddress)).toEqual([a.payAddress]);
     await app.openWallet(a.seed);
     expect(app.state.wallet!.payAddress).toBe(a.payAddress);
     expect(app.wordsChecked()).toBe(true);
-    expect((await app.otherAccounts()).map((w) => w.payAddress)).toEqual([b.payAddress]);
+    expect((await rest()).map((w) => w.payAddress)).toEqual([b.payAddress]);
     // Taking one off the phone leaves the other alone, and takes along what was noted about it.
-    kept.set('notes-v1', '{}');
-    await app.removeAccount();
+    const [tail, others] = [a, b].map((w) => w.payAddress.slice(-12));
+    kept.set('notes-v1', JSON.stringify({ one: { kind: 'trade', at: 1, of: tail }, two: { kind: 'trade', at: 2, of: others }, old: { kind: 'trade', at: 0 } }));
+    await app.removeAccount(a);
     expect(app.state.wallet).toBeNull();
-    const tail = a.payAddress.slice(-12);
-    expect([...kept].filter(([name, value]) => name === 'notes-v1' || `${name}${value}`.includes(tail))).toEqual([]);
-    const [left] = await app.otherAccounts();
+    expect([...kept].filter(([name, value]) => `${name}${value}`.includes(tail))).toEqual([]);
+    expect(Object.keys(JSON.parse(kept.get('notes-v1')!))).toEqual(['two']);
+    const [left] = await rest();
     await app.openWallet(left.seed);
     expect(app.state.wallet!.payAddress).toBe(b.payAddress);
     expect(app.wordsChecked()).toBe(true);
@@ -205,7 +207,7 @@ describe('the account on this phone', () => {
     let end!: (e: unknown) => void;
     const paid = { symbol: 'USDT', amount: 10 };
     app.job.start({ what: { kind: 'buy', paid, got: { symbol: 'PEPE', amount: 1 } }, practice: false, account: a.payAddress }, (_step, { handing }) => (handing!({ used: ['u'], made: ['m'] }), new Promise((_, not) => (end = not))));
-    for (const change of [() => app.secondAccount(), () => app.openWallet(a.seed), () => app.removeAccount()]) await expect(change()).rejects.toEqual(problem('busy'));
+    for (const change of [() => app.secondAccount(), () => app.openWallet(a.seed), () => app.removeAccount(a)]) await expect(change()).rejects.toEqual(problem('busy'));
     end(new app.PendingError('(no answer)'));
     await vi.waitFor(() => expect(app.job.job()?.end).toMatchObject({ pending: true }));
     // Nobody knows yet how it ended. That is a matter of the first account, not of the second.
@@ -213,7 +215,7 @@ describe('the account on this phone', () => {
     expect(app.job.job()).toBeUndefined();
     await app.openWallet(a.seed);
     expect(app.job.job()).toMatchObject({ account: a.payAddress, what: { paid }, end: { pending: true } });
-    await app.removeAccount();
+    await app.removeAccount(a);
     expect(app.job.job()).toBeUndefined();
   });
 });

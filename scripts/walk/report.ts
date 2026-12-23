@@ -73,7 +73,8 @@ export async function perform(command: string, acts: Record<string, () => Promis
     chosen.map(([name, act]) =>
       act().catch((e) => {
         failed++;
-        console.log(`FAIL ${name} stopped: ${String(e).slice(0, 600)}`);
+        const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec(e?.stack ?? '')?.[0];
+        console.log(`FAIL ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
       }),
     ),
   );
