@@ -48,6 +48,12 @@ export interface World {
   stages: string[];
   /** AnomaPay refuses this region. */
   blocked: boolean;
+  /** AnomaPay's server for settings and payments is in trouble. The one that the records are read from is another, and answers. */
+  unwell: boolean;
+  /** And the other way round: the one that the records are read from is in trouble. */
+  unread: boolean;
+  /** AnomaPay is asked too much at the moment, and turns away what it is handed. */
+  crowded: boolean;
   /** AnomaPay names its fee only for a request that the account has signed. */
   insists: boolean;
   /** What AnomaPay says about its coins and contracts. */
@@ -78,7 +84,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, insists: false, settings: SNAPSHOT, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, insists: false, settings: SNAPSHOT, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -92,11 +98,12 @@ export function goThrough(world: World): void {
 
 // ---------- the page: the real app, with two lines changed ----------
 const CHANGED: Record<string, [line: string, instead: string]> = {
-  // Opening the encrypted records of an account: here the open ones are handed over.
+  // Opening the encrypted records of an account: the question is asked as it always is, and then the open ones are handed over.
   'src/core/balance.ts': [
     'export async function loadAccount(',
-    `export const loadAccount: typeof readAccount = async (_, { payAddress }) => {
-  const found = await (await fetch('https://galileo.v2.prod.heliax.app/walk?account=' + encodeURIComponent(payAddress))).json();
+    `export const loadAccount: typeof readAccount = async (indexer, keys, chain) => {
+  await readAccount(indexer, keys, chain);
+  const found = await (await fetch('https://galileo.v2.prod.heliax.app/walk?account=' + encodeURIComponent(keys.payAddress))).json();
   return { ...found, unspent: found.unspent.map((r: any) => ({ ...r, quantity: BigInt(r.quantity) })) };
 };
 async function readAccount(`,
@@ -123,9 +130,11 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   const req = route.request();
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  if (world.unread && url.host.startsWith('galileo.')) return answer(route, { error: 'Service Unavailable' }, 503);
   if (url.pathname === '/walk') return answer(route, await world.records.account(url.searchParams.get('account')!));
   if (url.host.startsWith('galileo.')) return answer(route, url.pathname === '/tags' ? { resources: [] } : url.pathname === '/sync-status' ? [{ chain_id: 56, synced: true, delay: 0 }] : { status: 'ok' });
   if (world.blocked) return answer(route, { error: 'Unavailable For Legal Reasons' }, 451);
+  if (world.unwell) return answer(route, { error: 'Service Unavailable' }, 503);
   if (url.pathname === '/configuration/all') return answer(route, world.settings);
   if (url.pathname === '/swap/bsc/quote') {
     world.asked.quotes++;
@@ -149,6 +158,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     return answer(route, { baseFee: units(t.symbol === 'USDT' ? 0.05 : 0.05 / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
+    if (world.crowded) return answer(route, { error: 'Too Many Requests' }, 429);
     const body = JSON.parse(req.postData() ?? '{}');
     const request = fromWire(body);
     const wrong = judge(request) === 'passes' ? (outOfTime(request, world.now()) ?? world.records.wrongWith(body, world.submitted.filter((r) => !r.end))) : 'the owner has not signed this';
@@ -277,7 +287,7 @@ export async function openBrowser(args: string[] = []) {
       page.setDefaultTimeout(30_000);
       if (world) {
         // A refusal the walk itself arranged is no error of the page.
-        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !(world.down && /503/.test(m.text())) && !(world.away && /502/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
+        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !((world.down || world.unwell || world.unread) && /503/.test(m.text())) && !(world.crowded && /429/.test(m.text())) && !(world.away && /502/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;

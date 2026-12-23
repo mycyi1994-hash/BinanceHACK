@@ -129,7 +129,10 @@ Start. With real money it is **seventeen**, besides the steps at your exchange: 
 write down and prove the 24 words, four to put money in and five for the trade.
 
 There are 31 things to trade, all paid in USDT: 11 memecoins, 12 of Binance's tokenized stocks such as Tesla
-and NVIDIA, and 8 coins, among them BNB, ETH and gold. The bot reads whole sentences in English and Korean:
+and NVIDIA, and 8 coins, among them BNB, ETH and gold. The list is AnomaPay's. When it adds a coin or stops
+trading one, the app and the bot follow by themselves, and what you hold stays in sight either way.
+
+The bot reads whole sentences in English and Korean:
 
 ```
 buy 10 PEPE              sell half PEPE           alert BNB above 1000
@@ -233,6 +236,11 @@ Further limits:
 - **There is no lock in the app.** Whoever holds your unlocked phone sees everything and can pay.
 - **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage. Any page
   published at the same address, `mycyi1994-hash.github.io`, could read it, so nothing else may be published there.
+- **It depends on AnomaPay's servers.** While they are down nobody can trade, pay or add money, and nothing else
+  can open these accounts. The app then says first what has become of your money, and it still shows your balance as
+  long as AnomaPay's reading server answers, which is another one.
+- **An alert is only as good as the prices.** They come from one source, DexScreener. When a coin has had no price
+  for half an hour, the bot tells everybody who relies on one for it.
 - **AnomaPay is closed in some countries**, among them the United States. Practice works everywhere.
 - AnomaPay's terms allow personal use by adults. This project charges nothing.
 
@@ -247,8 +255,8 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | More than 700 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 221 checks |
+| The code | More than 800 tests, no network needed |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 240 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |

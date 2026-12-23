@@ -1,6 +1,6 @@
 // Sending money out: to whom, how much, one last look. An ordinary address can be seen by
 // everybody; an AnomaPay account cannot. The screen says which it is before anything else.
-import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, numberOf } from '../../../src/core/config';
+import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf } from '../../../src/core/config';
 import { dollars, shortAddress } from '../../../src/core/format';
 import { type Destination, isDeadEnd, parseDestination } from '../../../src/core/transfer';
 import type { Mark } from '../../../src/core/crowd';
@@ -41,7 +41,8 @@ function refusal(to: Destination): string {
   return to.kind === 'wallet' && isDeadEnd(to.address, lastLook()?.chain ?? chainOf(SNAPSHOT)) ? t().trouble.deadEnd : '';
 }
 
-export function send(): Screen {
+/** `first`: the coin that the screen for the amount starts with. */
+export function send(first = CASH_SYMBOL): Screen {
   let typed = '';
   let mine: string[] = [];
   return () => {
@@ -78,12 +79,12 @@ export function send(): Screen {
       field.value = text.trim();
       read(true);
     });
-    page.on('next', () => to && go(howMuch(to)));
+    page.on('next', () => to && go(howMuch(to, first)));
     page.acts({
       mine: (address) => {
         field.value = address;
         read();
-        if (to) go(howMuch(to));
+        if (to) go(howMuch(to, first));
       },
     });
     read();
@@ -96,15 +97,16 @@ export function send(): Screen {
   };
 }
 
-function howMuch(to: To): Screen {
-  let symbol = CASH_SYMBOL;
+function howMuch(to: To, symbol: string): Screen {
   let typed: Amount | undefined;
   // Who it goes to stays in sight while the amount is typed.
   const top = () => topRow({ back: needsArrow(), middle: `<span class="goesto num">${t().out.to} ${shortAddress(to.kind === 'wallet' ? to.address : to.payAddress)}</span>` });
   const draw = () => withLook(top, enter);
 
-  function enter({ picture: { holdings } }: Look): Page {
+  function enter({ picture }: Look): Page {
     const w = t().out;
+    // Of a coin that is on no list nobody can say how much to send.
+    const holdings = picture.holdings.filter((x) => !isNameless(x.symbol));
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
       const page = show(`${top()}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');

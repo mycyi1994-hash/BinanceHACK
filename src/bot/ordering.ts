@@ -2,7 +2,7 @@
 // Pretend ones are filled here. A real one is signed on the phone; what becomes of it comes in
 // through phone-news.ts and chain-news.ts.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
-import { amount, cash, plain } from '../core/format.js';
+import { plain } from '../core/format.js';
 import { asTyped, nearlyAll } from '../core/hiding.js';
 import { practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
@@ -29,12 +29,15 @@ export interface Offer {
   reply: Reply;
 }
 
+/** Why a step with pretend money, made on the phone's own screens, is not carried out. */
+type NoPractice = 'not-practising' | 'not-traded' | 'no-price' | 'not-enough';
+
 /** Long enough to open the phone, wait for the price and read it. The price is looked up anew at the approval. */
 export const ORDER_LIFETIME_MS = 3 * 60_000;
 
 /** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
-  const { bookTag, clock, coin, countBuy, hasAccount, markOf, miniAppUrl, money, practising, priceOf, screen, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, markOf, miniAppUrl, money, noPrice, practising, priceOf, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -54,16 +57,21 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more], toMenu(u)] };
   }
 
+  /** Why there can be no order at this moment, whatever it is for. The button asks for the same again. */
+  const notNow = (u: UserRecord, why: string, what: Parameters<typeof sameAgain>[1]): Offer => ({
+    reply: { text: bookTag(u, what.practice === true) + why, buttons: [[{ text: words(u).b.again, data: sameAgain(u, what) }], toMenu(u)] },
+  });
+
   /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. */
   async function makeBuy(u: UserRecord, token: TokenInfo, spend: number, practice: boolean): Promise<Offer> {
-    const w = words(u);
-    const c = coin(u, token.symbol);
-    const tag = bookTag(u, practice);
-    if (!(spend > 0)) return { reply: { text: w.noAmount, buttons: [toMenu(u)] } };
+    if (!(spend > 0)) return { reply: { text: words(u).noAmount, buttons: [toMenu(u)] } };
+    const same = { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice } as const;
+    // Pretend money needs nothing of AnomaPay.
+    if (!practice && !chain.enabled) return notNow(u, words(u).paused, same);
     const refusal = refusedBuy(u, spend, practice);
     if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const px = await priceOf(token.symbol);
-    if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice }) }], toMenu(u)] } };
+    if (px === undefined) return notNow(u, noPrice(u, token.symbol), same);
     const order = newOrder(u.id, 'buy', token.symbol, spend, spend / px, practice);
     return { order, reply: buyCard(u, order) };
   }
@@ -77,15 +85,16 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
     const w = words(u);
     const c = coin(u, token.symbol);
-    const tag = bookTag(u, practice);
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
-    if (!held || held.amount <= 0) return { reply: { text: tag + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] } };
+    if (!held || held.amount <= 0) return { reply: { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] } };
+    const same = (units: number) => ({ side: 'sell', symbol: token.symbol, sellAmount: String(units), practice }) as const;
+    if (!practice && !chain.enabled) return notNow(u, w.paused, same(held.amount * fraction));
     const px = await priceOf(token.symbol);
     // Whoever sells exactly half of what they bought can be recognised by it, so a share becomes a number that could have been typed.
     const worth = px === undefined ? undefined : held.amount * px;
     const units = fraction >= 1 ? held.amount : Math.min(asTyped(held.amount * fraction, true), nearlyAll(held.amount, true, worth) || Infinity);
     const share = units / held.amount;
-    if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'sell', symbol: token.symbol, sellAmount: String(units), practice }) }], toMenu(u)] } };
+    if (px === undefined) return notNow(u, noPrice(u, token.symbol), same(units));
     const expected = units * px;
     const cost = held.cost * share;
     const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice);
@@ -103,8 +112,10 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   async function sellLess(u: UserRecord, orderId: string | undefined): Promise<Offer> {
     const order = pendingOrder(u, orderId);
     if ('text' in order) return { reply: order };
+    const token = tokenOf(order.symbol);
+    if (!token) return { reply: leadsNowhere(u, order.symbol) };
     store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
-    return makeSell(u, tokenOf(order.symbol)!, MOST, order.practice === true);
+    return makeSell(u, token, MOST, order.practice === true);
   }
 
   /** Approval happens on the phone screen that holds the signing key. In practice that screen is the same. */
@@ -180,7 +191,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     if ('text' in order) return { ok: false, reply: order };
     if (!order.practice || !u.practice) return { ok: false, reply: { text: w.approveOnPhone } };
     // It can still be approved, so its buttons stay.
-    if (px === undefined) return { ok: false, reply: orderCard(u, order, w.noPrice(coin(u, order.symbol))) };
+    if (px === undefined) return { ok: false, reply: orderCard(u, order, noPrice(u, order.symbol)) };
     const given = Number(order.sellAmount);
     try {
       if (order.side === 'buy' && limitBroken(u.rules, given, spentToday(u, u.practice))) throw new Error('changed');
@@ -231,8 +242,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { practice?: boolean; first?: boolean; hash?: string; onChain?: boolean; elsewhere?: boolean }): Reply {
     const w = words(u);
     const c = coin(u, symbol);
-    const coins = `${amount(side === 'buy' ? received : given)} ${c.short}`;
-    const money = `${cash(side === 'buy' ? given : received)} ${CASH_SYMBOL}`;
+    const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
+    const money = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
     const line = side === 'buy' ? { paid: money, got: coins } : { paid: coins, got: money };
     return {
       text:
@@ -252,11 +263,12 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   // ---------- practice on the phone screens ----------
 
   /** A practice trade made on the phone's own trade screen. */
-  async function practiceTrade(userId: number, side: 'buy' | 'sell', symbol: string, units: number): Promise<{ received: number } | { error: 'not-practising' | 'no-price' | 'not-enough' }> {
+  async function practiceTrade(userId: number, side: 'buy' | 'sell', symbol: string, units: number): Promise<{ received: number } | { error: NoPractice }> {
     const px = tokenOf(symbol) && (await priceOf(symbol));
     // Looked up after the wait: the person may have left practice, or been forgotten, by now.
     const u = store.user(userId);
-    if (!u.practice || !practising(u) || !tokenOf(symbol)) return { error: 'not-practising' };
+    if (!u.practice || !practising(u)) return { error: 'not-practising' };
+    if (!tokenOf(symbol)) return { error: 'not-traded' };
     if (px === undefined) return { error: 'no-price' };
     try {
       const { book, received } = tradePretend(u.practice, side, symbol, units, px, clock());
@@ -271,10 +283,11 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     }
   }
 
-  async function practiceSend(userId: number, symbol: string, units: number, open: boolean): Promise<{ ok: true } | { error: 'not-practising' | 'no-price' | 'not-enough' }> {
-    const px = symbol === CASH_SYMBOL ? 1 : tokenOf(symbol) && (await priceOf(symbol));
+  async function practiceSend(userId: number, symbol: string, units: number, open: boolean): Promise<{ ok: true } | { error: NoPractice }> {
+    // A coin that cannot be traded at the moment can still be sent. The fee is worked out from its price.
+    const px = symbol === CASH_SYMBOL ? 1 : await priceOf(symbol);
     const u = store.user(userId);
-    if (!u.practice || !practising(u) || !(symbol === CASH_SYMBOL || tokenOf(symbol))) return { error: 'not-practising' };
+    if (!u.practice || !practising(u)) return { error: 'not-practising' };
     if (px === undefined) return { error: 'no-price' };
     try {
       const book = sendPretend(u.practice, symbol, units, open, clock(), px);
@@ -287,12 +300,10 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
 
   /** A button under one of the bot's own messages opened the phone: make the order it stands for, at the price of now. */
   async function offerSale(u: UserRecord, ask: Ask): Promise<Offer> {
-    const w = words(u);
-    const practice = ask.practice === true;
     const token = tokenOf(ask.sell);
     const share = ask.share ?? 100;
-    if (!token || !(share > 0 && share <= 100)) return { reply: { text: w.oldButton } };
-    return makeSell(u, token, share / 100, practice);
+    if (!token || !(share > 0 && share <= 100)) return { reply: leadsNowhere(u, ask.sell) };
+    return makeSell(u, token, share / 100, ask.practice === true);
   }
 
   return { overLimit, makeBuy, buyCard, makeSell, sellLess, sameAgain, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };

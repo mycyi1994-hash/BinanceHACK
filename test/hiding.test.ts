@@ -145,6 +145,13 @@ describe('reading a trade the way a stranger does', () => {
     expect(r).toMatchObject({ paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_311_904 }, sentBy: relayer, mineFound: false });
     expect(r.paidTo).toBeUndefined();
   });
+  it('names a coin that is on no list by its contract, and of several the one that has a name', () => {
+    const unknown = `0x${'5A'.repeat(20)}`;
+    const moved = { address: unknown, topics: [T, pad(inner), pad(pot)], data: units(7n) };
+    const [paid, , , got] = swap.logs;
+    expect(readRecord({ input: '0x' }, { ...swap, logs: [paid, moved] }, 1, chain)).toMatchObject({ paid: { symbol: 'USDT', amount: 10 }, got: { symbol: unknown.toLowerCase() } });
+    expect(readRecord({ input: '0x' }, { ...swap, logs: [paid, moved, got] }, 1, chain).got).toEqual({ symbol: 'PEPE', amount: 2_311_904 });
+  });
   it('finds the person’s address wherever it hides: in a transfer, a log or the data sent along', () => {
     const deposit = { ...swap, logs: [{ address: usdt, topics: [T, pad(me), pad(pot)], data: units(10n ** 18n) }] };
     expect(readRecord({ input: '0x' }, deposit, 1, chain, [me.toUpperCase().replace('0X', '0x')])).toMatchObject({ got: { symbol: 'USDT', amount: 1 }, mineFound: true });
@@ -237,5 +244,8 @@ describe('the trail of an account', () => {
     const full = recent(steps);
     expect(missingIn(full, steps)).toEqual([]);
     expect(hashes(missingIn(full, [...steps, trade(60)]))).toEqual(['0x60']);
+    // One that was known as money coming in, and now it turns out that something was paid for it. Not the other way round.
+    expect(missingIn([came(1), came(2)], [came(1), trade(2)])).toEqual([trade(2)]);
+    expect(missingIn([came(1), trade(2)], [came(1), came(2)])).toEqual([]);
   });
 });

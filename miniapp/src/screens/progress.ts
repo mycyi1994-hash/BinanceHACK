@@ -3,12 +3,12 @@
 import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { ago } from '../clock';
 import { givenOf, titleOf } from '../closing';
-import { type Job, askAgain, clearJob, job, watch } from '../job';
+import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
 import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
-import { explain } from '../trouble';
+import { reassure } from '../trouble';
 import { coin, disc, note, pill, remark, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat, toLog } from './message';
@@ -63,6 +63,7 @@ function onItsWay(j: Job): void {
     // Pretend money is there in a few seconds.
     if (j.practice) return '';
     if (j.told === undefined) return `<p class="said center">${w.stay}</p>`;
+    if (!isNoted(j) && !(inTelegram && j.told)) return remark('alert', w.unkept, 'warn');
     return note('bell', inTelegram && j.told ? w.closeChat : w.closeWeb) + pill(way.id, way.text, 'soft');
   };
   const draw = () => {
@@ -122,5 +123,5 @@ const failed = (j: Job): Screen => () => {
   if (last) return last();
   // An order that AnomaPay had and turned down is over for the chat too.
   const retry = again && !(order && j.accepted) ? [{ id: 'again', text: t().retry, go: () => turnInto(again) }] : [];
-  message({ head: w.head, sub: explain(error, state.lang), mark: ['x', 'bad'], ways: [...retry, { ...(order ? toChat() : toAccount()), kind: retry.length ? 'soft' : 'main' }, toLog()] })();
+  message({ head: w.head, sub: reassure(error, state.lang, 'step', j.practice), mark: ['x', 'bad'], ways: [...retry, { ...(order ? toChat() : toAccount()), kind: retry.length ? 'soft' : 'main' }, toLog()] })();
 };

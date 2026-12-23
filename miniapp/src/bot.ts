@@ -3,9 +3,10 @@
 import { inTime } from '../../src/core/patience';
 import { isBook } from '../../src/core/practice';
 import { RULE_CHOICES, isRule } from '../../src/core/rules';
+import { log } from './log';
 import type { Me } from './state';
 import { tg } from './telegram';
-import { type Problem, Trouble } from './trouble';
+import { type Problem, Trouble, raw } from './trouble';
 
 /** After this the server counts as silent (milliseconds). It answers from memory, except where it asks for prices itself. */
 const LIMIT = 15_000;
@@ -13,6 +14,12 @@ const LIMIT = 15_000;
 /** What to do when it turns out that another bot has opened this page. Set once, when the app starts. */
 let foreign: () => void = () => undefined;
 export const whenForeign = (fn: typeof foreign) => void (foreign = fn);
+
+/**
+ * The bot's own server gave no answer. A phone knows best itself whether it is offline. As long as
+ * it does not think so, "check your internet" would send its person looking in the wrong place.
+ */
+const silent = (e: unknown): unknown => (globalThis.navigator?.onLine === false ? e : new Trouble({ code: 'botDown', status: 503 }));
 
 /** One question, and whatever comes back. Fails only when nothing does. */
 export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ status: number; data: T }> {
@@ -36,6 +43,9 @@ export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ s
     const real = typeof data === 'object' && data !== null;
     if (real && isForeign(data)) foreign();
     return { status: real || !res.ok ? res.status : 502, data: (real ? data : {}) as T };
+  }).catch((e) => {
+    log(`${path} -> no answer: ${raw(e)}`);
+    throw silent(e);
   });
 }
 
@@ -57,6 +67,7 @@ const REASONS: Record<string, Problem> = {
   'order-taken': { code: 'orderTaken' },
   'other-account': { code: 'otherAccount' },
   'not-practising': { code: 'practiceOver' },
+  'not-traded': { code: 'untraded' },
 };
 
 /** Why there was no yes, as something a person can act on. */

@@ -5,11 +5,12 @@ import type { ChainSettings, TokenInfo } from './config.js';
 import { inTime } from './patience.js';
 import type { PriceSource } from './prices.js';
 
+/** One pool, as far as it is used here. Any part of it may be missing, or be something else. */
 interface Pair {
-  baseToken: { address: string };
-  priceUsd?: string;
-  liquidity?: { usd?: number };
-  priceChange?: { h24?: number };
+  baseToken?: { address?: unknown };
+  priceUsd?: unknown;
+  liquidity?: { usd?: unknown };
+  priceChange?: { h24?: unknown };
 }
 
 /** A price older than this is not shown as current. */
@@ -33,6 +34,8 @@ export class DexScreenerPrices implements PriceSource {
   private readAt = -Infinity;
   /** Since when that does not succeed, if it does not. */
   troubledSince?: number;
+  /** The coins of the list that have no price, and since when. */
+  private gaps = new Map<string, number>();
   private reading?: Promise<void>;
 
   constructor(
@@ -45,6 +48,10 @@ export class DexScreenerPrices implements PriceSource {
 
   async prices(symbols: string[]): Promise<Record<string, number>> {
     return Object.fromEntries(Object.entries(await this.market(symbols)).map(([symbol, m]) => [symbol, m.price]));
+  }
+
+  noneSince(symbol: string): number | undefined {
+    return this.gaps.get(symbol);
   }
 
   /** In both directions: a clock that was set back must not keep old prices alive. */
@@ -70,32 +77,43 @@ export class DexScreenerPrices implements PriceSource {
     // The endpoint takes at most 30 addresses per call.
     const calls = Array.from({ length: Math.ceil(this.chain.tokens.length / 30) }, (_, i) => this.chain.tokens.slice(i * 30, i * 30 + 30));
     // One part that does not come must not cost the others, nor the prices read a minute ago.
-    const came = await Promise.all(calls.map((tokens) => this.read(tokens).catch(() => false)));
-    if (came.every(Boolean)) {
-      this.readAt = this.now();
+    const came = await Promise.all(calls.map((tokens) => this.read(tokens).catch(() => undefined)));
+    const now = this.now();
+    // An answer without a single price is none, whatever it calls itself.
+    if (came.every((n) => n !== undefined) && came.some(Boolean)) {
+      this.readAt = now;
       this.troubledSince = undefined;
-    } else this.troubledSince ??= this.now();
+    } else this.troubledSince ??= now;
+    for (const { symbol } of this.chain.tokens) {
+      const last = this.cache.get(symbol)?.at;
+      if (last !== undefined && this.age(last) <= LASTS_MS) this.gaps.delete(symbol);
+      else if (!this.gaps.has(symbol)) this.gaps.set(symbol, last ?? now);
+    }
   }
 
-  private async read(tokens: TokenInfo[]): Promise<boolean> {
+  /** Returns for how many of these coins there was a price. Nothing: that was no answer. */
+  private async read(tokens: TokenInfo[]): Promise<number | undefined> {
     const pairs = await inTime(8_000, async (signal) => {
       const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`, { signal });
-      return res.ok ? ((await res.json()) as Pair[]) : undefined;
+      return res.ok ? ((await res.json()) as unknown) : undefined;
     });
-    if (!pairs) return false;
+    if (!Array.isArray(pairs)) return undefined;
     const best = new Map<string, Market & { liquidity: number }>();
-    for (const p of pairs) {
-      const address = p.baseToken.address.toLowerCase();
-      const price = Number(p.priceUsd);
-      const liquidity = p.liquidity?.usd ?? 0;
+    // One odd entry among them must not cost the others.
+    for (const p of pairs as Array<Pair | null>) {
+      const address = String(p?.baseToken?.address).toLowerCase();
+      const price = Number(p?.priceUsd);
+      const liquidity = Number(p?.liquidity?.usd) || 0;
+      const day = p?.priceChange?.h24;
       // Several pools trade the same token: trust the deepest one.
-      if (price > 0 && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: p.priceChange?.h24 });
+      if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: typeof day === 'number' ? day : undefined });
     }
-    for (const t of tokens) {
-      const found = best.get(t.address.toLowerCase());
-      if (found && this.believes(t.symbol, found.price)) this.cache.set(t.symbol, { price: found.price, day: found.day, at: this.now() });
-    }
-    return true;
+    const found = tokens.flatMap((t) => {
+      const m = best.get(t.address.toLowerCase());
+      return m ? [{ symbol: t.symbol, m }] : [];
+    });
+    for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, at: this.now() });
+    return found.length;
   }
 
   /**

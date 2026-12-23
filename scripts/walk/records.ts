@@ -8,7 +8,7 @@ import { type AppResource, TransferBuilder, calculateLabelRef, decodePayAddress 
 import type { Hex } from 'viem';
 import { toChainConfig } from '../../src/core/account.js';
 import { type Account, balancesOf } from '../../src/core/balance.js';
-import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits } from '../../src/core/config.js';
+import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits, tokenCalled } from '../../src/core/config.js';
 import { type Moment, type OwnRecord, historyOf } from '../../src/core/history.js';
 import { initSdkNode } from '../../src/core/sdk-node.js';
 import type { Step } from '../../src/core/trail.js';
@@ -74,7 +74,7 @@ export class HiddenRecords {
   /** While true, the indexer has not yet read what was finished in the meantime. */
   behind = false;
 
-  /** `holds`: what every account that turns up starts with. `before`: what it did to get there. */
+  /** `holds`: what every account that turns up starts with; a coin that is on no list goes by its contract. `before`: what it did to get there. */
   constructor(private holds: Array<[symbol: string, amount: string]>, private before: Step[]) {}
 
   /** What a reading with the see-only keys gives. */
@@ -85,7 +85,7 @@ export class HiddenRecords {
     if (!this.known.has(owner)) {
       this.known.add(owner);
       for (const [symbol, amount] of this.holds) {
-        const token = chain.tokens.find((t) => t.symbol === symbol)!;
+        const token = tokenCalled(chain, symbol)!;
         const r = builder.client.createTransferResource({ forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: receiver, token: token.address as Hex }).encode();
         this.keep(owner, { token, forwarder: forwarderAddress }, r, { hash: START, at: 0 });
       }
@@ -102,7 +102,7 @@ export class HiddenRecords {
   /** The same reading in the form the bot takes it (see src/bot/watcher.ts). */
   async look(payAddress: string): Promise<[seen: Record<string, number>, steps: Step[]]> {
     const { unspent, steps } = await this.account(payAddress);
-    const seen = Object.fromEntries([...balancesOf(unspent, chain)].map(([symbol, units]) => [symbol, numberOf(units, chain.tokens.find((t) => t.symbol === symbol)!)]));
+    const seen = Object.fromEntries([...balancesOf(unspent, chain)].map(([symbol, units]) => [symbol, numberOf(units, tokenCalled(chain, symbol)!)]));
     return [seen, steps];
   }
 

@@ -5,7 +5,7 @@ import { initSdk } from '@anomaorg/anoma-app-sdk';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, toUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, isNameless, toUnits } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
 import { tailOf } from '../../src/core/format';
 import { type Lang, langOf } from '../../src/core/lang';
@@ -29,6 +29,8 @@ import { Wallet } from './wallet';
 
 export const SEED_KEY = 'seed-v1';
 const LANG_KEY = 'lang-v1';
+/** The language was changed while the bot did not answer: it is told the next time. */
+const LANG_LEFT_KEY = 'lang-untold-v1';
 const PRACTISING_KEY = 'practising-v1';
 /** Practice was left while the bot did not answer: it is told the next time. */
 const LEFT_KEY = 'left-practice-v1';
@@ -52,7 +54,7 @@ function speak(lang: Lang): void {
 /** The language chosen here before, or the one this device is set to. */
 export const ownLang = () => speak(langOf(memory.get(LANG_KEY) ?? languageTag()));
 
-const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new BrowserBooks(), sourcesOf(chainOf(SNAPSHOT)).prices);
+const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new BrowserBooks(), (chain) => sourcesOf(chain).prices);
 
 let asked = 0;
 let heard = 0;
@@ -82,7 +84,8 @@ export async function askBot(): Promise<void> {
 export async function meet(ms = 4_000): Promise<void> {
   await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? ms : 0)]);
   const { me } = state;
-  if (me?.lang) speak(me.lang);
+  if (memory.get(LANG_LEFT_KEY) !== null) tellLang();
+  else if (me?.lang) speak(me.lang);
   const left = memory.get(LEFT_KEY) !== null;
   if (left && me?.practising) tellLeft();
   if (!left && (me ? me.practising : memory.get(PRACTISING_KEY) !== null)) state.practice = practising();
@@ -94,8 +97,18 @@ export const purseFor = (practice: boolean): Purse | null => (practice ? (state.
 export function setLang(lang: Lang): void {
   speak(lang);
   memory.set(LANG_KEY, lang);
-  // The chat follows. The screen does not wait for it.
-  if (inTelegram) void ask('/api/settings', { lang }).catch((e) => log(`bot: ${raw(e)}`));
+  tellLang();
+}
+
+/** The chat follows. The screen does not wait for it, and if the bot does not hear it now, it is told the next time. */
+function tellLang(): void {
+  if (!inTelegram) return;
+  const { lang } = state;
+  memory.set(LANG_LEFT_KEY, '1');
+  ask('/api/settings', { lang }).then(
+    () => state.lang === lang && memory.drop(LANG_LEFT_KEY),
+    (e) => log(`bot: ${raw(e)}`),
+  );
 }
 
 export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
@@ -235,7 +248,7 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   dropNotes(tail(wallet));
   const { [tail(wallet)]: _, ...rest } = links();
   memory.write(LINKED_KEY, rest);
-  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'on-its-way-v1']) memory.drop(`${name}-${tail(wallet)}`);
+  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'handed-v1', 'seen-v1', 'on-its-way-v1']) memory.drop(`${name}-${tail(wallet)}`);
   state.wallet = null;
   letGo();
 }
@@ -364,9 +377,10 @@ export function look(maxAge = 0): Promise<Look> {
   const p = purse();
   if (last?.purse === p && ago(last.at) < maxAge) return last.look;
   const read = async (): Promise<Look> => {
-    const chain = await p.chain();
     const bal = await p.balances();
-    const coins = [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL);
+    const { chain } = bal;
+    // A coin that is on no list has no price either.
+    const coins = [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL && !isNameless(s));
     // Asked for in any case, or the price source could tell when somebody holds a coin and when not. Only nobody waits for it then.
     const market = await (coins.length ? marketSoon(chain, coins) : (void marketOf(chain, [CASH_SYMBOL]), {}));
     return { chain, bal, picture: pictureOf(chain, bal, market) };

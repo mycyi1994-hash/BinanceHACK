@@ -21,6 +21,8 @@ export interface Me {
   waiting: boolean;
   /** The bot can pay the one network fee of a deposit address, if the person wants that. */
   paysGas: boolean;
+  /** Coins that AnomaPay has put on its list, or taken off it, since this version was made. See `withCoins`. */
+  coins?: unknown;
   practice: Book | null;
 }
 

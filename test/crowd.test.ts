@@ -76,6 +76,18 @@ describe('the question to a public node', () => {
     expect(r.marks).toBeUndefined();
   });
 
+  it('says since when nobody has been able to count them: since the last count, or since it was tried first', async () => {
+    const { fetchFn } = world();
+    let [now, answers] = [T0, false];
+    const r = new CrowdReader(chain, { fetchFn: ((...a) => (answers ? fetchFn(...a) : Promise.reject(new TypeError('Failed to fetch')))) as typeof fetch, nodes: [{ url: 'http://one', most: 50 }], now: () => now });
+    const later = async (ms: number) => ((now += ms), await r.read().catch(() => undefined), r.countedAt - T0);
+    expect([await later(HOUR), await later(HOUR)]).toEqual([0, 0]);
+    answers = true;
+    expect(await later(HOUR)).toBe(3 * HOUR);
+    answers = false;
+    expect([await later(30 * HOUR), r.marks]).toEqual([3 * HOUR, undefined]);
+  });
+
   it('names whole steps of the grid only: every half hour for a day, every two hours for a week, every day for five weeks', () => {
     const blocks = blocksAt(HEAD);
     expect(blocks).toEqual([...blocks].sort((a, b) => a - b));

@@ -38,6 +38,10 @@ export interface SendOptions {
 }
 
 export interface Balances {
+  /** AnomaPay's settings this was read with: which coins there are, and which contracts count. */
+  chain: ChainSettings;
+  /** AnomaPay's server for settings and payments does not answer: this is why not. What there is can be seen, but nothing can be moved. */
+  silent?: unknown;
   /** The account's address: whoever compares this with something has to know whose it is. Practice has none. */
   of?: string;
   bySymbol: Map<string, bigint>;

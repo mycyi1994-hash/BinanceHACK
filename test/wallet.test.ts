@@ -2,15 +2,17 @@
 // The stand-ins answer in the formats read from the official app's code, so this checks that the
 // wallet's steps fit together (amounts, fees, "all", error messages). It cannot show that the
 // real servers accept the requests: that needs a real-money run from an allowed region.
-import { type AppResource, InsufficientResourcesError, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
-import { type Hex, decodeFunctionData, erc20Abi, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type AppResource, InsufficientResourcesError, TransferBuilder, getCreatedResources, getOwnedCreatedResources, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
+import { NullifierKey, Resource } from '@anomaorg/arm-bindings';
+import { type Hex, decodeFunctionData, erc20Abi, hexToBytes, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkClock, now } from '../miniapp/src/clock.js';
 import { type OrderView, executeTrade, prepareOrder, prepareTrade, renew } from '../miniapp/src/live.js';
 import { diagnostics, log, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
 import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
-import { Wallet, recordId } from '../miniapp/src/wallet.js';
+import { Wallet } from '../miniapp/src/wallet.js';
+import { recordId } from '../src/core/balance.js';
 import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
@@ -20,6 +22,10 @@ import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { FeeRose } from '../src/core/request.js';
 import { quoteIsFresh } from '../src/core/swap.js';
+
+/** The account's records as they are once opened. Only AnomaPay's side can encrypt one, so that step is left out. */
+const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
+vi.mock('@anomaorg/anoma-app-sdk', async (original) => ({ ...(await original<object>()), deserializeResourcesPayload: async () => opened.records }));
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -51,6 +57,8 @@ const world = {
   /** What AnomaPay says about its coins and contracts. */
   settings: SNAPSHOT as unknown,
   settingsAsked: 0,
+  /** They come only once this has come. */
+  settingsHeld: undefined as Promise<void> | undefined,
   deposit: { token: 0n, gas: 0n, allowance: 0n },
   /** Answers to "how did the transaction end", used up one by one before `outcome`: a number is an HTTP error. */
   statusScript: [] as Array<number | Record<string, string>>,
@@ -58,6 +66,8 @@ const world = {
   /** The indexer: keys it was handed, and the key each read came with. */
   keysAdded: [] as Array<{ public_key: string; secret_key: string }>,
   readWith: [] as string[],
+  /** Which records it says are used up. */
+  used: [] as Array<{ tag: string; transaction_hash: string; timestamp: number }>,
   /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
   rawSent: [] as Hex[],
   receiptAsked: 0,
@@ -71,9 +81,9 @@ const world = {
   timeTakes: 0,
 };
 const fresh = () => ({
-  settings: SNAPSHOT as unknown, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
+  settings: SNAPSHOT as unknown, settingsHeld: undefined, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -91,7 +101,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
   const body = request ? await request.text() : typeof init?.body === 'string' ? init.body : '';
 
   if (url.host === 'pay.v2.prod.heliax.app') {
-    if (url.pathname === '/configuration/all') return ++world.settingsAsked, world.settingsStatus === 200 ? json(world.settings) : json({ message: 'service not available in your region' }, world.settingsStatus);
+    if (url.pathname === '/configuration/all') return ++world.settingsAsked, await world.settingsHeld, world.settingsStatus === 200 ? json(world.settings) : json({ message: 'service not available in your region' }, world.settingsStatus);
     if (url.pathname === '/swap/bsc/quote') {
       world.quoteAsked.push(url.searchParams);
       if (world.quoteError) return json({ quotes: [{ provider: 'bebop', buyAmount: '0', minBuyAmount: '0', error: { message: 'InsufficientLiquidity' } }] });
@@ -146,6 +156,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     const known = world.keysAdded.some((k) => k.secret_key === key);
     if (url.pathname === '/add_key') return world.keysAdded.push(JSON.parse(body)), json({ status: 'ok' });
     if (url.pathname === '/tags') return world.readWith.push(key), known ? json({ resources: [] }) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
+    if (url.pathname === '/nullifying-transactions') return json([{ chain_id: 56, nullifiers: world.used }]);
     if (url.pathname === '/sync-status') return known ? json([{ chain_id: 56, synced: false, delay: 100 }]) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
   }
   if (method === 'POST' && body.includes('"jsonrpc"')) {
@@ -184,7 +195,7 @@ async function owned(wallet: Wallet, token: TokenInfo, amount: string): Promise<
 /** An account that has this much, in so many equal pieces. */
 async function holding(wallet: Wallet, token: TokenInfo, amount: string, pieces = 1): Promise<Balances> {
   const unspent = await Promise.all(Array.from({ length: pieces }, () => owned(wallet, token, String(Number(amount) / pieces))));
-  return { bySymbol: new Map([[token.symbol, toUnits(amount, token.decimals)]]), unspent, of: wallet.payAddress, own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
+  return { chain, bySymbol: new Map([[token.symbol, toUnits(amount, token.decimals)]]), unspent, of: wallet.payAddress, own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
 }
 /** What a refusal is about, without its wording. */
 const refusal = (code: string) => ({ problem: { code } });
@@ -899,6 +910,275 @@ describe('the phone wallet against stand-in servers', () => {
       vi.stubGlobal('fetch', standIn);
       vi.useRealTimers();
     }
+  });
+
+  describe('looking at the balance', () => {
+    let kept: Map<string, string>;
+    beforeEach(() => {
+      opened.records = [];
+      kept = new Map();
+      vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.stubGlobal('fetch', standIn);
+    });
+    const NEW = { ...pepe, symbol: 'NEWCOIN', address: `0x${'5a'.repeat(20)}` };
+    const withNew = { configurations: [{ ...SNAPSHOT.configurations[0], tokens: [...SNAPSHOT.configurations[0].tokens, NEW] }] };
+    const names = (b: Balances) => b.chain.tokens.map((t) => t.symbol);
+    /** What has become of it after so long (milliseconds). */
+    const after = async <T>(ms: number, work: Promise<T>) => {
+      let came: T | undefined;
+      void work.then((x) => (came = x), () => undefined);
+      await vi.advanceTimersByTimeAsync(ms);
+      return came;
+    };
+
+    it('goes by the settings that AnomaPay has named before while its payment server has trouble, and moves no money by them', async () => {
+      world.settings = withNew;
+      await new Wallet(newSeed()).chain();
+      expect(JSON.parse(kept.get('settings-v1')!)).toMatchObject({ at: Date.now(), chain: { chain: 'bsc' } });
+      for (const status of [503, 500, 404, 429]) {
+        const wallet = new Wallet(newSeed());
+        world.settingsStatus = status;
+        const bal = await wallet.balances();
+        expect(names(bal), String(status)).toContain('NEWCOIN');
+        expect(bal.silent, String(status)).toMatchObject({ status });
+        await expect(wallet.prepareSwap(usdt, pepe, toUnits('3', 18), await holding(wallet, usdt, '50')), String(status)).rejects.toMatchObject({ status });
+        await expect(wallet.deposit(usdt, 1n, step), String(status)).rejects.toMatchObject({ status });
+        // It is well again: that is known with the next question.
+        world.settingsStatus = 200;
+        expect((await wallet.balances()).silent, String(status)).toBeUndefined();
+      }
+      // An answer that makes no sense is one of these, too.
+      world.settings = {};
+      expect((await new Wallet(newSeed()).balances()).silent).toMatchObject({ name: 'OddSettings' });
+    });
+
+    it('waits three seconds for the settings of today, and once only', async () => {
+      world.settings = withNew;
+      await new Wallet(newSeed()).chain();
+      world.settings = SNAPSHOT;
+      let say = () => {};
+      world.settingsHeld = new Promise((ok) => (say = ok));
+      const wallet = new Wallet(newSeed());
+      const first = wallet.balances();
+      expect(await after(2_900, first)).toBeUndefined();
+      const early = (await after(200, first))!;
+      // Nobody has said that anything is wrong: the answer is only late.
+      expect([names(early).includes('NEWCOIN'), early.silent]).toEqual([true, undefined]);
+      expect((await after(50, wallet.balances()))?.chain).toBe(early.chain);
+      // It comes after all. From then on it is what counts, and it was asked for once.
+      say();
+      expect(findToken((await after(50, wallet.balances()))!.chain, 'NEWCOIN')?.swapProviders).toEqual([]);
+      expect(world.settingsAsked).toBe(2);
+      // In time it is taken at once.
+      world.settings = withNew;
+      const [other, start] = [new Wallet(newSeed()), Date.now()];
+      world.settingsHeld = new Promise((ok) => setTimeout(ok, 2_000));
+      const late = other.balances().then((b) => [Date.now() - start, findToken(b.chain, 'NEWCOIN')?.swapProviders.length]);
+      await vi.advanceTimersByTimeAsync(2_500);
+      expect(await late).toEqual([2_000, 1]);
+      // One that never comes is a failure in the end, and is said as one.
+      world.settingsHeld = new Promise(() => undefined);
+      const third = new Wallet(newSeed());
+      await after(3_100, third.balances());
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((await after(3_100, third.balances()))?.silent).toMatchObject({ name: 'NoAnswer' });
+    });
+
+    it('goes on knowing a coin that was on the list an hour ago', async () => {
+      const wallet = new Wallet(newSeed());
+      world.settings = withNew;
+      expect(findToken(await wallet.chain(), 'NEWCOIN')?.swapProviders).not.toEqual([]);
+      world.settings = SNAPSHOT;
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      expect(findToken(await wallet.chain(), 'NEWCOIN')?.swapProviders).toEqual([]);
+    });
+
+    it('waits as long as it takes when AnomaPay has never been heard of on this phone', async () => {
+      world.settingsHeld = new Promise((ok) => setTimeout(ok, 9_000));
+      const first = new Wallet(newSeed()).balances();
+      expect(await after(8_900, first)).toBeUndefined();
+      expect(await after(200, first)).toMatchObject({ silent: undefined });
+    });
+
+    it('is not possible where AnomaPay turns the region away, nor before AnomaPay was ever heard of', async () => {
+      world.settingsStatus = 503;
+      await expect(new Wallet(newSeed()).balances()).rejects.toMatchObject({ status: 503 });
+      for (const odd of ['', 'x', '5', '{"at":1}', '{"at":1,"chain":5}']) {
+        kept.set('settings-v1', odd);
+        await expect(new Wallet(newSeed()).balances(), odd).rejects.toMatchObject({ status: 503 });
+      }
+      world.settingsStatus = 200;
+      await new Wallet(newSeed()).chain();
+      world.settingsStatus = 451;
+      await expect(new Wallet(newSeed()).balances()).rejects.toMatchObject({ regionBlocked: true });
+      // Slowly said is said all the same.
+      let say = () => {};
+      world.settingsHeld = new Promise((ok) => (say = ok));
+      const wallet = new Wallet(newSeed());
+      const looked = await after(3_100, wallet.balances());
+      expect([looked?.of, looked?.silent]).toEqual([wallet.payAddress, undefined]);
+      say();
+      await vi.advanceTimersByTimeAsync(10);
+      await expect(wallet.balances()).rejects.toMatchObject({ regionBlocked: true });
+    });
+
+    it('does not believe a reading that shows less of the account than one before', async () => {
+      const wallet = new Wallet(newSeed());
+      const note = `seen-v1-${wallet.payAddress.slice(-12)}`;
+      await wallet.balances();
+      expect(JSON.parse(kept.get(note)!)).toEqual({ made: 0, used: 0 });
+      // There were five records of it, two of them used up. The server says now that there is none.
+      kept.set(note, JSON.stringify({ made: 5, used: 2 }));
+      const no = await wallet.balances().catch((e) => e);
+      expect(no).toMatchObject(refusal('forgetful'));
+      expect([explain(no, 'en'), explain(no, 'ko')]).toEqual([expect.stringMatching(/shows less of your account than it did before\..* Your money is where it was\./), expect.stringMatching(/전보다 적게 보여 줍니다\..* 돈은 그대로 있습니다\./)]);
+      expect(JSON.parse(kept.get(note)!)).toEqual({ made: 5, used: 2, lessSince: now() });
+      // After a day it is taken for the truth.
+      vi.setSystemTime(Date.now() + 23 * 3600_000);
+      await expect(wallet.balances()).rejects.toMatchObject(refusal('forgetful'));
+      vi.setSystemTime(Date.now() + 3600_000);
+      await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
+      expect(JSON.parse(kept.get(note)!)).toEqual({ made: 0, used: 0 });
+      // Whatever else stands there is no note.
+      for (const odd of ['x', '5', 'null', '{}', '{"made":"5","used":2}', '{"made":5}', '{"made":5,"used":2,"lessSince":"soon"}']) {
+        kept.set(note, odd);
+        await expect(wallet.balances(), odd).resolves.toMatchObject({ of: wallet.payAddress });
+      }
+    });
+
+    describe('when the reading server shows what a trade has made, and not what it has used up', () => {
+      const MINUTE = 60_000;
+      const units = (b: Balances) => Object.fromEntries(b.bySymbol);
+      /** A record as the reading server lists it: with the transaction that made it. */
+      const lists = (encoded: AppResource, token: TokenInfo, hash: string, at: number) => ({ resource: Resource.decode(encoded), encoded, forwarder: encoded.forwarder, erc20TokenAddress: token.address, transactionHash: hash, transactionTimestamp: at / 1000, chainId: 56 });
+      const marks = (wallet: Wallet, r: AppResource, hash: string, at: number) => ({ tag: Resource.decode(r).nullifier(new NullifierKey(hexToBytes(viewKeysOf(wallet.keyring).nullifierKey))).toHex(), transaction_hash: hash, timestamp: at / 1000 });
+
+      /** An account with 50 USDT buys PEPE for 10. What the trade has made is listed, and nothing is marked as used. */
+      async function bought() {
+        const seed = newSeed();
+        const wallet = new Wallet(seed);
+        wallet.patience = { total: 5000, pause: 1 };
+        const coin = await owned(wallet, usdt, '50');
+        opened.records = [lists(coin, usdt, 'a1', Date.now() - 60 * MINUTE)];
+        const before = await wallet.balances();
+        expect(units(before)).toEqual({ USDT: toUnits('50', 18) });
+        vi.useRealTimers();
+        const p = await wallet.prepareSwap(usdt, pepe, toUnits('10', 18), before);
+        await wallet.swap(usdt, pepe, p.amount, p.quote, before.unspent, step);
+        vi.useFakeTimers();
+        const at = Date.now();
+        const arrives = () => {
+          for (const { resource } of getOwnedCreatedResources(getCreatedResources(fromWire(world.submitted[0])), wallet.keyring.encryptionKeyPair.publicKey)) {
+            const token = resource.labelRef === coin.labelRef ? usdt : pepe;
+            opened.records.push(lists({ ...coin, ...resource, erc20TokenAddress: token.address as Hex }, token, 'b2', at));
+          }
+        };
+        const got = BigInt(p.quote.minBuyAmount);
+        return { seed, wallet, coin, at, arrives, right: { USDT: toUnits('39.95', 18), PEPE: got }, wrong: { USDT: toUnits('89.95', 18), PEPE: got } };
+      }
+
+      it('knows from its own request that the money is gone, for as long as that lasts and after a new start, too', async () => {
+        const { seed, wallet, coin, at, arrives, right } = await bought();
+        // Nothing of it is there to read yet: what was used up is left out, and something is still missing.
+        expect(await wallet.balances()).toMatchObject({ settling: true, unspent: [] });
+        arrives();
+        for (const [phone, later] of [[wallet, 0], [new Wallet(seed), 0], [wallet, 11], [new Wallet(seed), 11], [new Wallet(seed), 20 * 60]] as const) {
+          vi.setSystemTime(at + later * MINUTE);
+          const bal = await phone.balances();
+          expect([units(bal), bal.settling, bal.unspent.length], String(later)).toEqual([right, false, 2]);
+          // And the past has a trade in it, not two gifts.
+          expect(bal.past.map((s) => s.kind)).toEqual(['in', 'trade']);
+          expect(bal.past[1]).toMatchObject({ hash: '0xb2', at, paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, got: { symbol: 'PEPE' } });
+          expect(bal.costs.get('PEPE')).toBeCloseTo(10.05, 9);
+        }
+        // The server's own word, once it comes, says the same.
+        world.used = [marks(wallet, coin, 'b2', at)];
+        expect(units(await new Wallet(seed).balances())).toEqual(right);
+      });
+
+      it('knows it in a browser that keeps nothing, as long as the app is open', async () => {
+        vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('full'); }, removeItem: () => undefined });
+        const { wallet, at, arrives, right } = await bought();
+        arrives();
+        vi.setSystemTime(at + 11 * MINUTE);
+        const bal = await wallet.balances();
+        expect(units(bal)).toEqual(right);
+        // Another trade does not make it forget the one before.
+        vi.useRealTimers();
+        const p = await wallet.prepareSwap(usdt, pepe, toUnits('10', 18), bal);
+        await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step);
+        vi.useFakeTimers();
+        vi.setSystemTime(at + 30 * MINUTE);
+        expect(units(await wallet.balances())).toEqual(right);
+      });
+
+      it('takes no word of what stands in the browser that is not a request', async () => {
+        const { seed, wallet, arrives, right } = await bought();
+        arrives();
+        const note = `handed-v1-${wallet.payAddress.slice(-12)}`;
+        const mine = JSON.parse(kept.get(note)!);
+        expect(mine).toEqual([{ used: [expect.any(String)], made: [expect.any(String), expect.any(String)] }]);
+        for (const odd of [[...mine, null, 5, {}, { used: 'x', made: mine[0].made }, { used: mine[0].used }], [{ used: ['nobody'], made: ['nothing'] }, ...mine]]) {
+          kept.set(note, JSON.stringify(odd));
+          expect(units(await new Wallet(seed).balances())).toEqual(right);
+        }
+        for (const odd of ['x', '5', 'null', '{}']) {
+          kept.set(note, odd);
+          // It has known that the money was gone. So it does not believe that it is there again.
+          await expect(new Wallet(seed).balances(), odd).rejects.toMatchObject(refusal('forgetful'));
+          kept.delete(`seen-v1-${wallet.payAddress.slice(-12)}`);
+          expect((await new Wallet(seed).balances()).settling, odd).toBe(true);
+          kept.set(note, JSON.stringify(mine));
+          expect((await new Wallet(seed).balances()).settling, odd).toBe(false);
+        }
+      });
+
+      it('says on another phone that a trade is still being written down, for ten minutes', async () => {
+        const { seed, wallet, coin, at, arrives, right, wrong } = await bought();
+        arrives();
+        const other = new Wallet(seed);
+        kept.clear();
+        for (const [later, settling] of [[0, true], [9, true], [11, false]] as const) {
+          vi.setSystemTime(at + later * MINUTE);
+          const bal = await other.balances();
+          expect([units(bal), bal.settling], String(later)).toEqual([wrong, settling]);
+        }
+        vi.setSystemTime(at + MINUTE);
+        world.used = [marks(wallet, coin, 'b2', at)];
+        const bal = await other.balances();
+        expect([units(bal), bal.settling]).toEqual([right, false]);
+      });
+
+      it('remembers its newest requests only', async () => {
+        const { wallet } = await bought();
+        const note = `handed-v1-${wallet.payAddress.slice(-12)}`;
+        kept.set(note, JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ used: [`u${i}`], made: [`m${i}`] }))));
+        vi.useRealTimers();
+        const bal = await holding(wallet, usdt, '50');
+        const p = await wallet.prepareSwap(usdt, pepe, toUnits('10', 18), bal);
+        await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step);
+        const list = JSON.parse(kept.get(note)!) as Array<{ used: string[] }>;
+        expect([list.length, list[0].used, list.at(-1)!.used]).toEqual([20, ['u1'], bal.unspent.map(recordId)]);
+      });
+    });
+
+    it('does not let two readings at the same time accuse each other', async () => {
+      const wallet = new Wallet(newSeed());
+      const note = `seen-v1-${wallet.payAddress.slice(-12)}`;
+      await wallet.balances();
+      // While this one asks for its records, another one has already seen one more.
+      vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input instanceof Request ? input.url : input).endsWith('/tags')) kept.set(note, JSON.stringify({ made: 1, used: 0 }));
+        return standIn(input, init);
+      });
+      await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
+      await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
+    });
   });
 
   it('deposits what waits in the ordinary address, and asks for gas only when the approval is missing', async () => {

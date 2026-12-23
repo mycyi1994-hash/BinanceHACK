@@ -4,8 +4,8 @@
 // does not open.
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, fromUnits, numberOf, toUnits } from '../../src/core/config';
-import { type Market, DexScreenerPrices } from '../../src/core/market';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, toUnits, tokenCalled, withCoins } from '../../src/core/config';
+import type { Market } from '../../src/core/market';
 import { type Book, isBook, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
 import { askMe, insist, newName, saidNo } from './bot';
@@ -16,6 +16,8 @@ import { Trouble } from './trouble';
 
 /** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
 export interface Books {
+  /** What the bot has said so far of coins that this version's own list does not have, or has otherwise. */
+  readonly coins?: unknown;
   read(): Promise<Book>;
   top(): Promise<void>;
   /** Returns what came back. `price`: of the coin, as just shown; the bot looks it up again itself. */
@@ -44,10 +46,13 @@ async function booked<T>(path: string, what: object = {}): Promise<T> {
 }
 
 export class ServerBooks implements Books {
+  coins?: unknown;
+
   private act = (what: object) => booked<{ received?: number }>('/api/practice', what);
 
   async read(): Promise<Book> {
-    const { practice } = await askMe('/api/me');
+    const { practice, coins } = await askMe('/api/me');
+    this.coins = coins;
     if (!practice) throw new Trouble({ code: 'practiceOver' });
     return practice;
   }
@@ -92,6 +97,14 @@ export class BrowserBooks implements Books {
 /** The steps of a real trade, much shortened: the screen says so. */
 const SHOW: Array<[Stage, number]> = [['signing', 450], ['sending', 550], ['proofGeneration', 1700], ['broadcast', 900]];
 
+/** AnomaPay's settings for practice. The same object as long as the coins are the same: prices are kept by it. */
+let known = { said: undefined as string | undefined, chain: withCoins(undefined) };
+function settingsWith(coins: unknown): ChainSettings {
+  const said = JSON.stringify(coins);
+  if (said !== known.said) known = { said, chain: withCoins(coins) };
+  return known.chain;
+}
+
 /** Rounded down, so that "all" is never a hair more than there is. */
 const unitsOf = (n: number, token: TokenInfo) => toUnits(Math.max(0, n * (1 - 1e-12)).toFixed(Math.min(token.decimals, 12)), token.decimals);
 
@@ -99,13 +112,15 @@ export class PracticeWallet implements Purse {
   readonly practice = true;
   /** How long the shortened steps are shown: 1 as listed above, 0 not at all. */
   pace = 1;
-  private settings = chainOf(SNAPSHOT);
 
   constructor(
     readonly books: Books,
-    private market: { market(symbols: string[]): Promise<Record<string, Market>> } = new DexScreenerPrices(chainOf(SNAPSHOT)),
+    private pricesOf: (chain: ChainSettings) => { market(symbols: string[]): Promise<Record<string, Market>> },
   ) {}
 
+  private get settings(): ChainSettings {
+    return settingsWith(this.books.coins);
+  }
   async chain(): Promise<ChainSettings> {
     return this.settings;
   }
@@ -118,9 +133,14 @@ export class PracticeWallet implements Purse {
 
   async balances(): Promise<Balances> {
     const book = await this.books.read();
-    const held = [{ symbol: CASH_SYMBOL, amount: book.cash }, ...book.positions].filter((p) => p.amount > 1e-9 && this.settings.tokens.some((t) => t.symbol === p.symbol));
+    const chain = this.settings;
+    const held = [{ symbol: CASH_SYMBOL, amount: book.cash }, ...book.positions].flatMap(({ symbol, amount }): Array<[string, bigint]> => {
+      const token = tokenCalled(chain, symbol);
+      return token && amount > 1e-9 ? [[symbol, unitsOf(amount, token)]] : [];
+    });
     return {
-      bySymbol: new Map(held.map((p) => [p.symbol, unitsOf(p.amount, this.token(this.settings, p.symbol))])),
+      chain,
+      bySymbol: new Map(held),
       unspent: [],
       own: new Map(),
       synced: true,
@@ -132,7 +152,7 @@ export class PracticeWallet implements Purse {
 
   private async priceOf(token: TokenInfo): Promise<number> {
     if (token.symbol === CASH_SYMBOL) return 1;
-    const price = (await this.market.market([token.symbol]).catch(() => ({}) as Record<string, Market>))[token.symbol]?.price;
+    const price = (await this.pricesOf(this.settings).market([token.symbol]).catch(() => ({}) as Record<string, Market>))[token.symbol]?.price;
     if (!price) throw new Trouble({ code: 'noQuote' });
     return price;
   }

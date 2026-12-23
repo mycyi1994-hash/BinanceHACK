@@ -100,6 +100,15 @@ const LIMIT = { usual: 20_000, fee: 30_000, submit: 45_000 };
 /** An answer that says "fine" and holds something else. For whoever asked, that is a server in trouble. */
 const oddAnswer = (what: string) => new ApiError(`${what} came back as something else`, 502, null);
 
+/** Takes out of an answer what is needed. One in which it is not there holds something else. */
+function takenFrom<T>(what: string, take: () => T): T {
+  try {
+    return take();
+  } catch {
+    throw oddAnswer(what);
+  }
+}
+
 /** An amount in the smallest unit of a coin, as the server writes it. */
 function unitsFrom(x: unknown, what: string): bigint {
   if ((typeof x === 'string' && /^\d{1,78}$/.test(x)) || (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0)) return BigInt(x);
@@ -241,25 +250,31 @@ export class AnomaPayIndexer {
   async records(discoveryPrivateKeyHex: string): Promise<IndexedRecord[]> {
     type Raw = { resources: { chain: number; resources: { resource_payload: { blob: string }; transaction_hash: string; transaction_timestamp: number }[] }[] };
     const raw = await this.http.get<Raw>('/tags', { 'x-discovery-key': discoveryPrivateKeyHex });
-    return raw.resources.flatMap((c) =>
-      c.resources.map((r) => ({
-        payload: `0x${r.resource_payload.blob.toLowerCase().replace(/^0x/, '')}` as const,
-        transactionHash: r.transaction_hash,
-        transactionTimestamp: r.transaction_timestamp,
-        chainId: c.chain,
-      })),
+    return takenFrom('The list of records', () =>
+      raw.resources.flatMap((c) =>
+        c.resources.map((r) => ({
+          payload: `0x${r.resource_payload.blob.toLowerCase().replace(/^0x/, '')}` as const,
+          transactionHash: r.transaction_hash,
+          transactionTimestamp: r.transaction_timestamp,
+          chainId: c.chain,
+        })),
+      ),
     );
   }
 
   /** Whether the indexer has caught up for this key, per network. A new key takes about 20 seconds. */
-  syncStatus(discoveryPrivateKeyHex: string): Promise<{ chain_id: number; synced: boolean; delay: number }[]> {
-    return this.http.get('/sync-status', { 'x-discovery-key': discoveryPrivateKeyHex });
+  async syncStatus(discoveryPrivateKeyHex: string): Promise<{ chain_id: number; synced: boolean }[]> {
+    const raw = await this.http.get<{ chain_id: number; synced: boolean }[]>('/sync-status', { 'x-discovery-key': discoveryPrivateKeyHex });
+    return takenFrom('The word on how far it is', () => raw.map(({ chain_id, synced }) => ({ chain_id, synced })));
   }
 
   /** Which of these nullifiers are already on the chain, i.e. which records were spent, and where. Asked 1,000 at a time, like the official app. */
-  async spent(nullifiers: string[]): Promise<{ chain_id: number; nullifiers: SpentRecord[] }[]> {
-    const out: { chain_id: number; nullifiers: SpentRecord[] }[] = [];
-    for (let i = 0; i < nullifiers.length; i += 1000) out.push(...(await this.http.post<typeof out>('/nullifying-transactions', { nullifiers: nullifiers.slice(i, i + 1000) })));
+  async spent(nullifiers: string[]): Promise<SpentRecord[]> {
+    const out: SpentRecord[] = [];
+    for (let i = 0; i < nullifiers.length; i += 1000) {
+      const raw = await this.http.post<{ nullifiers: SpentRecord[] }[]>('/nullifying-transactions', { nullifiers: nullifiers.slice(i, i + 1000) });
+      out.push(...takenFrom('The list of used records', () => raw.flatMap((c) => c.nullifiers.map((n) => ({ ...n, tag: n.tag.toLowerCase() })))));
+    }
     return out;
   }
 }

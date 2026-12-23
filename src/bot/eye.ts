@@ -2,7 +2,6 @@
 // could be put together.
 import { CASH_SYMBOL } from '../core/config.js';
 import { crowdOf } from '../core/crowd.js';
-import { amount, cash } from '../core/format.js';
 import { GOOD_COMPANY } from '../core/hiding.js';
 import type { Leg } from '../core/outside.js';
 import { type Better, type Step, assess, betterThan, inTheOpen, lastTrade } from '../core/trail.js';
@@ -18,9 +17,11 @@ const NEWEST = 5;
 const TRADE = { kind: 'trade' } as const;
 /** Others can count the hidden records, too. So the bot waits up to this much longer before it calls a moment good, each time a different while. */
 const LINGER_MS = 12 * 3600_000;
+/** When nobody has been able to count them for so long, those who wait for a better moment are told so. */
+const UNCOUNTED_MS = 86_400_000;
 
 export function eyeView(desk: Desk) {
-  const { bookTag, clock, coin, hasAccount, lang, o, practising, random, screen, store, toMenu, words, zone } = desk;
+  const { bookTag, clock, hasAccount, lang, o, practising, random, screen, some, store, toMenu, words, zone } = desk;
 
   /** The last trade with real money that can be looked up. */
   const lastRecord = (u: UserRecord): string | undefined => (o.lookUp && !practising(u) && hasAccount(u) ? lastTrade(pastOf(u))?.hash : undefined);
@@ -36,7 +37,7 @@ export function eyeView(desk: Desk) {
     const spoken = new Set([open.findLast((s) => s.kind === 'in'), ...(verdict?.way ?? []).flatMap((l) => [l.later, l.earlier])]);
     const steps = open.filter((s, i) => i >= open.length - NEWEST || spoken.has(s)).reverse();
     const atAddress = practice ? 0 : Number(u.waitingTold ?? 0);
-    const leg = (l?: Leg) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coin(u, l.symbol).short}` : '?');
+    const leg = (l?: Leg) => (l ? some(u, l) : '?');
     const when = (at: number) => dateText(at, zone(u), lang(u));
     const line = (s: Step) => {
       const clue = verdict?.clues.get(s);
@@ -107,8 +108,18 @@ export function eyeView(desk: Desk) {
     return !!now?.way.length && now.level !== 'hard';
   }
 
+  /** Who has heard that the hidden records cannot be counted, and since when that was so. */
+  const heard = new Map<number, number>();
+  store.whenLeaving((userId) => heard.delete(userId));
+
   /** For someone who asked to be told: have enough others used AnomaPay since their money came in, and would a trade still be easy to connect with it? */
   function betterMoment(u: UserRecord): { reply: Reply; told: (x: UserRecord) => void } | undefined {
+    if (!o.crowd?.marks) {
+      // They hold back a trade because of this. So they are not left waiting for something that may never come.
+      const since = o.crowd?.countedAt ?? clock();
+      if (clock() - since < UNCOUNTED_MS || heard.get(u.id) === since) return undefined;
+      return { reply: { text: words(u).noCount(dateText(since, zone(u), lang(u))), buttons: [[{ text: words(u).b.eye, data: 'eye' }], toMenu(u)] }, told: () => void heard.set(u.id, since) };
+    }
     const now = forNow(u);
     const others = now?.way[0]?.tie.others;
     if (now?.level === 'easy' || Number(others) < GOOD_COMPANY) {

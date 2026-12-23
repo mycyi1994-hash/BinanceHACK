@@ -4,18 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkClock } from '../miniapp/src/clock.js';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
-import { CASH_SYMBOL, toUnits } from '../src/core/config.js';
+import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { PRACTICE_FEE, PRACTICE_GRANT, newBook, practiceTrade, topUp } from '../src/core/practice.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 
 const kept = new Map<string, string>();
-const market = { price: 0.000005, asked: 0, market: async (symbols: string[]) => (market.asked++, market.price ? Object.fromEntries(symbols.map((s) => [s, { price: market.price }])) : {}) };
+const market = { price: 0.000005 };
+/** Like the real source of prices: it knows those of the coins on its list. */
+const pricesOf = ({ tokens }: ChainSettings) => ({ market: async (symbols: string[]) => (market.price ? Object.fromEntries(symbols.filter((s) => tokens.some((t) => t.symbol === s)).map((s) => [s, { price: market.price }])) : {}) });
 const stages: string[] = [];
 const step = (stage: string) => void stages.push(stage);
 const open = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as const };
 
 function purse(books = new BrowserBooks()): PracticeWallet {
-  const w = new PracticeWallet(books, market);
+  const w = new PracticeWallet(books, pricesOf);
   w.pace = 0;
   return w;
 }
@@ -24,7 +26,7 @@ describe('the practice account in a browser', () => {
   beforeEach(() => {
     kept.clear();
     stages.length = 0;
-    Object.assign(market, { price: 0.000005, asked: 0 });
+    market.price = 0.000005;
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) });
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -165,7 +167,7 @@ describe('the practice account inside Telegram', () => {
     expect(await books.trade('buy', 'PEPE', 10)).toBe(7);
     const NAME = expect.stringMatching(/^[0-9a-f]{24}$/);
     expect(asked.at(-1)).toEqual(['/api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10, id: NAME }]);
-    for (const [error, code] of [['no-price', 'noQuote'], ['not-enough', 'short'], ['not-practising', 'practiceOver']]) {
+    for (const [error, code] of [['no-price', 'noQuote'], ['not-traded', 'untraded'], ['not-enough', 'short'], ['not-practising', 'practiceOver']]) {
       answer = [409, { error }];
       await expect(books.trade('buy', 'PEPE', 10)).rejects.toMatchObject({ problem: { code } });
     }
@@ -178,6 +180,41 @@ describe('the practice account inside Telegram', () => {
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'refused', text: 'That order is already closed.' } });
     answer = [409, { error: 'refused' }];
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'botDown' } });
+  });
+
+  it('goes by what the bot has heard of coins that this version does not know, or knows otherwise', async () => {
+    const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
+    const mooner = { ...pepe, symbol: 'MOONER', name: 'Mooner', address: `0x${'5a'.repeat(20)}`, decimals: 9 };
+    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, waiting: false, paysGas: false };
+    let coins: unknown = [mooner, { ...pepe, swapProviders: [] }];
+    const booked: object[] = [];
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (path !== '/api/me') return booked.push(JSON.parse(String(init.body))), new Response('{"received":3}');
+      return new Response(JSON.stringify({ ...me, coins, practice: { cash: 42, positions: [{ symbol: 'MOONER', amount: 1500, cost: 20 }, { symbol: 'PEPE', amount: 1e6, cost: 5 }], trail: [] } }));
+    });
+    market.price = 0.01;
+    // The first thing that somebody does here may be to buy such a coin.
+    expect((await prepareTrade(purse(new ServerBooks() as never), 'buy', 'MOONER', toUnits('1', 18))).received).toBeCloseTo(100, 6);
+    const w = purse(new ServerBooks() as never);
+    const bal = await w.balances();
+    // As long as nothing new is said, it is the very same list: the prices of a moment ago are kept by it.
+    expect(await w.balances().then((b) => b.chain === bal.chain)).toBe(true);
+    expect([...bal.bySymbol].map(([symbol, units]) => [symbol, Number(units)])).toEqual([['USDT', expect.closeTo(42e18, -10)], ['MOONER', expect.closeTo(1500e9, -1)], ['PEPE', expect.closeTo(1e24, -16)]]);
+    // It can be traded in practice like any other one.
+    await executeTrade(w, await prepareTrade(w, 'sell', 'MOONER', toUnits('100', 9)), step);
+    expect(booked.at(-1)).toMatchObject({ do: 'trade', side: 'sell', symbol: 'MOONER', amount: 100 });
+    // The other one is not traded at the moment. It can still be sent, as with real money.
+    for (const side of ['buy', 'sell'] as const) await expect(prepareTrade(w, side, 'PEPE', toUnits('1', 18)), side).rejects.toMatchObject({ problem: { code: 'listed', coin: 'PEPE' } });
+    const token = w.token(await w.chain(), 'PEPE');
+    const sending = await w.prepareSend(token, toUnits('1000', 18), open, bal);
+    await w.sendOut(token, sending.amount, open, [], step, { shownFee: sending.fee });
+    expect(booked.at(-1)).toMatchObject({ do: 'send', symbol: 'PEPE', amount: 1000, open: true });
+    // Nonsense about coins changes nothing, and a bot of an older version says nothing of them.
+    for (coins of [undefined, null, 5, 'x', [5], [{ ...mooner, address: 'x' }], [{ ...mooner, symbol: '<b>' }]]) {
+      const other = purse(new ServerBooks() as never);
+      expect([...(await other.balances()).bySymbol.keys()], JSON.stringify(coins)).toEqual(['USDT', 'PEPE']);
+      expect((await prepareTrade(other, 'sell', 'PEPE', toUnits('1000', 18))).received, JSON.stringify(coins)).toBeGreaterThan(0);
+    }
   });
 
   it('is asked again under the same name when an answer got lost, and under another one for the next trade', async () => {
@@ -204,9 +241,9 @@ describe('the practice account inside Telegram', () => {
         return answer();
       });
       names.length = 0;
-      const lost = books.trade('buy', 'PEPE', 10).catch((e: Error) => e.name);
+      const lost = books.trade('buy', 'PEPE', 10).catch((e) => e.problem);
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(await lost).toBe('TypeError');
+      expect(await lost).toMatchObject({ code: 'botDown' });
       const [name] = names;
       expect(new Set(names)).toEqual(new Set([name]));
       answer = async () => new Response('{"received":7}');

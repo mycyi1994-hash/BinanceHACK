@@ -2,7 +2,8 @@
 // full name, and the shelf it stands on. AnomaPay's own list decides what can be traded; a coin
 // that is not described here still works and is shown by its symbol.
 import type { ChainSettings, TokenInfo } from './config.js';
-import { tradableTokens } from './config.js';
+import { CASH_SYMBOL, isNameless, tradableTokens } from './config.js';
+import { amount, cash, shortAddress } from './format.js';
 import type { Lang } from './lang.js';
 
 export type Shelf = 'meme' | 'stock' | 'coin' | 'cash';
@@ -66,6 +67,7 @@ export interface Coin {
 }
 
 export function coinOf(symbol: string, lang: Lang = 'en', token?: TokenInfo): Coin {
+  if (isNameless(symbol)) return { symbol, emoji: '🪙', shelf: 'coin', short: shortAddress(symbol), name: lang === 'ko' ? '목록에 없는 코인' : 'a coin that is not on the list', named: false };
   const look = Object.hasOwn(LOOKS, symbol) ? LOOKS[symbol] : undefined;
   const short = look?.short ?? symbol;
   const name = (lang === 'ko' ? look?.ko : undefined) ?? look?.name ?? token?.name ?? symbol;
@@ -75,6 +77,9 @@ export function coinOf(symbol: string, lang: Lang = 'en', token?: TokenInfo): Co
 
 /** What a button or a list row calls the coin: stocks and gold by their name, everything else by its ticker. */
 export const coinLabel = (c: Coin): string => (c.named ? c.name : c.short);
+
+/** "10 USDT", "1,063,000 PEPE". Of a coin that goes by its contract nobody here knows how much it is. */
+export const quantity = (n: number, c: Coin): string => (isNameless(c.symbol) ? `${c.name} (${c.short})` : `${c.symbol === CASH_SYMBOL ? cash(n) : amount(n)} ${c.short}`);
 
 /** Everything that can be bought, shelf by shelf, in the order of the table above. */
 export function shelfOf(chain: ChainSettings, shelf: Shelf, lang: Lang = 'en'): Coin[] {

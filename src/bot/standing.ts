@@ -6,7 +6,7 @@ import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alert
 import { ROUND_AMOUNTS } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { planButton } from './choosing.js';
-import type { Desk } from './desk.js';
+import { type Desk, GAP_MS } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
 import { type UserRecord, newShortId } from './records.js';
 import { type Button, type Reply, type Word, rowsOf } from './reply.js';
@@ -18,61 +18,124 @@ const MAX_ALERTS = 20;
 /** A price this many times above or below the one of now is more likely a slip than a wish. */
 const FAR = 20;
 const MAX_PLANS = 10;
+/** When a price stays away for so long, those who rely on it are told. */
+const BLIND_MS = 30 * 60_000;
+
+/** A coin without a price, and since when. */
+interface Gap {
+  symbol: string;
+  since: number;
+}
 
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
-  const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, leadsNowhere, markOf, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
+
+  /** The real account is watched even while the person is practising. */
+  const books = (u: UserRecord): boolean[] => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
+  const due = (u: UserRecord): Plan[] => (u.plans ?? []).filter((p) => asksAt(p) <= clock());
 
   /**
    * Run on a timer. Returns what to say to whom. It never trades. Nothing is ticked off here: a
    * message that Telegram did not take must not count as said (see Word.told).
    */
   async function tick(): Promise<Word[]> {
+    const people = store.users().filter((u) => !u.blocked && ready(u));
+    // One price request for everybody together.
+    const wanted = [...new Set(ofEach(people, (u) => [...books(u).flatMap((b) => money(u, b).positions), ...(u.alerts ?? []), ...due(u)].map((x) => x.symbol)))];
+    const prices = await pricesOf(wanted);
+    reportGaps(wanted);
+    // Some may have asked to be forgotten while the prices were on their way.
+    return ofEach(people.filter((u) => store.user(u.id) === u), (u) => newsFor(u, prices));
+  }
+
+  /** What this finds for each of them, in one list. Whatever is odd about one person's record, the others go on being watched. */
+  function ofEach<T>(people: UserRecord[], find: (u: UserRecord) => T[]): T[] {
+    return people.flatMap((u) => {
+      try {
+        return find(u);
+      } catch (e) {
+        o.onTrouble?.('The alerts and schedules of one person could not be checked', e);
+        return [];
+      }
+    });
+  }
+
+  /** What there is to say to one person at these prices. */
+  function newsFor(u: UserRecord, prices: Record<string, number>): Word[] {
     const out: Word[] = [];
     const now = clock();
-    const people = store.users().filter((u) => !u.blocked && ready(u));
-    const due = (u: UserRecord) => (u.plans ?? []).filter((p) => asksAt(p) <= now);
-    // The real account is watched even while the person is practising.
-    const books = (u: UserRecord) => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
-    // One price request for everybody together.
-    const wanted = new Set(people.flatMap((u) => [...books(u).flatMap((b) => money(u, b).positions.map((p) => p.symbol)), ...(u.alerts ?? []).map((a) => a.symbol), ...due(u).map((p) => p.symbol)]));
-    const prices = await pricesOf([...wanted]);
-    for (const u of people) {
-      // Asked to be forgotten while the prices were on their way.
-      if (store.user(u.id) !== u) continue;
-      const say = (about: string, reply: Reply, told: (x: UserRecord) => void) => out.push(word(u, about, reply, told));
-      const mark = (practice: boolean, symbol: string, line: LineHit['line'], on: boolean) => (x: UserRecord) => {
-        const p = (practice ? x.practice : x)?.positions.find((q) => q.symbol === symbol);
-        if (p) p[line === 'stop' ? 'alerted' : 'cheered'] = on;
-      };
-      for (const practice of books(u)) {
-        const { positions } = money(u, practice);
-        for (const { symbol, line } of recovered(u.rules, positions, (s) => prices[s])) store.update(u.id, mark(practice, symbol, line, false));
-        for (const hit of lineHits(u.rules, positions, (s) => prices[s])) say(`line ${markOf(practice)} ${hit.symbol}`, lineAlert(u, hit, practice), mark(practice, hit.symbol, hit.line, true));
-      }
-      for (const { alert, price } of alertsReached(u.alerts ?? [], (s) => prices[s])) {
-        if (alert.hit === undefined) store.update(u.id, () => (alert.hit = price));
-        say(`alert ${alert.id}`, priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
-      }
-      for (const plan of due(u)) {
-        const about = `plan ${plan.id}`;
-        const next = (asked: boolean) => (x: UserRecord) => {
-          const p = x.plans?.find((q) => q.id === plan.id);
-          if (p) Object.assign(p, nextTime(x, p), asked && { askedAt: now });
-        };
-        if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
-        else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
-        else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
-      }
+    const say = (about: string, reply: Reply, told: (x: UserRecord) => void) => out.push(word(u, about, reply, told));
+    const mark = (practice: boolean, symbol: string, line: LineHit['line'], on: boolean) => (x: UserRecord) => {
+      const p = (practice ? x.practice : x)?.positions.find((q) => q.symbol === symbol);
+      if (p) p[line === 'stop' ? 'alerted' : 'cheered'] = on;
+    };
+    for (const practice of books(u)) {
+      const { positions } = money(u, practice);
+      for (const { symbol, line } of recovered(u.rules, positions, (s) => prices[s])) store.update(u.id, mark(practice, symbol, line, false));
+      for (const hit of lineHits(u.rules, positions, (s) => prices[s])) say(`line ${markOf(practice)} ${hit.symbol}`, lineAlert(u, hit, practice), mark(practice, hit.symbol, hit.line, true));
     }
+    for (const { alert, price } of alertsReached(u.alerts ?? [], (s) => prices[s])) {
+      if (alert.hit === undefined) store.update(u.id, () => (alert.hit = price));
+      say(`alert ${alert.id}`, priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
+    }
+    for (const plan of due(u)) {
+      const about = `plan ${plan.id}`;
+      const next = (asked: boolean) => (x: UserRecord) => {
+        const p = x.plans?.find((q) => q.id === plan.id);
+        if (p) Object.assign(p, nextTime(x, p), asked && { askedAt: now });
+      };
+      if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
+      else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
+      else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
+    }
+    const gaps = gapsOf(watchedFor(u), BLIND_MS);
+    if (areNews(gaps, blind.get(u.id))) say('blind', cannotSee(u, gaps), () => void blind.set(u.id, gaps));
     return out;
+  }
+
+  // ---------- when a price stays away ----------
+
+  /** The gaps that whoever runs the bot has heard of last, and those that each person has. */
+  let reported: Gap[] = [];
+  const blind = new Map<number, Gap[]>();
+  store.whenLeaving((userId) => blind.delete(userId));
+
+  /** Those of these coins that have had no price for so long (milliseconds). */
+  const gapsOf = (symbols: string[], ms: number): Gap[] =>
+    symbols.flatMap((symbol) => {
+      const since = unpricedSince(symbol, ms);
+      return since === undefined ? [] : [{ symbol, since }];
+    });
+  const areNews = (gaps: Gap[], told: Gap[] = []): boolean => gaps.some((g) => !told.some((x) => x.symbol === g.symbol && x.since === g.since));
+
+  /** One coin that is missing from the price list looks like a success from outside. When the whole list is missing, that is told elsewhere. */
+  function reportGaps(wanted: string[]): void {
+    if (o.prices.troubledSince !== undefined) return;
+    const gaps = gapsOf(wanted, GAP_MS);
+    if (areNews(gaps, reported)) o.onTrouble?.(`No price for ${gaps.map((g) => g.symbol).join(', ')} for ten minutes`, 'Alerts and stop lines for that wait.');
+    reported = gaps;
+  }
+
+  /** The coins that somebody relies on the bot to watch: those with an alert, and what they have bought if a stop or profit line is set. */
+  function watchedFor(u: UserRecord): string[] {
+    const lines = u.rules.stopLossPct !== null || u.rules.takeProfitPct !== null;
+    const bought = books(u).flatMap((practice) => money(u, practice).positions.filter((p) => p.cost > 0));
+    return [...new Set([...(u.alerts ?? []), ...(lines ? bought : [])].map((x) => x.symbol))];
+  }
+
+  function cannotSee(u: UserRecord, gaps: Gap[]): Reply {
+    const w = words(u);
+    // From the last of these times on, it is true for all of them.
+    const since = Math.max(...gaps.map((g) => g.since));
+    return { text: w.blind(gaps.map((g) => coin(u, g.symbol)), dateText(since, zone(u), lang(u))), buttons: [[{ text: w.b.alerts, data: 'alerts' }], toMenu(u)] };
   }
 
   /** Run whenever the hidden records were counted anew. */
   function moments(): Word[] {
     const waiting = store.users().filter((u) => !u.blocked && u.waitForCrowd && hasAccount(u));
-    return waiting.flatMap((u) => {
+    return ofEach(waiting, (u) => {
       const better = betterMoment(u);
       return better ? [word(u, 'crowd', better.reply, better.told)] : [];
     });
@@ -86,10 +149,9 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
       const webApp = screen(`?sell=${encodeURIComponent(hit.symbol)}&share=${share}${practice ? '&practice=1' : ''}`);
       return webApp ? { text, webApp } : { text, data: `sell:f:${hit.symbol}:${share}:${markOf(practice)}` };
     };
-    return {
-      text: bookTag(u, practice) + (hit.line === 'stop' ? w.stop : w.profit)(c, hit.changePct, hit.cost, hit.value, line),
-      buttons: [[sell(w.b.sellAll, 100), sell(w.b.sellHalf, 50)], [{ text: w.b.keep, data: `keep:${hit.symbol}` }]],
-    };
+    const text = bookTag(u, practice) + (hit.line === 'stop' ? w.stop : w.profit)(c, hit.changePct, hit.cost, hit.value, line);
+    if (!tokenOf(hit.symbol)) return { text: text + w.untraded, buttons: [toMenu(u)] };
+    return { text, buttons: [[sell(w.b.sellAll, 100), sell(w.b.sellHalf, 50)], [{ text: w.b.keep, data: `keep:${hit.symbol}` }]] };
   }
 
   // ---------- price alerts ----------
@@ -107,7 +169,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const w = words(u);
     const px = await priceOf(token.symbol);
     const c = coin(u, token.symbol);
-    if (px === undefined) return { text: w.noPrice(c), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
+    if (px === undefined) return { text: noPrice(u, token.symbol), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
     const chip = (n: number): Button => ({ text: `${n > 0 ? '+' : '−'}${Math.abs(n)}%`, data: `alert:p:${token.symbol}:${n}` });
     return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]], asks: { purpose: 'alert', token } };
   }
@@ -128,7 +190,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const c = coin(u, token.symbol);
     if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts, buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
     const px = await priceOf(token.symbol);
-    if (px === undefined) return { text: w.noPrice(c), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
+    if (px === undefined) return { text: noPrice(u, token.symbol), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
     const target = targetOf(ask, px);
     if (!(target > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
@@ -156,12 +218,14 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
 
   function tradeButtons(u: UserRecord, symbol: string): Button[][] {
     const { b } = words(u);
+    if (!tokenOf(symbol)) return [toMenu(u)];
     const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === symbol));
     return [[{ text: b.buy, data: `buy:c:${symbol}` }, ...(held ? [{ text: b.sell, data: `sell:c:${symbol}` }] : [])]];
   }
 
   function priceReached(u: UserRecord, alert: PriceAlert, now: number): Reply {
-    return { text: words(u).alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100), buttons: tradeButtons(u, alert.symbol) };
+    const w = words(u);
+    return { text: w.alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100) + (tokenOf(alert.symbol) ? '' : w.untraded), buttons: tradeButtons(u, alert.symbol) };
   }
 
   // ---------- scheduled buys ----------
@@ -243,10 +307,12 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
   function planDue(u: UserRecord, plan: Plan, px: number | undefined): Reply {
     const w = words(u);
     const practice = plan.practice === true;
+    const stop = { text: w.b.stopPlan, data: `plan:del:${plan.id}:x` };
+    if (!tokenOf(plan.symbol)) return { text: bookTag(u, practice) + w.planUntraded(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan))), buttons: [[stop]] };
     const webApp = screen(`?plan=${plan.id}${practice ? '&practice=1' : ''}`);
     return {
       text: bookTag(u, practice) + w.planDue(coin(u, plan.symbol), plan.amount, w.when(plan), px),
-      buttons: [[webApp ? { text: w.b.approveOnPhone, webApp, style: 'success' } : { text: w.b.buy, data: `plan:go:${plan.id}`, style: 'success' }], [{ text: w.b.skip, data: `plan:skip:${plan.id}` }, { text: w.b.stopPlan, data: `plan:del:${plan.id}:x` }]],
+      buttons: [[webApp ? { text: w.b.approveOnPhone, webApp, style: 'success' } : { text: w.b.buy, data: `plan:go:${plan.id}`, style: 'success' }], [{ text: w.b.skip, data: `plan:skip:${plan.id}` }, stop]],
     };
   }
 
@@ -259,7 +325,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const w = words(u);
     const plan = u.plans?.find((p) => p.id === id);
     const token = tokenOf(plan?.symbol);
-    if (!plan || !token || !(plan.practice ? u.practice : hasAccount(u))) return { reply: { text: w.oldButton } };
+    if (!plan || !token || !(plan.practice ? u.practice : hasAccount(u))) return { reply: leadsNowhere(u, plan?.symbol) };
     const made = plan.order === undefined ? undefined : store.order(plan.order);
     if (made && made.createdAt >= (plan.askedAt ?? 0)) {
       if (made.status === 'pending' && clock() <= made.expiresAt) return { order: made, reply: buyCard(u, made) };

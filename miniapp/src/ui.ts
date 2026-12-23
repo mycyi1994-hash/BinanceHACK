@@ -1,7 +1,7 @@
 // Small building blocks of the screens, as HTML. Two materials carry the whole idea: lime is what
 // only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
-import { type TokenInfo, CASH_SYMBOL } from '../../src/core/config';
+import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
 import { amount, cash, held } from '../../src/core/format';
 import { now } from './clock';
 import { barOf, discOf, esc, icon, type Icon, kv, logo } from './marks';
@@ -62,8 +62,8 @@ export const blank = (as = '') => discOf('', as);
 export const flat = (name: Icon) => `<span class="disc flat" aria-hidden="true">${icon(name)}</span>`;
 export const label = (c: Coin) => esc(coinLabel(c));
 
-/** The amount alone: "10", "2,311,904", "0.0237". */
-export const figure = (n: number, symbol: string): string => (symbol === CASH_SYMBOL ? cash(n) : amount(n));
+/** The amount alone: "10", "2,311,904", "0.0237". Of a coin that is on no list nobody knows how much a number of it is. */
+export const figure = (n: number, symbol: string): string => (isNameless(symbol) ? '?' : symbol === CASH_SYMBOL ? cash(n) : amount(n));
 /** "10 USDT", "2,311,904 PEPE", "0.0237 Tesla": the amount with the name people use for it. */
 export const leg = (n: number, symbol: string): string => `${figure(n, symbol)} ${label(coin(symbol))}`;
 /** The same for what somebody has: never rounded up, or typing that very number would be "more than you have". */

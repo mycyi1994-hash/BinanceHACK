@@ -4,6 +4,10 @@
 export interface PriceSource {
   /** Prices for the listed symbols. A symbol without a price is left out. */
   prices(symbols: string[]): Promise<Record<string, number>>;
+  /** Since when there has been no price for this coin. Nothing: there is one, or nobody has asked yet. */
+  noneSince?(symbol: string): number | undefined;
+  /** Since when the source as a whole does not answer as it should, if it does not. */
+  readonly troubledSince?: number;
 }
 
 /** Made-up prices for practice mode and tests. Not market data. */

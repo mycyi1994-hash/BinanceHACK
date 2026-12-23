@@ -1,5 +1,5 @@
 // What an account holds at the prices of now: the figures behind the balance on the home screen.
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, tokenCalled } from '../../src/core/config';
 import type { Market } from '../../src/core/market';
 import type { Balances } from './purse';
 
@@ -16,6 +16,9 @@ export interface Holding {
   day?: number;
 }
 
+/** Whether it can be sold, or more of it bought. A coin that AnomaPay does not trade right now can only be kept or sent. */
+export const isTraded = ({ symbol, token }: Holding): boolean => symbol !== CASH_SYMBOL && token.swapProviders.length > 0;
+
 export interface Picture {
   /** Cash first, then the most valuable. */
   holdings: Holding[];
@@ -28,7 +31,7 @@ export interface Picture {
 
 export function pictureOf(chain: ChainSettings, bal: Balances, market: Record<string, Market>): Picture {
   const holdings = [...bal.bySymbol].flatMap(([symbol, units]): Holding[] => {
-    const token = chain.tokens.find((t) => t.symbol === symbol);
+    const token = tokenCalled(chain, symbol);
     if (!token || units <= 0n) return [];
     const amount = Number(exactUnits(units, token.decimals));
     if (symbol === CASH_SYMBOL) return [{ symbol, token, units, amount, price: 1, value: amount }];

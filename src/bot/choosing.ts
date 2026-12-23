@@ -29,7 +29,7 @@ export function timeOf(code: string | undefined): PlanTime | undefined {
 export const planButton = (symbol: string, spend: string | number | undefined, time: PlanTime | undefined, mark: 'p' | 'r'): string => `plan:s:${symbol}:${spend ?? ''}:${codeOf(time)}:${mark}`;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
@@ -91,8 +91,15 @@ export function choosing(desk: Desk) {
   async function pickHolding(u: UserRecord, share?: number): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
-    const { positions } = money(u, practice);
-    if (positions.length === 0) return { text: bookTag(u, practice) + w.nothingToSell, buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.menu, data: 'menu' }]] };
+    const held = money(u, practice).positions;
+    const positions = held.filter((p) => tokenOf(p.symbol));
+    if (positions.length === 0) {
+      const wallet = held.length ? screen('') : undefined;
+      return {
+        text: bookTag(u, practice) + (held.length ? w.noneTraded : w.nothingToSell),
+        buttons: wallet ? [[{ text: w.b.wallet, webApp: wallet }], toMenu(u)] : [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.menu, data: 'menu' }]],
+      };
+    }
     const prices = await pricesOf(positions.map((p) => p.symbol));
     const value = (p: { symbol: string; amount: number }) => (prices[p.symbol] ?? 0) * p.amount;
     const rows = [...positions].sort((x, y) => value(y) - value(x)).map((p) => {

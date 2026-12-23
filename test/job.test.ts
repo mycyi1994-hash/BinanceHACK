@@ -6,6 +6,7 @@ import type { Plan } from '../miniapp/src/job.js';
 import type { Balances, Done, SendOptions, Step } from '../miniapp/src/purse.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
 import type { Trace } from '../src/core/balance.js';
+import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 
 type Answer = [status: number, body: object] | 'silent' | 'down';
@@ -112,7 +113,7 @@ async function handmade(app: App, part: Partial<Plan> = {}, name = '') {
   };
 }
 
-const balance = (own: Record<string, Trace> = {}, part: Partial<Balances> = {}): Balances => ({ bySymbol: new Map(), unspent: [], of: ME, own: new Map(Object.entries(own)), synced: true, settling: false, past: [], costs: new Map(), ...part });
+const balance = (own: Record<string, Trace> = {}, part: Partial<Balances> = {}): Balances => ({ chain: chainOf(SNAPSHOT), bySymbol: new Map(), unspent: [], of: ME, own: new Map(Object.entries(own)), synced: true, settling: false, past: [], costs: new Map(), ...part });
 /** The transaction that the buy went through in, twenty seconds after it began. */
 const itself = { hash: '0xbeef', at: NOW + 20_000 };
 const other = { hash: '0x0ther', at: NOW + 30_000 };
@@ -150,6 +151,7 @@ describe('a money step that goes well', () => {
     expect([slips(), seen.locks, app.underWay()]).toEqual([[], [true], true]);
     await s.handOver();
     expect(slips()).toEqual([{ id, what: buy, fee: 0.031, at: NOW, used: ['u1'], made: ['m1', 'm2'] }]);
+    expect(app.isNoted(s.job)).toBe(true);
     // The bot can recognise the trade on the chain by what it gives, what it brings and what leaves the account.
     const word = { id, of: 'my-account-1', ago: 0, paid: buy.paid, got: buy.got, leaves: 10.031 };
     expect(bot.heard).toEqual([{ path: '/api/sync', body: { ...word, state: 'handed' } }]);
@@ -262,8 +264,10 @@ describe('a money step that goes well', () => {
   });
 
   it('with pretend money leaves no trace, here or at the bot', async () => {
-    const s = await handmade(await open(), { practice: true, account: undefined });
+    const app = await open();
+    const s = await handmade(app, { practice: true, account: undefined });
     await s.handOver();
+    expect(app.isNoted(s.job)).toBe(true);
     await s.accept();
     await s.ok({ received: 1_900_000 });
     expect(s.job).toMatchObject({ end: { ok: true }, what: { got: { amount: 1_900_000 } } });
@@ -275,6 +279,8 @@ describe('a money step that goes well', () => {
     const app = await open();
     const s = await handmade(app);
     await s.handOver();
+    // Its person must not leave this screen, or nobody will know of it here any more.
+    expect(app.isNoted(s.job)).toBe(false);
     await s.not(new app.PendingError(''));
     expect(app.unsettled(ME)).toEqual([buy]);
     app.hear(balance({ m1: { made: itself } }));

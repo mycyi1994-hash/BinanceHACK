@@ -5,9 +5,9 @@
 import type { Hex } from 'viem';
 import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
-import { balancesOf, loadSettled } from '../core/balance.js';
+import { balancesOf, loadSettled, weigh } from '../core/balance.js';
 import { balancesAt } from '../core/chain.js';
-import { type ChainSettings, cashToken, numberOf } from '../core/config.js';
+import { type ChainSettings, cashToken, numberOf, tokenCalled } from '../core/config.js';
 import type { Engine } from './engine.js';
 import { reasonOf } from './operator.js';
 import type { Post } from './post.js';
@@ -24,6 +24,8 @@ export interface WatcherOptions {
   post: Pick<Post, 'tell' | 'say'>;
   /** Reads the ordinary deposit addresses, all of them in one question. Replaced in tests. */
   readDeposits?: typeof balancesAt;
+  /** Hears of what goes wrong and concerns whoever runs the bot. */
+  onTrouble?: (what: string, why?: unknown) => void;
   log?: (line: string) => void;
   now?: () => number;
 }
@@ -36,6 +38,8 @@ const LATELY_MS = 2 * 3600_000;
 const QUIET_ROUNDS = 10;
 /** So far a public node may be behind. If it is further, the one before it named a time that has not come yet. */
 const LAG_MS = 10 * 60_000;
+/** An account of which less is shown than before is worth a word to whoever runs the bot after this long. */
+const SHORT_MS = 10 * 60_000;
 
 export class Watcher {
   private running = new Map<number, Promise<boolean>>();
@@ -91,12 +95,20 @@ export class Watcher {
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
-    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain);
+    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now());
     if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
-    if (!this.o.store.has(userId) || this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
+    const u = this.o.store.user(userId);
+    if (!this.o.store.has(userId) || u.account?.payAddress !== account.payAddress) return false;
+    const { extent, whole } = weigh(found, u.extent, this.now(), this.o.engine.lacks(userId, found.steps));
+    if (JSON.stringify(extent) !== JSON.stringify(u.extent)) this.o.store.update(userId, (x) => (x.extent = extent));
+    if (!whole) {
+      // A server that is only a little behind the others catches up by itself.
+      if (this.now() - extent.lessSince! >= SHORT_MS) this.o.onTrouble?.('AnomaPay’s reading server does not show all of an account', 'It shows less than it did before, or what a trade brought and not what was paid for it. The chat goes on showing what was read last. If it stays that way for a day, the smaller picture is taken for the truth.');
+      return false;
+    }
     const seen: Record<string, number> = {};
-    for (const [symbol, units] of balancesOf(found.unspent, this.o.chain)) seen[symbol] = numberOf(units, this.o.chain.tokens.find((t) => t.symbol === symbol)!);
+    for (const [symbol, units] of balancesOf(found.unspent, this.o.chain)) seen[symbol] = numberOf(units, tokenCalled(this.o.chain, symbol)!);
     this.o.post.tell(userId, await this.o.engine.onBalances(userId, seen, found.steps));
     return true;
   }
