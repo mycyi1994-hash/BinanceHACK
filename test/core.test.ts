@@ -4,7 +4,8 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChain
 import { toWire, type SwapQuote } from '../src/core/anomapay.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, parseAmount, toUnits, tradableTokens } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
-import { FeeRose, FeeUnsettled, bestQuote, quoteExpiresAt, quoteIsFresh, settleFee, swapRequestBuilder } from '../src/core/swap.js';
+import { settleFee, signedBy } from '../src/core/request.js';
+import { bestQuote, quoteExpiresAt, quoteIsFresh, swapRequestBuilder } from '../src/core/swap.js';
 
 const chain = chainOf(SNAPSHOT);
 
@@ -81,31 +82,21 @@ describe('account (official toolkit, offline)', () => {
 });
 
 describe('the best price', () => {
-  const offer = (provider: string, minBuyAmount: string, more: object = {}) => ({ provider, buyAmount: '0', minBuyAmount, tx: { to: '0x1', data: '0x', value: '0' }, ...more }) as SwapQuote;
+  const HOUSE = `0x${'1a'.repeat(20)}`;
+  const offer = (provider: string, minBuyAmount: string, more: object = {}) => ({ provider, buyAmount: '0', minBuyAmount, tx: { to: HOUSE, data: '0x', value: '0' }, ...more }) as SwapQuote;
   it('is the largest whole amount above zero, and nothing else is an offer', () => {
     expect(bestQuote([offer('a', '9'), offer('b', '10'), offer('c', '8')])?.provider).toBe('b');
     expect(bestQuote([offer('zero', '0'), offer('odd', '1e30'), offer('odd', '12.5'), offer('odd', ''), offer('minus', '-5'), offer('no-way', '99', { tx: undefined }), offer('error', '99', { error: { message: 'x' } })])).toBeUndefined();
     expect(bestQuote([offer('odd', 'lots'), offer('good', '1')])?.provider).toBe('good');
   });
-});
 
-describe('the fee that is paid', () => {
-  const build = (fee: bigint) => ({ fee }) as never;
-  /** Answers one after another; the last one stays. */
-  const server = (...asked: bigint[]) => async () => (asked.length > 1 ? asked.shift()! : asked[0]);
-  it('stays below a tenth above the one that was shown, or is asked again', async () => {
-    expect((await settleFee(build, server(104n), { shown: 100n })).fee).toBe(100n);
-    expect((await settleFee(build, server(109n), { shown: 100n })).fee).toBe(109n);
-    await expect(settleFee(build, server(112n), { shown: 100n })).rejects.toMatchObject({ name: 'FeeRose', shown: 100n, asked: 112n });
-    // In small steps it does not get past the limit either.
-    await expect(settleFee(build, server(108n, 116n), { shown: 100n })).rejects.toBeInstanceOf(FeeRose);
-    // Lower is always welcome, and with nothing shown yet there is nothing to hold it against.
-    expect((await settleFee(build, server(50n), { shown: 100n })).fee).toBe(50n);
-    expect((await settleFee(build, server(400n))).fee).toBe(400n);
-  });
-  it('says so when it never settles', async () => {
-    let n = 100n;
-    await expect(settleFee(build, async () => (n *= 2n))).rejects.toBeInstanceOf(FeeUnsettled);
+  it('comes from a trading house that says what is to be called', () => {
+    const tx = { to: HOUSE, data: '0x12ab', value: '0' };
+    const odd = [{ tx: { ...tx, to: '0x1' } }, { tx: { ...tx, to: undefined } }, { tx: { ...tx, data: 'swap' } }, { tx: { ...tx, data: undefined } }, { tx: { ...tx, value: 'none' } }, { tx, approvalTarget: 'me' }];
+    for (const more of odd) expect(bestQuote([offer('odd', '99', more), offer('good', '1')])?.provider, JSON.stringify(more)).toBe('good');
+    // The same things said in the ways that occur: no value, one in hexadecimal digits, and nobody who needs a permission.
+    const fine = [{ tx }, { tx: { ...tx, value: undefined } }, { tx: { ...tx, value: '0x0' } }, { tx: { ...tx, value: '' } }, { tx, approvalTarget: null }, { tx, approvalTarget: HOUSE.toUpperCase().replace('X', 'x') }];
+    for (const more of fine) expect(bestQuote([offer('fine', '99', more), offer('good', '1')])?.provider, JSON.stringify(more)).toBe('fine');
   });
 });
 
@@ -143,9 +134,10 @@ describe('private swap request (official toolkit, offline)', () => {
     // The server's fee answer is made up too: 0.05 USDT.
     const serverFee = toUnits('0.05', usdt.decimals);
     let asked = 0;
-    const { parameters, fee } = await settleFee(build, async () => (asked++, serverFee));
+    const { draft, fee } = await settleFee(build, async () => (asked++, serverFee));
     expect(fee).toBe(serverFee);
     expect(asked).toBe(2);
+    const parameters = signedBy(keyring.authorityKeyPair.privateKey, draft);
 
     const kinds = parameters.resources.map((r) => ('consumed' in r ? 'consumed' : 'created'));
     expect(kinds.filter((k) => k === 'consumed').length).toBeGreaterThanOrEqual(1);

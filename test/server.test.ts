@@ -35,7 +35,9 @@ describe('mini app server', () => {
     lookUp: async (hash, mine) => (looked.push([hash, ...mine]), { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: false }),
   });
   const changed: number[] = [];
-  const gasAsked: number[] = [];
+  const gasAsked: Array<[userId: number, address: string]> = [];
+  /** What the gas helper says. */
+  let gasThere = true;
   const trouble: string[] = [];
   const options: ServerOptions = {
     engine,
@@ -46,10 +48,7 @@ describe('mini app server', () => {
     send: async (userId, replies) => void (replies.length && sent.push({ userId, replies })),
     onChanged: (userId) => void changed.push(userId),
     onTrouble: (what) => void trouble.push(what),
-    onGasAsked: async (userId) => {
-      gasAsked.push(userId);
-      return true;
-    },
+    payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
     limiter: new Limiter(MOST, 3_600_000),
   };
   const server = createMiniAppServer(options);
@@ -659,14 +658,35 @@ describe('mini app server', () => {
     expect((await fetch(`${base}/api/me`, { method: 'POST', headers: as(79), body: '{}' })).status).toBe(404);
   });
 
-  it('passes on "something changed" and the gas request, for the signed user only', async () => {
+  it('passes on "something changed", for the signed user only', async () => {
     changed.length = 0;
-    expect((await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: '{}' })).status).toBe(200);
+    expect((await call(7, 'sync', {})).status).toBe(200);
+    expect((await fetch(`${base}/api/sync`, { method: 'POST', body: '{}' })).status).toBe(401);
     expect(changed).toEqual([7]);
-    expect(await (await fetch(`${base}/api/gas`, { method: 'POST', headers: as(7), body: '{}' })).json()).toEqual({ ok: true });
-    expect(gasAsked).toEqual([7]);
+  });
+
+  it('pays the network fee only of the asking person\'s own deposit address, and says whether it can at all', async () => {
+    const { body } = account();
+    expect((await call(91, 'account', body)).status).toBe(200);
+    // Opening an account and looking at it costs nobody anything.
+    expect((await call(91, 'me')).body).toMatchObject({ hasAccount: true, paysGas: true });
+    expect(gasAsked).toEqual([]);
+    expect((await call(91, 'gas', { depositAddress: `0x${'1'.repeat(40)}` })).body).toEqual({ ok: true });
+    expect(gasAsked).toEqual([[91, body.depositAddress]]);
+    gasThere = false;
+    expect((await call(91, 'gas', {})).body).toEqual({ ok: false });
+    gasThere = true;
+    // Without an account there is nothing to pay for, and without a sign-in nobody to pay for.
+    expect((await call(92, 'gas', {})).body).toEqual({ ok: false });
     expect((await fetch(`${base}/api/gas`, { method: 'POST', body: '{}' })).status).toBe(401);
-    expect(gasAsked).toEqual([7]);
+    expect(gasAsked).toHaveLength(2);
+
+    const plain = createMiniAppServer({ ...options, payGas: undefined });
+    await new Promise<void>((ok) => plain.listen(0, ok));
+    const at = `http://127.0.0.1:${(plain.address() as AddressInfo).port}/api`;
+    expect(await (await fetch(`${at}/me`, { headers: as(91) })).json()).toMatchObject({ paysGas: false });
+    expect(await (await fetch(`${at}/gas`, { method: 'POST', headers: as(91), body: '{}' })).json()).toEqual({ ok: false });
+    plain.close();
   });
 
   it('serves only files inside the mini app folder', async () => {

@@ -75,6 +75,8 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
       const past = pastOf(u);
       const first = s.kind === 'in' ? !past.some((p) => p.kind === 'in') : !lastTrade(past);
       const from = way.see(u, s, g);
+      // The money has left the ordinary address. If just as much arrives there again, that is news.
+      if (g && s.kind === 'in') store.update(u.id, (x) => (x.waitingTold = undefined));
       // The person knows already that this is done. Money coming in is always worth a word.
       if (from === 'done' && s.kind !== 'in') return [];
       return [{ ...sayStep(u, s, g, first), ...cardOf(g, from) }];
@@ -115,7 +117,8 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
   function onDepositWaiting(userId: number, waiting: number): Reply[] {
     if (!store.has(userId)) return [];
     const u = store.user(userId);
-    if (!hasAccount(u)) return [];
+    // While the phone is moving it in, it lies there for about a minute longer. That is no news.
+    if (!hasAccount(u) || way.movingIn(u)) return [];
     const told = waiting.toFixed(4);
     if (u.waitingTold === told) return [];
     store.update(userId, (x) => (x.waitingTold = told));

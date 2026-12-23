@@ -10,18 +10,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { type AddressInfo, connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  type Parameters,
-  type UserKeyring,
-  AUTH_SIGNATURE_DOMAIN,
-  KeyPair,
-  NullifierKeyPair,
-  TransferBuilder,
-  calculateValueRefFromAuth,
-  decodePayAddress,
-  getUserPublicKeysFromKeyring,
-} from '@anomaorg/anoma-app-sdk';
-import { ActionTree, AuthoritySignature, AuthorityVerifyingKey, Ciphertext, NullifierKey, PublicKey, Resource, SecretKey } from '@anomaorg/arm-bindings';
+import { type Parameters, type UserKeyring, KeyPair, NullifierKeyPair, TransferBuilder, decodePayAddress, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
+import { Ciphertext, PublicKey, SecretKey } from '@anomaorg/arm-bindings';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
@@ -36,9 +26,11 @@ import { balancesOf, loadAccount } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, exactUnits, toUnits } from '../src/core/config.js';
 import { tailOf } from '../src/core/format.js';
 import { PracticePrices } from '../src/core/prices.js';
+import { signedBy } from '../src/core/request.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
+import { judge } from './walk/judge.js';
 import { inReadme } from './walk/report.js';
 
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -202,32 +194,7 @@ async function request(key: Uint8Array, name: Uint8Array = owner.authorityPublic
     nullifierKeyPair: new NullifierKeyPair(hexToBytes(viewKeys.nullifierKey) as Bytes, owner.nullifierKeyCommitment as Bytes),
   } as UserKeyring;
   const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('24', usdt.decimals), to: { kind: 'wallet', address: intruder }, resources: unspent, keyring });
-  return build(toUnits('0.03', usdt.decimals));
-}
-
-/**
- * The two things AnomaPay's proof checks before a hidden record may be spent, done here with the
- * toolkit's own functions: the key named in the request is the one the record belongs to (checks
- * "h" in the audit report by Informal Systems, 19 December 2025), and that key signed exactly
- * this request (check "i").
- */
-function judge({ resources }: Parameters): 'passes' | 'wrong owner' | 'wrong signature' {
-  const bytes = (base64: string) => new Uint8Array(Buffer.from(base64, 'base64'));
-  const publicKey = (written: string) => PublicKey.fromBase64(written).toBytes();
-  const tags = resources.map((r) => ('consumed' in r ? Resource.decode(r.consumed.resource).nullifier(new NullifierKey(bytes(r.consumed.nullifierKey))) : Resource.decode(r.created.resource).commitment()));
-  const message = new ActionTree(tags).root().toBytes();
-  for (const r of resources) {
-    if (!('consumed' in r) || r.consumed.resource.isEphemeral) continue;
-    const w = (r.consumed.witnessData as { TokenTransferPersistent: { senderAuthorizationSignature: string; senderAuthorizationVerifyingKey: string; senderEncryptionPublicKey: string } }).TokenTransferPersistent;
-    const signer = new AuthorityVerifyingKey(publicKey(w.senderAuthorizationVerifyingKey));
-    if (!same(calculateValueRefFromAuth(signer, bytesToHex(publicKey(w.senderEncryptionPublicKey))).toBytes(), bytes(r.consumed.resource.valueRef))) return 'wrong owner';
-    try {
-      signer.verify(AUTH_SIGNATURE_DOMAIN, message, AuthoritySignature.fromBytes(bytes(w.senderAuthorizationSignature)));
-    } catch {
-      return 'wrong signature';
-    }
-  }
-  return 'passes';
+  return signedBy(key as Bytes, build(toUnits('0.03', usdt.decimals)));
 }
 
 check('A request that sends the money away passes when the phone signs it (so the check works)', judge(await request(phone.keyring.authorityKeyPair.privateKey)) === 'passes');

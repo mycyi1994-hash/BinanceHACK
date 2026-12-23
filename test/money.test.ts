@@ -10,6 +10,7 @@ import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { signedBy } from '../src/core/request.js';
 import { isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -107,7 +108,7 @@ describe('sending out of the hidden account', () => {
     const keyring = keyringFromSeed(newSeed());
     const to = '0x1111111111111111111111111111111111111111' as Hex;
     const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('20', 18), to: { kind: 'wallet', address: to }, resources: [await ownedUsdt(keyring, '50')], keyring });
-    const p = build(toUnits('0.05', 18));
+    const p = signedBy(keyring.authorityKeyPair.privateKey, build(toUnits('0.05', 18)));
     const created = p.resources.flatMap((r) => ('created' in r ? [r.created] : []));
     expect(created.map((c) => BigInt(c.resource.quantity)).sort()).toEqual([toUnits('0.05', 18), toUnits('20', 18), toUnits('29.95', 18)].sort());
     const out = created.find((c) => 'TokenTransferEphemeralUnwrap' in (c.witnessData as object))!;
@@ -120,7 +121,7 @@ describe('sending out of the hidden account', () => {
     const keyring = keyringFromSeed(newSeed());
     const friend = keyringFromSeed(newSeed());
     const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits('5', 18), to: { kind: 'anomapay', payAddress: payAddressOf(friend) }, resources: [await ownedUsdt(keyring, '8')], keyring });
-    const p = build(0n);
+    const p = signedBy(keyring.authorityKeyPair.privateKey, build(0n));
     const created = p.resources.flatMap((r) => ('created' in r ? [r.created] : []));
     expect(created.every((c) => 'TokenTransferPersistent' in (c.witnessData as object))).toBe(true);
     const toFriend = created.find((c) => b64((c.witnessData as any).TokenTransferPersistent.receiverEncryptionPublicKey).toString().includes(Buffer.from(friend.encryptionKeyPair.publicKey).toString('hex').toUpperCase()))!;

@@ -33,6 +33,8 @@ export interface ChainSettings {
   genericCallLogicVerifyingKey: string;
   tokens: TokenInfo[];
   settings?: { maxResources?: number };
+  /** AnomaPay does not send this: `checkedSettings` names here the contracts that this version of the app does not know. */
+  strange?: string;
 }
 
 export interface Settings {
@@ -51,6 +53,70 @@ export function chainOf(settings: Settings, network: string = NETWORK): ChainSet
   const chain = settings.configurations.find((c) => c.chain === network && c.enabled);
   if (!chain) throw new Error(`AnomaPay does not list network "${network}" as enabled`);
   return chain;
+}
+
+/** What came as AnomaPay's settings makes no sense, so nothing of it is used. */
+export class OddSettings extends Error {
+  constructor(what: string) {
+    super(`AnomaPay's settings make no sense: ${what}`);
+    this.name = 'OddSettings';
+  }
+}
+
+/** Where money goes that somebody signs for: the contracts, and the programs a hidden record belongs to. */
+const CONTRACTS = ['protocolAdapterAddress', 'forwarderAddress', 'genericCallForwarderAddress', 'transferLogicVerifyingKey', 'genericCallLogicVerifyingKey'] as const;
+const FEE_KEYS = ['feeDiscoveryPk', 'feeEncryptionPk', 'feeAuthorityPk', 'feeNullifierKeyCommitment'] as const;
+const ADDRESS = /^0x[0-9a-f]{40}$/i;
+const HEX = /^(0x)?([0-9a-f]{2})+$/i;
+
+const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
+/** Two coins with names like "PEPE" and "$pepe" are one name to a person. */
+const nameOf = (symbol: string) => symbol.toLowerCase().replace(/^\$/, '');
+
+/** One entry of AnomaPay's list of coins, or nothing if a part of it is not what it has to be. The name ends up on buttons, so it is one short word. */
+function coinFrom(t: Partial<TokenInfo> | null): TokenInfo | undefined {
+  if (typeof t?.symbol !== 'string' || !/^[^\s:<>&]{1,16}$/u.test(t.symbol) || !ADDRESS.test(String(t.address))) return undefined;
+  if (!Number.isInteger(t.decimals) || t.decimals! < 0 || t.decimals! > 36) return undefined;
+  const swapProviders = Array.isArray(t.swapProviders) ? t.swapProviders.filter((p) => typeof p === 'string') : [];
+  return { symbol: t.symbol, name: String(t.name ?? t.symbol), decimals: t.decimals!, address: t.address!, feeEnabled: t.feeEnabled === true, swapProviders, kind: t.kind ?? 'token' };
+}
+
+/**
+ * AnomaPay's settings the way they may be used. Its server names the contracts that the phone signs
+ * for and the coin behind every name, so what it says is held against what is `known` here:
+ * - A coin keeps its name, its contract and its decimals. Otherwise "PEPE" could suddenly mean another coin.
+ * - One that is no longer on the list stays known, so that nobody's money vanishes from sight. It just cannot be traded.
+ * - Contracts that this version does not know are named in `strange`: nobody signs for them unasked.
+ * - When BNB Chain is switched off there, everything stays as it was, but for `enabled`.
+ * Throws `OddSettings` when the answer cannot be right.
+ */
+export function checkedSettings(answer: unknown, known: ChainSettings = chainOf(SNAPSHOT)): ChainSettings {
+  const networks = (answer as Partial<Settings> | null)?.configurations;
+  if (!Array.isArray(networks) || !networks.length) throw new OddSettings('no networks');
+  const now = networks.find((c) => c?.chain === known.chain);
+  if (!now?.enabled) return { ...known, enabled: false };
+  if (now.chainId !== known.chainId) throw new OddSettings('another chain');
+  for (const k of CONTRACTS) if (!(k.endsWith('Address') ? ADDRESS : HEX).test(String(now[k]))) throw new OddSettings(k);
+  for (const k of FEE_KEYS) if (!HEX.test(String(now[k]))) throw new OddSettings(k);
+
+  const listed = (Array.isArray(now.tokens) ? now.tokens : []).map(coinFrom).filter((t) => t !== undefined);
+  const at = (address: string) => listed.find((t) => same(t.address, address));
+  const fits = (t: TokenInfo) => at(t.address)?.decimals === t.decimals;
+  // A list that has lost half of its coins, or the dollars that everything is paid in, is not a list.
+  if (!fits(cashToken(known)) || known.tokens.filter(fits).length * 2 < known.tokens.length) throw new OddSettings('the list of coins');
+  const names = new Set(known.tokens.map((t) => nameOf(t.symbol)));
+  const added = listed.filter((t) => !known.tokens.some((k) => same(k.address, t.address)) && !names.has(nameOf(t.symbol)) && names.add(nameOf(t.symbol)));
+
+  const bundled = chainOf(SNAPSHOT, known.chain);
+  const most = now.settings?.maxResources;
+  return {
+    ...known,
+    ...(Object.fromEntries([...CONTRACTS, ...FEE_KEYS].map((k) => [k, now[k]])) as Pick<ChainSettings, (typeof CONTRACTS | typeof FEE_KEYS)[number]>),
+    enabled: true,
+    settings: Number.isInteger(most) && most! >= 10 ? { maxResources: most } : known.settings,
+    tokens: [...known.tokens.map((t) => ({ ...t, swapProviders: fits(t) ? at(t.address)!.swapProviders : [] })), ...added],
+    strange: CONTRACTS.filter((k) => !same(now[k], bundled[k])).map((k) => `${k} ${now[k]}`).join(', ') || undefined,
+  };
 }
 
 export function tradableTokens(chain: ChainSettings): TokenInfo[] {

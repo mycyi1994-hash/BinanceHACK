@@ -12,8 +12,10 @@ import { wordlist } from '@scure/bip39/wordlists/english';
 import { parseTransaction } from 'viem';
 import { depositAccountFromSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
+import { SNAPSHOT } from '../src/core/config.js';
 import { shortAddress } from '../src/core/format.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
+import { NEXT_FORWARDER } from './walk/records.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { COARSE, type World, chain, goThrough, newWorld, openStage } from './walk/stage.js';
 
@@ -124,6 +126,14 @@ async function proveWords(p: any, press: (what: string) => Promise<unknown> = (w
   return words;
 }
 const asked = async (p: any) => Number((await p.locator('h1').innerText()).match(/\d+/)![0]);
+/** From the home screen: the 24 words are written down and proved, so that a browser lets money in. */
+async function wordsKept(p: any): Promise<void> {
+  await home(p);
+  await p.locator('[data-do=words]').click();
+  await proveWords(p);
+  await p.locator('#home').click();
+  await home(p);
+}
 
 const acts: Record<string, () => Promise<void>> = {
   async 'a new account and its 24 words'() {
@@ -390,6 +400,86 @@ const acts: Record<string, () => Promise<void>> = {
     await home(alone);
     await price(alone, 'buy', 'PEPE', '5');
     check('no market price to compare with: it says so', /견줄 시장 가격이 없습니다/.test(await text(alone, '#warn')), await text(alone, '#warn'));
+
+    // An AnomaPay that names its fee only for the finished, signed request. The person hears of it before they decide.
+    const strict = newOne({ insists: true });
+    const s = await stage.phone(strict);
+    await open(s);
+    await home(s);
+    await price(s, 'buy', 'PEPE', '5');
+    const early = /완성된 요청을 AnomaPay에 먼저 보내야 했습니다/;
+    const buying = early.test(await text(s, '#warn'));
+    await s.locator('#approve').click();
+    await s.locator('#compare').waitFor();
+    await s.locator('#done').click();
+    await home(s);
+    await s.locator('[data-do=send]').click();
+    await s.locator('#to').fill(`0x${'1'.repeat(40)}`);
+    await s.locator('#next').click();
+    await s.locator('[data-key="5"]').click();
+    await s.locator('#see').click();
+    await s.locator('#go:not([disabled])').waitFor();
+    check('AnomaPay wants the signature before the yes: it gets it, and every last look says so', buying && early.test(await text(s, '#warn')) && strict.submitted.length === 1 && !early.test(warned + dear), await text(s, '#warn'));
+    // The browser notes AnomaPay's one no by itself. It was wanted.
+    strict.errors.splice(0, Infinity, ...strict.errors.filter((e) => !/ 400 /.test(e)));
+  },
+
+  async 'new contracts, and a chain that is switched off'() {
+    const said = (change: object) => ({ configurations: [{ ...SNAPSHOT.configurations[0], ...change }] });
+    // The contract that does the exchanging. Money that lies there already does not depend on it.
+    const world = newOne({ settings: said({ genericCallForwarderAddress: `0x${'66'.repeat(20)}` }) });
+    const p = await stage.phone(world);
+    await open(p);
+    await wordsKept(p);
+    check('new contracts: the balance is there as always', await shows(p, '$54.00'), await total(p));
+    await price(p, 'buy', 'PEPE', '5');
+    const unknown = /이 앱이 모르는 새 계약을 쓰라고 합니다/;
+    await p.locator('#warn .bad').waitFor();
+    check('new contracts: before a trade it asks, and AnomaPay has not been shown a thing', unknown.test(await text(p, '#warn')) && (await text(p, '#approve')) === '그래도 계속하기' && world.asked.quotes + world.asked.fees === 0, `${await text(p, '#warn')} [${await text(p, '#approve')}]`);
+    await shot(p, 'new-contracts');
+    await p.locator('#approve').click();
+    await p.locator('#approve.go:not([disabled])').click();
+    await p.locator('#compare').waitFor();
+    await p.locator('#done').click();
+    // Another one, this time the one that keeps the money, and before money is moved in.
+    world.settings = said({ forwarderAddress: NEXT_FORWARDER });
+    world.deposit = { token: usdt(3), gas: 10n ** 15n, allowance: 0n };
+    await visit(p, `${web}?screen=deposit`);
+    await p.locator('#agree').waitFor();
+    check('new contracts: before a deposit it asks too, and offers nothing else', unknown.test(await text(p, '#state')) && !(await p.locator('#move').count()) && !(await p.locator('.qr').isVisible()) && !world.rawSent.length, await text(p, '#state'));
+    await shot(p, 'new-contracts-deposit');
+    await p.locator('#agree').click();
+    await p.locator('#move').click({ timeout: 2500 });
+    await p.locator('#buy').waitFor({ timeout: 60_000 });
+    check('new contracts: after a yes the money goes in', world.submitted.length === 2);
+    // And before money is sent out. The yes was to other contracts than these.
+    world.settings = said({ genericCallForwarderAddress: `0x${'88'.repeat(20)}` });
+    world.asked.fees = 0;
+    await visit(p);
+    await home(p);
+    await p.locator('[data-do=send]').click();
+    await p.locator('#to').fill('0x1111111111111111111111111111111111111111');
+    await p.locator('#next').click();
+    await p.locator('[data-key="1"]').click();
+    await p.locator('#see').click();
+    await p.locator('#warn .bad').waitFor();
+    check('new contracts: before a payment it asks as well', unknown.test(await text(p, '#warn')) && (await text(p, '#go')) === '그래도 계속하기' && world.asked.fees === 0, await text(p, '#go'));
+    await p.locator('#go').click();
+    await p.locator('#go.go:not([disabled])').click();
+    await p.getByText('보냈습니다').first().waitFor();
+    check('new contracts: after a yes it is paid', world.submitted.length === 3);
+
+    const off = newOne({ settings: said({ enabled: false }) });
+    const q = await stage.phone(off);
+    await open(q);
+    await wordsKept(q);
+    check('switched off: the money is still shown, and why nothing can be done with it', (await shows(q, '$54.00')) && /BNB Chain을 닫아 두었습니다 돈은 그대로 있습니다/.test(await text(q, '#notices')), await text(q, '#notices'));
+    await shot(q, 'switched-off');
+    await q.locator('[data-do=deposit]').click();
+    check('switched off: whoever wants to pay in is told to wait', /지금은 돈을 보내지 마세요/.test(await text(q)) && (await q.locator('.qr').count()) === 0, await text(q));
+    await goBack(q);
+    await price(q, 'buy', 'PEPE', '5');
+    check('switched off: a trade says so and signs nothing', /닫아 두었습니다/.test(await text(q, '#warn')) && off.asked.fees === 0, await text(q, '#warn'));
   },
 
   async 'looking up the own last trade'() {
@@ -555,6 +645,78 @@ const acts: Record<string, () => Promise<void>> = {
     check('deposit: a later one sends no second permission', world.rawSent.length === 1 && world.submitted.length === 2);
     await p.locator('#done').click();
     check('deposit: both are there', await shows(p, '$8.00'), await total(p));
+  },
+
+  async 'who pays the one fee of a deposit address'() {
+    // Each of them has an account and has just put money into its ordinary address, which has no BNB.
+    const arrived = async (id: number) => {
+      const world = newOne({ holds: [] });
+      const p = await stage.phone(world);
+      await open(p, `${web}?screen=create${signedIn(id)}`);
+      world.deposit = { token: usdt(20), gas: 0n, allowance: 0n };
+      const again = () => visit(p, `${web}?screen=deposit${signedIn(id)}`);
+      await again();
+      return { world, p, again };
+    };
+    const asked = (id: number) => stage.gas.asked.filter((x) => x === id).length;
+    const { world, p, again } = await arrived(9494);
+    await p.locator('#bot').waitFor();
+    check('fee: the bot offers to pay it and says what everybody can see then; it pays nothing by itself', /20 USDT가 도착했습니다/.test(await text(p)) && /봇이 대신 낼 수 있습니다\. 다만 공개 기록에 남아서/.test(await text(p, '#state')) && asked(9494) === 0, await text(p));
+    await shot(p, 'fee-choice');
+    await p.locator('#own').click();
+    // At once, not only with the next look at the address.
+    await until(async () => /내야|보내 주세요/.test(await text(p, '#state')) && p.locator('.qr svg').isVisible(), 2500);
+    check('fee: whoever would rather pay it sees the address and how much, best from where the money came', /되도록 USDT를 보낸 곳에서, 같은 주소로 0\.0000\d+ BNB 이상/.test(await text(p, '#state')) && !(await p.locator('#only').isVisible()) && (await p.locator('#bot, #move').count()) === 0 && asked(9494) === 0, await text(p, '#state'));
+    await shot(p, 'fee-own');
+    await again();
+    stage.gas.pays.set(9494, () => setTimeout(() => (world.deposit.gas = 10n ** 15n), 1500));
+    await p.locator('#bot').click();
+    check('fee: the bot has paid, and nothing has to be sent to the address any more', await until(async () => /봇이 대신 냈습니다/.test(await text(p, '#state'))) && !(await p.locator('.qr svg').isVisible()) && asked(9494) === 1, await text(p));
+    await p.locator('#move').waitFor({ timeout: 6000 });
+    // From here on the money can be moved in. A look that fails changes nothing about that.
+    world.down = true;
+    const looks = () => world.requests.filter((r) => /"eth_call"/.test(r)).length;
+    const before = looks();
+    await until(() => looks() > before + 3, 25_000);
+    check('fee: once the money can be moved in, a node that is silent for a moment does not get in the way', (await p.locator('#move').isVisible()) && !/들여다볼 수 없습니다/.test(await text(p)), await text(p, '#state'));
+
+    // The bot has said yes, but nothing comes. After a while the own way is the better advice.
+    const waiting = await arrived(9797);
+    stage.gas.pays.set(9797, () => undefined);
+    await waiting.p.locator('#bot').click();
+    await until(async () => /봇이 대신 냈습니다/.test(await text(waiting.p, '#state')));
+    await waiting.p.evaluate(() => {
+      const now = Date.now;
+      Date.now = () => now() + 60_000;
+    });
+    check('fee: what the bot has paid never arrives, so after a minute the own way is offered', await until(async () => /지금은 봇이 낼 수 없습니다\. 처음 한 번만/.test(await text(waiting.p, '#state')) && waiting.p.locator('.qr svg').isVisible(), 8000), await text(waiting.p, '#state'));
+    // A bot without a gas helper offers nothing it cannot do, and neither does one that does not know the account.
+    const without = async (id: number, change: object) => {
+      const there = await arrived(id);
+      await there.p.route('**/api/me', async (route: any) => {
+        const answer = await route.fetch();
+        await route.fulfill({ json: { ...((await answer.json()) as object), ...change } });
+      });
+      await there.again();
+      await until(async () => /BNB/.test(await text(there.p, '#state')));
+      return !(await there.p.locator('#bot').count()) && /처음 한 번만/.test(await text(there.p, '#state'));
+    };
+    check('fee: no such offer where the bot pays nobody', await without(9898, { paysGas: false }));
+    check('fee: no such offer where the bot does not know this account', await without(9999, { payAddress: undefined, hasAccount: false }));
+    // The node does not answer for a while. What is there stays there, and no word says that nothing came.
+    const other = await arrived(9595);
+    await other.p.locator('#bot').click();
+    check('fee: the bot cannot pay it, so the own way follows', await until(async () => /지금은 봇이 낼 수 없습니다\. 처음 한 번만/.test(await text(other.p, '#state'))) && (await other.p.locator('.qr svg').isVisible()) && asked(9595) === 1, await text(other.p, '#state'));
+    other.world.down = true;
+    check('deposit: a node that does not answer is named, and what was there still is', await until(async () => /이 주소를 들여다볼 수 없습니다/.test(await text(other.p, '#state')), 20_000) && /20 USDT가 도착했습니다/.test(await text(other.p)) && /BNB 이상/.test(await text(other.p, '#state')), await text(other.p));
+    const quiet = newOne({ holds: [] });
+    const empty = await stage.phone(quiet);
+    await open(empty, `${web}?screen=create${signedIn(9696)}`);
+    await visit(empty, `${web}?screen=deposit${signedIn(9696)}`);
+    await until(async () => /아직/.test(await text(empty, '#only')));
+    quiet.down = true;
+    check('deposit: while nobody can look, it does not say that nothing has arrived', await until(async () => /이 주소를 들여다볼 수 없습니다/.test(await text(empty, '#state')), 20_000) && !/아직/.test(await text(empty, '#only')) && (await empty.locator('.qr svg').isVisible()), await text(empty));
+    await shot(empty, 'deposit-unseen');
   },
 
   async 'with a stranger\'s eyes'() {
@@ -1330,6 +1492,8 @@ const acts: Record<string, () => Promise<void>> = {
 };
 
 await perform('walk:money', acts, worlds, stage.close, (all) => {
+  const [fees, usable] = (['fees', 'usable'] as const).map((k) => worlds.filter((w) => !w.insists).reduce((n, w) => n + w.asked[k], 0));
+  check('no question about a fee held anything that AnomaPay could have carried out', usable === 0 && (fees > 0 || !all), `${fees} questions looked at`);
   const kept = worlds.flatMap((w) => [...w.keys].map((key) => ({ key, sent: w.requests })));
   const told = kept.filter(({ key, sent }) => seeOnlyOf(key).every((x) => sent.some((r) => r.includes(x))));
   const leaks = kept.flatMap(({ key, sent }) => Object.entries(secretsOf(key)).filter(([, forms]) => forms.some((form) => sent.some((r) => r.includes(form)))).map(([name]) => name));

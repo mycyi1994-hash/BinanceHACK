@@ -1,12 +1,11 @@
 // Sends tokens out of the hidden account: to another AnomaPay address (stays hidden) or to an
-// ordinary BNB Chain address (a withdrawal, visible on the chain). Signed with the authority key,
-// so this runs on the phone only. Mirrors the official web app (read from its code on 2026-12-22).
+// ordinary BNB Chain address (a withdrawal, visible on the chain). The phone signs it
+// (miniapp/src/wallet.ts). Mirrors the official web app (read from its code on 2026-12-22).
 //
 // Status: builds and signs offline and runs against stand-in servers (test/money.test.ts,
 // test/wallet.test.ts); not yet run with real money.
 import {
   type AppResource,
-  type Parameters,
   type Receiver,
   type UserKeyring,
   ParametersDraftResolver,
@@ -21,6 +20,7 @@ import { toChainConfig } from './account.js';
 import { PERMIT2 } from './chain.js';
 import { type ChainSettings, type TokenInfo, SNAPSHOT } from './config.js';
 import { choosePieces, mostPieces } from './pieces.js';
+import type { Draft } from './request.js';
 
 export type Destination = { kind: 'anomapay'; payAddress: string } | { kind: 'wallet'; address: Hex };
 
@@ -47,7 +47,7 @@ export function isDeadEnd(address: string, chain: ChainSettings): boolean {
   return [...NOBODY, PERMIT2, ...contracts].some((x) => x.toLowerCase() === address.toLowerCase());
 }
 
-/** Like the swap builder: returns a function that builds the signed request for a given fee. */
+/** Like the swap builder: returns a function that builds the request for a given fee, not yet signed. */
 export async function transferRequestBuilder(o: {
   chain: ChainSettings;
   token: TokenInfo;
@@ -57,7 +57,7 @@ export async function transferRequestBuilder(o: {
   /** The account's unspent records of this token. */
   resources: AppResource[];
   keyring: UserKeyring;
-}): Promise<(fee: bigint) => Parameters> {
+}): Promise<(fee: bigint) => Draft> {
   const config = toChainConfig(o.chain);
   const token = { ...o.token, address: o.token.address as Hex, network: o.chain.chain, swapProviders: o.token.swapProviders as never };
   const builder = await TransferBuilder.init(o.chain.transferLogicVerifyingKey);
@@ -71,6 +71,6 @@ export async function transferRequestBuilder(o: {
     const resolver = new ParametersDraftResolver(builder, getUserPublicKeysFromKeyring(o.keyring), o.keyring.nullifierKeyPair.nk, config);
     resolver.addReceiver(receiver);
     resolver.addReceiver({ type: 'AnomaAddress', userPublicKeys: config.feePublicKeys, quantity: fee, token });
-    return new PayloadBuilder(resolver.build(choosePieces(o.resources, o.amount + fee, most))).withAuthorization(o.keyring.authorityKeyPair.privateKey).build();
+    return new PayloadBuilder(resolver.build(choosePieces(o.resources, o.amount + fee, most)));
   };
 }

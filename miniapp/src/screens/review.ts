@@ -4,7 +4,8 @@
 import { WORDS } from '../../../src/bot/texts';
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
-import { FeeRose, quoteIsFresh } from '../../../src/core/swap';
+import { FeeRose } from '../../../src/core/request';
+import { quoteIsFresh } from '../../../src/core/swap';
 import type { Better } from '../../../src/core/trail';
 import { sharesOf } from '../amount';
 import { askSoon } from '../bot';
@@ -18,7 +19,7 @@ import type { Wanted } from '../purse';
 import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { Trouble, explain, raw } from '../trouble';
+import { Trouble, contractsIn, explain, raw } from '../trouble';
 import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
@@ -50,8 +51,19 @@ export function openBefore(practice: boolean): string[] {
 }
 /** More than one request can carry stays where it is. */
 export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest > 0n ? [remark('wait', t().review.rest(owned(numberOf(rest, token), token.symbol)))] : []);
+/** AnomaPay already holds the request, signed. The person ought to know that before they decide. */
+export const handedEarly = (early: boolean | undefined): string => (early ? remark('alert', t().review.early) : '');
 /** Why it did not work, and where more about it stands. */
 export const failure = (e: unknown): string => `${remark('alert', explain(e, state.lang), 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
+/** The button under it: once more, or all the same where that is for the person to decide. */
+export function goOn(button: ReturnType<typeof changing>, e: unknown, load: () => Promise<void>): void {
+  const contracts = contractsIn(e);
+  if (!contracts) return button(t().retry, 'main', load);
+  button(t().review.sure, 'soft', () => {
+    state.wallet?.agree(contracts);
+    return load();
+  });
+}
 
 /** The button under the yes. It leads out, or to something better than what is asked for here. */
 export function wayOut(page: Page, no: { text: string; act: () => unknown }, better: Partial<Record<Better, () => unknown>>): (found: Foresight | undefined) => void {
@@ -121,7 +133,7 @@ export const review = (ask: Ask): Screen => () => {
     const part = d.feeGiven / d.given;
     const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
     const fee = part > HIGH_FEE ? remark('alert', w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`), 'warn') : '';
-    return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', price, fee, ...staysBehind(d.rest, d.sell)];
+    return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', price, fee, handedEarly(d.early), ...staysBehind(d.rest, d.sell)];
   }
 
   /** What is given and what is got, one above the other. */
@@ -222,7 +234,7 @@ export const review = (ask: Ask): Screen => () => {
     p = undefined;
     said = failure(e);
     draw();
-    button(t().retry, 'main', () => {
+    goOn(button, e, () => {
       said = '';
       return load();
     });

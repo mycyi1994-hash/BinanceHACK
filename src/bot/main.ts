@@ -4,16 +4,19 @@ import { type RequestListener, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
-import { NETWORK, SNAPSHOT, chainOf } from '../core/config.js';
+import type { Hex } from 'viem';
+import { NETWORK, SNAPSHOT, cashToken, chainOf } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
 import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
 import { claim } from './claim.js';
 import { Engine, type Word } from './engine.js';
+import { GasHelper, overNodes } from './gas.js';
 import { listen } from './listen.js';
 import { Operator, anonymous, reasonOf } from './operator.js';
 import { Pulse } from './pulse.js';
+import { renewal } from './renew.js';
 import { miniApp, startingUp } from './server.js';
 import { readSettings } from './settings.js';
 import { Sealer, Store } from './store.js';
@@ -63,16 +66,8 @@ const release = await claim(dataFile, {
 process.on('exit', release);
 const store = made(() => new Store(dataFile, dataKey ? sealer : undefined));
 
-const chain = chainOf(SNAPSHOT, NETWORK);
-/**
- * The server needs only AnomaPay's public settings (token list, contract addresses). If AnomaPay
- * does not answer from where this server runs, the copy at hand is used. Orders are not affected:
- * the phone gets its own fresh settings and prices from AnomaPay when it signs.
- */
-const renewSettings = async (): Promise<void> => {
-  const settings = await new AnomaPayBackend().settings().catch((e) => console.warn(`AnomaPay settings not readable from here (${reasonOf(e)}); going on with the copy at hand.`));
-  if (settings) Object.assign(chain, chainOf(settings, NETWORK));
-};
+/** Everything looks at this one, and `renewal` keeps it up to date. */
+const chain = { ...chainOf(SNAPSHOT, NETWORK) };
 
 let watcher: Watcher | undefined;
 const prices = new DexScreenerPrices(chain);
@@ -100,18 +95,20 @@ web.on('error', trouble('The web server has trouble'));
 
 if (mode === 'live') {
   await initSdkNode();
-  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), send, gasFunder, log: (line) => console.log(anonymous(line)), onTrouble: (what, e) => operator.report(what, e) });
+  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), send, log: (line) => console.log(anonymous(line)), onTrouble: (what, e) => operator.report(what, e) });
 }
 
 /** Whom the bot depends on, and what waits while they do not answer. That Telegram is silent cannot be told in Telegram: the log says so. */
 const TELEGRAM = 'Telegram';
 const PRICES = 'the price list (DexScreener)';
 const ACCOUNTS = "AnomaPay's reading server";
+const NODES = 'the public nodes of BNB Chain';
 const WAITS: Record<string, string> = {
   [PRICES]: 'Alerts, stop lines and orders wait for it.',
   [ACCOUNTS]: 'What comes in and goes out is told once it answers again.',
+  [NODES]: 'Money at a deposit address is told once they answer again.',
 };
-const pulse = new Pulse(mode === 'live' ? [TELEGRAM, PRICES, ACCOUNTS] : [TELEGRAM, PRICES], (what, e) => operator.report(what, e));
+const pulse = new Pulse(mode === 'live' ? [TELEGRAM, PRICES, ACCOUNTS, NODES] : [TELEGRAM, PRICES], (what, e) => operator.report(what, e));
 bot.api.config.use(async (ask, method, payload, signal) => {
   const said = await ask(method, payload, signal);
   if (said.ok) pulse.answered(TELEGRAM);
@@ -143,11 +140,16 @@ if (watcher) {
     const { read, unread } = await eyes.tick();
     if (read > 0 || unread === 0) pulse.answered(ACCOUNTS);
   });
-  // AnomaPay adds coins and changes its contracts from time to time.
-  void renewSettings();
-  pulse.every(6 * HOUR, 'AnomaPay settings could not be read', renewSettings);
+  // A round of its own: nodes that are slow to answer do not keep anybody's hidden account waiting.
+  pulse.every(HALF_A_MINUTE, 'Deposit addresses could not be read', async () => {
+    if (await eyes.lookAtDeposits()) pulse.answered(NODES);
+  });
+  const renew = renewal(chain, () => new AnomaPayBackend().settings(), (what, why) => operator.report(what, why));
+  void renew();
+  pulse.every(6 * HOUR, 'AnomaPay’s settings could not be renewed', renew);
 }
 
+const gas = watcher && gasFunder && new GasHelper(overNodes(gasFunder, cashToken(chain).address as Hex), (what, why) => operator.report(what, why));
 answer = miniApp({
   engine,
   store,
@@ -158,7 +160,7 @@ answer = miniApp({
   onHere: (userId) => watcher?.here(userId),
   onTrouble: (what, e) => operator.report(what, e),
   onChanged: (userId) => watcher?.soon(userId),
-  onGasAsked: async (userId) => (await watcher?.checkDeposit(userId))?.gasSent ?? false,
+  payGas: gas && ((userId, address) => gas.pay(userId, address)),
   health: () => pulse.health(),
 });
 

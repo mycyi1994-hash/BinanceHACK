@@ -20,7 +20,7 @@ import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
 import { outcome } from './progress';
-import { failure, mostOf, openBefore, staysBehind, wayOut } from './review';
+import { failure, goOn, handedEarly, mostOf, openBefore, staysBehind, wayOut } from './review';
 
 /** What the public record will show of a payment. */
 function seen(to: Destination, amount?: string): string {
@@ -172,7 +172,7 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
       much(amount);
       page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
       page.fill('paper', seen(to, leg(amount, symbol)));
-      page.fill('warn', [...openBefore(practice), ...staysBehind(p.rest, token)].join(''));
+      page.fill('warn', [...openBefore(practice), handedEarly(p.early), ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       most = mostOf(bal.bySymbol.get(symbol), token, symbol === CASH_SYMBOL ? 1 : lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price ?? undefined);
       ahead();
@@ -184,7 +184,7 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
       page.fill('rows', '');
       page.fill('warn', failure(e));
       ahead();
-      button(t().retry, 'main', load);
+      goOn(button, e, load);
     }
   };
   const begin = (p: Priced, bal: Balances) => {

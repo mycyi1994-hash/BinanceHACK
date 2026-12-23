@@ -9,12 +9,13 @@ import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } fro
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
 import { balancesOf, loadAccount } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
-import { type ChainSettings, type TokenInfo, NETWORK, chainOf, exactUnits, fromUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, checkedSettings, exactUnits, fromUnits } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
 import { tailOf } from '../../src/core/format';
 import { costsOf } from '../../src/core/history';
 import { mostPieces, reachOf } from '../../src/core/pieces';
-import { FeeRose, bestQuote, settleFee, swapRequestBuilder } from '../../src/core/swap';
+import { type Draft, FeeRose, asQuestion, settleFee, signedBy } from '../../src/core/request';
+import { bestQuote, swapRequestBuilder } from '../../src/core/swap';
 import { type Destination, isDeadEnd, transferRequestBuilder } from '../../src/core/transfer';
 import { log, loggedFetch } from './log';
 import { memory } from './memory';
@@ -27,6 +28,12 @@ const WORKING = ['pending', 'validating', 'proofGeneration', 'broadcast'] as con
 const USUAL_SECONDS = 60;
 /** AnomaPay's settings (tokens, contracts, fee keys) are good for this long, then they are asked for again. */
 const SETTINGS_MS = 3600_000;
+/** And for so long when there was no answer, or when AnomaPay had switched BNB Chain off. */
+const SETTINGS_SOON_MS = 60_000;
+/** The contracts that this version does not know and the person has said yes to. */
+const AGREED_KEY = 'agreed-contracts-v1';
+/** Answers that have nothing to do with the request itself: the line, the load, the region. */
+const NOT_THE_REQUEST = [408, 429, 451, 502, 503, 504];
 
 /**
  * A name for a record. Its nonce and random seed are unique to it, and they are its secret too, so
@@ -64,8 +71,11 @@ export class Wallet implements Purse {
   readonly payAddress: string;
   private backend = new AnomaPayBackend(undefined, loggedFetch);
   private indexer = new AnomaPayIndexer(undefined, loggedFetch);
-  private settings?: { at: number; chain: Promise<ChainSettings> };
+  private settings?: { until: number; chain: Promise<ChainSettings> };
+  private agreed?: string;
   private registered = false;
+  /** AnomaPay has turned down a question about the fee for its made-up signature, and answered the same one signed by the account. */
+  private wantsSigned = false;
   /** Records this phone handed over a moment ago: the indexer still lists them for a while. */
   private spent: Recent;
   /** Records of finished transactions that belong to this account: the indexer does not list them yet. */
@@ -90,14 +100,40 @@ export class Wallet implements Purse {
   /** AnomaPay's current settings for BNB Chain: token list, contract addresses, fee keys. */
   chain(): Promise<ChainSettings> {
     const old = this.settings;
-    if (old && Date.now() - old.at < SETTINGS_MS) return old.chain;
-    const chain: Promise<ChainSettings> = this.backend.settings().then((s) => chainOf(s, NETWORK)).catch((e) => {
-      // They hardly ever change, so older ones are better than none. In a minute they are asked for again.
-      if (this.settings?.chain === chain) this.settings = old && { at: Date.now() - SETTINGS_MS + 60_000, chain: old.chain };
-      if (old) return old.chain;
-      throw e;
-    });
-    this.settings = { at: Date.now(), chain };
+    if (old && Date.now() < old.until) return old.chain;
+    const next = { until: Date.now() + SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s)) };
+    next.chain = next.chain.then(
+      (chain) => {
+        if (!chain.enabled) next.until = Date.now() + SETTINGS_SOON_MS;
+        return chain;
+      },
+      (e) => {
+        // They hardly ever change, so older ones are better than none.
+        if (this.settings === next) this.settings = old && { until: Date.now() + SETTINGS_SOON_MS, chain: old.chain };
+        if (old) return old.chain;
+        throw e;
+      },
+    );
+    this.settings = next;
+    return next.chain;
+  }
+
+  /** What keeps this app from moving money with these settings of AnomaPay, if anything does. */
+  objection(chain: ChainSettings): Trouble | undefined {
+    if (!chain.enabled) return new Trouble({ code: 'paused' });
+    if (!chain.strange || [this.agreed, memory.get(AGREED_KEY)].includes(chain.strange)) return undefined;
+    return new Trouble({ code: 'newContracts', contracts: chain.strange });
+  }
+  /** The person has read about these `newContracts` and goes on. */
+  agree(contracts: string): void {
+    this.agreed = contracts;
+    memory.set(AGREED_KEY, contracts);
+  }
+  /** The settings for a step that moves money. */
+  private async forMoney(): Promise<ChainSettings> {
+    const chain = await this.chain();
+    const no = this.objection(chain);
+    if (no) throw no;
     return chain;
   }
 
@@ -165,8 +201,37 @@ export class Wallet implements Purse {
     return depositState(this.depositAccount.address, token.address as Hex);
   }
 
+  /** The one place where the account's own key signs. */
+  private sign(draft: Draft): Parameters {
+    return signedBy(this.keyring.authorityKeyPair.privateKey, draft);
+  }
+
+  /**
+   * AnomaPay's fee for a request, in `token`. It is shown the whole request, but signed with a key
+   * made up on the spot, so that it holds nothing it could carry out before the person has said yes.
+   * Nothing is known of AnomaPay looking at the signature for this. Should it do so all the same,
+   * it gets the real one, as from the official app, and the last look tells the person so.
+   */
+  private async feeFor(chain: ChainSettings, token: TokenInfo, draft: Draft): Promise<bigint> {
+    const ask = (p: Parameters) => this.backend.estimateFee(chain.chain, token.address, p);
+    if (this.wantsSigned) return ask(this.sign(draft));
+    // A server that fell over may simply have had a bad moment, so it is asked the same once more.
+    for (let tries = 2; tries; tries--) {
+      try {
+        return await ask(asQuestion(draft));
+      } catch (e) {
+        if (!(e instanceof ApiError) || NOT_THE_REQUEST.includes(e.status)) throw e;
+        if (e.status < 500) break;
+      }
+    }
+    const fee = await ask(this.sign(draft));
+    log('AnomaPay names its fee only for a request signed by the account');
+    this.wantsSigned = true;
+    return fee;
+  }
+
   /** The records of a request that say later whether it went through: only real ones, not the helpers inside a trade. */
-  private signed(parameters: Parameters, fee?: number): Signed {
+  private slip(parameters: Parameters, fee?: number): Signed {
     const own = this.keyring.encryptionKeyPair.publicKey;
     return {
       used: getConsumedResources(parameters).filter((r) => !r.resource.isEphemeral).map((r) => recordId(r.resource)),
@@ -177,7 +242,7 @@ export class Wallet implements Purse {
 
   private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}, fee?: number): Promise<Done> {
     step('sending', 0);
-    const request = this.signed(parameters, fee);
+    const request = this.slip(parameters, fee);
     await options.handing?.(request);
     // Set aside before it is handed over, and not only once AnomaPay has answered: the app may be
     // closed in between. They come back when AnomaPay says that nothing became of the request, and
@@ -239,7 +304,7 @@ export class Wallet implements Purse {
 
   /** Moves tokens from the deposit address into the hidden account. */
   async deposit(token: TokenInfo, amount: bigint, step: Step, options: SendOptions = {}): Promise<Done> {
-    const chain = await this.chain();
+    const chain = await this.forMoney();
     await this.register();
     step('checking');
     const state = await this.waiting(token);
@@ -321,25 +386,26 @@ export class Wallet implements Purse {
     return { ...(await look(amount, 0n)), amount, rest };
   }
 
-  /** Works out what a swap would be before anything is signed: the amount, the best price and the fee. */
+  /** Works out what a swap would be: the amount, the best price and the fee. */
   async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap> {
-    const chain = await this.chain();
+    const chain = await this.forMoney();
     const resources = getResourcesForToken(sell.address as Hex, bal.unspent);
     return this.fit(sell, wanted, bal, mostPieces(chain, 'trade'), async (sellAmount, withFee) => {
       const quote = await this.quote(sell, buy, sellAmount);
       const at = Date.now();
       const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
-      return { quote, at, fee: await this.backend.estimateFee(chain.chain, sell.address, build(withFee)) };
+      return { quote, at, fee: await this.feeFor(chain, sell, build(withFee)), early: this.wantsSigned };
     });
   }
 
   /** Sells inside the hidden account. The account receives exactly quote.minBuyAmount of `buy`. */
   async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
-    const chain = await this.chain();
+    const chain = await this.forMoney();
     step('signing');
     const resources = this.still(sell, sellAmount, unspent);
     const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
-    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p), { shown: options.shownFee });
+    const { draft, fee } = await settleFee(build, (d) => this.feeFor(chain, sell, d), { shown: options.shownFee });
+    const parameters = this.sign(draft);
     log(`swap fee: ${fee} (smallest unit of ${sell.symbol}), records: ${parameters.resources.length}`);
     return this.send(chain, parameters, step, options, Number(exactUnits(fee, sell.decimals)));
   }
@@ -353,23 +419,24 @@ export class Wallet implements Purse {
 
   /** What a payment out of the hidden account would be: the amount that arrives and the fee on top, in the same token. */
   async prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances): Promise<Priced> {
-    const chain = await this.chain();
+    const chain = await this.forMoney();
     this.fits(to, chain);
     const resources = getResourcesForToken(token.address as Hex, bal.unspent);
     return this.fit(token, wanted, bal, mostPieces(chain, 'payment'), async (amount, withFee) => {
       const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
-      return { fee: await this.backend.estimateFee(chain.chain, token.address, build(withFee)) };
+      return { fee: await this.feeFor(chain, token, build(withFee)), early: this.wantsSigned };
     });
   }
 
   /** Sends out of the hidden account: to an AnomaPay address (stays hidden) or a wallet address (public). */
   async sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
-    const chain = await this.chain();
+    const chain = await this.forMoney();
     this.fits(to, chain);
     step('signing');
     const resources = this.still(token, amount, unspent);
     const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
-    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, token.address, p), { shown: options.shownFee });
+    const { draft, fee } = await settleFee(build, (d) => this.feeFor(chain, token, d), { shown: options.shownFee });
+    const parameters = this.sign(draft);
     log(`transfer fee: ${fee} (smallest unit of ${token.symbol}), records: ${parameters.resources.length}`);
     return this.send(chain, parameters, step, options, Number(exactUnits(fee, token.decimals)));
   }

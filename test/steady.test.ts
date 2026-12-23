@@ -933,7 +933,7 @@ describe('the watcher', () => {
     const { engine, store, sealer, person } = setup();
     for (const id of [1, 2, 3]) await person(id, { USDT: 1 });
     const read: number[] = [];
-    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined, readDeposit: async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n }) as never, now: () => now });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined, now: () => now });
     watcher.syncUser = async (id: number) => (read.push(id), true);
     await watcher.tick();
     expect(read).toEqual([1, 2, 3]);

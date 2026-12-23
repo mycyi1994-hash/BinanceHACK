@@ -15,6 +15,8 @@ import type { Step } from '../../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
 const { forwarderAddress } = toChainConfig(chain);
+/** The contract that would keep the money if AnomaPay moved to a new one. */
+export const NEXT_FORWARDER: Hex = `0x${'77'.repeat(20)}`;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
 /** A record as it goes over the wire. */
@@ -27,6 +29,11 @@ interface Wire {
   nonce: string;
   rand_seed: string;
   nk_commitment: string;
+}
+/** What a record's label stands for: a coin, and the contract that keeps it. */
+interface Kind {
+  token: TokenInfo;
+  forwarder: Hex;
 }
 interface Kept extends OwnRecord {
   name: string;
@@ -49,12 +56,13 @@ const lasting = (list: Wire[]) => list.filter((r) => !r.is_ephemeral && BigInt(r
 /** The transaction that everything an account starts with came in. */
 const START = '0xstart';
 
-let tools: Promise<{ builder: TransferBuilder; tokens: Map<string, TokenInfo> }> | undefined;
+let tools: Promise<{ builder: TransferBuilder; kinds: Map<string, Kind> }> | undefined;
 const ready = () =>
   (tools ??= (async () => {
     await initSdkNode();
     const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-    return { builder, tokens: new Map(chain.tokens.map((t) => [base64(calculateLabelRef(forwarderAddress, t.address as Hex).toBytes()), t])) };
+    const kinds = [forwarderAddress, NEXT_FORWARDER].flatMap((forwarder) => chain.tokens.map((token) => ({ token, forwarder })));
+    return { builder, kinds: new Map(kinds.map((k) => [base64(calculateLabelRef(k.forwarder, k.token.address as Hex).toBytes()), k])) };
   })());
 
 export class HiddenRecords {
@@ -79,7 +87,7 @@ export class HiddenRecords {
       for (const [symbol, amount] of this.holds) {
         const token = chain.tokens.find((t) => t.symbol === symbol)!;
         const r = builder.client.createTransferResource({ forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: receiver, token: token.address as Hex }).encode();
-        this.keep(owner, token, r, { hash: START, at: 0 });
+        this.keep(owner, { token, forwarder: forwarderAddress }, r, { hash: START, at: 0 });
       }
     }
     if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) await this.settle(request, moment);
@@ -127,19 +135,19 @@ export class HiddenRecords {
   }
 
   private async settle({ body }: Request, moment: Moment): Promise<void> {
-    const { tokens } = await ready();
+    const { kinds } = await ready();
     const used = new Set(lasting(sideOf(body, 'consumed')).map((r) => nameOf(r.nonce, r.rand_seed)));
     for (const k of this.kept) if (used.has(k.name)) k.spent = moment;
     for (const r of lasting(sideOf(body, 'created'))) {
       const resource = { isEphemeral: false, quantity: BigInt(r.quantity), logicRef: r.logic_ref, labelRef: r.label_ref, valueRef: r.value_ref, nonce: r.nonce, randSeed: r.rand_seed, nkCommitment: r.nk_commitment };
-      this.keep(r.nk_commitment, tokens.get(r.label_ref)!, resource, moment);
+      this.keep(r.nk_commitment, kinds.get(r.label_ref)!, resource, moment);
       // Whoever got something by a payment does not start with the usual amounts on top of it.
       this.known.add(r.nk_commitment);
     }
   }
 
-  private keep(owner: string, token: TokenInfo, r: Pick<AppResource, 'isEphemeral' | 'quantity' | 'logicRef' | 'labelRef' | 'valueRef' | 'nonce' | 'randSeed' | 'nkCommitment'>, made: Moment): void {
-    const resource: AppResource = { ...r, chainId: chain.chainId, network: chain.chain, erc20TokenAddress: token.address as Hex, forwarder: forwarderAddress };
+  private keep(owner: string, { token, forwarder }: Kind, r: Pick<AppResource, 'isEphemeral' | 'quantity' | 'logicRef' | 'labelRef' | 'valueRef' | 'nonce' | 'randSeed' | 'nkCommitment'>, made: Moment): void {
+    const resource: AppResource = { ...r, chainId: chain.chainId, network: chain.chain, erc20TokenAddress: token.address as Hex, forwarder };
     this.kept.push({ name: nameOf(r.nonce, r.randSeed), owner, resource, symbol: token.symbol, amount: numberOf(BigInt(r.quantity), token), made });
   }
 }

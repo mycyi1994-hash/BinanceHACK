@@ -61,6 +61,8 @@ export interface Priced {
   fee: bigint;
   /** What stays behind when "all" is more than one request can carry. */
   rest: bigint;
+  /** AnomaPay named the fee only for a request signed by the account, so it already holds one that it could carry out. */
+  early?: boolean;
 }
 
 export interface PricedSwap extends Priced {

@@ -1,15 +1,13 @@
 // Live mode, as far as it can be run without real money: what the bot makes of the phone's words
 // and of the chain, the watcher with see-only keys, and the optional sentence helper.
-import type { Hex } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import type { Going } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createUnderstand, intentFromAnswer } from '../src/bot/understand.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
-import type { DepositState } from '../src/core/chain.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { holdingsOf } from '../src/core/ledger.js';
 import { PracticePrices } from '../src/core/prices.js';
@@ -81,15 +79,20 @@ describe('what each holding cost, from what the chain shows', () => {
   });
 });
 
+/** A new account, and what the bot is told of it. */
+const accountFor = () => {
+  const seed = newSeed();
+  const keyring = keyringFromSeed(seed);
+  return { keyring, account: { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) } };
+};
+
 function liveEngine(extra: Partial<ConstructorParameters<typeof Engine>[0]> = {}) {
   const store = new Store();
   const sealer = new Sealer();
   const prices = new PracticePrices();
   let now = Date.UTC(2026, 11, 22, 3);
   const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, ...extra });
-  const seed = newSeed();
-  const keyring = keyringFromSeed(seed);
-  const account = { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) };
+  const { keyring, account } = accountFor();
   /** The account as the chain has it, and one reading of it by the bot. */
   const played = new PlayedAccount(() => now);
   const look = () => engine.onBalances(7, ...played.look());
@@ -745,10 +748,13 @@ describe('steps that nobody has announced', () => {
 describe('the watcher: see-only keys in, notices out', () => {
   beforeAll(() => initSdkNode());
 
-  function setup(state: Partial<DepositState>, withFunder = true) {
-    const { store, sealer, engine, account } = liveEngine();
+  /** `lies`: what lies at the ordinary deposit address. */
+  function setup(lies = 0n) {
+    const { store, sealer, engine, account, at } = liveEngine();
     engine.onAccount(7, account);
-    const calls = { addKeys: [] as string[][], records: 0, gas: [] as Array<{ to: string; wei: bigint }>, read: [] as string[][] };
+    const calls = { addKeys: [] as string[][], records: 0, deposits: [] as Array<{ owners: string[]; token: string }> };
+    /** What the node says of the deposit addresses, and as of when. */
+    const node = { lies: (_owner: string) => lies, at: 1_000_000, down: false };
     // What the stand-in indexer says: whether it has caught up, and how many records it lists.
     const said = { synced: true, growing: false, statusDown: false };
     const indexer = {
@@ -765,7 +771,7 @@ describe('the watcher: see-only keys in, notices out', () => {
       spent: async () => [],
     } as unknown as AnomaPayIndexer;
     const sent: Reply[] = [];
-    const full: DepositState = { tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 6_000_000_000_000n, ...state };
+    const log: string[] = [];
     const watcher = new Watcher({
       store,
       sealer,
@@ -773,78 +779,166 @@ describe('the watcher: see-only keys in, notices out', () => {
       chain,
       indexer,
       send: async (_user, replies) => void sent.push(...replies),
-      readDeposit: async (owner, token) => (calls.read.push([owner, token]), full),
-      gasFunder: withFunder ? privateKeyToAccount(`0x${'11'.repeat(32)}`) : undefined,
-      sendGas: async (_from, to, wei) => (calls.gas.push({ to, wei }), '0xgas' as Hex),
+      readDeposits: async (owners, token, isNews) => {
+        calls.deposits.push({ owners, token });
+        if (node.down) throw new Error('HTTP request failed.');
+        node.at += 30_000;
+        if (!isNews!(node.at)) throw new Error('Every node is behind');
+        return { at: node.at, balances: owners.map(node.lies) };
+      },
+      log: (line) => void log.push(line),
     });
-    return { store, account, watcher, calls, sent, said };
+    return { store, sealer, engine, account, watcher, calls, sent, said, node, log, now: at };
   }
 
   it('hands the indexer a key it does not know, once, reads the account, and tells of a waiting deposit once', async () => {
-    const { store, account, watcher, calls, sent } = setup({ tokenBalance: toUnits('5', 18) });
+    const { store, account, watcher, calls, sent } = setup(toUnits('5', 18));
     expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
     await watcher.tick();
+    expect(calls.deposits).toEqual([]);
+    expect([await watcher.lookAtDeposits(), await watcher.lookAtDeposits()]).toEqual([true, true]);
     expect(calls.addKeys).toHaveLength(1);
     expect(calls.addKeys[0][0]).toMatch(/^0x[0-9a-f]{66}$/);
     expect(calls.addKeys[0][1]).toBe(account.viewKeys.discoveryPrivateKey);
     // Each reading asks for the records twice: before and after, to see that nothing moved meanwhile.
     expect(calls.records).toBe(4);
     expect(store.user(7).syncedAt).toBeGreaterThan(0);
-    expect(calls.read[0][0]).toBe(account.depositAddress);
-    expect(calls.read[0][1]).toBe('0x55d398326f99059ff775485246999027b3197955');
+    expect(calls.deposits[0]).toEqual({ owners: [account.depositAddress], token: '0x55d398326f99059ff775485246999027b3197955' });
     expect(sent.filter((r) => r.text.includes('5 USDT has arrived at your deposit address'))).toHaveLength(1);
   });
 
-  it('pays the one-time approval gas once, and only to an address that really holds a deposit', async () => {
-    const funded = setup({ tokenBalance: toUnits('5', 18) });
-    expect(await funded.watcher.checkDeposit(7)).toEqual({ gasSent: true });
-    expect(await funded.watcher.checkDeposit(7)).toEqual({ gasSent: false });
-    expect(funded.calls.gas).toEqual([{ to: funded.account.depositAddress, wei: 12_000_000_000_000n }]);
-
-    const empty = setup({ tokenBalance: toUnits('0.5', 18) });
-    expect(await empty.watcher.checkDeposit(7)).toEqual({ gasSent: false });
-    const approved = setup({ tokenBalance: toUnits('5', 18), allowance: 2n ** 255n });
-    expect(await approved.watcher.checkDeposit(7)).toEqual({ gasSent: false });
-    const hasGas = setup({ tokenBalance: toUnits('5', 18), gasBalance: 10n ** 15n });
-    expect(await hasGas.watcher.checkDeposit(7)).toEqual({ gasSent: false });
-    const noFunder = setup({ tokenBalance: toUnits('5', 18) }, false);
-    expect(await noFunder.watcher.checkDeposit(7)).toEqual({ gasSent: false });
-    expect([empty, approved, hasGas, noFunder].flatMap((x) => x.calls.gas)).toEqual([]);
+  it('asks for everybody\'s deposit address in the same question, whoever is here', async () => {
+    const { store, engine, watcher, calls, node, sent } = setup();
+    const others = [8, 9, 21].map((id) => {
+      const other = accountFor().account;
+      engine.onAccount(id, other);
+      return other.depositAddress;
+    });
+    const mine = store.user(7).account!.depositAddress;
+    // Somebody comes and trades. The public node sees nothing of it: neither whom, nor when.
+    for (let i = 0; i < 5; i++) {
+      if (i === 2) {
+        watcher.here(8);
+        watcher.soon(8);
+      }
+      await watcher.tick();
+      await watcher.lookAtDeposits();
+    }
+    expect(calls.deposits.map((q) => q.owners)).toEqual(Array(5).fill([mine, ...others]));
+    // Whoever has gone is no longer asked for, and their address says nothing to anybody any more.
+    store.update(9, (u) => (u.blocked = true));
+    store.remove(21);
+    node.lies = (owner) => toUnits(owner === mine ? '5' : '6', 18);
+    await watcher.lookAtDeposits();
+    expect(calls.deposits.at(-1)!.owners).toEqual([mine, others[0]]);
+    expect(sent.map((r) => /([\d.]+) USDT has arrived at your deposit address/.exec(r.text)?.[1])).toEqual(['5', '6']);
+    // Nobody left: nothing to ask, and nothing is wrong.
+    store.remove(7);
+    store.remove(8);
+    expect([await watcher.lookAtDeposits(), calls.deposits.length]).toEqual([true, 6]);
   });
 
-  it('pays gas again for a replaced account, but only for a few addresses per user', async () => {
-    const { store, watcher, calls } = setup({ tokenBalance: toUnits('5', 18) });
-    const paid: boolean[] = [];
-    for (let i = 0; i < 5; i++) {
-      store.update(7, (u) => (u.account!.depositAddress = `0x${String(i + 1).repeat(40)}`));
-      paid.push((await watcher.checkDeposit(7)).gasSent);
-    }
-    expect(paid).toEqual([true, true, true, false, false]);
-    expect(calls.gas).toHaveLength(3);
+  it('tells of waiting money once, also when a node is behind, and not while it is being moved in', async () => {
+    const { store, engine, watcher, node, sent, now } = setup(toUnits('20', 18));
+    const told = async (amount: string, at?: number) => {
+      node.lies = () => toUnits(amount, 18);
+      if (at !== undefined) node.at = at - 30_000;
+      const seen = await watcher.lookAtDeposits();
+      return [seen, sent.splice(0).map((r) => /([\d.]+) USDT has arrived at your deposit address/.exec(r.text)?.[1])];
+    };
+    expect(await told('20')).toEqual([true, ['20']]);
+    expect(await told('20')).toEqual([true, []]);
+    expect(await told('0')).toEqual([true, []]);
+    // A node that has not caught up yet still shows it. That is not the same money once more.
+    const last = node.at;
+    expect(await told('20', last - 60_000)).toEqual([false, []]);
+    expect(await told('20', last)).toEqual([false, []]);
+    expect(await told('20', last + 1000)).toEqual([true, ['20']]);
+    // One that lies about the time does not silence all others for good.
+    expect(await told('0', last + 10 ** 12)).toEqual([true, []]);
+    expect(await told('20', last + 60_000)).toEqual([true, ['20']]);
+
+    // On the phone the person has pressed "Move it in" a moment ago, before the chat had said anything.
+    expect(await told('0')).toEqual([true, []]);
+    const step = { id: 'in-1', ago: 0, got: { symbol: 'USDT', amount: 50 } };
+    await engine.onStep(7, { ...step, state: 'going' });
+    sent.length = 0;
+    expect(await told('50')).toEqual([true, []]);
+    // It came to nothing, so the money still lies there, and that is worth a word.
+    await engine.onStep(7, { ...step, state: 'failed' });
+    const later = () => void store.user(7).going!.forEach((g) => (g.since -= 61_000));
+    later();
+    expect(await told('50')).toEqual([true, ['50']]);
+    // The second try goes through, and just as much arrives before anybody has looked at the empty address.
+    await engine.onStep(7, { ...step, id: 'in-2', state: 'done', hash: `0x${'2'.repeat(64)}` });
+    await engine.onBalances(7, { USDT: 50 }, [{ kind: 'in', at: Date.UTC(2026, 11, 22, 3), got: { symbol: 'USDT', amount: 50 }, hash: `0x${'2'.repeat(64)}` }]);
+    sent.length = 0;
+    expect(await told('50')).toEqual([true, []]);
+    later();
+    expect(await told('50')).toEqual([true, ['50']]);
+    // A trade does not make it news again, and neither does money that somebody sends to the hidden account.
+    const [two, four] = [`0x${'3'.repeat(64)}`, `0x${'4'.repeat(64)}`];
+    const past = [{ kind: 'in' as const, at: now(), got: { symbol: 'USDT', amount: 50 }, hash: `0x${'2'.repeat(64)}` }];
+    const legs = { paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1000 } };
+    await engine.onStep(7, { id: 'trade-1', ago: 0, state: 'going', ...legs });
+    const trade = { kind: 'trade' as const, at: now() - 20_000, ...legs, hash: two };
+    expect(await engine.onBalances(7, { USDT: 40, PEPE: 1000 }, [...past, trade])).toHaveLength(1);
+    later();
+    expect(await told('50')).toEqual([true, []]);
+    expect(await engine.onBalances(7, { USDT: 45, PEPE: 1000 }, [...past, trade, { kind: 'in', at: now(), got: { symbol: 'USDT', amount: 5 }, hash: four }])).toHaveLength(1);
+    later();
+    expect(await told('50')).toEqual([true, []]);
+  });
+
+  it('keeps quiet about waiting money only while that very money is being moved in', async () => {
+    const { store, watcher, sent, now } = setup(toUnits('20', 18));
+    const told = async (going: Partial<Going>) => {
+      store.update(7, (u) => Object.assign(u, { waitingTold: undefined, going: [{ id: 'g', at: 0, since: now() - 90_000, state: 'going', got: { symbol: 'USDT', amount: 20 }, ...going }] }));
+      sent.length = 0;
+      await watcher.lookAtDeposits();
+      return sent.length;
+    };
+    for (const state of ['handed', 'going', 'unknown'] as const) expect(await told({ state }), state).toBe(0);
+    for (const state of ['done', 'failed'] as const) expect(await told({ state }), state).toBe(1);
+    // A trade that is under way has nothing to do with it.
+    expect(await told({ paid: { symbol: 'PEPE', amount: 5 } })).toBe(1);
+  });
+
+  it('says that the deposit addresses could not be read, once a round and not once a person', async () => {
+    const { engine, watcher, node, log, sent } = setup(toUnits('5', 18));
+    engine.onAccount(8, accountFor().account);
+    node.down = true;
+    expect(await watcher.lookAtDeposits()).toBe(false);
+    expect(log).toEqual(['2 deposit addresses not read: HTTP request failed.']);
+    // The hidden accounts do not wait for these nodes.
+    expect(await watcher.tick()).toEqual({ read: 2, unread: 0 });
+    node.down = false;
+    expect(await watcher.lookAtDeposits()).toBe(true);
+    expect(sent.filter((r) => /5 USDT has arrived/.test(r.text))).toHaveLength(2);
   });
 
   it('says nothing of an account that was replaced or taken out while it was being read', async () => {
     for (const change of ['replaced', 'taken out', 'forgotten'] as const) {
-      const { store, watcher, sent, calls } = setup({ tokenBalance: toUnits('5', 18) });
-      const looks = [watcher.checkDeposit(7), watcher.syncUser(7)] as const;
+      const { store, watcher, sent } = setup(toUnits('5', 18));
+      const looks = [watcher.lookAtDeposits(), watcher.syncUser(7)] as const;
       if (change === 'replaced') store.update(7, (u) => (u.account = { ...u.account!, payAddress: 'other', depositAddress: `0x${'5'.repeat(40)}` }));
       else if (change === 'taken out') store.update(7, (u) => (u.account = undefined));
       else store.remove(7);
-      expect([await looks[0], await looks[1]], change).toEqual([{ gasSent: false }, false]);
-      expect([sent, calls.gas], change).toEqual([[], []]);
+      expect([await looks[0], await looks[1]], change).toEqual([true, false]);
+      expect(sent, change).toEqual([]);
       expect(store.has(7), change).toBe(change !== 'forgotten');
       if (change !== 'forgotten') expect([store.user(7).waitingTold, store.user(7).syncedAt], change).toEqual([undefined, undefined]);
     }
   });
 
   it('reads one account once even when asked twice at the same moment', async () => {
-    const { watcher, calls } = setup({});
+    const { watcher, calls } = setup();
     await Promise.all([watcher.syncUser(7), watcher.syncUser(7)]);
     expect(calls.records).toBe(2);
   });
 
   it('leaves people alone who blocked the bot, and says how many accounts it could not read', async () => {
-    const { store, watcher, calls, said } = setup({});
+    const { store, watcher, calls, said } = setup();
     said.statusDown = true;
     expect(await watcher.tick()).toEqual({ read: 0, unread: 1 });
     store.update(7, (u) => (u.blocked = true));
@@ -854,7 +948,7 @@ describe('the watcher: see-only keys in, notices out', () => {
   });
 
   it('takes no reading while the indexer is catching up or records are still arriving', async () => {
-    const { store, watcher, said } = setup({});
+    const { store, watcher, said } = setup();
     said.synced = false;
     await watcher.syncUser(7);
     expect(store.user(7).syncedAt).toBeUndefined();

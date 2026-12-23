@@ -26,6 +26,8 @@ export interface Prepared {
   fee: bigint;
   /** What stays behind when "all" is more than one request can carry. */
   rest: bigint;
+  /** See Priced in purse.ts. */
+  early?: boolean;
   balances: Balances;
   /** The same as plain numbers: what goes to the market, what AnomaPay keeps, and what the account will receive. */
   given: number;
@@ -43,12 +45,12 @@ async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promi
   return side === 'buy' ? { sell: cash, buy: coin } : { sell: coin, buy: cash };
 }
 
-/** Works out a trade with the price of now. Nothing is signed yet. `wanted` is in the token that is sold. */
+/** Works out a trade with the price of now. `wanted` is in the token that is sold. */
 export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: Wanted, balances?: Balances): Promise<Prepared> {
   const { sell, buy } = await pairOf(purse, side, symbol);
   const bal = balances ?? (await purse.balances());
-  const { amount, quote, fee, rest, at } = await purse.prepareSwap(sell, buy, wanted, bal);
-  return { sell, buy, sellAmount: amount, quote, fee, rest, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
+  const { amount, quote, fee, rest, early, at } = await purse.prepareSwap(sell, buy, wanted, bal);
+  return { sell, buy, sellAmount: amount, quote, fee, rest, early, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
 }
 
 /** The same for an order from the chat, which works with rounded numbers. */

@@ -16,8 +16,10 @@ import { Engine, type Reply } from '../../src/bot/engine.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
 import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
+import { initSdkNode } from '../../src/core/sdk-node.js';
 import { signInitData } from '../../src/core/telegram-auth.js';
 import type { Step } from '../../src/core/trail.js';
+import { fromWire, judge } from './judge.js';
 import { HiddenRecords, type Request } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 
@@ -45,6 +47,10 @@ export interface World {
   stages: string[];
   /** AnomaPay refuses this region. */
   blocked: boolean;
+  /** AnomaPay names its fee only for a request that the account has signed. */
+  insists: boolean;
+  /** What AnomaPay says about its coins and contracts. */
+  settings: unknown;
   /** Neither the price source nor any chain node answers. */
   down: boolean;
   /** AnomaPay takes what it is handed, but its answer to that never arrives. */
@@ -60,7 +66,8 @@ export interface World {
   deposit: { token: bigint; gas: bigint; allowance: bigint };
   rawSent: Hex[];
   crowd: typeof COUNTED;
-  asked: { quotes: number; fees: number; durations: number };
+  /** `usable`: questions about the fee that AnomaPay could have carried out as they were. */
+  asked: { quotes: number; fees: number; durations: number; usable: number };
   quotedAmounts: bigint[];
   errors: string[];
   /** Every request a phone in it has sent, whoever it went to, and the keys that phone has kept. */
@@ -70,8 +77,8 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, insists: false, settings: SNAPSHOT, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 /** What AnomaPay has taken goes through, whether or not a phone is still asking. */
@@ -118,7 +125,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   if (url.pathname === '/walk') return answer(route, await world.records.account(url.searchParams.get('account')!));
   if (url.host.startsWith('galileo.')) return answer(route, url.pathname === '/tags' ? { resources: [] } : url.pathname === '/sync-status' ? [{ chain_id: 56, synced: true, delay: 0 }] : { status: 'ok' });
   if (world.blocked) return answer(route, { error: 'Unavailable For Legal Reasons' }, 451);
-  if (url.pathname === '/configuration/all') return answer(route, SNAPSHOT);
+  if (url.pathname === '/configuration/all') return answer(route, world.settings);
   if (url.pathname === '/swap/bsc/quote') {
     world.asked.quotes++;
     const sell = tokenAt(url.searchParams.get('sell_token')!);
@@ -133,12 +140,16 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   if (url.pathname === '/transactions/bsc/estimate-duration') return world.asked.durations++, answer(route, { estimatedTotalSeconds: 45 });
   if (url.pathname === '/transactions/bsc/estimate-fee') {
     world.asked.fees++;
-    const t = tokenAt(JSON.parse(req.postData() ?? '{}').feeToken);
+    const { feeToken, transaction } = JSON.parse(req.postData() ?? '{}');
+    const usable = judge(fromWire(transaction)) === 'passes';
+    if (usable) world.asked.usable++;
+    else if (world.insists) return answer(route, { error: 'the owner has not signed this' }, 400);
+    const t = tokenAt(feeToken);
     return answer(route, { baseFee: units(t.symbol === 'USDT' ? 0.05 : 0.05 / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
     const body = JSON.parse(req.postData() ?? '{}');
-    const wrong = world.records.wrongWith(body, world.submitted.filter((r) => !r.end));
+    const wrong = judge(fromWire(body)) === 'passes' ? world.records.wrongWith(body, world.submitted.filter((r) => !r.end)) : 'the owner has not signed this';
     if (wrong) return world.errors.push(`AnomaPay would refuse this: ${wrong}`), answer(route, { error: wrong }, 400);
     const id = `req-${world.submitted.length + 1}`;
     world.submitted.push({ id, hash: keccak256(stringToHex(id)), body });
@@ -269,6 +280,7 @@ export async function openBrowser(args: string[] = []) {
 
 /** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings. */
 export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[] } = {}) {
+  await initSdkNode();
   const vite = await createServer({
     ...o.vite,
     configFile: `${ROOT}/miniapp/vite.config.ts`,
@@ -290,15 +302,18 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), { at: Date.now(), sentBy: `0x${'0'.repeat(40)}`, mineFound: false }),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
+  /** The bot's gas helper, as far as the phone sees it: who has asked it to pay, and what it does then (nothing, unless an act says so). */
+  const gas = { asked: [] as number[], pays: new Map<number, () => void>() };
+  const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
   const apiServer = createMiniAppServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    send: async (to: number, replies: Reply[]) => post(to, replies), onChanged: () => undefined, onGasAsked: async () => false,
+    send: async (to: number, replies: Reply[]) => post(to, replies), onChanged: () => undefined, payGas,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);
   return {
     web: `http://localhost:${ports.web}/`,
-    engine, store, sent, lookedUp,
+    engine, store, sent, lookedUp, gas,
     /** The bot reads this person's account, as its watcher does, and says what there is to say about it. */
     async look(id: number, world: World): Promise<string[]> {
       const news = await engine.onBalances(id, ...(await world.records.look(store.user(id).account!.payAddress)));

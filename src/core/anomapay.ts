@@ -97,6 +97,15 @@ export function toWire(parameters: Parameters): unknown {
 /** How long an answer may take, in milliseconds. Working out a fee and taking in a signed request are the heavy ones. */
 const LIMIT = { usual: 20_000, fee: 30_000, submit: 45_000 };
 
+/** An answer that says "fine" and holds something else. For whoever asked, that is a server in trouble. */
+const oddAnswer = (what: string) => new ApiError(`${what} came back as something else`, 502, null);
+
+/** An amount in the smallest unit of a coin, as the server writes it. */
+function unitsFrom(x: unknown, what: string): bigint {
+  if ((typeof x === 'string' && /^\d{1,78}$/.test(x)) || (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0)) return BigInt(x);
+  throw oddAnswer(what);
+}
+
 class Http {
   constructor(private base: string, private fetchFn: typeof fetch) {}
 
@@ -104,7 +113,8 @@ class Http {
     return inTime(LIMIT.usual, async (signal) => {
       const res = await this.fetchFn(this.base + path, { method: 'GET', headers, signal });
       if (!res.ok) throw new ApiError(`GET ${path} failed: ${res.status}`, res.status, await res.json().catch(() => null));
-      return (await res.json()) as T;
+      // A page that says "back soon" comes with status 200 at some hosts.
+      return (await res.json().catch(() => { throw oddAnswer(`GET ${path}`); })) as T;
     });
   }
 
@@ -139,21 +149,23 @@ export class AnomaPayBackend {
   }
 
   /** `taker` is the network's genericCallForwarderAddress: the contract that executes the swap. */
-  swapQuote(network: string, q: { sellToken: string; buyToken: string; sellAmount: bigint; taker: string }): Promise<{ quotes: SwapQuote[] }> {
+  async swapQuote(network: string, q: { sellToken: string; buyToken: string; sellAmount: bigint; taker: string }): Promise<{ quotes: SwapQuote[] }> {
     const params = new URLSearchParams({
       sell_token: q.sellToken,
       buy_token: q.buyToken,
       sell_amount: q.sellAmount.toString(),
       taker_address: q.taker.toLowerCase(),
     });
-    return this.http.get(`/swap/${network}/quote?${params}`);
+    const r = await this.http.get<{ quotes?: SwapQuote[] } | null>(`/swap/${network}/quote?${params}`);
+    if (!Array.isArray(r?.quotes)) throw oddAnswer('The price');
+    return { quotes: r.quotes.filter(Boolean) };
   }
 
   async estimateFee(network: string, feeToken: string, parameters: Parameters): Promise<bigint> {
-    const r = await this.http.post<{ baseFee: string; percentageFee: string }>(`/transactions/${network}/estimate-fee`, { feeToken, transaction: toWire(parameters) }, LIMIT.fee);
-    const base = BigInt(r.baseFee);
-    const pct = BigInt(r.percentageFee);
-    return base > pct ? base : pct;
+    const r = await this.http.post<{ baseFee?: unknown; percentageFee?: unknown } | null>(`/transactions/${network}/estimate-fee`, { feeToken, transaction: toWire(parameters) }, LIMIT.fee);
+    const base = unitsFrom(r?.baseFee, 'The fee');
+    const share = unitsFrom(r?.percentageFee ?? 0, 'The fee');
+    return base > share ? base : share;
   }
 
   /**
@@ -191,7 +203,8 @@ export class AnomaPayBackend {
     const deadline = Date.now() + timeoutMs;
     let stage = '';
     for (let misses = 0; ; ) {
-      const r = await this.result(requestId).catch((e: unknown): TransactionResult | undefined => (e instanceof ApiError && e.status === 404 ? { status: NOT_KNOWN } : undefined));
+      const said = await this.result(requestId).catch((e: unknown): TransactionResult | undefined => (e instanceof ApiError && e.status === 404 ? { status: NOT_KNOWN } : undefined));
+      const r = typeof said?.status === 'string' ? said : undefined;
       if (r && (r.status === 'completed' || r.status === 'failed')) return r;
       if (r && r.status !== stage) {
         stage = r.status;

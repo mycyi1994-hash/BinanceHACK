@@ -8,8 +8,8 @@
 //   DATA_FILE          where people, their orders and the see-only keys are kept (default ./data/store.json)
 //   DATA_KEY           encrypts that file (required in live mode): 32 random bytes in base64, or any
 //                      phrase of 20 characters or more
-//   GAS_FUNDER_KEY     optional, live: private key of an ordinary address holding a little BNB; it pays
-//                      each new account's one-time approval gas (a fraction of a cent per account)
+//   GAS_FUNDER_KEY     optional, live: private key of an ordinary address with a few dollars of BNB; the bot
+//                      then offers to pay the one network fee of a new deposit address (see gas.ts)
 //   OPERATOR_CHAT_ID   optional: the Telegram number of whoever runs the bot (send it /id to learn
 //                      yours). Gets a short message when something breaks, at most one an hour per
 //                      kind of trouble, and never about whom.

@@ -273,7 +273,7 @@ describe('what a person wants gone', () => {
       store.update(id, (u) => {
         u.practising = false;
         const amount = { symbol: 'USDT', amount: 5 };
-        Object.assign(u, { cash: 40, positions: [{ symbol: 'PEPE', amount: 5, cost: 1 }], trail: [{ kind: 'in', at: 1, got: amount }], syncedAt: 1, waitingTold: '5.0000', gasSentFor: u.account!.depositAddress, gasCount: 1, going: [{ id: 'a', at: 1, state: 'done', since: 1, got: amount }], waitForCrowd: true });
+        Object.assign(u, { cash: 40, positions: [{ symbol: 'PEPE', amount: 5, cost: 1 }], trail: [{ kind: 'in', at: 1, got: amount }], syncedAt: 1, waitingTold: '5.0000', going: [{ id: 'a', at: 1, state: 'done', since: 1, got: amount }], waitForCrowd: true });
         u.alerts = [{ id: 'x', symbol: 'PEPE', above: true, price: 1, createdAt: 1 } as never];
       });
       await engine.onText(id, 'buy 10 pepe');
@@ -282,7 +282,7 @@ describe('what a person wants gone', () => {
     const his2 = store.pending(88002).length;
     expect(store.pending(HER).map((o) => o.practice === true).sort()).toEqual([false, false, true]);
     expect(store.dropAccount(HER)).toBe(true);
-    const { account: _1, trail: _2, syncedAt: _3, waitingTold: _4, gasSentFor: _5, going: _6, waitForCrowd: _7, ...rest } = hers;
+    const { account: _1, trail: _2, syncedAt: _3, waitingTold: _4, going: _5, waitForCrowd: _6, ...rest } = hers;
     expect(JSON.parse(JSON.stringify(store.user(HER)))).toEqual(JSON.parse(JSON.stringify({ ...rest, cash: 0, positions: [] })));
     expect(store.pending(HER).map((o) => o.practice)).toEqual([true]);
     expect([store.user(88002), store.pending(88002).length]).toEqual([his, his2]);
