@@ -2,15 +2,19 @@
 //   site/public/shots/*.webp   the four phone screens on the web page, in both languages
 //   site/public/og.png         what a link to the page looks like in a chat or a post
 //   docs/pictures/*.png        wide pictures for the README and the hackathon page
+//   miniapp/public/*.jpg       what the bot's server hands to Telegram: the bot's own picture, and the
+//                              one over its first message
+//   miniapp/public/touch.png   the app's and the page's sign on a phone's home screen
 //     npm run pictures         takes about half a minute
 // The phone runs on stand-ins (see scripts/walk/stage.ts), so no account in a picture is real. The
 // page runs the bot's own code, as it does for a visitor. Needs Playwright with Chromium.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { renderSVG } from 'uqr';
 import { createServer } from 'vite';
-import { icon } from '../miniapp/src/marks.js';
+import { BUBBLE, LINE, discOf, icon, logo as logoMark } from '../miniapp/src/marks.js';
 import { EXAMPLE_SLIP, slip } from '../site/src/page.js';
 import { message } from '../site/src/message.js';
+import { SITE } from '../site/src/texts.js';
 import { WORDS } from '../src/bot/texts.js';
 import { coinOf } from '../src/core/coins.js';
 import type { Lang } from '../src/core/lang.js';
@@ -20,7 +24,8 @@ import { ROOT, newWorld, openStage } from './walk/stage.js';
 const PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 const SHOTS = `${ROOT}/site/public/shots`;
 const WIDE = `${ROOT}/docs/pictures`;
-for (const dir of [SHOTS, WIDE]) mkdirSync(dir, { recursive: true });
+const CHAT = `${ROOT}/miniapp/public`;
+for (const dir of [SHOTS, WIDE, CHAT]) mkdirSync(dir, { recursive: true });
 
 const stage = await openStage({ web: 5211, api: 8811 });
 
@@ -41,9 +46,12 @@ async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | '
   const p = await stage.phone(world, { lang, scale: 2 });
   const shot = async () => (await p.waitForTimeout(700), p.screenshot());
   await p.goto(stage.web);
+  // First the glass goes over the address on the record.
+  await p.locator('#open').waitFor();
+  await p.waitForTimeout(1_800);
+  const open = await shot();
   await p.locator('#open').click();
   await p.locator('.stampmark').waitFor();
-  const open = await shot();
   await p.locator('#words').click();
   await p.locator('#show').click();
   const words: string[] = await p.locator('.words li span').allInnerTexts();
@@ -115,12 +123,13 @@ async function sections(): Promise<void> {
   await css(p, `
     html { scroll-behavior: auto !important; }
     main > section { height: 810px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
-    .copy, .whose, .shelf, .hide .small { display: none; }
-    .find, .answers { margin-top: 34px; }
-    .crowd-dots { width: 460px; }`);
+    .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
+    .find, .answers, table { margin-top: 36px; }
+    .verdict { min-height: 0; }
+    .crowd-dots { width: 430px; }`);
   const take = async (selector: string, name: string) => {
     await p.locator(selector).evaluate((e: Element) => e.scrollIntoView({ block: 'start' }));
-    await p.waitForTimeout(900);
+    await p.waitForTimeout(1_600);
     await p.screenshot({ path: `${WIDE}/${name}.png` });
   };
   await take('.look', '3-look-yourself-up');
@@ -145,22 +154,29 @@ async function cover(): Promise<void> {
   await p.context().close();
 }
 
+/** The wall of black glass, and the coin that stands in it: with its face on one side only. */
+const wall = (first: string, second: string) => `<div class="wall">${discOf(first)}${discOf(second)}</div>`;
+const FROG = coinOf('PEPE', 'en').emoji;
+
 /** The same account twice: as its owner sees it, and as everybody else does. */
 async function twoEyes(home: Buffer, others: Buffer): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
-    .duo { display: grid; grid-template-columns: 1fr 1fr; height: 810px; }
-    .duo > div { display: grid; grid-template-columns: 1fr 346px; gap: 36px; padding: 0 56px; align-items: center; }
-    .duo > div:first-child { background: var(--mine); }
-    .duo > div:last-child { background: #131417; color: #fff; grid-template-columns: 346px 1fr; }
-    .duo h2 { font-size: 46px; }
-    .duo p { font-size: 18px; line-height: 1.45; margin-top: 16px; }
-    .duo img { width: 346px; border-radius: 36px; box-shadow: 0 34px 60px -30px rgba(0, 0, 0, .6); }`);
+    .duo { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 810px; }
+    .duo > section { display: grid; grid-template-columns: 1fr 324px; gap: 34px; padding: 0 86px 0 64px; align-items: center; }
+    .duo > section:first-child { background: var(--mine); }
+    .duo > section:nth-child(2) { background: #000; color: #fff; grid-template-columns: 324px 1fr; padding: 0 30px 0 86px; }
+    .duo h2 { font-size: 48px; line-height: 1; letter-spacing: -.034em; }
+    .duo p { font-size: 19px; line-height: 1.42; margin-top: 20px; }
+    .duo img { width: 324px; border: 8px solid #131313; border-radius: 46px; }
+    .duo > section:nth-child(2) img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }
+    .duo .wall { left: 712px; }
+    .duo .wall .disc { --s: 128px; top: 50%; }`);
   await p.evaluate(
-    ([a, b]: string[]) => {
-      document.body.innerHTML = `<div class="duo"><div><div><h2>What<br>you see</h2><p>Your money, your coins, your profit.</p></div><img src="${a}"></div><div><img src="${b}"><div><h2>What<br>everyone<br>else sees</h2><p>The same account, the same moment. One switch in the app shows it.</p></div></div></div>`;
+    ([a, b, w]: string[]) => {
+      document.body.innerHTML = `<div class="duo"><section><div><h2>What<br>you see</h2><p>Your money, your coins, your profit.</p></div><img src="${a}"></section><section><img src="${b}"><div><h2>What<br>everyone<br>else sees</h2><p>The same account, the same moment. One switch shows it.</p></div></section>${w}</div>`;
     },
-    [inline(home), inline(others)],
+    [inline(home), inline(others), wall(FROG, '')],
   );
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${WIDE}/2-two-pairs-of-eyes.png` });
@@ -171,81 +187,86 @@ async function twoEyes(home: Buffer, others: Buffer): Promise<void> {
 async function keys(): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
-    .map { display: grid; grid-template-columns: 566px 1fr; height: 810px; position: relative; overflow: hidden; }
-    .map > .own { background: var(--mine); padding: 58px 70px 0 80px; font-weight: 400; }
-    .map h2 { font-size: 46px; }
-    .map h3 { font-size: 27px; letter-spacing: -.03em; }
-    .map p { font-size: 18px; line-height: 1.45; margin-top: 7px; }
-    .map .key { position: absolute; left: 80px; width: 400px; height: 116px; border-radius: 22px; padding: 0 26px; display: flex; align-items: center; gap: 20px; background: #fff; }
-    .map .key b { display: block; font-size: 23px; letter-spacing: -.025em; }
-    .map .key small { display: block; font-size: 17px; font-weight: 500; margin-top: 5px; color: #676b73; }
-    .map .pays { background: #131417; color: #fff; }
-    .map .pays small { color: #c9ccd1; }
-    .map .row { position: absolute; left: 776px; right: 72px; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; }
-    .map .row p { color: var(--grey); max-width: 25em; }
-    .map .no { font-size: 20px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
-    .map svg.lines { position: absolute; inset: 0; width: 1440px; height: 810px; fill: none; stroke: #131417; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-    .map .slit { position: absolute; left: 562px; width: 8px; border-radius: 4px; background: #131417; }
-    .map .step { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
-    .map .step i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131417; color: #fff; font-style: normal; font-size: 15px; font-weight: 700; }
-    .map .try { position: absolute; left: 80px; bottom: 62px; }
-    .map .try code { display: inline-block; background: #131417; color: #fff; border-radius: 9px; padding: 5px 13px; margin-bottom: 10px; font: 600 17px/1.4 ui-monospace, monospace; }
-    .map .paper { width: 372px; transform: rotate(-1.6deg); padding-bottom: 8px; }
+    .map { position: relative; height: 810px; overflow: hidden; background: linear-gradient(90deg, var(--mine) 566px, var(--bg) 0); }
+    .map h2 { font-size: 54px; line-height: 1; letter-spacing: -.034em; }
+    .map h3 { font-size: 28px; font-weight: 900; letter-spacing: -.028em; }
+    .map p { font-size: 18px; line-height: 1.42; margin-top: 7px; }
+    .map .yours { position: absolute; left: 72px; top: 60px; }
+    .map .yours p { margin-top: 12px; }
+    .map .key-card { position: absolute; left: 72px; width: 408px; height: 116px; border-radius: 20px; padding: 0 26px; display: flex; align-items: center; gap: 20px; background: #fff; }
+    .map .key-card b { display: block; font-size: 23px; font-weight: 900; letter-spacing: -.025em; }
+    .map .key-card small { display: block; font-size: 16.5px; margin-top: 5px; color: #635a5b; }
+    .map .pays { background: #131313; color: #fff; }
+    .map .pays small { color: #d8cbcb; }
+    .map .wall { left: 558px; }
+    .map .slit { position: absolute; z-index: 3; left: 557px; width: 18px; background: linear-gradient(90deg, var(--mine) 50%, var(--bg) 0); }
+    .map .party { position: absolute; left: 776px; right: 72px; margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; }
+    .map .party p { color: var(--grey); max-width: 25em; text-wrap: pretty; }
+    .map .no { padding: 10px 18px; border-radius: 15px; background: #131313; color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+    .map svg.lines { position: absolute; z-index: 4; inset: 0; width: 1440px; height: 810px; fill: none; stroke: #131313; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .map .step { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+    .map .step i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131313; color: #fff; font-size: 15px; font-weight: 900; }
+    .map .try { position: absolute; left: 72px; bottom: 56px; }
+    .map .try code { display: inline-block; background: #131313; color: #fff; border-radius: 9px; padding: 5px 13px; margin-bottom: 10px; font: 700 17px/1.4 'Nata Sans', sans-serif; }
+    .map .paper { width: 372px; padding-bottom: 8px; }
     .map .paper .kv { padding: 4px 0; }
     .map .paper small { display: none; }
-    .map .paper .bar { animation: none; border-radius: 0; }`);
-  const key = '<svg class="i" viewBox="0 0 24 24" style="width:40px;height:40px;stroke-width:2"><path d="M15.5 4a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12.3 11.7 4.5 19.5M7 17l2.5 2.5M9.6 14.4l2 2"/></svg>';
+    .map .paper .bar { animation: none; }`);
   await p.evaluate(
     ([look, pay, paper]: string[]) => {
       document.body.innerHTML = `<div class="map">
-        <div class="own"><h2>Your phone</h2><p>All of your keys are made here.</p><p class="try"><code>npm run prove:server</code><br>takes all that the bot’s server has<br>and tries to pay with it.</p></div><div></div>
-        <div class="key" style="top:186px">${look}<div><b>Keys that only look</b><small>Find, open and count your records</small></div></div>
-        <div class="key pays" style="top:380px">${pay}<div><b>The key that pays</b><small>Never leaves this phone</small></div></div>
+        <div class="yours"><h2>Your phone</h2><p>All of your keys are made here.</p></div>
+        <p class="try"><code>npm run prove:server</code><br>takes all that the bot’s server has<br>and tries to pay with it.</p>
+        <div class="key-card" style="top:186px">${look}<div><b>Keys that only look</b><small>Find, open and count your records</small></div></div>
+        <div class="key-card pays" style="top:380px">${pay}<div><b>The key that pays</b><small>Never leaves this phone</small></div></div>
+        <div class="wall"></div>
+        <div class="slit" style="top:206px;height:76px"></div><div class="slit" style="top:415px;height:46px"></div>
         <svg class="lines"><path d="M480 223H744m-9-9 9 9-9 9M744 265H480m9-9-9 9 9 9M480 438H744m-9-9 9 9-9 9M790 510v50m-9-9 9 9 9-9"/></svg>
-        <div class="slit" style="top:205px;height:78px"></div><div class="slit" style="top:414px;height:48px"></div>
-        <div class="step" style="left:586px;top:186px"><i>1</i>“buy 3 PEPE”</div>
-        <div class="step" style="left:586px;top:275px"><i>4</i>“Bought!”</div>
-        <div class="step" style="left:586px;top:401px"><i>2</i>one signature</div>
+        <div class="step" style="left:590px;top:184px"><i>1</i>“buy 3 PEPE”</div>
+        <div class="step" style="left:590px;top:277px"><i>4</i>“Bought!”</div>
+        <div class="step" style="left:590px;top:399px"><i>2</i>one signature</div>
         <div class="step" style="left:812px;top:520px"><i>3</i>a proof, without a name</div>
-        <div class="row" style="top:168px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
-        <div class="row" style="top:362px"><div><h3>AnomaPay’s servers</h3><p>See each signed trade. They make the proof, put it on the chain and pay the gas.</p></div><span class="no">Cannot change it</span></div>
-        <div class="row" style="top:576px"><div><h3>Everyone else</h3><p>Sees the trade, but not the name.</p></div>${paper}</div>
+        <div class="party" style="top:166px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
+        <div class="party" style="top:360px"><div><h3>AnomaPay’s servers</h3><p>See each signed trade. They make the proof, put it on the chain and pay the gas.</p></div><span class="no">Cannot change it</span></div>
+        <div class="party" style="top:574px"><div><h3>Everyone else</h3><p>Sees the trade, but not the name.</p></div>${paper}</div>
       </div>`;
     },
-    [icon('eye', 40), key, slip('en', { ...EXAMPLE_SLIP, note: '' })],
+    [icon('eye', 40), icon('key', 40, 2.2), slip('en', { ...EXAMPLE_SLIP, note: '' })],
   );
   await p.waitForTimeout(600);
   await p.screenshot({ path: `${WIDE}/7-who-holds-which-key.png` });
   await p.context().close();
 }
 
-/** 1200 × 630, read at the size of a stamp: a few big words, one slip of paper, one short talk. */
+/** 1200 × 630, read at the size of a stamp: a few big words, one slip of glass, one short talk. */
 async function preview(): Promise<void> {
   const p = await window_(1200, 630, 1);
   const bot = WORDS.en;
   await css(p, `
-    .og { display: grid; grid-template-columns: 700px 500px; height: 630px; overflow: hidden; }
+    .og { position: relative; display: grid; grid-template-columns: 704px 496px; height: 630px; overflow: hidden; }
     .og .out { padding: 40px 0 0 56px; }
     .og .name { font-size: 28px; }
-    .og h1 { font-size: 76px; margin-top: 24px; }
+    .og h1 { font-size: 64px; line-height: 1; margin-top: 30px; }
     .og .struck .secret::after { transition: none; }
-    .og .slips { position: absolute; right: 0; bottom: 30px; width: 460px; zoom: 1.12; clip-path: none; }
+    .og .slips { position: absolute; right: 443px; bottom: 30px; width: 460px; zoom: 1.12; clip-path: none; }
     .og .slips .paper, .og .slips .bar { animation: none; }
+    .og .slips .paper { border-radius: 20px 0 0 20px; }
     .og .slips small { display: none; }
-    .og .in { align-items: stretch; justify-content: center; gap: 14px; padding: 0 44px; }
-    .og .in::before { bottom: 24px; height: 236px; }
-    .og .m { font-size: 25px; line-height: 1.4; padding: 14px 22px 16px; border-radius: 28px; max-width: none; }
+    .og .in { align-items: stretch; justify-content: center; gap: 14px; padding: 0 44px 0 74px; }
+    .og .wall .disc { --s: 104px; top: 56.5%; }
+    .og .m { font-size: 25px; line-height: 1.4; padding: 14px 22px 16px; border-radius: 26px; max-width: none; }
     .og .m.bot { background: #fff; }
-    .og .in p { font-size: 23px; line-height: 1.35; font-weight: 650; margin-top: 20px; }`);
+    .og .in p { font-size: 23px; line-height: 1.3; font-weight: 700; margin-top: 20px; }`);
   await p.evaluate(
-    ([name, paper, me, said]: string[]) => {
-      document.body.innerHTML = `<div class="og"><div class="out"><span class="name">${name}</span><h1 class="struck">Everyone sees<br>the trade.<br>No one sees <span class="mine secret">you</span>.</h1><div class="slips">${paper}</div></div><div class="in"><div class="m me">${me}</div><div class="m bot">${said}</div><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p></div></div>`;
+    ([name, paper, me, said, w]: string[]) => {
+      document.body.innerHTML = `<div class="og"><div class="out"><span class="name">${name}</span><h1 class="struck">Everyone sees<br>the trade.<br>No one sees <span class="mine secret">you</span>.</h1><div class="slips">${paper}</div></div><div class="in">${w}<div class="m me">${me}</div><div class="m bot">${said}</div><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p></div></div>`;
     },
     [
       await p.locator('.name').first().innerHTML(),
       slip('en', { ...EXAMPLE_SLIP, note: '' }),
       'buy 3 PEPE',
       message(bot.bought(coinOf('PEPE', 'en'), 742_500, 3).split('\n')[0], 'hidden'),
+      wall('', FROG),
     ],
   );
   await p.waitForTimeout(900);
@@ -253,18 +274,68 @@ async function preview(): Promise<void> {
   await p.context().close();
 }
 
-/** The mark on yellow, for places that want a square picture, and often cut it round. */
+/** The mark as the face of a coin, for places that want a square picture, and often cut it round. */
 async function logo(): Promise<void> {
   const p = await window_(1024, 1024, 1);
-  await p.evaluate(() => {
-    document.body.innerHTML = '<div style="height: 1024px; background: #ffe11c; display: grid; place-items: center"><svg viewBox="0 0 64 64" width="600" height="600" style="margin-top: 28px"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#fff"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg></div>';
-  });
+  await css(p, `
+    .coin { height: 1024px; display: grid; place-items: center; background: #0a0a0b; }
+    .coin .disc { --s: 976px; }
+    .coin .disc > svg { width: 560px !important; height: 560px !important; margin-top: 26px; }`);
+  await p.evaluate(([bubble, line]: string[]) => {
+    document.body.innerHTML = `<div class="coin"><span class="disc"><svg viewBox="0 0 64 64"><path d="${bubble}" fill="#c4fc50"/><path d="${line}" fill="#131313"/></svg></span></div>`;
+  }, [BUBBLE, LINE]);
   await p.screenshot({ path: `${WIDE}/logo.png` });
+  await p.screenshot({ path: `${CHAT}/logo.jpg`, type: 'jpeg', quality: 90 });
+  await p.context().close();
+}
+
+/** The sign on a phone's home screen. The phone rounds its corners itself. */
+async function touch(): Promise<void> {
+  const p = await window_(180, 180, 1);
+  await css(p, `
+    .touch { height: 180px; display: grid; place-items: center; background: radial-gradient(110% 80% at 50% 0, #56545a, #232225 48%, #131313 78%); }
+    .touch svg { width: 124px; height: 124px; margin-top: 9px; }`);
+  await p.evaluate((mark: string) => void (document.body.innerHTML = `<div class="touch">${mark}</div>`), logoMark(124));
+  await p.screenshot({ path: `${CHAT}/touch.png` });
+  await p.context().close();
+}
+
+/** Over the bot's first message, about 330 pixels wide there: the same trade from both sides of the wall, in as few words as possible. */
+async function hello(lang: Lang): Promise<void> {
+  const p = await window_(1200, 675, 1);
+  await css(p, `
+    .hello { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 675px; overflow: hidden; background: linear-gradient(90deg, var(--bg) 50%, var(--mine) 0); }
+    .hello section { padding: 52px 0 0 56px; }
+    .hello section + section { padding-left: 124px; }
+    .hello h2 { font-size: 64px; line-height: 1; letter-spacing: -.034em; }
+    .hello .wall { left: 592px; }
+    .hello .wall .disc { --s: 200px; top: 36%; }
+    .hello .slips { position: absolute; right: 600px; bottom: 56px; width: 544px; clip-path: none; }
+    .hello .slips .paper { padding: 26px 48px 30px 34px; border-radius: 32px 0 0 32px; font-size: 38px; }
+    .hello .slips .paper, .hello .slips .bar { animation: none; }
+    .hello .slips .paper .kv { padding: 10px 0; }
+    .hello .slips .paper .kv > span:first-child { white-space: nowrap; }
+    .hello .slips .bar { width: 6.4em !important; }
+    .hello .slips .cap, .hello .slips .cap + .kv { display: none; }
+    .hello .m { max-width: 100%; width: fit-content; font-size: 40px; line-height: 1.25; padding: 22px 32px 25px; border-radius: 40px; }
+    .hello .said { position: absolute; left: 688px; right: 48px; bottom: 56px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 18px; }
+    .hello .m.me { justify-self: end; }
+    .hello .m.bot { background: #fff; }`);
+  const { eyes } = SITE[lang];
+  const bought = WORDS[lang].bought(coinOf('PEPE', lang), 2_500_000, 10).split('</b>')[0];
+  await p.evaluate(
+    ([out, mine, wall, paper, me, said]: string[]) => {
+      document.body.innerHTML = `<div class="hello"><section><h2>${out}</h2></section><section><h2>${mine}</h2></section>${wall}<div class="slips">${paper}</div><div class="said"><div class="m me">${me}</div><div class="m bot">${said}</div></div></div>`;
+    },
+    [eyes.others, eyes.mine, wall('', FROG), slip(lang, { time: '', paid: '10 USDT', got: '2,500,000 PEPE', note: '' }), lang === 'ko' ? '페페 10달러 사' : 'buy 10 PEPE', message(`${bought}</b>`, '')],
+  );
+  await p.waitForTimeout(700);
+  await p.screenshot({ path: `${CHAT}/hello-${lang}.jpg`, type: 'jpeg', quality: 88 });
   await p.context().close();
 }
 
 const phones = await Promise.all((['en', 'ko'] as const).map(async (lang) => ({ lang, ...(await phone(lang)) })));
-await Promise.all([sections(), cover(), twoEyes(phones[0].home, phones[0].others), keys(), preview(), logo()]);
+await Promise.all([sections(), cover(), twoEyes(phones[0].home, phones[0].others), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
 const p = await window_(800, 600, 1);
 for (const { lang, ...shots } of phones) for (const name of ['open', 'deposit', 'approve', 'others'] as const) writeFileSync(`${SHOTS}/${lang}-${name}.webp`, await toWebp(p, shots[name]));
 

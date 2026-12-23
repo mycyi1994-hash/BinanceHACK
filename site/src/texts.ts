@@ -6,25 +6,27 @@ import type { Lang } from '../../src/core/lang';
 const en = {
   title: 'AnomaEASY: everyone sees the trade, no one sees you',
   about: 'A Telegram bot for private trading on BNB Chain. The public record shows what was traded, never who did it. Try the real bot on this page with pretend money.',
-  otherLang: '한국어', langLabel: 'Change language',
+  otherLang: '한국어', langLabel: 'Change language', menu: 'Menu',
   nav: { seen: 'What others see', how: 'How it works', limits: 'What it cannot hide' },
   source: 'Source code',
   wallet: { have: 'Your wallet is in this browser.', open: 'Open it' },
   paper: { cap: 'BNB Chain public record', anyone: 'anyone can read', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden' },
   eyes: { mine: 'You see', others: 'Others see' },
+  /** What the three colours of the page stand for. */
+  key: { mine: 'Yours', naked: 'Exposed', glass: 'Hidden' },
 
   film: { name: 'The film about AnomaEASY', close: 'Close', subtitles: { en: 'English', ko: 'Korean' } },
 
   hero: {
     one: 'Everyone sees the trade.', two: ['No one sees ', 'you', '.'],
-    sub: 'A Telegram bot that buys and sells memecoins, stocks and coins on BNB Chain. Other bots leave your wallet address on every trade. This one leaves a black bar.',
+    sub: 'A Telegram bot that buys and sells memecoins, stocks and coins on BNB Chain. Other bots leave your wallet address on every trade. This one covers it.',
     telegram: 'Open in Telegram', app: 'Open the app', film: 'Watch the film', length: '2:16',
     soon: 'The bot’s server is not switched on yet. Its real code already runs in the chat on this page, and the app works on its own.',
     out: 'This is all that gets out', outYours: 'You just traded. With real money, this is all that would get out',
-    outNote: 'An ordinary bot writes your wallet address where the black bar is.',
+    outNote: 'An ordinary bot writes your wallet address where this one covers it.',
     example: 'example', now: 'just now',
-    own: 'Only you see this side',
-    shut: 'Others see none of this side',
+    own: 'Your chat and balance: not on the public record',
+    shut: 'This is how much of it a stranger sees',
     real: 'This is the bot’s real code, running inside this page.',
   },
 
@@ -79,10 +81,10 @@ const en = {
     list: [
       ['Open an account', 'One tap. No name, no email, no waiting. The key that moves money is made on your phone and stays there.'],
       ['Put in a little USDT', 'Send it to your own deposit address from an exchange or a wallet. The bot tells you when it is there, and one tap moves it in. The first time, that address also needs about a cent of BNB for the network fee.'],
-      ['Order in the chat, approve on the phone', 'Type “buy 10 PEPE” or tap a button. The phone shows what you get, what it costs and what others will see. Only the yellow button moves money.'],
+      ['Order in the chat, approve on the phone', 'Type “buy 10 PEPE” or tap a button. The phone shows what you get, what it costs and what others will see. Money moves only when you press the lime “Approve” button.'],
       ['Look back as a stranger', 'About a minute later the trade is done. One switch shows your account the way everyone else sees it.'],
     ] as Array<[string, string]>,
-    alt: ['The screen after opening an account', 'The deposit screen', 'The approval screen with its yellow button', 'The account as others see it, with black bars'],
+    alt: ['The first screen of the app, with the button that opens an account', 'The deposit screen', 'The approval screen, with the button that moves the money', 'The account as others see it, covered with black glass'],
   },
 
   who: {
@@ -90,7 +92,7 @@ const en = {
     sub: 'The bot’s server keeps keys that open your balance, so it can warn you in time. The key that signs a payment is made on your phone and never leaves it.',
     cols: ['What you have', 'What you trade', 'Who you are', 'Can spend it'],
     rows: [
-      ['You', 'all of it', 'all of it', 'only you know', 'Yes, with the yellow button'],
+      ['You', 'all of it', 'all of it', 'only you know', 'Yes, by approving'],
       ['The bot’s server', 'sees it, to warn you in time', 'sees it', 'your Telegram number', 'No'],
       ['Telegram', 'only what the chat says', 'only what the chat says', 'your Telegram account', 'No'],
       ['AnomaPay’s servers', 'only what a trade uses', 'see it, to make the proof', 'an account without a name', 'No'],
@@ -98,7 +100,14 @@ const en = {
     ],
     prove: 'Do not take our word for it',
     proveSub: '<code>npm run prove:server</code> opens an account the way a phone does, takes everything the server was given, and tries to spend with it. It cannot.',
-    cases: 'A bot that can sign for you can be made to sign for someone else. Attackers drained 3 million dollars from 11 users of <a href="https://cointelegraph.com/news/banana-gun-crypto-bot-refunds-3m" rel="noopener" target="_blank">Banana Gun</a> in September 2024, and 953,000 dollars from 48 wallets of <a href="https://cointelegraph.com/news/bloom-bot-hackers-953k-faster-popcorn" rel="noopener" target="_blank">Bloom</a> users in October 2026. Both promised to pay it back.',
+    cases: {
+      head: 'What happens to bots that can pay',
+      list: [
+        ['$3 million', 'drained from 11 users of <a href="https://cointelegraph.com/news/banana-gun-crypto-bot-refunds-3m" rel="noopener" target="_blank">Banana Gun</a>, September 2024'],
+        ['$953,000', 'drained from 48 wallets of <a href="https://cointelegraph.com/news/bloom-bot-hackers-953k-faster-popcorn" rel="noopener" target="_blank">Bloom</a> users, October 2026'],
+      ] as Array<[string, string]>,
+      end: 'A bot that can sign for you can be made to sign for someone else. Both promised to pay it back.',
+    },
   },
 
   first: {
@@ -149,25 +158,26 @@ export type SiteWords = typeof en;
 const ko: SiteWords = {
   title: 'AnomaEASY: 거래는 보여도, 당신은 안 보입니다',
   about: 'BNB Chain에서 신원을 남기지 않고 거래하는 텔레그램 봇입니다. 공개 기록에는 무엇을 거래했는지만 남습니다. 이 페이지에서 가짜 돈으로 진짜 봇을 써 보세요.',
-  otherLang: 'English', langLabel: '언어 바꾸기',
+  otherLang: 'English', langLabel: '언어 바꾸기', menu: '메뉴',
   nav: { seen: '남에게 보이는 것', how: '쓰는 순서', limits: '숨겨 주지 못하는 것' },
   source: '소스 코드',
   wallet: { have: '이 브라우저에 내 지갑이 있습니다.', open: '지갑 열기' },
   paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐' },
   eyes: { mine: '내 눈', others: '남의 눈' },
+  key: { mine: '내 것', naked: '드러난 것', glass: '가려진 것' },
 
   film: { name: 'AnomaEASY 소개 영상', close: '닫기', subtitles: { en: '영어', ko: '한국어' } },
 
   hero: {
     one: '거래는 보여도,', two: ['', '당신', '은 안 보입니다.'],
-    sub: 'BNB Chain에서 밈코인, 주식, 코인을 사고파는 텔레그램 봇입니다. 다른 봇은 거래마다 내 지갑 주소를 남깁니다. 이 봇이 남기는 것은 검은 줄뿐입니다.',
+    sub: 'BNB Chain에서 밈코인, 주식, 코인을 사고파는 텔레그램 봇입니다. 다른 봇은 거래마다 내 지갑 주소를 남깁니다. 이 봇은 그 자리를 가립니다.',
     telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상 보기', length: '2분 16초',
     soon: '봇 서버는 아직 켜지 않았습니다. 진짜 봇 코드는 이 페이지의 대화창에서 이미 돌고 있고, 앱은 혼자서도 됩니다.',
     out: '밖으로 나가는 것은 이게 전부입니다', outYours: '방금 거래하셨습니다. 진짜 돈이었다면 밖으로 나가는 것은 이게 전부입니다',
-    outNote: '보통 봇은 검은 줄 자리에 내 지갑 주소를 적습니다.',
+    outNote: '보통 봇은 여기 가려진 자리에 내 지갑 주소를 적습니다.',
     example: '예시', now: '방금',
-    own: '이쪽은 나만 봅니다',
-    shut: '남들은 이쪽을 전혀 못 봅니다',
+    own: '대화와 잔고는 공개 기록에 없습니다',
+    shut: '남에게는 이쪽이 이만큼 보입니다',
     real: '진짜 봇 코드가 이 페이지 안에서 돌고 있습니다.',
   },
 
@@ -194,7 +204,7 @@ const ko: SiteWords = {
     into: (n) => `AnomaPay에 ${n} USDT 넣음`, came: (n) => `${n} USDT`,
     ordinaryNote: '이 주소를 찾은 사람은 전부를 계속 볼 수 있고, 거래할 때마다 따라 할 수 있습니다.',
     hereNote: 'AnomaPay에 돈이 들어간 것까지는 보입니다. 흔적은 거기서 끝납니다.',
-    copy: '따라 사기는 이미 자동입니다. <a href="https://www.quicknode.com/guides/quicknode-products/streams/copytrading-bot" rel="noopener" target="_blank">Quicknode의 공개 안내서</a>대로 하면, 정해 둔 지갑이 사는 것을 그대로 따라 사는 BNB Chain 봇이 만들어집니다.',
+    copy: '따라 사는 일은 이미 자동입니다. <a href="https://www.quicknode.com/guides/quicknode-products/streams/copytrading-bot" rel="noopener" target="_blank">Quicknode의 공개 안내서</a>대로 하면, 정해 둔 지갑이 사는 것을 그대로 따라 사는 BNB Chain 봇이 만들어집니다.',
   },
 
   hide: {
@@ -221,10 +231,10 @@ const ko: SiteWords = {
     list: [
       ['계좌를 엽니다', '한 번 누르면 됩니다. 이름도 이메일도 기다림도 없습니다. 돈을 움직이는 열쇠는 내 폰에서 만들어지고 거기에만 있습니다.'],
       ['USDT를 조금 넣습니다', '거래소나 지갑에서 내 입금 주소로 보냅니다. 도착하면 봇이 알려 주고, 한 번 누르면 숨은 계좌로 옮겨집니다. 처음 한 번은 네트워크 수수료로 BNB도 1센트어치쯤 필요합니다.'],
-      ['대화창에서 주문하고 폰에서 승인합니다', '“페페 10달러 사”라고 보내거나 버튼을 누릅니다. 받을 것, 드는 돈, 남에게 보일 것이 폰에 나옵니다. 돈을 움직이는 것은 노란 버튼뿐입니다.'],
+      ['대화창에서 주문하고 폰에서 승인합니다', '“페페 10달러 사”라고 보내거나 버튼을 누릅니다. 받을 것, 드는 돈, 남에게 보일 것이 폰에 나옵니다. 돈은 연두색 “승인” 버튼을 눌러야 움직입니다.'],
       ['남의 눈으로 돌아봅니다', '1분쯤 뒤 거래가 끝납니다. 스위치를 한 번 누르면 내 계좌가 남들에게 보이는 모습 그대로 나옵니다.'],
     ],
-    alt: ['계좌를 연 뒤의 화면', '입금 화면', '노란 버튼이 있는 승인 화면', '검은 줄로 가려진, 남에게 보이는 내 계좌'],
+    alt: ['계좌 만들기 버튼이 있는 앱의 첫 화면', '입금 화면', '돈을 움직이는 버튼이 있는 승인 화면', '검은 유리로 가려진, 남에게 보이는 내 계좌'],
   },
 
   who: {
@@ -232,7 +242,7 @@ const ko: SiteWords = {
     sub: '봇 서버에는 잔고를 열어 보는 열쇠가 있습니다. 그래서 제때 알려 줄 수 있습니다. 돈을 보내는 서명 열쇠는 내 폰에서 만들어지고 밖으로 나가지 않습니다.',
     cols: ['가진 것', '거래 내용', '내가 누구인지', '돈을 쓸 수 있나'],
     rows: [
-      ['나', '전부', '전부', '나만 압니다', '예, 노란 버튼으로'],
+      ['나', '전부', '전부', '나만 압니다', '예, 승인하면'],
       ['봇 서버', '제때 알리려고 봅니다', '봅니다', '텔레그램 번호', '아니요'],
       ['텔레그램', '대화에 나온 만큼만', '대화에 나온 만큼만', '내 텔레그램 계정', '아니요'],
       ['AnomaPay 서버', '거래에 쓰는 만큼만', '증명을 만드느라 봅니다', '이름 없는 계좌 하나', '아니요'],
@@ -240,7 +250,14 @@ const ko: SiteWords = {
     ],
     prove: '말로만 믿지 마세요',
     proveSub: '<code>npm run prove:server</code>는 폰이 하는 그대로 계좌를 열고, 서버가 받은 것을 전부 꺼내 그것으로 돈을 써 보려 합니다. 쓸 수 없습니다.',
-    cases: '나 대신 서명할 수 있는 봇은 남을 위해 서명하게 될 수도 있습니다. 2024년 9월에는 <a href="https://cointelegraph.com/news/banana-gun-crypto-bot-refunds-3m" rel="noopener" target="_blank">Banana Gun</a> 이용자 11명에게서 300만 달러가, 2026년 10월에는 <a href="https://cointelegraph.com/news/bloom-bot-hackers-953k-faster-popcorn" rel="noopener" target="_blank">Bloom</a> 이용자의 지갑 48개에서 95만 3천 달러가 빠져나갔습니다. 두 곳 모두 돌려주겠다고 했습니다.',
+    cases: {
+      head: '돈을 보낼 수 있는 봇에 생긴 일',
+      list: [
+        ['300만 달러', '2024년 9월, <a href="https://cointelegraph.com/news/banana-gun-crypto-bot-refunds-3m" rel="noopener" target="_blank">Banana Gun</a> 이용자 11명에게서 빠져나감'],
+        ['95만 3천 달러', '2026년 10월, <a href="https://cointelegraph.com/news/bloom-bot-hackers-953k-faster-popcorn" rel="noopener" target="_blank">Bloom</a> 이용자의 지갑 48개에서 빠져나감'],
+      ],
+      end: '나 대신 서명할 수 있는 봇은 남을 위해 서명하게 될 수도 있습니다. 두 곳 모두 돌려주겠다고 했습니다.',
+    },
   },
 
   first: {

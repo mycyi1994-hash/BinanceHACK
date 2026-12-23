@@ -11,7 +11,7 @@ import { DexScreenerPrices } from '../../src/core/market';
 import { type PriceSource, PracticePrices } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
 import { lastTrade } from '../../src/core/trail';
-import { message } from './message';
+import { KEY, message } from './message';
 import { chain } from './page';
 import { SITE } from './texts';
 
@@ -258,8 +258,7 @@ export class Chat {
       for (const b of row) {
         const key = document.createElement('button');
         key.type = 'button';
-        // Yellow stays with the one button that moves money.
-        if (b.data?.startsWith('ok:')) key.className = 'go';
+        key.className = KEY[b.style ?? 'plain'];
         key.innerHTML = `<span class="t">${esc(b.text)}</span>`;
         key.onclick = () => {
           // One press for each message at a time: the second one of a double click asks for nothing new.

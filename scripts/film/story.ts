@@ -46,19 +46,19 @@ const record: Play = async (c) => {
   await line.to('copy');
   await c.cue('copies');
   await line.end(0.6);
-  await c.wipe('white');
+  await c.wipe('cream');
 };
 
-// ---------- 2. the black bar ----------
+// ---------- 2. black glass goes over you ----------
 
-const bar: Play = async (c) => {
+const glass: Play = async (c) => {
   await c.cue('start');
   await c.run(0.55);
-  let line = c.say('bar');
-  await line.to('black', 0.05);
+  let line = c.say('glass');
+  await line.to('behind', 0.05);
   await c.cue('strike');
   await line.to('Everyone', 0.45);
-  await c.film('toggle', '.one-paper', 'away');
+  await c.film('toggle', '.papers', 'away');
   await c.run(0.35);
   await c.cue('everyone');
   await line.to('No', 0.1);
@@ -137,6 +137,8 @@ const deposit: Play = async (c) => {
 const write: Play = async (c) => {
   await c.skip(20);
   await c.until('#buy');
+  // The new screen is all there before it goes down.
+  for (const ms of [0, 400]) await c.film('step', ms, ms);
   await c.stage.look(ID, c.world);
   await c.cue('write');
   await c.slide(false);
@@ -149,6 +151,10 @@ const write: Play = async (c) => {
   await c.film('me', 'buy 10 usdt of pepe');
   await c.run(0.25);
   await c.film('typing', true);
+  for (const thing of ['pepe', 'tesla', 'gold']) {
+    await line.to(thing, 0.1);
+    await c.cue(thing);
+  }
   await line.end(0.1);
 };
 
@@ -165,7 +171,8 @@ const approve: Play = async (c) => {
   await c.tap('.keys [data-app]', { inApp: false, then: () => c.slide(true) });
   await c.look(...WHOLE, 0.6);
   await line.to('and', 0.2);
-  await c.look(1.55, 195, 480, 1080, 420, 0.8);
+  await c.film('scrollApp', '.paper', 330, 900);
+  await c.look(1.5, 195, 440, 1080, 405, 0.8);
   await line.to('before', 0.1);
   await c.look(1.2, 195, 480, 1080, 480, 0.6);
   await line.end(0.1);
@@ -193,7 +200,7 @@ const proof: Play = async (c) => {
 const done: Play = async (c) => {
   c.world.stages = [];
   c.world.outcome = 'completed';
-  await c.until('.stampmark');
+  await c.until('.gotten');
   // The cut is on the way from one screen to the next, not on the empty moment between them.
   for (const ms of [0, 70]) await c.film('step', ms, ms);
   await c.cue('done');
@@ -224,21 +231,22 @@ const flip: Play = async (c) => {
 const ordinary: Play = async (c) => {
   await c.until('.level');
   await c.cue('ordinary');
-  await c.look(1.4, 195, 330, 1080, 405, 0.6);
+  await c.film('scrollApp', '.against', 210, 700);
+  await c.look(1.5, 195, 340, 1080, 405, 0.7);
   const line = c.say('ordinary');
-  await line.to('ordinary', 0.3);
-  await c.tap('#compare [data-at="1"]');
+  await line.to('ordinary', 0.1);
+  await c.film('on', 'naked');
   await line.end(0.7);
 };
 
 const honest: Play = async (c) => {
   await c.cue('honest');
   const line = c.say('honest');
-  await c.tap('#compare [data-at="0"]');
+  await c.film('on', 'night');
   await c.film('scrollApp', '.level', 230, 900);
   await c.look(1.5, 195, 380, 1080, 405, 0.9);
   await line.end(0.8);
-  await c.wipe('white');
+  await c.wipe('cream');
 };
 
 // ---------- 4. the crowd ----------
@@ -317,7 +325,7 @@ const prove: Play = async (c) => {
   await line.to('cannot', 0.1);
   await c.film('print', shown(output.at(-1)!));
   await line.end(1);
-  await c.wipe('white');
+  await c.wipe('naked');
 };
 
 // ---------- 7. what it cannot hide ----------
@@ -333,7 +341,7 @@ const limits: Play = async (c) => {
   await line.to('crowd', 0.4);
   await c.cue('small');
   await line.end(0.9);
-  await c.wipe('night');
+  await c.wipe('end');
 };
 
 // ---------- 8. the end ----------
@@ -356,7 +364,7 @@ const end: Play = async (c) => {
 
 export const STORY: Array<{ scene: string; parts: Record<string, Play> }> = [
   { scene: 'record', parts: { record } },
-  { scene: 'bar', parts: { bar } },
+  { scene: 'glass', parts: { glass } },
   { scene: 'phone', parts: { open, deposit, write, approve, proof, done, flip, ordinary, honest } },
   { scene: 'crowd', parts: { crowd } },
   { scene: 'watch', parts: { watch } },

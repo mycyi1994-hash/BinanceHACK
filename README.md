@@ -1,4 +1,4 @@
-<a href="https://mycyi1994-hash.github.io/BinanceHACK/"><img src="docs/pictures/1-cover.png" alt="The web page of AnomaEASY. On the left what everybody sees: a public record with the time, what was paid, what was bought, and a black bar where the trader would be. On the right the chat with the bot, which only you see."></a>
+<a href="https://mycyi1994-hash.github.io/BinanceHACK/"><img src="docs/pictures/1-cover.png" alt="The web page of AnomaEASY. On the left what everybody sees: a public record with the time, what was paid, what was bought, and black glass where the trader would be. On the right, behind a wall of black glass, the chat with the bot, which only you see."></a>
 
 # AnomaEASY
 
@@ -22,9 +22,9 @@ its own. Not made by Anoma, AnomaPay, Binance or Telegram.
 
 | Do this | and see this |
 |---|---|
-| On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then the yellow button | You own PEPE. On the other side of the page a slip of paper comes out: with real money, that is all the world would get |
+| On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then **Approve** | You own PEPE. On the other side of the wall a slip comes out: with real money, that is all the world would get |
 | Press **Make PEPE fall 12%** | The bot speaks first. It asks, and sells nothing |
-| Press **Others see** | Your whole side of the page goes black. **You see** brings it back |
+| Press **Others see** | Your whole side of the page turns into black glass. **You see** brings it back |
 | Go down to **How well hidden?** and move the slider | The rule the bot uses, with numbers counted on BNB Chain just now |
 | `npm install && npm run prove:server` | An intruder takes everything the bot's server has, tries to pay with it, and cannot |
 
@@ -47,8 +47,8 @@ in October 2026. Both promised to pay it back.
 ![The same account twice: the way its owner sees it, and the way everybody else does](docs/pictures/2-two-pairs-of-eyes.png)
 
 Privacy is hard to believe in, because it cannot be seen. Here one switch shows your account the way
-everybody else gets it: black bars for the address, the balance, the coins and the trades, next to what an
-ordinary bot would have given away. Below that stands what a stranger **can** still find, and who sees more
+everybody else gets it: black glass over the address, the balance, the coins and the trades, next to what an
+ordinary bot would have given away, in red. Below that stands what a stranger **can** still find, and who sees more
 than a stranger. Ask about your last trade, and its public record is fetched and searched for your address:
 you see what was read, and whether you are in it.
 
@@ -76,7 +76,7 @@ screen that shows it says so.
 
 Nobody can watch a hidden balance from outside, so the usual alert tools are blind to it. The bot is not: it
 tells you when money arrived, when a coin fell or rose to your line, when a price was reached and when a
-scheduled buy is due. Then it waits. Nothing is traded until you press the yellow button on your phone.
+scheduled buy is due. Then it waits. Nothing is traded until you approve it on your phone.
 
 ### 4. The bot can look. Only your phone can pay
 
@@ -101,10 +101,10 @@ And the phone app itself is watched. While the real screens are pressed through 
 ## From Start to the first trade
 
 <p>
-<img src="docs/shots/en-open.webp" width="24%" alt="The account is open: step 1 of 3 is done">
+<img src="docs/shots/en-open.webp" width="24%" alt="The first screen of the app: a public record with black glass over the trader, and the button that opens an account">
 <img src="docs/shots/en-deposit.webp" width="24%" alt="The deposit address with a QR code">
-<img src="docs/shots/en-approve.webp" width="24%" alt="An order on the phone: what you get, what you pay, the fee, what others will see, and the yellow button">
-<img src="docs/shots/en-others.webp" width="24%" alt="The account as others see it, with black bars">
+<img src="docs/shots/en-approve.webp" width="24%" alt="An order on the phone: what you get, what you pay, the fee, what others will see, and the button that approves">
+<img src="docs/shots/en-others.webp" width="24%" alt="The account as others see it, covered with black glass, and in red what an ordinary bot would show">
 </p>
 
 1. **Open an account.** One tap. No name, no email, no waiting: an AnomaPay account is a set of keys.
@@ -210,8 +210,8 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 350 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 136 checks |
-| The web page | The same: `npm run walk:page`, 70 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 141 checks |
+| The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
@@ -278,7 +278,7 @@ pays each new account's one permission, so nobody needs BNB to begin. It pays on
 holds a deposit, once per address, and for at most three addresses per person. `AI_ORDERS=on`, together with an
 `ANTHROPIC_API_KEY`, sends sentences the bot does not understand to Claude. Only that sentence and the public
 list of coins are sent. The bot says in its help that it does so, shows what Claude made of the sentence and asks
-whether that is right; the same limits and the same yellow button apply after that.
+whether that is right; the same limits and the same approval on the phone apply after that.
 
 The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
 talks to AnomaPay. Only one copy of the bot may run with one token.
@@ -304,6 +304,8 @@ docs/         what GitHub Pages serves: the page, the app in docs/app, the pictu
 
 ## Licence
 
-[MIT](LICENSE). The font is [Wanted Sans](https://github.com/wanteddev/wanted-sans) under the
-[SIL Open Font License](miniapp/src/fonts/OFL.txt), cut down to the letters used here. The voice in the film is
+[MIT](LICENSE). The fonts are [Nata Sans](https://github.com/dnlzqn/nata-sans),
+[Wanted Sans](https://github.com/wanteddev/wanted-sans) for Korean, and the coin faces from
+[Noto Emoji](https://github.com/googlefonts/noto-emoji), all under the
+[SIL Open Font License](miniapp/src/fonts/OFL.txt) and cut down to the signs used here. The voice in the film is
 made by the open model [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0).

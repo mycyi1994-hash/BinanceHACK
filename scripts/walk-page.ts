@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { type Bot, page } from '../site/src/page.js';
-import { check, perform, shot, text, until } from './walk/report.js';
+import { check, measure, perform, shot, text, until } from './walk/report.js';
 import { type Look, ROOT, type World, newWorld, openBrowser } from './walk/stage.js';
 
 const PORT = 5205;
@@ -48,6 +48,17 @@ async function arrive(p: any, at = HOME): Promise<void> {
   await p.goto(at);
   await p.locator('#log .keys').first().waitFor();
 }
+/** Goes down the whole page, one window after the other, and measures each. */
+async function down(p: any, name: string): Promise<void> {
+  await p.evaluate(() => (document.documentElement.style.scrollBehavior = 'auto'));
+  for (let i = 0, last = -1; ; i++) {
+    const at = await p.evaluate((n: number) => (scrollTo(0, n * innerHeight * 0.8), scrollY), i);
+    if (at === last) break;
+    last = at;
+    await shot(p, `${name}-${String(i).padStart(2, '0')}`);
+  }
+  await p.evaluate(() => scrollTo(0, 0));
+}
 /** The way into the app. Once the bot is hosted, the way to the bot stands before it. */
 const wallet = (p: any) => p.locator('.ways a[href="./app/"]').first();
 const wide = (p: any): Promise<number> => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -59,7 +70,7 @@ const acts: Record<string, () => Promise<void>> = {
     const { p, hosts } = await visitor({ lang: 'en' });
     await arrive(p);
     check('first screen: what it is, and the bot already talking in practice', /Everyone sees the trade\./.test(await text(p, 'h1')) && /Practice is on/.test(await text(p, '#log')), (await text(p, '#log')).slice(0, 90));
-    check('first screen: the word that nobody sees gets its black bar', await until(() => p.locator('h1.struck').count()));
+    check('first screen: the word that nobody sees goes under the glass', await until(() => p.locator('h1.struck').count()));
     check('no wallet in this browser: nothing is said about one', !(await p.locator('#have').isVisible()));
     await until(async () => /just now/.test(await text(p, '#counted')));
     check('the counter comes from the chain', /just now: 11,659 hidden records, 18 from the last 24 hours/.test(await text(p, '#counted')), await text(p, '#counted'));
@@ -140,6 +151,8 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#slips .paper').nth(1).waitFor();
     const paper = await text(p, '#slips .paper:last-child');
     check('a practice trade: a slip comes out with the trade and without the trader', /Paid 10 USDT Got 2,500,000 PEPE Trader/.test(paper) && !/0x/.test(paper), paper);
+    // The slip has come all the way out.
+    await p.waitForTimeout(1_200);
     await shot(p, 'traded');
     await until(async () => /practice trades you just made/.test(await text(p, '#whose')));
     const [naked, hidden] = [await text(p, '.answer.naked .paper'), await text(p, '.answer.hidden .paper')];
@@ -153,7 +166,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('the price falls: the bot speaks first, and sells nothing by itself', /is down 12/.test(alert) && /Nothing is sold until you approve/.test(alert), alert.slice(0, 160));
 
     await p.locator('#eyes [data-at="1"]').click();
-    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /Others see none/.test(await text(p, '#own')));
+    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /how much of it a stranger sees/.test(await text(p, '#own')) && (await p.locator('#in .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity)) !== '1');
     await shot(p, 'others');
     await p.locator('[data-coin="TSLAB"]').click();
     const asked = await until(async () => /Tesla/.test(await text(p, '#log .msg:last-child')));
@@ -287,7 +300,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#crowdeyes [data-at="1"]').click();
     check('seen by others, the own dot is one of many', (await p.locator('.hide.others').count()) === 1 && (await p.locator('#which').getAttribute('aria-hidden')) === 'false');
     // Four records are one trade: 18 a day are 126 in a week, and those are 32 trades. One more dot is the own one.
-    check('the dots are trades, not records', /about 126 hidden records in that time, as many as 32 trades do\. Each dot is one trade/.test(await text(p, '#dots')) && (await p.locator('#crowd circle').count()) === 33, await text(p, '#dots'));
+    check('the dots are trades, not records', /about 126 hidden records in that time, as many as 32 trades do\. Each dot is one trade/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 33, await text(p, '#dots'));
   },
 
   async 'the app next door'() {
@@ -315,21 +328,40 @@ const acts: Record<string, () => Promise<void>> = {
     check('opened by Telegram at the old address: goes on to the app with what Telegram added', p.url().includes('/app/#tgWebAppData=x'), p.url());
   },
 
+  async 'from top to bottom'() {
+    await Promise.all(
+      ([['en', false, 1440, 900], ['ko', true, 1440, 900], ['ko', false, 390, 844], ['en', true, 320, 568]] as const).map(async ([lang, dark, width, height]) => {
+        const { p } = await visitor({ lang, dark, width, height });
+        await arrive(p);
+        await down(p, `page-${lang}-${width}`);
+      }),
+    );
+    // The links of a narrow window stand behind a button.
+    const { p } = await visitor({ lang: 'en', width: 390, height: 844 });
+    await arrive(p);
+    const link = p.locator('#links a[href="#limits"]');
+    check('a narrow window: the links open from a button', !(await link.isVisible()) && (await p.locator('#menu').click(), await until(() => link.isVisible())));
+    await shot(p, 'page-menu');
+    await link.click();
+    check('and one of them leads there and closes them', (await until(async () => Math.abs(await p.locator('#limits').evaluate((e: Element) => e.getBoundingClientRect().top)) < 4)) && !(await link.isVisible()));
+  },
+
   async 'every window'() {
     const bad: string[] = [];
     await Promise.all(
       (['en', 'ko'] as const).map(async (lang) => {
-        const { p } = await visitor({ lang });
-        for (const [width, height] of [[320, 568], [360, 740], [430, 932], [768, 1024], [960, 700], [1024, 768], [1280, 720], [1366, 768], [1440, 790], [1920, 1080], [2560, 1300]]) {
+        const { p } = await visitor({ lang, calm: true });
+        for (const [width, height] of [[320, 568], [360, 740], [430, 932], [768, 1024], [960, 700], [1024, 768], [1280, 720], [1366, 657], [1440, 789], [1920, 1080], [2560, 1300]]) {
           await p.setViewportSize({ width, height });
           await arrive(p);
           if ((await wide(p)) > 0) bad.push(`${lang} ${width}: ${await wide(p)} px too wide`);
+          bad.push(...(await measure(p)).map((x) => `${lang} ${width}: ${x}`));
           const slip = await p.locator('#slips .paper').evaluate((e: Element) => e.getBoundingClientRect().bottom - innerHeight);
           if (width > 960 && slip > 0) bad.push(`${lang} ${width}×${height}: the slip of paper is ${Math.round(slip)} px below the first screen`);
         }
       }),
     );
-    check('from 320 to 2560 pixels: nothing sticks out sideways, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
+    check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
   },
 };
 

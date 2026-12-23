@@ -53,7 +53,7 @@ engine.see(ME, lang);
 scene(say('Start, and try it with pretend money', '시작하고, 가짜 돈으로 해 보기'));
 await type('/start');
 await press('practice:on');
-scene(say('Buy without typing', '글을 쓰지 않고 사기'));
+scene(say('Buy without typing', '글을 쓰지 않고 사 보기'));
 await press('buy:c:PEPE');
 await lastOrder(say('buy 10 PEPE', '페페 10달러 사'));
 await type(say('balance', '잔고'));
