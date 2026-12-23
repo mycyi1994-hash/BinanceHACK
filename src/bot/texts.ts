@@ -65,6 +65,7 @@ const en = {
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', most: 'Most', tradeList: 'What can I trade?',
     perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
     waitCrowd: 'Tell me when it is a better moment', keepSome: 'Keep a little back', forget: 'Delete everything', yes: 'Yes, that is right', no: 'No',
+    claudeNow: 'Ask Claude', claudeNo: 'No, thanks', claudeOn: 'Let Claude help', claudeOff: 'Stop asking Claude',
   },
   practiceTag: '🧪 <i>Practice</i>\n\n',
 
@@ -128,14 +129,24 @@ const en = {
   },
   oddWords: (odd: string[]) => `\n\nWhat I do not know: ${odd.slice(0, 5).map((x) => `“${esc(x.slice(0, 30))}”`).join(', ')}`,
   readByClaude: '\n\n<i>I could not read your sentence, so Claude read it for me.</i>',
-  helpClaude: '\n\nA sentence I cannot read goes to Claude, an AI made by Anthropic, which tells me what it means. Only that sentence is sent, without your name or account.',
+  claudeToo: '\n\n<i>I asked Claude as well. That did not help.</i>',
+  claudeAsk: '\n\nMay I ask Claude, an AI made by Anthropic, when I cannot read a sentence? Only that sentence goes there, exactly as you typed it, without your name or account. You can change this under Help.',
+  claudeOn: (again: boolean) => `From now on I ask Claude when I cannot read a sentence.${again ? ' Please type yours again.' : ''}`,
+  claudeOff: 'All right. Nothing you type goes to Claude.',
+  helpClaude: (on: boolean): string =>
+    on
+      ? '\n\nA sentence I cannot read goes to Claude, an AI made by Anthropic, which tells me what it means. Only that sentence is sent, exactly as you typed it. I add neither your name nor your account, so leave them out of it too. What looks like secret words, a key or an address never goes there.'
+      : '\n\nIf you allow it, a sentence I cannot read goes to Claude, an AI made by Anthropic, which tells me what it means. Only that sentence is sent, exactly as you typed it, without your name or account.',
   nothingOpen: 'No order is waiting, so nothing will be traded.\n\nPrice alerts and scheduled buys can be stopped in their lists.',
   tooLate: 'It is already on its way and cannot be stopped. I will tell you here when it is done.',
   thanks: 'You are welcome.',
-  secret: (what: 'words' | 'key', deleted: boolean) =>
-    `🔒 <b>That looked like ${what === 'words' ? 'the secret words of an account' : 'the secret key of an account'}. ${deleted ? 'I deleted your message' : 'Please delete your message now'}</b>\n\n` +
+  secret: (what: 'words' | 'key', deleted: boolean, several: boolean) =>
+    `🔒 <b>That looked like ${what === 'words' ? 'the secret words of an account' : 'the secret key of an account'}. ${deleted ? 'I deleted your message' : 'Please delete your message'}${several ? 's' : ''}${deleted ? '' : ' now'}</b>\n\n` +
     `I kept nothing of it. But chats with bots pass through Telegram’s servers, so it may no longer be secret. If it belongs to your account, open a new one in the wallet’s settings. Then open the old one again, press Send and choose “My other account on this phone”.${what === 'key' ? ' If it was only the number of a transaction, all is well.' : ''}\n\n` +
     'Type it nowhere but in the wallet itself. I will never ask for it.',
+  maybeWords:
+    'I did not understand that. Try <code>buy 10 PEPE</code> or <code>balance</code>.\n\n' +
+    'If these were secret words of an account, delete your message now and type them only in the wallet itself. I passed nothing on.',
   oldButton: 'That button no longer works.',
   tooFast: 'That was a lot at once. Please try again in a few seconds.',
   onlyText: 'I can only read text. Type for example <code>buy 10 PEPE</code>, or tap Menu.',
@@ -395,6 +406,7 @@ const ko: Words = {
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', most: '대부분', tradeList: '살 수 있는 것 보기',
     perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
     waitCrowd: '더 좋은 때 알려 주기', keepSome: '조금 남기기', forget: '모두 지우기', yes: '네, 맞습니다', no: '아니요',
+    claudeNow: 'Claude에게 묻기', claudeNo: '묻지 않기', claudeOn: 'Claude 도움 켜기', claudeOff: 'Claude 도움 끄기',
   },
   practiceTag: '🧪 <i>연습</i>\n\n',
 
@@ -456,7 +468,14 @@ const ko: Words = {
   },
   oddWords: (odd) => `\n\n모르는 말: ${odd.slice(0, 5).map((x) => `“${esc(x.slice(0, 30))}”`).join(', ')}`,
   readByClaude: '\n\n<i>제가 읽지 못한 문장이라 Claude가 대신 읽었습니다.</i>',
-  helpClaude: '\n\n제가 읽지 못하는 문장은 Anthropic의 AI인 Claude에게 보내 뜻을 물어봅니다. 그 문장만 보내고, 이름이나 계좌는 보내지 않습니다.',
+  claudeToo: '\n\n<i>Claude에게도 물어봤지만 알아내지 못했습니다.</i>',
+  claudeAsk: '\n\n제가 못 읽는 문장은 Anthropic의 AI인 Claude에게 물어봐도 될까요? 그 문장만 쓰신 그대로 보내고, 이름이나 계좌는 보내지 않습니다. 도움말에서 언제든 바꿀 수 있습니다.',
+  claudeOn: (again) => `이제 못 읽는 문장은 Claude에게 물어보겠습니다.${again ? ' 방금 쓰신 문장을 다시 보내 주세요.' : ''}`,
+  claudeOff: '알겠습니다. 쓰신 글은 Claude에게 보내지 않습니다.',
+  helpClaude: (on) =>
+    on
+      ? '\n\n제가 못 읽는 문장은 Anthropic의 AI인 Claude에게 보내 뜻을 물어봅니다. 그 문장만 쓰신 그대로 보냅니다. 이름이나 계좌를 덧붙이지 않으니, 문장에도 적지 마세요. 비밀 단어, 열쇠, 주소처럼 보이는 글은 보내지 않습니다.'
+      : '\n\n허락하시면, 제가 못 읽는 문장은 Anthropic의 AI인 Claude에게 보내 뜻을 물어봅니다. 그 문장만 쓰신 그대로 보내고, 이름이나 계좌는 보내지 않습니다.',
   nothingOpen: '기다리는 주문이 없습니다. 아무것도 거래되지 않습니다.\n\n가격 알림과 예약은 각 목록에서 지울 수 있습니다.',
   tooLate: '이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
   thanks: '별말씀을요.',
@@ -464,6 +483,9 @@ const ko: Words = {
     `🔒 <b>계좌의 ${what === 'words' ? '비밀 단어' : '비밀 열쇠'}처럼 보입니다. ${deleted ? '보내신 글을 지웠습니다' : '보내신 글을 지금 지워 주세요'}</b>\n\n` +
     `저는 그 글을 남겨 두지 않았습니다. 하지만 봇과의 대화는 텔레그램 서버를 거치므로 이제 비밀이 아닐 수 있습니다. 내 계좌의 것이라면 지갑 설정에서 새 계좌를 만드세요. 그다음 전에 쓰던 계좌를 다시 열고 “보내기”에서 “이 폰의 내 다른 계좌”를 골라 돈을 옮기세요.${what === 'key' ? ' 거래 번호였다면 괜찮습니다.' : ''}\n\n` +
     '지갑 화면 말고는 어디에도 적지 마세요. 저는 절대 묻지 않습니다.',
+  maybeWords:
+    '무슨 뜻인지 모르겠습니다. <code>페페 10달러 사</code>나 <code>잔고</code>처럼 보내 보세요.\n\n' +
+    '혹시 계좌의 비밀 단어였다면 지금 그 글을 지우고, 지갑 화면에만 적으세요. 저는 아무 데도 넘기지 않았습니다.',
   oldButton: '이 버튼은 이제 쓸 수 없습니다.',
   tooFast: '한꺼번에 너무 많이 왔습니다. 몇 초 뒤에 다시 해 주세요.',
   onlyText: '저는 글자만 읽을 수 있습니다. <code>페페 10달러 사</code>처럼 적거나 메뉴를 눌러 주세요.',

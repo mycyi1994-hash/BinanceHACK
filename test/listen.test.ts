@@ -44,6 +44,8 @@ describe('listening to Telegram', () => {
     await over;
     expect(asked.map(([method, about]) => [method, about?.offset, about?.timeout])).toEqual([['getMe', undefined, undefined], ['deleteWebhook', undefined, undefined], ['getUpdates', 0, 30], ['getUpdates', 9, 30], ['getUpdates', 9, 30], ['getUpdates', 13, 30], ['getUpdates', 13, 0]]);
     expect(log).toEqual([]);
+    // A secret can also be written into an older message. That is reported as an edited one.
+    expect(asked.find(([method]) => method === 'getUpdates')![1].allowed_updates).toEqual(['message', 'edited_message', 'callback_query']);
   });
 
   it('goes on after an update that could not be handled', async () => {

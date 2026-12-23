@@ -57,8 +57,7 @@ export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: 
     const changePct = (value / p.cost - 1) * 100;
     const at = { symbol: p.symbol, cost: p.cost, value, changePct };
     if (rules.stopLossPct !== null && !p.alerted && changePct <= -rules.stopLossPct) hits.push({ line: 'stop', ...at });
-    // An older saved file has no profit line yet: no line means no alert.
-    else if (rules.takeProfitPct && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });
+    else if (rules.takeProfitPct !== null && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });
   }
   return hits;
 }

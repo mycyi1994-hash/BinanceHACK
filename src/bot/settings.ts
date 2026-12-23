@@ -14,8 +14,8 @@
 //                      yours). Gets a short message when something breaks, at most one an hour per
 //                      kind of trouble, and never about whom.
 //   TELEGRAM_API_ROOT  optional: where Telegram's Bot API answers, if you run a copy of its server
-//   AI_ORDERS          optional, "on": sentences the built-in reader does not understand are sent to
-//                      Claude to name the order (see understand.ts); needs Anthropic credentials
+//   AI_ORDERS          optional, "on": Claude may be asked about sentences the built-in reader does
+//                      not understand, if the person agrees (see understand.ts); needs Anthropic credentials
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 

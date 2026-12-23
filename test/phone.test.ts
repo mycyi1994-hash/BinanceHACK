@@ -26,7 +26,7 @@ vi.mock('../miniapp/src/nav.js', () => ({ lock: () => undefined, toast: () => un
 type Asked = { path: string; method: string; headers: Record<string, string>; body: any };
 const chain = chainOf(SNAPSHOT);
 const usdt = findToken(chain, 'USDT')!;
-const rules = { perTrade: 100, perDay: 300, takeProfit: null, stopLoss: null } as unknown as Me['rules'];
+const rules: Me['rules'] = { maxPerTrade: 100, maxPerDay: 300, takeProfitPct: null, stopLossPct: null };
 const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, waiting: false, paysGas: false, practice: null, ...part });
 
 let kept: Map<string, string>;
@@ -105,6 +105,29 @@ describe('opening the app', () => {
     await vi.advanceTimersByTimeAsync(200);
     await met;
     expect(app.state).toMatchObject({ me: null, practice: { practice: true } });
+  });
+
+  it('does without a bot whose answer makes no sense, whatever that says it is', async () => {
+    const book = { cash: 5, positions: [], trail: [] };
+    const odd = [
+      {}, [], '<html>Your app is starting…</html>', null, { ok: true }, me({ mode: 'demo' as never }), me({ lang: 'de' as never }), { ...me(), lang: undefined }, { ...me(), practising: undefined }, me({ practising: 'yes' as never }),
+      me({ payAddress: '<b>x</b>' }), me({ payAddress: 7 as never }), { ...me(), payAddress: undefined }, { ...me(), rules: undefined }, me({ rules: {} as never }), me({ rules: { ...rules, maxPerDay: '<img src=x>' as never } }),
+      { ...me(), practice: undefined }, me({ practice: {} as never }), me({ practice: { ...book, cash: '5' as never } }), me({ practice: { ...book, positions: null as never } }), me({ practice: { ...book, trail: {} as never } }),
+    ];
+    for (const answer of odd) {
+      bot.answer = () => [200, answer];
+      const app = await open();
+      await app.meet();
+      expect([app.state.me, app.state.lang, app.state.practice], JSON.stringify(answer)).toEqual([null, 'en', null]);
+      await expect(app.setRule('maxPerDay', 100), JSON.stringify(answer)).rejects.toEqual(problem('botDown'));
+      expect(app.state.me).toBeNull();
+    }
+    for (const right of [me(), me({ lang: null }), me({ mode: 'practice', practising: true, practice: book as never, lang: 'ko' }), me({ hasAccount: true, payAddress: '3xYz' })]) {
+      bot.answer = () => [200, right];
+      const app = await open();
+      await app.meet();
+      expect([app.state.me, !!app.state.practice]).toEqual([right, right.practising]);
+    }
   });
 
   it('asks nobody in an ordinary browser', async () => {

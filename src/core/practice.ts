@@ -23,6 +23,12 @@ export interface Book {
   given?: number;
 }
 
+/** Whether what was read from somewhere can be such an account. */
+export function isBook(x: unknown): x is Book {
+  const { cash, positions, trail = [] } = (x ?? {}) as Partial<Book>;
+  return Number.isFinite(cash) && Array.isArray(positions) && Array.isArray(trail);
+}
+
 export function newBook(at: number): Book {
   return topUp({ cash: 0, positions: [], trail: [] }, at - PUT_IN_BEFORE);
 }

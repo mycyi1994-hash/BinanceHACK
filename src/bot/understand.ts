@@ -3,7 +3,8 @@
 // limits and the same approval on the phone as a typed order.
 //
 // What is sent to Anthropic: the one sentence the user typed and the public list of tradable
-// tokens. Never balances, addresses, keys or history.
+// tokens. Never balances, addresses, keys or history. Who may be asked for, and which sentences may
+// be shown at all, is decided in engine.ts: only after the person has said yes.
 //
 // Status: the checks on the model's answer are covered by tests; the call itself has not been
 // run against the live API from this repository.
@@ -81,8 +82,6 @@ export function createUnderstand(chain: ChainSettings, onTrouble: (error: unknow
   /** Asked once at the start, and free: may this model be used with the credentials set here? */
   const check = async (): Promise<void> => void (await client.models.retrieve(MODEL).catch(onTrouble));
   const read = async (text: string): Promise<Intent | null> => {
-    // An order is one short sentence. Anything long is not sent anywhere.
-    if (text.length > 300) return null;
     try {
       const response = await client.beta.messages.parse(
         {

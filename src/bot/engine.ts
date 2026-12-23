@@ -6,7 +6,7 @@
 // - The person's own limits are checked before an order is even offered.
 // - Pretend money and real money never mix. Each person has one book for each, every order says
 //   which one it belongs to, and every message about pretend money says so.
-import { secretIn } from '../core/backup.js';
+import { listed, secretIn } from '../core/backup.js';
 import { type Intent, type Question, parseIntent } from '../core/orders.js';
 import { type Lang, langOf } from '../core/lang.js';
 import type { Rules } from '../core/rules.js';
@@ -18,6 +18,7 @@ import { chainNews } from './chain-news.js';
 import { choosing, timeOf } from './choosing.js';
 import { type Desk, type EngineOptions, openDesk } from './desk.js';
 import { eyeView } from './eye.js';
+import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
 import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
@@ -37,6 +38,17 @@ type Phone = ReturnType<typeof phoneNews>;
 /** A question the bot asked waits this long for a typed answer. */
 const QUESTION_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
+/** So many words of the list, in messages that hold nothing else, are not chance any more. */
+const IN_PIECES = 10;
+
+/**
+ * What may be shown to the helper: one short sentence. Nothing that was copied, such as a link, an
+ * address or a key, and nothing that looks like the words of an account.
+ */
+function mayBeShown(text: string): boolean {
+  const { words, known } = listed(text);
+  return text.length <= 300 && !/\S{31}/.test(text) && known < words * 0.8;
+}
 
 export class Engine {
   private readonly desk: Desk;
@@ -48,13 +60,21 @@ export class Engine {
   private readonly phone: ReturnType<typeof phoneNews>;
   private readonly chain: ReturnType<typeof chainNews>;
   /** What each person was asked last, and about which money: "15" then answers "How much?". */
-  private readonly asked = new Map<number, { question: Question; at: number; practice: boolean }>();
+  private readonly asked: Lately<{ question: Question; practice: boolean }>;
+  /** Words of the list that came in messages of their own, and the numbers of these messages. */
+  private readonly pieces: Lately<{ words: number; messages: number[] }>;
+  /** The sentence that waits for the answer to "Shall I ask Claude?". */
+  private readonly unread: Lately<string>;
   /** Claude reads a sentence only when the built-in reader could not, and only so often: per person, and for everybody together. */
   private readonly helper: { one: Limiter; all: Limiter };
 
   constructor(o: EngineOptions) {
     this.desk = openDesk(o);
     this.helper = { one: new Limiter(15, DAY_MS, this.desk.clock), all: new Limiter(500, DAY_MS, this.desk.clock) };
+    this.asked = new Lately(QUESTION_MS, this.desk.clock);
+    this.pieces = new Lately(QUESTION_MS, this.desk.clock);
+    this.unread = new Lately(QUESTION_MS, this.desk.clock);
+    o.store.whenLeaving((id) => [this.asked, this.pieces, this.unread].forEach((kept) => kept.drop(id)));
     this.choose = choosing(this.desk);
     this.menus = menus(this.desk, this.choose);
     this.look = eyeView(this.desk);
@@ -107,13 +127,35 @@ export class Engine {
     return this.asking(u, [payload === 'practice' && !this.desk.practising(u) ? this.menus.startPractice(u) : this.home(u)]);
   }
 
-  async onText(userId: number, text: string): Promise<Reply[]> {
+  /** `message`: the number this message has in the chat. It comes back if the message has to be taken out later. */
+  async onText(userId: number, text: string, message = 0): Promise<Reply[]> {
     const u = this.desk.store.meet(userId);
     // Before anything else sees the text.
     const secret = secretIn(text);
     if (secret) return this.asking(u, [this.menus.secretSeen(u, secret)]);
     const intent = parseIntent(this.desk.chain, text, this.questionTo(u));
+    const earlier = this.inPieces(u.id, text, intent, message);
+    if (earlier) return this.asking(u, [this.menus.secretSeen(u, 'words', earlier)]);
     return this.asking(u, (await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)));
+  }
+
+  /**
+   * The 24 words may come in pieces: six at a time, or one by one. So the words of messages that
+   * hold nothing but words of the list are counted from one to the next. Returns the messages
+   * before this one as soon as it is too much for chance. "Help" and "cancel" are in the list too:
+   * what the bot understands gets its answer in any case, and is not counted.
+   */
+  private inPieces(id: number, text: string, intent: Intent, message: number): number[] | undefined {
+    const { words, known } = listed(text);
+    // Any other word in between ends the row.
+    if (known < words) this.pieces.drop(id);
+    if (known < words || words === 0) return undefined;
+    const lost = intent.kind === 'unknown';
+    const before = this.pieces.of(id) ?? { words: 0, messages: [] };
+    const all = before.words + (lost ? words : 0);
+    const found = lost && all >= IN_PIECES;
+    this.pieces.note(id, { words: all, messages: found ? [] : [...before.messages, message] });
+    return found ? before.messages : undefined;
   }
 
   private home = (u: UserRecord): Reply => (this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u));
@@ -121,32 +163,44 @@ export class Engine {
   /** Notes what the last of these messages asks, for the next thing the person types. */
   private asking(u: UserRecord, replies: Reply[]): Reply[] {
     const question = replies.at(-1)?.asks;
-    this.asked.delete(u.id);
-    if (question) this.asked.set(u.id, { question, at: this.desk.clock(), practice: this.desk.practising(u) });
-    // The oldest stand first.
-    for (const [id, { at }] of this.asked) {
-      if (this.desk.clock() - at <= QUESTION_MS) break;
-      this.asked.delete(id);
-    }
+    if (question) this.asked.note(u.id, { question, practice: this.desk.practising(u) });
+    else this.asked.drop(u.id);
     return replies;
   }
 
   private questionTo(u: UserRecord): Question | undefined {
-    const open = this.asked.get(u.id);
-    return open && this.desk.clock() - open.at <= QUESTION_MS && open.practice === this.desk.practising(u) ? open.question : undefined;
+    const open = this.asked.of(u.id);
+    return open?.practice === this.desk.practising(u) ? open.question : undefined;
   }
 
   /**
    * The built-in reader did not understand, and whoever runs this bot has switched the helper on.
-   * It only names what was asked. An order it has read is shown to the person first, as a question.
+   * The person is asked once whether their sentences may go there. The helper only names what was
+   * meant: an order it has read is shown first, as a question. Every answer it had a part in says so.
    */
-  private async askHelper(u: UserRecord, text: string, { kind, ...read }: Intent): Promise<Reply[] | undefined> {
+  private async askHelper(u: UserRecord, text: string, intent: Intent): Promise<Reply[] | undefined> {
     const { understand } = this.desk.o;
-    const lost = kind === 'unknown' && 'reason' in read && (read.reason === 'unclear' || read.reason === 'no-token');
-    if (!lost || !understand || !this.desk.ready(u) || !this.helper.one.take(u.id) || !this.helper.all.take('all')) return undefined;
-    const intent = await understand(text).catch(() => null);
-    if (!intent) return undefined;
-    return intent.kind === 'buy' || intent.kind === 'sell' ? [this.choose.confirm(u, intent, [], true)] : this.answer(u, text, intent);
+    const lost = intent.kind === 'unknown' && (intent.reason === 'unclear' || intent.reason === 'no-token');
+    if (!lost || !understand || u.askClaude === false || !this.desk.ready(u) || !mayBeShown(text)) return undefined;
+    if (!u.askClaude) {
+      this.unread.note(u.id, text);
+      return [this.menus.offerClaude(u, (await this.answer(u, text, intent))[0])];
+    }
+    if (!this.helper.one.take(u.id) || !this.helper.all.take('all')) return undefined;
+    const read = await understand(text).catch(() => null);
+    if (read?.kind === 'buy' || read?.kind === 'sell') return [this.choose.confirm(u, read, [], true)];
+    const w = this.desk.words(u);
+    return (await this.answer(u, text, read ?? intent)).map((r) => ({ ...r, text: r.text + (read ? w.readByClaude : w.claudeToo) }));
+  }
+
+  /** The answer to "Shall I ask Claude?", and the switch under Help. */
+  private async setClaude(u: UserRecord, wish: string): Promise<Reply> {
+    const text = wish === 'now' ? this.unread.of(u.id) : undefined;
+    this.unread.drop(u.id);
+    this.desk.store.update(u.id, (x) => (x.askClaude = wish !== 'off'));
+    if (!text) return this.menus.claudeSet(u, wish);
+    const intent = parseIntent(this.desk.chain, text);
+    return ((await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)))[0];
   }
 
   private async answer(u: UserRecord, text: string, intent: Intent): Promise<Reply[]> {
@@ -166,6 +220,11 @@ export class Engine {
         return [this.menus.askForget(u)];
       case 'language':
         return [this.menus.changeLang(u, /한국어|한글|korean/i.test(text) ? 'ko' : /english|영어/i.test(text) ? 'en' : undefined)];
+      case 'unknown': {
+        const { words, known } = listed(text);
+        if (intent.reason === 'unclear' && words >= 3 && known === words) return [this.menus.maybeWords(u)];
+        break;
+      }
       default:
     }
     if (!this.desk.ready(u)) return [this.menus.welcome(u, w.noAccount)];
@@ -252,6 +311,9 @@ export class Engine {
         return this.choose.list(u);
       case 'forget':
         return a === 'yes' ? this.menus.forget(u) : this.menus.askForget(u);
+      case 'claude':
+        if (this.desk.o.understand) return this.setClaude(u, a);
+        break;
       default:
     }
     if (!this.desk.ready(u)) return this.menus.welcome(u, w.noAccount);

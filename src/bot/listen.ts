@@ -60,7 +60,7 @@ export async function listen(bot: Bot, { stop, onReady, onTrouble, onTwin, log =
   await answerTo(() => bot.api.deleteWebhook({}, signal));
   let offset = 0;
   while (!stop.aborted) {
-    const updates = await answerTo(() => bot.api.getUpdates({ offset, timeout: HOLD_S, allowed_updates: ['message', 'callback_query'] }, signal));
+    const updates = await answerTo(() => bot.api.getUpdates({ offset, timeout: HOLD_S, allowed_updates: ['message', 'edited_message', 'callback_query'] }, signal));
     for (const update of updates ?? []) {
       offset = update.update_id + 1;
       await bot.handleUpdate(update).catch(onTrouble);

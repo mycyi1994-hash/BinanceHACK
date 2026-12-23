@@ -104,6 +104,8 @@ describe('what lies on the disk', () => {
     // PEPE is worth 9.4 now, which is more than ten percent below the 12 that were paid.
     expect((await engine.tick()).map((w) => [w.userId, /is down/.test(w.reply.text)])).toEqual([[5, true]]);
     expect(text(await engine.onText(6, 'balance'))).toContain('You have no account here yet');
+    // What the limits say is what holds. A line that is new since then counts for this person too.
+    expect(store.user(5).rules).toEqual({ maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10, takeProfitPct: 50 });
   });
 
   it('is written a moment after a change, again every minute while the disk takes nothing, and whole once it does', async () => {

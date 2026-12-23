@@ -24,6 +24,17 @@ const line = (i: Intent): string => {
 const read = (text: string, asked?: Question): string => line(parseIntent(chain, text, asked));
 const table = (rows: Array<[string, string]>) => expect(rows.map(([said]) => [said, read(said)])).toEqual(rows);
 
+describe('a long word without spaces', () => {
+  it('is not cut up in the same way again and again', () => {
+    let looked = 0;
+    const counted = { ...chain, get tokens() { return (looked++, chain.tokens); } };
+    const said = Array(12).fill('반정도반정도반정도반정도반정도반정도반정도반정뷁').join(' ').slice(0, 300);
+    expect(line(parseIntent(counted, said))).toBe('? unclear');
+    // It took 481,056 looks into the list of coins once: a quarter of a second in which the bot answered nobody.
+    expect(looked).toBeLessThan(10_000);
+  });
+});
+
 describe('reading an order', () => {
   it('understands buys and sells in English', () => {
     table([

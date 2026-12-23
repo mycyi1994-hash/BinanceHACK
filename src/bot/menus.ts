@@ -3,11 +3,11 @@
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
-import { type Rules, DEFAULT_RULES, RULE_CHOICES, isRule } from '../core/rules.js';
+import { type Rules, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
-import { type Reply, within } from './reply.js';
+import { type Button, type Reply, within } from './reply.js';
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, words } = desk;
@@ -78,14 +78,32 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   function help(u: UserRecord): Reply {
     const w = words(u);
-    return { text: w.help + (o.understand ? w.helpClaude : ''), buttons: [toMenu(u)] };
+    const claude = u.askClaude === true;
+    const change = o.understand ? [[{ text: claude ? w.b.claudeOff : w.b.claudeOn, data: claude ? 'claude:off' : 'claude:on' }]] : [];
+    return { text: w.help + (o.understand ? w.helpClaude(claude) : ''), buttons: [...change, toMenu(u)] };
   }
 
-  /** Somebody typed the words or the key of an account into the chat. */
-  function secretSeen(u: UserRecord, what: 'words' | 'key'): Reply {
-    const { b, secret } = words(u);
+  /** "I did not understand that", with the question whether Claude may read it. */
+  function offerClaude(u: UserRecord, own: Reply): Reply {
+    const w = words(u);
+    return { ...own, text: own.text + w.claudeAsk, buttons: [[{ text: w.b.claudeNow, data: 'claude:now' }, { text: w.b.claudeNo, data: 'claude:off' }], ...(own.buttons ?? [])] };
+  }
+
+  const claudeSet = (u: UserRecord, wish: string): Reply => ({ text: wish === 'off' ? words(u).claudeOff : words(u).claudeOn(wish === 'now'), buttons: [toMenu(u)] });
+
+  /** Somebody typed the words or the key of an account into the chat. `earlier`: the messages that hold the first of the words. */
+  function secretSeen(u: UserRecord, what: 'words' | 'key', earlier: number[] = []): Reply {
+    const { secret } = words(u);
+    const several = earlier.length > 0;
+    return { text: secret(what, true, several), wipe: secret(what, false, several), wipeAlso: earlier, buttons: [...toWallet(u), toMenu(u)] };
+  }
+
+  /** A few words that all stand in the list of the 24 and make no sense together: somebody may have begun to type theirs. */
+  const maybeWords = (u: UserRecord): Reply => ({ text: words(u).maybeWords, buttons: [...toWallet(u), toMenu(u)] });
+
+  function toWallet(u: UserRecord): Button[][] {
     const wallet = screen('');
-    return { text: secret(what, true), wipe: secret(what, false), buttons: [...(wallet ? [[{ text: b.wallet, webApp: wallet }]] : []), toMenu(u)] };
+    return wallet ? [[{ text: words(u).b.wallet, webApp: wallet }]] : [];
   }
 
   function unknown(u: UserRecord, reason: Reason, word?: string): Reply {
@@ -151,7 +169,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   function rules(u: UserRecord): Reply {
     const w = words(u);
-    const r = { ...DEFAULT_RULES, ...u.rules };
+    const r = u.rules;
     const line = (n: number | null, sign: string) => (n === null ? w.offWord : `${sign}${n}%`);
     return {
       text: w.rules({ trade: w.limit(r.maxPerTrade), day: w.limit(r.maxPerDay), fall: line(r.stopLossPct, '−'), rise: line(r.takeProfitPct, '+') }),
@@ -165,7 +183,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const choices = RULE_CHOICES[rule];
     const money = rule === 'maxPerTrade' || rule === 'maxPerDay';
     const label = (n: number) => (money ? String(n) : `${rule === 'stopLossPct' ? '−' : '+'}${n}%`);
-    const now = { ...DEFAULT_RULES, ...u.rules }[rule];
+    const now = u.rules[rule];
     /** The one that holds now is ticked. */
     const choice = (n: number | null, text: string) => ({ text: n === now ? `✓ ${text}` : text, data: `set:${rule}:${n ?? 'off'}` });
     return { text: w.ruleAsk[rule], buttons: [choices.map((n) => choice(n, label(n))), [choice(null, money ? w.b.noLimit : w.b.off)], [{ text: w.b.back, data: 'rules' }]] };
@@ -208,5 +226,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return [{ text: words(u).notWatching(store.dropAccount(u.id)) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, secretSeen, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, offerClaude, claudeSet, secretSeen, maybeWords, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
 }

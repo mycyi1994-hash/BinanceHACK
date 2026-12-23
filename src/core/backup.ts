@@ -8,24 +8,41 @@ export function seedToWords(seed: Uint8Array): string {
   return entropyToMnemonic(seed, wordlist);
 }
 
-/** The words in a typed text. Numbers, commas and line breaks between them do not matter: many people number their paper. */
-export const wordsIn = (text: string): string[] => text.toLowerCase().split(/[\s\d.,;:()-]+/).filter(Boolean);
+/**
+ * The words in a typed text. Whatever stands between them does not matter: many people number their
+ * paper, put each word on a line of its own, or copy them out of a list with quotation marks.
+ */
+export const wordsIn = (text: string): string[] => text.normalize('NFKC').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
 
 const KNOWN = new Set(wordlist);
 
 /**
- * What a text gives away: the words that open an account, or its key. The key looks like a
- * transaction number; in a link it is one. Nothing the bot is asked in earnest consists of such words only.
+ * How many different words a text has, and how many of them stand in the list that the 24 words
+ * come from. Different ones: a label in front of every word, as in "no. 1 …, no. 2 …", hides nothing.
+ */
+export function listed(text: string): { words: number; known: number } {
+  const words = [...new Set(wordsIn(text))];
+  return { words: words.length, known: words.filter((w) => KNOWN.has(w)).length };
+}
+
+/** The key may be written in groups. Behind a slash it is the number of a transaction, in a link. */
+const KEY = /(?<![\w/])(?:0x)?(?:[\da-f]\s?){63}[\da-f](?![\da-z])/i;
+
+/**
+ * What a text gives away: the words that open an account, or its key, which looks like the number
+ * of a transaction. The words: eight side by side, or twelve and more with a slip among them.
+ * Measured on two million ordinary English sentences: one in 24,000 looks like that.
  */
 export function secretIn(text: string): 'words' | 'key' | undefined {
-  if (/(?<![\w/])(?:0x)?[\da-f]{64}(?![\da-z])/i.test(text)) return 'key';
-  const words = wordsIn(text);
-  const known = words.filter((w) => KNOWN.has(w)).length;
-  return (words.length >= 8 && known === words.length) || (words.length >= 12 && known >= words.length * 0.8) ? 'words' : undefined;
+  if (KEY.test(text)) return 'key';
+  const { words, known } = listed(text);
+  if (words >= 12 && known >= words * 0.8) return 'words';
+  let inARow = 0;
+  return wordsIn(text).some((w) => (inARow = KNOWN.has(w) ? inARow + 1 : 0) >= 8) ? 'words' : undefined;
 }
 
 /** The same without a word that is still being typed: the last one counts once something follows it. */
-export const finishedWordsIn = (text: string): string[] => wordsIn(text).slice(0, /[a-z]$/i.test(text) ? -1 : undefined);
+export const finishedWordsIn = (text: string): string[] => wordsIn(text).slice(0, /\p{L}$/u.test(text) ? -1 : undefined);
 
 /** The first word that is in no list, with its place (from 1). */
 export function oddWord(words: string[]): { place: number; word: string } | undefined {

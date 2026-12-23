@@ -6,12 +6,11 @@ import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, fromUnits, numberOf, toUnits } from '../../src/core/config';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
-import { type Book, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
+import { type Book, isBook, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
-import { ask, insist, newName, saidNo } from './bot';
+import { askMe, insist, newName, saidNo } from './bot';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
-import type { Me } from './state';
 import { Trouble } from './trouble';
 
 /** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
@@ -44,10 +43,10 @@ async function booked<T>(path: string, what: object = {}): Promise<T> {
 }
 
 export class ServerBooks implements Books {
-  private act = (what: object) => booked<Me & { received?: number }>('/api/practice', what);
+  private act = (what: object) => booked<{ received?: number }>('/api/practice', what);
 
   async read(): Promise<Book> {
-    const { practice } = await ask<Me>('/api/me');
+    const { practice } = await askMe('/api/me');
     if (!practice) throw new Trouble({ code: 'practiceOver' });
     return practice;
   }
@@ -69,9 +68,8 @@ export class BrowserBooks implements Books {
   private here?: Book;
 
   async read(): Promise<Book> {
-    const book = (memory.read(BOOK_KEY) ?? this.here) as Book | null | undefined;
-    if (book && Number.isFinite(book.cash) && Array.isArray(book.positions)) return book;
-    return this.write(newBook(Date.now()));
+    const book = memory.read(BOOK_KEY) ?? this.here;
+    return isBook(book) ? book : this.write(newBook(Date.now()));
   }
   private write(book: Book): Book {
     memory.write(BOOK_KEY, book);

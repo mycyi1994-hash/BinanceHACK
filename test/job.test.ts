@@ -6,6 +6,7 @@ import type { Plan } from '../miniapp/src/job.js';
 import type { Balances, Done, SendOptions, Step } from '../miniapp/src/purse.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
 import type { Trace } from '../src/core/balance.js';
+import { DEFAULT_RULES } from '../src/core/rules.js';
 
 type Answer = [status: number, body: object] | 'silent' | 'down';
 const seen = vi.hoisted(() => ({ locks: [] as boolean[], toasts: [] as string[], after: [] as string[] }));
@@ -66,7 +67,7 @@ async function another(lang: 'en' | 'ko' = 'en') {
     import('../miniapp/src/job.js'), import('../miniapp/src/closing.js'), import('../miniapp/src/state.js'), import('../src/core/anomapay.js'), import('../miniapp/src/trouble.js'),
   ]);
   const wallet = { payAddress: ME, outcome: vi.fn<Wallet['outcome']>(), balances: vi.fn<Wallet['balances']>() };
-  Object.assign(state, { lang, wallet, kept: 'secure', me: { mode: 'live', lang, practising: false, hasAccount: true, payAddress: ME, rules: {}, practice: null } });
+  Object.assign(state, { lang, wallet, kept: 'secure', me: { mode: 'live', lang, practising: false, hasAccount: true, payAddress: ME, rules: DEFAULT_RULES, practice: null } });
   return { ...job, ...closing, state, wallet: wallet as typeof wallet & Wallet, PendingError, NOT_KNOWN, Trouble };
 }
 type App = Awaited<ReturnType<typeof another>>;
@@ -390,7 +391,7 @@ describe('an order from the chat', () => {
       [[429, {}], 'tooMany'],
     ] as Array<[Answer, string]>) {
       const app = await open();
-      Object.assign(bot, { heard: [], answer: (path: string) => (path.endsWith('/take') ? answer : [200, { mode: 'live', payAddress: 'another' }]) });
+      Object.assign(bot, { heard: [], answer: (path: string) => (path.endsWith('/take') ? answer : [200, { ...app.state.me, payAddress: 'another' }]) });
       const s = await handmade(app, { order: 'a/b' });
       const error = await handingOver(s);
       expect(code(error)).toBe(reason);

@@ -12,7 +12,7 @@ import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
-import { type No, api, ask, askSoon, problemOf } from './bot';
+import { type No, api, ask, askMe, askSoon, problemOf } from './bot';
 import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake, wakeOthers } from './keys';
@@ -21,7 +21,7 @@ import { memory } from './memory';
 import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
-import { type Me, purse, state } from './state';
+import { purse, state } from './state';
 import { inTelegram, languageTag, telegramUser } from './telegram';
 import { Trouble, raw } from './trouble';
 import { Wallet } from './wallet';
@@ -56,7 +56,7 @@ const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new
 
 /** Asks the bot who this is. Without an answer everything stays as it was. */
 export async function askBot(): Promise<void> {
-  if (inTelegram) state.me = await ask<Me>('/api/me');
+  if (inTelegram) state.me = await askMe('/api/me');
 }
 
 /** At the opening: what this phone remembers, and inside Telegram what the bot says, if it answers soon. */
@@ -80,18 +80,18 @@ export function setLang(lang: Lang): void {
 }
 
 export async function setRule(rule: keyof Rules, value: number | null): Promise<void> {
-  state.me = await ask<Me>('/api/settings', { rules: { [rule]: value } });
+  state.me = await askMe('/api/settings', { rules: { [rule]: value } });
 }
 
 export async function startPractising(): Promise<void> {
-  if (inTelegram) state.me = await ask<Me>('/api/practice', { do: 'on' });
+  if (inTelegram) state.me = await askMe('/api/practice', { do: 'on' });
   memory.set(PRACTISING_KEY, '1');
   memory.drop(LEFT_KEY);
   state.practice = practising();
 }
 
 function tellLeft(): void {
-  ask<Me>('/api/practice', { do: 'off' }).then(
+  askMe('/api/practice', { do: 'off' }).then(
     (me) => {
       state.me = me;
       memory.drop(LEFT_KEY);
@@ -271,7 +271,7 @@ export const linkQuietly = (replace = false): Promise<unknown> => linkBot(replac
 
 export async function unlinkBot(): Promise<void> {
   const { wallet } = state;
-  state.me = await ask<Me>('/api/unwatch', {});
+  state.me = await askMe('/api/unwatch', {});
   if (wallet) noteLink(wallet, true);
 }
 export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
@@ -317,7 +317,7 @@ export const countedFor = (chain: ChainSettings, practice: boolean): Promise<Mar
 
 /** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
 export async function askToBeTold(order?: string): Promise<void> {
-  state.me = await ask<Me>('/api/wait', { order });
+  state.me = await askMe('/api/wait', { order });
 }
 
 /** Prices are a help, not a condition: without them the screens show amounts only. */
