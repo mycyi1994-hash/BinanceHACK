@@ -8,8 +8,22 @@ const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/\s+/g, ' ').trim();
-export const shot = async (p: any, name: string) => void (SHOTS && (await p.waitForTimeout(400), await p.screenshot({ path: `${SHOTS}/${name}.png` })));
+/** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. */
+export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
+
+const LOOKS = readFileSync(new URL('./looks.js', import.meta.url), 'utf8');
+/** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. */
+export const measure = (p: any): Promise<string[]> => p.evaluate(LOOKS);
+let looked = 0;
+const faults: string[] = [];
+/** Measures the screen that is open, and with `--shots` keeps a picture of it. */
+export async function shot(p: any, name: string): Promise<void> {
+  // Whatever moves has come to rest.
+  await p.waitForTimeout(450);
+  looked++;
+  faults.push(...(await measure(p)).map((x) => `${name}: ${x}`));
+  if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` });
+}
 export async function until(is: () => boolean | Promise<boolean>, ms = 15_000): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end; await pause(100)) if (await is()) return true;
   return false;
@@ -54,6 +68,8 @@ export async function perform(command: string, acts: Record<string, () => Promis
       }),
     ),
   );
+  if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
+  for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);
   if (!only) asTheReadmeSays(command);
   const errors = worlds.flatMap((w) => w.errors);

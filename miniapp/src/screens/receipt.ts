@@ -1,19 +1,17 @@
 // The closing screen of a money step: what you got, and right below it, the page of the public
 // record that everybody else gets, once as it is and once as an ordinary bot would have left it.
 import { shortAddress } from '../../../src/core/format';
-import { feeOf } from '../closing';
+import { feeOf, givenOf } from '../closing';
 import type { Job } from '../job';
 import { type Screen, go, restart, show } from '../nav';
 import { t } from '../state';
 import { buzz, openLink } from '../telegram';
-import { bar, coin, figure, icon, label, leg, paper, pill, segments, stamp, topRow } from '../ui';
+import { bar, coin, disc, figure, icon, label, leg, open, paper, pill, segments, stamp, topRow } from '../ui';
 import { addressOf } from './eye';
 import { home } from './home';
 import { toChat } from './message';
 import { recordUrl } from './records';
 import { trade } from './trade';
-
-const open = (text: string) => `<span class="open">${text}</span>`;
 
 function headline({ what: w }: Job): string {
   const r = t().receipt;
@@ -27,7 +25,7 @@ function headline({ what: w }: Job): string {
 function publicPage(j: Job, at: number, ordinary: boolean): string {
   const { what: w, practice } = j;
   const p = t().paper;
-  const o = { right: stamp(at) };
+  const o = { right: stamp(at), naked: ordinary };
   const own = () => `${open(shortAddress(addressOf(practice)))}${practice ? `<small class="ex">${t().eye.example}</small>` : ''}`;
   if (w.kind === 'add') return paper([[p.from, own()], [p.to, 'AnomaPay'], [p.amount, leg(w.amount.amount, w.amount.symbol)]], o);
   if (w.kind === 'send') {
@@ -54,13 +52,14 @@ export const receipt = (j: Job): Screen => () => {
   const fee = feeOf(j);
   const facts = [cash ? leg(cash.amount, cash.symbol) : '', fee ? r.fee(fee) : '', practice ? t().review.kinds.practice : seconds ? r.took(seconds) : ''].filter(Boolean);
   const last = j.order ? pill('chat', toChat().text) : w.kind === 'add' ? pill('buy', r.buyFirst) + pill('done', t().done, 'bare') : pill('done', t().done);
-  const page = show(`${topRow()}<span class="stampmark">${icon('check', 28, 3)}</span>
-    <h1>${headline(j)}</h1><p class="sub num">${facts.join(' · ')}</p>
+  const about = w.kind === 'buy' ? w.got : givenOf(w);
+  const page = show(`${topRow()}<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l')}<span class="tick">${icon('check', 20, 3.6)}</span></span>
+      <h1>${headline(j)}</h1><p class="sub num">${facts.join(' · ')}</p></div>
     <h2 class="part">${r.everyone}</h2>
-    ${isTrade ? segments('compare', [r.here, r.ordinary], 0, 'wide') : ''}
-    <div id="page" class="draw" style="margin:14px 0 12px">${publicPage(j, at, false)}</div>
-    <p id="said" class="said" aria-live="polite">${textUnder(j, false)}</p>
-    ${hash && !practice ? `<button id="open" class="link">${r.open} ${icon('out', 15)}</button><p class="said">${r.openNote}</p>` : ''}
+    ${isTrade ? segments('compare', [r.here, r.ordinary], 0, 'wide seen') : ''}
+    <div id="page" class="draw">${publicPage(j, at, false)}</div>
+    <p id="said" class="said below" aria-live="polite">${textUnder(j, false)}</p>
+    ${hash && !practice ? `<div class="group below"><button id="open" class="row"><span><b>${r.open}</b><small>${r.openNote}</small></span>${icon('out', 18)}</button></div>` : ''}
     <div class="foot">${last}</div>`);
   page.root.querySelectorAll<HTMLElement>('#compare button').forEach((b, _, all) =>
     b.addEventListener('click', () => {

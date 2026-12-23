@@ -14,6 +14,8 @@ interface Look {
   short?: string;
   name?: string;
   ko?: string;
+  /** Goes by its name, as every stock does: few people know what this ticker stands for. */
+  named?: true;
 }
 
 const LOOKS: Record<string, Look> = {
@@ -24,7 +26,7 @@ const LOOKS: Record<string, Look> = {
   WBNB: { emoji: '🔶', shelf: 'coin', short: 'BNB', name: 'BNB', ko: '비앤비' },
   ETH: { emoji: '💎', shelf: 'coin', name: 'Ethereum', ko: '이더리움' },
   XAN: { emoji: '🕶️', shelf: 'coin', name: 'Anoma', ko: '아노마' },
-  XAUM: { emoji: '🥇', shelf: 'coin', name: 'Gold', ko: '금' },
+  XAUM: { emoji: '🥇', shelf: 'coin', name: 'Gold', ko: '금', named: true },
   LINK: { emoji: '🔗', shelf: 'coin', name: 'Chainlink', ko: '체인링크' },
   UNI: { emoji: '🦄', shelf: 'coin', name: 'Uniswap', ko: '유니스왑' },
   AAVE: { emoji: '👻', shelf: 'coin', name: 'Aave', ko: '에이브' },
@@ -60,17 +62,19 @@ export interface Coin {
   shelf: Shelf;
   short: string;
   name: string;
+  named: boolean;
 }
 
 export function coinOf(symbol: string, lang: Lang = 'en', token?: TokenInfo): Coin {
   const look = Object.hasOwn(LOOKS, symbol) ? LOOKS[symbol] : undefined;
   const short = look?.short ?? symbol;
   const name = (lang === 'ko' ? look?.ko : undefined) ?? look?.name ?? token?.name ?? symbol;
-  return { symbol, emoji: look?.emoji ?? '🪙', shelf: look?.shelf ?? (token?.kind === 'bstock' ? 'stock' : 'coin'), short, name };
+  const shelf = look?.shelf ?? (token?.kind === 'bstock' ? 'stock' : 'coin');
+  return { symbol, emoji: look?.emoji ?? '🪙', shelf, short, name, named: look?.named ?? shelf === 'stock' };
 }
 
-/** What a button or a list row calls the coin: stocks by company, everything else by its ticker. */
-export const coinLabel = (c: Coin): string => (c.shelf === 'stock' ? c.name : c.short);
+/** What a button or a list row calls the coin: stocks and gold by their name, everything else by its ticker. */
+export const coinLabel = (c: Coin): string => (c.named ? c.name : c.short);
 
 /** Everything that can be bought, shelf by shelf, in the order of the table above. */
 export function shelfOf(chain: ChainSettings, shelf: Shelf, lang: Lang = 'en'): Coin[] {

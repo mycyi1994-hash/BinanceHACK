@@ -6,7 +6,7 @@ import type { Page } from './nav';
 import type { Wanted } from './purse';
 import { state, t } from './state';
 import { buzz } from './telegram';
-import { icon, owned, pill } from './ui';
+import { fit, icon, owned, pill, side } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -107,9 +107,8 @@ export const toShown = (plain: string, at: number) => {
   return i;
 };
 
-/** `unit`: the coin's name, small and next to the number. */
-const amountHtml = (name: string, unit: string) =>
-  `<div class="big amount"><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span><small class="unit">${unit}</small></div>`;
+const amountHtml = (name: string) =>
+  `<div class="figure amount num"><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span></div>`;
 
 const keypadHtml = () =>
   `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${k === 'del' ? ` aria-label="${state.lang === 'ko' ? '지우기' : 'Delete'}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
@@ -122,9 +121,7 @@ function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
   const draw = () => {
     input.value = group(a.text);
     twin.textContent = input.value || '0';
-    // Long numbers get smaller instead of running off the screen.
-    const width = input.value.length + (box.querySelector('.unit')?.textContent?.length ?? 0) * 0.55;
-    box.style.fontSize = `${Math.min(60, Math.max(24, 420 / Math.max(width, 1)))}px`;
+    fit(box);
   };
   const press = (k: string, from?: number, to?: number) => {
     const at = a.key(k, from, to);
@@ -168,7 +165,7 @@ export interface Entry {
   have: bigint;
   /** Quick choices, by the number that stands on them: 25 may be 25 USDT or a quarter. */
   quick: Array<{ n: number; text: string; units: bigint }>;
-  /** The line under the number, for the amount that is typed (0: none). */
+  /** What stands in `#about` for the amount that is typed (0: none): what it is worth, or what it buys. */
   about: (n: number) => string;
 }
 
@@ -179,13 +176,17 @@ export const sharesOf = (have: bigint): Entry['quick'] => [25, 50, 75, 100].map(
 export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amount.units === have ? 'all' : amount.units);
 
 /**
- * `name`: what is asked, for a screen reader. `pick`: the button that chooses the coin. `next`: the
- * button that goes on. `nothing`: what stands there instead when there is nothing to give.
+ * `name`: what is asked, for a screen reader; `title`: the same over the number. `token`: the coin,
+ * as a button where another one can be chosen. `get`: the other side of a deal, which then holds
+ * `#about`. `next`: the button that goes on. `nothing`: what stands there instead when there is
+ * nothing to give.
  */
-export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: string; unit: string; pick: string; next: string; nothing: { text: string; act: string } }): string {
-  return `<div class="entry">${amountHtml(o.name, o.unit)}<p id="about" class="sub num">&nbsp;</p>${o.pick}</div>
-    <p id="hint" class="hint center" role="alert"></p>
-    <button id="have" class="link center num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>
+export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: string; title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
+  const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>`;
+  // What is wrong with the amount stands right over it, in the place of its title, so nothing moves.
+  const name = `<span id="hint" class="hint" role="alert"></span><span>${o.title}</span>`;
+  const below = o.get ? '' : '<p id="about" class="worth num"></p>';
+  return `<div class="pair${o.get ? '' : ' one'}">${side({ name, right: all, figure: amountHtml(o.name), token: o.token, below })}${o.get ?? ''}</div>
     <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
@@ -198,6 +199,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
   const changed = () => {
     const units = amount.odd ? 0n : amount.units;
     page.fill('about', e.about(numberOf(units, amount.token)));
+    fit(page.el('about'));
     page.fill('hint', amount.odd ? t().trade.number : units > have ? t().trade.notEnough : '');
     const next = page.has<HTMLButtonElement>('see');
     if (next) next.disabled = units <= 0n || units > have;

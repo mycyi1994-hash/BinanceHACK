@@ -12,7 +12,7 @@ import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway,
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { explain, raw } from '../trouble';
-import { grouped, icon, kv, note, paper, pill, remark, topRow, wait } from '../ui';
+import { coin, disc, group, grouped, icon, kv, note, open, paper, pill, remark, topRow, wait } from '../ui';
 import { words } from './backup';
 import { home, toPractice } from './home';
 import { message } from './message';
@@ -28,14 +28,14 @@ export async function deposit(): Promise<void> {
   if (state.kept === 'browser' && !wordsChecked()) return gate();
   // The balance was read a moment ago, so AnomaPay opens here.
   if (lastLook()) return where();
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${t().deposit.head}</h1><p>${wait(14)}</p>`);
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${t().deposit.head}</h1><div class="waiting">${wait(14)}</div>`);
   const away = await turnedAway();
   if (page.live) (away ? blocked : where)();
 }
 
 function pretend(): void {
   const w = t().deposit;
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.practice}</p><div class="foot">${pill('more', w.more)}</div>`);
+  const page = show(`${topRow({ back: needsArrow() })}<div class="word">${disc(coin(CASH_SYMBOL), 'l')}<h1>${w.head}</h1><p class="sub">${w.practice}</p></div><div class="foot">${pill('more', w.more)}</div>`, 'saying');
   page.on('more', async () => {
     await state.practice!.books.top();
     balancesChanged();
@@ -47,7 +47,7 @@ function pretend(): void {
 
 const gate: Screen = () => {
   const w = t().deposit;
-  message({ head: w.gate, sub: w.gateSub, ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
+  message({ head: w.gate, sub: w.gateSub, mark: ['pen', 'calm'], ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
 };
 
 const blocked: Screen = () => {
@@ -69,14 +69,14 @@ const where: Screen = () => {
   const { address } = wallet.depositAccount;
   const page = show(`${topRow({ back: needsArrow() })}
     <h1 id="head">${w.head}</h1><p id="sub" class="sub">${w.how}</p>
+    <div id="state" class="state" aria-live="polite"></div>
     <div id="where" class="where">
       <div class="qr" role="img" aria-label="${address}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
-      <p class="center">${grouped(address)}</p>
+      <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
-      <p class="said center">${w.only}</p>
     </div>
-    <div id="state" class="state" aria-live="polite"></div>
-    <div id="second"><hr class="rule"><h2>${w.second}</h2><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div>
+    <div id="only" class="notices">${remark('alert', w.only, 'warn')}<p id="looking" class="looking said" role="status"></p></div>
+    <div id="second"><h2 class="part">${w.second}</h2><div class="card"><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div></div>
     <div class="foot" id="foot"></div>`);
   page.on('copy', () => copyText(address));
   page.on('copyaccount', () => copyText(wallet.payAddress));
@@ -96,8 +96,7 @@ const where: Screen = () => {
   /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
   const lastWord = (sum: string): string => {
     const [r, p] = [t().review, t().paper];
-    const rows = kv(p.amount, sum) + kv(r.fee, w.free) + kv(r.takes, r.minute);
-    return `<div class="rows">${rows}</div><h2 class="part">${r.seen}</h2>${paper([[p.from, `<span class="open">${shortAddress(address)}</span>`], [p.to, 'AnomaPay'], [p.amount, sum]], { small: true })}<p class="said">${w.moveNote}</p>`;
+    return `${group([kv(p.amount, sum), kv(r.fee, w.free), kv(r.takes, r.minute)])}<h2 class="part">${r.seen}</h2>${paper([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]], { plain: true })}<p class="said below">${w.moveNote}</p>`;
   };
 
   let before = '';
@@ -109,6 +108,8 @@ const where: Screen = () => {
     page.fill('sub', arrived ? w.still : w.how);
     // Once the money is here, the address is only needed again if BNB has to follow.
     page.el('where').classList.toggle('gone', !!move);
+    // "Only USDT" would contradict the word on the BNB that has to follow it.
+    page.el('only').classList.toggle('gone', !!arrived);
     page.el('second').classList.toggle('gone', !!arrived);
     page.fill('foot', move ? pill('move', w.move, 'go') : '');
   };
@@ -120,8 +121,9 @@ const where: Screen = () => {
       const arrived = there ? fromUnits(s.tokenBalance, token.decimals, 2) : '';
       const permission = s.allowance < s.tokenBalance;
       const short = there && permission && s.gasBalance < s.approvalCost;
-      const html = !there ? `<p class="looking said center"><i></i>${w.nothing}</p>` : short ? await feeNote(s) : lastWord(`${arrived} ${CASH_SYMBOL}`);
+      const html = !there ? '' : short ? await feeNote(s) : lastWord(`${arrived} ${CASH_SYMBOL}`);
       if (!page.live) return 0;
+      page.fill('looking', `<i></i>${w.nothing}`);
       move = there && !short ? () => moveIn(token, s.tokenBalance, permission) : undefined;
       draw(arrived, html);
     } catch (e) {

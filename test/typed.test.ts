@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { wishOf } from '../miniapp/src/links.js';
-import { seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
+import { finishedWordsIn, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, findToken, parseAmount, toUnits } from '../src/core/config.js';
 import { held } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
@@ -124,6 +124,13 @@ describe('the 24 words', () => {
     }
     expect(oddWord(words)).toBeUndefined();
     expect(oddWord([...words.slice(0, 4), 'abandn', ...words.slice(5)])).toEqual({ place: 5, word: 'abandn' });
+  });
+
+  it('are looked at one by one while they are typed, but never before a word is finished', () => {
+    const slip = (text: string) => oddWord(finishedWordsIn(text));
+    expect(['', 'ab', 'abandn', 'above abandn', '1. above 2. bridg'].map(slip)).toEqual(Array(5).fill(undefined));
+    for (const text of ['abandn ', 'abandn,', 'abandn\n', 'abandn 2']) expect(slip(text), text).toEqual({ place: 1, word: 'abandn' });
+    expect(slip('1. above 2. abandn 3. c')).toEqual({ place: 2, word: 'abandn' });
   });
 });
 

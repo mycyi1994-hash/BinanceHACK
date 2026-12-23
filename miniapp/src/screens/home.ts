@@ -12,10 +12,10 @@ import { type Look, arrived, askBot, balancesChanged, lastLook, look, lookForMon
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { explain, raw } from '../trouble';
-import { coin, disc, esc, icon, kv, label, note, owned, pill, segments, wait } from '../ui';
+import { blank, coin, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, timeOf, wait } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
-import { type Findings, eyePanel, investigate, lookUpLastTrade } from './eye';
+import { type Findings, eyePanel, hiddenCard, investigate, lookUpLastTrade } from './eye';
 import { outcome } from './progress';
 import { recordSheet, records, stepRow } from './records';
 import { send } from './send';
@@ -24,9 +24,8 @@ import { trade } from './trade';
 import { askToWatch, chooseAccount } from './watching';
 import { welcome } from './welcome';
 
-/** Which side of the switch is shown. Kept while the app is open. */
+/** Which side of the card is shown: what you see, or what others see. Kept while the app is open. */
 let others = false;
-let ordinary = false;
 /** The next look at the home screen starts with what others see. */
 export const startWithOthers = () => void (others = true);
 
@@ -53,14 +52,13 @@ function coinSheet(h: Holding): void {
   const result = resultOf(h);
   const page = sheet(
     `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : c.shelf === 'stock' ? `${esc(c.symbol)} · ${t().trade.stocks}` : esc(c.name)}</span></span></div>
-     ${isCash ? '' : `<div class="big num">${h.price ? `$${price(h.price)}` : '—'}</div>`}
-     <div class="rows">
-       ${isCash || h.day === undefined ? '' : kv(w.day, change(h.day))}
-       ${kv(w.have, owned(h.amount, h.symbol))}
-       ${h.value === undefined ? '' : kv(w.worth, held.dollars(h.value))}
-       ${h.cost ? kv(w.paid, dollars(h.cost)) : ''}
-       ${result === undefined ? '' : kv(w.result, `${signed(h.value! - h.cost!)} · ${change(result)}`)}
-     </div>
+     ${isCash ? '' : `<div class="big num">${h.price ? `$${price(h.price)}` : '—'}${h.day === undefined ? '' : `<small>${change(h.day)} <span class="sub">${w.day}</span></small>`}</div>`}
+     ${group([
+       kv(w.have, owned(h.amount, h.symbol)),
+       h.value === undefined ? '' : kv(w.worth, held.dollars(h.value)),
+       h.cost ? kv(w.paid, dollars(h.cost)) : '',
+       result === undefined ? '' : kv(w.result, `${signed(h.value! - h.cost!)} · ${change(result)}`),
+     ])}
      <div class="foot two">${isCash ? pill('left', t().send, 'soft') + pill('right', t().buy) : pill('left', w.sellIt, 'soft') + pill('right', w.more)}</div>`,
     coinLabel(c),
   );
@@ -96,13 +94,13 @@ function restOf({ picture, bal }: Look): string {
   const past = bal.past.length;
   const has = picture.holdings.length > 0;
   // As long as something is still on its way, "nothing in here yet" would be wrong.
-  const empty = has || bal.settling || !bal.synced ? '' : `<div class="empty"><h2>${w.empty}</h2><p class="sub">${w.emptySub}</p></div>`;
-  return `${lines.map((x) => `<p class="said">${x}</p>`).join('')}
-    ${has ? `<div class="head"><h2>${w.have}</h2></div>${picture.holdings.map(holdingRow).join('')}` : empty}
-    ${past ? `<div class="head"><h2>${w.latest}</h2><button class="link" data-do="records">${w.seeAll}</button></div>${bal.past.slice(-3).map((s, i) => stepRow(s, past - Math.min(3, past) + i)).reverse().join('')}` : ''}`;
+  const empty = has || bal.settling || !bal.synced ? '' : `<div class="empty">${blank('l')}<h2>${w.empty}</h2><p class="sub">${w.emptySub}</p>${state.practice ? pill('top', w.more) : pill('fill', t().created.addMoney)}</div>`;
+  return `${lines.map((x) => `<p class="said below">${x}</p>`).join('')}
+    ${has ? `<div class="head"><h2>${w.have}</h2></div>${group(picture.holdings.map(holdingRow))}` : empty}
+    ${past ? `<div class="head"><h2>${w.latest}</h2><button class="link" data-do="records">${w.seeAll}${icon('chev', 16)}</button></div>${group(bal.past.slice(-3).map((s, i) => stepRow(s, past - Math.min(3, past) + i, dayOf(s.at) === t().today ? `${dayOf(s.at)} ${timeOf(s.at)}` : dayOf(s.at))).reverse())}` : ''}`;
 }
 
-const ghosts = () => `<div class="ghosts" aria-hidden="true">${`<div class="coin"><span class="disc"></span><span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`.repeat(2)}</div>`;
+const ghosts = () => `<div class="ghosts" aria-hidden="true">${group(Array(2).fill(`<div class="coin">${blank()}<span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
 
 export function home(): void {
   if (!state.practice && !state.wallet) return welcome();
@@ -110,15 +108,16 @@ export function home(): void {
   const practice = !!state.practice;
   const page = show(`
     ${practice ? `<div class="ribbon"><span>${w.pretend}</span><button data-do="top">${w.more}</button><button data-do="leave">${w.leave}</button></div>` : ''}
-    <div class="homebar">${segments('eyes', [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('dots')}</button></div>
-    <h1 class="balance"><span id="total" class="mine secret"></span></h1>
-    <p id="line" class="sub"></p>
+    <div class="homebar">${segments('eyes', [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('set')}</button></div>
+    <div class="purse${others ? ' turned' : ''}" id="purse"><div>
+      <div class="front"><span class="name">${w.balance}</span><h1 class="balance"><span id="total" class="num"></span></h1><p id="line" class="num"></p></div>
+      <div class="back">${hiddenCard()}</div></div></div>
     <div id="body">
       <div class="acts" id="acts">
-        <button class="act" data-do="buy"><span>${icon('plus')}</span>${t().buy}</button>
-        <button class="act" data-do="sell"><span>${icon('minus')}</span>${t().sell}</button>
-        <button class="act" data-do="deposit"><span>${icon('down')}</span>${t().add}</button>
-        <button class="act" data-do="send"><span>${icon('out')}</span>${t().send}</button></div>
+        <button class="act" data-do="buy">${icon('plus')}${t().buy}</button>
+        <button class="act" data-do="sell">${icon('minus')}${t().sell}</button>
+        <button class="act" data-do="deposit">${icon('down')}${t().add}</button>
+        <button class="act" data-do="send">${icon('out')}${t().send}</button></div>
       <div id="notices" class="notices"></div><div id="rest"></div><div id="eye"></div>
     </div>`, 'home');
   const total = page.el('total');
@@ -132,15 +131,11 @@ export function home(): void {
   const draw = () => {
     if (!page.live) return;
     const l = lastLook();
-    const sum = l ? held.dollars(l.picture.total) : error ? '—' : '';
-    page.fill('total', sum || wait(3));
+    page.fill('total', l ? held.dollars(l.picture.total) : error ? '—' : wait(3));
     // A long sum gets smaller instead of breaking into two lines.
-    total.style.fontSize = `${Math.min(60, 520 / Math.max(sum.length, 1))}px`;
-    total.parentElement!.className = `balance${others ? (ordinary ? ' shown' : ' struck') : ''}`;
-    if (others && !ordinary) total.setAttribute('aria-label', t().paper.hidden);
-    else total.removeAttribute('aria-label');
+    fit(total);
     const profit = l?.picture.profit;
-    page.fill('line', others ? (ordinary ? t().eye.ordinaryCaption : t().eye.caption) : profit ? w.profit(`<span class="${profit.money < 0 ? 'down' : 'up'} num">${signed(profit.money)}`, `${percent(profit.pct)}</span>`) : '&nbsp;');
+    page.fill('line', profit ? w.profit(signed(profit.money), percent(profit.pct)) : '');
 
     const notices = noticesOf(error);
     const more = notices.length - NOTICES;
@@ -148,7 +143,7 @@ export function home(): void {
     page.fill('notices', others && l ? '' : allNotices || more <= 0 ? notices.join('') : `${notices.slice(0, NOTICES).join('')}<button class="link" data-do="notices">${w.came(more)}</button>`);
     page.el('acts').classList.toggle('gone', others);
     page.fill('rest', others ? '' : l ? restOf(l) : error ? '' : ghosts());
-    page.fill('eye', others && l ? eyePanel(l, found, ordinary) : '');
+    page.fill('eye', others && l ? eyePanel(l, found) : '');
     tick();
   };
   /** The seconds of a step on its way are written by themselves: everything around them stays as it is. */
@@ -187,9 +182,9 @@ export function home(): void {
   const flip = (to: boolean) => {
     if (others === to) return;
     others = to;
-    ordinary = false;
     buzz('tap');
     page.el('eyes').dataset.at = to ? '1' : '0';
+    page.el('purse').classList.toggle('turned', to);
     page.root.querySelectorAll('#eyes button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === Number(to))));
     body.classList.remove('come');
     draw();
@@ -197,19 +192,16 @@ export function home(): void {
     body.classList.add('come');
     study();
   };
-  page.root.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLElement>('.seg [data-at]');
-    if (!b?.parentElement?.matches('.seg')) return;
-    if (b.closest('#eyes')) return flip(b.dataset.at === '1');
-    ordinary = b.dataset.at === '1';
-    buzz('tap');
-    draw();
+  page.el('eyes').addEventListener('click', (e) => {
+    const at = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.at;
+    if (at) flip(at === '1');
   });
   page.acts({
     settings: () => go(settings),
     buy: () => go(trade('buy')),
     sell: () => go(trade('sell')),
     deposit: () => go(deposit),
+    fill: () => go(deposit),
     send: () => go(send()),
     words: () => go(words()),
     watch: () => go(otherWatched() ? chooseAccount() : askToWatch()),

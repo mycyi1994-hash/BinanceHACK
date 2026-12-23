@@ -1,5 +1,5 @@
-// The other side of the switch on the home screen: the account as everybody else sees it, next to
-// what an ordinary bot would have shown them, and an honest word on what can still be guessed.
+// The other side of the card on the home screen: the account as everybody else sees it, what an
+// ordinary bot would have shown them instead, and an honest word on what can still be guessed.
 import { WORDS } from '../../../src/bot/texts';
 import { CASH_SYMBOL } from '../../../src/core/config';
 import type { Crowd } from '../../../src/core/crowd';
@@ -13,7 +13,7 @@ import { type Look, botWatches, sourcesOf } from '../session';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { raw } from '../trouble';
-import { bar, coin, esc, icon, label, leg, paper, pill, remark, segments, wait, when } from '../ui';
+import { bar, blank, coin, dayOf, esc, flat, group, icon, label, leg, open, paper, pill, remark, timeOf, wait } from '../ui';
 
 /** Stands where somebody's own address would be while practising. */
 export const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
@@ -31,28 +31,26 @@ export interface Findings {
   all?: boolean;
 }
 
-const open = (text: string) => `<span class="open">${text}</span>`;
+/** The back of the card on the home screen: the same account, and nothing of it to read. */
+export function hiddenCard(): string {
+  const w = t().eye;
+  return paper([[w.address, bar(9)], [w.balance, bar(4.6)], [w.coins, bar(6.8)], [w.trades, bar(3.4)]], { left: w.card, right: icon('lock', 18) });
+}
 
-function comparison(l: Look, ordinary: boolean): string {
+/** The same four lines the way an ordinary bot would leave them, for whoever cares to look. */
+function nakedCard(l: Look): string {
   const w = t().eye;
   const coins = l.picture.holdings.filter((h) => h.symbol !== CASH_SYMBOL).map((h) => label(coin(h.symbol, h.token)));
   const trades = l.bal.past.filter((s) => s.kind === 'trade').length;
-  const rows: Array<[string, string]> = ordinary
-    ? [
-        [w.address, `${open(shortAddress(addressOf(!!state.practice)))}${state.practice ? `<small class="ex">${w.example}</small>` : ''}`],
-        [w.balance, open(dollars(l.picture.total))],
-        [w.coins, open(coins.length > 3 ? `${coins.slice(0, 3).join(', ')} +${coins.length - 3}` : coins.join(', ') || w.noCoins)],
-        [w.trades, open(w.tradesCount(trades))],
-      ]
-    : [
-        [w.address, bar(9)],
-        [w.balance, bar(4.6)],
-        [w.coins, bar(6.8)],
-        [w.trades, bar(3.4)],
-      ];
-  return `${segments('compare', [w.here, w.ordinary], ordinary ? 1 : 0, 'wide')}
-    <div class="${ordinary ? '' : 'draw'}" style="margin:14px 0 12px">${paper(rows)}</div>
-    <p class="said">${ordinary ? w.ordinaryNote : w.hereNote}</p>`;
+  return paper(
+    [
+      [w.address, `${open(shortAddress(addressOf(!!state.practice)))}${state.practice ? `<small class="ex">${w.example}</small>` : ''}`],
+      [w.balance, open(dollars(l.picture.total))],
+      [w.coins, open(coins.length > 3 ? `${coins.slice(0, 3).join(', ')} +${coins.length - 3}` : coins.join(', ') || w.noCoins)],
+      [w.trades, open(w.tradesCount(trades))],
+    ],
+    { left: w.ordinary, naked: true },
+  );
 }
 
 /** One line of what is in the open: what happened, and who can be read from it. */
@@ -65,11 +63,12 @@ function trace(s: Step): string {
       : s.kind === 'in'
         ? [w.in(s.got ? leg(s.got.amount, s.got.symbol) : ''), state.practice || n?.kind === 'deposit' ? `${t().paper.from} ${open(shortAddress(addressOf(!!state.practice)))}` : w.maybe]
         : [w.out(s.paid ? leg(s.paid.amount, s.paid.symbol) : ''), n?.to ? `${t().paper.to} ${open(esc(shortAddress(n.to)))}` : state.practice ? '' : w.maybe];
-  return `<div class="trace"><span class="num">${when(s.at)}</span><span><b class="num">${what}</b><small>${who}</small></span></div>`;
+  // A trade leaves a coin without a face: that there was one is in the open, whose it was is not.
+  return `<div class="coin">${s.kind === 'trade' ? blank() : flat(s.kind === 'in' ? 'down' : 'out')}<span><b class="num">${what}</b><span class="sub parts"><span class="num">${dayOf(s.at)} ${timeOf(s.at)}</span><span>${who}</span></span></span></div>`;
 }
 
 /** So many are shown at first. */
-const NEWEST = 6;
+const NEWEST = 3;
 
 /** What really is in the open, newest first: deposits, trades without a name, payments to ordinary addresses. */
 function traces(l: Look, all?: boolean): string {
@@ -77,23 +76,24 @@ function traces(l: Look, all?: boolean): string {
   // A payment inside AnomaPay leaves nothing that names an amount or a person.
   const found = l.bal.past.filter((s) => !(s.kind === 'out' && (s.open === false || noteOf(s.hash)?.kind === 'hidden'))).reverse();
   const more = all ? 0 : found.length - NEWEST;
+  const rows = found.slice(0, all ? undefined : NEWEST).map(trace);
+  if (more > 0) rows.push(`<button class="row more" data-do="traces"><b>${w.moreRows(more)}</b>${icon('dn', 18)}</button>`);
   return `<h2 class="part">${w.find}</h2>
     ${state.practice && found.length ? `<p class="said">${w.findPractice}</p>` : ''}
-    ${found.length ? `<div class="list">${found.slice(0, all ? undefined : NEWEST).map(trace).join('')}</div>` : `<p class="said">${w.findNothing}</p>`}
-    ${more > 0 ? `<button class="link" data-do="traces">${w.moreRows(more)}</button>` : ''}`;
+    ${rows.length ? group(rows) : `<p class="card said">${w.findNothing}</p>`}`;
 }
 
 function guess(f: Findings): string {
   const w = t().eye;
-  if (f.verdict === undefined) return `<h2 class="part">${wait(13)}</h2><p>${wait(18)}</p>`;
+  if (f.verdict === undefined) return `<h2 class="part">${wait(13)}</h2><div class="card">${wait(16)}</div>`;
   if (f.verdict === null) return '';
   const { about, hiding } = f.verdict;
   return `<h2 class="part">${about === 'trade' ? w.askTrade : w.askNow}</h2>
-    <p class="level" data-level="${hiding.level}">${w.levels[hiding.level]}</p>
-    <div class="meter" data-level="${hiding.level}" aria-hidden="true"><i></i><i></i><i></i></div>
-    <p>${WORDS[state.lang].eye.why(hiding, about)}</p>
-    <p class="said">${w.rule}</p>
-    ${hiding.level === 'hard' ? '' : `<h3 class="tipshead">${w.tipsHead}</h3><ul class="ticks">${w.tips.map((x) => `<li>${icon('check', 18, 2.6)}${x}</li>`).join('')}</ul>`}`;
+    <div class="card"><p class="level" data-level="${hiding.level}">${w.levels[hiding.level]}</p>
+      <div class="meter" data-level="${hiding.level}" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p>${WORDS[state.lang].eye.why(hiding, about)}</p>
+      ${hiding.level === 'hard' ? '' : `<h3 class="tipshead">${w.tipsHead}</h3><ul class="ticks">${w.tips.map((x) => `<li>${icon('check', 18, 2.6)}${x}</li>`).join('')}</ul>`}</div>
+    <p class="said below">${w.rule}</p>`;
 }
 
 /** Whether the bot can read the record of the last trade for this person, so that this phone is not seen asking for its own. */
@@ -105,24 +105,27 @@ function lookup(l: Look, f: Findings): string {
   if (state.practice || !hash) return '';
   // What was found out about another trade says nothing about this one.
   const is = f.search?.hash === hash ? f.search.is : undefined;
-  if (is === 'clean' || is === 'found') return `<div class="apart">${remark('search', is === 'clean' ? w.checkNo : w.checkYes, is === 'found' ? 'bad' : undefined)}</div>`;
+  if (is === 'clean' || is === 'found') return `<div class="notices">${remark('search', is === 'clean' ? w.checkNo : w.checkYes, is === 'found' ? 'bad' : undefined)}</div>`;
   if (botLooks() && is !== 'failed') return '';
-  return `<h2 class="part">${w.check}</h2><p class="said">${is === 'failed' ? w.checkFail : w.checkNote}</p>${pill('lookup', w.checkDo, 'soft', is === 'asking')}`;
+  return `<h2 class="part">${w.check}</h2><div class="card"><p class="said">${is === 'failed' ? w.checkFail : w.checkNote}</p>${pill('lookup', w.checkDo, 'soft', is === 'asking')}</div>`;
 }
 
 /** The ones that are no strangers: what the services behind this app get to see. */
 function helpers(): string {
   const w = t().eye;
   const list = [...(inTelegram && (state.practice || botWatches()) ? [w.helpers.bot] : []), ...(inTelegram ? [w.helpers.telegram] : []), w.helpers.anomaPay];
-  return `<h2 class="part">${w.more}</h2><div class="list">${list.map(([who, what]) => `<div class="row"><span><b>${who}</b><small>${what}</small></span></div>`).join('')}</div>`;
+  return `<h2 class="part">${w.more}</h2>${group(list.map(([who, what]) => `<div class="row"><span><b>${who}</b><small>${what}</small></span></div>`))}`;
 }
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-export function eyePanel(l: Look, f: Findings, ordinary: boolean): string {
-  if (ordinary) return comparison(l, true);
-  const crowd = f.crowd ? `<p class="said crowd">${t().eye.crowd(count(f.crowd.total), count(f.crowd.day))}</p>` : '';
-  return `${comparison(l, false)}${traces(l, f.all)}${guess(f)}${lookup(l, f)}${crowd}${helpers()}`;
+/** What stands below the card when it is turned over. */
+export function eyePanel(l: Look, f: Findings): string {
+  const w = t().eye;
+  const crowd = f.crowd ? `<p class="said crowd">${w.crowd(count(f.crowd.total), count(f.crowd.day))}</p>` : '';
+  return `<p class="said below">${w.hereNote}</p>
+    <div class="against">${nakedCard(l)}</div><p class="said below">${w.ordinaryNote}</p>
+    ${traces(l, f.all)}${guess(f)}${lookup(l, f)}${crowd}${helpers()}`;
 }
 
 /** Finds out what the panel cannot know by itself. `changed` is called whenever something came in. */

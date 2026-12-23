@@ -12,7 +12,7 @@ import { type Look, lastLook, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { raw } from '../trouble';
-import { bar, coin, disc, esc, grouped, icon, kindOfMoney, kv, label, leg, owned, paper, pill, remark, small, topRow, wait } from '../ui';
+import { bar, blank, coin, disc, esc, figure, fit, group, grouped, icon, kindOfMoney, kv, label, leg, open, owned, paper, pill, remark, side, small, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { home } from './home';
 import { withLook } from './looking';
@@ -20,13 +20,12 @@ import { logSheet } from './message';
 import { outcome } from './progress';
 import { failure, openBefore, staysBehind } from './review';
 
-const open = (text: string) => `<span class="open">${text}</span>`;
 /** What the public record will show of a payment. */
 function seen(to: Destination, amount?: string): string {
   const p = t().paper;
   const rows: Array<[string, string]> =
-    to.kind === 'wallet' ? [[p.from, bar(8)], [p.to, open(shortAddress(to.address))], [p.amount, amount ? open(amount) : '…']] : [[p.from, bar(8)], [p.to, bar(7)], [p.amount, bar(4.6)]];
-  return paper(rows, { small: true });
+    to.kind === 'wallet' ? [[p.from, bar(8)], [p.to, open(shortAddress(to.address))], [p.amount, amount ?? '…']] : [[p.from, bar(8)], [p.to, bar(7)], [p.amount, bar(4.6)]];
+  return paper(rows, { plain: true });
 }
 
 /** Why money must not go there: the account's own addresses, and those that never give it back. */
@@ -42,7 +41,7 @@ export function send(): Screen {
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-      <div class="ask"><textarea id="to" class="field" rows="3" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea><button id="paste" class="chip">${w.paste}</button></div>
+      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea><button id="paste" class="chip">${w.paste}</button></div>
       <div id="kind" aria-live="polite"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
     const field = page.el<HTMLTextAreaElement>('to');
@@ -54,8 +53,8 @@ export function send(): Screen {
       const text = typed.trim();
       const no = to ? refusal(to) : text && (finished || text.length >= 42) ? w.bad : '';
       if (no) to = null;
-      const about = to && `<p class="said">${to.kind === 'wallet' ? w.open : w.hidden}</p>${seen(to)}${to.kind === 'wallet' ? remark('alert', w.notBack, 'warn') : ''}`;
-      page.fill('kind', no ? `<p class="hint">${no}</p>` : about ? `<div class="stack">${about}</div>` : '');
+      const about = to && `${remark(to.kind === 'wallet' ? 'eye' : 'lock', to.kind === 'wallet' ? w.open : w.hidden)}${seen(to)}${to.kind === 'wallet' ? remark('alert', w.notBack, 'warn') : ''}`;
+      page.fill('kind', no ? `<p class="hint">${no}</p>` : about ? `<div class="stack near">${about}</div>` : '');
       page.el<HTMLButtonElement>('next').disabled = !to;
     };
     field.addEventListener('input', () => read());
@@ -76,14 +75,15 @@ export function send(): Screen {
 function howMuch(to: Destination): Screen {
   let symbol = CASH_SYMBOL;
   let typed: Amount | undefined;
-  const top = () => topRow({ back: needsArrow() });
+  // Who it goes to stays in sight while the amount is typed.
+  const top = () => topRow({ back: needsArrow(), middle: `<span class="goesto num">${t().out.to} ${shortAddress(to.kind === 'wallet' ? to.address : to.payAddress)}</span>` });
   const draw = () => withLook(top, enter);
 
   function enter({ picture: { holdings } }: Look): Page {
     const w = t().out;
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
-      const page = show(`${top()}<div class="empty"><h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`);
+      const page = show(`${top()}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');
       page.on('add', () => go(deposit));
       return page;
     }
@@ -91,12 +91,12 @@ function howMuch(to: Destination): Screen {
     if (typed?.token.symbol !== symbol) typed = new Amount(h.token);
     const c = coin(symbol, h.token);
     const many = holdings.length > 1;
-    const entry: Entry = { amount: typed, have: h.units, quick: sharesOf(h.units), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '&nbsp;') };
+    const entry: Entry = { amount: typed, have: h.units, quick: sharesOf(h.units), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
-      `${top()}<h1 class="quiet">${w.much}</h1>${entryHtml(entry, {
+      `${top()}<h1>${w.much}</h1>${entryHtml(entry, {
         name: w.much,
-        unit: label(c),
-        pick: `<button id="pick" class="pick"${many ? '' : ' disabled'}>${disc(c, true)}${label(c)}${many ? icon('dn', 18) : ''}</button>`,
+        title: w.gets,
+        token: many ? `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>` : tokenOf(c),
         next: w.check,
         nothing: { text: '', act: '' },
       })}`,
@@ -106,7 +106,7 @@ function howMuch(to: Destination): Screen {
     page.on('pick', () => {
       const row = (x: typeof h) =>
         `<button class="coin${x.symbol === symbol ? ' on' : ''}" data-do="choose" data-with="${esc(x.symbol)}">${disc(coin(x.symbol, x.token))}<span><b>${label(coin(x.symbol, x.token))}</b><span class="sub num">${owned(x.amount, x.symbol)}</span></span></button>`;
-      const s = sheet(`<h2>${t().home.have}</h2>${holdings.map(row).join('')}`, t().home.have);
+      const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map(row))}`, t().home.have);
       s.acts({
         choose: (next) => {
           buzz('pick');
@@ -128,26 +128,34 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
   const r = t().review;
   const { symbol } = token;
   const money = purseFor(practice)!;
-  const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}<h1 id="title">${w.review(leg(shown, symbol))}</h1>
+  const c = coin(symbol, token);
+  const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}<h1>${w.review(label(c))}</h1>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <p class="said whose">${w.to} · ${to.kind === 'wallet' ? w.wallet : w.account}</p>
-    <p class="whom">${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</p>
-    <div class="rows" id="rows" aria-live="polite"></div>
+    <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
+      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : w.account}</p>${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</div>
+      <div id="rows" aria-live="polite"></div></div>
     <h2 class="part">${r.seen}</h2><div id="paper">${seen(to, leg(shown, symbol))}</div>
-    <div class="foot stick"><p class="said center">${w.final}</p>${pill('go', w.go, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
+    <div class="notices">${remark('alert', w.final, 'warn')}</div>
+    <div class="foot stick">${pill('go', w.go, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
   const button = changing(page.el('go'));
+  const much = (n?: number) => {
+    page.fill('gets', n === undefined ? wait(4) : figure(n, symbol));
+    fit(page.el('gets'));
+  };
 
   const load = async (): Promise<void> => {
     button(w.go, 'go');
     page.fill('warn', '');
-    page.fill('rows', kv(w.gets, wait(5)) + kv(w.left, wait(5)) + kv(r.total, wait(5)));
+    // "Everything" is only known once the fee is.
+    much(wanted === 'all' ? undefined : shown);
+    page.fill('rows', group([kv(w.left, wait(5)), kv(r.total, wait(5))]));
     try {
       const bal = await money.balances();
       const p = await money.prepareSend(token, wanted, to, bal);
       if (!page.live) return;
       const [amount, fee] = [numberOf(p.amount, token), numberOf(p.fee, token)];
-      page.fill('title', w.review(leg(amount, symbol)));
-      page.fill('rows', kv(w.gets, leg(amount, symbol)) + kv(w.left, small(fee, symbol)) + kv(r.total, leg(amount + fee, symbol)));
+      much(amount);
+      page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
       page.fill('paper', seen(to, leg(amount, symbol)));
       page.fill('warn', [...openBefore(practice), ...staysBehind(p.rest, token)].join(''));
       button(w.go, 'go', () => begin(p, bal));

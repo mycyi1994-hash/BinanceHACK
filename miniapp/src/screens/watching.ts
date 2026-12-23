@@ -5,7 +5,7 @@ import { type Screen, back, go, needsArrow, restart, show, turnInto } from '../n
 import { leaveUnlinked, linkBot, otherWatched } from '../session';
 import { state, t } from '../state';
 import { telegramUser } from '../telegram';
-import { esc, kv, pill, remark, topRow } from '../ui';
+import { esc, group, kv, pill, remark, topRow } from '../ui';
 import { restore } from './backup';
 import { home } from './home';
 
@@ -21,7 +21,7 @@ export const chooseAccount = (next?: Screen): Screen => () => {
   if (!theirs) return goOn(next);
   const w = t().known;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.botHead}</h1><p class="sub">${w.botSub}</p>
-    <div class="rows">${kv(w.theirs, shortAddress(theirs))}${kv(w.mine, shortAddress(state.wallet!.payAddress))}</div>${whose()}
+    <div class="stack">${group([kv(w.theirs, shortAddress(theirs)), kv(w.mine, shortAddress(state.wallet!.payAddress))])}${whose()}</div>
     <div class="foot">${pill('restore', w.restore)}${pill('use', w.use, 'soft')}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
@@ -34,7 +34,7 @@ export const chooseAccount = (next?: Screen): Screen => () => {
 export const askToWatch = (next?: Screen): Screen => () => {
   const w = t().known;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.askHead}</h1><p class="sub">${w.askSub}</p>
-    <div class="rows">${kv(w.mine, shortAddress(state.wallet!.payAddress))}</div>${whose()}
+    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress))])}${whose()}</div>
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
     const how = await linkBot();

@@ -58,7 +58,7 @@ const SCREENS: Array<[RegExp, Screen]> = [
   [/^(출금|인출|송금|보내기|돈\s*빼기|withdraw(al)?|send|send\s*out|send\s*money)$/, 'withdraw'],
   [/^(규칙|한도|내\s*한도|설정|rules|(my\s+)?limits|settings)$/, 'rules'],
   [/^(알림|알람|가격\s*알림|(my\s+)?alerts?|price\s*alerts?)$/, 'alerts'],
-  [/^(예약|예약\s*매수|정기\s*매수|자동\s*매수|(my\s+)?plans?|schedules?|scheduled\s*buys?)$/, 'plans'],
+  [/^(예약|(예약|정기|자동)\s*(매수|구매)|(my\s+)?plans?|schedules?|scheduled\s*buys?)$/, 'plans'],
   [/^(목록|코인|종목|토큰|주식|(뭐|뭘|무엇을)\s*(살\s*수\s*있(어|나|어요|나요)|사지|살까|사야\s*\S+)|((코인|종목)\s*)?추천\S*|가격|시세|tokens|coins|stocks|list|prices?|what\s+(can|should)\s+i\s+(buy|trade)|recommend.*)$/, 'tokens'],
   [/^(도움말|도움|도와\s*줘|사용법|어떻게\s*(써|쓰|사용|하)\S*|뭐\s*할\s*수\s*있\S*|help(\s+me)?|commands|how\s+do(es)?\s+(this|it|you)\s+work|what\s+can\s+(you|i)\s+do)$/, 'help'],
   [/^(메뉴|시작|처음|안녕|안녕하세요|menu|start|hi|hello|hey|gm)$/, 'menu'],

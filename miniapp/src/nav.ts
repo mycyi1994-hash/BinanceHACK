@@ -31,7 +31,7 @@ const app = () => document.getElementById('app')!;
 let stack: Screen[] = [];
 let motion: 'forward' | 'back' | 'none' = 'none';
 let locked = false;
-let closeSheet: (() => void) | null = null;
+let closeSheet: ((atOnce?: boolean) => void) | null = null;
 /** The browser is on its way back through its own list; until it has arrived, that list is left alone. */
 let travelling = false;
 
@@ -81,6 +81,8 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
     button.textContent = text;
     button.className = kind === 'main' ? 'pill' : `pill ${kind}`;
     button.disabled = true;
+    // With nothing to do but wait, it shows that something is going on.
+    button.toggleAttribute('data-busy', !act);
     clearTimeout(rest);
     if (!act) return;
     rest = setTimeout(() => {
@@ -141,7 +143,7 @@ export function readOut(title: HTMLElement | null): void {
 
 /** Draws a screen in place of the present one. */
 export function show(html: string, className = ''): Page {
-  closeSheet?.();
+  closeSheet?.(true);
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = html;
@@ -194,7 +196,7 @@ export const whenBroken = (fn: typeof broken) => void (broken = fn);
 
 function draw(how: typeof motion): void {
   motion = how;
-  closeSheet?.();
+  closeSheet?.(true);
   follow();
   const screen = stack.at(-1)!;
   const failed = (e: unknown) => {
@@ -263,22 +265,58 @@ if (globalThis.window) {
 
 // ---------- the sheet ----------
 
-/** Something small on top of a screen. Closes by its cross, a tap beside it, Escape or going back. `name` is plain text. */
-export function sheet(html: string, name: string): Page & { close: () => void } {
-  closeSheet?.();
+/** Pulled down by its upper edge, a sheet follows the finger. Far or fast enough, and it is gone. */
+function pullable(edge: HTMLElement, sheet: HTMLElement, close: () => void): void {
+  let from: { y: number; at: number } | undefined;
+  let far = 0;
+  edge.addEventListener('pointerdown', (e) => {
+    from = { y: e.clientY, at: e.timeStamp };
+    far = 0;
+    edge.setPointerCapture(e.pointerId);
+    sheet.style.transition = 'none';
+  });
+  edge.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    far = Math.max(0, e.clientY - from.y);
+    sheet.style.translate = `0 ${far}px`;
+  });
+  const letGo = (e: PointerEvent) => {
+    if (!from) return;
+    const speed = far / Math.max(1, e.timeStamp - from.at);
+    from = undefined;
+    sheet.style.transition = '';
+    if (far > 90 || (far > 20 && speed > 0.6)) return close();
+    sheet.style.translate = '';
+  };
+  edge.addEventListener('pointerup', letGo);
+  edge.addEventListener('pointercancel', letGo);
+}
+
+/** As long as the way out in style.css takes. */
+const LEAVE_MS = 200;
+
+/** Something small on top of a screen. Closes by its cross, by pulling it down, a tap beside it, Escape or going back. `name` is plain text. */
+export function sheet(html: string, name: string, className = ''): Page & { close: () => void } {
+  closeSheet?.(true);
   const before = document.activeElement as HTMLElement | null;
   const root = document.createElement('div');
   root.className = 'over';
-  root.innerHTML = `<div class="shade"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 22)}</button>${html}</div>`;
+  root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${html}</div></div>`;
   settle(root);
   document.body.append(root);
   app().inert = true;
-  const close = () => {
+  const close = (atOnce = false) => {
     if (closeSheet !== close) return;
     closeSheet = null;
     document.removeEventListener('keydown', onKey);
-    root.remove();
     app().inert = false;
+    if (atOnce) root.remove();
+    else {
+      // It is on its way out: nothing in it can be pressed or read any more.
+      root.inert = true;
+      root.classList.add('leaving');
+      setTimeout(() => root.remove(), LEAVE_MS);
+    }
     before?.focus({ preventScroll: true });
     follow();
   };
@@ -288,11 +326,13 @@ export function sheet(html: string, name: string): Page & { close: () => void } 
   closeSheet = close;
   document.addEventListener('keydown', onKey);
   const page = pageOf(root);
-  page.on('closesheet', close);
-  root.querySelector('.shade')!.addEventListener('click', close);
-  root.querySelector<HTMLElement>('.sheet')!.focus({ preventScroll: true });
+  const box = root.querySelector<HTMLElement>('.sheet')!;
+  page.on('closesheet', () => close());
+  root.querySelector('.shade')!.addEventListener('click', () => close());
+  pullable(root.querySelector<HTMLElement>('.grab')!, box, close);
+  box.focus({ preventScroll: true });
   follow();
-  return { ...page, get live() { return root.isConnected; }, close };
+  return { ...page, get live() { return root.isConnected && !root.inert; }, close };
 }
 
 // ---------- the toast ----------

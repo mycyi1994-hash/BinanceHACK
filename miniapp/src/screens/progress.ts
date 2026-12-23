@@ -1,13 +1,13 @@
 // What a money step looks like while it is on its way, and the two ways it can end that are not
 // success: it failed, or nobody knows yet.
-import { titleOf } from '../closing';
+import { givenOf, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
 import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { explain } from '../trouble';
-import { note, pill, remark, steps, topRow } from '../ui';
+import { coin, disc, note, pill, remark, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat, toLog } from './message';
 import { receipt } from './receipt';
@@ -41,7 +41,7 @@ function rowsOf(j: Job) {
   return rows.map((r, i) => ({ text: i < at ? r.past : r.text, sub: i === at ? r.sub : '', at: i < at ? ('done' as const) : i === at ? ('now' as const) : ('next' as const) }));
 }
 
-/** How full the bar is: nearly full at the expected time, and never quite there before the end. */
+/** How far round the light on the coin is: nearly there at the expected time, and never quite before the end. */
 export function fullness(seconds: number, expect: number): number {
   if (expect <= 0) return 0.04;
   return seconds <= expect ? 0.04 + (0.86 * seconds) / expect : 0.9 + 0.08 * (1 - Math.exp(-(seconds - expect) / expect));
@@ -49,10 +49,11 @@ export function fullness(seconds: number, expect: number): number {
 
 function onItsWay(j: Job): void {
   const w = t().progress;
-  const page = show(`${topRow()}<h1>${titleOf(j.what)}</h1><p id="clock" class="sub num" aria-hidden="true"></p>
-    <div class="track"><i id="fill"></i></div>
-    <div id="rows" aria-live="polite"></div>
-    <div class="foot" id="foot"></div>`);
+  const about = j.what.kind === 'buy' ? j.what.got : givenOf(j.what);
+  // The coin loses its face and gets it back, as the proof does with whoever owns it.
+  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l')}<h1>${titleOf(j.what)}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
+    <div class="group"><div id="rows" aria-live="polite"></div></div>
+    <div class="foot" id="foot"></div>`, 'going');
   // An order came from the chat, so the way leads back there. Everything else began in the account.
   const way = j.order ? toChat() : toAccount();
   const below = () => {
@@ -66,7 +67,7 @@ function onItsWay(j: Job): void {
     const counted = j.since ? (Date.now() - j.since) / 1000 : 0;
     const pace = j.since ? ` · ${counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect)}` : '';
     page.fill('clock', j.practice ? w.short : `${w.clock(Math.round((Date.now() - j.startedAt) / 1000))}${pace}`);
-    page.el('fill').style.transform = `scaleX(${fullness(counted, j.since ? j.expect : 0)})`;
+    page.el('fill').style.setProperty('--full', String(fullness(counted, j.since ? j.expect : 0)));
     page.fill('rows', steps(rowsOf(j)));
     page.fill('foot', below());
   };

@@ -6,7 +6,7 @@ import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } f
 import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setLang, setRule, unlinkBot, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { esc, icon, pill, segments, topRow } from '../ui';
+import { esc, group, icon, pill, segments, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
 import { home, leavePractice, toPractice } from './home';
@@ -16,9 +16,12 @@ import { opened, welcome } from './welcome';
 
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
 
-const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string } = {}) =>
-  `<button class="row" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
-const list = (rows: string[]) => `<div class="list">${rows.join('')}</div>`;
+/** `due`: something is still to be done here. `alarm`: it takes something away. */
+const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
+  `<button class="row${o.alarm ? ' alarm' : ''}" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num${o.due ? ' due' : ''}">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
+/** Something that is on or off. */
+const onOff = (act: string, title: string, on: boolean, sub = '') =>
+  `<button class="row" role="switch" aria-checked="${on}" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"></span></button>`;
 
 function ruleText(rule: keyof Rules, value: number | null | undefined): string {
   const w = t().settings;
@@ -37,32 +40,31 @@ export function settings(): void {
   // A bot that was started for practice only has nothing to do with real money.
   const real = me?.mode !== 'practice';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-    <div class="list first">
-      <div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>
-      ${wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked }) : ''}
-      ${real ? row('practice', w.practice, { value: practice ? w.on : w.off }) : ''}
-      ${real && !wallet ? row('open', w.open) : ''}
-    </div>
-    ${me ? `<h2 class="part">${w.limits}</h2><p class="said">${w.limitsNote}</p><div id="rules"></div>` : ''}
-    ${wallet ? `<h2 class="part">${w.accountHead}</h2>${list([
+    <div class="stack">${group([
+      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>`,
+      wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
+      real ? onOff('practice', w.practice, !!practice) : '',
+      real && !wallet ? row('open', w.open) : '',
+    ])}</div>
+    ${me ? `<h2 class="part">${w.limits}</h2><div id="rules"></div><p class="said below">${w.limitsNote}</p>` : ''}
+    ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
       row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
-      ...(inTelegram && real && me ? [row('watch', w.watch, { sub: w.watchSub, value: botWatches() ? w.on : w.off })] : []),
-      row('second', w.second, { sub: w.secondSub }),
-      row('restore', w.restore),
-      row('rescue', w.rescue, { sub: w.rescueSub }),
-      row('remove', w.remove),
-    ])}<div id="others"></div>` : ''}
-    <h2 class="part">${w.aboutHead}</h2><p class="said">${t().unofficial}</p>
-    ${list([row('log', w.log, { sub: w.logSub }), `<button class="row" data-do="source"><span><b>${w.source}</b></span>${icon('out', 18)}</button>`])}<div class="foot"></div>`);
+      inTelegram && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
+    ])}
+    <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
+    <div id="others"></div>
+    <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div><p class="said below">${w.removeText}</p>` : ''}
+    <h2 class="part">${w.aboutHead}</h2>${group([row('log', w.log, { sub: w.logSub }), `<button class="row" data-do="source"><span><b>${w.source}</b></span>${icon('out', 18)}</button>`])}
+    <p class="said below">${t().unofficial}</p><div class="foot"></div>`);
 
-  const drawRules = () => page.fill('rules', list(RULES.map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, state.me?.rules[rule]), with: rule }))));
+  const drawRules = () => page.fill('rules', group(RULES.map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, state.me?.rules[rule]), with: rule }))));
   drawRules();
   let others: Wallet[] = [];
   if (wallet) {
     void otherAccounts().then((found) => {
       others = found;
-      if (found.length) page.fill('others', `<h2 class="part">${w.others}</h2><p class="said">${w.othersSub}</p>${list(found.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })))}`);
+      if (found.length) page.fill('others', `<h2 class="part">${w.others}</h2>${group(found.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })))}<p class="said below">${w.othersSub}</p>`);
     }, () => undefined);
   }
 
@@ -79,8 +81,8 @@ export function settings(): void {
     practice: () => (practice ? leavePractice() : toPractice(page)),
     open: () => go(welcomeAgain),
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
-    account: () => addressSheet(w.account, w.accountSub, wallet!.payAddress),
-    address: () => addressSheet(w.address, w.addressSub, wallet!.depositAccount.address),
+    account: () => addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress),
+    address: () => addressSheet(w.address, t().deposit.only, wallet!.depositAccount.address),
     watch: () => (botWatches() ? unwatchSheet() : go(otherWatched() ? chooseAccount() : askToWatch())),
     second: secondSheet,
     restore: () => go(restore()),
@@ -95,7 +97,7 @@ export function settings(): void {
 function ruleSheet(rule: keyof Rules, changed: () => void): void {
   const now = state.me?.rules[rule] ?? null;
   const chip = (v: number | null) => `<button class="chip num" data-do="set" data-with="${v ?? ''}" aria-pressed="${v === now}">${ruleText(rule, v)}</button>`;
-  const s = sheet(`<h2>${nameOf(rule)}</h2><div class="picks">${[...RULE_CHOICES[rule], null].map(chip).join('')}</div>`, nameOf(rule));
+  const s = sheet(`<h2>${nameOf(rule)}</h2><p class="said">${t().settings.why[rule]}</p><div class="picks">${[...RULE_CHOICES[rule], null].map(chip).join('')}</div>`, nameOf(rule));
   s.acts({
     set: async (value) => {
       await setRule(rule, value === '' ? null : Number(value));
@@ -108,7 +110,7 @@ function ruleSheet(rule: keyof Rules, changed: () => void): void {
 
 /** A text that must be copied without a mistake. */
 function addressSheet(title: string, sub: string, address: string): void {
-  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
+  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long card">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
   s.on('copy', () => copyText(address));
 }
 
@@ -132,7 +134,7 @@ function rescueSheet(wallet: Wallet): void {
 function removeSheet(): void {
   const w = t().settings;
   const safe = wordsChecked();
-  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}</p><div class="foot">${safe ? pill('forget', w.removeDo) : pill('check', w.removeWords)}</div>`, w.remove);
+  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}</p><div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
   s.on('forget', async () => {
     await removeAccount();
     restart(home);
@@ -160,7 +162,7 @@ function secondSheet(): void {
 
 function otherSheet(other: Wallet): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.openThis}</h2><p class="long">${esc(other.payAddress)}</p><p class="sub">${w.othersSub}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
+  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.othersSub}</p><p class="long card">${esc(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
   s.on('openthis', async () => {
     await openWallet(other.seed);
     opened('woken');
