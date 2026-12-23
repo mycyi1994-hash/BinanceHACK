@@ -164,6 +164,9 @@ export async function newAccount(): Promise<Wallet> {
   return openWallet(value ? seedOf(value) : newSeed());
 }
 
+/** A fresh account next to the present one, whose key is put aside (see otherAccounts). */
+export const secondAccount = (): Promise<Wallet> => openWallet(newSeed());
+
 /** Lets Telegram bring back the key of an earlier installation. False when it does not. */
 export async function wakeAccount(): Promise<boolean> {
   const found = await wake(SEED_KEY, isSeed);
@@ -235,6 +238,8 @@ export type Link = 'none' | 'linked' | 'failed' | 'other';
 export async function linkBot(replace = false): Promise<Link> {
   const { wallet, me } = state;
   if (!inTelegram || !wallet || me?.mode === 'practice') return 'none';
+  // Known already: then this account's keys need not leave the phone just to be refused.
+  if (!replace && otherWatched()) return 'other';
   const answer = await api<{ payAddress?: string }>('/api/account', { ...wallet.forServer(), replace }).catch((e) => log(`bot: ${raw(e)}`));
   if (answer?.status === 409 && answer.data.payAddress) {
     if (me) state.me = { ...me, hasAccount: true, payAddress: answer.data.payAddress };

@@ -158,7 +158,10 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   chat.on('message:text', async (ctx) => {
     // Reading the chain or a price can take a moment; the chat shows that something is happening.
     void ctx.replyWithChatAction('typing').catch(() => undefined);
-    await send(ctx.chat.id, await engine.onText(ctx.from.id, ctx.message.text));
+    const replies = await engine.onText(ctx.from.id, ctx.message.text);
+    const secret = replies.find((r) => r.wipe);
+    if (secret && !(await ctx.deleteMessage().catch(() => false))) secret.text = secret.wipe!;
+    await send(ctx.chat.id, replies);
   });
   // A photo, a voice message, a sticker: say so instead of staying silent.
   chat.on('message', async (ctx) => {

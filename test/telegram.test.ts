@@ -4,6 +4,8 @@ import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createBot, setProfile } from '../src/bot/telegram.js';
+import { newSeed } from '../src/core/account.js';
+import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 
@@ -98,7 +100,7 @@ describe('telegram wiring', () => {
           expect(Buffer.byteLength(b.callback_data ?? ''), b.callback_data).toBeLessThanOrEqual(64);
           expect(b.text.length).toBeGreaterThan(0);
           // Follow every button except the ones that would go on for ever (orders and deletions).
-          if (b.callback_data && !/^(ok|no|alert:p|alert:del|plan:e|plan:del|buy:a|lang|practice)/.test(b.callback_data)) open.push(b.callback_data);
+          if (b.callback_data && !/^(ok|no|alert:p|alert:del|plan:s:[^:]+:[^:]+:[^:]|plan:del|buy:a|lang|practice)/.test(b.callback_data)) open.push(b.callback_data);
         }
       }
     }
@@ -239,6 +241,23 @@ describe('telegram wiring', () => {
     ]);
     expect(calls[0].payload.commands.map((c: any) => c.command)).toContain('stranger');
     expect(calls.at(-1)!.payload.menu_button).toMatchObject({ type: 'web_app', web_app: { url: 'https://example.test/' } });
+  });
+
+  it('takes a typed secret out of the chat before it says anything, and says so if that fails', async () => {
+    const words = seedToWords(newSeed());
+    const { hear, calls } = setup();
+    await hear(text('/start'));
+    calls.length = 0;
+    const update = text(words);
+    await hear(update);
+    expect(calls.map((c) => c.method)).toEqual(['sendChatAction', 'deleteMessage', 'sendMessage']);
+    expect(calls[1].payload).toEqual({ chat_id: 5, message_id: update.message.message_id });
+    expect(calls[2].payload.text).toContain('I deleted your message');
+
+    const old = setup({ answer: (method) => (method === 'deleteMessage' ? { ok: false, error_code: 400, description: 'Bad Request: message can\'t be deleted' } : undefined) });
+    await old.hear(text(words));
+    expect(old.sent().at(-1)!.payload.text).toContain('Please delete your message now');
+    expect(JSON.stringify(old.calls)).not.toContain(words.split(' ').slice(0, 3).join(' '));
   });
 
   it('answers every command it lists', async () => {

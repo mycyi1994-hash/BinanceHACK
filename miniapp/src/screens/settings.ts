@@ -3,7 +3,7 @@ import { depositKeyFromSeed } from '../../../src/core/account';
 import { shortAddress } from '../../../src/core/format';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, setLang, setRule, unlinkBot, wordsChecked } from '../session';
+import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setLang, setRule, unlinkBot, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram, openLink } from '../telegram';
 import { esc, icon, pill, segments, topRow } from '../ui';
@@ -48,6 +48,7 @@ export function settings(): void {
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
       row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
       ...(inTelegram && real && me ? [row('watch', w.watch, { sub: w.watchSub, value: botWatches() ? w.on : w.off })] : []),
+      row('second', w.second, { sub: w.secondSub }),
       row('restore', w.restore),
       row('rescue', w.rescue, { sub: w.rescueSub }),
       row('remove', w.remove),
@@ -81,6 +82,7 @@ export function settings(): void {
     account: () => addressSheet(w.account, w.accountSub, wallet!.payAddress),
     address: () => addressSheet(w.address, w.addressSub, wallet!.depositAccount.address),
     watch: () => (botWatches() ? unwatchSheet() : go(otherWatched() ? chooseAccount() : askToWatch())),
+    second: secondSheet,
     restore: () => go(restore()),
     rescue: () => rescueSheet(wallet!),
     remove: removeSheet,
@@ -134,6 +136,21 @@ function removeSheet(): void {
   s.on('forget', async () => {
     await removeAccount();
     restart(home);
+  });
+  s.on('check', () => {
+    s.close();
+    go(words());
+  });
+}
+
+/** Someone's words may have been seen, or they want an account nobody has paid yet. */
+function secondSheet(): void {
+  const w = t().settings;
+  const safe = wordsChecked();
+  const s = sheet(`<h2>${w.second}</h2><p class="sub">${w.secondText}</p><div class="foot">${safe ? '' : pill('check', w.removeWords)}${pill('second', w.secondDo, safe ? 'main' : 'soft')}</div>`, w.second);
+  s.on('second', async () => {
+    await secondAccount();
+    opened('new', true);
   });
   s.on('check', () => {
     s.close();

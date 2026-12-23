@@ -47,7 +47,7 @@ const en = {
     alertMe: '🔔 Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', tradeList: 'What can I trade?',
     perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
-    waitCrowd: '🔔 Tell me when it is a better moment', forget: 'Delete everything',
+    waitCrowd: '🔔 Tell me when it is a better moment', forget: 'Delete everything', yes: 'Yes, that is right', no: 'No',
   },
   practiceTag: '🧪 <i>Practice</i>\n\n',
 
@@ -94,6 +94,28 @@ const en = {
   notTradable: (word: string) => `${esc(word)} can be held and sent inside AnomaPay, but not traded there right now.`,
   cashToken: 'USDT is the money you trade with. Which coin would you like to buy or sell?',
   noAmount: 'How much? For example <code>buy 10 PEPE</code> spends 10 USDT, and <code>alert PEPE -10%</code> waits for a 10% fall.',
+  oneAtATime: 'One order at a time, please: one coin, bought with USDT or sold for USDT.\n\nFor example <code>sell all PEPE</code>, and when that is done <code>buy 20 Tesla</code>.',
+  onlyUsdt: 'I count in USDT. One USDT is about one dollar, so <code>buy 10 PEPE</code> spends about 10 dollars.',
+  onlyTimes:
+    'I can ask you to buy one coin for a fixed amount, every day, every week or every month (from the 1st to the 28th). Nothing else runs on a schedule.\n\n' +
+    '<code>buy 5 BNB every day at 9</code>\n<code>buy 20 Tesla every Monday at 8pm</code>\n<code>buy 50 gold every month on the 15th</code>',
+  alone: 'I never trade by myself. I can tell you when a price is reached, and then you decide. Type for example <code>alert BNB above 1000</code>.',
+  notAlone: 'I never trade by myself. I tell you as soon as the price is there, and then you decide.',
+  unsure: (what: string) => `<b>Did I read that right?</b>\n\n${what}`,
+  wish: {
+    buy: (c: Coin, n: number) => `Buy ${title(c)} for ${USDT(n)}`,
+    sell: (c: Coin, share: number) => `Sell ${share >= 1 ? 'all' : `${Number((share * 100).toFixed(1))}%`} of your ${title(c)}`,
+  },
+  oddWords: (odd: string[]) => `\n\nWhat I do not know: ${odd.slice(0, 5).map((x) => `“${esc(x.slice(0, 30))}”`).join(', ')}`,
+  readByClaude: '\n\n<i>I could not read your sentence, so Claude read it for me.</i>',
+  helpClaude: '\n\nA sentence I cannot read goes to Claude, an AI made by Anthropic, which tells me what it means. Only that sentence is sent, without your name or account.',
+  nothingOpen: 'No order is waiting, so nothing will be traded.\n\nPrice alerts and scheduled buys can be stopped in their lists.',
+  tooLate: 'Your last order is already on its way and cannot be stopped. I will tell you here when it is done.',
+  thanks: 'You are welcome.',
+  secret: (what: 'words' | 'key', deleted: boolean) =>
+    `🔒 <b>That looked like ${what === 'words' ? 'the secret words of an account' : 'the secret key of an account'}. ${deleted ? 'I deleted your message' : 'Please delete your message now'}</b>\n\n` +
+    `I kept nothing of it. But chats with bots pass through Telegram’s servers, so it may no longer be secret. If it belongs to your account, open a new one in the wallet’s settings and send your money there.${what === 'key' ? ' If it was only the number of a transaction, all is well.' : ''}\n\n` +
+    'Type it nowhere but in the wallet itself. I will never ask for it.',
   oldButton: 'That button no longer works.',
   tooFast: 'That was a lot at once. Please try again in a few seconds.',
   onlyText: 'I can only read text. Type for example <code>buy 10 PEPE</code>, or tap Menu.',
@@ -102,19 +124,19 @@ const en = {
   // ---------- choosing ----------
   list: (memes: string, stocks: string, coins: string) =>
     `<b>What you can trade</b>\n\n<b>Memecoins</b>\n${memes}\n\n<b>Binance stock tokens</b>\n${stocks}\n\n<b>Coins</b>\n${coins}\n\nEverything is paid in USDT on BNB Chain.`,
-  pickCoin: '<b>What would you like to buy?</b>',
+  pickCoin: (n: number | undefined) => `<b>What would you like to buy${n === undefined ? '' : ` for ${USDT(n)}`}?</b>`,
   pickAlertCoin: '🔔 <b>Which coin should I watch?</b>',
-  pickAlertLine: (c: Coin, px: number) => `${c.emoji} <b>${title(c)}</b>\nPrice now ${price(px)} USDT\n\nHow far must it move before I tell you?`,
+  pickAlertLine: (c: Coin, px: number) => `${c.emoji} <b>${title(c)}</b>\nPrice now ${price(px)} USDT\n\nHow far must it move before I tell you? Tap one, or type a price or a percentage.`,
   pickPlanCoin: '🗓️ <b>What would you like to buy regularly?</b>',
-  pickPlanAmount: (c: Coin) => `${c.emoji} <b>${title(c)}</b>\n\nHow much each time?`,
+  pickPlanAmount: (c: Coin) => `${c.emoji} <b>${title(c)}</b>\n\nHow much each time? Tap an amount, or type your own.`,
   pickPlanEvery: (c: Coin, n: number) => `${c.emoji} <b>${USDT(n)} of ${title(c)}</b>\n\nHow often should I ask? For another time, type for example <code>buy ${cash(n)} ${esc(c.short)} every Friday at 21:30</code>.`,
   pickAmount: (c: Coin, px: number | undefined, money: number) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${USDT(money)}\n\nHow much would you like to spend? Round amounts like these are common, so they stand out less.`,
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${USDT(money)}\n\nHow much would you like to spend? Tap an amount, or type your own. Round ones are common, so they stand out less.`,
   dayUsedUp: (c: Coin, limit: number, spent: number) => `${c.emoji} <b>${title(c)}</b>\n\nYou set a limit of ${USDT(limit)} per day and have spent ${USDT(spent)} today. You can buy again tomorrow, or change the limit.`,
-  pickSell: '<b>What would you like to sell?</b>',
+  pickSell: (share: number | undefined) => `<b>What would you like to sell${share === undefined ? '' : share >= 1 ? ' all of' : ` ${Number((share * 100).toFixed(1))}% of`}?</b>`,
   nothingToSell: 'You have nothing to sell yet.',
   pickShare: (c: Coin, held: number, value: number | undefined) =>
-    `${c.emoji} <b>${title(c)}</b>\nYou have ${some(held, c)}${value === undefined ? '' : `, worth ${USDT(value)}`}\n\nHow much would you like to sell?`,
+    `${c.emoji} <b>${title(c)}</b>\nYou have ${some(held, c)}${value === undefined ? '' : `, worth ${USDT(value)}`}\n\nHow much would you like to sell? Tap one, or type for example 30%.`,
   notHeld: (c: Coin) => `You have no ${title(c)}.`,
 
   // ---------- orders ----------
@@ -239,6 +261,7 @@ const en = {
   alertLine: (c: Coin, when: 'above' | 'below', px: number) => `${c.emoji} ${esc(coinLabel(c))} ${when} ${price(px)} USDT`,
   alertSet: (line: string, now: number, change: number) => `🔔 I will tell you when it happens:\n${line}\n\nNow ${price(now)} USDT, so that is ${percent(change)} away.`,
   alertPassed: (c: Coin, now: number) => `${title(c)} is already there: ${price(now)} USDT.`,
+  alertFar: (c: Coin, target: number, now: number) => `${c.emoji} <b>${title(c)}</b>\n\n${price(target)} USDT is far away from the price now, ${price(now)} USDT. Is that the price you mean?`,
   alertHit: (c: Coin, target: number, now: number, change: number) => `🔔 <b>${title(c)} reached ${price(target)} USDT</b>\n\nNow ${price(now)} USDT, ${percent(change)} since you set this alert.\n\nNothing was traded.`,
   tooManyAlerts: 'I keep up to 20 alerts. Please delete one first.',
 
@@ -311,7 +334,7 @@ const ko: Words = {
     alertMe: '🔔 사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', tradeList: '살 수 있는 것 보기',
     perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
-    waitCrowd: '🔔 더 좋은 때 알려 주기', forget: '모두 지우기',
+    waitCrowd: '🔔 더 좋은 때 알려 주기', forget: '모두 지우기', yes: '네, 맞습니다', no: '아니요',
   },
   practiceTag: '🧪 <i>연습</i>\n\n',
 
@@ -356,6 +379,28 @@ const ko: Words = {
   notTradable: (word) => `${esc(word)}: AnomaPay 안에 두거나 보낼 수는 있지만, 지금은 거래할 수 없습니다.`,
   cashToken: 'USDT는 거래할 때 쓰는 돈입니다. 어떤 코인을 사거나 팔까요?',
   noAmount: '얼마나 할까요? <code>페페 10달러 사</code>는 10 USDT어치를 사고, <code>페페 10% 내리면 알려줘</code>는 10% 내리기를 기다립니다.',
+  oneAtATime: '주문은 한 번에 하나씩만 받습니다. 코인 하나를 USDT로 사거나, 팔아서 USDT로 받습니다.\n\n예: <code>페페 전부 팔아</code>, 끝나면 <code>테슬라 20달러 사</code>',
+  onlyUsdt: '저는 USDT로 셉니다. 1 USDT는 약 1달러라서, <code>페페 10달러 사</code>는 10달러쯤 쓰는 주문입니다.',
+  onlyTimes:
+    '코인 하나를 정한 금액만큼 매일, 매주, 매달(1일~28일) 사시겠냐고 물어봐 드릴 수 있습니다. 그 밖의 예약은 없습니다.\n\n' +
+    '<code>매일 9시 비앤비 5달러 사줘</code>\n<code>매주 월요일 저녁 8시 테슬라 20달러 사줘</code>\n<code>매달 15일 금 50달러 사줘</code>',
+  alone: '저는 혼자서 사고팔지 않습니다. 가격이 되면 알려 드릴 수는 있습니다. 그때 직접 정하시면 됩니다. 예: <code>비앤비 1000 넘으면 알려줘</code>',
+  notAlone: '저는 혼자서 사고팔지 않습니다. 그 가격이 되면 바로 알려 드리겠습니다. 살지 팔지는 그때 직접 정하시면 됩니다.',
+  unsure: (what) => `<b>이렇게 읽은 것이 맞나요?</b>\n\n${what}`,
+  wish: {
+    buy: (c, n) => `${title(c)} ${USDT(n)}어치 사기`,
+    sell: (c, share) => `${title(c)} ${share >= 1 ? '전부' : `${Number((share * 100).toFixed(1))}%`} 팔기`,
+  },
+  oddWords: (odd) => `\n\n모르는 말: ${odd.slice(0, 5).map((x) => `“${esc(x.slice(0, 30))}”`).join(', ')}`,
+  readByClaude: '\n\n<i>제가 읽지 못한 문장이라 Claude가 대신 읽었습니다.</i>',
+  helpClaude: '\n\n제가 읽지 못하는 문장은 Anthropic의 AI인 Claude에게 보내 뜻을 물어봅니다. 그 문장만 보내고, 이름이나 계좌는 보내지 않습니다.',
+  nothingOpen: '기다리는 주문이 없습니다. 아무것도 거래되지 않습니다.\n\n가격 알림과 예약은 각 목록에서 지울 수 있습니다.',
+  tooLate: '마지막 주문은 이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
+  thanks: '별말씀을요.',
+  secret: (what, deleted) =>
+    `🔒 <b>계좌의 ${what === 'words' ? '비밀 단어' : '비밀 열쇠'}처럼 보입니다. ${deleted ? '보내신 글을 지웠습니다' : '보내신 글을 지금 지워 주세요'}</b>\n\n` +
+    `저는 그 글을 남겨 두지 않았습니다. 하지만 봇과의 대화는 텔레그램 서버를 거치므로 이제 비밀이 아닐 수 있습니다. 내 계좌의 것이라면 지갑 설정에서 새 계좌를 만들고 돈을 그리로 보내세요.${what === 'key' ? ' 거래 번호였다면 괜찮습니다.' : ''}\n\n` +
+    '지갑 화면 말고는 어디에도 적지 마세요. 저는 절대 묻지 않습니다.',
   oldButton: '이 버튼은 이제 쓸 수 없습니다.',
   tooFast: '한꺼번에 너무 많이 왔습니다. 몇 초 뒤에 다시 해 주세요.',
   onlyText: '저는 글자만 읽을 수 있습니다. <code>페페 10달러 사</code>처럼 적거나 메뉴를 눌러 주세요.',
@@ -363,18 +408,18 @@ const ko: Words = {
 
   list: (memes, stocks, coins) =>
     `<b>거래할 수 있는 것</b>\n\n<b>밈코인</b>\n${memes}\n\n<b>바이낸스 주식 토큰</b>\n${stocks}\n\n<b>코인</b>\n${coins}\n\n값은 모두 BNB Chain의 USDT로 치릅니다.`,
-  pickCoin: '<b>무엇을 살까요?</b>',
+  pickCoin: (n) => `<b>${n === undefined ? '' : `${USDT(n)}로 `}무엇을 살까요?</b>`,
   pickAlertCoin: '🔔 <b>어떤 코인을 지켜볼까요?</b>',
-  pickAlertLine: (c, px) => `${c.emoji} <b>${title(c)}</b>\n지금 가격 ${price(px)} USDT\n\n얼마나 움직이면 알려 드릴까요?`,
+  pickAlertLine: (c, px) => `${c.emoji} <b>${title(c)}</b>\n지금 가격 ${price(px)} USDT\n\n얼마나 움직이면 알려 드릴까요? 하나를 누르거나, 가격이나 %를 적어 주세요.`,
   pickPlanCoin: '🗓️ <b>무엇을 정기적으로 살까요?</b>',
-  pickPlanAmount: (c) => `${c.emoji} <b>${title(c)}</b>\n\n한 번에 얼마어치 살까요?`,
+  pickPlanAmount: (c) => `${c.emoji} <b>${title(c)}</b>\n\n한 번에 얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요.`,
   pickPlanEvery: (c, n) => `${c.emoji} <b>${title(c)} ${USDT(n)}어치</b>\n\n얼마나 자주 물어볼까요? 다른 시간은 <code>매주 금요일 밤 9시 ${esc(coinLabel(c))} ${cash(n)}달러 사줘</code>처럼 보내면 됩니다.`,
   pickAmount: (c, px, money) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}가진 돈 ${USDT(money)}\n\n얼마어치 살까요? 이런 딱 떨어지는 금액은 남들도 많이 써서 덜 눈에 띕니다.`,
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}가진 돈 ${USDT(money)}\n\n얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요. 딱 떨어지는 금액은 남들도 많이 써서 덜 눈에 띕니다.`,
   dayUsedUp: (c, limit, spent) => `${c.emoji} <b>${title(c)}</b>\n\n하루에 ${USDT(limit)}까지만 사도록 정해 두셨고, 오늘 ${USDT(spent)}를 썼습니다. 내일 다시 살 수 있고, 한도를 바꿔도 됩니다.`,
-  pickSell: '<b>무엇을 팔까요?</b>',
+  pickSell: (share) => `<b>무엇을 ${share === undefined ? '' : share >= 1 ? '전부 ' : `${Number((share * 100).toFixed(1))}% `}팔까요?</b>`,
   nothingToSell: '아직 팔 것이 없습니다.',
-  pickShare: (c, held, value) => `${c.emoji} <b>${title(c)}</b>\n가진 양 ${some(held, c)}${value === undefined ? '' : `, 지금 ${USDT(value)}`}\n\n얼마나 팔까요?`,
+  pickShare: (c, held, value) => `${c.emoji} <b>${title(c)}</b>\n가진 양 ${some(held, c)}${value === undefined ? '' : `, 지금 ${USDT(value)}`}\n\n얼마나 팔까요? 하나를 누르거나, 30%처럼 적어 주세요.`,
   notHeld: (c) => `${title(c)}: 가지고 있지 않습니다.`,
 
   buyCard: (c, spend, expected, px, onPhone) =>
@@ -492,6 +537,7 @@ const ko: Words = {
   alertLine: (c, when, px) => `${c.emoji} ${esc(coinLabel(c))} ${price(px)} USDT ${when === 'above' ? '이상' : '이하'}`,
   alertSet: (line, now, change) => `🔔 이렇게 되면 알려 드리겠습니다.\n${line}\n\n지금은 ${price(now)} USDT라서 ${percent(change)} 남았습니다.`,
   alertPassed: (c, now) => `${title(c)}: 이미 그 가격입니다. 지금 ${price(now)} USDT입니다.`,
+  alertFar: (c, target, now) => `${c.emoji} <b>${title(c)}</b>\n\n지금 가격은 ${price(now)} USDT인데, ${price(target)} USDT는 많이 떨어져 있습니다. 이 가격이 맞나요?`,
   alertHit: (c, target, now, change) => `🔔 <b>${title(c)}, ${price(target)} USDT에 닿았습니다</b>\n\n지금 ${price(now)} USDT, 알림을 건 뒤로 ${percent(change)}.\n\n아무것도 거래하지 않았습니다.`,
   tooManyAlerts: '알림은 20개까지 걸 수 있습니다. 먼저 하나를 지워 주세요.',
 

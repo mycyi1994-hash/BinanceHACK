@@ -65,6 +65,8 @@ export class Chat {
   private pushed = false;
   /** Set when the chat was started over: answers still on their way belong to nobody. */
   private over = false;
+  /** The number of the last message from the bot. */
+  private last = 0;
 
   constructor(
     private at: { log: HTMLElement; chips: HTMLElement; prices: HTMLElement },
@@ -101,8 +103,12 @@ export class Chat {
 
   async say(text: string): Promise<void> {
     if (!text.trim() || this.busy) return;
-    this.own(text.trim());
-    await this.answer(() => this.engine.onText(ME, text.trim()));
+    const mine = this.own(text.trim());
+    await this.answer(async () => {
+      const replies = await this.engine.onText(ME, text.trim());
+      if (replies.some((r) => r.wipe)) mine.remove();
+      return replies;
+    });
   }
 
   /** As if the visitor had picked this coin from the bot's list. */
@@ -115,7 +121,7 @@ export class Chat {
   /** Runs what the bot does on its own: price alerts, stop lines, scheduled buys. */
   async tick(): Promise<void> {
     if (this.busy) return;
-    const said = await this.engine.tick();
+    const said = await this.engine.tick().catch(() => []);
     if (this.over) return;
     for (const { reply, told } of said) {
       this.put(reply);
@@ -126,11 +132,12 @@ export class Chat {
 
   // ---------- messages ----------
 
-  private own(text: string): void {
+  private own(text: string): HTMLElement {
     const el = document.createElement('div');
     el.className = 'm me come';
     el.innerHTML = `<span class="t">${esc(text)}</span>`;
     this.add(el);
+    return el;
   }
 
   private add(el: HTMLElement): void {
@@ -157,20 +164,34 @@ export class Chat {
       dots.innerHTML = '<i></i><i></i><i></i>';
       this.add(dots);
     }
-    // A real answer takes a moment too. This also keeps the text from jumping under the finger.
-    const [replies] = await Promise.all([ask(), wait ? pause(pressed ? 160 : 420) : undefined]);
-    dots.remove();
-    this.busy = false;
+    let replies: Reply[] = [];
+    try {
+      // A real answer takes a moment too. This also keeps the text from jumping under the finger.
+      [replies] = await Promise.all([ask(), wait ? pause(pressed ? 160 : 420) : undefined]);
+    } catch (e) {
+      console.error(e);
+      replies = [{ text: SITE[this.lang].chat.failed }];
+    } finally {
+      // Whatever happened: the box must not stay locked.
+      dots.remove();
+      this.busy = false;
+    }
     if (this.over) return;
-    for (const r of replies) this.put(r, r.edit ? pressed : undefined);
+    for (const r of replies) this.put(r, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined);
     const now = lastTrade(this.book?.trail ?? []);
     this.after(now && now !== before ? now : undefined);
+  }
+
+  private message(id: number | undefined): HTMLElement | undefined {
+    return this.at.log.querySelector<HTMLElement>(`[data-id="${id}"]`) ?? undefined;
   }
 
   /** `instead`: the message this one takes the place of. */
   private put(reply: Reply, instead?: HTMLElement): void {
     const el = document.createElement('div');
     el.className = 'msg come';
+    el.dataset.id = instead?.dataset.id ?? String(++this.last);
+    if (reply.card) this.store.updateOrder(reply.card, (o) => (o.messageId = Number(el.dataset.id)));
     const text = document.createElement('div');
     text.className = 'm bot';
     text.innerHTML = message(reply.text, SITE[this.lang].paper.hidden, true);

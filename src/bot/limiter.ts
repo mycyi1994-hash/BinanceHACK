@@ -12,7 +12,8 @@ export class Limiter {
   take(key: string | number): boolean {
     const now = this.now();
     const cur = this.left.get(key) ?? { n: this.burst, at: now };
-    const n = Math.min(this.burst, cur.n + ((now - cur.at) / this.perMs) * this.burst);
+    // A clock that was set back must not lock anybody out.
+    const n = Math.min(this.burst, cur.n + (Math.max(0, now - cur.at) / this.perMs) * this.burst);
     const ok = n >= 1;
     this.left.set(key, { n: ok ? n - 1 : n, at: now });
     // Forget keys that have long been full again.

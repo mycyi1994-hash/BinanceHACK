@@ -1,25 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { SNAPSHOT, chainOf, tradableTokens } from '../src/core/config.js';
+import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import { coinLabel, coinOf, shelfOf } from '../src/core/coins.js';
-import { type Intent, parseIntent } from '../src/core/orders.js';
+import { type Intent, type Question, parseIntent } from '../src/core/orders.js';
+import type { PlanTime } from '../src/core/schedule.js';
 
 const chain = chainOf(SNAPSHOT);
+const timeText = (t: PlanTime) => `${t.every}${t.weekday !== undefined ? ` d${t.weekday}` : ''}${t.monthday !== undefined ? ` m${t.monthday}` : ''} ${t.hour}:${String(t.minute).padStart(2, '0')}`;
 /** The intent in one short line, so a table of sentences stays readable. */
-const read = (text: string): string => {
-  const i: Intent = parseIntent(chain, text);
+const line = (i: Intent): string => {
   switch (i.kind) {
     case 'buy': return `buy ${i.token.symbol} ${i.spend}`;
-    case 'sell': return `sell ${i.token.symbol} ${i.fraction}`;
-    case 'pick': return `pick ${i.side} ${i.token?.symbol ?? '-'}`;
-    case 'alert': return `alert ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}`;
-    case 'plan': return `plan ${i.token.symbol} ${i.spend} ${i.every}${i.weekday !== undefined ? ` d${i.weekday}` : ''}${i.monthday !== undefined ? ` m${i.monthday}` : ''} ${i.hour}:${String(i.minute).padStart(2, '0')}`;
+    case 'sell': return `sell ${i.token.symbol} ${Number(i.fraction.toFixed(4))}`;
+    case 'plan': return `plan ${i.token.symbol} ${i.spend} ${timeText(i.time)}`;
+    case 'pick': return ['pick', i.purpose, i.token?.symbol, i.spend, i.fraction, i.shelf, i.time && timeText(i.time)].filter(Boolean).join(' ');
+    case 'alert': return `alert ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}${i.move ? ' move' : ''}${i.odd ? ` (${i.odd.join(' ')})` : ''}`;
+    case 'when': return `when ${i.side} ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}`;
+    case 'unsure': return `sure? ${line(i.guess)}${i.odd.length ? ` (${i.odd.join(' ')})` : ''}`;
+    case 'cancel': return `cancel${i.token ? ` ${i.token.symbol}` : ''}`;
     case 'unknown': return `? ${i.reason}${i.word ? ` ${i.word}` : ''}`;
     default: return i.kind;
   }
 };
-const table = (rows: Array<[string, string]>) => {
-  for (const [said, meant] of rows) expect(read(said), said).toBe(meant);
-};
+const read = (text: string, asked?: Question): string => line(parseIntent(chain, text, asked));
+const table = (rows: Array<[string, string]>) => expect(rows.map(([said]) => [said, read(said)])).toEqual(rows);
 
 describe('reading an order', () => {
   it('understands buys and sells in English', () => {
@@ -32,10 +35,21 @@ describe('reading an order', () => {
       ['buy 20 bucks of NVDA', 'buy NVDAB 20'],
       ['buy 1,000 usdt of bnb', 'buy WBNB 1000'],
       ['buy s&p 500 for 10', 'buy SPYB 10'],
+      ['buy 10 $PEPE', 'buy PEPE 10'],
+      ['buy 10 pepe/usdt', 'buy PEPE 10'],
+      ['/buy@AnomaEASYbot 10 pepe', 'buy PEPE 10'],
+      ['buy 10 baby doge', 'buy BABYDOGE 10'],
+      ['put 10 usdt into pepe', 'buy PEPE 10'],
+      ['can you please buy 10 usdt of pepe for me', 'buy PEPE 10'],
+      ['swap 10 usdt to pepe', 'buy PEPE 10'],
       ['sell all PEPE', 'sell PEPE 1'],
       ['sell half my pepe', 'sell PEPE 0.5'],
+      ['sell half of all my pepe', 'sell PEPE 0.5'],
+      ['sell 10% of all my pepe', 'sell PEPE 0.1'],
+      ['sell a third of pepe', 'sell PEPE 0.3333'],
       ['sell 25% of tsla', 'sell TSLAB 0.25'],
       ['dump everything floki', 'sell FLOKI 1'],
+      ['convert all my pepe to usdt', 'sell PEPE 1'],
     ]);
   });
 
@@ -44,11 +58,25 @@ describe('reading an order', () => {
       ['페페 30달러어치 사', 'buy PEPE 30'],
       ['30달러 페페 사줘', 'buy PEPE 30'],
       ['베이비도지를 5 usdt 매수', 'buy BABYDOGE 5'],
+      ['베이비 도지 5달러 사줘', 'buy BABYDOGE 5'],
       ['테슬라 10달러 사자', 'buy TSLAB 10'],
       ['나스닥 100 10달러어치 사줘', 'buy QQQB 10'],
+      ['나스닥 100달러 사줘', 'buy QQQB 100'],
+      ['비엔비 10달러 사줘', 'buy WBNB 10'],
+      ['페페10달러사줘', 'buy PEPE 10'],
+      ['페페 10달러치 사줄 수 있어요? ㅋㅋ', 'buy PEPE 10'],
+      ['10달러를 페페로 바꿔줘', 'buy PEPE 10'],
       ['페페 전부 팔아', 'sell PEPE 1'],
+      ['페페전부팔아줘', 'sell PEPE 1'],
+      ['남은 페페 다 팔아', 'sell PEPE 1'],
       ['페페 절반 팔아줘', 'sell PEPE 0.5'],
+      ['페페 절반 매도합니다', 'sell PEPE 0.5'],
       ['페페 30% 매도', 'sell PEPE 0.3'],
+      ['페페 30% 매도하겠습니다', 'sell PEPE 0.3'],
+      ['페페 30% 팔아주면 좋겠다', 'sell PEPE 0.3'],
+      ['페페 50퍼 팔아', 'sell PEPE 0.5'],
+      ['페페 3분의 1 팔아', 'sell PEPE 0.3333'],
+      ['페페 전부 usdt로 바꿔줘', 'sell PEPE 1'],
       ['PEPE를 12.5 usdt 매수', 'buy PEPE 12.5'],
       ['哈基米 20불 사줘', 'buy 哈基米 20'],
       ['usd1 30달러어치 사', 'buy USD1 30'],
@@ -63,23 +91,50 @@ describe('reading an order', () => {
       ['페페, 30달러어치 사', 'buy PEPE 30'],
       ['페페 2,5달러어치 사', '? no-amount'],
       ['페페 1,00달러 사', '? no-amount'],
+      ['페페 12,5% 팔아', '? no-amount'],
+      ['buy 2,5 bnb every day at 9', '? no-amount'],
+      ['매일 2,5달러 페페', '? no-amount'],
+      ['alert link above 21,5', '? no-amount'],
+      ['비앤비 1,5 넘으면 알려줘', '? no-amount'],
     ]);
   });
 
-  it('offers buttons when only the coin or the amount is missing', () => {
+  it('asks for what is missing, and keeps what was said', () => {
     table([
-      ['buy', 'pick buy -'], ['사줘', 'pick buy -'], ['sell', 'pick sell -'],
-      ['buy pepe', 'pick buy PEPE'], ['페페 사줘', 'pick buy PEPE'],
-      ['sell pepe', 'pick sell PEPE'], ['페페 팔아', 'pick sell PEPE'],
+      ['buy', 'pick buy'], ['사줘', 'pick buy'], ['사기', 'pick buy'], ['sell', 'pick sell'], ['팔기', 'pick sell'],
+      ['buy pepe', 'pick buy PEPE'], ['페페 사줘', 'pick buy PEPE'], ['pepe', 'pick buy PEPE'], ['페페 가격 알려줘', 'pick buy PEPE'],
+      ['buy 10 usdt', 'pick buy 10'], ['10달러', 'pick buy 10'], ['주식 사고 싶어', 'pick buy stock'], ['buy some memecoins', 'pick buy meme'],
+      ['sell pepe', 'pick sell PEPE'], ['페페 팔아', 'pick sell PEPE'], ['sell half', 'pick sell 0.5'], ['다 팔아', 'pick sell 1'],
+      ['비앤비 알림', 'pick alert WBNB'], ['alert me', 'pick alert'],
+      ['buy bnb every day', 'pick plan WBNB day 9:00'], ['매일 9시 페페 사줘', 'pick plan PEPE day 9:00'], ['정기적으로 비앤비 5달러 사줘', 'pick plan WBNB 5'],
     ]);
   });
 
-  it('asks again instead of guessing', () => {
+  it('says what it cannot do instead of doing something else', () => {
     table([
       ['buy 10 dogecoin', '? no-token dogecoin'],
       ['도지코인 10달러 사', '? no-token 도지코인'],
-      ['buy 10 usdt', '? cash-token'],
-      ['buy 2,5 pepe', '? no-amount'],
+      ['buy btc 20', '? no-token btc'],
+      ['sell usdt', '? cash-token'],
+      ['buy 5 pepe and 10 tesla', '? one-at-a-time'],
+      ['페페랑 테슬라 사줘', '? one-at-a-time'],
+      ['페페 10달러 테슬라 20달러 사줘', '? one-at-a-time'],
+      ['sell all pepe and buy tesla', '? one-at-a-time'],
+      ['페페 전부 팔아서 테슬라 사줘', '? one-at-a-time'],
+      ['swap pepe to bnb', '? one-at-a-time'],
+      ['비앤비로 페페 사줘', '? one-at-a-time'],
+      ['buy 5 bnb of pepe', '? one-at-a-time'],
+      ['buy 10 pepe instead of tesla', '? one-at-a-time'],
+      ['페페 말고 비앤비 10달러 사', '? one-at-a-time'],
+      ['sell everything except pepe', '? one-at-a-time'],
+      ['페페 빼고 전부 팔아', '? one-at-a-time'],
+      ['buy 10 pepe and alert me at +5%', '? one-at-a-time'],
+      ['페페 5000 원 사', '? only-usdt'],
+      ['페페 5만원 사줘', '? only-usdt'],
+      ['buy 10 eur of pepe', '? only-usdt'],
+      ['can you trade for me', '? alone'],
+      ['자동매매 돼?', '? alone'],
+      ['buy pepe if you can', '? alone'],
       ['what is the weather', '? unclear'],
       ['', '? unclear'],
     ]);
@@ -87,11 +142,145 @@ describe('reading an order', () => {
 
   it('knows the plain words for each screen', () => {
     table([
-      ['balance', 'balance'], ['잔고', 'balance'], ['/balance', 'balance'], ['what others see', 'eye'], ['stranger', 'eye'], ['남의 눈', 'eye'],
-      ['입금', 'deposit'], ['add money', 'deposit'], ['출금', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['규칙', 'rules'],
-      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'],
-      ['help', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['한국어', 'language'],
+      ['balance', 'balance'], ['잔고', 'balance'], ['/balance', 'balance'], ['내 수익 얼마야', 'balance'], ['페페 얼마나 있어?', 'balance'],
+      ['what others see', 'eye'], ['stranger', 'eye'], ['남의 눈', 'eye'], ['who can see my trades', 'eye'],
+      ['입금', 'deposit'], ['입금 주소 알려줘', 'deposit'], ['add money', 'deposit'], ['출금', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['규칙', 'rules'], ['stop loss 10%', 'rules'], ['손절 걸어줘', 'rules'],
+      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살까', 'tokens'],
+      ['help', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
+      ['한국어', 'language'], ['switch to english', 'language'], ['thanks!', 'thanks'], ['고마워', 'thanks'], ['delete my data', 'forget'],
     ]);
+  });
+});
+
+describe('an order is made only when every word was understood', () => {
+  const orders = ['buy 10 usdt of pepe', 'sell half of my pepe', 'buy 5 bnb every day at 9', '페페 10달러 사줘', '페페 절반 팔아줘', '매일 9시 비앤비 5달러 사줘'];
+  const with_ = (text: string, more: string) => text.split(' ').map((_, i, all) => [...all.slice(0, i), more, ...all.slice(i)].join(' ')).concat(`${text} ${more}`);
+
+  it('asks "did I read that right?" when a word is new, wherever it stands', () => {
+    for (const order of orders) {
+      expect(['buy', 'sell', 'plan'], order).toContain(parseIntent(chain, order).kind);
+      for (const word of ['zorp', '뷁뷁', 'pronto', '빨랑'])
+        for (const text of with_(order, word)) expect(['unsure', 'unknown', 'pick'], text).toContain(parseIntent(chain, text).kind);
+    }
+  });
+  it('makes none when any word says no', () => {
+    for (const order of orders)
+      for (const word of ["don't", 'never', 'cancel', '안', '취소', '하지 마', 'ㄴㄴ'])
+        for (const text of with_(order, word)) expect(['buy', 'sell', 'plan', 'unsure'], text).not.toContain(parseIntent(chain, text).kind);
+  });
+  it('is not put off by words that say nothing', () => {
+    for (const order of orders)
+      for (const word of ['please', 'now', '좀', '지금', 'ㅋㅋ']) {
+        // Inside "9시" or "every day" nobody puts one, so the ends will do.
+        for (const text of [`${word} ${order}`, `${order} ${word}`]) expect(read(text), text).toBe(read(order));
+      }
+  });
+  it('names what it did not understand', () => {
+    table([
+      ['buy 10 pepe pronto', 'sure? buy PEPE 10 (pronto)'],
+      ['페페 10달러 빨랑 사줘', 'sure? buy PEPE 10 (빨랑)'],
+      ['how do I sell all my pepe', 'sure? sell PEPE 1 (how)'],
+      ['그거 말고 페페 10달러 사줘', 'sure? buy PEPE 10 (말고)'],
+      ['buy 3 pepe for $20', 'sure? buy PEPE 20'],
+      ['buy 10-20 usdt of pepe', 'sure? buy PEPE 20'],
+      ['페페 10달러', 'sure? buy PEPE 10'],
+      ['페페 10달러 매수했어', 'sure? buy PEPE 10 (매수했어)'],
+    ]);
+  });
+});
+
+describe('sentences that are easy to misread', () => {
+  it('never takes "don’t buy" or "not this one" for an order', () => {
+    table([
+      ["don't buy pepe 10", 'cancel PEPE'], ['do not sell all pepe', 'cancel PEPE'], ['never buy 10 pepe', 'cancel PEPE'], ['cancel buy 10 pepe', 'cancel PEPE'],
+      ['페페 10달러 사지 마', 'cancel PEPE'], ['페페 팔지마', 'cancel PEPE'], ['페페 안 사', 'cancel PEPE'], ['페페 안 살래요', 'cancel PEPE'], ['페페 사면 안돼', 'cancel PEPE'], ['사기 싫어', 'cancel'],
+      ['cancel', 'cancel'], ['no', 'cancel'], ['취소', 'cancel'], ['아니요', 'cancel'],
+      ['cancel buy 10 bnb every day', 'plans'], ['매일 비앤비 5달러 취소', 'plans'], ['비앤비 1000 알림 꺼줘', 'alerts'], ['turn off all alerts', 'alerts'],
+    ]);
+  });
+  it('never takes a condition for an order', () => {
+    table([
+      ['sell pepe if it drops 10%', 'when sell PEPE below 10%'],
+      ['sell all pepe if it falls 20%', 'when sell PEPE below 20%'],
+      ['페페 10% 떨어지면 팔아줘', 'when sell PEPE below 10%'],
+      ['비앤비 800달러 되면 10달러 사줘', 'when buy WBNB ? 800'],
+      ['10달러 사줘 비앤비 800 되면', 'when buy WBNB ? 800'],
+      ['비앤비 1000 넘으면 사줘', 'when buy WBNB above 1000'],
+      ['when link hits 20 buy 10', 'when buy LINK ? 20'],
+      ['buy 10 bnb at market if it drops to 800', 'when buy WBNB below 800'],
+      ['buy link at 18 for 50', 'when buy LINK ? 18'],
+      ['buy bnb at 800', 'when buy WBNB ? 800'],
+      ['limit buy 10 bnb at 800', 'when buy WBNB ? 800'],
+      ['비앤비 800달러에 사줘', 'when buy WBNB ? 800'],
+      ['지정가 800에 비앤비 10달러 사줘', 'when buy WBNB ? 800'],
+      ['convert all my pepe to usdt when it hits 0.00001', 'when sell PEPE ? 0.00001'],
+    ]);
+    // "로" is what one pays with, not what the coin costs.
+    expect(read('페페 10달러로 사줘')).toBe('buy PEPE 10');
+  });
+  it('never takes another day or hour for now', () => {
+    table([
+      ['at 9 buy 10 pepe', '? time'], ['내일 9시에 페페 10달러 사줘', '? time'], ['buy 10 pepe tomorrow', '? time'], ['오늘 저녁 8시에 페페 10달러 사줘', '? time'],
+      ['buy pepe every day for 10 days', '? time'],
+    ]);
+  });
+  it('sees the wish to buy only where it is one', () => {
+    table([
+      ['회사 어디야', '? unclear'], ['사람 있어요?', '? unclear'], ['이사 갔어', '? unclear'], ['반사', '? unclear'], ['페페 샀어', '? unclear'],
+      ['페페 10달러 사고 싶어', 'buy PEPE 10'], ['페페 10달러 살게', 'buy PEPE 10'], ['페페 10달러 살까?', 'buy PEPE 10'],
+    ]);
+  });
+  it('sells what is left over when told what to keep', () => {
+    table([
+      ['sell all pepe but 10%', 'sell PEPE 0.9'], ['sell all but 10% of pepe', 'sell PEPE 0.9'], ['페페 10%만 남기고 다 팔아', 'sell PEPE 0.9'], ['페페 절반만 남기고 팔아', 'sell PEPE 0.5'],
+      ['sell everything except 100 pepe', 'pick sell PEPE'], ['sell 0% pepe', 'pick sell PEPE'], ['sell 150% pepe', 'pick sell PEPE'], ['sell -50% pepe', 'pick sell PEPE'],
+    ]);
+  });
+  it('sells shares only, and asks when an amount was named', () => {
+    for (const text of ['페페 매도합니다', '페페 조금만 매도합니다', '페페 10달러어치 매도합니다', '페페 1000개 매도합니다', '페페 1000개 다 팔아', '페페 $10 전부 매도', 'sell 100 pepe, all of it', 'get rid of 10 pepe']) expect(read(text), text).toBe('pick sell PEPE');
+    for (const text of ['페페 다 팔아', '페페 다팔아줘', '페페 다 매도합니다', '페페 전량 매도합니다', '0x25d887ce7a35172c62febfd67a1856f20faebb00 전부 팔아']) expect(read(text), text).toBe('sell PEPE 1');
+  });
+  it('asks for the amount when it is not clearly money', () => {
+    for (const text of ['buy 10 20 pepe', 'buy 0 pepe', 'buy -10 pepe', 'buy 0.5 pepe', 'buy 1k pepe', 'buy 1000 shares of pepe', 'buy pepe with 50 % of my usdt', '페페 100달러 말고 50달러 사줘', 'all in pepe', '페페 올인', 'buy ten pepe', 'buy 12345678901234567 pepe', 'buy pepe for $0.12345678901234567']) expect(read(text), text).toBe('pick buy PEPE');
+  });
+  it('finds the wish inside a polite sentence, and a command with the bot’s name behind it', () => {
+    for (const text of ['잔고 보여줘', '내 잔고 확인', 'show me my balance', 'my balance', 'what do I have?', '/balance@AnomaEASYbot', '잔고 알려줘']) expect(read(text), text).toBe('balance');
+    expect(read('알림 보여줘')).toBe('alerts');
+  });
+  it('is not confused by words every object knows, nor by a very long text', () => {
+    for (const text of ['buy 10 constructor', 'buy 10 __proto__', 'alert toString above 5']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'unknown', reason: 'no-token' });
+    expect(read(`buy 10 pepe ${'please '.repeat(60)}`)).toBe('? unclear');
+  });
+  it('knows no coin by a name that is also an ordinary word of an order', () => {
+    const none = { ...chain, tokens: [] };
+    const words = ['buy', 'sell', 'all', 'half', 'at', 'to', 'if', 'when', 'every', 'day', 'night', 'price', 'alert', '사', '팔아', '전부', '알림', '매일', '밤'];
+    for (const w of words) {
+      expect(findToken(chain, w), w).toBeUndefined();
+      expect(parseIntent(none, `buy 10 ${w} zorp`).kind, w).not.toBe('buy');
+    }
+  });
+});
+
+describe('an answer to the bot’s own question', () => {
+  const pepe = findToken(chain, 'PEPE')!;
+  const answers = (asked: Question, rows: Array<[string, string]>) => expect(rows.map(([said]) => [said, read(said, asked)])).toEqual(rows);
+
+  it('completes a buy', () => {
+    answers({ purpose: 'buy', token: pepe }, [['15', 'buy PEPE 15'], ['15달러', 'buy PEPE 15'], ['10달러요', 'buy PEPE 10'], ['0.5', 'buy PEPE 0.5'], ['20 please', 'buy PEPE 20'], ['tesla', 'pick buy TSLAB'], ['tesla 20', 'buy TSLAB 20'], ['50%', 'pick buy PEPE'], ['2,5', '? no-amount'], ['15 dogecoin', '? no-token dogecoin']]);
+    answers({ purpose: 'buy', spend: '10' }, [['테슬라', 'buy TSLAB 10'], ['pepe', 'buy PEPE 10'], ['pepe 20', 'buy PEPE 20'], ['zorp', '? unclear']]);
+  });
+  it('completes a sale', () => {
+    answers({ purpose: 'sell', token: pepe }, [['30', 'sell PEPE 0.3'], ['30%', 'sell PEPE 0.3'], ['절반이요', 'sell PEPE 0.5'], ['all', 'sell PEPE 1'], ['다', 'sell PEPE 1'], ['150', 'pick sell PEPE'], ['10달러', 'pick sell PEPE']]);
+    answers({ purpose: 'sell', fraction: 0.5 }, [['페페', 'sell PEPE 0.5'], ['all pepe', 'sell PEPE 1']]);
+  });
+  it('completes an alert and a scheduled buy', () => {
+    answers({ purpose: 'alert', token: pepe }, [['0.00002', 'alert PEPE ? 0.00002'], ['+5%', 'alert PEPE above 5%'], ['10% 떨어지면', 'alert PEPE below 10%'], ['5%', 'pick alert PEPE']]);
+    answers({ purpose: 'plan', token: pepe }, [['10', 'pick plan PEPE 10'], ['10달러 매일 9시', 'plan PEPE 10 day 9:00']]);
+    answers({ purpose: 'plan', token: pepe, spend: '10' }, [['매주 월요일', 'plan PEPE 10 week d1 9:00'], ['every day at 8pm', 'plan PEPE 10 day 20:00'], ['9시', '? time']]);
+    answers({ purpose: 'plan', token: pepe, time: { every: 'day', hour: 9, minute: 0 } }, [['10', 'plan PEPE 10 day 9:00']]);
+  });
+  it('is no answer when it is a sentence of its own', () => {
+    answers({ purpose: 'buy', token: pepe, spend: '10' }, [['sell all tesla', 'sell TSLAB 1'], ['balance', 'balance'], ['no', 'cancel'], ['취소', 'cancel'], ['buy tesla', 'pick buy TSLAB'], ['hello there', '? unclear']]);
   });
 });
 
@@ -99,18 +288,34 @@ describe('reading an alert', () => {
   it('takes a price or a move from now', () => {
     table([
       ['tell me when PEPE hits 0.000005', 'alert PEPE ? 0.000005'],
+      ['alert me when BNB reaches 800', 'alert WBNB ? 800'],
       ['alert me when BNB is above 1,000', 'alert WBNB above 1000'],
       ['alert BNB below 800', 'alert WBNB below 800'],
+      ['tell me when bnb drops to 800', 'alert WBNB below 800'],
       ['notify me if bnb drops 5%', 'alert WBNB below 5%'],
       ['alert pepe +20%', 'alert PEPE above 20%'],
+      ['alert pepe -10%', 'alert PEPE below 10%'],
       ['페페 0.000005 되면 알려줘', 'alert PEPE ? 0.000005'],
       ['비앤비 1000 넘으면 알려줘', 'alert WBNB above 1000'],
+      ['비앤비 800달러로 떨어지면 알려줘', 'alert WBNB below 800'],
       ['비앤비가 5% 떨어지면 알려줘', 'alert WBNB below 5%'],
       ['테슬라 10% 오르면 알려줘', 'alert TSLAB above 10%'],
+      ['alert bnb 800', 'alert WBNB ? 800'],
     ]);
   });
-  it('asks again when the coin or the price is missing', () => {
-    table([['alert me when it moons', '? no-token moons'], ['페페 알려줘', '? no-amount'], ['alert pepe 5%', '? no-amount']]);
+  it('knows a move of so many dollars from a price', () => {
+    table([
+      ['비앤비 10달러 오르면 알려줘', 'alert WBNB above 10 move'],
+      ['tell me when bnb drops $50', 'alert WBNB below 50 move'],
+      ['notify me if tesla goes up by 30 dollars', 'alert TSLAB above 30 move'],
+      ['notify me if tesla goes up to 300', 'alert TSLAB above 300'],
+    ]);
+  });
+  it('asks when the coin, the price or the direction is missing, and names words it does not know', () => {
+    table([
+      ['alert me when it moons', '? no-token moons'], ['페페 알려줘', 'pick alert PEPE'], ['alert pepe 5%', 'pick alert PEPE'], ['비앤비 5% 오르거나 내리면 알려줘', 'pick alert WBNB'],
+      ['alert me if bnb falls below 700 or rises above 900', 'pick alert WBNB'], ['alert me when bnb is 800 pronto', 'alert WBNB ? 800 (pronto)'], ['매일 9시에 비앤비 가격 알려줘', '? time'],
+    ]);
   });
 });
 
@@ -120,17 +325,31 @@ describe('reading a scheduled buy', () => {
       ['buy 10 BNB every day at 9', 'plan WBNB 10 day 9:00'],
       ['buy $5 of pepe daily at 21:30', 'plan PEPE 5 day 21:30'],
       ['every monday at 8pm buy 20 tesla', 'plan TSLAB 20 week d1 20:00'],
+      ['buy 20 tesla mondays at 8pm', 'plan TSLAB 20 week d1 20:00'],
       ['buy 50 nasdaq 100 every month on the 5th', 'plan QQQB 50 month m5 9:00'],
+      ['$5/day bnb', 'plan WBNB 5 day 9:00'],
+      ['buy 5 bnb every day at half past 3 pm', 'plan WBNB 5 day 15:30'],
       ['매일 9시 10달러 비앤비 사줘', 'plan WBNB 10 day 9:00'],
+      ['하루에 10달러씩 비앤비 사줘', 'plan WBNB 10 day 9:00'],
       ['매일 저녁 8시 반에 페페 5달러씩 사줘', 'plan PEPE 5 day 20:30'],
       ['매주 금요일 오후 3시 테슬라 20달러', 'plan TSLAB 20 week d5 15:00'],
-      ['매달 25일 나스닥 50달러 사', 'plan QQQB 50 month m25 9:00'],
-      ['매달 31일 금 10달러 사', 'plan XAUM 10 month m28 9:00'],
+      ['월요일마다 테슬라 20달러 사줘', 'plan TSLAB 20 week d1 9:00'],
+      ['매달 25일에 나스닥 50달러 사', 'plan QQQB 50 month m25 9:00'],
     ]);
   });
-  it('asks again when the amount is missing or the time makes no sense', () => {
-    table([['buy bnb every day', '? no-amount'], ['매일 9시 페페 사줘', '? no-amount']]);
-    expect(parseIntent(chain, 'buy 10 pepe every day at 25:00').kind).not.toBe('plan');
+  it('knows the parts of the day', () => {
+    table([
+      ['매일 오후 3:30 비앤비 5달러', 'plan WBNB 5 day 15:30'], ['매일 저녁 8:30 비앤비 5달러 사줘', 'plan WBNB 5 day 20:30'], ['매일 정오에 비앤비 5달러 사줘', 'plan WBNB 5 day 12:00'],
+      ['매일 자정 비앤비 5달러', 'plan WBNB 5 day 0:00'], ['매일 24시 비앤비 5달러 사줘', 'plan WBNB 5 day 0:00'], ['매일 낮 11시 비앤비 5달러 사줘', 'plan WBNB 5 day 11:00'],
+      ['매일 밤 12시 비앤비 5달러', 'plan WBNB 5 day 0:00'], ['매일 밤 10시 비앤비 5달러', 'plan WBNB 5 day 22:00'], ['매일 새벽 2시 비앤비 5달러', 'plan WBNB 5 day 2:00'], ['매일 아침 비앤비 5달러', 'plan WBNB 5 day 9:00'],
+      ['buy 5 bnb every day at 9 p.m.', 'plan WBNB 5 day 21:00'], ['buy 5 bnb every day at noon', 'plan WBNB 5 day 12:00'], ['buy 5 bnb every day at 12am', 'plan WBNB 5 day 0:00'], ['every evening buy 5 pepe', 'plan PEPE 5 day 19:00'],
+    ]);
+  });
+  it('says so when it cannot keep to the time, instead of choosing another', () => {
+    for (const text of [
+      'buy 5 bnb every 2 days', 'buy 5 bnb every other day', 'twice a day buy 5 bnb', 'buy 5 bnb every weekday', 'buy 10 pepe every day at 25:00', '매일 오전 13시 비앤비 5달러',
+      '매주 월요일 화요일 비앤비 5달러 사줘', '매주 월수금 비앤비 5달러', '3일마다 비앤비 5달러', '이틀에 한 번 비앤비 5달러', '1시간마다 비앤비 5달러', '매달 31일 금 10달러 사', '매월 말일 비앤비 5달러', 'sell 50% pepe every week',
+    ]) expect(read(text), text).toBe('? time');
   });
 });
 
@@ -148,54 +367,9 @@ describe('how coins are shown', () => {
     expect(coinLabel(coinOf('哈基米'))).toBe('Hajimi');
     expect(coinOf('NEWCOIN').short).toBe('NEWCOIN');
   });
-});
-
-describe('sentences that are easy to misread', () => {
-  const kind = (text: string) => parseIntent(chain, text).kind;
-  it('never takes "don’t buy" or "not this one" for an order', () => {
-    for (const text of ["don't buy pepe 10", 'do not sell pepe', 'never buy 10 pepe', '페페 10달러 사지 마', '페페 팔지마', '페페 안 사', '페페 말고 비앤비 10달러 사', 'cancel buy 10 pepe']) expect(kind(text), text).toBe('unknown');
-  });
-  it('sees the wish to buy only where it is one', () => {
-    for (const text of ['감사합니다', '회사 어디야', '사람 있어요?', '이사 갔어']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'unknown', reason: 'unclear' });
-    for (const text of ['페페 10달러 사', '페페10달러사', '페페 10달러 사줘', '페페 10달러 사고 싶어', '페페 10달러 살게']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'buy', spend: '10', token: { symbol: 'PEPE' } });
-    expect(parseIntent(chain, '사기')).toEqual({ kind: 'pick', side: 'buy' });
-    expect(parseIntent(chain, '팔기')).toEqual({ kind: 'pick', side: 'sell' });
-  });
-  it('sells what is left over when told what to keep', () => {
-    const share = (text: string) => {
-      const i = parseIntent(chain, text);
-      return i.kind === 'sell' ? Number(i.fraction.toFixed(6)) : i.kind;
-    };
-    expect(share('sell all pepe but 10%')).toBe(0.9);
-    expect(share('페페 10%만 남기고 다 팔아')).toBe(0.9);
-    expect(share('페페 절반만 남기고 팔아')).toBe(0.5);
-    expect(share('sell everything except 100 pepe')).toBe('pick');
-    expect(share('sell all pepe')).toBe(1);
-    expect(share('sell 0% pepe')).toBe('pick');
-    expect(share('sell 150% pepe')).toBe('pick');
-  });
-  it('never takes the ending of a polite Korean sentence for the word "all"', () => {
-    for (const text of ['페페 매도합니다', '페페 조금만 매도합니다', '페페 10달러어치 매도합니다', '페페 1000개 매도합니다', '페페 1000개 다 팔아', '페페 $10 전부 매도', '페페 일반 매도', 'sell 100 pepe, all of it']) {
-      expect(parseIntent(chain, text), text).toMatchObject({ kind: 'pick', side: 'sell', token: { symbol: 'PEPE' } });
-    }
-    for (const text of ['페페 다 팔아', '페페 다팔아줘', '페페 다 매도합니다', '페페 전량 매도합니다', 'usd1 전부 팔아', '0x25d887ce7a35172c62febfd67a1856f20faebb00 전부 팔아']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'sell', fraction: 1 });
-    expect(parseIntent(chain, '페페 반 팔아')).toMatchObject({ kind: 'sell', fraction: 0.5 });
-    expect(parseIntent(chain, '페페 30% 매도합니다')).toMatchObject({ kind: 'sell', fraction: 0.3 });
-  });
-  it('asks again instead of taking the first digit of "2,5"', () => {
-    for (const text of ['매일 2,5달러 페페', 'buy 2,5 bnb every day at 9', 'alert bnb above 1,5', '비앤비 1,5 넘으면 알려줘', 'buy 2,5 pepe']) expect(parseIntent(chain, text), text).toEqual({ kind: 'unknown', reason: 'no-amount' });
-    expect(parseIntent(chain, 'buy 1,000 pepe')).toMatchObject({ kind: 'buy', spend: '1000' });
-  });
-  it('takes the number with a unit for the money, and asks when two could be meant', () => {
-    expect(parseIntent(chain, 'buy 3 pepe for $20')).toMatchObject({ spend: '20' });
-    expect(parseIntent(chain, 'buy 10 20 pepe')).toMatchObject({ kind: 'pick', side: 'buy', token: { symbol: 'PEPE' } });
-    expect(parseIntent(chain, 'buy 0 pepe')).toMatchObject({ kind: 'pick' });
-  });
-  it('finds the wish inside a polite sentence, and a command with the bot’s name behind it', () => {
-    for (const text of ['잔고 보여줘', '내 잔고 확인', 'show me my balance', 'my balance', 'what do I have?', '/balance@AnomaEASYbot']) expect(kind(text), text).toBe('balance');
-    expect(kind('알림 보여줘')).toBe('alerts');
-  });
-  it('is not confused by words every object knows', () => {
-    for (const text of ['buy 10 constructor', 'buy 10 __proto__', 'alert toString above 5']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'unknown', reason: 'no-token' });
+  it('can be bought by every name it is shown under', () => {
+    for (const s of ['meme', 'stock', 'coin'] as const)
+      for (const lang of ['en', 'ko'] as const)
+        for (const c of shelfOf(chain, s, lang)) for (const name of [c.symbol, c.short, coinLabel(c)]) expect(read(`buy ${name} 10 usdt`), name).toBe(`buy ${c.symbol} 10`);
   });
 });
