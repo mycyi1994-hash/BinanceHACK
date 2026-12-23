@@ -64,10 +64,10 @@ const folder = mkdtempSync(join(tmpdir(), 'prove-server-'));
 
 const DATA_KEY = Buffer.from(random()).toString('base64');
 const BOT_TOKEN = `123456789:${Buffer.from(random()).toString('base64url')}`;
-const USER = 7;
+const USER = 712_345_678;
 const file = join(folder, 'store.json');
-const store = new Store(file);
 const sealer = new Sealer(DATA_KEY);
+const store = new Store(file, sealer);
 const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://bot.example' });
 
 /** AnomaPay's reading server, played by a list: what it holds for this account. */
@@ -127,8 +127,7 @@ await watcher.syncUser(USER);
 check('25 USDT arrive in the hidden account, and the server sees them', store.user(USER).cash === 25);
 
 await engine.onText(USER, 'buy 10 PEPE');
-store.flush();
-const order = Object.values((JSON.parse(readFileSync(file, 'utf8')) as { orders: Record<string, { id: string; status: string }> }).orders)[0];
+const [order] = store.pending(USER);
 const approve = await api(`/api/order/${order.id}/approve`, {});
 check('An order is typed in the chat. The server cannot approve it: it answers "signed-on-the-phone"', approve.status === 409 && approve.data.error === 'signed-on-the-phone' && store.order(order.id)?.status === 'pending');
 const trade = { paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_300_000 }, leaves: 10.05 };
@@ -163,16 +162,20 @@ function everythingIn(...roots: unknown[]): string[] {
 const wasSent = Buffer.concat(line).toString('latin1');
 store.flush();
 const onDisk = readFileSync(file, 'utf8');
-const loot = [wasSent, onDisk, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
+const readable = new Sealer(DATA_KEY).open(onDisk);
+const loot = [wasSent, onDisk, readable, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
 rmSync(folder, { recursive: true });
 note(`They get every byte the phone ever sent (${wasSent.length}), all that the server remembers,`);
-note('its data file, its passwords, and the keys that those passwords open.');
+note('its data file, its passwords, and all that those passwords open.');
 
 const spellings = (secret: Uint8Array | string) => (typeof secret === 'string' ? [secret, secret.split(' ').slice(0, 3).join(' ')] : (['hex', 'base64', 'base64url', 'latin1'] as const).map((how) => Buffer.from(secret).toString(how).replace(/=+$/, '')));
 const isIn = (text: string, secret: Uint8Array | string) => spellings(secret).some((form) => text.toLowerCase().includes(form.toLowerCase()));
 check('The search works: it finds the see-only keys', isIn(loot, hexToBytes(viewKeys.nullifierKey)) && isIn(loot, hexToBytes(viewKeys.encryptionPrivateKey)));
 check('It does not find the key that signs payments', !isIn(loot, phone.keyring.authorityKeyPair.privateKey));
 check('It does not find the secret that all keys are made from, nor the 24 backup words', !isIn(loot, seed) && !isIn(loot, seedToWords(seed)));
+
+const told = (text: string) => [String(USER), saved.payAddress, saved.depositAddress, 'PEPE'].filter((x) => text.includes(x)).length;
+check('The data file alone, without its password, says nothing: no person, no address, no trade', told(onDisk) === 0 && told(readable) === 4);
 
 // ---------- 3 ----------
 

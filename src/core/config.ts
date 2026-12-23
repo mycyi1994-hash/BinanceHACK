@@ -8,11 +8,11 @@ export interface TokenInfo {
   name: string;
   decimals: number;
   address: string;
+  /** Not used here, but the toolkit wants to be given it. */
   feeEnabled: boolean;
   /** Empty means the token can be held and sent but not traded inside AnomaPay. */
   swapProviders: string[];
   kind: TokenKind;
-  apy?: number | null;
 }
 
 /** One network of the settings answer, exactly as the server sends it. */

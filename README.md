@@ -90,10 +90,9 @@ seconds. A phone opens an account and trades, while a relay writes down every by
 takes all of that, the server's data file, its passwords and its memory, and builds finished payment requests
 with Anoma's official toolkit. The two checks that AnomaPay's published
 [audit report](https://github.com/anoma/anoma-app-sdk/blob/main/audits/2025-12-19_Informal_Systems_AnomaPay_Phase_I.pdf)
-names for this are done over: a payment signed with any key the intruder has is refused, and none of the 1,600
-stretches of 32 bytes in the loot is the right key or the secret behind it. The same payment signed by the
-phone passes, so the checks work. The command fails if the phone ever starts to send a secret, and it runs on
-every push.
+names for this are done over: a payment signed with any key the intruder has is refused, and none of the
+thousands of stretches of 32 bytes in the loot is the right key or the secret behind it. The same payment
+signed by the phone passes, so the checks work. It runs on every push.
 
 ## From Start to the first trade
 
@@ -166,7 +165,7 @@ And these see more than a stranger does:
 | Who | What they see | What they cannot do |
 |---|---|---|
 | **AnomaPay's servers** | Each trade, because they make the proof, and which trades belong to one account | Sign for you. They are not told a name |
-| **The bot's server** | Your balance, your orders and your Telegram number. The app inside Telegram comes from it, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
+| **The bot's server** | Your balance, your orders, your Telegram number and your deposit address. It writes them down only encrypted, but it holds the password too. The app inside Telegram comes from it, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
 | **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone shows the screens and stores your key, so you trust it the way you trust the phone |
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. Then nobody warns you
@@ -182,7 +181,9 @@ What the project itself takes care not to give away:
   from your phone.
 - The pages may talk only to the servers they need, and the browser enforces it. There is no analytics, and
   no script or font from elsewhere, except Telegram's own script when the app runs inside Telegram.
-- The bot's log and its messages to the operator leave out addresses, transactions and Telegram numbers.
+- The bot's log and its messages to the operator leave out addresses, transactions and Telegram numbers. Its
+  data file is encrypted as a whole: a stolen copy without the password `DATA_KEY` says nothing about anybody.
+- `/forget` makes the bot delete everything it knows about you. It asks once more first.
 
 Further limits:
 
@@ -203,9 +204,9 @@ Further limits:
 | The deposit signature | Checked by the real Permit2 contract on BNB Chain in a simulated call that moves nothing: the right one passes; another key, caller, amount or deposit is refused |
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
-| The server cannot pay | `npm run prove:server`: 13 checks, offline |
-| The code | 288 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 122 and 45 checks |
+| The server cannot pay | `npm run prove:server`: 14 checks, offline |
+| The code | 296 tests, no network needed |
+| The phone app and the web page | Pressed through in a real browser: 124 and 45 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
@@ -255,8 +256,9 @@ Any host works that runs a Docker image all the time, gives it an https address 
    builds the `Dockerfile`. The trial stops after 30 days or when its 5 dollars are spent.
 2. Under **Variables**, add `BOT_TOKEN`, `MODE` = `live`, `DATA_KEY` (any phrase of 20 characters or more,
    made up by you and kept) and `PORT` = `8787`.
-3. Add a **Volume** with the mount path `/data`. People, orders and the encrypted see-only keys live there.
-   Without it they are gone with every new version.
+3. Add a **Volume** with the mount path `/data`. What the bot knows about people lies there in one file,
+   encrypted with `DATA_KEY`. Without the volume it is gone with every new version, and without the key nobody
+   can read it, you neither.
 4. Under **Settings → Networking → Public Networking**, press **Generate Domain** (port `8787`).
 5. Deploy again, so that the server starts with its domain. The log should end with
    `bot starting in live mode on bsc, phone screens at https://…`, and `/health` answers `ok`.

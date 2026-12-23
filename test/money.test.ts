@@ -181,6 +181,31 @@ describe('live prices (DexScreener format)', () => {
     expect(await down.prices(['PEPE'])).toEqual({});
   });
 
+  it('lets a price that jumped wait for a second reading, so one mixed-up pool raises no alarm', async () => {
+    let now = 1_000_000;
+    let price = 4;
+    const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    const src = new DexScreenerPrices(chain, (async () => new Response(JSON.stringify([{ baseToken: { address: pepe }, priceUsd: String(price), liquidity: { usd: 1e6 } }]))) as unknown as typeof fetch, 20_000, () => now);
+    const read = async (is: number, after = 30_000) => {
+      now += after;
+      price = is;
+      return (await src.prices(['PEPE'])).PEPE;
+    };
+    expect(await read(4)).toBe(4);
+    // Once wrong, then right again.
+    expect(await read(1.9)).toBe(4);
+    expect(await read(4.1)).toBe(4.1);
+    // Wrong twice in different ways is still not a price.
+    expect(await read(1.9)).toBe(4.1);
+    expect(await read(9)).toBe(4.1);
+    // A real fall: the second reading says the same.
+    expect(await read(2.1)).toBe(4.1);
+    expect(await read(2)).toBe(2);
+    // An ordinary fall counts at once, and after a long silence there is nothing to compare with.
+    expect(await read(1.5)).toBe(1.5);
+    expect(await read(30, 6 * 60_000)).toBe(30);
+  });
+
   it('asks for the whole list whatever is wanted, so the price source cannot tell what an account holds', async () => {
     const asked = async (symbols: string[]) => {
       const urls: string[] = [];

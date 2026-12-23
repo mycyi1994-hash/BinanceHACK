@@ -11,6 +11,7 @@ import type { Destination } from '../../src/core/transfer';
 import { ask } from './bot';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
+import type { Me } from './state';
 import { Trouble } from './trouble';
 
 /** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
@@ -23,10 +24,10 @@ export interface Books {
 }
 
 export class ServerBooks implements Books {
-  private act = (what: object) => ask<{ practice: Book | null; received?: number }>('/api/practice', what);
+  private act = (what: object) => ask<Me & { received?: number }>('/api/practice', what);
 
   async read(): Promise<Book> {
-    const { practice } = await ask<{ practice?: Book | null }>('/api/me');
+    const { practice } = await ask<Me>('/api/me');
     if (!practice) throw new Trouble({ code: 'practiceOver' });
     return practice;
   }

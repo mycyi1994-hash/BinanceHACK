@@ -2,7 +2,7 @@
 // it. A trade from the trade screen and an order from the chat end here in the same way.
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import { FeeRose, quoteIsFresh } from '../../../src/core/swap';
-import { api, problemOf } from '../bot';
+import { askSoon, problemOf } from '../bot';
 import { titleOf } from '../closing';
 import { job, start } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
@@ -17,7 +17,7 @@ import { Trouble, explain, raw } from '../trouble';
 import { bar, coin, esc, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, small, topRow, wait } from '../ui';
 import { home } from './home';
 import { logSheet, toChat } from './message';
-import { over } from './order';
+import { over as whenOver } from './order';
 import { outcome } from './progress';
 
 /** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
@@ -50,9 +50,7 @@ async function stillOpen(order: OrderView, until: number): Promise<void> {
   if (Date.now() > until) throw new Trouble({ code: 'orderOld' });
   // Pretend money is booked by the bot itself, which looks again anyway.
   if (order.practice) return;
-  // A bot that gives no answer does not stand in the way: the yes is given here, on this phone.
-  const asked = api<OrderView & { error?: string; text?: string }>(`/api/order/${encodeURIComponent(order.id)}`).catch(() => undefined);
-  const now = await Promise.race([asked, new Promise<undefined>((ok) => setTimeout(ok, 4000))]);
+  const now = await askSoon<OrderView & { error?: string; text?: string }>(`/api/order/${encodeURIComponent(order.id)}`);
   if (now?.status === 200 && now.data.status !== 'pending') throw new Trouble({ code: 'orderClosed' });
   if (now?.status === 404 || now?.status === 409) throw new Trouble(problemOf(now.status, now.data));
 }
@@ -77,7 +75,9 @@ export const review = (ask: Ask): Screen => () => {
   let market: number | undefined;
   /** What was just said about a price that moved, or about a failure. */
   let said = '';
-  /** The person has said that they want it even at a much worse price. */
+  /** The person's own limit that this buy goes over, in the bot's words. The bot looks after an order from the chat itself. */
+  let over = '';
+  /** The person has said that they want it all the same. */
   let sure = false;
 
   const gap = () => (p && market ? gapOf(p, market) : 0);
@@ -94,7 +94,7 @@ export const review = (ask: Ask): Screen => () => {
     const part = d.feeGiven / d.given;
     const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
     const fee = part > HIGH_FEE ? remark('alert', w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`), 'warn') : '';
-    return [...openBefore(practice), price, fee, ...staysBehind(d.rest, d.sell)];
+    return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', price, fee, ...staysBehind(d.rest, d.sell)];
   }
 
   const draw = () => {
@@ -121,7 +121,7 @@ export const review = (ask: Ask): Screen => () => {
   };
   /** What the button is for now that there is a price. */
   const ready = () => {
-    if (gap() < MUCH_WORSE || sure) return button(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
+    if ((gap() < MUCH_WORSE && !over) || sure) return button(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
     button(w.sure, 'soft', () => {
       sure = true;
       ready();
@@ -139,9 +139,14 @@ export const review = (ask: Ask): Screen => () => {
     button(w.getting, 'go');
     draw();
     try {
-      await take(ask.order ? prepareOrder(money, ask.order) : prepareTrade(money, side, symbol, ask.wanted));
+      const { given } = await take(ask.order ? prepareOrder(money, ask.order) : prepareTrade(money, side, symbol, ask.wanted));
       if (!page.live) return;
       draw();
+      if (side === 'buy' && !order && state.me) {
+        over = (await askSoon<{ over?: string }>('/api/limit', { spend: given, practice }))?.data.over ?? '';
+        if (!page.live) return;
+        draw();
+      }
       ready();
     } catch (e) {
       if (page.live) wrong(e);
@@ -150,7 +155,7 @@ export const review = (ask: Ask): Screen => () => {
   const wrong = (e: unknown): void => {
     log(`failed: ${raw(e)}`);
     // Trying again does not help an order that is over.
-    const last = order && over(e);
+    const last = order && whenOver(e);
     if (last) return turnInto(last);
     buzz('error');
     p = undefined;

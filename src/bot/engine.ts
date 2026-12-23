@@ -345,6 +345,11 @@ export class Engine {
   setRule = (u: UserRecord, rule: keyof Rules, value: number | null): boolean => this.menus.setRule(u, rule, value);
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);
   approvePractice: Ordering['approvePractice'] = (userId, orderId) => this.orders.approvePractice(userId, orderId);
+  /** For a buy made on the phone's own screens: which of the person's limits it goes over, in words. */
+  overLimit(userId: number, spend: number, practice: boolean): string | undefined {
+    const u = this.desk.store.user(userId);
+    return practice ? u.practice && this.orders.overLimit(u, spend, true) : this.orders.overLimit(u, spend, false);
+  }
   practiceTrade: Ordering['practiceTrade'] = (userId, side, symbol, units) => this.orders.practiceTrade(userId, side, symbol, units);
   practiceSend: Ordering['practiceSend'] = (userId, symbol, units, open) => this.orders.practiceSend(userId, symbol, units, open);
   onAccount: Phone['onAccount'] = (userId, account, swap) => this.phone.onAccount(userId, account, swap);

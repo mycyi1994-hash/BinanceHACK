@@ -4,7 +4,7 @@
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash, plain } from '../core/format.js';
 import { practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
-import { checkBuy } from '../core/rules.js';
+import { limitBroken } from '../core/rules.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
@@ -30,16 +30,22 @@ export const ORDER_LIFETIME_MS = 3 * 60_000;
 export function ordering(desk: Desk) {
   const { bookTag, clock, coin, countBuy, hasAccount, markOf, miniAppUrl, money, practising, priceOf, screen, spentToday, store, tokenOf, toMenu, words } = desk;
 
-  /** Why this buy is not possible now: the money is not there, or one of the person's own limits says no. */
+  /** Which of the person's own limits this buy would go over, in words. */
+  function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
+    const w = words(u);
+    const spent = spentToday(u, money(u, practice));
+    const broken = limitBroken(u.rules, spend, spent);
+    return broken && (broken.rule === 'maxPerTrade' ? w.overTrade(broken.limit, spend) : w.overDay(broken.limit, spent, spent + spend));
+  }
+
+  /** Why this buy is not possible now: one of the person's own limits says no, or the money is not there. */
   function refusedBuy(u: UserRecord, spend: number, practice: boolean): Reply | undefined {
     const w = words(u);
-    const m = money(u, practice);
-    const spent = spentToday(u, m);
-    const check = checkBuy(u.rules, spend, spent, m.cash);
-    if (check.ok) return undefined;
+    const over = overLimit(u, spend, practice);
+    const { cash } = money(u, practice);
+    if (!over && spend <= cash) return undefined;
     const more = practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
-    const said = { balance: w.refusedMoney(check.limit, spend), maxPerTrade: w.refusedTrade(check.limit, spend), maxPerDay: w.refusedDay(check.limit, spent, check.wanted) }[check.rule];
-    return { text: bookTag(u, practice) + said, buttons: [[check.rule === 'balance' ? more : { text: w.b.limits, data: 'rules' }]] };
+    return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more]] };
   }
 
   /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. */
@@ -145,7 +151,7 @@ export function ordering(desk: Desk) {
     if (px === undefined) return { ok: false, reply: { text: w.noPrice(coin(u, order.symbol)) } };
     const given = Number(order.sellAmount);
     try {
-      if (order.side === 'buy' && !checkBuy(u.rules, given, spentToday(u, u.practice), u.practice.cash).ok) throw new Error('changed');
+      if (order.side === 'buy' && limitBroken(u.rules, given, spentToday(u, u.practice))) throw new Error('changed');
       const { book, paid, received } = tradePretend(u.practice, order.side, order.symbol, given, px, clock());
       const first = !lastTrade(u.practice.trail ?? []);
       store.updateOrder(order.id, (o) => (o.status = 'filled'));
@@ -255,7 +261,7 @@ export function ordering(desk: Desk) {
     return makeSell(u, token, share / 100, practice);
   }
 
-  return { makeBuy, makeSell, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, makeSell, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

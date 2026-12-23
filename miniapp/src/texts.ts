@@ -7,10 +7,10 @@ import type { Lang } from '../../src/core/lang';
 const en = {
   otherLang: '한국어',
   back: 'Back', close: 'Close', done: 'Done', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
-  buy: 'Buy', sell: 'Sell', add: 'Add', send: 'Send', all: 'All', cash: 'Cash', practice: 'Practice', today: 'today',
+  buy: 'Buy', sell: 'Sell', add: 'Add', send: 'Send', all: 'All', cash: 'Cash', today: 'today',
   unofficial: 'Independent and open source, with no fee of its own. Not made by Anoma, AnomaPay or Binance. For adults (18+).',
 
-  paper: { cap: 'BNB Chain public record', anyone: 'anyone can read', paid: 'Paid', got: 'Got', sentBy: 'Sent by', trader: 'Trader', address: 'Address', amount: 'Amount', from: 'From', to: 'To', hidden: 'hidden' },
+  paper: { cap: 'BNB Chain public record', anyone: 'anyone can read', paid: 'Paid', got: 'Got', sentBy: 'Sent by', trader: 'Trader', amount: 'Amount', from: 'From', to: 'To', hidden: 'hidden' },
 
   welcome: {
     head: 'Everyone sees the trade.<br>No one sees you.',
@@ -81,7 +81,7 @@ const en = {
     waiting: (n: string) => `${n} USDT has arrived`, waitingSub: 'One more tap moves it into your hidden account.',
     pretend: 'Pretend money, real prices', more: '+100 USDT', leave: 'Leave',
     blocked: 'AnomaPay does not open where you are', blockedSub: 'Your money is safe and still yours. You can try everything with pretend money here.',
-    noData: 'Could not read your balance', openWallet: 'Open my account',
+    noData: 'Could not read your balance',
     unlinked: 'The bot is not watching this account', unlinkedSub: 'So it cannot tell you when money arrives or a trade is done. Press to switch it on.', linkFailed: 'The bot could not take over this account.',
     botSilent: 'The bot does not answer right now', botSilentSub: 'Your account works without it. Its messages may come later.',
     came: (n: number) => (n === 1 ? '1 more notice' : `${n} more notices`),
@@ -89,7 +89,7 @@ const en = {
   coin: { day: 'Last 24 hours', have: 'You have', worth: 'Worth', paid: 'You paid', result: 'Result', more: 'Buy more', sellIt: 'Sell', noPrice: 'no price right now' },
 
   eye: {
-    caption: 'Your balance. Nobody else can read it.',
+    caption: 'Your balance. A stranger cannot read it.',
     here: 'This account', ordinary: 'An ordinary bot',
     ordinaryCaption: 'With an ordinary bot, anyone could read this.',
     address: 'Your address', balance: 'Balance', coins: 'Coins', trades: 'Trades',
@@ -139,6 +139,7 @@ const en = {
     checking: 'Checking the price',
     gap: (pct: string) => `This is ${pct} worse than the market price.`,
     bigGap: (pct: string) => `You get ${pct} less than the market price says. Only go on if you really want that.`, sure: 'Go on anyway',
+    over: 'You can change your limits in the settings.',
     noMarket: 'There is no market price to compare with right now. Please look at the amount yourself.',
     unsure: (what: string) => `How “${what}” ended is not known yet. If it went through, this comes on top of it.`,
     rest: (what: string) => `${what} stays in your account. It lies in many small pieces, and one request can carry only so many. Do the rest afterwards.`,
@@ -169,7 +170,7 @@ const en = {
     open: 'Open the public record', openNote: 'BscScan will see which record you open.',
     addedNote: 'That this address put in this amount is in the open. What happens with the money from here on is not. Wait a while before you trade, and the two are harder to connect.',
     openNoteSent: 'The amount and this address are in the open. Where the money came from is not.',
-    hiddenSent: 'Nobody else can see who paid whom, or how much.',
+    hiddenSent: 'A stranger cannot see who paid whom, or how much.',
     toChat: 'Back to the chat', buyFirst: 'Buy something',
     toast: (what: string) => `Done: ${what}`,
   },
@@ -204,7 +205,7 @@ const en = {
   },
   records: {
     head: 'Records', empty: 'Nothing has happened here yet.', in: 'Came in', out: 'Sent out', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`,
-    withFee: 'with fee', fee: 'AnomaPay fee', took: 'Took', seconds: (s: number) => `${s} s`, copyAll: 'Copy all as text', mine: 'Only you see this list. It is worked out on this phone from your own keys.',
+    withFee: 'with fee', fee: 'AnomaPay fee', took: 'Took', seconds: (s: number) => `${s} s`, copyAll: 'Copy all as text', mine: 'This list stands nowhere in public. This phone works it out from your own keys.',
     pay: 'Paid', kindIn: 'If it came from an ordinary address, that address is in the open.', kindOut: 'If it went to an ordinary address, that address and the amount are in the open.',
   },
   settings: {
@@ -281,10 +282,10 @@ export type PhoneWords = typeof en;
 const ko: PhoneWords = {
   otherLang: 'English',
   back: '뒤로', close: '닫기', done: '완료', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
-  buy: '사기', sell: '팔기', add: '입금', send: '보내기', all: '전부', cash: '현금', practice: '연습', today: '오늘',
+  buy: '사기', sell: '팔기', add: '입금', send: '보내기', all: '전부', cash: '현금', today: '오늘',
   unofficial: '독립적으로 만든 공개 소스 앱이며 따로 받는 수수료가 없습니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 만 18세 이상만 쓸 수 있습니다.',
 
-  paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', paid: '낸 것', got: '받은 것', sentBy: '보낸 곳', trader: '거래한 사람', address: '주소', amount: '금액', from: '보낸 주소', to: '받는 주소', hidden: '가려짐' },
+  paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', paid: '낸 것', got: '받은 것', sentBy: '보낸 곳', trader: '거래한 사람', amount: '금액', from: '보낸 주소', to: '받는 주소', hidden: '가려짐' },
 
   welcome: {
     head: '거래는 보여도,<br>당신은 안 보입니다',
@@ -354,7 +355,7 @@ const ko: PhoneWords = {
     waiting: (n) => `${n} USDT가 도착했습니다`, waitingSub: '한 번만 더 누르면 숨은 계좌로 옮겨집니다.',
     pretend: '돈은 가짜, 가격은 진짜', more: '+100 USDT', leave: '끝내기',
     blocked: '지금 계신 곳에서는 AnomaPay가 열리지 않습니다', blockedSub: '돈은 안전하게 그대로 있습니다. 여기서도 가짜 돈으로 전부 해 볼 수 있습니다.',
-    noData: '잔고를 읽지 못했습니다', openWallet: '내 계좌 열기',
+    noData: '잔고를 읽지 못했습니다',
     unlinked: '봇이 이 계좌를 보고 있지 않습니다', unlinkedSub: '그래서 돈이 들어오거나 거래가 끝나도 알려 드리지 못합니다. 누르면 켜집니다.', linkFailed: '봇이 이 계좌를 넘겨받지 못했습니다.',
     botSilent: '봇이 지금 대답하지 않습니다', botSilentSub: '계좌는 봇 없이도 쓸 수 있습니다. 봇의 메시지는 늦게 올 수 있습니다.',
     came: (n) => `알림 ${n}개 더 보기`,
@@ -362,7 +363,7 @@ const ko: PhoneWords = {
   coin: { day: '최근 24시간', have: '가진 양', worth: '지금 가치', paid: '산 값', result: '손익', more: '더 사기', sellIt: '팔기', noPrice: '지금 가격 없음' },
 
   eye: {
-    caption: '내 잔액입니다. 다른 사람은 읽을 수 없습니다.',
+    caption: '내 잔액입니다. 남은 읽을 수 없습니다.',
     here: '이 계좌', ordinary: '보통 봇이었다면',
     ordinaryCaption: '보통 봇이었다면 누구나 이것을 읽습니다.',
     address: '내 주소', balance: '잔액', coins: '가진 코인', trades: '거래',
@@ -412,6 +413,7 @@ const ko: PhoneWords = {
     checking: '가격 확인 중',
     gap: (pct) => `시장 가격보다 ${pct} 불리합니다.`,
     bigGap: (pct) => `시장 가격보다 ${pct} 적게 받습니다. 정말 원할 때만 계속하세요.`, sure: '그래도 계속하기',
+    over: '한도는 설정에서 바꿀 수 있습니다.',
     noMarket: '지금은 견줄 시장 가격이 없습니다. 받는 양을 직접 확인해 주세요.',
     unsure: (what) => `“${what}”이 어떻게 끝났는지 아직 모릅니다. 그것이 됐다면, 이번 것은 그 위에 하나 더입니다.`,
     rest: (what) => `계좌에 ${what} 남습니다. 돈이 작은 조각으로 나뉘어 있어서 한 번에 옮길 수 있는 조각 수를 넘습니다. 나머지는 다음에 해 주세요.`,
@@ -442,7 +444,7 @@ const ko: PhoneWords = {
     open: '공개 기록 열기', openNote: '어떤 기록을 열었는지 BscScan은 알게 됩니다.',
     addedNote: '이 주소가 이 금액을 넣었다는 것은 누구나 볼 수 있습니다. 그 돈으로 이제부터 무엇을 하는지는 못 봅니다. 시간을 좀 두고 거래하면 둘을 짝짓기 더 어렵습니다.',
     openNoteSent: '금액과 이 주소는 누구나 볼 수 있습니다. 어디서 온 돈인지는 못 봅니다.',
-    hiddenSent: '누가 누구에게 얼마를 보냈는지 다른 사람은 볼 수 없습니다.',
+    hiddenSent: '누가 누구에게 얼마를 보냈는지 남은 볼 수 없습니다.',
     toChat: '채팅으로 돌아가기', buyFirst: '코인 사러 가기',
     toast: (what) => `끝났습니다: ${what}`,
   },
@@ -477,7 +479,7 @@ const ko: PhoneWords = {
   },
   records: {
     head: '기록', empty: '아직 아무 일도 없었습니다.', in: '들어옴', out: '보냄', bought: (coin) => `${coin} 삼`, sold: (coin) => `${coin} 팖`,
-    withFee: '수수료 포함', fee: 'AnomaPay 수수료', took: '걸린 시간', seconds: (s) => `${s}초`, copyAll: '전부 글로 복사', mine: '이 목록은 나만 봅니다. 이 폰이 내 열쇠로 직접 되살린 것입니다.',
+    withFee: '수수료 포함', fee: 'AnomaPay 수수료', took: '걸린 시간', seconds: (s) => `${s}초`, copyAll: '전부 글로 복사', mine: '이 목록은 공개된 곳 어디에도 없습니다. 이 폰이 내 열쇠로 직접 되살린 것입니다.',
     pay: '낸 것', kindIn: '보통 주소에서 왔다면 그 주소가 누구에게나 보입니다.', kindOut: '보통 주소로 갔다면 그 주소와 금액이 누구에게나 보입니다.',
   },
   settings: {

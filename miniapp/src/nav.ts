@@ -164,7 +164,6 @@ export function repeat(page: Page, work: () => Promise<number>): void {
   void turn();
 }
 
-export const atHome = () => stack.length <= 1;
 /** Whether a screen should draw its own way back. */
 export const needsArrow = () => !inTelegram && stack.length > 1 && !locked;
 
