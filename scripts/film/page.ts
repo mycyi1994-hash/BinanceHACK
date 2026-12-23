@@ -37,14 +37,14 @@ const bot = WORDS.en;
 const SAID: Array<[cue: string, time: string, text: string]> = [
   ['fall', '03:12', bot.stop(coin('PEPE'), -11.4, 10, 8.86, 10)],
   ['price', '14:26', bot.alertHit(coin('TSLAB'), 440, 440.6, 4.6)],
-  ['due', '09:00', bot.planDue(coin('WBNB'), 5, bot.when({ every: 'day', hour: 9, minute: 0 }), 871.2)],
+  ['due', '09:14', bot.planDue(coin('WBNB'), 5, bot.when({ every: 'day', hour: 9, minute: 0 }), 871.2)],
 ];
 
 const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
-  // 280 hidden records in the week before 2026-12-22, and a trade leaves four.
-  ['small', 'eye', 'A small crowd', 'About ten trades a day.'],
+  // Counted over ten days of December 2026, together with now and then a trade.
+  ['small', 'eye', 'A small crowd', 'About fifteen deposits and payments a day.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -81,7 +81,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
         <div class="layer" ${at('strike', { how: 'cover' })}><div class="one-paper">${entry(barOf('hidden', 7))}</div></div>
       </div>
       <i class="the-wall" ${at('strike', { how: 'pass' })}></i>
-      <div class="slogan"><h1><span ${at('everyone')}>Everyone sees<br>the trade.</span><br><span ${at('noone')}>No one sees <span class="mine secret">you</span>.</span></h1></div>
+      <div class="slogan"><h1><span ${at('everyone')}>Everyone sees<br>the trade.</span><br><span ${at('noone')}>Not <span class="mine secret">who</span> made it.</span></h1></div>
       <div class="lime-side" ${at('name', { how: 'side' })}><div class="wall">${discOf()}${discOf('🐸')}</div><div>${logo(96)}<h2>AnomaEASY</h2><p>Private trading in Telegram,<br>inside AnomaPay<br>on BNB Chain</p></div></div>`,
   },
   phone: {
@@ -93,7 +93,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'approve', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
       ${big('approve', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
       ${big('proof', ['A proof,', 'without a name.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. It takes about a minute.' })}
-      ${big('done', ['This is all', 'the public gets.'], { out: 'flip' })}
+      ${big('done', ['The public record', 'says just this.'], { out: 'flip' })}
       ${big('flip', ['Now look', 'as a stranger.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'], { out: 'honest' })}
       ${big('honest', ['It tells you', 'when a guess', 'is easy.'])}
@@ -141,7 +141,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <dl class="cannot">
         ${CANNOT.map(([cue, sign, head, text], i) => `<div ${at('start', { i: 3 + i * 1.5 })}><span ${at(cue)}><dt>${head}</dt><dd>${icon(sign, 44)}${text}</dd></span></div>`).join('')}
       </dl>
-      <p class="fine-print" ${at('small', { i: 6 })}>AnomaPay’s servers see each trade and which ones belong together, but no name. Telegram can read the chat with the bot.</p>`,
+      <p class="fine-print" ${at('small', { i: 6 })}>AnomaPay’s servers see each trade with its amounts and can add up what you have, but get no name. Telegram can read the chat with the bot.</p>`,
   },
   end: {
     on: 'end',

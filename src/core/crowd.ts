@@ -3,7 +3,7 @@
 // company to hide in.
 //
 // Whoever runs the node that answers must not learn from the question whom it is about. All of
-// AnomaPay sees some ten trades a day, so asking "how many were there at 12:10, and how many at
+// AnomaPay sees some fifteen steps a day, so asking "how many were there at 12:10, and how many at
 // 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
 // moments, whatever they did, and what was added between two of them is worked out here.
 import type { ChainSettings } from './config.js';

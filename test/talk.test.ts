@@ -154,7 +154,7 @@ describe('the bot’s own question', () => {
     const shelf = await press(keys(list).find((k) => k.startsWith('pick:plan:coin'))!);
     expect(keys(shelf)).toContain('plan:s:AAVE::w1-2000:p');
     expect(said(await press('plan:s:AAVE::w1-2000:p'))).toContain('How much each time?');
-    expect(said(await say('7'))).toMatch(/every Monday at 20:00/i);
+    expect(said(await say('7'))).toMatch(/every Monday around 20:00/i);
     expect(store.user(ME).plans).toMatchObject([{ symbol: 'AAVE', amount: 7, every: 'week', weekday: 1, hour: 20 }]);
   });
 

@@ -89,7 +89,9 @@ export class Engine {
     if (zone.length > 60 || u.tz === zone || !isZone(zone)) return;
     this.desk.store.update(userId, (x) => {
       x.tz = zone;
-      for (const p of x.plans ?? []) p.nextAt = nextDue(p, zone, this.desk.clock());
+      const now = this.desk.clock();
+      // A buy whose hour has struck is still asked for, whatever the clock says there now.
+      for (const p of x.plans ?? []) if (p.nextAt > now) p.nextAt = nextDue(p, zone, now);
     });
   }
 

@@ -2,7 +2,7 @@
 // scheduled buys. It never trades.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { type LineHit, lineHits, recovered } from '../core/rules.js';
-import { type Every, type Plan, type PlanTime, type PriceAlert, alertsReached, dayIn, nextDue } from '../core/schedule.js';
+import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
 import { ROUND_AMOUNTS } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { planButton } from './choosing.js';
@@ -20,7 +20,7 @@ const FAR = 20;
 const MAX_PLANS = 10;
 
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
-  const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
 
   const word = (u: UserRecord, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, reply, told: () => void store.update(u.id, told) });
 
@@ -32,7 +32,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const out: Word[] = [];
     const now = clock();
     const people = store.users().filter((u) => !u.blocked && ready(u));
-    const due = (u: UserRecord) => (u.plans ?? []).filter((p) => p.nextAt <= now);
+    const due = (u: UserRecord) => (u.plans ?? []).filter((p) => asksAt(p) <= now);
     // The real account is watched even while the person is practising.
     const books = (u: UserRecord) => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
     // One price request for everybody together.
@@ -58,10 +58,10 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
       for (const plan of due(u)) {
         const next = (asked: boolean) => (x: UserRecord) => {
           const p = x.plans?.find((q) => q.id === plan.id);
-          if (p) Object.assign(p, { nextAt: nextDue(p, zone(x), now) }, asked && { askedAt: now });
+          if (p) Object.assign(p, nextTime(x, p), asked && { askedAt: now });
         };
         if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
-        else if (now - plan.nextAt > PLAN_TOO_LATE_MS) say(planMissed(u, plan), next(false));
+        else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(planMissed(u, plan), next(false));
         else say(planDue(u, plan, prices[plan.symbol]), next(true));
       }
     }
@@ -165,6 +165,8 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
 
   // ---------- scheduled buys ----------
 
+  const nextTime = (u: UserRecord, time: PlanTime) => ({ nextAt: nextDue(time, zone(u), clock()), late: Math.floor(random() * SPREAD_MS) });
+
   function plans(u: UserRecord): Reply {
     const w = words(u);
     const list = u.plans ?? [];
@@ -218,8 +220,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     if (same) return planIsSet(u, same);
     if ((u.plans ?? []).length >= MAX_PLANS) return { text: w.tooManyPlans, buttons: [[{ text: w.b.plans, data: 'plans' }]] };
     if (u.rules.maxPerTrade !== null && spend > u.rules.maxPerTrade) return { text: w.overTrade(u.rules.maxPerTrade, spend), buttons: [[{ text: w.b.limits, data: 'rules' }]] };
-    const nextAt = nextDue(time, zone(u), clock());
-    const plan: Plan = { id: newShortId(), symbol: token.symbol, amount: spend, every, hour, minute, weekday, monthday, nextAt, ...(practice ? { practice } : {}) };
+    const plan: Plan = { id: newShortId(), symbol: token.symbol, amount: spend, every, hour, minute, weekday, monthday, ...nextTime(u, time), ...(practice ? { practice } : {}) };
     store.update(u.id, (x) => (x.plans = [...(x.plans ?? []), plan]));
     return planIsSet(u, plan);
   }

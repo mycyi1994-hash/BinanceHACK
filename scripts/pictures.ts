@@ -125,7 +125,7 @@ async function sections(): Promise<void> {
     main > section { height: 810px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
     .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
     .find, .answers, table { margin-top: 36px; }
-    .verdict { min-height: 0; }
+    .room { display: none; }
     .crowd-dots { width: 430px; }`);
   const take = async (selector: string, name: string) => {
     await p.locator(selector).evaluate((e: Element) => e.scrollIntoView({ block: 'start' }));
@@ -227,7 +227,7 @@ async function keys(): Promise<void> {
         <div class="step" style="left:590px;top:399px"><i>2</i>one signature</div>
         <div class="step" style="left:812px;top:520px"><i>3</i>a proof, without a name</div>
         <div class="party" style="top:166px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
-        <div class="party" style="top:360px"><div><h3>AnomaPay’s servers</h3><p>See each signed trade. They make the proof, put it on the chain and pay the gas.</p></div><span class="no">Cannot change it</span></div>
+        <div class="party" style="top:360px"><div><h3>AnomaPay’s servers</h3><p>See each trade with its amounts, so they can add up what you have. They make the proof and pay the gas.</p></div><span class="no">Cannot change it</span></div>
         <div class="party" style="top:574px"><div><h3>Everyone else</h3><p>Sees the trade, but not the name.</p></div>${paper}</div>
       </div>`;
     },
@@ -259,7 +259,7 @@ async function preview(): Promise<void> {
     .og .in p { font-size: 23px; line-height: 1.3; font-weight: 700; margin-top: 20px; }`);
   await p.evaluate(
     ([name, paper, me, said, w]: string[]) => {
-      document.body.innerHTML = `<div class="og"><div class="out"><span class="name">${name}</span><h1 class="struck">Everyone sees<br>the trade.<br>No one sees <span class="mine secret">you</span>.</h1><div class="slips">${paper}</div></div><div class="in">${w}<div class="m me">${me}</div><div class="m bot">${said}</div><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p></div></div>`;
+      document.body.innerHTML = `<div class="og"><div class="out"><span class="name">${name}</span><h1 class="struck">Everyone sees<br>the trade.<br>Not <span class="mine secret">who</span> made it.</h1><div class="slips">${paper}</div></div><div class="in">${w}<div class="m me">${me}</div><div class="m bot">${said}</div><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p></div></div>`;
     },
     [
       await p.locator('.name').first().innerHTML(),

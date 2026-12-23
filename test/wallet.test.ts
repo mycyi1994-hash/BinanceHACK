@@ -6,7 +6,7 @@ import { type AppResource, InsufficientResourcesError, TransferBuilder, getUserP
 import { type Hex, decodeFunctionData, erc20Abi, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type OrderView, executeTrade, prepareOrder, prepareTrade, renew } from '../miniapp/src/live.js';
-import { diagnostics, loggedFetch } from '../miniapp/src/log.js';
+import { diagnostics, log, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
 import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet, recordId } from '../miniapp/src/wallet.js';
@@ -881,6 +881,17 @@ describe('the phone wallet against stand-in servers', () => {
     const written = diagnostics();
     expect(written).toContain('invalid key ab12ab12…');
     expect(written).not.toContain(parrot);
+    // Also when it stands just where a long answer is cut off.
+    vi.stubGlobal('fetch', async () => json(`${'x '.repeat(283)}${parrot}`, 400));
+    await loggedFetch('https://example.org/x').finally(() => vi.stubGlobal('fetch', standIn));
+    expect(diagnostics()).not.toContain(parrot.slice(0, 9));
+    // The same for whatever else is written down: of addresses and transactions only the beginning, of a request all of it.
+    const [hash, key, number] = [`0x${'c0de'.repeat(16)}`, 'aGVsbG8/d29ybGQraGVsbG8vd29ybGQraGVsbG8vd29=', '0b1f8d3e-7c55-4a0e-9d54-3f6f1c2a7b90'];
+    vi.stubGlobal('fetch', async () => json({}));
+    await loggedFetch(`https://example.org/transactions/receipt/bsc/${hash}`).finally(() => vi.stubGlobal('fetch', standIn));
+    log(`request ${number}: went to ${hash}, with ${key}`);
+    expect(diagnostics()).toContain('GET example.org/transactions/receipt/bsc/0xc0dec0… -> 200');
+    expect(diagnostics()).toContain(`request ${number}: went to 0xc0dec0…, with aGVsbG8/…`);
     expect(written).toContain('POST pay.v2.prod.heliax.app/transactions/bsc -> 200');
     expect(written).toContain('451');
     const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');

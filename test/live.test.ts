@@ -149,7 +149,7 @@ describe('the conversation in live mode', () => {
     expect(text(report)).toContain('You bought 3,000,000 PEPE');
     // Said once, with the first trade.
     expect(text(report)).toContain('With an ordinary trading bot, your wallet address would stand');
-    expect(text(report)).toMatch(/This is all everyone else sees:\n<blockquote>Paid {2}30 USDT\nGot {2}3,000,000 PEPE\nTrader {2}█+/);
+    expect(text(report)).toMatch(/The public record shows this, and the time:\n<blockquote>Paid {2}30 USDT\nGot {2}3,000,000 PEPE\nTrader {2}█+/);
     expect(report[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);
     expect(text(report)).toContain('BscScan sees your internet address');
     expect(report[0].replaces).toBe(id);
@@ -642,7 +642,7 @@ describe('steps that the phone makes on its own screens', () => {
     played.pay('USDT', 7, 0.05);
     tick(20_000);
     const [first, second] = await look();
-    expect(first.text).toMatch(/5 USDT has been sent[^]*the amount and the address it went to, but not that it came from you/);
+    expect(first.text).toMatch(/5 USDT has been sent[^]*the amount and the address it went to\. No record says that it came from you, but an amount that fits a deposit or a sale of yours can tell\./);
     expect(second.text).toMatch(/7 USDT has been sent[^]*cannot see who paid whom/);
   });
 
@@ -683,7 +683,7 @@ describe('steps that nobody has announced', () => {
     const said = text(await look());
     expect(said).toContain('You bought 1,063,000 PEPE</b> for 10.05 USDT, fee included');
     expect(said).toContain('not through me');
-    expect(said).not.toContain('This is all everyone else sees');
+    expect(said).not.toContain('The public record shows this');
     expect(store.user(7).spent.amount).toBeCloseTo(10.05, 9);
     expect(engine.totals().trades).toBe(1);
     // The phone claims it afterwards: then what was paid is known without the fee.

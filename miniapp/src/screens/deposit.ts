@@ -12,7 +12,7 @@ import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway,
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { contractsIn, raw } from '../trouble';
-import { coin, disc, group, grouped, icon, kv, note, open, paper, pill, remark, topRow, wait } from '../ui';
+import { coin, disc, group, grouped, icon, kv, note, open, paperToBe, pill, remark, topRow, wait } from '../ui';
 import { words } from './backup';
 import { home, toPractice } from './home';
 import { logSheet, message } from './message';
@@ -118,7 +118,7 @@ const where: Screen = () => {
   /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
   const lastWord = (sum: string): string => {
     const [r, p] = [t().review, t().paper];
-    return `${group([kv(p.amount, sum), kv(r.fee, w.free), kv(r.takes, r.minute)])}<h2 class="part">${r.seen}</h2>${paper([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]], { plain: true })}<p class="said below">${w.moveNote}</p>`;
+    return `${group([kv(p.amount, sum), kv(r.fee, w.free), kv(r.takes, r.minute)])}<h2 class="part">${r.seen}</h2>${paperToBe([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]])}<p class="said below">${w.moveNote}</p>`;
   };
 
   /** What the last look that got through has shown: how much is there, and what was said about it. */

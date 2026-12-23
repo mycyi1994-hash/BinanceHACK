@@ -12,6 +12,8 @@ import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
 import { remember } from '../src/core/trail.js';
 import { counter } from './counted.js';
 
+const DAY = 86_400_000;
+
 /** One round of the bot's timer, with every message delivered. */
 const round = async (engine: Engine) => {
   const words = await engine.tick();
@@ -108,11 +110,11 @@ describe('both languages', () => {
     let r = await engine.onStart(1);
     expect(said(r)).toContain('거래는 보여도, 당신은 안 보입니다');
     r = await press(r, 'English');
-    expect(said(r)).toContain('Everyone sees the trade. No one sees you.');
+    expect(said(r)).toContain('Everyone sees the trade. Not who made it.');
     engine.see(1, 'ko-KR');
     expect(store.user(1).lang).toBe('en');
     engine.see(2, 'fr');
-    expect(said(await engine.onStart(2))).toContain('No one sees you');
+    expect(said(await engine.onStart(2))).toContain('Not who made it');
     expect(said(await engine.onText(2, '한국어'))).toContain('거래는 보여도');
   });
 });
@@ -366,11 +368,11 @@ describe('price alerts', () => {
 
 describe('scheduled buys', () => {
   it('ask at the person’s own time and buy only after approval, at the price of that moment', async () => {
-    const { engine, store, prices, press, practising, tick } = setup(); // 03:00 UTC
+    const { engine, store, prices, press, practising, tick } = setup({ random: () => 0 }); // 03:00 UTC
     await practising('ko'); // Korea time until the phone says otherwise: 12:00
     let r = await engine.onText(1, '매일 21시 비앤비 5달러 사줘');
-    expect(said(r)).toContain('🔶 BNB 5 USDT어치, 매일 21:00');
-    expect(said(r)).toContain('Asia/Seoul');
+    expect(said(r)).toContain('🔶 BNB 5 USDT어치, 매일 21:00쯤');
+    expect(said(r)).toMatch(/21:00부터 한 시간 안 \(Asia\/Seoul\)/);
     tick(9 * 3600_000 - 60_000);
     expect(await round(engine)).toEqual([]);
     tick(60_000);
@@ -401,20 +403,67 @@ describe('scheduled buys', () => {
     r = await press(r, 'New scheduled buy');
     r = await press(r, 'Tesla');
     r = await press(r, '10 USDT');
-    r = await press(r, 'Every Tuesday at 09:00');
-    expect(said(r)).toContain('10 USDT of Tesla, every Tuesday at 09:00');
+    r = await press(r, 'Every Tuesday around 09:00');
+    expect(said(r)).toContain('10 USDT of Tesla, every Tuesday around 09:00');
     expect(store.user(1).plans![0]).toMatchObject({ every: 'week', weekday: 2, nextAt: Date.UTC(2026, 11, 22, 9), practice: true });
     engine.setZone(1, 'Asia/Seoul'); // where nine o'clock on Tuesday has passed already
     expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 29, 0));
   });
 
+  it('come at another minute each time, within the hour that was named, and never before it', async () => {
+    let chance = 0.5;
+    const { engine, store, practising, tick, at } = setup({ random: () => chance });
+    await practising();
+    expect(said(await engine.onText(1, 'buy 5 bnb every day at 9'))).toContain('I ask at another minute each time');
+    const nine = Date.UTC(2026, 11, 22, 9);
+    const waitUntil = (moment: number) => tick(moment - at());
+    waitUntil(nine + 29 * 60_000);
+    expect(await round(engine)).toEqual([]);
+    waitUntil(nine + 30 * 60_000);
+    chance = 0.999_999;
+    expect(await round(engine)).toHaveLength(1);
+    // The next day at another minute, and the hour is counted from nine again, not from when it was asked.
+    waitUntil(nine + DAY + 59 * 60_000);
+    expect(await round(engine)).toEqual([]);
+    waitUntil(nine + DAY + 60 * 60_000);
+    chance = 0;
+    expect(await round(engine)).toHaveLength(1);
+    waitUntil(nine + 2 * DAY - 1);
+    expect(await round(engine)).toEqual([]);
+    waitUntil(nine + 2 * DAY);
+    expect(await round(engine)).toHaveLength(1);
+    // A plan from before this was so has no such minute yet.
+    delete store.user(1).plans![0].late;
+    chance = 0.5;
+    waitUntil(nine + 3 * DAY);
+    expect(await round(engine)).toHaveLength(1);
+    // Six hours too late is counted from the minute in which it would have been asked.
+    waitUntil(nine + 4 * DAY + 6.4 * 3600_000);
+    expect((await round(engine)).map((m) => m.reply.text).join()).toContain('Time for your scheduled buy');
+    waitUntil(nine + 5 * DAY + 6.6 * 3600_000);
+    expect((await round(engine)).map((m) => m.reply.text).join()).toContain('A scheduled buy was missed');
+  });
+
+  it('are not lost when the clock is put forward or back between the hour and the question', async () => {
+    const { engine, store, practising, tick, at } = setup({ random: () => 0.5 });
+    await practising();
+    await engine.onText(1, 'buy 5 bnb every day at 9');
+    tick(Date.UTC(2026, 11, 22, 9, 10) - at());
+    engine.setZone(1, 'Asia/Seoul'); // where it is ten past six in the evening
+    expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 22, 9));
+    tick(20 * 60_000);
+    expect(await round(engine)).toHaveLength(1);
+    // From then on by the new clock.
+    expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 23, 0));
+  });
+
   it('say so when a turn was missed by hours instead of asking then, and keep to the per-buy limit', async () => {
-    const { engine, store, practising, tick } = setup();
+    const { engine, store, practising, tick } = setup({ random: () => 0 });
     await practising();
     await engine.onText(1, 'buy 5 bnb every day at 9');
     tick(6 * 3600_000 + 7 * 3600_000); // the bot was off from before nine until sixteen
     const missed = await round(engine);
-    expect(missed.map((m) => m.reply.text).join()).toMatch(/A scheduled buy was missed[^]*5 USDT of BNB, every day at 09:00[^]*I could not ask you on/);
+    expect(missed.map((m) => m.reply.text).join()).toMatch(/A scheduled buy was missed[^]*5 USDT of BNB, every day around 09:00[^]*I could not ask you on/);
     // There is nothing to approve in it.
     expect(missed[0].reply.buttons!.flat().map((b) => b.data)).toEqual(['plans']);
     expect(store.pending(1)).toEqual([]);
@@ -450,7 +499,7 @@ describe('the stranger’s view', () => {
     tick(42 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     // Ten records by others. The pretend trade in between is none: practice adds nothing to the chain.
-    expect(await eye()).toContain('With some luck. Other people added at least 10 hidden records in between, about as many as 3 trades leave. That is not many.');
+    expect(await eye()).toContain('With some luck. Other people added at least 10 hidden records in between, about 5 deposits, payments and trades. That is not many.');
     expect(await eye()).toContain('To hide better');
     expect(await eye()).toContain('rule of thumb, not a proof');
   });
@@ -461,7 +510,7 @@ describe('the stranger’s view', () => {
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남의 눈'));
-    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 적어도 396개 남겼습니다. 거래 99건쯤이고,');
+    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 적어도 396개 남겼습니다. 입금, 송금, 거래를 합쳐 198건쯤이고, 그중 내 것으로 착각할 만한 것만 나를 가려 줍니다.');
     expect(r).not.toContain('더 잘 숨으려면');
 
     for (const crowd of [undefined, { marks: undefined }]) {

@@ -20,7 +20,7 @@ import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, explain, raw } from '../trouble';
-import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
+import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paperToBe, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
@@ -181,7 +181,7 @@ export const review = (ask: Ask): Screen => () => {
     ];
     page.fill('rows', !p && said ? '' : pair() + AGE + group(rows));
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    page.fill('paper', paper([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]], { plain: true }));
+    page.fill('paper', paperToBe([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]]));
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();
     tick();

@@ -61,7 +61,7 @@ const glass: Play = async (c) => {
   await c.film('toggle', '.papers', 'away');
   await c.run(0.35);
   await c.cue('everyone');
-  await line.to('No', 0.1);
+  await line.to('Not', 0.1);
   await c.cue('noone');
   await line.end(0.4);
   await c.cue('name');

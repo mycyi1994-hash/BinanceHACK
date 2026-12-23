@@ -1,10 +1,11 @@
-// Everything that happened in the account, by date. Only this phone can make the list: it is
-// worked out from the account's own keys, see src/core/history.ts.
+// Everything that happened in the account, by date. It stands nowhere in public: this phone works it
+// out from the account's own keys, see src/core/history.ts, and a bot that watches does the same.
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { textOf } from '../../../src/core/html';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { copyText, needsArrow, sheet, show } from '../nav';
 import { type Note, noteOf } from '../notes';
+import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
 import { blank, coin, dayOf, disc, esc, flat, group, grouped, kv, label, leg, pill, small, stamp, timeOf, topRow } from '../ui';
@@ -76,7 +77,7 @@ export function asText(past: Past[]): string {
 
 export function records(): void {
   const w = t().records;
-  const top = () => `${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub said">${w.mine}</p>`;
+  const top = () => `${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub said">${state.practice ? w.pretend : botWatches() ? w.mineAndBot : w.mine}</p>`;
   withLook(top, ({ bal: { past } }) => {
     const days = new Map<string, string[]>();
     past.map((s, i) => [s, i] as const).reverse().forEach(([s, i]) => {

@@ -244,7 +244,7 @@ describe('the words for it', () => {
     expect(say(sold, 'ko')).toBe('산 양 그대로입니다. 그 구매는 나와 잇기 쉽습니다.');
     expect(say(sold.slice(0, 2), 'en')).toMatch(/^It took as much as came in\. A number like that/);
     expect(say([came(0, 10), buy(2 * MIN, 5)], 'en', 4000)).toBe('It came only 2 minutes after the money went in.');
-    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toMatch(/at least 120 hidden records in between, about as many as 30 trades leave\. Only those that your money could have paid for hide you\.$/);
+    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toMatch(/at least 120 hidden records in between, about 60 deposits, payments and trades\. Only those that could be mistaken for yours hide you\.$/);
   });
 
   it('are there in both languages for every clue, and never show a hole', () => {

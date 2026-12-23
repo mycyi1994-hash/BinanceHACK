@@ -7,11 +7,15 @@
 /** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
 export const RECORDS_PER_DEPOSIT = 1;
 export const RECORDS_PER_TRADE = 4;
-/** About how many trades leave that many records. People understand trades. */
-export const tradesIn = (records: number): number => Math.round(records / RECORDS_PER_TRADE);
+/**
+ * What other people do there is mostly putting money in and paying one another, hardly ever a trade.
+ * Counted over ten days of December 2026: about two records for each such step.
+ */
+export const RECORDS_PER_STEP = 2;
+export const stepsIn = (records: number): number => Math.round(records / RECORDS_PER_STEP);
 /** From this many records by other people in between, the bot calls it a good moment. */
 export const GOOD_COMPANY = 20;
-/** Fewer than this many are as good as none: hardly more than one trade. */
+/** Fewer than this many are as good as none: a step or two. */
 export const ALONE = 5;
 /** From this many on, the time alone gives nothing away. */
 export const CROWD = 100;

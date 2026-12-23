@@ -200,7 +200,7 @@ h2 + .lead { margin-top: 22px; }
 
 /* ---------- how well hidden ---------- */
 .panel { margin: 32px 0 14px; padding: 24px 24px 26px; border-radius: 20px; background: var(--card); }
-.panel label { display: block; font-size: 1.1176rem; letter-spacing: -.02em; }
+.panel label { font-size: 1.1176rem; letter-spacing: -.02em; }
 .panel label b { font-weight: 900; }
 #wait { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 6px 0 0; background: none; cursor: pointer; --at: 0; }
 #wait::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
@@ -209,9 +209,11 @@ h2 + .lead { margin-top: 22px; }
 #wait::-moz-range-thumb { box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
 .ends, .line-of { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .line-of { margin-top: 16px; }
-/* As high as the longest it has to say: the slider moves by itself, and nothing below may jump. */
-.verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); min-height: 10.4rem; }
-#dots { min-height: 2.84em; }
+/* As high as the longest it has to say, see `unseen` in page.ts. */
+.place, .room { display: grid; }
+.place > *, .room > * { grid-area: 1 / 1; min-width: 0; }
+.room { visibility: hidden; }
+.verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .verdict .level { font-size: 2.1176rem; line-height: 1.12; margin-top: 2px; }
 .crowd-side { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .crowd-dots { width: min(100%, 540px); margin: 16px 0 6px; }
@@ -348,13 +350,13 @@ details p { color: var(--grey); padding: 0 52px 22px 0; max-width: 42em; }
   .phones li:nth-child(even) { margin-top: 0; }
   .phones li { scroll-snap-align: start; }
   .limits dl { grid-template-columns: 1fr 1fr; }
-  .verdict { min-height: 11.2rem; }
-  #dots { min-height: 4.26em; }
 }
 @media (max-width: 960px) {
   :root { --side: 24px; }
   .wrap { width: calc(100% - 48px); }
-  h1, :root[lang='ko'] h1 { font-size: clamp(1.8rem, 11.6cqi, 5rem); }
+  /* So large that the second sentence just stands on one line. */
+  h1 { font-size: clamp(1.7rem, 10.8cqi, 5rem); }
+  :root[lang='ko'] h1 { font-size: clamp(1.8rem, 11.6cqi, 5rem); }
   .bar-top { min-height: 60px; padding-right: 14px; }
   .name { margin-right: auto; }
   @supports selector(:popover-open) {
@@ -421,8 +423,7 @@ details p { color: var(--grey); padding: 0 52px 22px 0; max-width: 42em; }
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }
   .panel { padding: 18px 16px 20px; }
-  .panel label { min-height: 2.84em; }
-  .verdict { min-height: 12.6rem; }
+  .verdict .level { font-size: 1.6471rem; }
   .line-of { flex-wrap: wrap; }
   .cases dl { grid-template-columns: 1fr; gap: 18px; }
   .row > div { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); margin-inline: -8px; }
@@ -437,7 +438,5 @@ details p { color: var(--grey); padding: 0 52px 22px 0; max-width: 42em; }
   .name svg { width: 30px; height: 30px; }
   .lang { padding: 0 8px; }
   .in-top { flex-direction: column; align-items: stretch; gap: 10px; }
-  .verdict { min-height: 16.4rem; }
-  #dots { min-height: 5.7em; }
   .keys button { padding-inline: 2px; font-size: .7647rem; letter-spacing: -.03em; }
 }

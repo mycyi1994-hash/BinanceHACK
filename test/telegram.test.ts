@@ -88,7 +88,7 @@ describe('telegram wiring', () => {
     const { hear, calls, store, buttons, sent } = setup();
     await hear(text('/start'));
     expect(calls[0]).toMatchObject({ method: 'sendMessage', payload: { chat_id: 5, parse_mode: 'HTML', link_preview_options: { is_disabled: true } } });
-    expect(calls[0].payload.text).toContain('No one sees you');
+    expect(calls[0].payload.text).toContain('Not who made it');
     expect(buttons()[0]).toEqual({ text: '🧪 Try it with pretend money', callback_data: 'practice:on', style: 'primary' });
 
     await hear(tap('practice:on', 100));
@@ -301,7 +301,7 @@ describe('telegram wiring', () => {
     calls.length = 0;
     await Promise.all([hear(tap('forget:yes')), hear(text('/start', { lang: 'en' }))]);
     expect(calls.filter((c) => c.method === 'setChatMenuButton').map((c) => c.payload)).toEqual([{ chat_id: 5 }]);
-    expect(sent().map((c) => c.payload.text)).toEqual([expect.stringContaining('모두 지웠습니다'), expect.stringContaining('No one sees you')]);
+    expect(sent().map((c) => c.payload.text)).toEqual([expect.stringContaining('모두 지웠습니다'), expect.stringContaining('Not who made it')]);
     expect(store.user(5)).toMatchObject({ lang: 'en' });
     expect(store.user(5).buttonLang).toBeUndefined();
   });

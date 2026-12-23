@@ -8,6 +8,7 @@ import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
 import { langOf } from '../src/core/lang.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { asksAt } from '../src/core/schedule.js';
 
 const ME = 1;
 const lang = langOf(process.argv[2]);
@@ -67,7 +68,7 @@ prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
 await listen();
 await type(say('alert BNB above 1000', '비앤비 1000 넘으면 알려줘'));
 await type(say('buy 5 BNB every day at 9', '매일 9시에 비앤비 5달러 사'));
-now = store.user(ME).plans![0].nextAt;
+now = asksAt(store.user(ME).plans![0]);
 await listen();
 scene(say('It asks when it is not sure, and never guesses', '모르면 짐작하지 않고 되묻기'));
 await type(say('buy 10 pepe pronto', '페페 10달러 빨랑 사줘'));
