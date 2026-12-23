@@ -255,10 +255,10 @@ button.flip:active { transform: rotate(180deg); }
 /* ---------- words ---------- */
 /* The words are the most private thing there is: a lime card, and glass over it until somebody asks. */
 .words { position: relative; margin-top: 18px; padding: 14px 10px; border-radius: 20px; background: var(--mine); color: var(--on-mine); }
-.words ol { list-style: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
-.words li { display: flex; align-items: center; gap: 5px; min-height: 36px; font-weight: 700; font-size: clamp(.7647rem, 3.9vw, .8824rem); }
-.words li > i { font-size: .7647rem; font-weight: 600; min-width: 1.4em; text-align: right; opacity: .72; }
-.words li > span { min-width: 0; overflow-wrap: anywhere; }
+/* A word torn in two would be written down as two words. So each column is as wide as its words, and all get smaller together. */
+.words ol { list-style: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 2px 6px; white-space: nowrap; }
+.words li { display: flex; align-items: center; gap: 5px; min-height: 36px; font-weight: 700; font-size: calc(clamp(.7647rem, 3.9vw, .8824rem) * var(--fit, 1)); }
+.words li > i { font-size: max(11px, .8667em); font-weight: 600; min-width: 1.4em; text-align: right; opacity: .72; }
 .words ol[aria-hidden] { visibility: hidden; }
 .words .veil { position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; border-radius: 20px; border: 2px solid transparent; background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; color: #fff; text-align: center; font-weight: 700; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }

@@ -5,7 +5,7 @@ import { type Screen, back, go, needsArrow, readOut, restart, show } from '../na
 import { openWallet, setWordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { esc, icon, pill, remark, topRow } from '../ui';
+import { esc, fit, icon, pill, remark, topRow } from '../ui';
 import { deposit } from './deposit';
 import { home } from './home';
 import { opened } from './welcome';
@@ -26,6 +26,7 @@ export const words = (first = false): Screen => () => {
       buzz('tap');
       page.el('list').innerHTML = list(seedToWords(state.wallet!.seed).split(' '));
       page.el('foot').innerHTML = pill('wrote', w.wrote) + (first ? pill('later', t().later, 'bare') : '');
+      fit(page.root.querySelector('ol')!);
       readOut(page.root.querySelector('ol'));
     },
     wrote: () => go(quiz(first)),

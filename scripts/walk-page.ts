@@ -10,7 +10,7 @@ import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { type Bot, page } from '../site/src/page.js';
 import { check, measure, perform, shot, text, until } from './walk/report.js';
-import { type Look, ROOT, type World, newWorld, openBrowser } from './walk/stage.js';
+import { COARSE, type Look, ROOT, type World, newWorld, openBrowser } from './walk/stage.js';
 
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
@@ -32,7 +32,7 @@ const server = createServer((req, res) => {
 });
 await new Promise<void>((ok) => server.listen(PORT, ok));
 
-const browser = await openBrowser();
+const browser = await openBrowser(COARSE);
 const worlds: World[] = [];
 /** A visitor's browser window, and every host it talks to. `outside`: how the world there differs from the usual one. */
 async function visitor(o: Look, outside: Partial<World> = {}): Promise<{ p: any; hosts: Set<string> }> {

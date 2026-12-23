@@ -20,6 +20,7 @@ import { state, t } from './state';
 import './style.css';
 import { cutOff, followTheme, inTelegram, openFrame } from './telegram';
 import { explain, raw } from './trouble';
+import { keepFitting } from './ui';
 
 /** Screens that lie on top of home and that a link can open. */
 const ABOVE: Partial<Record<Place, () => Screen>> = { deposit: () => deposit, withdraw: send, trade: () => trade('buy'), backup: () => words() };
@@ -54,6 +55,7 @@ function followKey(e: StorageEvent): void {
 }
 
 followTheme();
+keepFitting();
 openFrame(back);
 ownLang();
 whenBroken((e) => message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, toAccount(), toLog()] })());
