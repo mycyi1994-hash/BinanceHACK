@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
@@ -39,27 +39,29 @@ const PROFILE = ['setMyCommands', 'setMyShortDescription', 'setMyDescription', '
 
 type Answer = { ok: true; result: unknown } | { ok: false; error_code: number; description: string; parameters?: { retry_after?: number } };
 
-function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
+function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
   const store = new Store();
   const prices = new PracticePrices();
   const engine = new Engine({ store, sealer: new Sealer(), chain: chainOf(SNAPSHOT), prices, mode: o.mode ?? 'practice', miniAppUrl: o.miniAppUrl });
-  const { bot, send, idle } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: 0 });
+  const { bot, send, announce, idle } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: o.apartMs ?? 0 });
   /** Something arrives from Telegram, and everything it leads to is done. */
   const hear = async (update: unknown) => {
     await bot.handleUpdate(update as never);
     await idle();
   };
-  const calls: Array<{ method: string; payload: any; id?: number }> = [];
+  const calls: Array<{ method: string; payload: any; id?: number; at: number }> = [];
   let nextMessage = 100;
   // Nothing leaves the process: every call to Telegram is caught here.
   bot.api.config.use(async (_prev, method, payload) => {
-    const special = o.answer?.(method, payload, calls.filter((c) => c.method === method).length);
-    const id = method === 'sendMessage' && !special ? nextMessage++ : undefined;
-    calls.push({ method, payload, id });
-    return (special ?? { ok: true, result: id ? { message_id: id } : true }) as never;
+    const nth = calls.filter((c) => c.method === method).length;
+    const call: (typeof calls)[number] = { method, payload, at: performance.now() };
+    calls.push(call);
+    const special = o.answer?.(method, payload, nth);
+    if (method === 'sendMessage' && !special) call.id = nextMessage++;
+    return (special ?? { ok: true, result: call.id ? { message_id: call.id } : true }) as never;
   });
   const buttons = () => (calls.filter((c) => c.payload.reply_markup).at(-1)?.payload.reply_markup.inline_keyboard ?? []).flat() as any[];
-  return { bot, hear, idle, send, calls, store, engine, prices, buttons, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') };
+  return { bot, hear, idle, send, announce, calls, store, engine, prices, buttons, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') };
 }
 
 describe('a Telegram that does not answer', () => {
@@ -83,6 +85,163 @@ describe('a Telegram that does not answer', () => {
       silent.closeAllConnections();
       silent.close();
     }
+  });
+});
+
+describe('a Telegram that does not take a message at once', () => {
+  afterEach(() => void vi.useRealTimers());
+  const DOWN: Answer = { ok: false, error_code: 502, description: 'Bad Gateway' };
+  const flood = (retry_after: number): Answer => ({ ok: false, error_code: 429, description: `Too Many Requests: retry after ${retry_after}`, parameters: { retry_after } });
+  const NOT_FOUND: Answer = { ok: false, error_code: 400, description: 'Bad Request: chat not found' };
+  /** What was asked for, and how many seconds after the first of it. */
+  const when = (calls: Array<{ method: string; at: number }>, method = /^(send|edit)Message/) => {
+    const mine = calls.filter((c) => method.test(c.method));
+    return mine.map((c) => `${c.method} ${Math.round((c.at - mine[0].at) / 1000)}`);
+  };
+
+  it('is asked again after one second, three and nine, and a message that can be changed is not written a second time', async () => {
+    vi.useFakeTimers();
+    for (const method of ['sendMessage', 'editMessageText'] as const) {
+      const lost = [() => { throw new Error('the line broke'); }, () => DOWN, () => { throw new Error('No answer within 20 seconds'); }];
+      const { hear, calls } = setup({ answer: (m, _p, nth) => (m === method ? lost[nth]?.() : undefined) });
+      const done = hear(method === 'sendMessage' ? text('menu') : tap('menu', 77));
+      await vi.advanceTimersByTimeAsync(20_000);
+      await done;
+      expect(when(calls), method).toEqual([`${method} 0`, `${method} 1`, `${method} 4`, `${method} 13`]);
+      if (method === 'editMessageText') expect(calls.at(-1)!.payload.message_id).toBe(77);
+    }
+  });
+
+  it('is given up after a minute, and whoever runs the bot hears of it', async () => {
+    vi.useFakeTimers();
+    const reports: string[] = [];
+    const { hear, calls } = setup({ operator: new Operator(1, async (_, said) => void reports.push(said)), answer: (m) => (m === 'sendMessage' ? DOWN : undefined) });
+    const done = hear(text('menu'));
+    await vi.advanceTimersByTimeAsync(120_000);
+    await done;
+    expect(when(calls)).toEqual([0, 1, 4, 13, 40].map((s) => `sendMessage ${s}`));
+    expect(reports).toEqual([expect.stringContaining('A message could not be answered')]);
+  });
+
+  it('is asked again after as long as it says itself, unless that is longer than a minute', async () => {
+    vi.useFakeTimers();
+    const wait = async (seconds: number, by: 'send' | 'announce') => {
+      const bot = setup({ answer: (m, _p, nth) => (m === 'sendMessage' && nth === 0 ? flood(seconds) : undefined) });
+      const said = (by === 'send' ? bot.send(5, [{ text: 'a' }]) : bot.announce(5, { text: 'a' }, true, () => true)).then((r) => r ?? 'done', () => 'given up');
+      await vi.advanceTimersByTimeAsync(100_000);
+      return [await said, ...when(bot.calls)];
+    };
+    expect(await wait(5, 'send')).toEqual(['done', 'sendMessage 0', 'sendMessage 5']);
+    expect(await wait(5, 'announce')).toEqual([true, 'sendMessage 0', 'sendMessage 5']);
+    expect(await wait(90, 'send')).toEqual(['given up', 'sendMessage 0']);
+    expect(await wait(90, 'announce')).toEqual(['given up', 'sendMessage 0']);
+    // "After 0 seconds" is not taken at its word, or the bot would ask all the time.
+    expect(await wait(0, 'send')).toEqual(['done', 'sendMessage 0', 'sendMessage 1']);
+  });
+
+  it('is given up after a minute as well when it asks to wait again and again, or does not say for how long', async () => {
+    vi.useFakeTimers();
+    for (const [no, asked] of [[flood(35), [0, 35]], [{ ok: false, error_code: 429, description: 'Too Many Requests' } as Answer, [0, 1, 4, 13, 40]]] as const) {
+      const { send, calls } = setup({ answer: (m) => (m === 'sendMessage' ? no : undefined) });
+      const said = send(5, [{ text: 'a' }]).catch(() => 'given up');
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(await said).toBe('given up');
+      expect(when(calls)).toEqual(asked.map((s) => `sendMessage ${s}`));
+    }
+  });
+
+  it('is not pressed when the bot speaks by itself: what it did not take comes again later, see post.ts', async () => {
+    const { announce, calls } = setup({ answer: (m) => (m === 'sendMessage' ? DOWN : undefined) });
+    await expect(announce(5, { text: 'a' }, true, () => true)).rejects.toThrow('502');
+    expect(when(calls)).toEqual(['sendMessage 0']);
+  });
+
+  it('is told apart from one that will never take it: that is reported, and holds nothing up', async () => {
+    const reports: string[] = [];
+    const { send, announce, sent } = setup({
+      operator: new Operator(1, async (_, said) => void reports.push(said)),
+      answer: (m, p) => (m === 'sendMessage' && p.text === '<x>' ? { ok: false, error_code: 400, description: 'Bad Request: can\'t parse entities: Unsupported start tag "x" at byte offset 0' } : undefined),
+    });
+    await send(5, [{ text: '<x>' }, { text: 'b' }]);
+    // Said again it would be refused again.
+    expect(await announce(5, { text: '<x>' }, true, () => true)).toBe(true);
+    expect(sent().map((c) => c.payload.text)).toEqual(['<x>', 'b', '<x>']);
+    expect(reports).toEqual([expect.stringMatching(/Telegram refuses a message\n.*can't parse entities/)]);
+  });
+
+  it('is told apart from a person who cannot be reached: who has blocked the bot, or never pressed Start', async () => {
+    for (const no of [NOT_FOUND, { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } as const]) {
+      for (const method of ['sendMessage', 'editMessageText']) {
+        const { announce, send, store, calls } = setup({ answer: (m) => (m === 'sendMessage' || (m === method && no.error_code === 403) ? no : undefined) });
+        store.meet(5);
+        store.putOrder({ id: 'order-1', userId: 5, messageId: 77 } as never);
+        const reply = { text: 'a', ...(method === 'editMessageText' && { replaces: 'order-1' }) };
+        if (method === 'editMessageText' && no === NOT_FOUND) store.updateOrder('order-1', (x) => (x.messageId = undefined));
+        expect(await announce(5, reply, true, () => true)).toBe(false);
+        expect(store.user(5).blocked).toBe(true);
+        expect(calls).toHaveLength(1);
+        store.update(5, (u) => (u.blocked = undefined));
+        await send(5, [reply, reply]);
+        expect(store.user(5).blocked).toBe(true);
+        expect(calls).toHaveLength(2);
+      }
+    }
+  });
+
+  it('does not make a pressed button wait: while news does not get through, and while a thousand people are told of a price', async () => {
+    vi.useFakeTimers();
+    let stuck = true;
+    const { announce, hear, calls, store } = setup({ apartMs: 40, answer: (m, p) => (stuck && m === 'sendMessage' && p.text === 'news' ? flood(50) : undefined) });
+    store.meet(5);
+    const news = announce(5, { text: 'news' }, true, () => true);
+    await vi.advanceTimersByTimeAsync(1000);
+    const [first] = calls;
+    const pressed = hear(tap('menu', 77));
+    await vi.advanceTimersByTimeAsync(100);
+    await pressed;
+    expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: 77 } });
+    stuck = false;
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(await news).toBe(true);
+
+    calls.length = 0;
+    const alerts = Array.from({ length: 1000 }, (_, i) => announce(1000 + i, { text: 'alert' }, false, () => true));
+    await vi.advanceTimersByTimeAsync(500);
+    const at = performance.now();
+    const again = hear(tap('menu', 88));
+    const money = announce(6, { text: 'bought' }, true, () => true);
+    await vi.advanceTimersByTimeAsync(200);
+    await Promise.all([again, money]);
+    const mine = calls.filter((c) => c.payload.message_id === 88 || c.payload.text === 'bought');
+    expect(mine).toHaveLength(2);
+    for (const c of mine) expect(c.at - at).toBeLessThanOrEqual(80);
+    await vi.advanceTimersByTimeAsync(41_000);
+    await Promise.all(alerts);
+    // Never more than 25 a second: Telegram takes about thirty.
+    const times = calls.filter((c) => /^(send|edit)Message/.test(c.method)).map((c) => c.at);
+    expect(times).toHaveLength(1002);
+    expect(Math.min(...times.slice(1).map((t, i) => t - times[i]))).toBeGreaterThanOrEqual(39);
+    expect(first.payload.text).toBe('news');
+  });
+
+  it('gets nothing that is not wanted any more when its turn has come', async () => {
+    const { announce, calls } = setup();
+    expect(await announce(5, { text: 'a' }, false, () => false)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('is asked again to take a secret out of the chat, and one that is gone already is gone', async () => {
+    vi.useFakeTimers();
+    const secret = seedToWords(newSeed());
+    const broken = setup({ answer: (m, _p, nth) => (m === 'deleteMessage' && nth === 0 ? DOWN : undefined) });
+    const done = broken.hear(text(secret));
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(when(broken.calls, /^(delete|send)Message/)).toEqual(['deleteMessage 0', 'deleteMessage 1', 'sendMessage 1']);
+    expect(broken.sent()[0].payload.text).toContain('I deleted your message');
+    const gone = setup({ answer: (m) => (m === 'deleteMessage' ? { ok: false, error_code: 400, description: 'Bad Request: message to delete not found' } : undefined) });
+    await gone.hear(text(secret));
+    expect(gone.sent()[0].payload.text).toContain('I deleted your message');
   });
 });
 
@@ -225,7 +384,7 @@ describe('telegram wiring', () => {
     expect(calls.slice(3).map((c) => c.method)).toEqual(['answerCallbackQuery', 'editMessageText']);
   });
 
-  it('forgets someone who blocked the bot until they write again, and waits when Telegram asks for it', async () => {
+  it('leaves someone alone who blocked the bot until they write again', async () => {
     let answer: Answer | undefined = { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' };
     const { hear, send, store, calls } = setup({ answer: (m) => (m === 'sendMessage' ? answer : undefined) });
     store.meet(5);
@@ -240,10 +399,6 @@ describe('telegram wiring', () => {
     store.update(5, (u) => (u.lang = 'ko'));
     await hear(text('/start'));
     expect(store.user(5)).toMatchObject({ blocked: undefined, lang: 'ko' });
-
-    const slow = setup({ answer: (m, _p, nth) => (m === 'sendMessage' && nth === 0 ? { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 1 } } : undefined) });
-    await slow.send(5, [{ text: 'a' }]);
-    expect(slow.calls.map((c) => c.method)).toEqual(['sendMessage', 'sendMessage']);
   });
 
   it('lets nobody wait for somebody else’s slow answer, and keeps one person’s answers in order', async () => {
@@ -527,5 +682,12 @@ describe('what the bot sends on its own', () => {
     await send(5, phone.say(id, { state: 'done' }));
     expect(calls.at(-1)!.method).toBe('sendMessage');
     expect(calls.at(-1)!.payload.text).toContain('You bought');
+
+    // An order put together with buttons stands in the message that was pressed.
+    await hear(tap('buy:a:PEPE:10:r', 77));
+    const other = new URL(buttons()[0].web_app.url).searchParams.get('order')!;
+    expect([other === id, store.order(other)!.messageId]).toEqual([false, 77]);
+    await send(5, phone.send(other));
+    expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: 77 } });
   });
 });

@@ -46,7 +46,7 @@ describe('mini app server', () => {
     botToken: BOT_TOKEN,
     mode: 'live',
     staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
-    send: async (userId, replies) => void (replies.length && sent.push({ userId, replies })),
+    tell: (userId, replies) => void (replies.length && sent.push({ userId, replies })),
     onChanged: (userId) => void changed.push(userId),
     onTrouble: (what) => void trouble.push(what),
     payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
@@ -626,7 +626,7 @@ describe('mini app server', () => {
     const said: Reply[] = sent.filter((s) => s.userId === 86).flatMap((s) => s.replies);
     for (const words of ['deposit', 'menu', 'help', 'balance', 'stranger', 'withdraw', 'buy', 'buy 500 pepe', 'buy 10 pepe', 'limits', 'my deposit address']) said.push(...(await engine.onText(86, words)));
     for (const data of ['dep', 'wd', 'eye', 'menu', 'search']) said.push(...(await engine.onButton(86, data)));
-    said.push(...engine.onDepositWaiting(86, 5));
+    said.push(...engine.onDepositWaiting(86, 5).map((w) => w.reply));
     expect(said.length).toBeGreaterThan(15);
     expect(JSON.stringify(said).toLowerCase()).not.toContain(body.depositAddress.toLowerCase().slice(2));
     // Every way to add or send money leads to the phone, which knows the address from its own key.

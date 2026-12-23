@@ -1346,7 +1346,7 @@ const acts: Record<string, () => Promise<void>> = {
     await tap(p, '#copy');
     await until(async () => /Copied/.test(await text(p, '#toast')));
     world.deposit = { token: usdt(100), gas: 10n ** 15n, allowance: 0n };
-    await visit(p, (await press(B, engine.onDepositWaiting(B, 100), 'Move it in')).opens);
+    await visit(p, (await press(B, engine.onDepositWaiting(B, 100).map((w) => w.reply), 'Move it in')).opens);
     await tap(p, '#move');
     await p.locator('#tellme').waitFor({ timeout: 60_000 });
     const money = lap();

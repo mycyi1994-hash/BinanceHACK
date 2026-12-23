@@ -10,7 +10,7 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKey
 import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { holdingsOf } from '../src/core/ledger.js';
-import { PracticePrices } from '../src/core/prices.js';
+import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { bought } from './bought.js';
 import { counter } from './counted.js';
@@ -129,10 +129,18 @@ describe('the conversation in live mode', () => {
     expect(dep[0].buttons![0][0].webApp).toBe('https://example.test/?screen=deposit');
 
     // Money waiting in the ordinary address: told once, with the button to move it.
-    const waiting = engine.onDepositWaiting(7, 100);
-    expect(text(waiting)).toContain('100 USDT has arrived at your deposit address');
-    expect(waiting[0].buttons![0][0].webApp).toBe('https://example.test/?screen=deposit');
+    const [waiting] = engine.onDepositWaiting(7, 100);
+    expect(waiting.reply.text).toContain('100 USDT has arrived at your deposit address');
+    expect(waiting.reply.buttons![0][0].webApp).toBe('https://example.test/?screen=deposit');
+    waiting.told();
     expect(engine.onDepositWaiting(7, 100)).toEqual([]);
+    // Said of an account that has been replaced meanwhile, it does not count for the new one.
+    const [more] = engine.onDepositWaiting(7, 120);
+    const before = store.user(7).account!;
+    store.update(7, (u) => (u.account = { ...before, depositAddress: `0x${'9'.repeat(40)}` }));
+    more.told();
+    expect(engine.onDepositWaiting(7, 120)).toHaveLength(1);
+    store.update(7, (u) => (u.account = before));
 
     // The chain shows it in the hidden account.
     played.receive('USDT', 100);
@@ -474,6 +482,25 @@ describe('the conversation in live mode', () => {
     for (const data of real) expect(await press(data), data).toMatch(/no longer|no account/);
   });
 
+  it('calls everything it has to say at the same moment by a name of its own, or one would keep the other from being said', async () => {
+    const { store, engine, prices, open, at } = liveEngine();
+    await open(['USDT', 100]);
+    const held = (symbol: string) => ({ symbol, amount: 1000, cost: 1000 * PRACTICE_PRICES[symbol] });
+    const plan = { symbol: 'WBNB', amount: 10, every: 'day', hour: 9, minute: 0, nextAt: at() - 1 } as const;
+    const alert = { symbol: 'PEPE', when: 'below', from: 1, setAt: 0 } as const;
+    store.update(7, (u) => Object.assign(u, {
+      practising: true,
+      positions: [held('PEPE'), held('FLOKI')],
+      practice: { ...u.practice, cash: 0, positions: [held('PEPE')] },
+      alerts: [{ ...alert, id: 'a', price: 0.9 }, { ...alert, id: 'b', price: 0.8 }],
+      plans: [{ ...plan, id: 'a' }, { ...plan, id: 'b' }],
+    }));
+    for (const symbol of ['PEPE', 'FLOKI']) prices.set(symbol, PRACTICE_PRICES[symbol] * 0.5);
+    const words = await engine.tick();
+    expect(words).toHaveLength(7);
+    expect(new Set(words.map((w) => w.about)).size).toBe(7);
+  });
+
   it('tells someone who waits for it when enough others have used AnomaPay', async () => {
     // Four an hour, one of them the person's own.
     const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
@@ -780,7 +807,8 @@ describe('the watcher: see-only keys in, notices out', () => {
       engine,
       chain,
       indexer,
-      send: async (_user, replies) => void sent.push(...replies),
+      // A chat that takes everything at once.
+      post: { tell: (_user, replies) => void sent.push(...replies), say: (words) => words.forEach((w) => (sent.push(w.reply), w.told())) },
       readDeposits: async (owners, token, isNews) => {
         calls.deposits.push({ owners, token });
         if (node.down) throw new Error('HTTP request failed.');

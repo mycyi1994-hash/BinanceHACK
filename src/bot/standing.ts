@@ -22,7 +22,7 @@ const MAX_PLANS = 10;
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
   const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
 
-  const word = (u: UserRecord, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, reply, told: () => void store.update(u.id, told) });
+  const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
 
   /**
    * Run on a timer. Returns what to say to whom. It never trades. Nothing is ticked off here: a
@@ -41,7 +41,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     for (const u of people) {
       // Asked to be forgotten while the prices were on their way.
       if (store.user(u.id) !== u) continue;
-      const say = (reply: Reply, told: (x: UserRecord) => void) => out.push(word(u, reply, told));
+      const say = (about: string, reply: Reply, told: (x: UserRecord) => void) => out.push(word(u, about, reply, told));
       const mark = (practice: boolean, symbol: string, line: LineHit['line'], on: boolean) => (x: UserRecord) => {
         const p = (practice ? x.practice : x)?.positions.find((q) => q.symbol === symbol);
         if (p) p[line === 'stop' ? 'alerted' : 'cheered'] = on;
@@ -49,20 +49,21 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
       for (const practice of books(u)) {
         const { positions } = money(u, practice);
         for (const { symbol, line } of recovered(u.rules, positions, (s) => prices[s])) store.update(u.id, mark(practice, symbol, line, false));
-        for (const hit of lineHits(u.rules, positions, (s) => prices[s])) say(lineAlert(u, hit, practice), mark(practice, hit.symbol, hit.line, true));
+        for (const hit of lineHits(u.rules, positions, (s) => prices[s])) say(`line ${markOf(practice)} ${hit.symbol}`, lineAlert(u, hit, practice), mark(practice, hit.symbol, hit.line, true));
       }
       for (const { alert, price } of alertsReached(u.alerts ?? [], (s) => prices[s])) {
         if (alert.hit === undefined) store.update(u.id, () => (alert.hit = price));
-        say(priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
+        say(`alert ${alert.id}`, priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
       }
       for (const plan of due(u)) {
+        const about = `plan ${plan.id}`;
         const next = (asked: boolean) => (x: UserRecord) => {
           const p = x.plans?.find((q) => q.id === plan.id);
           if (p) Object.assign(p, nextTime(x, p), asked && { askedAt: now });
         };
         if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
-        else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(planMissed(u, plan), next(false));
-        else say(planDue(u, plan, prices[plan.symbol]), next(true));
+        else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
+        else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
       }
     }
     return out;
@@ -73,7 +74,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const waiting = store.users().filter((u) => !u.blocked && u.waitForCrowd && hasAccount(u));
     return waiting.flatMap((u) => {
       const better = betterMoment(u);
-      return better ? [word(u, better.reply, better.told)] : [];
+      return better ? [word(u, 'crowd', better.reply, better.told)] : [];
     });
   }
 

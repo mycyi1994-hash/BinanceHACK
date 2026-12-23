@@ -8,9 +8,11 @@ import type { Button, Engine, Reply } from './engine.js';
 import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
 import { HOLD_S } from './listen.js';
-import type { Operator } from './operator.js';
+import { Operator } from './operator.js';
+import type { Announce } from './post.js';
 import type { Records } from './records.js';
 import { WORDS } from './texts.js';
+import { Gate, Lines } from './turns.js';
 
 type BotInfo = NonNullable<ConstructorParameters<typeof Bot>[1]>['botInfo'];
 
@@ -43,32 +45,36 @@ export function keyboardOf(reply: Reply): InlineKeyboard | undefined {
 }
 
 const code = (e: unknown): number => (e instanceof GrammyError ? e.error_code : 0);
+/** What Telegram has refused stays refused, however often it is asked. "Too many requests" is no refusal. */
+const isRefusal = (e: unknown) => code(e) >= 400 && code(e) < 500 && code(e) !== 429;
+/** For the bot there is no such chat: the person has blocked it, or never pressed Start. */
+const isClosed = (e: unknown) => code(e) === 403 || (code(e) === 400 && /chat not found/i.test(String(e)));
 const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Telegram takes about thirty messages a second from one bot. */
 const APART_MS = 40;
-/** How long one message may be held up by "too many requests" before it counts as not delivered. */
-const PATIENCE_S = 60;
+/** So long it is tried to bring one message into a chat. */
+const PATIENCE_MS = 60_000;
 /** After so long without an answer, one question to Telegram counts as failed. The question for news is one that Telegram holds open by itself. */
 const LIMIT_MS = 20_000;
 /** Whoever corrects what they typed last is answered anew, within this time. */
 const CORRECTED_MS = 10 * 60_000;
 
-/** One line per chat: what belongs to one person happens in order, and nobody waits for anybody else. */
-export class Lines {
-  private open = new Map<number, Promise<unknown>>();
-
-  run<T>(chat: number, job: () => Promise<T>): Promise<T> {
-    const turn = (this.open.get(chat) ?? Promise.resolve()).then(job, job);
-    const end = turn.catch(() => undefined).then(() => {
-      if (this.open.get(chat) === end) this.open.delete(chat);
-    });
-    this.open.set(chat, end);
-    return turn;
-  }
-
-  /** When everything that was begun is done. */
-  async idle(): Promise<void> {
-    while (this.open.size) await Promise.all(this.open.values());
+/**
+ * Asks Telegram, and once more when that was too much at once, after as long as Telegram says.
+ * `patient`: also when the line broke or Telegram is in trouble, after one second, three, nine and
+ * so on. If only the answer was lost, a message comes twice that way. Better than never.
+ */
+async function insist<T>(ask: () => Promise<T>, patient: boolean): Promise<T> {
+  const began = performance.now();
+  for (let pause = 1_000; ; pause *= 3) {
+    try {
+      return await ask();
+    } catch (e) {
+      const asked = e instanceof GrammyError ? e.parameters.retry_after : undefined;
+      const rest = asked !== undefined ? Math.max(asked * 1000, pause) : patient && !isRefusal(e) ? pause : Infinity;
+      if (performance.now() - began + rest > PATIENCE_MS) throw e;
+      await wait(rest);
+    }
   }
 }
 
@@ -86,15 +92,13 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   store.whenLeaving((id) => typed.drop(id));
   const words = (userId: number) => WORDS[store.user(userId).lang ?? 'en'];
 
+  const operator = o.operator ?? new Operator(undefined, async () => undefined);
+  const notAnswered = (e: unknown) => operator.report('A message could not be answered', e);
   const updates = new Lines();
-  const messages = new Lines();
-  let free = 0;
-  /** Waits for this message's turn among all that go out. */
-  const pace = async () => {
-    const at = Math.max(Date.now(), free);
-    free = at + (o.apartMs ?? APART_MS);
-    if (at > Date.now()) await wait(at - Date.now());
-  };
+  /** What the bot says by itself waits in a line of its own: while that does not get through, a pressed button is still answered. */
+  const answers = new Lines();
+  const news = new Lines();
+  const gate = new Gate(o.apartMs ?? APART_MS);
 
   const look = (r: Reply) => ({
     parse_mode: 'HTML' as const,
@@ -103,43 +107,54 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     link_preview_options: r.picture ? { url: r.picture, prefer_large_media: true, show_above_text: true } : { is_disabled: true },
   });
 
-  /** Shows one reply. `over`: the message it takes the place of, if that is still possible. */
-  const show = async (chatId: number, r: Reply, over?: number): Promise<void> => {
-    await pace();
-    let id = over;
-    if (over !== undefined) {
-      const done = await bot.api.editMessageText(chatId, over, r.text, look(r)).then(
-        () => true,
-        // "Not modified" means it already says exactly this. Anything else (too old, deleted): a new message.
-        (e: unknown) => code(e) === 400 && /not modified/i.test(String(e)),
-      );
-      if (!done) id = undefined;
-    }
-    id ??= (await bot.api.sendMessage(chatId, r.text, look(r))).message_id;
+  /** Shows one reply, in place of the message it stands for or as a new one. */
+  const show = async (chatId: number, r: Reply, patient: boolean, pressed?: number): Promise<void> => {
+    const over = r.replaces ? store.order(r.replaces)?.messageId : r.edit ? pressed : undefined;
+    const stands = over !== undefined && (await insist(() => bot.api.editMessageText(chatId, over, r.text, look(r)), patient).then(
+      () => true,
+      (e: unknown) => {
+        // A line that broke is no reason to leave the old message as it is and write a second one.
+        if (code(e) !== 400) throw e;
+        // "Not modified": it says exactly this already. Anything else, such as deleted: a new message.
+        return /not modified/i.test(String(e));
+      },
+    ));
+    const id = stands ? over : (await insist(() => bot.api.sendMessage(chatId, r.text, look(r)), patient)).message_id;
     if (r.card) store.updateOrder(r.card, (x) => (x.messageId = id));
   };
 
-  const deliver = async (chatId: number, replies: Reply[], pressed?: number): Promise<void> => {
+  /** False: they do not all stand in the chat, because it is closed to the bot or they are not wanted any more. Rejects when Telegram did not take one. */
+  const deliver = async (chatId: number, replies: Reply[], how: { first: boolean; patient: boolean; pressed?: number; wanted?: () => boolean }): Promise<boolean> => {
     for (const r of replies) {
-      const over = r.replaces ? store.order(r.replaces)?.messageId : r.edit ? pressed : undefined;
+      await gate.pass(how.first);
+      if (how.wanted && !how.wanted()) return false;
       try {
-        await show(chatId, r, over);
+        await show(chatId, r, how.patient, how.pressed);
       } catch (e) {
-        // The person blocked the bot: stop looking after them until they write again.
-        if (code(e) === 403) return void store.update(chatId, (x) => (x.blocked = true));
-        const later = e instanceof GrammyError ? e.parameters.retry_after : undefined;
-        if (later === undefined || later > PATIENCE_S) throw e;
-        await wait(later * 1000);
-        await show(chatId, r, over);
+        if (isClosed(e)) {
+          // The bot stops looking after them until they write again.
+          store.update(chatId, (x) => (x.blocked = true));
+          return false;
+        }
+        if (code(e) !== 400) throw e;
+        // Telegram will never take this one, and the fault is the bot's. Whatever comes after it does not wait for that.
+        operator.report('Telegram refuses a message', e);
       }
     }
+    return true;
   };
-  /** Messages into one chat go out in the order they were given, whoever gives them. */
-  const send = (chatId: number, replies: Reply[], pressed?: number): Promise<void> => (replies.length ? messages.run(chatId, () => deliver(chatId, replies, pressed)) : Promise.resolve());
+  /** Answers go out in the order they were given, whoever gives them. */
+  const send = async (chatId: number, replies: Reply[], pressed?: number): Promise<void> => {
+    if (replies.length) await answers.run(chatId, () => deliver(chatId, replies, { first: true, patient: true, pressed }));
+  };
+  /** What the bot says by itself is not insisted on here: it comes again (see post.ts). */
+  const announce: Announce = (chatId, reply, first, wanted) => news.run(chatId, () => deliver(chatId, [reply], { first, patient: false, wanted }));
 
   /** Takes messages out of the chat. False: one of them is still there. */
-  const takeOut = async (chatId: number, messages: number[]): Promise<boolean> =>
-    (await Promise.all(messages.map((m) => bot.api.deleteMessage(chatId, m).then(() => true, () => false)))).every(Boolean);
+  const takeOut = async (chatId: number, messages: number[]): Promise<boolean> => {
+    const isGone = (e: unknown) => /message to delete not found/i.test(String(e));
+    return (await Promise.all(messages.map((m) => insist(() => bot.api.deleteMessage(chatId, m), true).then(() => true, isGone)))).every(Boolean);
+  };
 
   /** Answers what somebody typed. `gone`: that message is being taken out already. */
   const answerText = async (chatId: number, userId: number, text: string, message: number, gone?: Promise<boolean>): Promise<void> => {
@@ -167,7 +182,6 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     store.update(id, (x) => (x.buttonLang = lang));
   };
 
-  const trouble = (e: unknown) => (o.operator ? o.operator.report('A message could not be answered', e) : console.error('update failed:', e));
   chat.use(async (ctx, next) => {
     if (!ctx.from) return;
     const { id, language_code } = ctx.from;
@@ -181,7 +195,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
         const { buttonLang } = store.user(id);
         await job();
         await nameWalletButton(id, buttonLang);
-      }).catch(trouble);
+      }).catch(notAnswered);
     };
     const written = ctx.message ?? ctx.editedMessage;
     const text = written?.text ?? written?.caption ?? '';
@@ -200,7 +214,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     if (!limiter.take(id)) {
       // Without an answer the pressed button would go on spinning.
       if (ctx.callbackQuery) void ctx.answerCallbackQuery().catch(() => undefined);
-      if (warned.take(id)) void send(ctx.chat.id, [{ text: words(id).tooFast }]).catch(trouble);
+      if (warned.take(id)) void send(ctx.chat.id, [{ text: words(id).tooFast }]).catch(notAnswered);
       return;
     }
     if (written?.text) typed.note(id, { message: written.message_id, text });
@@ -210,7 +224,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   chat.command('id', async (ctx) => send(ctx.chat.id, [{ text: words(ctx.from.id).yourId(ctx.from.id) }]));
   // For whoever runs the bot. For anyone else it is a word the bot does not know.
   chat.command('stats', async (ctx, next) => {
-    if (!o.operator?.is(ctx.from.id)) return next();
+    if (!operator.is(ctx.from.id)) return next();
     const { accounts, trades, practising, practiceTrades } = engine.totals();
     await send(ctx.chat.id, [{ text: `${accounts} accounts, ${trades} trades\n${practising} people tried practice, ${practiceTrades} practice trades` }]);
   });
@@ -229,14 +243,14 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     void ctx.answerCallbackQuery().catch(() => undefined);
     await send(ctx.chat.id, await engine.onButton(ctx.from.id, ctx.callbackQuery.data), ctx.callbackQuery.message?.message_id);
   });
-  bot.catch((err) => trouble(err.error));
+  bot.catch((err) => notAnswered(err.error));
 
   /** When every message that came in has been answered. */
   const idle = async () => {
     await updates.idle();
-    await messages.idle();
+    await answers.idle();
   };
-  return { bot, send, idle };
+  return { bot, send, announce, idle };
 }
 
 const walletButton = (lang: Lang, url: string) => ({ type: 'web_app' as const, text: WORDS[lang].profile.menuButton, web_app: { url: `${url}/` } });

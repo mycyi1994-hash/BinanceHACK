@@ -30,7 +30,7 @@ export interface PhoneApiOptions {
   engine: Engine;
   store: Records;
   mode: 'practice' | 'live';
-  /** Writes into the person's chat. The phone does not wait for that. */
+  /** Writes into the person's chat. The phone does not wait for that: what it asked for is done by then. */
   tell: (userId: number, replies: Reply[]) => void;
   /** Something changed in the hidden account or is about to, so read it from the chain again. */
   onChanged?: (userId: number) => void;

@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { Post } from '../src/bot/post.js';
 import { createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { Lines } from '../src/bot/telegram.js';
+import { Lines } from '../src/bot/turns.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
@@ -81,9 +82,10 @@ describe('the web server', () => {
   writeFileSync(join(dir, 'index.html'), '<p>hello</p>'.repeat(200));
   writeFileSync(join(dir, 'app.js'), script);
   writeFileSync(join(dir, 'pic.png'), 'not packed');
+  const post = new Post(store, async () => Promise.reject(new Error('the chat cannot be reached')), (e) => void trouble.push((e as Error).message));
   const server = createMiniAppServer({
     engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: dir,
-    send: async () => Promise.reject(new Error('the chat cannot be reached')),
+    tell: (id, replies) => post.tell(id, replies),
     onChanged: (id) => void changed.push(id),
     onTrouble: (what) => void trouble.push(what),
   });
@@ -168,7 +170,9 @@ describe('the web server', () => {
     expect(res.status).toBe(200);
     expect(store.order(id)!.status).toBe('sent');
     expect(changed).toEqual([7]);
-    expect(trouble).toContain('A message could not be delivered');
+    // What it had to say is not lost.
+    expect(trouble).toContain('the chat cannot be reached');
+    expect(store.user(7).unsaid!.map((n) => n.reply.text).join()).toContain('is on its way');
   });
 
   it('stops watching when the phone says so: the keys and what was read with them are gone', async () => {
@@ -972,7 +976,7 @@ describe('the watcher', () => {
     const { engine, store, sealer, person } = setup();
     for (const id of [1, 2, 3]) await person(id, { USDT: 1 });
     const read: number[] = [];
-    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined, now: () => now });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, post: {} as never, now: () => now });
     watcher.syncUser = async (id: number) => (read.push(id), true);
     await watcher.tick();
     expect(read).toEqual([1, 2, 3]);
@@ -989,7 +993,7 @@ describe('the watcher', () => {
     vi.useFakeTimers();
     const { engine, store, sealer, person } = setup();
     await person(1, { USDT: 1 });
-    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, post: {} as never });
     let looks = 0;
     watcher.syncUser = async () => (looks++, true);
     for (let i = 0; i < 20; i++) watcher.soon(1);
@@ -1012,5 +1016,16 @@ describe('one line per chat', () => {
     void lines.run(2, () => slow('b1', 0));
     await lines.idle();
     expect(log).toEqual(['b1', 'a1', 'a2 failed', 'a3']);
+    // Whoever comes while others are still at it stands behind all of them.
+    log.length = 0;
+    const first = lines.run(1, () => slow('a1', 0));
+    void lines.run(1, () => slow('a2', 40));
+    await first;
+    await new Promise((ok) => setTimeout(ok, 5));
+    await lines.run(1, () => slow('a3', 0));
+    expect(log).toEqual(['a1', 'a2', 'a3']);
+    // And it keeps nobody in mind for whom there is nothing left to do.
+    await new Promise((ok) => setTimeout(ok, 5));
+    expect((lines as unknown as { open: Map<number, unknown> }).open.size).toBe(0);
   });
 });

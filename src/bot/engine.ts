@@ -450,7 +450,7 @@ export class Engine {
 
   /** `seen`: what the account holds, `steps`: everything it did to get there. Both as just read from the chain. */
   onBalances = (userId: number, seen: Record<string, number>, steps: Step[]): Promise<Reply[]> => this.chain.onBalances(userId, seen, steps);
-  onDepositWaiting = (userId: number, waiting: number): Reply[] => this.chain.onDepositWaiting(userId, waiting);
+  onDepositWaiting = (userId: number, waiting: number): Word[] => this.chain.onDepositWaiting(userId, waiting);
   /** Run on a timer. Returns what to say to whom, and what to call once it was said. It never trades. */
   tick = (): Promise<Word[]> => this.standing.tick();
   /** The same for those who asked to hear of a better moment to trade: whenever the hidden records were counted anew. */

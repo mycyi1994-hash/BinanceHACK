@@ -8,8 +8,9 @@ import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { balancesOf, loadSettled } from '../core/balance.js';
 import { balancesAt } from '../core/chain.js';
 import { type ChainSettings, cashToken, numberOf } from '../core/config.js';
-import type { Engine, Reply } from './engine.js';
+import type { Engine } from './engine.js';
 import { reasonOf } from './operator.js';
+import type { Post } from './post.js';
 import type { Records } from './records.js';
 import type { Sealer } from './store.js';
 
@@ -19,12 +20,11 @@ export interface WatcherOptions {
   engine: Engine;
   chain: ChainSettings;
   indexer: AnomaPayIndexer;
-  send: (userId: number, replies: Reply[]) => Promise<void>;
+  /** Takes what there is to tell, and sees to it that it arrives. No reading waits for that. */
+  post: Pick<Post, 'tell' | 'say'>;
   /** Reads the ordinary deposit addresses, all of them in one question. Replaced in tests. */
   readDeposits?: typeof balancesAt;
   log?: (line: string) => void;
-  /** Told when a message did not reach its chat. */
-  onTrouble?: (what: string, error: unknown) => void;
   now?: () => number;
 }
 
@@ -97,13 +97,8 @@ export class Watcher {
     if (!this.o.store.has(userId) || this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
     const seen: Record<string, number> = {};
     for (const [symbol, units] of balancesOf(found.unspent, this.o.chain)) seen[symbol] = numberOf(units, this.o.chain.tokens.find((t) => t.symbol === symbol)!);
-    await this.say(userId, await this.o.engine.onBalances(userId, seen, found.steps));
+    this.o.post.tell(userId, await this.o.engine.onBalances(userId, seen, found.steps));
     return true;
-  }
-
-  /** The account has been read either way: a chat that cannot be reached does not count as a failed reading. */
-  private say(userId: number, replies: Reply[]): Promise<void> {
-    return this.o.send(userId, replies).catch((e) => this.o.onTrouble?.('A message could not be delivered', e));
   }
 
   /**
@@ -146,7 +141,7 @@ export class Watcher {
     for (const [i, { id, address }] of asked.entries()) {
       // The account may have been replaced or taken out while its address was being read.
       if (this.o.store.user(id).account?.depositAddress !== address) continue;
-      void this.say(id, this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
+      this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
     }
     return true;
   }
