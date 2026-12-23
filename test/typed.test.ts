@@ -1,0 +1,137 @@
+// What people type, paste and tap on the phone: amounts, links from the chat, the 24 words. The
+// rule for all of it is that nothing is guessed, and that what is shown is what is used.
+import { describe, expect, it } from 'vitest';
+import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
+import { wishOf } from '../miniapp/src/links.js';
+import { seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
+import { SNAPSHOT, atLeast, chainOf, findToken, parseAmount, toUnits } from '../src/core/config.js';
+import { held } from '../src/core/format.js';
+import { textOf, esc } from '../src/core/html.js';
+
+const usdt = findToken(chainOf(SNAPSHOT), 'USDT')!;
+const units = (n: string) => toUnits(n, 18);
+/** Presses one key after the other at the end of the number. */
+const typed = (keys: string, a = new Amount(usdt)) => {
+  for (const k of keys) a.key(k === '<' ? 'del' : k);
+  return a;
+};
+
+describe('an amount', () => {
+  it('is taken key by key', () => {
+    for (const [keys, text, worth] of [
+      ['12.5', '12.5', '12.5'],
+      ['05', '5', '5'],
+      ['000', '0', '0'],
+      ['.5', '0.5', '0.5'],
+      ['1..5', '1.5', '1.5'],
+      ['1.', '1.', '1'],
+      ['12<3', '13', '13'],
+      ['1<<<', '', '0'],
+      ['0.123456789', '0.12345678', '0.12345678'],
+      ['12345678901234567', '1234567890123456', '1234567890123456'],
+    ]) {
+      const a = typed(keys);
+      expect([a.text, a.units], keys).toEqual([text, units(worth)]);
+    }
+  });
+
+  it('can be changed in the middle, and says where the cursor belongs then', () => {
+    const at = (text: string, k: string, from: number, to = from) => {
+      const a = typed(text);
+      return [a.key(k, from, to), a.text];
+    };
+    expect(at('1234', '9', 1)).toEqual([2, '19234']);
+    expect(at('1234', 'del', 1, 3)).toEqual([1, '14']);
+    expect(at('1234', 'del', 0)).toEqual([0, '1234']);
+    expect(at('1234', '.', 2)).toEqual([3, '12.34']);
+    // Not "01.5".
+    expect(at('0.5', '1', 1)).toEqual([1, '1.5']);
+    expect(at('0.5', '1', 0)).toEqual([1, '10.5']);
+    // In "1,234,567" and "1234567" the same place has two numbers.
+    expect([0, 1, 4, 7].map((i) => toShown('1234567', i))).toEqual([0, 1, 5, 9]);
+    for (let i = 0; i <= 7; i++) expect(toPlain('1,234,567', toShown('1234567', i))).toBe(i);
+  });
+
+  it('that a button puts there is shown rounded down and used exactly', () => {
+    const a = new Amount(usdt);
+    const have = 123456789012345678901n; // 123.456789012345678901
+    const [quarter, , , all] = sharesOf(have);
+    a.set(quarter.units);
+    expect([a.text, a.units]).toEqual(['30.8641', have / 4n]);
+    // From the next key on it is what stands there.
+    a.key('del');
+    expect(a.units).toBe(units('30.864'));
+    a.set(all.units, true);
+    expect(wantedOf({ amount: a, have, quick: [], about: () => '' })).toBe('all');
+    // So small that four decimals would show nothing.
+    a.set(units('0.0000123456'));
+    expect([a.text, a.units]).toEqual(['0.0000123456', units('0.0000123456')]);
+  });
+
+  it('means everything when somebody types all they have, because the fee has to come out of it', () => {
+    const entry = (keys: string) => ({ amount: typed(keys), have: units('50'), quick: [], about: () => '' });
+    expect(wantedOf(entry('50'))).toBe('all');
+    expect(wantedOf(entry('49.99'))).toBe(units('49.99'));
+  });
+
+  it('that is pasted is taken as a whole or not at all', () => {
+    const a = typed('7');
+    a.read(' 1,234.50 ');
+    expect([a.text, a.units, a.odd]).toEqual(['1234.5', units('1234.5'), false]);
+    for (const unclear of ['2,5', '1.000,5', '12 USDT', '1e3', '-3', '99999999999999999']) {
+      a.read(unclear);
+      expect([a.odd, a.text], unclear).toEqual([true, '1234.5']);
+    }
+    // The first press of the delete key only takes the odd text away again.
+    a.key('del');
+    expect([a.odd, a.text]).toEqual([false, '1234.5']);
+    a.read('');
+    expect([a.text, a.units]).toEqual(['', 0n]);
+  });
+
+  it('that somebody has is never shown as more, and one that is needed never as less', () => {
+    expect([held.cash(9.999), held.dollars(9.999), held.amount(1.99999), held.amount(0.0123456), held.amount(1234.9)]).toEqual(['9.99', '$9.99', '1.9999', '0.01234', '1,234']);
+    // Computers get such sums slightly wrong.
+    expect([held.cash(0.1 + 0.2), held.cash(1.1 + 2.2)]).toEqual(['0.3', '3.3']);
+    expect([atLeast(units('0.0101'), 18, 2), atLeast(units('0.01'), 18, 2), atLeast(1n, 18, 4)]).toEqual(['0.02', '0.01', '0.0001']);
+    expect(parseAmount(atLeast(units('0.123456'), 18, 4), 18)).toBeGreaterThanOrEqual(units('0.123456'));
+  });
+});
+
+describe('a link from the chat', () => {
+  it('leads to a screen, an order or an offer', () => {
+    expect(wishOf('?screen=deposit')).toEqual({ practice: false, place: 'deposit' });
+    expect(wishOf('?screen=withdraw&practice=1')).toEqual({ practice: true, place: 'withdraw' });
+    expect(wishOf('?order=abc&screen=deposit')).toEqual({ practice: false, order: 'abc' });
+    expect(wishOf('?plan=p1&practice=1')).toEqual({ practice: true, offer: { plan: 'p1' } });
+    expect(wishOf('?sell=PEPE&share=50')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 50 } });
+    expect(wishOf('?sell=PEPE')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 100 } });
+  });
+
+  it('that cannot be made out sells nothing and opens nothing', () => {
+    for (const share of ['', '0', '-5', '101', 'half', 'NaN', '1e9']) expect(wishOf(`?sell=PEPE&share=${share}`), share).toEqual({ practice: false, broken: true });
+    for (const query of ['', '?screen=admin', '?screen=__proto__', '?practice=yes']) expect(wishOf(query), query).toEqual({ practice: false, place: undefined });
+  });
+});
+
+describe('the 24 words', () => {
+  it('may be typed the way people write them down', () => {
+    const seed = new Uint8Array(32).map((_, i) => i * 7);
+    const words = seedToWords(seed).split(' ');
+    for (const text of [words.map((w, i) => `${i + 1}. ${w}`).join('\n'), words.map((w) => w.toUpperCase()).join(', '), `(${words.join(') (')})`, words.map((w, i) => `${i + 1}:${w}`).join(' ')]) {
+      expect(wordsIn(text)).toEqual(words);
+      expect(wordsToSeed(text)).toEqual(seed);
+    }
+    expect(oddWord(words)).toBeUndefined();
+    expect(oddWord([...words.slice(0, 4), 'abandn', ...words.slice(5)])).toEqual({ place: 5, word: 'abandn' });
+  });
+});
+
+describe('text from outside', () => {
+  it('can neither break out of the page nor out of a message, and comes back unchanged', () => {
+    const odd = `<img src=x onerror="a('b')"> & co`;
+    expect(esc(odd)).not.toMatch(/[<>"']/);
+    expect(textOf(esc(odd))).toBe(odd);
+    expect(textOf('<b>Sold</b> 5&nbsp;USDT<br>&lt;fee&gt; &amp; &#8776; &unknown;')).toBe('Sold 5 USDT <fee> & ≈ &unknown;');
+  });
+});

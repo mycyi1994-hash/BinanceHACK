@@ -1,6 +1,6 @@
 // The bot stays up and keeps its word: odd requests, slow answers, chats that cannot be reached,
 // a disk that fails, two orders at once, and people who want to be forgotten.
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -126,6 +126,32 @@ describe('the web server', () => {
     expect(head).toMatchObject({ status: 200, body: Buffer.alloc(0) });
     expect(head.headers['content-length']).toBe(String(script.length));
     expect((await get('/app.js', {}, 'POST')).status).toBe(405);
+  });
+
+  // Every file that stays open is one less that can be opened, until the bot can open none at all.
+  it.runIf(existsSync('/proc/self/fd'))('closes a file when somebody leaves in the middle of it', async () => {
+    const large = join(dir, 'large.png');
+    writeFileSync(large, Buffer.alloc(30_000_000));
+    const open = () =>
+      readdirSync('/proc/self/fd').filter((n) => {
+        try {
+          return readlinkSync(`/proc/self/fd/${n}`) === large;
+        } catch {
+          return false;
+        }
+      }).length;
+    await Promise.all(
+      Array.from({ length: 5 }, () => new Promise<void>((done, fail) => {
+        const asked = request({ port, path: '/large.png' }, (res) => void res.once('data', () => {
+          expect(open()).toBeGreaterThan(0);
+          res.destroy();
+          done();
+        }));
+        asked.on('error', fail).end();
+      })),
+    );
+    await vi.waitFor(() => expect(open()).toBe(0), { timeout: 3000 });
+    expect(await raw('GET /health HTTP/1.1')).toContain('200');
   });
 
   it('tells the phone that its work was done even when the chat cannot be reached', async () => {
@@ -323,6 +349,73 @@ describe('two orders at once', () => {
     expect(store.order(id)!.status).toBe('filled');
     wait(11 * 60_000);
     expect(await look(1)).toEqual([]);
+  });
+});
+
+describe('steps under way', () => {
+  const buying = { id: 's1', ago: 0, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 }, leaves: 10.05 };
+
+  it('give the limit back to the day they were counted on, not to the next one', async () => {
+    const { engine, store, person, wait } = setup();
+    await person(1, { USDT: 500 });
+    const spent = () => store.user(1).spent;
+    // 03:00 UTC, and this person has told no other clock. Shortly before midnight:
+    wait(20 * 3_600_000 + 58 * 60_000);
+    engine.onStep(1, { ...buying, state: 'going' });
+    expect(spent()).toEqual({ day: '2026-12-22', amount: 10 });
+    wait(5 * 60_000);
+    const next = { ...buying, id: 's2', paid: { symbol: 'USDT', amount: 25 }, leaves: 25.05 };
+    engine.onStep(1, { ...next, state: 'going' });
+    expect(spent()).toEqual({ day: '2026-12-23', amount: 25 });
+    // Yesterday's comes to nothing. That makes nothing free today.
+    engine.onStep(1, { ...buying, ago: 5 * 60_000, state: 'failed' });
+    expect(spent()).toEqual({ day: '2026-12-23', amount: 25 });
+    engine.onStep(1, { ...next, state: 'failed' });
+    expect(spent().amount).toBe(0);
+  });
+
+  it('that failed are not mistaken for a trade the chain shows', async () => {
+    const { engine, store, person, look, wait } = setup();
+    const account = await person(1, { USDT: 500 });
+    // A trade nobody announced, made with the same account elsewhere.
+    const hash = account.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    wait(3 * 60_000);
+    expect(text(await look(1))).toContain('not through me');
+    const shown = () => store.user(1).going!.find((g) => g.hash === hash)!;
+    expect(shown().unasked).toBe(true);
+    // The phone's own try, just like it, came to nothing. The other one stays what it is.
+    engine.onStep(1, { ...buying, ago: 3 * 60_000, state: 'failed' });
+    expect(shown()).toMatchObject({ unasked: true, state: 'seen' });
+    // Counted as it left the account, fee included: nobody had said what the fee was.
+    const spent = store.user(1).spent.amount;
+    expect(spent).toBeCloseTo(10.05, 9);
+    // Had it said "done", it would have been that very trade, only told late.
+    engine.onStep(1, { ...buying, id: 's2', ago: 3 * 60_000, state: 'done' });
+    expect(shown()).toMatchObject({ id: 's2', state: 'seen' });
+    expect(shown().unasked).toBeUndefined();
+    expect(store.user(1).spent.amount).toBe(spent);
+  });
+
+  it('that the chain had shown before the bot looked after the account are not counted when the phone speaks of them', async () => {
+    const { engine, store, newAccount, at, wait } = setup();
+    engine.see(1, 'en');
+    const account = new PlayedAccount(at);
+    account.receive('USDT', 500);
+    const hash = account.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    wait(5 * 60_000);
+    engine.onAccount(1, newAccount());
+    expect(await engine.onBalances(1, ...account.look())).toEqual([]);
+    engine.onStep(1, { ...buying, ago: 5 * 60_000, state: 'done', hash });
+    expect(store.user(1)).toMatchObject({ spent: { amount: 0 }, trail: [{ kind: 'in' }, { kind: 'trade', hash }] });
+    expect(engine.totals().trades).toBe(0);
+  });
+
+  it('are kept as long as there are not too many', async () => {
+    const { engine, store, person } = setup();
+    await person(1, { USDT: 500 });
+    for (let i = 0; i < 25; i++) engine.onStep(1, { ...buying, id: `s${i}`, paid: { symbol: 'USDT', amount: 1 }, state: i < 24 ? 'failed' : 'going' });
+    const { going } = store.user(1);
+    expect([going!.length, going![0].id, going!.at(-1)]).toEqual([20, 's5', expect.objectContaining({ id: 's24', state: 'going' })]);
   });
 });
 

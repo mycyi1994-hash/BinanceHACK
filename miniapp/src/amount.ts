@@ -37,7 +37,6 @@ export class Amount {
   key(k: string, from = this.text.length, to = from): number {
     // The first press after something that is no number only takes that away again.
     if (this.odd && k === 'del') return (this.odd = false), this.text.length;
-    if (this.odd) [from, to] = [this.text.length, this.text.length];
     this.all = this.odd = false;
     this.exact = undefined;
     const [before, after] = [this.text.slice(0, from), this.text.slice(to)];
@@ -51,13 +50,12 @@ export class Amount {
       if ((before + after).includes('.')) return from;
       if (!before) typed = '0.';
     }
-    // A leading zero gives way to the digit after it.
-    const start = before === '0' && k !== '.' && !after ? '' : before;
-    const next = start + typed + after;
+    // Zeros in front give way to the digit after them.
+    const next = (before + typed + after).replace(/^0+(?=\d)/, '');
     // No more decimals than the coin has.
     if (next.length > MAX_LENGTH || (next.split('.')[1]?.length ?? 0) > Math.min(this.token.decimals, 8)) return from;
     this.text = next;
-    return (start + typed).length;
+    return next.length - after.length;
   }
 
   /** Puts an exact amount there, for example from "25%"; people see it rounded down. */

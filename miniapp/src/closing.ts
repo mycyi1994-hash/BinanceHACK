@@ -4,6 +4,7 @@
 // the outcome on the chain.
 import { CASH_SYMBOL } from '../../src/core/config';
 import { shortAddress } from '../../src/core/format';
+import { textOf } from '../../src/core/html';
 import type { Leg } from '../../src/core/outside';
 import { ask } from './bot';
 import type { Job, What } from './job';
@@ -12,7 +13,7 @@ import { writeNote } from './notes';
 import { balancesChanged, botWatches, expectMoney, moneyMovedIn } from './session';
 import { state, t } from './state';
 import { explain, raw } from './trouble';
-import { coin, label, leg, plain, small } from './ui';
+import { coin, label, leg, small } from './ui';
 
 const nameOf = (l: Leg) => label(coin(l.symbol));
 
@@ -68,7 +69,7 @@ async function reportEnd(j: Job): Promise<void> {
   const { end } = j;
   // A failure before anything was handed over has changed nothing, and the person sees it here.
   if (!end || !j.handed || !concernsBot(j)) return;
-  await tell(j, end.ok ? { state: 'done', hash: end.hash } : { state: end.pending ? 'unknown' : 'failed', reason: plain(explain(end.error, state.lang)) });
+  await tell(j, end.ok ? { state: 'done', hash: end.hash } : { state: end.pending ? 'unknown' : 'failed', reason: textOf(explain(end.error, state.lang)) });
 }
 
 /** What the chain cannot give back later: the fee, the seconds, and who it was sent to. */

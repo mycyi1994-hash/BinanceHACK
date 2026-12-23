@@ -11,6 +11,7 @@
 import { parseTransaction } from 'viem';
 import { seedToWords } from '../src/core/backup.js';
 import { check, pause, perform, shot, text, until } from './walk/report.js';
+import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { type World, chain, goThrough, newWorld, openStage } from './walk/stage.js';
 
 const stage = await openStage({ web: 5199, api: 8798 });
@@ -824,4 +825,12 @@ const acts: Record<string, () => Promise<void>> = {
   },
 };
 
-await perform(acts, worlds, stage.close, () => ` | requests handed to the stand-in: ${worlds.reduce((n, w) => n + w.submitted.length, 0)}`);
+await perform(acts, worlds, stage.close, () => {
+  const kept = worlds.flatMap((w) => [...w.keys].map((key) => ({ key, sent: w.requests })));
+  const told = kept.filter(({ key, sent }) => seeOnlyOf(key).every((x) => sent.some((r) => r.includes(x))));
+  const leaks = kept.flatMap(({ key, sent }) => Object.entries(secretsOf(key)).filter(([, forms]) => forms.some((form) => sent.some((r) => r.includes(form)))).map(([name]) => name));
+  const all = worlds.reduce((n, w) => n + w.requests.length, 0);
+  check('no request of any phone, to whomever, held its key, its signing keys or its words', kept.length > 0 && leaks.length === 0, leaks.join(', ') || `${all} requests of ${kept.length} accounts searched`);
+  check('and the search does find what was sent: the see-only keys that the bot is given', told.length > 0, `${told.length} accounts`);
+  return ` | requests handed to the stand-in: ${worlds.reduce((n, w) => n + w.submitted.length, 0)}`;
+});

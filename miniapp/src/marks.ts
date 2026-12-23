@@ -1,8 +1,7 @@
 // Small pieces of HTML that the phone app and the web page draw the same way. Their look is in
 // marks.css: yellow marks what only you see, the black bar what everybody else gets to see of you.
 
-/** Makes a value from outside safe to put into HTML, also inside an attribute. */
-export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export { esc } from '../../src/core/html';
 
 const PATHS = {
   plus: 'M12 5v14M5 12h14',

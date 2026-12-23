@@ -158,7 +158,7 @@ describe('mini app server', () => {
     await fetch(`${base}/api/order/${id2}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ state: 'failed', reason: '<b>slippage</b>' }) });
     expect(store.order(id2)!.status).toBe('failed');
     // Said in the phone's words, but as plain text.
-    expect(sent.at(-1)!.replies[0].text).toContain('&lt;b&gt;slippage');
+    expect(sent.at(-1)!.replies[0].text).toContain('&#60;b&#62;slippage');
   });
 
   it('hears from the phone that AnomaPay took an order: the chat is told at once and the chain is watched closely', async () => {

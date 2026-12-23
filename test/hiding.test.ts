@@ -4,6 +4,7 @@ import { CrowdReader, marksBetween } from '../src/core/crowd.js';
 import { howHidden } from '../src/core/hiding.js';
 import { readRecord } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
+import { type Step, missingIn, recent } from '../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
 const MIN = 60_000;
@@ -23,6 +24,14 @@ describe('how easily a stranger could guess', () => {
     expect(howHidden({ at: now, cash: 5 }, [{ at: now - 5 * HOUR, amount: 100 }], 30)).toMatchObject({ level: 'possible', why: 'few-others' });
     expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }], 240)).toMatchObject({ level: 'hard', why: 'mixed-in' });
     expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }])).toMatchObject({ level: 'possible' });
+  });
+  it('changes its mind at the very numbers that the page and the chat name', () => {
+    const level = (others: number, minutes: number, cash = 5) => howHidden({ at: now, cash }, [{ at: now - minutes * MIN, amount: 100 }], others).level;
+    expect([level(4, 600), level(5, 600)]).toEqual(['easy', 'possible']);
+    expect([level(500, 29), level(500, 30)]).toEqual(['easy', 'hard']);
+    expect([level(99, 600), level(100, 600)]).toEqual(['possible', 'hard']);
+    // About the same amount: up to a tenth less or more.
+    expect([89.9, 90, 100, 110, 110.1].map((cash) => level(500, 600, cash))).toEqual(['hard', 'possible', 'possible', 'possible', 'hard']);
   });
   it('looks at the last deposit before the trade, not one after it', () => {
     expect(howHidden({ at: now, cash: 5 }, [{ at: now + HOUR, amount: 5 }, { at: now - 20 * HOUR, amount: 50 }], 300).level).toBe('hard');
@@ -177,5 +186,32 @@ describe('when a reminder is due', () => {
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 6).map((h) => h.alert.id)).toEqual(['above']);
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 3.9).map((h) => h.alert.id)).toEqual(['below']);
     expect(alertsReached([alert('above', 6)], () => undefined)).toEqual([]);
+  });
+});
+
+describe('the trail of an account', () => {
+  const minute = 60_000;
+  const trade = (i: number): Step => ({ kind: 'trade', at: i * minute, paid: { symbol: 'USDT', amount: 1 }, got: { symbol: 'PEPE', amount: 1 }, hash: `0x${i}` });
+  const came = (i: number): Step => ({ kind: 'in', at: i * minute, got: { symbol: 'USDT', amount: 100 }, hash: `0x${i}` });
+  const hashes = (steps: Step[]) => steps.map((s) => s.hash);
+
+  it('keeps the thirty newest steps, and the last money that came in however long ago that was', () => {
+    const busy = Array.from({ length: 40 }, (_, i) => trade(i + 10));
+    expect(hashes(recent([...busy].reverse()))).toEqual(hashes(busy.slice(-30)));
+    // How well a trade is hidden is worked out from that arrival. Without it the answer would be a guess.
+    const kept = recent([came(1), came(2), ...busy]);
+    expect([kept.length, kept[0].hash, kept[1].hash, kept.at(-1)!.hash]).toEqual([30, '0x2', '0x21', '0x49']);
+    // One that is among the newest anyway takes nobody's place.
+    expect(hashes(recent([came(1), ...busy, came(50)]))).toEqual([...hashes(busy.slice(-29)), '0x50']);
+  });
+
+  it('knows which steps on the chain are new to it, also when it has dropped older ones', () => {
+    const steps = [came(1), ...Array.from({ length: 40 }, (_, i) => trade(i + 10))];
+    expect(missingIn([], steps)).toEqual(steps);
+    expect(missingIn(steps.slice(0, 5), steps.slice(0, 7))).toEqual(steps.slice(5, 7));
+    // A full trail has forgotten steps 10 to 20. They are old, not new.
+    const full = recent(steps);
+    expect(missingIn(full, steps)).toEqual([]);
+    expect(hashes(missingIn(full, [...steps, trade(60)]))).toEqual(['0x60']);
   });
 });

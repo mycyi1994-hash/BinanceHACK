@@ -4,11 +4,10 @@
 import type { Coin } from '../core/coins.js';
 import { coinLabel } from '../core/coins.js';
 import { amount, cash, held, percent, price } from '../core/format.js';
+import { esc } from '../core/html.js';
 import type { Hiding } from '../core/hiding.js';
 import type { Lang } from '../core/lang.js';
 import type { PlanTime } from '../core/schedule.js';
-
-export const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** What stands where a stranger would look for a name. */
 export const BAR = '██████████';
