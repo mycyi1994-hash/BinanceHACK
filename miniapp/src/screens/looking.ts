@@ -4,7 +4,7 @@ import { log } from '../log';
 import { type Page, repeat, show } from '../nav';
 import { type Look, lastLook, look } from '../session';
 import { state, t } from '../state';
-import { explain, raw } from '../trouble';
+import { raw, reassure } from '../trouble';
 import { note, pill, wait } from '../ui';
 
 const same = (a: Look, b: Look) =>
@@ -35,7 +35,7 @@ export function withLook(top: () => string, draw: (l: Look) => Page, attached?: 
       if (page.live) keepUp(draw(l), l, draw);
     } catch (e) {
       log(`failed: ${raw(e)}`);
-      page.fill('wait', note('alert', t().home.noData, { sub: explain(e, state.lang), kind: 'bad' }) + pill('again', t().retry, 'soft'));
+      page.fill('wait', note('alert', t().home.noData, { sub: reassure(e, state.lang, 'look', !!state.practice), kind: 'bad' }) + pill('again', t().retry, 'soft'));
     }
   };
   page.acts({ again: read });

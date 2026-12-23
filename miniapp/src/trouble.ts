@@ -71,7 +71,7 @@ export function explain(e: unknown, lang: Lang): string {
   if (e instanceof FeeUnsettled) return t.feeMoves;
   if (e instanceof TooManyPieces) return t.manyPieces('');
   if (e instanceof ApprovalFailed) return t.approvalFailed;
-  if (e instanceof ApiError) return e.regionBlocked ? t.region : t.server(e.status);
+  if (e instanceof ApiError) return e.regionBlocked ? t.region : e.status === 429 ? t.crowded : t.server(e.status);
   if (e instanceof OddSettings) return t.odd;
   if (e instanceof NoAnswer) return t.slow;
   if (e instanceof BaseError) return within(e, InsufficientFundsError) ? t.noGas : t.chain;
@@ -80,6 +80,18 @@ export function explain(e: unknown, lang: Lang): string {
   if (/Failed to fetch|NetworkError|Load failed|network connection was lost|fetch failed/i.test(message)) return t.offline;
   if (/^Not a plain number/.test(message)) return t.number;
   return t.other;
+}
+
+/**
+ * The same for somebody who may fear for their money. What has become of it comes first, unless the
+ * explanation says so itself: nothing, both after a step that failed and after a `look` that did.
+ */
+export function reassure(e: unknown, lang: Lang, after: 'step' | 'look', practice: boolean): string {
+  const { said, ...w } = PHONE[lang].failed.money;
+  const why = explain(e, lang);
+  // Pretend money needs no such word. What is tied up in another step, or gone with it, is not where
+  // it was. And nobody knows it of what may have been handed over.
+  return practice || said.test(why) || e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken') ? why : `${w[after]} ${why}`;
 }
 
 /** The same failure for the log: what kind it is and what it said, without what the person typed. */

@@ -2,9 +2,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PHONE } from '../miniapp/src/texts';
+import { type Problem, Trouble, explain, reassure } from '../miniapp/src/trouble';
 import { message } from '../site/src/message';
 import { SITE } from '../site/src/texts';
 import { WORDS } from '../src/bot/texts.js';
+import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { textOf } from '../src/core/html.js';
@@ -59,5 +61,36 @@ describe('texts', () => {
   it('every coin that can be held or bought has a sign of its own, and so has a coin without a description', () => {
     const coins = [...chainOf(SNAPSHOT).tokens.map((t) => t.symbol), 'NEWCOIN'];
     expect(coins.filter((symbol) => !signs.has(coinOf(symbol).emoji.replace('\ufe0f', '')))).toEqual([]);
+  });
+});
+
+describe('what a failure says about the money', () => {
+  const known = { coin: 'PEPE', have: '1', wanted: '2', fee: '1 USDT', most: '5 PEPE', contracts: 'x', reason: '', text: 'Over your limit.', status: 503 };
+  // Every text there is, and those that need a number or a word of somebody else's.
+  const codes = [...Object.keys(PHONE.en.trouble).filter((k) => k !== 'server'), 'refused'];
+  const errors: Array<[name: string, e: unknown]> = [
+    ...codes.map((code): [string, unknown] => [code, new Trouble({ code, ...known } as unknown as Problem)]),
+    ...[400, 404, 429, 451, 500, 503].map((status): [string, unknown] => [`AnomaPay: ${status}`, new ApiError('/x', status, 'no')]),
+  ];
+  /** Whatever is said here about what has become of the money. */
+  const about = { en: [/nothing was sent/gi, /your money is /gi, /nothing about your money/gi], ko: [/보내지 않았/g, /돈은 (그대로|아직|입금)/g, /돈에는 아무 일도/g] };
+
+  for (const lang of ['en', 'ko'] as const) it(`${lang}: it is said, and it is said once`, () => {
+    for (const [name, e] of errors) for (const after of ['step', 'look'] as const) {
+      const text = reassure(e, lang, after, false);
+      const times = about[lang].map((one) => text.match(one)?.length ?? 0);
+      expect(Math.max(...times), `${name}, ${after}: ${text}`).toBe(['busy', 'tied', 'overtaken'].includes(name) ? 0 : 1);
+      // What went wrong is still there, and comes last.
+      expect(text.endsWith(explain(e, lang)), `${name}, ${after}: ${text}`).toBe(true);
+      // Looking sends nothing.
+      if (after === 'look' && !explain(e, lang).match(about[lang][0])) expect(times[0], `${name}: ${text}`).toBe(0);
+      expect(reassure(e, lang, after, true), name).toBe(explain(e, lang));
+    }
+    // A step that failed and a look that failed are not the same.
+    const { step, look } = PHONE[lang].failed.money;
+    const busy = new ApiError('/x', 429, 'no');
+    expect((['step', 'look'] as const).map((after) => reassure(busy, lang, after, false))).toEqual([step, look].map((word) => `${word} ${PHONE[lang].trouble.crowded}`));
+    // It may have been sent, or it may not.
+    for (const id of ['', 'x']) expect(reassure(new PendingError(id), lang, 'step', false)).toBe(explain(new PendingError(id), lang));
   });
 });

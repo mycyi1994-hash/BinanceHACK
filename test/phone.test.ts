@@ -2,9 +2,11 @@
 // account, who may watch it, and what happens when somebody does not answer. The keys and
 // addresses are made by AnomaPay's own toolkit; the servers and Telegram are played.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isTraded } from '../miniapp/src/holdings.js';
 import type { Balances } from '../miniapp/src/purse.js';
 import type { Me } from '../miniapp/src/state.js';
 import type { TelegramStorage } from '../miniapp/src/telegram.js';
+import { leg } from '../miniapp/src/ui.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
 import { newSeed } from '../src/core/account.js';
 import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
@@ -99,6 +101,49 @@ describe('opening the app', () => {
     bot.answer = () => [200, me({ lang: null })];
     await again.meet();
     expect(again.state.lang).toBe('ko');
+  });
+
+  it('keeps the language that was chosen here while the bot did not hear it, and tells the bot again', async () => {
+    const NOTE = 'lang-untold-v1';
+    const app = await open();
+    app.ownLang();
+    bot.answer = () => 'down';
+    app.setLang('en');
+    // The bot still believes in Korean. This phone knows better.
+    bot.answer = (q) => (q.path === '/api/settings' ? 'down' : [200, me({ lang: 'ko' })]);
+    for (let i = 0; i < 2; i++) {
+      const again = await open();
+      again.ownLang();
+      await again.meet();
+      expect(again.state.lang).toBe('en');
+      expect(bot.asked.at(-1)).toMatchObject({ path: '/api/settings', body: { lang: 'en' } });
+      expect(kept.has(NOTE)).toBe(true);
+    }
+    bot.answer = () => [200, me({ lang: 'ko' })];
+    const heard = await open();
+    heard.ownLang();
+    await heard.meet();
+    await vi.waitFor(() => expect(kept.has(NOTE)).toBe(false));
+    expect(heard.state.lang).toBe('en');
+    // From now on the bot's word counts again. It may have been changed on another phone.
+    const later = await open();
+    later.ownLang();
+    await later.meet();
+    expect(later.state.lang).toBe('ko');
+    // Changed twice in a row: the yes to the first change is no yes to the second.
+    const answers = held();
+    later.setLang('en');
+    later.setLang('ko');
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0].say(200, { ok: true });
+    await new Promise((ok) => setTimeout(ok, 20));
+    expect(kept.has(NOTE)).toBe(true);
+    answers[1].say(200, { ok: true });
+    await vi.waitFor(() => expect(kept.has(NOTE)).toBe(false));
+    // In a browser there is nobody to be told.
+    phone.inTelegram = false;
+    (await open()).setLang('en');
+    expect(kept.has(NOTE)).toBe(false);
   });
 
   it('does not wait for a silent bot, and then goes by what this phone remembers', async () => {
@@ -298,7 +343,7 @@ describe('the account on this phone', () => {
     // Taking one off the phone leaves the other alone, and takes along what was noted about it.
     const [tail, others] = [a, b].map((w) => w.payAddress.slice(-12));
     for (const w of [a, b]) app.expectMoney(w.payAddress);
-    for (const name of ['spent', 'coming', 'on-its-way']) kept.set(`${name}-v1-${tail}`, '{}');
+    for (const name of ['spent', 'coming', 'handed', 'seen', 'on-its-way']) kept.set(`${name}-v1-${tail}`, '{}');
     kept.set('notes-v1', JSON.stringify({ one: { kind: 'trade', at: 1, of: tail }, two: { kind: 'trade', at: 2, of: others }, old: { kind: 'trade', at: 0 } }));
     await app.removeAccount(a);
     expect(app.state.wallet).toBeNull();
@@ -356,7 +401,7 @@ describe('a page that another bot has opened', () => {
     }
     // Nor while it is not known whose page this is.
     bot.answer = () => 'down';
-    await expect(app.newAccount()).rejects.toThrow('Failed to fetch');
+    await expect(app.newAccount()).rejects.toEqual(problem('botDown'));
     expect(lies()).toEqual([]);
     bot.answer = () => [200, me()];
     await app.newAccount();
@@ -517,22 +562,36 @@ describe('what the bot answers', () => {
     }
   });
 
+  it('is blamed on the phone’s own connection only where the phone itself says that it has none', async () => {
+    const { talk } = await open();
+    const { diagnostics } = await import('../miniapp/src/log.js');
+    bot.answer = () => 'down';
+    const said = [];
+    for (const navigator of [undefined, {}, { onLine: true }, { onLine: false }]) {
+      vi.stubGlobal('navigator', navigator);
+      said.push(await talk.ask('/api/x').catch(String));
+    }
+    expect(said).toEqual(['Trouble: botDown 503', 'Trouble: botDown 503', 'Trouble: botDown 503', 'TypeError: Failed to fetch']);
+    // Why there was no answer stands in the log.
+    expect(diagnostics()).toContain('/api/x -> no answer: TypeError: Failed to fetch');
+  });
+
   it('is waited for fifteen seconds when it is needed, and four when it is not', async () => {
     vi.useFakeTimers();
     bot.answer = () => 'silence';
     const { talk } = await open();
-    const needed = talk.ask('/api/x').catch((e: Error) => e.name);
+    const needed = talk.ask('/api/x').catch((e) => e.problem);
     let soon: unknown = 'waiting';
     void talk.askSoon('/api/limit', {}).then((x) => (soon = x));
     await vi.advanceTimersByTimeAsync(4_100);
     expect(soon).toBeUndefined();
     await vi.advanceTimersByTimeAsync(11_000);
-    expect(await needed).toBe('NoAnswer');
+    expect(await needed).toEqual({ code: 'botDown', status: 503 });
   });
 });
 
 describe('the balance on the screen', () => {
-  const empty: Balances = { bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
+  const empty: Balances = { chain, bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
   /** An account whose readings the test decides. */
   function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0, payAddress = 'a-hidden-account') {
     const wallet = {
@@ -604,6 +663,37 @@ describe('the balance on the screen', () => {
     played(app, 10);
     const soon = await Promise.race([app.look(), new Promise<undefined>((ok) => setTimeout(ok, 700))]);
     expect(soon?.picture.total).toBe(10);
+    // Nor for one that nobody can name.
+    app.balancesChanged();
+    played(app, 10).balances.mockResolvedValue({ ...empty, bySymbol: new Map([['USDT', toUnits('10', 18)], [`0x${'5a'.repeat(20)}`, 7n]]) });
+    const again = await Promise.race([app.look(), new Promise<undefined>((ok) => setTimeout(ok, 700))]);
+    expect(again?.picture.holdings).toHaveLength(2);
+  });
+
+  it('holds a coin that is on no list, too, but asks nobody for its price, and makes up nothing', async () => {
+    const [contract, asked] = [`0x${'5a'.repeat(20)}`, [] as string[]];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      asked.push(String(input));
+      return json([]);
+    });
+    const app = await open();
+    const wallet = played(app, 10);
+    wallet.balances.mockResolvedValue({ ...empty, bySymbol: new Map([['USDT', toUnits('10', 18)], [contract, 7n], ['PEPE', toUnits('5', 18)]]) });
+    const { picture } = await app.look();
+    expect(picture).toMatchObject({ total: 10, unpriced: true });
+    expect(picture.holdings.map((h) => [h.symbol, h.price, h.value, h.cost])).toEqual([['USDT', 1, 10, undefined], [contract, undefined, undefined, undefined], ['PEPE', undefined, undefined, undefined]]);
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(1));
+    expect(asked.join(' ').toLowerCase()).not.toContain('5a5a5a5a');
+    // Wherever a step with it is told, there is no number either.
+    expect([leg(7e-18, contract), leg(10, 'USDT')]).toEqual(['? 0x5a5a…5a5a5a', '10 USDT']);
+    // Whoever looks goes by the settings that this reading was made with, not by those of another question.
+    const other = { ...chain, tokens: [...chain.tokens.map((t) => (t.symbol === 'PEPE' ? { ...t, swapProviders: [] } : t)), { ...usdt, symbol: 'NEWCOIN', address: contract }] };
+    wallet.balances.mockResolvedValue({ ...empty, chain: other, bySymbol: new Map([['NEWCOIN', toUnits('5', 18)], ['USDT', 1n], ['PEPE', 1n], [`0x${'5b'.repeat(20)}`, 7n]]) });
+    app.balancesChanged();
+    const next = await app.look();
+    expect(next.chain).toBe(other);
+    expect(next.picture.holdings.map((h) => [h.symbol, isTraded(h)])).toEqual([['USDT', false], ['NEWCOIN', true], ['PEPE', false], [`0x${'5b'.repeat(20)}`, false]]);
+    expect(wallet.chain).not.toHaveBeenCalled();
   });
 
   it('is not asked for at the deposit address without a reason, because whoever answers learns of the interest', async () => {

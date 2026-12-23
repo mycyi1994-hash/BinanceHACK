@@ -1,5 +1,6 @@
 // The menu and the pages behind it: first contact, language, practice, balance, money in and out,
 // and the person's own limits.
+import { isNameless } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
@@ -146,10 +147,12 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       .map((p) => ({ p, value: prices[p.symbol] === undefined ? undefined : p.amount * prices[p.symbol] }))
       .sort((x, y) => (y.value ?? 0) - (x.value ?? 0));
     const total = rows.reduce((sum, r) => sum + (r.value ?? 0), m.cash);
-    const lines = [w.cashLine(m.cash), ...rows.map(({ p, value }) => w.holding(coin(u, p.symbol), p.amount, value, value !== undefined && p.cost > 0 ? (value / p.cost - 1) * 100 : undefined))];
+    const line = ({ p, value }: (typeof rows)[number]) =>
+      isNameless(p.symbol) ? w.nameless(coin(u, p.symbol)) : w.holding(coin(u, p.symbol), p.amount, value, value !== undefined && p.cost > 0 ? (value / p.cost - 1) * 100 : undefined);
+    const lines = [w.cashLine(m.cash), ...rows.map(line)];
     const age = practice ? 0 : Math.round((clock() - u.syncedAt!) / 60_000);
     return {
-      text: bookTag(u, practice) + w.balance(total, lines, age > 2 ? age : undefined),
+      text: bookTag(u, practice) + w.balance(total, lines, rows.some((r) => r.value === undefined), age > 2 ? age : undefined),
       buttons: [[{ text: w.b.buy, data: 'buy' }, { text: w.b.sell, data: 'sell' }], [{ text: w.b.eye, data: 'eye' }], toMenu(u)],
     };
   }

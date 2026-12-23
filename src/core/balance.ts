@@ -15,9 +15,9 @@ import {
   pickNonEphemeralResources,
 } from '@anomaorg/anoma-app-sdk';
 import { AuthorityVerifyingKey, Digest, NullifierKey } from '@anomaorg/arm-bindings';
-import { type Hex, bytesToHex, hexToBytes } from 'viem';
+import { type Hex, bytesToHex, hexToBytes, keccak256, stringToHex } from 'viem';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from './anomapay.js';
-import { type ChainSettings, SNAPSHOT, exactUnits } from './config.js';
+import { type ChainSettings, SNAPSHOT, exactUnits, tokenAt } from './config.js';
 import { type Moment, type OwnRecord, historyOf, momentOf } from './history.js';
 import type { Step } from './trail.js';
 
@@ -76,6 +76,18 @@ export async function recordsOf(indexer: AnomaPayIndexer, keys: ReadKeys): Promi
   }
 }
 
+/**
+ * A name for a record. Its nonce and random seed are unique to it, and they are its secret too, so
+ * the name is a one-way digest of them: it is written down on the phone.
+ */
+export const recordId = (r: { nonce: string; randSeed: string }) => keccak256(stringToHex(`${r.nonce}:${r.randSeed}`)).slice(2, 26);
+
+/** What one request uses up and what it makes, by the names of the records. */
+export interface Handed {
+  used: string[];
+  made: string[];
+}
+
 /** The transaction that made a record, and the one that used it up, as far as the indexer names them. */
 export interface Trace {
   made?: Moment;
@@ -90,8 +102,11 @@ export interface Account {
   records: Array<Trace & Pick<AppResource, 'nonce' | 'randSeed'>>;
 }
 
-/** Opens the account's records and works out which are unspent. `all` lets a caller pass records it already fetched. */
-export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, all?: IndexedRecord[]): Promise<Account> {
+/**
+ * Opens the account's records and works out which are unspent. `all`: records that the caller has
+ * fetched already. `handed`: requests that the caller itself has handed over.
+ */
+export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, { all, handed = [] }: { all?: IndexedRecord[]; handed?: Handed[] } = {}): Promise<Account> {
   const records = (all ?? (await recordsOf(indexer, keys))).filter((r) => r.chainId === chain.chainId);
   const opened = await deserializeResourcesPayload(hexToBytes(keys.encryptionPrivateKey) as Uint8Array<ArrayBuffer>, records);
   const found = attachNullifiers(pickNonEphemeralResources(opened).filter(genuine(chain, keys.payAddress)), new NullifierKey(hexToBytes(keys.nullifierKey)));
@@ -99,7 +114,15 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chai
   const mine = [...new Map(found.map((r) => [bare(r.nullifierHex), r])).values()];
   if (mine.length === 0) return { unspent: [], steps: [], records: [] };
 
-  const spent = new Map((await indexer.spent(mine.map((r) => r.nullifierHex))).flatMap((c) => c.nullifiers.map((n) => [bare(n.tag), n] as const)));
+  const spent = new Map((await indexer.spent(mine.map((r) => r.nullifierHex))).map((n) => [bare(n.tag), n]));
+  // A transaction happens as a whole or not at all. So where something is listed that a request has
+  // made, what it used up is gone, even if the indexer does not say so (yet).
+  const named = new Map(handed.length ? mine.map((r) => [recordId(r.encoded), r]) : []);
+  const listed = (ids: string[]) => ids.flatMap((id) => named.get(id) ?? []);
+  for (const { used, made } of handed) {
+    const [there] = listed(made);
+    if (there) for (const { nullifierHex: tag } of listed(used)) spent.set(bare(tag), { tag, transaction_hash: there.transactionHash, timestamp: there.transactionTimestamp });
+  }
   const past: OwnRecord[] = [];
   const traces: Account['records'] = [];
   for (const r of mine) {
@@ -108,7 +131,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chai
     const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp ?? 0) : undefined;
     traces.push({ nonce: r.encoded.nonce, randSeed: r.encoded.randSeed, made, spent: used });
     const token = tokenAt(chain, r.erc20TokenAddress);
-    if (token && made) past.push({ symbol: token.symbol, amount: Number(exactUnits(BigInt(r.encoded.quantity), token.decimals)), made, spent: used });
+    if (made) past.push({ symbol: token.symbol, amount: Number(exactUnits(BigInt(r.encoded.quantity), token.decimals)), made, spent: used });
   }
   return {
     unspent: mine
@@ -119,30 +142,69 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chai
   };
 }
 
-const tokenAt = (chain: ChainSettings, address: string) => chain.tokens.find((t) => t.address.toLowerCase() === address.toLowerCase());
+/** For so long the marks of what a transaction has used up may be missing. */
+const MARKS_MS = 10 * 60_000;
+
+/**
+ * A deposit or a payment brings an account one record. A transaction that has brought it two gave
+ * change, so it used something up. As long as the indexer does not name what, this step is written
+ * down only in half, and what was paid would seem to be still there. Not for long, though: a
+ * stranger could pay in two pieces, and nobody else is to decide what an account shows.
+ */
+export function halfWritten(records: Trace[], at: number): boolean {
+  const used = new Set(records.map((r) => r.spent?.hash));
+  const brought = records.flatMap(({ made }) => (made && Math.abs(at - made.at) < MARKS_MS && !used.has(made.hash) ? [made.hash] : []));
+  return new Set(brought).size < brought.length;
+}
 
 /**
  * A reading that is safe to act on, or null when it might mix "before" and "after" of a
  * transaction: the indexer finds an account's new records and learns of spent ones in separate
- * steps, so a reading taken in between could show money missing that is only in transit.
- * Null unless the indexer says it has caught up for this account, and when new records
- * turned up while we were reading. The caller simply reads again a little later.
+ * steps, so a reading taken in between could show money missing that is only in transit, or money
+ * that is long gone. Null unless the indexer says it has caught up for this account, when new
+ * records turned up while we were reading, and as long as the newest step is only half there. The
+ * caller simply reads again a little later. `at`: now.
  */
-export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings): Promise<Account | null> {
-  const first = await recordsOf(indexer, keys);
-  const account = await loadAccount(indexer, keys, chain, first);
+export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, at: number): Promise<Account | null> {
+  const all = await recordsOf(indexer, keys);
+  const account = await loadAccount(indexer, keys, chain, { all });
   const [again, status] = await Promise.all([indexer.records(keys.discoveryPrivateKey), indexer.syncStatus(keys.discoveryPrivateKey).catch(() => [])]);
   // Not knowing whether the indexer has caught up counts as "not caught up".
-  if (again.length !== first.length || status.find((s) => s.chain_id === chain.chainId)?.synced !== true) return null;
+  if (again.length !== all.length || status.find((s) => s.chain_id === chain.chainId)?.synced !== true || halfWritten(account.records, at)) return null;
   return account;
 }
 
-/** Sums unspent records per listed token, in each token's smallest unit. */
+/** How much of an account a reading has shown: the records made for it, and how many of those are used up. */
+export interface Extent {
+  made: number;
+  used: number;
+  /** Since when the indexer has been showing less than this. */
+  lessSince?: number;
+}
+
+/** What keeps showing less for so long is taken for the truth: it may be a block that was replaced on the chain. */
+const LESS_MS = 86_400_000;
+
+/**
+ * What stands on a chain stays there. So a reading with fewer records than one before it, or with
+ * fewer of them used up, does not show the account but an indexer that has forgotten something. It
+ * would read "0 USDT", or offer money that is long spent. `before`: what was kept of the readings
+ * so far. `lacks`: something is missing for certain, whatever there was before. Returns what to
+ * keep from now on, and whether this reading is to be believed.
+ */
+export function weigh({ records, unspent }: Pick<Account, 'records' | 'unspent'>, before: Extent | undefined, at: number, lacks = false): { extent: Extent; whole: boolean } {
+  const extent = { made: records.length, used: records.length - unspent.length };
+  const { made, used, lessSince = at } = before ?? { made: 0, used: 0 };
+  if (!lacks && extent.made >= made && extent.used >= used) return { extent, whole: true };
+  return at - lessSince >= LESS_MS ? { extent, whole: true } : { extent: { made, used, lessSince }, whole: false };
+}
+
+/** Sums unspent records per coin, in each coin's smallest unit. */
 export function balancesOf(resources: AppResource[], chain: ChainSettings): Map<string, bigint> {
   const out = new Map<string, bigint>();
   for (const r of resources) {
-    const token = tokenAt(chain, r.erc20TokenAddress);
-    if (token) out.set(token.symbol, (out.get(token.symbol) ?? 0n) + BigInt(r.quantity));
+    const { symbol } = tokenAt(chain, r.erc20TokenAddress);
+    out.set(symbol, (out.get(symbol) ?? 0n) + BigInt(r.quantity));
   }
   return out;
 }

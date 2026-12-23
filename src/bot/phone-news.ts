@@ -29,7 +29,7 @@ export interface OrderWord extends StepWord {
 const SIGNING_MS = 2 * 60_000;
 
 export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, way: UnderWay) {
-  const { chain, clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
+  const { clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
 
   /**
    * The phone brings the account it holds: the addresses and the see-only keys, never the signing
@@ -149,9 +149,7 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
    */
   function onStep(userId: number, { ago, ...word }: StepWord): void {
     const u = store.user(userId);
-    // The names of the coins go into messages, so only those on AnomaPay's list are taken.
-    const listed = [word.paid, word.got].every((leg) => !leg || chain.tokens.some((t) => t.symbol === leg.symbol));
-    if (hasAccount(u) && listed && (word.paid || word.got)) way.hear(u, { ...word, at: clock() - ago });
+    if (hasAccount(u) && (word.paid || word.got)) way.hear(u, { ...word, at: clock() - ago });
   }
 
   return { isWatched, onAccount, takeOrder, giveBack, onOrder, onStep };

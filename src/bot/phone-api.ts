@@ -3,6 +3,7 @@
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
 import { type ViewKeys, viewKeysFit } from '../core/account.js';
+import { isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
 import type { Leg } from '../core/outside.js';
@@ -58,10 +59,11 @@ const amountOf = (v: unknown): number | undefined => (typeof v === 'number' && N
 const stringOf = (v: unknown, most: number): string | undefined => (typeof v === 'string' && v !== '' ? v.slice(0, most) : undefined);
 const objectOf = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
+/** The coin may be one that this server does not know yet: the phone has AnomaPay's list of now. */
 function legOf(v: unknown): Leg | undefined {
-  const symbol = stringOf(objectOf(v).symbol, 40);
+  const { symbol } = objectOf(v);
   const amount = amountOf(objectOf(v).amount);
-  return symbol && amount ? { symbol, amount } : undefined;
+  return isCoinName(symbol) && amount ? { symbol, amount } : undefined;
 }
 
 /** The phone's own name for a step or a try. */
@@ -77,6 +79,8 @@ function wordOf(b: Record<string, unknown>): StepWord | undefined {
   const state = STATES.find((s) => s === b.state);
   const id = nameOf(b);
   const [paid, got, leaves] = [legOf(b.paid), legOf(b.got), amountOf(b.leaves)];
+  // A step that is understood only by half would be taken for another one.
+  if ((b.paid && !paid) || (b.got && !got)) return undefined;
   if (!state || !id || !(paid ? leaves : got)) return undefined;
   const hash = typeof b.hash === 'string' && HASH.test(b.hash) ? b.hash.toLowerCase() : undefined;
   return { state, id, hash, ago: Math.min(amountOf(b.ago) ?? 0, OLDEST_STEP_MS), paid, got, leaves: paid && leaves, open: typeof b.open === 'boolean' ? b.open : undefined };
@@ -116,6 +120,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     rules: u.rules,
     waiting: !!u.waitForCrowd,
     paysGas: !!payGas,
+    coins: engine.coins(),
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
   });
   const me = (userId: number): Answer => [200, describe(store.user(userId))];

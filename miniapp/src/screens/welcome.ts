@@ -18,6 +18,8 @@ export function welcome(): void {
   const { me, missing } = state;
   if (missing === 'notLoaded') return void closed(t().keys.broken, t().keys.brokenSub)();
   const theirs = me?.hasAccount && me.payAddress ? me.payAddress : undefined;
+  // Without Telegram there is only the browser to keep a key. One that keeps nothing never had one.
+  if (missing === 'silent' && !inTelegram) return void closed(t().keys.noStore, t().trouble.noStorage)();
   // A place that gives no answer may well hold the key, unless the bot says that there never was one.
   if (missing === 'silent' && (!me || theirs)) return void closed(t().keys.silent, t().keys.silentSub, theirs ? toRestore() : toFresh())();
   if (theirs || missing === 'asleep') return known(theirs);

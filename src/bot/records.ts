@@ -1,6 +1,8 @@
 // What the bot remembers about each person, kept in memory. The server keeps the same thing in a
 // file (see store.ts); the project's web page runs the whole bot on this alone, inside the browser.
 // Fields added after the first version are optional, so an older file still loads.
+import type { Extent } from '../core/balance.js';
+import type { Heard } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Leg } from '../core/outside.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
@@ -122,6 +124,8 @@ export interface UserRecord extends Money {
   blocked?: boolean;
   /** When the hidden balance was last read from the chain. */
   syncedAt?: number;
+  /** How much of the account was there to read then. See `weigh`. */
+  extent?: Extent;
   /** The amount waiting in the deposit address that the person was last told about. */
   waitingTold?: string;
   /** The newest trades, payments and deposits, whether still on their way or done. */
@@ -135,10 +139,12 @@ export interface Data {
   orders: Record<string, Order>;
   /** How many trades there have been. Numbers only. */
   counts?: Record<string, number>;
+  /** AnomaPay's settings as it named them last. Whoever reads them back has to check them: see `keptSettings`. */
+  settings?: unknown;
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;
@@ -242,6 +248,14 @@ export class Records {
   }
   counted(what: 'trades' | 'practiceTrades'): number {
     return this.data.counts?.[what] ?? 0;
+  }
+
+  get settings(): unknown {
+    return this.data.settings;
+  }
+  keepSettings(heard: Heard): void {
+    this.data.settings = heard;
+    this.save();
   }
 
   /** Whether something of this person's is on its way that the chain has not shown yet. */

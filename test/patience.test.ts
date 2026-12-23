@@ -112,6 +112,22 @@ describe('a server that says "fine" and something else', () => {
     expect(await says({ estimatedTotalSeconds: 41.6 }).estimateDuration('bsc', parameters)).toBe(42);
   });
 
+  it('has shown no records, not named the used ones, and not said how far it is', async () => {
+    const reads = (data: unknown) => new AnomaPayIndexer('http://i', (async () => (typeof data === 'string' ? new Response(data) : answer(data))) as typeof fetch);
+    const all = [{ chain: 56, resources: [{ resource_payload: { blob: 'AB' }, transaction_hash: '0x1', transaction_timestamp: 5 }] }];
+    for (const data of [...odd, { resources: 'none' }, { resources: [null] }, { resources: [{ chain: 56 }] }, { resources: [{ chain: 56, resources: [{}] }] }]) {
+      await expect(reads(data).records('0x1'), JSON.stringify(data)).rejects.toMatchObject(inTrouble);
+    }
+    expect(await reads({ resources: all }).records('0x1')).toEqual([{ payload: '0xab', transactionHash: '0x1', transactionTimestamp: 5, chainId: 56 }]);
+    // For the other two, an empty list is an answer.
+    for (const data of [...odd.filter((x) => !Array.isArray(x)), [null], [{}], [{ chain_id: 56, nullifiers: [null] }], [{ chain_id: 56, nullifiers: [{}] }]]) {
+      await expect(reads(data).spent(['0x1']), JSON.stringify(data)).rejects.toMatchObject(inTrouble);
+    }
+    expect(await reads([{ chain_id: 56, nullifiers: [{ tag: '0xAB', timestamp: 7 }] }, { chain_id: 1, nullifiers: [] }]).spent(['0x1'])).toEqual([{ tag: '0xab', timestamp: 7 }]);
+    for (const data of [...odd.filter((x) => !Array.isArray(x)), [null]]) await expect(reads(data).syncStatus('0x1'), JSON.stringify(data)).rejects.toMatchObject(inTrouble);
+    expect(await reads([{ chain_id: 56, synced: true, delay: 0 }]).syncStatus('0x1')).toEqual([{ chain_id: 56, synced: true }]);
+  });
+
   it('is asked less often while it does not know, and every two seconds as soon as it does', async () => {
     vi.useFakeTimers();
     const askedInAMinute = async (data: unknown) => {

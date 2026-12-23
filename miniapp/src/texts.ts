@@ -47,6 +47,7 @@ const en = {
   },
   /** The place where the key lies gives no answer, or this page is not alone on the screen. */
   keys: {
+    noStore: 'This browser keeps nothing',
     silent: 'Your key does not answer', silentSub: 'Telegram keeps your key on this phone, and it gives no answer right now. Your account is not gone. Close Telegram completely, open it again and come back here.',
     fresh: 'I am new here, go on',
     broken: 'Your account cannot be opened right now', brokenSub: 'A part of this app could not be loaded. Your key is safe on this phone. Check your connection and try again.',
@@ -85,13 +86,17 @@ const en = {
     waiting: (n: string) => `${n} USDT has arrived`, waitingSub: 'One more tap moves it into your hidden account.',
     pretend: 'Pretend money, real prices', more: '+100 USDT', leave: 'Leave',
     blocked: 'AnomaPay does not open where you are', blockedSub: 'Your money is safe and still yours. You can try everything with pretend money here.',
+    trouble: 'AnomaPay has a problem right now', troubleSub: 'Your money is where it was. You can look at it, but buying, selling and sending may have to wait.',
     paused: 'AnomaPay has switched BNB Chain off', pausedSub: 'Your money is where it was. You can buy, sell and send again when AnomaPay switches it on.',
     noData: 'Could not read your balance',
     unlinked: 'The bot is not watching this account', unlinkedSub: 'So it cannot tell you when money arrives or a trade is done. Press to switch it on.',
     botSilent: 'The bot does not answer right now', botSilentSub: 'Your account works without it. Its messages may come later.',
     came: (n: number) => (n === 1 ? '1 more notice' : `${n} more notices`),
   },
-  coin: { day: 'Last 24 hours', have: 'You have', worth: 'Worth', paid: 'You paid', result: 'Result', more: 'Buy more', sellIt: 'Sell', noPrice: 'no price right now' },
+  coin: { day: 'Last 24 hours', have: 'You have', worth: 'Worth', paid: 'You paid', result: 'Result', more: 'Buy more', sellIt: 'Sell', noPrice: 'no price right now',
+    unlisted: 'Not on AnomaPay’s list', contract: 'Its contract', unlistedText: 'AnomaPay does not list this coin. So this app knows neither its name nor how much of it there is. It stays in your account.',
+    untraded: 'AnomaPay does not trade this coin right now. It stays in your account.',
+  },
 
   eye: {
     card: 'Your account, as others see it', ordinary: 'With an ordinary bot',
@@ -130,6 +135,7 @@ const en = {
     search: 'Coin or stock name', clear: 'Clear', none: 'Nothing here has that name.', memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins',
     notEnough: 'More than you have', number: 'Use a dot for decimals, for example 2.5',
     noCash: 'No USDT yet', noCoins: 'You have no coins to sell yet', noCoinsSub: 'Buy your first one. A dollar is enough.',
+    noneTraded: 'Your coins cannot be sold right now', noneTradedSub: 'AnomaPay does not trade them at the moment. They stay in your account.',
     flip: 'Switch between buying and selling',
   },
   review: {
@@ -164,6 +170,7 @@ const en = {
     chain: 'Put on BNB Chain', mine: 'In your account', theirs: 'With the person you paid',
     stay: 'Please stay on this screen until AnomaPay has it. This takes a few seconds.',
     closeChat: 'You can close this screen. The bot will tell you when it is done.', closeWeb: 'You can leave this screen. It finishes by itself.',
+    unkept: 'Please leave this page open until this is done. Your browser keeps nothing, so if you open the page again it will know nothing of this step.',
     short: 'Practice is shortened. A real trade takes about a minute.',
   },
   receipt: {
@@ -188,7 +195,11 @@ const en = {
     warn: 'Please do not do the same thing again now, or it may happen twice.', then: 'Look at your balance in a few minutes. If it went through, the numbers will have changed. If not, they are as before.',
     ask: 'Ask again how it ended', still: 'Still no word. This screen keeps asking.', home: 'Go to my account',
   },
-  failed: { head: 'It did not go through', log: 'Show the log' },
+  failed: {
+    head: 'It did not go through', log: 'Show the log',
+    /** What a failure has done to the money. `said`: the explanation says it already. */
+    money: { step: 'Nothing was sent, and your money is where it was.', look: 'This changes nothing about your money.', said: /Nothing was sent|Your money is / },
+  },
 
   deposit: {
     head: 'Add money', how: 'Send USDT on <b>BNB Chain (BEP20)</b> to this address, from an exchange or any wallet.',
@@ -254,14 +265,16 @@ const en = {
   crash: 'This could not be opened',
 
   trouble: {
-    listed: (coin: string) => `AnomaPay does not list ${coin} right now.`,
+    listed: (coin: string) => `AnomaPay does not trade ${coin} right now.`,
+    untraded: 'AnomaPay does not trade this coin right now.',
+    forgetful: 'AnomaPay’s reading server shows less of your account than it did before. What is on the chain stays there. Your money is where it was. Please try again in a few minutes.',
     paused: 'AnomaPay has switched BNB Chain off for now. Your money is where it was. Please try again later.',
     odd: 'AnomaPay’s server answers with something this app cannot use. Your money is where it was. Please try again in a few minutes.',
     newContracts: 'AnomaPay now names contracts that this version of the app does not know. Contracts are the programs that hold your money. AnomaPay may simply have renewed them. Wait for a new version of this app, or go on only if you trust it.',
     signedOut: 'This screen was opened too long ago. Close it and open it again from the chat.',
     otherBot: 'Another bot has opened this page. Close it and open AnomaEASY from its own chat.',
     tooMany: 'That was a lot at once. Please wait a minute and try again.',
-    botDown: 'The bot’s server has a problem right now. Please try again in a minute.',
+    botDown: 'The bot’s server does not answer right now. Please try again in a minute.',
     orderGone: 'This order is gone. Please order again in the chat.',
     slow: 'No answer came in time. Please check your connection and try again.',
     chain: 'BNB Chain did not answer or did not take this. Your money is where it was. Please try again in a minute.',
@@ -299,6 +312,7 @@ const en = {
     short: 'There is not enough for this, including AnomaPay’s fee.',
     tied: 'This money is still tied up in your last step. Wait until that is written down, about a minute, and try again.',
     region: 'AnomaPay does not open from the region you are in.',
+    crowded: 'AnomaPay’s server is getting too many questions right now. Please try again in a minute.',
     server: (status: number) => (status >= 500 ? `AnomaPay’s server has a problem right now (${status}). Please try again in a few minutes.` : `AnomaPay’s server did not accept this (${status}). Nothing was sent. The log says more.`),
     offline: 'No connection. Please check your internet and try again.',
     number: 'Please enter a plain number, for example 3 or 0.5.',
@@ -350,6 +364,7 @@ const ko: PhoneWords = {
     askLink: '다른 사람이 보낸 링크로 들어왔다면 켜지 마세요. 그 사람이 내 계좌를 보게 됩니다.', yes: '네, 지켜보기', no: '아니요, 그냥 두기',
   },
   keys: {
+    noStore: '이 브라우저는 아무것도 저장하지 않습니다',
     silent: '열쇠가 있는 곳이 대답하지 않습니다', silentSub: '열쇠는 텔레그램이 이 폰에 보관하는데, 그곳에서 지금 답이 없습니다. 계좌가 사라진 것은 아닙니다. 텔레그램을 완전히 껐다가 켜고 다시 열어 주세요.',
     fresh: '처음입니다, 계속하기',
     broken: '지금은 계좌를 열 수 없습니다', brokenSub: '앱의 한 부분을 불러오지 못했습니다. 열쇠는 이 폰에 안전하게 있습니다. 인터넷을 확인하고 다시 해 주세요.',
@@ -388,13 +403,17 @@ const ko: PhoneWords = {
     waiting: (n) => `${n} USDT가 도착했습니다`, waitingSub: '한 번만 더 누르면 숨은 계좌로 옮겨집니다.',
     pretend: '돈은 가짜, 가격은 진짜', more: '+100 USDT', leave: '끝내기',
     blocked: '지금 계신 곳에서는 AnomaPay가 열리지 않습니다', blockedSub: '돈은 안전하게 그대로 있습니다. 여기서도 가짜 돈으로 전부 해 볼 수 있습니다.',
+    trouble: 'AnomaPay에 지금 문제가 있습니다', troubleSub: '돈은 그대로 있습니다. 잔고는 볼 수 있지만, 사고팔고 보내는 일은 조금 뒤에야 될 수 있습니다.',
     paused: 'AnomaPay가 BNB Chain을 닫아 두었습니다', pausedSub: '돈은 그대로 있습니다. AnomaPay가 다시 열면 사고팔고 보낼 수 있습니다.',
     noData: '잔고를 읽지 못했습니다',
     unlinked: '봇이 이 계좌를 보고 있지 않습니다', unlinkedSub: '그래서 돈이 들어오거나 거래가 끝나도 알려 드리지 못합니다. 누르면 켜집니다.',
     botSilent: '봇이 지금 대답하지 않습니다', botSilentSub: '계좌는 봇 없이도 쓸 수 있습니다. 봇의 메시지는 늦게 올 수 있습니다.',
     came: (n) => `알림 ${n}개 더 보기`,
   },
-  coin: { day: '최근 24시간', have: '가진 양', worth: '지금 가치', paid: '산 값', result: '손익', more: '추가 구매', sellIt: '판매', noPrice: '지금 가격 없음' },
+  coin: { day: '최근 24시간', have: '가진 양', worth: '지금 가치', paid: '산 값', result: '손익', more: '추가 구매', sellIt: '판매', noPrice: '지금 가격 없음',
+    unlisted: 'AnomaPay 목록에 없음', contract: '계약 주소', unlistedText: 'AnomaPay 목록에 없는 코인입니다. 그래서 이 앱은 이름도, 얼마나 있는지도 모릅니다. 코인은 계좌에 그대로 있습니다.',
+    untraded: '지금은 AnomaPay에서 이 코인을 거래할 수 없습니다. 코인은 계좌에 그대로 있습니다.',
+  },
 
   eye: {
     card: '남이 보는 내 계좌', ordinary: '보통 봇이었다면',
@@ -433,6 +452,7 @@ const ko: PhoneWords = {
     search: '코인이나 주식 이름', clear: '지우기', none: '여기에는 그런 이름이 없습니다.', memes: '밈코인', stocks: '주식', coins: '코인',
     notEnough: '가진 것보다 많습니다', number: '소수점은 점으로 써 주세요. 예: 2.5',
     noCash: 'USDT가 아직 없습니다', noCoins: '아직 팔 코인이 없습니다', noCoinsSub: '첫 코인을 사 보세요. 1달러면 됩니다.',
+    noneTraded: '지금은 팔 수 있는 코인이 없습니다', noneTradedSub: '가지고 계신 코인을 지금은 AnomaPay에서 거래할 수 없습니다. 코인은 계좌에 그대로 있습니다.',
     flip: '구매와 판매 바꾸기',
   },
   review: {
@@ -467,6 +487,7 @@ const ko: PhoneWords = {
     chain: 'BNB Chain에 올리기', mine: '내 계좌에 도착', theirs: '받는 사람에게 도착',
     stay: 'AnomaPay가 받을 때까지 몇 초만 이 화면에 있어 주세요.',
     closeChat: '이 화면은 닫아도 됩니다. 끝나면 봇이 알려 드립니다.', closeWeb: '이 화면을 떠나도 됩니다. 저절로 끝납니다.',
+    unkept: '끝날 때까지 이 페이지를 열어 두세요. 이 브라우저는 아무것도 저장하지 않아서, 닫았다가 다시 열면 이 일을 기억하지 못합니다.',
     short: '연습이라 짧게 줄였습니다. 진짜 거래는 1분쯤 걸립니다.',
   },
   receipt: {
@@ -491,7 +512,10 @@ const ko: PhoneWords = {
     warn: '지금 같은 것을 다시 하지 마세요. 두 번 될 수 있습니다.', then: '몇 분 뒤 잔고를 확인해 주세요. 됐다면 숫자가 바뀌어 있고, 안 됐다면 그대로입니다.',
     ask: '어떻게 끝났는지 다시 묻기', still: '아직 답이 없습니다. 이 화면이 계속 물어봅니다.', home: '내 계좌로 가기',
   },
-  failed: { head: '끝까지 가지 못했습니다', log: '진단 기록 보기' },
+  failed: {
+    head: '되지 않았습니다', log: '진단 기록 보기',
+    money: { step: '아무것도 보내지 않았습니다. 돈은 그대로 있습니다.', look: '돈에는 아무 일도 없습니다.', said: /보내지 않았|돈은 (그대로|아직|입금)/ },
+  },
 
   deposit: {
     head: '입금', how: '거래소나 지갑에서 USDT를 <b>BNB Chain(BEP20)</b>으로 이 주소에 보내세요.',
@@ -557,14 +581,16 @@ const ko: PhoneWords = {
   crash: '열지 못했습니다',
 
   trouble: {
-    listed: (coin) => `지금 AnomaPay 목록에 없습니다: ${coin}`,
+    listed: (coin) => `지금은 AnomaPay에서 거래할 수 없습니다: ${coin}`,
+    untraded: '지금은 AnomaPay에서 이 코인을 거래할 수 없습니다.',
+    forgetful: 'AnomaPay의 조회 서버가 전보다 적게 보여 줍니다. 체인에 적힌 것은 없어지지 않습니다. 돈은 그대로 있습니다. 몇 분 뒤에 다시 해 주세요.',
     paused: 'AnomaPay가 지금 BNB Chain을 닫아 두었습니다. 돈은 그대로 있습니다. 나중에 다시 해 주세요.',
     odd: 'AnomaPay 서버가 이 앱이 쓸 수 없는 답을 보냅니다. 돈은 그대로 있습니다. 몇 분 뒤에 다시 해 주세요.',
     newContracts: 'AnomaPay가 이 앱이 모르는 새 계약을 쓰라고 합니다. 계약은 돈을 맡아 두는 프로그램입니다. AnomaPay가 새것으로 바꾼 것일 수도 있습니다. 이 앱의 새 버전을 기다리세요. 믿을 때만 계속하세요.',
     signedOut: '이 화면을 연 지 너무 오래됐습니다. 닫고 채팅에서 다시 열어 주세요.',
     otherBot: '다른 봇이 연 화면입니다. 닫고 AnomaEASY 채팅에서 다시 여세요.',
     tooMany: '한꺼번에 너무 많이 했습니다. 1분쯤 뒤에 다시 해 주세요.',
-    botDown: '봇 서버에 지금 문제가 있습니다. 1분쯤 뒤에 다시 해 주세요.',
+    botDown: '봇 서버가 지금 대답하지 않습니다. 1분쯤 뒤에 다시 해 주세요.',
     orderGone: '이 주문은 없어졌습니다. 채팅에서 다시 주문해 주세요.',
     slow: '제때 답이 오지 않았습니다. 인터넷을 확인하고 다시 해 주세요.',
     chain: 'BNB Chain이 답하지 않거나 받아 주지 않았습니다. 돈은 그대로 있습니다. 1분쯤 뒤에 다시 해 주세요.',
@@ -602,6 +628,7 @@ const ko: PhoneWords = {
     short: 'AnomaPay 수수료까지 내기에는 잔고가 모자랍니다.',
     tied: '이 돈은 방금 한 일에 아직 묶여 있습니다. 1분쯤 뒤 그 일이 적히고 나면 다시 해 주세요.',
     region: '지금 계신 지역에서는 AnomaPay가 열리지 않습니다.',
+    crowded: 'AnomaPay 서버가 지금 너무 바쁩니다. 1분쯤 뒤에 다시 해 주세요.',
     server: (status) => (status >= 500 ? `AnomaPay 서버에 지금 문제가 있습니다 (${status}). 몇 분 뒤에 다시 해 주세요.` : `AnomaPay 서버가 받지 않았습니다 (${status}). 아무것도 보내지 않았습니다. 진단 기록에 더 자세히 있습니다.`),
     offline: '연결이 안 됩니다. 인터넷을 확인하고 다시 해 주세요.',
     number: '숫자로 넣어 주세요. 예: 3 또는 0.5',

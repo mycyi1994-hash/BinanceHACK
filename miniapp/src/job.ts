@@ -102,6 +102,9 @@ function keep(account: string, id: string, slip?: Slip): void {
   else if (!memory.write(slipName(account), all)) unkept.set(account, all);
 }
 
+/** Whether this step will be known here after the page was closed. Practice needs no such note. */
+export const isNoted = (j: Job): boolean => !j.account || !unkept.has(j.account);
+
 const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
 
 /** This long another window may still be waiting for the outcome, see `Wallet.patience`. */

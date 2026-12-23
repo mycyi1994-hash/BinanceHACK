@@ -11,6 +11,9 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Sealer, Store } from '../src/bot/store.js';
+import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
+import { SNAPSHOT } from '../src/core/config.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
 
 const TOKEN = '123456:played';
@@ -266,6 +269,41 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     }
   });
 
+  it('still knows after a restart which coins AnomaPay has named to it, also when AnomaPay does not answer then', async () => {
+    const [bsc] = SNAPSHOT.configurations;
+    const mooner = { ...bsc.tokens.find((t) => t.symbol === 'PEPE')!, symbol: 'MOONER', name: 'Mooner', address: `0x${'5a'.repeat(20)}` };
+    writeFileSync(join(folder, 'settings.json'), JSON.stringify({ configurations: [{ ...bsc, tokens: [...bsc.tokens, mooner] }] }));
+    const named = ahead("import { readFileSync } from 'node:fs'; const ask = fetch; globalThis.fetch = (to, how) => (String(to.url ?? to).endsWith('/configuration/all') ? Promise.resolve(new Response(readFileSync('settings.json'))) : ask(to, how))");
+    for (const NODE_OPTIONS of [named, '']) {
+      const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', MINIAPP_URL: 'https://bot.example', NODE_OPTIONS });
+      const at = await addressOf(bot);
+      const coins = async () => ((await (await fetch(`${at}/api/me`, { headers: { 'x-telegram-init-data': signInitData({ id: 42 }, TOKEN) } })).json()) as { coins?: unknown }).coins;
+      expect(await until(async () => JSON.stringify(await coins())?.includes('MOONER')), bot.out).toBe(true);
+      expect(await coins()).toEqual([mooner]);
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+    }
+  });
+
+  it('notices within minutes that AnomaPay has switched BNB Chain on again', async () => {
+    const [bsc] = SNAPSHOT.configurations;
+    const says = (enabled: boolean) => writeFileSync(join(folder, 'settings.json'), JSON.stringify({ configurations: [{ ...bsc, enabled }] }));
+    says(false);
+    // What comes every ten minutes comes ten times a second, and it is noted when the settings are asked for.
+    const NODE_OPTIONS = ahead("import { appendFileSync, readFileSync } from 'node:fs'; const [ask, every] = [fetch, setInterval]; globalThis.fetch = (to, how) => (String(to.url ?? to).endsWith('/configuration/all') ? (appendFileSync('asked', '1'), Promise.resolve(new Response(readFileSync('settings.json')))) : ask(to, how)); globalThis.setInterval = (job, ms, ...x) => every(job, ms === 600_000 ? 100 : ms, ...x)");
+    const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', MINIAPP_URL: 'https://bot.example', OPERATOR_CHAT_ID: '77', NODE_OPTIONS });
+    const asked = () => readFileSync(join(folder, 'asked'), 'utf8').length;
+    expect(await until(() => heard(77).some((said) => /switched BNB Chain off/.test(said))), bot.out).toBe(true);
+    expect(await until(() => asked() > 3)).toBe(true);
+    says(true);
+    // Then it is content with asking every few hours again.
+    await new Promise((ok) => setTimeout(ok, 500));
+    const by = asked();
+    await new Promise((ok) => setTimeout(ok, 500));
+    expect(asked()).toBe(by);
+    expect(heard(77).filter((said) => /switched BNB Chain off/.test(said))).toHaveLength(1);
+  });
+
   describe('what it has to say by itself', () => {
     const DATA_KEY = 'a phrase of twenty characters';
     const live = { BOT_TOKEN: TOKEN, DATA_KEY, MODE: 'live', MINIAPP_URL: 'https://bot.example' };
@@ -317,6 +355,34 @@ describe('a day in its life', { timeout: 30_000 }, () => {
       bot.run.kill('SIGTERM');
       expect(await bot.over).toBe(0);
       expect([kept().unsaid, kept().plans![0].nextAt > Date.now()]).toEqual([undefined, true]);
+    });
+
+    it('includes that nobody can count the hidden records, once somebody has waited for that for a day', async () => {
+      known({ account, waitForCrowd: true });
+      // The day is over after two seconds, and what comes every ten minutes comes ten times a second.
+      const LATER = ahead('const [now, every] = [Date.now, setInterval]; let more = 0; setTimeout(() => (more = 86_400_000), 2_000); Date.now = () => now() + more; globalThis.setInterval = (job, ms, ...x) => every(job, ms === 600_000 ? 100 : ms, ...x)');
+      const bot = start({ ...live, NODE_OPTIONS: LATER });
+      expect(await until(() => heard(42).length), bot.out).toBe(true);
+      await new Promise((ok) => setTimeout(ok, 500));
+      expect(heard(42)).toEqual([expect.stringMatching(/I cannot tell you when it is a better moment/)]);
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+      expect(kept().waitForCrowd).toBe(true);
+    });
+
+    it('goes to whoever runs it, too, when something is odd about one person’s record or money', async () => {
+      await initSdkNode();
+      const keyring = keyringFromSeed(newSeed());
+      const sealedViewKeys = new Sealer(DATA_KEY).seal(JSON.stringify(viewKeysOf(keyring)));
+      known({
+        alerts: [null],
+        account: { ...account, payAddress: payAddressOf(keyring), sealedViewKeys },
+        // So much there was to read, until more than ten minutes ago. Now there is nothing.
+        extent: { made: 4, used: 2, lessSince: Date.now() - 11 * 60_000 },
+      });
+      const NOTHING = ahead("const ask = fetch; const say = (x) => Promise.resolve(new Response(JSON.stringify(x))); globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say({ resources: [] }) : String(to).endsWith('/sync-status') ? say([{ chain_id: 56, synced: true }]) : ask(to, how))");
+      const bot = start({ ...live, OPERATOR_CHAT_ID: '77', NODE_OPTIONS: `${NOTHING} ${QUICK}` });
+      for (const what of [/alerts and schedules of one person could not be checked/, /reading server does not show all of an account/]) expect(await until(() => heard(77).some((said) => what.test(said))), bot.out).toBe(true);
     });
 
     it('is brought to its end before the bot stops, so that nobody hears it twice', async () => {

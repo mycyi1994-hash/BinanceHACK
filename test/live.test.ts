@@ -1,6 +1,6 @@
 // Live mode, as far as it can be run without real money: what the bot makes of the phone's words
 // and of the chain, the watcher with see-only keys, and the optional sentence helper.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import type { Going } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
@@ -68,6 +68,32 @@ describe('what each holding cost, from what the chain shows', () => {
     // The price of a later moment does not change that.
     expect(holdingsOf(worth, ...his.look(), price({ PEPE: 0.00005 }))).toEqual(worth);
     expect(holdingsOf([], ...his.look(), price({}))[0].cost).toBe(0);
+  });
+
+  it('never makes up a cost: what is not known of a part is not known of the whole, until all of it is gone', () => {
+    let at = Date.UTC(2026, 11, 22);
+    const her = new PlayedAccount(() => (at += 60_000));
+    her.receive('USDT', 100);
+    her.receive('PEPE', 1_000_000);
+    let held = holdingsOf([], ...her.look(), price({}));
+    expect(held).toMatchObject([{ amount: 1_000_000, cost: 0 }]);
+    // More of it comes, and now there is a price. That says nothing about the first million.
+    her.receive('PEPE', 500_000);
+    held = holdingsOf(held, ...her.look(), price({ PEPE: 0.00001 }));
+    expect(held).toMatchObject([{ amount: 1_500_000, cost: 0 }]);
+    // Nor does selling a part of it, or buying some.
+    her.trade(['PEPE', 750_000], ['USDT', 8]);
+    held = holdingsOf(held, ...her.look(), price({ PEPE: 0.00001 }));
+    expect(held).toMatchObject([{ amount: 750_000, cost: 0 }]);
+    her.trade(['USDT', 5], ['PEPE', 500_000]);
+    held = holdingsOf(held, ...her.look(), price({ PEPE: 0.00001 }));
+    expect(held).toMatchObject([{ amount: 1_250_000, cost: 0 }]);
+    // No price for what comes on top of something known: the sum is not known either.
+    expect(holdingsOf([{ symbol: 'PEPE', amount: 1_000_000, cost: 10, alerted: false, cheered: false }], { PEPE: 2_000_000 }, [], price({}))).toMatchObject([{ cost: 0 }]);
+    her.trade(['PEPE', 1_250_000], ['USDT', 13]);
+    expect((held = holdingsOf(held, ...her.look(), price({})))).toEqual([]);
+    her.trade(['USDT', 20], ['PEPE', 2_000_000]);
+    expect(holdingsOf(held, ...her.look(), price({}))).toMatchObject([{ amount: 2_000_000, cost: 20 }]);
   });
 
   it('knows the cost of an account that was opened again elsewhere, without having seen it before', () => {
@@ -689,7 +715,6 @@ describe('steps that the phone makes on its own screens', () => {
     const { store, engine, open } = liveEngine();
     await open(['USDT', 100]);
     engine.onStep(7, { id: '1', ago: 0, state: 'going' });
-    engine.onStep(7, { id: '2', ago: 0, state: 'going', paid: { symbol: '<b>FREE</b>', amount: 1 }, got: { symbol: 'PEPE', amount: 1 } });
     // And from somebody without an account.
     engine.onStep(8, { ...buy, state: 'going' });
     expect(store.user(7).going?.length ?? 0).toBe(1);
@@ -779,7 +804,7 @@ describe('the watcher: see-only keys in, notices out', () => {
 
   /** `lies`: what lies at the ordinary deposit address. */
   function setup(lies = 0n) {
-    const { store, sealer, engine, account, at } = liveEngine();
+    const { store, sealer, engine, account, at, tick } = liveEngine();
     engine.onAccount(7, account);
     const calls = { addKeys: [] as string[][], records: 0, deposits: [] as Array<{ owners: string[]; token: string }> };
     /** What the node says of the deposit addresses, and as of when. */
@@ -801,6 +826,7 @@ describe('the watcher: see-only keys in, notices out', () => {
     } as unknown as AnomaPayIndexer;
     const sent: Reply[] = [];
     const log: string[] = [];
+    const trouble: string[] = [];
     const watcher = new Watcher({
       store,
       sealer,
@@ -816,9 +842,11 @@ describe('the watcher: see-only keys in, notices out', () => {
         if (!isNews!(node.at)) throw new Error('Every node is behind');
         return { at: node.at, balances: owners.map(node.lies) };
       },
+      onTrouble: (what) => void trouble.push(what),
       log: (line) => void log.push(line),
+      now: at,
     });
-    return { store, sealer, engine, account, watcher, calls, sent, said, node, log, now: at };
+    return { store, sealer, engine, account, watcher, calls, sent, said, node, log, trouble, now: at, wait: tick };
   }
 
   it('hands the indexer a key it does not know, once, reads the account, and tells of a waiting deposit once', async () => {
@@ -835,6 +863,43 @@ describe('the watcher: see-only keys in, notices out', () => {
     expect(store.user(7).syncedAt).toBeGreaterThan(0);
     expect(calls.deposits[0]).toEqual({ owners: [account.depositAddress], token: '0x55d398326f99059ff775485246999027b3197955' });
     expect(sent.filter((r) => r.text.includes('5 USDT has arrived at your deposit address'))).toHaveLength(1);
+  });
+
+  it('leaves the data file alone as long as an account does not change', async () => {
+    const { store, watcher, wait } = setup();
+    await watcher.tick();
+    expect(store.user(7).extent).toEqual({ made: 0, used: 0 });
+    const writes = vi.spyOn(store, 'update');
+    wait(30_000);
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it('does not believe a reading server that has forgotten something, and says so if that lasts', async () => {
+    const { store, account, engine, watcher, sent, trouble, wait } = setup();
+    // The account as it was read last: 50 USDT, from four records of which two are used up.
+    store.update(7, (u) => Object.assign(u, { cash: 50, syncedAt: 1, extent: { made: 4, used: 2 } }));
+    // Now it says that there is nothing.
+    expect(await watcher.tick()).toEqual({ read: 0, unread: 1 });
+    expect(store.user(7)).toMatchObject({ cash: 50, syncedAt: 1 });
+    wait(9 * 60_000);
+    await watcher.tick();
+    expect(trouble).toEqual([]);
+    wait(60_000);
+    await watcher.tick();
+    expect(trouble).toEqual(['AnomaPay’s reading server does not show all of an account']);
+    // After a day it is taken for the truth. Nobody is told of anything that came or went.
+    wait(86_400_000);
+    watcher.here(7);
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
+    expect(store.user(7)).toMatchObject({ cash: 0, extent: { made: 0, used: 0 } });
+    expect(sent).toEqual([]);
+    // Another account has nothing to do with what was read of this one.
+    store.update(7, (u) => (u.extent = { made: 4, used: 2 }));
+    engine.onAccount(7, accountFor().account, { swap: true });
+    expect(store.user(7).extent).toBeUndefined();
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
+    expect(account.payAddress).not.toBe(store.user(7).account!.payAddress);
   });
 
   it('asks for everybody\'s deposit address in the same question, whoever is here', async () => {

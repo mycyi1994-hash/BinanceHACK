@@ -5,6 +5,7 @@ import { held, percent, price } from '../../../src/core/format';
 import { ROUND_AMOUNTS } from '../../../src/core/hiding';
 import { lastTrade } from '../../../src/core/trail';
 import { Amount, type Entry, attachEntry, entryHtml, sharesOf, wantedOf } from '../amount';
+import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, marketOf } from '../session';
 import { purse, state, t } from '../state';
@@ -48,7 +49,7 @@ export function trade(first: Side, wanted?: string): Screen {
   function enter(l: Look): Page {
     const w = t().trade;
     const { chain, picture, bal } = l;
-    const mine = picture.holdings.filter((h) => h.symbol !== CASH_SYMBOL);
+    const mine = picture.holdings.filter(isTraded);
     const onOffer = tradableTokens(chain).filter((x) => x.symbol !== CASH_SYMBOL);
     const offered = (symbol?: string) => onOffer.find((x) => x.symbol === symbol);
     // Buying starts with the coin of the last trade, selling with the most valuable one.
@@ -59,7 +60,9 @@ export function trade(first: Side, wanted?: string): Screen {
         : (mine.find((h) => h.symbol === picked.sell) ?? mine[0])?.token;
 
     if (!token) {
-      const page = show(`${top()}<div class="word">${blank('l')}<h1>${side === 'sell' ? w.noCoins : w.none}</h1>${side === 'sell' ? `<p class="sub">${w.noCoinsSub}</p>` : ''}</div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
+      const others = picture.holdings.some((h) => h.symbol !== CASH_SYMBOL);
+      const [head, sub] = side === 'buy' ? [w.none, ''] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
+      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1>${sub && `<p class="sub">${sub}</p>`}</div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
       attach(page);
       page.on('other', () => turn('buy'));
       return page;
@@ -122,7 +125,7 @@ export function trade(first: Side, wanted?: string): Screen {
 function picker(l: Look, side: Side, now: string, choose: (symbol: string) => void): void {
   const w = t().trade;
   const mine = new Map(l.picture.holdings.map((h) => [h.symbol, h]));
-  const owns = l.picture.holdings.filter((h) => h.symbol !== CASH_SYMBOL).map((h) => coin(h.symbol, h.token));
+  const owns = l.picture.holdings.filter(isTraded).map((h) => coin(h.symbol, h.token));
   const shelves: Array<[string, Coin[]]> =
     side === 'sell' ? [['', owns]] : [[w.memes, shelfOf(l.chain, 'meme', state.lang)], [w.stocks, shelfOf(l.chain, 'stock', state.lang)], [w.coins, shelfOf(l.chain, 'coin', state.lang)]];
   const all = shelves.flatMap(([, list]) => list);

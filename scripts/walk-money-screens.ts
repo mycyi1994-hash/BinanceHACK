@@ -83,6 +83,13 @@ async function choose(p: any, coin: string): Promise<void> {
   await p.locator(`[data-do=choose][data-with="${coin}"]`).click();
   await p.locator('.over').waitFor({ state: 'detached' });
 }
+/** So much time goes by at once, on both of the page's clocks. */
+const later = (p: any, ms: number) =>
+  p.evaluate((ms: number) => {
+    const [now, run] = [Date.now, performance.now.bind(performance)];
+    Date.now = () => now() + ms;
+    performance.now = () => run() + ms;
+  }, ms);
 /** The way back: the arrow on the screen, or the one that Telegram draws above it. */
 async function goBack(p: any): Promise<void> {
   if (await p.locator('#back').count()) await p.locator('#back').click();
@@ -313,7 +320,7 @@ const acts: Record<string, () => Promise<void>> = {
     await home(p);
     await price(p, 'buy', 'PEPE', '3');
     await p.locator('#approve').click();
-    await p.getByText('끝까지 가지 못했습니다').waitFor();
+    await p.getByText('되지 않았습니다').waitFor();
     check('failed: the reason in plain words, and that the money is still there', /그 가격으로 거래할 수 없어서/.test(await text(p)) && /돈은 그대로 있습니다/.test(await text(p)) && !/slippage/.test(await text(p)), await text(p));
     await shot(p, 'failed');
     world.outcome = 'completed';
@@ -321,6 +328,14 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#approve:not([disabled])').click();
     await p.locator('#compare').waitFor();
     check('failed: the same money can be used again at once, at a new price', world.submitted.length === 2 && /742,500개를 샀습니다/.test(await text(p)));
+    await p.locator('#done').click();
+    await home(p);
+    // AnomaPay turns the next request away at the door.
+    world.crowded = true;
+    await price(p, 'buy', 'PEPE', '3');
+    await p.locator('#approve').click();
+    await p.getByText('되지 않았습니다').waitFor();
+    check('turned away at the door: what has become of the money comes first', /아무것도 보내지 않았습니다\. 돈은 그대로 있습니다\. AnomaPay 서버가 지금 너무 바쁩니다/.test(await text(p)) && world.submitted.length === 2, (await text(p)).slice(0, 160));
 
     // AnomaPay accepts and then never says how it ended.
     const lost = newOne({ outcome: 'pending' });
@@ -490,6 +505,141 @@ const acts: Record<string, () => Promise<void>> = {
     await goBack(q);
     await price(q, 'buy', 'PEPE', '5');
     check('switched off: a trade says so and signs nothing', /닫아 두었습니다/.test(await text(q, '#warn')) && off.asked.fees === 0, await text(q, '#warn'));
+  },
+
+  async 'coins that cannot be traded, and AnomaPay in trouble'() {
+    const [bsc] = SNAPSHOT.configurations;
+    // PEPE is off AnomaPay's list. So is a coin that was bought while it was on it: of that one, this phone knows nothing any more.
+    const contract = `0x${'5a'.repeat(20)}`;
+    const [came, bought] = usual();
+    const world = newOne({
+      holds: [['USDT', '50'], ['PEPE', '1000000'], [contract, '7']],
+      past: [{ ...came, got: { symbol: 'USDT', amount: 56.8 } }, bought, { kind: 'trade', at: Date.now() - DAY, paid: { symbol: 'USDT', amount: 3 }, got: { symbol: contract, amount: 7 } }],
+      settings: { configurations: [{ ...bsc, tokens: bsc.tokens.filter((t) => t.symbol !== 'PEPE') }] },
+    });
+    const p = await stage.phone(world);
+    await open(p);
+    await wordsKept(p);
+    const row = (address: string) => p.locator(`[data-do=coin][data-with="${address}" i]`);
+    check('no list: the coin is there under its contract, without a number of it, and the sum says that something is missing', (await shows(p, '$54.00')) && /^\S* ?0x5a5a…5a5a5a AnomaPay 목록에 없음 —$/.test(await text(p, `[data-do=coin][data-with="${contract}"]`)) && /시세를 못 받은 코인이 있습니다\. 합계에서 뺐습니다/.test(await text(p)), await text(p, `[data-do=coin][data-with="${contract}"]`));
+    await shot(p, 'unlisted-home');
+    await row(contract).click();
+    const sheet = await text(p, '.sheet');
+    check('no list: its page says what nobody knows, names the contract in full and what was paid, and offers nothing', /AnomaPay 목록에 없음.*이름도, 얼마나 있는지도 모릅니다/.test(sheet) && sheet.includes(contract) && /산 값 \$3\.00/.test(sheet) && !/—/.test(sheet) && !(await p.locator('.sheet .foot').count()), sheet);
+    await shot(p, 'unlisted-sheet');
+    await p.locator('#closesheet').click();
+    await p.locator('[data-do=records]').click();
+    await p.getByText('+? 0x5a5a…5a5a5a').waitFor();
+    check('no list: nor is there a number in the list of steps', !/\+7|0\.0000/.test(await text(p)), (await text(p)).slice(0, 160));
+    await goBack(p);
+    await home(p);
+
+    const pepe = bsc.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    for (const side of ['sell', 'buy']) {
+      await p.locator(`[data-do=${side}]`).click();
+      if (side === 'sell') {
+        await p.getByText('지금은 팔 수 있는 코인이 없습니다').waitFor();
+        await shot(p, 'untraded-sell');
+      } else {
+        await p.locator('#pick').click();
+        await p.locator('[data-do=choose][data-with="TSLAB"]').waitFor();
+      }
+      check(`not traded: it is not offered (${side})`, !(await p.locator('[data-do=choose][data-with="PEPE"]').count()) && !/PEPE/.test(await text(p)), (await text(p)).slice(0, 120));
+      if (side === 'buy') await p.locator('#closesheet').click();
+      await goBack(p);
+      await home(p);
+    }
+    await row(pepe).click();
+    check('not traded: its page says so and offers to send it, which is still possible', /거래할 수 없습니다/.test(await text(p, '.sheet')) && (await text(p, '.sheet .foot')) === '보내기', await text(p, '.sheet'));
+    await shot(p, 'untraded-sheet');
+    await p.locator('.sheet #only').click();
+    await p.locator('#to').fill('0x1111111111111111111111111111111111111111');
+    await p.locator('#next').click();
+    await p.locator('#pick').click();
+    check('no list: nor can such a coin be chosen to be sent', (await p.locator('.sheet [data-do=choose]').count()) === 2 && !/0x5a/.test(await text(p, '.sheet')), await text(p, '.sheet'));
+    await p.locator('#closesheet').click();
+    for (const k of '1000') await p.locator(`[data-key="${k}"]`).click();
+    await p.locator('#see').click();
+    await p.locator('#go:not([disabled])').click();
+    await p.locator('.gotten').waitFor();
+    check('not traded: sending starts with that coin, and it goes out', world.submitted.length === 1 && /1,000 PEPE 보냈습니다/.test(await text(p)), (await text(p)).slice(0, 120));
+    await p.locator('#done').click();
+    await home(p);
+
+    // The browser is full: it takes no note of a step any more.
+    await p.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (name: string, value: string) {
+        if (name.startsWith('on-its-way')) throw new Error('QuotaExceededError');
+        set.call(this, name, value);
+      };
+    });
+    world.stages = Array(8).fill('proofGeneration');
+    await price(p, 'buy', 'TSLAB', '5');
+    await p.locator('#approve').click();
+    check('full browser: whoever leaves now would never hear of this step, so it asks to stay', await until(async () => /끝날 때까지 이 페이지를 열어 두세요/.test(await text(p)), 10_000), await text(p));
+    await shot(p, 'unkept');
+    await p.locator('#compare').waitFor({ timeout: 60_000 });
+
+    // AnomaPay's payment server gets into trouble between the look at a deal and the yes to it.
+    await p.locator('#done').click();
+    await home(p);
+    await price(p, 'buy', 'TSLAB', '5');
+    world.unwell = true;
+    await later(p, 40_000);
+    await p.locator('#approve').click();
+    await p.locator('#warn .bad').waitFor();
+    check('payment server down at the yes: what has become of the money comes first', /아무것도 보내지 않았습니다\. 돈은 그대로 있습니다\..*503/.test(await text(p, '#warn')) && world.submitted.length === 2, await text(p, '#warn'));
+    // What there is can still be read from the other one.
+    await visit(p);
+    await home(p);
+    const now = await text(p, '#notices');
+    check('payment server in trouble: the balance is there all the same, and it says what has to wait', /AnomaPay에 지금 문제가 있습니다/.test(now) && /잔고는 볼 수 있지만/.test(now) && (await shows(p, '$53.84')), `${await total(p)} ${now}`);
+    await shot(p, 'payment-server-down');
+    await p.locator('[data-do=buy]').click();
+    await choose(p, 'TSLAB');
+    await p.locator('[data-key="5"]').click();
+    await p.locator('#see').click();
+    await p.locator('#warn .bad').waitFor();
+    check('payment server in trouble: a trade ends before the yes, with the reason', /503/.test(await text(p, '#warn')) && !/아무것도 보내지/.test(await text(p, '#warn')) && world.submitted.length === 2, await text(p, '#warn'));
+    // It is well again, and an hour later it turns the whole region away.
+    world.unwell = false;
+    await visit(p);
+    await home(p);
+    check('payment server well again: nothing is said any more', (await shows(p, '$53.84')) && !(await p.locator('#notices .warn').count()), await text(p, '#notices'));
+    world.blocked = true;
+    await later(p, 3600_000);
+    check('region turned away in the meantime: said as what it is, not as a trouble that passes', await until(async () => /지금 계신 곳에서는 AnomaPay가 열리지 않습니다/.test(await text(p, '#notices')), 25_000), await text(p, '#notices'));
+    world.blocked = false;
+    // The other one is in trouble.
+    world.unread = true;
+    await visit(p);
+    await p.locator('#notices .bad').waitFor();
+    check('reading server down: first of all that nothing has become of the money', /돈에는 아무 일도 없습니다\. .*503/.test(await text(p, '#notices')) && (await total(p)) === '—', `${await total(p)} ${await text(p, '#notices')}`);
+    await p.locator('[data-do=buy]').click();
+    await p.locator('#wait .bad').waitFor();
+    const waiting = await text(p, '#wait');
+    world.unread = false;
+    await p.locator('#again').click();
+    check('reading server down: a screen that needs the balance says the same, and goes on when it is there again', /돈에는 아무 일도 없습니다\. .*503/.test(waiting) && (await until(async () => /TSLAB|테슬라|있는 돈|USDT/.test(await text(p)) && !(await p.locator('#wait').count()), 10_000)), `${waiting} -> ${(await text(p)).slice(0, 120)}`);
+    await goBack(p);
+    // And then it has forgotten the account.
+    world.records = newWorld({ holds: [] }).records;
+    await visit(p);
+    await p.locator('#notices .bad').waitFor();
+    const forgotten = await text(p, '#notices');
+    check('reading server that forgets: no zero is shown, and it says that the money is where it was', /전보다 적/.test(forgotten) && /돈은 그대로/.test(forgotten) && (await total(p)) === '—', `${await total(p)} ${forgotten}`);
+    await shot(p, 'reading-server-forgets');
+
+    // A browser that keeps nothing at all cannot keep a key either.
+    const q = await stage.phone(newOne());
+    await q.addInitScript({ content: "if (location.protocol.startsWith('http')) Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } });" });
+    await visit(q);
+    await q.getByText('이 브라우저는 아무것도 저장하지 않습니다').waitFor();
+    check('browser that keeps nothing: it says so before an account is made, and practice still opens', !(await q.locator('#open').count()), await text(q));
+    await shot(q, 'keeps-nothing');
+    await q.locator('#try').click();
+    await q.locator('.ribbon').waitFor();
   },
 
   async 'looking up the own last trade'() {
@@ -785,12 +935,7 @@ const acts: Record<string, () => Promise<void>> = {
     stage.gas.pays.set(9797, () => undefined);
     await waiting.p.locator('#bot').click();
     await until(async () => /봇이 대신 냈습니다/.test(await text(waiting.p, '#state')));
-    await waiting.p.evaluate(() => {
-      // A minute goes by, on both of the page's clocks.
-      const [now, run] = [Date.now, performance.now.bind(performance)];
-      Date.now = () => now() + 60_000;
-      performance.now = () => run() + 60_000;
-    });
+    await later(waiting.p, 60_000);
     check('fee: what the bot has paid never arrives, so after a minute the own way is offered', await until(async () => /지금은 봇이 낼 수 없습니다\. 처음 한 번만/.test(await text(waiting.p, '#state')) && waiting.p.locator('.qr svg').isVisible(), 8000), await text(waiting.p, '#state'));
     // A bot without a gas helper offers nothing it cannot do, and neither does one that does not know the account.
     const without = async (id: number, change: object) => {

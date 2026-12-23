@@ -37,26 +37,28 @@ export interface Prepared {
   at: number;
 }
 
-/** The two tokens of a trade of `symbol` against cash. */
+/** The two tokens of a trade of `symbol` against cash. The balance has to be read before: in practice, the bot names with it the coins that are new to this app. */
 async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promise<{ sell: TokenInfo; buy: TokenInfo }> {
   const chain = await purse.chain();
   const cash = purse.token(chain, CASH_SYMBOL);
   const coin = purse.token(chain, symbol);
+  // Still on the list, or once known from it, but nobody trades it there at the moment.
+  if (!coin.swapProviders.length) throw new Trouble({ code: 'listed', coin: symbol });
   return side === 'buy' ? { sell: cash, buy: coin } : { sell: coin, buy: cash };
 }
 
 /** Works out a trade with the price of now. `wanted` is in the token that is sold. */
 export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: Wanted, balances?: Balances): Promise<Prepared> {
-  const { sell, buy } = await pairOf(purse, side, symbol);
   const bal = balances ?? (await purse.balances());
+  const { sell, buy } = await pairOf(purse, side, symbol);
   const { amount, quote, fee, rest, early, at } = await purse.prepareSwap(sell, buy, wanted, bal);
   return { sell, buy, sellAmount: amount, quote, fee, rest, early, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
 }
 
 /** The same for an order from the chat, which works with rounded numbers. */
 export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prepared> {
-  const { sell } = await pairOf(purse, order.side, order.symbol);
   const balances = await purse.balances();
+  const { sell } = await pairOf(purse, order.side, order.symbol);
   const have = balances.bySymbol.get(sell.symbol) ?? 0n;
   const asked = toUnits(Number(order.sellAmount).toFixed(Math.min(sell.decimals, 12)), sell.decimals);
   // A sell of clearly more than the account holds is not quietly turned into "all": the chat's

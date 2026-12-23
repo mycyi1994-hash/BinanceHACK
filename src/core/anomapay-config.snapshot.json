@@ -1,5 +1,6 @@
 {
- "_note": "BNB Chain part of AnomaPay's public settings (GET /configuration/all), read from South Korea on 2026-12-22. Used for offline tests and practice mode only; live mode always fetches the current settings.",
+ "_note": "BNB Chain part of AnomaPay's public settings (GET /configuration/all), read from South Korea on the day in \"at\". For tests, for practice, and as long as AnomaPay does not hand out newer ones. A phone moves no money on them.",
+ "at": "2026-12-22",
  "configurations": [
   {
    "chain": "bsc",

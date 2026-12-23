@@ -83,7 +83,7 @@ const wire = createServer((phone) => {
 });
 await new Promise<void>((ok) => wire.listen(0, '127.0.0.1', ok));
 
-/** The one way the phone talks to the server (miniapp/src/telegram.ts, `api`). */
+/** The one way the phone talks to the server (miniapp/src/bot.ts, `api`). */
 async function api(path: string, body?: unknown): Promise<{ status: number; data: Record<string, unknown> }> {
   const res = await fetch(`http://127.0.0.1:${(wire.address() as AddressInfo).port}${path}`, {
     method: body === undefined ? 'GET' : 'POST',

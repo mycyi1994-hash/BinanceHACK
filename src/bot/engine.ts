@@ -11,6 +11,7 @@ import { type Intent, type Question, parseIntent } from '../core/orders.js';
 import { type Lang, langOf } from '../core/lang.js';
 import type { Rules } from '../core/rules.js';
 import { type Shelf } from '../core/coins.js';
+import { type TokenInfo, changedCoins } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
@@ -397,7 +398,7 @@ export class Engine {
         return (await this.orders.sellLess(u, a)).reply;
       default:
     }
-    return { text: w.oldButton, buttons: [[{ text: w.b.menu, data: 'menu' }]] };
+    return this.desk.leadsNowhere(u, b);
   }
 
   // ---------- what the phone screens ask for and report ----------
@@ -443,6 +444,8 @@ export class Engine {
   onStep: Phone['onStep'] = (userId, word) => this.phone.onStep(userId, word);
   /** Is the person's own address in the public record of their last trade? Asks a public node. */
   search = (userId: number): ReturnType<ReturnType<typeof eyeView>['search']> => this.look.search(this.desk.store.user(userId));
+  /** What this version's own list of coins has to be changed by: the phone comes with that list, and in practice it asks nobody but the bot. */
+  coins = (): TokenInfo[] => changedCoins(this.desk.chain);
   /** How many hidden records there were at certain moments: the same list for everybody. */
   marks = (): Mark[] => this.desk.o.crowd?.marks ?? [];
 
@@ -451,6 +454,8 @@ export class Engine {
   /** `seen`: what the account holds, `steps`: everything it did to get there. Both as just read from the chain. */
   onBalances = (userId: number, seen: Record<string, number>, steps: Step[]): Promise<Reply[]> => this.chain.onBalances(userId, seen, steps);
   onDepositWaiting = (userId: number, waiting: number): Word[] => this.chain.onDepositWaiting(userId, waiting);
+  /** Whether a reading with these steps lacks something that the phone has told of. */
+  lacks = (userId: number, steps: Step[]): boolean => this.chain.lacks(userId, steps);
   /** Run on a timer. Returns what to say to whom, and what to call once it was said. It never trades. */
   tick = (): Promise<Word[]> => this.standing.tick();
   /** The same for those who asked to hear of a better moment to trade: whenever the hidden records were counted anew. */

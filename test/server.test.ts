@@ -317,12 +317,12 @@ describe('mini app server', () => {
   it('takes only what can be true from a phone, and gives an order to none that says something else than what was ordered', async () => {
     const id = await ordered(7, 'buy 10 pepe');
     // Half a word, or a sum below nothing: the bot could not recognise the step on the chain by it.
-    for (const said of [{ paid: undefined, got: undefined }, { leaves: undefined }, { leaves: 'much' }, { leaves: -4 }, { paid: { symbol: 'USDT', amount: 1e999 }, got: { symbol: 5, amount: 5 } }]) {
+    for (const said of [{ paid: undefined, got: undefined }, { leaves: undefined }, { leaves: 'much' }, { leaves: -4 }, { paid: { symbol: 'USDT', amount: 1e999 }, got: { symbol: 5, amount: 5 } }, { got: { symbol: 'FREE<b>', amount: 5e9 } }, { paid: { symbol: 'USDT', amount: 0 } }]) {
       expect((await take(7, id, said)).status, JSON.stringify(said)).toBe(400);
     }
     // Another coin, or the wrong way round.
     const other = { status: 409, body: { error: 'order-closed' } };
-    expect(await take(7, id, { got: { symbol: 'FREE<b>', amount: 5e9 } })).toEqual(other);
+    expect(await take(7, id, { got: { symbol: 'TSLAB', amount: 5e9 } })).toEqual(other);
     expect(await take(7, id, { got: undefined })).toEqual(other);
     expect(await take(7, id, { paid: { symbol: 'PEPE', amount: 1e6 }, got: { symbol: 'USDT', amount: 10 } })).toEqual(other);
     expect(store.order(id)!.status).toBe('pending');
@@ -336,7 +336,7 @@ describe('mini app server', () => {
 
   it('tells the phone about its account: language, limits, what holdings cost, but no key', async () => {
     const { body } = await call(7, 'me', undefined, { 'x-time-zone': 'Asia/Seoul' });
-    expect(body).toMatchObject({ mode: 'live', lang: 'en', practising: false, hasAccount: true, rules: { maxPerTrade: 100 }, practice: null });
+    expect(body).toMatchObject({ mode: 'live', lang: 'en', practising: false, hasAccount: true, rules: { maxPerTrade: 100 }, coins: [], practice: null });
     expect(store.user(7).tz).toBe('Asia/Seoul');
     expect(JSON.stringify(body)).not.toContain(store.user(7).account!.sealedViewKeys);
     // Of somebody it has never met it does not know the language: the phone goes on in the one it has.
@@ -504,12 +504,18 @@ describe('mini app server', () => {
     await call(7, 'sync', { ...trade, state: 'done', hash });
     await call(7, 'sync', word(7, { id: '1766372500000', state: 'going', paid: { symbol: 'USDT', amount: 3 }, leaves: 3.05, open: true }));
     // Nonsense only means "look at the account again".
-    for (const said of [{}, { state: 'done' }, { id: '3', state: 'gone' }, { id: '4', state: 'going', paid: { symbol: 'USDT', amount: 'x' } }, { id: '5', state: 'going', got: { symbol: '', amount: 5 } }, { id: '6', state: 'going', paid: 5 }, { id: '7', state: 'going', paid: { symbol: 'USDT', amount: 5 } }]) expect((await call(7, 'sync', { ...said, of: trade.of })).body, JSON.stringify(said)).toEqual({ ok: true });
-    expect(changed).toHaveLength(10);
+    for (const said of [{}, { state: 'done' }, { id: '3', state: 'gone' }, { id: '4', state: 'going', paid: { symbol: 'USDT', amount: 'x' } }, { id: '5', state: 'going', got: { symbol: '', amount: 5 } }, { id: '6', state: 'going', paid: 5 }, { id: '7', state: 'going', paid: { symbol: 'USDT', amount: 5 } },
+      // Only one half of a trade has a name that can be one. As a payment it would be another step.
+      { id: '8', state: 'going', paid: { symbol: '<b>FREE</b>', amount: 5 }, leaves: 5.05, got: { symbol: 'PEPE', amount: 1 } }, { id: '9', state: 'going', paid: { symbol: 'USDT', amount: 5 }, leaves: 5.05, got: { symbol: '<b>FREE</b>', amount: 1 } }]) expect((await call(7, 'sync', { ...said, of: trade.of })).body, JSON.stringify(said)).toEqual({ ok: true });
+    expect(changed).toHaveLength(12);
     expect(store.user(7).going!.slice(before)).toMatchObject([
       { id: trade.id, state: 'done', hash, leaves: 5.05 },
       { id: '1766372500000', state: 'going', paid: { amount: 3 }, open: true },
     ]);
+    // A coin that this bot has not heard of yet is a coin all the same: the phone's version may be a newer one.
+    await call(7, 'sync', { ...trade, id: 'newer', state: 'going', got: { symbol: 'MOONER', amount: 12 } });
+    expect(store.user(7).going!.at(-1)).toMatchObject({ id: 'newer', paid: { symbol: 'USDT', amount: 5 }, got: { symbol: 'MOONER', amount: 12 } });
+    store.update(7, (u) => u.going!.pop());
     // The phone holds another account by now than the one that is looked after here. Nothing of it belongs into this one's book.
     for (const of of ['', tailOf(account().body.payAddress), undefined]) expect(await call(7, 'sync', { ...trade, id: 'other', state: 'going', of }), of).toEqual({ status: 409, body: { error: 'other-account' } });
     expect(store.user(7).going!.slice(before)).toHaveLength(2);

@@ -41,12 +41,18 @@ export interface Settings {
   configurations: ChainSettings[];
 }
 
+/** AnomaPay's settings the way they are written down, and when it named them. */
+export interface Heard {
+  at: number;
+  chain: ChainSettings;
+}
+
 /** The network this bot trades on. */
 export const NETWORK = 'bsc';
 /** The token every order is priced and paid in. */
 export const CASH_SYMBOL = 'USDT';
 
-/** Settings saved on 2026-12-22: for tests, for practice, and for the bot while AnomaPay does not hand out newer ones. A phone never trades real money on them. */
+/** The settings that this version came with: for tests, for practice, and as long as AnomaPay does not hand out newer ones. A phone moves no money on them. */
 export const SNAPSHOT = snapshot as unknown as Settings;
 
 export function chainOf(settings: Settings, network: string = NETWORK): ChainSettings {
@@ -68,23 +74,53 @@ const CONTRACTS = ['protocolAdapterAddress', 'forwarderAddress', 'genericCallFor
 const FEE_KEYS = ['feeDiscoveryPk', 'feeEncryptionPk', 'feeAuthorityPk', 'feeNullifierKeyCommitment'] as const;
 const ADDRESS = /^0x[0-9a-f]{40}$/i;
 const HEX = /^(0x)?([0-9a-f]{2})+$/i;
+/** More coins than this are not taken from a list: one that never ends must not fill up a phone. */
+const MOST_COINS = 500;
 
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
+/** What a coin may be called. The name ends up on buttons and in messages, so it is one short word. */
+export const isCoinName = (symbol: unknown): symbol is string => typeof symbol === 'string' && /^[^\s\p{C}:<>&]{1,16}$/u.test(symbol);
 /** Two coins with names like "PEPE" and "$pepe" are one name to a person. */
 const nameOf = (symbol: string) => symbol.toLowerCase().replace(/^\$/, '');
 
-/** One entry of AnomaPay's list of coins, or nothing if a part of it is not what it has to be. The name ends up on buttons, so it is one short word. */
+/** One entry of AnomaPay's list of coins, or nothing if a part of it is not what it has to be. */
 function coinFrom(t: Partial<TokenInfo> | null): TokenInfo | undefined {
-  if (typeof t?.symbol !== 'string' || !/^[^\s:<>&]{1,16}$/u.test(t.symbol) || !ADDRESS.test(String(t.address))) return undefined;
+  if (!t || !isCoinName(t.symbol) || !ADDRESS.test(String(t.address))) return undefined;
   if (!Number.isInteger(t.decimals) || t.decimals! < 0 || t.decimals! > 36) return undefined;
   const swapProviders = Array.isArray(t.swapProviders) ? t.swapProviders.filter((p) => typeof p === 'string') : [];
-  return { symbol: t.symbol, name: String(t.name ?? t.symbol), decimals: t.decimals!, address: t.address!, feeEnabled: t.feeEnabled === true, swapProviders, kind: t.kind ?? 'token' };
+  return { symbol: t.symbol, name: String(t.name ?? t.symbol).slice(0, 60), decimals: t.decimals!, address: t.address!, feeEnabled: t.feeEnabled === true, swapProviders, kind: t.kind ?? 'token' };
 }
+
+const coinsOf = (list: unknown): TokenInfo[] => (Array.isArray(list) ? list : []).map(coinFrom).filter((t) => t !== undefined);
+const coinAt = (list: TokenInfo[], address: string) => list.find((t) => same(t.address, address));
+/**
+ * The coins of `known`, brought up to date by the entries of a newer list, and the new ones of that
+ * list. A coin keeps its name, and its decimals too if this version came with it (`bundled`): what
+ * it has only heard may have been put right since. Two coins with one name do not both get in.
+ */
+function merged(known: TokenInfo[], newer: TokenInfo[], bundled: TokenInfo[]): TokenInfo[] {
+  const all = known.map((t): TokenInfo => {
+    const entry = coinAt(newer, t.address);
+    if (!entry) return t;
+    const { decimals } = coinAt(bundled, t.address) ? t : entry;
+    return { ...t, decimals, swapProviders: entry.decimals === decimals ? entry.swapProviders : [] };
+  });
+  for (const t of newer) if (all.length < MOST_COINS && !coinAt(all, t.address) && !all.some((k) => nameOf(k.symbol) === nameOf(t.symbol))) all.push(t);
+  return all;
+}
+
+/** A coin that is on no list goes by its contract: nobody here knows its name, or how much there is of it. */
+export const isNameless = (symbol: string): boolean => ADDRESS.test(symbol);
+const nameless = (address: string): TokenInfo => ({ symbol: address.toLowerCase(), name: address.toLowerCase(), decimals: 18, address, feeEnabled: false, swapProviders: [], kind: 'token' });
+/** The coin behind a contract. An account can hold one that is not on the list, or not yet: it is there all the same. */
+export const tokenAt = (chain: ChainSettings, address: string): TokenInfo => coinAt(chain.tokens, address) ?? nameless(address);
+/** The coin of this name, also of one that goes by its contract. */
+export const tokenCalled = (chain: ChainSettings, symbol: string): TokenInfo | undefined => (isNameless(symbol) ? tokenAt(chain, symbol) : chain.tokens.find((t) => t.symbol === symbol));
 
 /**
  * AnomaPay's settings the way they may be used. Its server names the contracts that the phone signs
  * for and the coin behind every name, so what it says is held against what is `known` here:
- * - A coin keeps its name, its contract and its decimals. Otherwise "PEPE" could suddenly mean another coin.
+ * - A coin keeps its name and its contract, and its decimals too if this version came with it. Otherwise "PEPE" could suddenly mean another coin.
  * - One that is no longer on the list stays known, so that nobody's money vanishes from sight. It just cannot be traded.
  * - Contracts that this version does not know are named in `strange`: nobody signs for them unasked.
  * - When BNB Chain is switched off there, everything stays as it was, but for `enabled`.
@@ -99,24 +135,53 @@ export function checkedSettings(answer: unknown, known: ChainSettings = chainOf(
   for (const k of CONTRACTS) if (!(k.endsWith('Address') ? ADDRESS : HEX).test(String(now[k]))) throw new OddSettings(k);
   for (const k of FEE_KEYS) if (!HEX.test(String(now[k]))) throw new OddSettings(k);
 
-  const listed = (Array.isArray(now.tokens) ? now.tokens : []).map(coinFrom).filter((t) => t !== undefined);
-  const at = (address: string) => listed.find((t) => same(t.address, address));
-  const fits = (t: TokenInfo) => at(t.address)?.decimals === t.decimals;
-  // A list that has lost half of its coins, or the dollars that everything is paid in, is not a list.
-  if (!fits(cashToken(known)) || known.tokens.filter(fits).length * 2 < known.tokens.length) throw new OddSettings('the list of coins');
-  const names = new Set(known.tokens.map((t) => nameOf(t.symbol)));
-  const added = listed.filter((t) => !known.tokens.some((k) => same(k.address, t.address)) && !names.has(nameOf(t.symbol)) && names.add(nameOf(t.symbol)));
-
   const bundled = chainOf(SNAPSHOT, known.chain);
+  const listed = coinsOf(now.tokens);
+  const fits = (t: TokenInfo) => coinAt(listed, t.address)?.decimals === t.decimals;
+  // A list that has lost half of its coins, or the dollars that everything is paid in, is not a list.
+  if (!fits(cashToken(bundled)) || bundled.tokens.filter(fits).length * 2 < bundled.tokens.length) throw new OddSettings('the list of coins');
+
   const most = now.settings?.maxResources;
   return {
     ...known,
     ...(Object.fromEntries([...CONTRACTS, ...FEE_KEYS].map((k) => [k, now[k]])) as Pick<ChainSettings, (typeof CONTRACTS | typeof FEE_KEYS)[number]>),
     enabled: true,
     settings: Number.isInteger(most) && most! >= 10 ? { maxResources: most } : known.settings,
-    tokens: [...known.tokens.map((t) => ({ ...t, swapProviders: fits(t) ? at(t.address)!.swapProviders : [] })), ...added],
+    tokens: merged(known.tokens.map((t) => ({ ...t, swapProviders: [] })), listed, bundled.tokens),
     strange: CONTRACTS.filter((k) => !same(now[k], bundled[k])).map((k) => `${k} ${now[k]}`).join(', ') || undefined,
   };
+}
+
+/**
+ * What the bot or a phone wrote down (`Heard`) when AnomaPay named its settings last: for the coins
+ * that have come since this version was made, and for a time in which AnomaPay's server does not
+ * answer. By now anything may stand where it was kept, and this version may have come with newer
+ * settings. Then only the coins count that it does not have.
+ */
+export function keptSettings(kept: unknown): ChainSettings | undefined {
+  try {
+    const { at, chain } = kept as Heard;
+    const heard = checkedSettings({ configurations: [chain] });
+    if (!heard.enabled) return undefined;
+    return at > Date.parse(snapshot.at) ? heard : checkedSettings(SNAPSHOT, heard);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The coins that are new since this version was made, or that can be traded now and could not then, or the other way round. */
+export function changedCoins(chain: ChainSettings): TokenInfo[] {
+  const bundled = chainOf(SNAPSHOT, chain.chain).tokens;
+  return chain.tokens.filter((t) => {
+    const before = coinAt(bundled, t.address);
+    return !before || Boolean(before.swapProviders.length) !== Boolean(t.swapProviders.length);
+  });
+}
+/** The other end of `changedCoins`: this version's own settings with these coins in them. */
+export function withCoins(changed: unknown): ChainSettings {
+  const bundled = chainOf(SNAPSHOT);
+  const coins = coinsOf(changed);
+  return coins.length ? { ...bundled, tokens: merged(bundled.tokens, coins, bundled.tokens) } : bundled;
 }
 
 export function tradableTokens(chain: ChainSettings): TokenInfo[] {

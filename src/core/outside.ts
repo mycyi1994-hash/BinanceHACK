@@ -2,7 +2,7 @@
 // The result is what the "what others see" card shows, and it answers one question about the
 // person asking: does any address of mine appear anywhere in this record?
 import type { ChainSettings } from './config.js';
-import { exactUnits } from './config.js';
+import { exactUnits, isNameless, tokenAt } from './config.js';
 import { inTime } from './patience.js';
 
 type Fetch = typeof fetch;
@@ -74,11 +74,11 @@ export function readRecord(tx: Tx, receipt: Receipt, at: number, chain: ChainSet
     if (to === pot) back.set(token, (back.get(token) ?? 0n) + units);
   }
   const leg = (side: Map<string, bigint>): Leg | undefined => {
-    for (const [address, units] of side) {
-      const token = chain.tokens.find((t) => t.address.toLowerCase() === address);
-      if (token) return { symbol: token.symbol, amount: Number(exactUnits(units, token.decimals)) };
-    }
-    return undefined;
+    const legs = [...side].map(([address, units]) => {
+      const token = tokenAt(chain, address);
+      return { symbol: token.symbol, amount: Number(exactUnits(units, token.decimals)) };
+    });
+    return legs.find((l) => !isNameless(l.symbol)) ?? legs[0];
   };
   // Everything a stranger could search: sender, target, the data sent along, and every log.
   const haystack = [receipt.from, receipt.to, tx.input, ...receipt.logs.flatMap((l) => [l.address, ...l.topics, l.data])].map(strip).join(' ');

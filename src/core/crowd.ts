@@ -114,6 +114,7 @@ export class CrowdReader {
   private known = new Map<number, Mark | undefined>();
   private of = '';
   private last?: { marks: Mark[]; at: number };
+  private began: number;
   private asking?: Promise<Mark[]>;
   // Wrapped, not stored bare: a browser refuses `fetch` called as a method of another object.
   private fetchFn: Fetch;
@@ -124,6 +125,7 @@ export class CrowdReader {
     this.fetchFn = o.fetchFn ?? ((input, init) => fetch(input, init));
     this.nodes = o.nodes ?? NODES;
     this.now = o.now ?? Date.now;
+    this.began = this.now();
   }
 
   /** The last count, if it was made less than `ms` ago. A clock that was set back must not keep it alive, so both directions count. */
@@ -134,6 +136,11 @@ export class CrowdReader {
   /** What was counted last, if that is not too long ago. Asks nobody. */
   get marks(): Mark[] | undefined {
     return this.within(USABLE);
+  }
+
+  /** When they were counted last. As long as they never were: when that was tried for the first time. */
+  get countedAt(): number {
+    return this.last?.at ?? this.began;
   }
 
   /** The counts, oldest first. The last one is of the newest block, at most ten minutes ago. */

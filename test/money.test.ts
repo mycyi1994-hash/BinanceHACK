@@ -223,6 +223,77 @@ describe('live prices (DexScreener format)', () => {
     expect(await read(30, 6 * 60_000)).toBe(30);
   });
 
+  /** A price list of which the test says what it holds, and a clock of the test's own. */
+  const listed = (list: unknown | (() => unknown)) => {
+    const world = { list, now: 1_000_000, asked: 0 };
+    const src = new DexScreenerPrices(chain, (async (url: string) => {
+      world.asked++;
+      const answer = typeof world.list === 'function' ? world.list(url) : world.list;
+      return answer instanceof Response ? answer : new Response(JSON.stringify(answer));
+    }) as unknown as typeof fetch, 20_000, () => world.now);
+    return { world, src };
+  };
+  const pool = (symbol: string, priceUsd: unknown, more: object = {}) => ({ baseToken: { address: chain.tokens.find((t) => t.symbol === symbol)!.address }, priceUsd, liquidity: { usd: 1e6 }, ...more });
+
+  it('takes a list without a single price for no answer, asks again soon, and knows since when that is so', async () => {
+    const none = [null, {}, 'x', 5, [], [null], [{}], [{ baseToken: null, priceUsd: '5' }], [{ priceUsd: '5' }], ...['soon', '-4', 0, null, 1e999, '1e999', undefined].map((x) => [pool('PEPE', x)])];
+    for (const list of none) {
+      const { world, src } = listed(list);
+      expect(await src.prices(['PEPE']), JSON.stringify(list)).toEqual({});
+      expect(src.troubledSince, JSON.stringify(list)).toBe(1_000_000);
+      world.now += 1000;
+      await src.prices(['PEPE']);
+      expect([world.asked, src.troubledSince], JSON.stringify(list)).toEqual([4, 1_000_000]);
+    }
+    const { world, src } = listed([pool('PEPE', '4')]);
+    await src.prices(['PEPE']);
+    expect(src.troubledSince).toBeUndefined();
+    // One half of the list does not come: the other half counts, and that is said, too.
+    world.now += 30_000;
+    world.list = (url: string) => (url.includes(pool('PEPE', 1).baseToken.address) ? [pool('PEPE', '5')] : new Response('', { status: 500 }));
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 5 });
+    expect(src.troubledSince).toBe(1_030_000);
+    // A broken answer costs nobody the price of a moment ago.
+    world.now += 30_000;
+    world.list = {};
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 5 });
+    expect(src.troubledSince).toBe(1_030_000);
+    world.now += 30_000;
+    world.list = [pool('PEPE', '5')];
+    await src.prices(['PEPE']);
+    expect(src.troubledSince).toBeUndefined();
+  });
+
+  it('lets one odd entry of the list cost nobody else their price', async () => {
+    const odd = [null, 'x', { baseToken: 5 }, { baseToken: { address: null }, priceUsd: '1' }, { ...pool('PEPE', '9'), liquidity: null }, { ...pool('PEPE', '9'), liquidity: { usd: 'much' } }];
+    const { src } = listed([...odd, pool('PEPE', '4', { priceChange: { h24: 'up' } }), pool('TSLAB', '400', { priceChange: { h24: -2.5 } }), ...odd]);
+    expect(await src.market(['PEPE', 'TSLAB'])).toEqual({ PEPE: { price: 4, day: undefined }, TSLAB: { price: 400, day: -2.5 } });
+    // A pool whose depth nobody knows is better than none.
+    expect(await listed([{ ...pool('PEPE', '9'), liquidity: null }]).src.prices(['PEPE'])).toEqual({ PEPE: 9 });
+  });
+
+  it('says since when a single coin has had no price, although all the others have one', async () => {
+    const [pepe, tesla] = [pool('PEPE', '4'), pool('TSLAB', '400')];
+    const { world, src } = listed([pepe, tesla]);
+    const round = async (list: unknown, minutes = 1) => {
+      world.now += minutes * 60_000;
+      world.list = list;
+      return [await src.prices(['PEPE', 'TSLAB']), src.noneSince('PEPE'), src.troubledSince];
+    };
+    await round([pepe, tesla]);
+    const last = world.now;
+    // The price of a moment ago still counts for five minutes.
+    expect(await round([tesla], 5)).toEqual([{ PEPE: 4, TSLAB: 400 }, undefined, undefined]);
+    for (let i = 0; i < 3; i++) expect(await round([tesla])).toEqual([{ TSLAB: 400 }, last, undefined]);
+    // Coins that never had one: since the list was read first.
+    expect(src.noneSince('FLOKI')).toBe(1_060_000);
+    expect(await round([pepe, tesla])).toEqual([{ PEPE: 4, TSLAB: 400 }, undefined, undefined]);
+    // When it stops again, that is another gap.
+    const again = world.now;
+    expect(await round([tesla], 6)).toEqual([{ TSLAB: 400 }, again, undefined]);
+    expect(src.noneSince('no such coin')).toBeUndefined();
+  });
+
   it('asks for the whole list whatever is wanted, so the price source cannot tell what an account holds', async () => {
     const asked = async (symbols: string[]) => {
       const urls: string[] = [];

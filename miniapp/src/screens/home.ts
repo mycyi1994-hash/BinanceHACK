@@ -1,18 +1,18 @@
 // Home: what you have, and behind one switch what everybody else gets to see of it.
 import { ApiError } from '../../../src/core/anomapay';
 import { coinLabel } from '../../../src/core/coins';
-import { CASH_SYMBOL, fromUnits } from '../../../src/core/config';
+import { CASH_SYMBOL, fromUnits, isNameless } from '../../../src/core/config';
 import { dollars, held, percent, price } from '../../../src/core/format';
 import { ago } from '../clock';
 import { saidOf, titleOf } from '../closing';
-import type { Holding } from '../holdings';
+import { type Holding, isTraded } from '../holdings';
 import { clearJob, hear, job, watch } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from '../nav';
 import { type Look, arrived, askBot, balancesChanged, lastLook, look, lookForMoney, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
-import { explain, raw } from '../trouble';
+import { explain, raw, reassure } from '../trouble';
 import { blank, coin, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, timeOf, wait } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
@@ -41,32 +41,37 @@ function holdingRow(h: Holding): string {
   const c = coin(h.symbol, h.token);
   const isCash = h.symbol === CASH_SYMBOL;
   const result = resultOf(h);
+  const nameless = isNameless(h.symbol);
   return `<button class="coin" data-do="coin" data-with="${h.token.address}">${disc(c)}
-    <span><b>${label(c)}</b><span class="sub num">${isCash ? t().cash : h.price ? `$${price(h.price)}` : t().coin.noPrice}</span></span>
-    <span class="r num"><b>${h.value === undefined ? '—' : held.dollars(h.value)}</b><span class="sub">${isCash ? held.cash(h.amount) : held.amount(h.amount)}${result === undefined ? '' : ` · ${change(result)}`}</span></span></button>`;
+    <span><b>${label(c)}</b><span class="sub num">${isCash ? t().cash : nameless ? t().coin.unlisted : h.price ? `$${price(h.price)}` : t().coin.noPrice}</span></span>
+    <span class="r num"><b>${h.value === undefined ? '—' : held.dollars(h.value)}</b><span class="sub">${nameless ? '' : isCash ? held.cash(h.amount) : held.amount(h.amount)}${result === undefined ? '' : ` · ${change(result)}`}</span></span></button>`;
 }
 
 function coinSheet(h: Holding): void {
   const w = t().coin;
   const c = coin(h.symbol, h.token);
   const isCash = h.symbol === CASH_SYMBOL;
+  const nameless = isNameless(h.symbol);
   const result = resultOf(h);
+  const ways = isCash ? pill('left', t().send, 'soft') + pill('right', t().buy) : isTraded(h) ? pill('left', w.sellIt, 'soft') + pill('right', w.more) : nameless ? '' : pill('only', t().send);
   const page = sheet(
-    `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : c.shelf === 'stock' ? `${esc(c.symbol)} · ${t().trade.stocks}` : esc(c.name)}</span></span></div>
-     ${isCash ? '' : `<div class="big num">${h.price ? `$${price(h.price)}` : '—'}${h.day === undefined ? '' : `<small>${change(h.day)} <span class="sub">${w.day}</span></small>`}</div>`}
+    `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : nameless ? w.unlisted : c.shelf === 'stock' ? `${esc(c.symbol)} · ${t().trade.stocks}` : esc(c.name)}</span></span></div>
+     ${isCash || nameless ? '' : `<div class="big num">${h.price ? `$${price(h.price)}` : '—'}${h.day === undefined ? '' : `<small>${change(h.day)} <span class="sub">${w.day}</span></small>`}</div>`}
+     ${isCash || isTraded(h) ? '' : `<p class="sub">${nameless ? w.unlistedText : w.untraded}</p>`}
      ${group([
-       kv(w.have, owned(h.amount, h.symbol)),
+       nameless ? kv(w.contract, `<span class="long">${esc(h.token.address)}</span>`) : kv(w.have, owned(h.amount, h.symbol)),
        h.value === undefined ? '' : kv(w.worth, held.dollars(h.value)),
        h.cost ? kv(w.paid, dollars(h.cost)) : '',
        result === undefined ? '' : kv(w.result, `${signed(h.value! - h.cost!)} · ${change(result)}`),
      ])}
-     <div class="foot two">${isCash ? pill('left', t().send, 'soft') + pill('right', t().buy) : pill('left', w.sellIt, 'soft') + pill('right', w.more)}</div>`,
+     ${ways && `<div class="foot${isCash || isTraded(h) ? ' two' : ''}">${ways}</div>`}`,
     coinLabel(c),
   );
   const open = (screen: Screen) => {
     page.close();
     go(screen);
   };
+  page.on('only', () => open(send(h.symbol)));
   page.on('left', () => open(isCash ? send() : trade('sell', h.symbol)));
   page.on('right', () => open(isCash ? trade('buy') : trade('buy', h.symbol)));
 }
@@ -78,8 +83,11 @@ function noticesOf(error: unknown): string[] {
   const j = job();
   if (j && !j.end) out.push(note('wait', `${titleOf(j.what)} · <span id="clock"></span>`, { kind: 'warn', act: 'job' }));
   else if (j?.end && !j.end.ok) out.push(j.end.pending ? note('alert', t().pending.head, { sub: t().pending.warn, kind: 'warn', act: 'job' }) : note('alert', t().failed.head, { sub: explain(j.end.error, state.lang), kind: 'bad', act: 'job' }));
-  if (error instanceof ApiError && error.regionBlocked) out.push(note('alert', w.blocked, { sub: w.blockedSub, kind: 'warn', act: 'practise' }));
-  else if (error) out.push(note('alert', w.noData, { sub: explain(error, state.lang), kind: 'bad', act: 'again' }));
+  // Its server for payments may be silent while the records can still be read.
+  const silent = lastLook()?.bal.silent;
+  if ([error, silent].some((e) => e instanceof ApiError && e.regionBlocked)) out.push(note('alert', w.blocked, { sub: w.blockedSub, kind: 'warn', act: 'practise' }));
+  else if (error) out.push(note('alert', w.noData, { sub: reassure(error, state.lang, 'look', !!state.practice), kind: 'bad', act: 'again' }));
+  else if (silent) out.push(note('alert', w.trouble, { sub: w.troubleSub, kind: 'warn' }));
   if (state.practice) return out;
   if (lastLook()?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
   // While it is being moved in, it still lies there. That is no news then.

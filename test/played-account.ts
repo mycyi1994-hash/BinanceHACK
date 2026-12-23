@@ -44,10 +44,11 @@ export class PlayedAccount {
   private spend(symbol: string, leaves: number, at: number, got?: Money): string {
     const made = this.moment(at);
     const pieces = this.unspent().filter((r) => r.symbol === symbol);
-    const change = pieces.reduce((sum, r) => sum + r.amount, 0) - leaves;
-    if (change < -1e-9) throw new Error(`the account does not hold ${leaves} ${symbol}`);
+    const have = pieces.reduce((sum, r) => sum + r.amount, 0);
+    const change = have - leaves;
+    if (change < have * -1e-9) throw new Error(`the account does not hold ${leaves} ${symbol}`);
     for (const r of pieces) r.spent = made;
-    if (change > 1e-9) this.records.push({ symbol, amount: change, made });
+    if (change > have * 1e-9) this.records.push({ symbol, amount: change, made });
     if (got) this.records.push({ symbol: got[0], amount: got[1], made });
     return made.hash;
   }

@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import type { Hex } from 'viem';
-import { NETWORK, SNAPSHOT, cashToken, chainOf } from '../core/config.js';
+import { type ChainSettings, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
 import { fetchRecord } from '../core/outside.js';
@@ -69,7 +69,7 @@ process.on('exit', release);
 const store = made(() => new Store(dataFile, dataKey ? sealer : undefined));
 
 /** Everything looks at this one, and `renewal` keeps it up to date. */
-const chain = { ...chainOf(SNAPSHOT, NETWORK) };
+const chain: ChainSettings = { ...(keptSettings(store.settings) ?? chainOf(SNAPSHOT, NETWORK)) };
 
 let watcher: Watcher | undefined;
 const prices = new DexScreenerPrices(chain);
@@ -93,6 +93,7 @@ const engine = new Engine({
   understand: helper?.read,
   crowd,
   lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
+  onTrouble: (what, why) => operator.report(what, why),
 });
 const { bot, announce, idle } = createBot(token, engine, store, {
   operator,
@@ -111,7 +112,7 @@ web.on('error', trouble('The web server has trouble'));
 
 if (mode === 'live') {
   await initSdkNode();
-  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), post, log: (line) => console.log(anonymous(line)) });
+  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), post, onTrouble: (what, why) => operator.report(what, why), log: (line) => console.log(anonymous(line)) });
 }
 
 /** Whom the bot depends on, and what waits while they do not answer. That Telegram is silent cannot be told in Telegram: the log says so. */
@@ -142,8 +143,11 @@ pulse.every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async ()
 // learn that anybody did, or when.
 crowd.read().catch((e) => console.warn(`hidden records not counted yet: ${reasonOf(e)}`));
 pulse.every(TEN_MINUTES, 'Hidden records could not be counted', async () => {
-  await crowd.read();
-  post.say(engine.moments());
+  try {
+    await crowd.read();
+  } finally {
+    post.say(engine.moments());
+  }
 });
 pulse.every(HALF_A_MINUTE, 'What waits for its chat could not be tried again', async () => post.round());
 pulse.every(HOUR, 'Old orders could not be taken out', async () => store.dropOldOrders(Date.now()));
@@ -158,9 +162,11 @@ if (watcher) {
   pulse.every(HALF_A_MINUTE, 'Deposit addresses could not be read', async () => {
     if (await eyes.lookAtDeposits()) pulse.answered(NODES);
   });
-  const renew = renewal(chain, () => new AnomaPayBackend().settings(), (what, why) => operator.report(what, why));
+  const renew = renewal(chain, () => new AnomaPayBackend().settings(), (what, why) => operator.report(what, why), (now) => store.keepSettings({ at: Date.now(), chain: { ...now } }));
   void renew();
   pulse.every(6 * HOUR, 'AnomaPay’s settings could not be renewed', renew);
+  // While it has BNB Chain switched off, nobody can trade. The chat must not go on saying so for hours after it is back.
+  pulse.every(TEN_MINUTES, 'AnomaPay’s settings could not be renewed', async () => void (chain.enabled || (await renew())));
 }
 
 const gas = watcher && gasFunder && new GasHelper(overNodes(gasFunder, cashToken(chain).address as Hex), (what, why) => operator.report(what, why));

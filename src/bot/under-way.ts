@@ -3,9 +3,9 @@
 // and the chain is read with the see-only keys. Their words come in any order, twice, late or not
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
-import { CASH_SYMBOL } from '../core/config.js';
+import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import type { Leg } from '../core/outside.js';
-import { type Step, recent } from '../core/trail.js';
+import { type Step, missingIn, recent } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Going, Order, Stand, UserRecord } from './records.js';
 
@@ -38,23 +38,16 @@ const leaving = ({ paid, leaves }: Pick<Going, 'paid' | 'leaves'>): Leg | undefi
 const same = (a: Leg | undefined, b: Leg | undefined) => a?.symbol === b?.symbol && Math.abs((a?.amount ?? 0) - (b?.amount ?? 0)) <= (a?.amount ?? 0) * 1e-4;
 
 /**
- * Whether this step, as the chain shows it, is the one that was announced. The phone names what
- * will leave the account and what will come in. Both are written into the request, and it goes
- * through exactly so or not at all.
- */
-const fits = (s: Step, g: Going): boolean =>
-  s.hash && g.hash ? s.hash === g.hash : s.at >= g.at - CLOCKS_MS && s.at <= g.at + LATEST_MS && same(s.paid, leaving(g)) && same(s.got, g.got);
-
-/**
  * The step as it is kept and shown. What was paid stays the amount without the fee, because that is
  * what a stranger reads; only of a step nobody announced the fee is still in it. Time, transaction
- * and what came back are the chain's once it shows them.
+ * and what came back are the chain's once it shows them, and the phone's as long as only the phone
+ * knows what coin that is.
  */
 const stepOf = (g: Going, shown?: Step): Step => ({
   kind: !g.paid ? 'in' : g.got ? 'trade' : 'out',
   at: shown?.at ?? g.at,
   paid: g.paid,
-  got: shown?.got ?? g.got,
+  got: shown?.got && !(g.got && isNameless(shown.got.symbol)) ? shown.got : g.got,
   hash: g.hash,
   ...(g.unasked && g.paid ? { withFee: true } : {}),
   ...(g.open === undefined ? {} : { open: g.open }),
@@ -63,7 +56,19 @@ const stepOf = (g: Going, shown?: Step): Step => ({
 /** The real account's past: what the chain has shown, and what the phone says is done and the chain will show in a moment. */
 export const pastOf = (u: UserRecord): Step[] => recent([...(u.trail ?? []), ...(u.going ?? []).filter((g) => g.state === 'done').map((g) => stepOf(g))]);
 
-export function underWay({ clock, countBuy, store }: Desk) {
+export function underWay({ chain, clock, countBuy, store }: Desk) {
+  /** A coin the bot does not know: the phone, which has AnomaPay's list of now, may call it by its name. */
+  const maybe = (shown: Leg | undefined, said: Leg | undefined) => !!shown && !!said && isNameless(shown.symbol) && !chain.tokens.some((t) => t.symbol === said.symbol);
+  const alike = (shown: Leg | undefined, said: Leg | undefined) => same(shown, said) || maybe(shown, said);
+
+  /**
+   * Whether this step, as the chain shows it, is the one that was announced. The phone names what
+   * will leave the account and what will come in. Both are written into the request, and it goes
+   * through exactly so or not at all.
+   */
+  const fits = (s: Step, g: Going): boolean =>
+    s.hash && g.hash ? s.hash === g.hash : s.at >= g.at - CLOCKS_MS && s.at <= g.at + LATEST_MS && alike(s.paid, leaving(g)) && alike(s.got, g.got);
+
   const over = (s?: Stand) => s === 'done' || s === 'seen';
   /** Whether the money counts as spent: a buy uses up today's limit from the moment it is on its way. */
   const spent = (s?: Stand) => (s === undefined || s === 'lost' || s === 'failed' ? 0 : 1);
@@ -84,11 +89,13 @@ export function underWay({ clock, countBuy, store }: Desk) {
     });
   }
 
-  /** The chain has shown this step, and it was `g`. That is the last word on it. */
-  function settle(x: UserRecord, g: Going, s: Step): void {
+  /** The chain has shown this step, and it was `g`. That is the last word on it. Returns the step as it is kept. */
+  function settle(x: UserRecord, g: Going, s: Step): Step {
     g.hash = s.hash;
     turn(x, g, 'seen', x.going?.includes(g) ? g.state : undefined);
-    x.trail = recent([...(x.trail ?? []).filter((y) => y.hash !== s.hash), stepOf(g, s)]);
+    const step = stepOf(g, s);
+    x.trail = recent([...(x.trail ?? []).filter((y) => y.hash !== s.hash), step]);
+    return step;
   }
 
   /** What the chain has shown of an entry. */
@@ -172,13 +179,26 @@ export function underWay({ clock, countBuy, store }: Desk) {
   }
 
   /**
-   * The chain shows a step, and from here on it is certain. `g`: what was announced of it. Returns
-   * the state it was in until now.
+   * Whether a step is shown only with what it brought, though the phone has told that something was
+   * paid for it. Then a part of the account's past is missing in this reading, and what was paid
+   * would seem to be still there.
    */
-  function see(u: UserRecord, s: Step, g?: Going): Stand | undefined {
+  const halfShown = (u: UserRecord, steps: Step[]): boolean =>
+    missingIn(u.trail ?? [], steps).some((s) => !s.paid && (u.going ?? []).some((g) => g.paid && fits({ ...s, paid: leaving(g) }, g)));
+
+  /**
+   * The chain shows a step, and from here on it is certain. `g`: what was announced of it. Returns
+   * the state it was in until now, and the step as it is kept.
+   */
+  function see(u: UserRecord, s: Step, g?: Going): { from?: Stand; step: Step } {
     const from = g?.state;
-    store.update(u.id, (x) => settle(x, g ?? { id: s.hash ?? String(s.at), at: s.at, paid: s.paid, got: s.got, unasked: true, state: 'seen', since: 0 }, s));
-    return from;
+    let step = s;
+    store.update(u.id, (x) => {
+      // Once more, and now with what was paid for it: what stood there was only half of it.
+      x.going = x.going?.filter((y) => !(y.unasked && y.hash === s.hash));
+      step = settle(x, g ?? { id: s.hash ?? String(s.at), at: s.at, paid: s.paid, got: s.got, unasked: true, state: 'seen', since: 0 }, s);
+    });
+    return { from, step };
   }
 
   /**
@@ -202,7 +222,7 @@ export function underWay({ clock, countBuy, store }: Desk) {
   /** The phone is moving money in from the ordinary address, or was a moment ago. Until that stands on the chain, the money still lies there. */
   const movingIn = (u: UserRecord): boolean => (u.going ?? []).some((g) => !g.paid && (['handed', 'going', 'unknown'].includes(g.state) || clock() - g.since < CLOCKS_MS));
 
-  return { hear, drop, announced, see, giveUp, movingIn };
+  return { hear, drop, announced, halfShown, see, giveUp, movingIn };
 }
 
 export type UnderWay = ReturnType<typeof underWay>;

@@ -1,16 +1,16 @@
 // What every part of the conversation needs to know: who is talking, in which language, and about
 // which money. The parts themselves are in the files next to this one.
-import { type Coin, coinOf } from '../core/coins.js';
+import { type Coin, coinOf, quantity } from '../core/coins.js';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
 import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
-import type { PublicRecord } from '../core/outside.js';
+import type { Leg, PublicRecord } from '../core/outside.js';
 import type { PriceSource } from '../core/prices.js';
 import { dayBegan } from '../core/schedule.js';
 import type { Money, Records, UserRecord } from './records.js';
-import type { Button } from './reply.js';
-import { WORDS, type Words } from './texts.js';
+import type { Button, Reply } from './reply.js';
+import { WORDS, type Words, dateText } from './texts.js';
 
 export interface EngineOptions {
   store: Records;
@@ -27,15 +27,19 @@ export interface EngineOptions {
   /** Optional: turns a sentence the built-in reader did not understand into an order. It never trades. */
   understand?: (text: string) => Promise<Intent | null>;
   /** How many hidden records AnomaPay held at certain moments, as counted lately. Looking here asks nobody. */
-  crowd?: { readonly marks: Mark[] | undefined };
+  crowd?: { readonly marks: Mark[] | undefined; readonly countedAt?: number };
   /** Reads a transaction from a public node and searches it for these addresses. Only when the person asks for it. */
   lookUp?: (hash: string, mine: string[]) => Promise<PublicRecord>;
   now?: () => number;
   /** Between 0 and 1, like Math.random. */
   random?: () => number;
+  /** Hears of what goes wrong here and concerns whoever runs the bot. */
+  onTrouble?: (what: string, why?: unknown) => void;
 }
 
 const QUARTER_MS = 15 * 60_000;
+/** A coin that has had no price for so long will not have one in the next moment either. */
+export const GAP_MS = 10 * 60_000;
 /** Longer than any day, in whatever time zone. */
 const TWO_DAYS_MS = 2 * 86_400_000;
 
@@ -49,7 +53,13 @@ export function openDesk(o: EngineOptions) {
   const words = (u: UserRecord): Words => WORDS[lang(u)];
   const zone = (u: UserRecord): string => u.tz ?? zoneOf(lang(u));
   const coin = (u: UserRecord, symbol: string): Coin => coinOf(symbol, lang(u), chain.tokens.find((t) => t.symbol === symbol));
+  const some = (u: UserRecord, leg: Leg): string => quantity(leg.amount, coin(u, leg.symbol));
   const tokenOf = (symbol: string | undefined): TokenInfo | undefined => tradableTokens(chain).find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
+  /** The answer to a button that leads nowhere: it is from an earlier time, or its coin is not traded at the moment. */
+  const leadsNowhere = (u: UserRecord, symbol?: string): Reply => {
+    const off = !tokenOf(symbol) && chain.tokens.find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
+    return { text: off ? words(u).notTradable(coin(u, off.symbol).short) : words(u).oldButton, buttons: [toMenu(u)] };
+  };
   const screen = (query: string): string | undefined => (miniAppUrl ? `${miniAppUrl}/${query}` : undefined);
 
   /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
@@ -64,6 +74,16 @@ export function openDesk(o: EngineOptions) {
   /** Prices in cash. A coin whose price is not to be had is left out. */
   const pricesOf = async (symbols: string[]): Promise<Record<string, number>> => (symbols.length ? prices.prices(symbols).catch(() => ({})) : {});
   const priceOf = async (symbol: string): Promise<number | undefined> => (await pricesOf([symbol]))[symbol];
+  /** Since when a coin has had no price, if that has lasted at least so long (milliseconds). */
+  const unpricedSince = (symbol: string, least: number): number | undefined => {
+    const since = prices.noneSince?.(symbol);
+    return since !== undefined && clock() - since >= least ? since : undefined;
+  };
+  /** Says that there is no price to go by, and since when if that is not only for the moment. */
+  const noPrice = (u: UserRecord, symbol: string): string => {
+    const since = unpricedSince(symbol, GAP_MS);
+    return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : dateText(since, zone(u), lang(u)));
+  };
   const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: 'menu' }];
   /**
    * The chat never names a deposit address: only the phone works it out from its key. So nobody can
@@ -86,7 +106,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, toDeposit, toSend, spentToday, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

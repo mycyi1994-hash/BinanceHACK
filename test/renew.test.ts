@@ -2,7 +2,8 @@
 // everybody's balance is counted in. So it is held against what this version knows.
 import { describe, expect, it } from 'vitest';
 import { renewal } from '../src/bot/renew.js';
-import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, chainOf, checkedSettings, findToken, tradableTokens } from '../src/core/config.js';
+import { coinOf, coinLabel, quantity } from '../src/core/coins.js';
+import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, changedCoins, chainOf, checkedSettings, findToken, isNameless, keptSettings, tokenAt, tokenCalled, tradableTokens, withCoins } from '../src/core/config.js';
 import { parseIntent } from '../src/core/orders.js';
 
 const known = chainOf(SNAPSHOT);
@@ -102,13 +103,106 @@ describe('what AnomaPay says about its coins and contracts', () => {
   });
 
   it('leaves out a coin whose entry is broken, and a number of records that makes no sense', () => {
-    const broken = [null, {}, { symbol: 'BAD:ONE' }, { symbol: '<b>x</b>' }, { symbol: 'two words' }, { symbol: 'x'.repeat(17) }, { address: 'soon' }, { decimals: '18' }, { decimals: -1 }, { decimals: 99 }];
-    const now = checkedSettings(answer((c) => c.tokens.push(...broken.map((b, i) => (b && Object.keys(b).length ? { ...c.tokens[0], symbol: `NEW${i}`, address: `0x${String(i).repeat(40)}`, ...b } : b) as TokenInfo))));
+    const broken = [null, {}, { symbol: 'BAD:ONE' }, { symbol: '<b>x</b>' }, { symbol: 'two words' }, { symbol: 'x'.repeat(17) }, { symbol: 'A&B' }, { symbol: 'EVIL\u202eTDSU' }, { symbol: 'USDT\u200b' }, { address: 'soon' }, { decimals: '18' }, { decimals: -1 }, { decimals: 99 }];
+    const now = checkedSettings(answer((c) => c.tokens.push(...broken.map((b, i) => (b && Object.keys(b).length ? { ...c.tokens[0], symbol: `NEW${i}`, address: `0x${i.toString(16).repeat(40)}`, ...b } : b) as TokenInfo))));
     expect(now.tokens.map((t) => t.symbol)).toEqual(known.tokens.map((t) => t.symbol));
     // A new coin that nobody trades yet, without the rest of what an entry has.
     const bare = checkedSettings(answer((c) => c.tokens.push({ symbol: 'BARE', address: OTHER, decimals: 0 } as TokenInfo)));
     expect(coin(bare, 'BARE')).toEqual({ symbol: 'BARE', name: 'BARE', address: OTHER, decimals: 0, swapProviders: [], kind: 'token', feeEnabled: false });
+    // Of the rest, too, only what makes sense.
+    const wordy = checkedSettings(answer((c) => c.tokens.push({ symbol: 'WORDY', name: 'so '.repeat(4000), address: OTHER, decimals: 0, swapProviders: [5, 'bebop', null] } as never)));
+    expect([coin(wordy, 'WORDY').name.length, coin(wordy, 'WORDY').swapProviders]).toEqual([60, ['bebop']]);
     for (const [most, taken] of [[30, 30], [0, 50], [-5, 50], ['30', 50], [undefined, 50], [12.5, 50]]) expect(checkedSettings(answer((c) => (c.settings = { maxResources: most as number }))).settings, String(most)).toEqual({ maxResources: taken });
+  });
+});
+
+describe('coins that this version did not come with', () => {
+  const NEW: TokenInfo = { symbol: 'NEWCOIN', name: 'New Coin', address: OTHER, decimals: 6, swapProviders: ['bebop'], kind: 'token', feeEnabled: true };
+  /** This version's own settings are from this day. */
+  const MADE = Date.UTC(2026, 11, 22);
+  const heard = checkedSettings(answer((c) => c.tokens.push(NEW)));
+  /** As it comes out of a file. */
+  const read = (x: unknown) => keptSettings(JSON.parse(JSON.stringify(x)));
+
+  it('are known again after a restart, as long as what was written down makes sense', () => {
+    expect(read({ at: MADE + 1, chain: heard })).toEqual(heard);
+    const strange = checkedSettings(answer((c) => (c.forwarderAddress = OTHER)));
+    expect(read({ at: MADE + 1, chain: strange })?.strange).toBe(`forwarderAddress ${OTHER}`);
+    // Somebody took the word out of the file: it is worked out again.
+    expect(read({ at: MADE + 1, chain: { ...strange, strange: undefined } })?.strange).toBe(`forwarderAddress ${OTHER}`);
+    const odd = [undefined, null, 'x', 5, [], {}, { at: MADE + 1 }, { at: MADE + 1, chain: null }, { at: MADE + 1, chain: { ...heard, tokens: [] } }, { at: MADE + 1, chain: { ...heard, chainId: 97 } }, { at: MADE + 1, chain: { ...heard, forwarderAddress: 'x' } }];
+    for (const x of odd) expect(keptSettings(x), JSON.stringify(x)?.slice(0, 80)).toBeUndefined();
+    // The bot does not begin with a chain that was switched off then: it asks at once anyway.
+    expect(read({ at: MADE + 1, chain: { ...heard, enabled: false } })).toBeUndefined();
+  });
+
+  it('are all that counts of a note that is older than this version', () => {
+    const then = checkedSettings(answer((c) => {
+      c.forwarderAddress = OTHER.replaceAll('66', '55');
+      c.tokens.push(NEW);
+      c.tokens = c.tokens.filter((t) => t.symbol !== 'PEPE');
+    }));
+    expect([then.strange, coin(then, 'PEPE').swapProviders]).toEqual([expect.stringMatching(/^forwarderAddress/), []]);
+    for (const at of [MADE, MADE - 86_400_000, undefined, 'soon']) {
+      const now = read({ at, chain: then })!;
+      expect([now.strange, now.forwarderAddress, coin(now, 'PEPE')], String(at)).toEqual([undefined, known.forwarderAddress, coin(known, 'PEPE')]);
+      // This one it had to leave out: nobody has said yet that it can still be traded.
+      expect(coin(now, 'NEWCOIN')).toEqual({ ...NEW, swapProviders: [] });
+    }
+  });
+
+  it('are told to a phone, and so is what can no longer be traded', () => {
+    expect(changedCoins(known)).toEqual([]);
+    expect(withCoins([])).toBe(known);
+    const now = checkedSettings(answer((c) => {
+      c.tokens.push(NEW);
+      c.tokens.find((t) => t.symbol === 'PEPE')!.swapProviders = [];
+    }));
+    expect(changedCoins(now).map((t) => [t.symbol, t.swapProviders])).toEqual([['PEPE', []], ['NEWCOIN', ['bebop']]]);
+    const there = withCoins(JSON.parse(JSON.stringify(changedCoins(now))));
+    expect(there.tokens).toEqual(now.tokens);
+    // One that is back is no news any more.
+    expect(changedCoins(checkedSettings(answer(() => 0), checkedSettings(answer((c) => (c.tokens = c.tokens.filter((t) => t.symbol !== 'PEPE'))))))).toEqual([]);
+    // Only coins are taken, and only what makes sense. The contracts are this version's own.
+    for (const x of [undefined, null, 'x', {}, [null, 5, {}, { symbol: 'X' }]]) expect(withCoins(x), JSON.stringify(x)).toBe(known);
+    expect({ ...there, tokens: 0 }).toEqual({ ...known, tokens: 0 });
+    expect(coin(withCoins([{ ...NEW, symbol: 'PEPE' }]), 'PEPE').address).toBe(coin(known, 'PEPE').address);
+  });
+
+  it('may be put right by AnomaPay, down to how finely they are divided', () => {
+    const finer = checkedSettings(answer((c) => c.tokens.push({ ...NEW, decimals: 8 })), heard);
+    expect(coin(finer, 'NEWCOIN')).toEqual({ ...NEW, decimals: 8 });
+    expect(coin(withCoins(changedCoins(finer)), 'NEWCOIN').decimals).toBe(8);
+  });
+
+  it('are never more than a phone can take', () => {
+    const many = (n: number, from: number): TokenInfo[] => Array.from({ length: n }, (_, i) => ({ ...NEW, symbol: `C${from + i}`, address: `0x${(from + i).toString(16).padStart(40, '0')}` }));
+    let chain = known;
+    for (const round of [1, 2, 3]) {
+      chain = checkedSettings(answer((c) => c.tokens.push(...many(900, round * 1000))), chain);
+      expect(chain.tokens).toHaveLength(500);
+    }
+    expect(withCoins(many(900, 5000)).tokens).toHaveLength(500);
+    // Whoever is there stays: it may be somebody's.
+    expect(known.tokens.every((t) => chain.tokens.some((x) => x.address === t.address))).toBe(true);
+    // Nor does it matter where in the list the ones stand that this version came with.
+    const last = checkedSettings(answer((c) => c.tokens.unshift(...many(900, 1000))));
+    expect(last.tokens.slice(0, known.tokens.length)).toEqual(known.tokens);
+  });
+
+  it('go by their contract while nobody has named them, and nothing is said of how many there are', () => {
+    const [address, pepe] = [`0x${'aB'.repeat(20)}`, coin(known, 'PEPE')];
+    const there = tokenAt(known, address);
+    expect(there).toMatchObject({ symbol: address.toLowerCase(), decimals: 18, swapProviders: [] });
+    expect([tokenAt(known, pepe.address.toUpperCase().replace('X', 'x')), tokenCalled(known, 'PEPE'), tokenCalled(known, there.symbol), tokenCalled(known, 'NOPE')]).toEqual([pepe, pepe, { ...there, address: there.symbol }, undefined]);
+    expect([there.symbol, 'PEPE', address.slice(0, -1)].map(isNameless)).toEqual([true, false, false]);
+    expect((['en', 'ko'] as const).map((lang) => quantity(5e-12, coinOf(there.symbol, lang)))).toEqual(['a coin that is not on the list (0xabab…ababab)', '목록에 없는 코인 (0xabab…ababab)']);
+    expect(coinLabel(coinOf(there.symbol, 'en'))).toBe('0xabab…ababab');
+    expect(quantity(1_234_000, coinOf('PEPE'))).toBe('1,234,000 PEPE');
+    expect(quantity(1234.5, coinOf('USDT'))).toBe('1,234.5 USDT');
+    // Once AnomaPay has named it, it has a name.
+    expect(tokenAt(heard, OTHER.toUpperCase().replace('X', 'x'))).toEqual(NEW);
+    expect(tokenCalled(heard, OTHER)).toEqual(NEW);
   });
 });
 
@@ -116,8 +210,9 @@ describe('the bot while it runs', () => {
   it('goes on with what it has when the settings are odd or out of reach, and says so once', async () => {
     const chain = { ...known };
     const said: Array<[string, unknown]> = [];
+    const kept: ChainSettings[] = [];
     let next: () => unknown = () => ({});
-    const renew = renewal(chain, async () => next(), (what, why) => said.push([what, why]));
+    const renew = renewal(chain, async () => next(), (what, why) => said.push([what, why]), (now) => void kept.push(now));
     const round = async (now: () => unknown) => {
       next = now;
       await renew();
@@ -128,13 +223,17 @@ describe('the bot while it runs', () => {
     expect(await round(() => ({}))).toEqual([`${none} | AnomaPay's settings make no sense: no networks`]);
     expect(await round(() => { throw new Error('451'); })).toEqual([]);
     expect(chain).toEqual(known);
+    expect(kept).toEqual([]);
     expect(await round(() => answer(() => 0))).toEqual([]);
+    expect(kept.splice(0)).toEqual([chain]);
     expect(await round(() => { throw new Error('451'); })).toEqual([`${none} | 451`]);
 
     expect(await round(() => answer((c) => (c.enabled = false)))).toEqual([expect.stringMatching(/^AnomaPay has switched BNB Chain off/)]);
     expect(chain).toEqual({ ...known, enabled: false });
+    expect(kept).toEqual([]);
     expect(await round(() => answer((c) => (c.protocolAdapterAddress = OTHER)))).toEqual([`AnomaPay names contracts that this version does not know | protocolAdapterAddress ${OTHER}`]);
     expect(chain).toMatchObject({ enabled: true, protocolAdapterAddress: OTHER });
+    expect(kept).toHaveLength(1);
     expect(await round(() => answer((c) => (c.protocolAdapterAddress = OTHER)))).toEqual([]);
     expect(await round(() => answer(() => 0))).toEqual([]);
     expect(chain.strange).toBeUndefined();

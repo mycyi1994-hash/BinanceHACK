@@ -20,7 +20,7 @@ import type { Wanted } from '../purse';
 import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { Trouble, contractsIn, explain, raw } from '../trouble';
+import { Trouble, contractsIn, explain, raw, reassure } from '../trouble';
 import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paperToBe, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
@@ -55,7 +55,7 @@ export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest >
 /** AnomaPay already holds the request, signed. The person ought to know that before they decide. */
 export const handedEarly = (early: boolean | undefined): string => (early ? remark('alert', t().review.early) : '');
 /** Why it did not work, and where more about it stands. */
-export const failure = (e: unknown): string => `${remark('alert', explain(e, state.lang), 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
+export const failure = (e: unknown, why = explain(e, state.lang)): string => `${remark('alert', why, 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
 /** The button under it: once more, or all the same where that is for the person to decide. */
 export function goOn(button: ReturnType<typeof changing>, e: unknown, load: () => Promise<void>): void {
   const contracts = contractsIn(e);
@@ -226,14 +226,15 @@ export const review = (ask: Ask): Screen => () => {
       if (page.live) wrong(e);
     }
   };
-  const wrong = (e: unknown): void => {
+  const wrong = (e: unknown, pressed = false): void => {
     log(`failed: ${raw(e)}`);
     // Trying again does not help an order that is over.
     const last = order && whenOver(e);
     if (last) return turnInto(last);
     buzz('error');
     p = undefined;
-    said = failure(e);
+    // Whoever has said yes already may think that something went out.
+    said = pressed ? failure(e, reassure(e, state.lang, 'step', practice)) : failure(e);
     draw();
     goOn(button, e, () => {
       said = '';
@@ -262,7 +263,7 @@ export const review = (ask: Ask): Screen => () => {
       if (page.live) begin(p!);
     } catch (e) {
       if (!page.live) return;
-      if (!(e instanceof FeeRose)) return wrong(e);
+      if (!(e instanceof FeeRose)) return wrong(e, true);
       said = remark('alert', explain(e, state.lang), 'warn');
       p = undefined;
       await load();

@@ -4,12 +4,12 @@
 // Status: a deposit and a swap have gone through with real money. Selling and sending out
 // use the same steps and are covered by offline tests, but have not been run with real money yet.
 import { type AppResource, type Parameters, type UserKeyring, getConsumedResources, getCreatedResources, getOwnedCreatedResources, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
-import { type Hex, type PrivateKeyAccount, keccak256, stringToHex } from 'viem';
+import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
-import { balancesOf, loadAccount } from '../../src/core/balance';
+import { type Extent, type Handed, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
-import { type ChainSettings, type TokenInfo, checkedSettings, exactUnits, fromUnits } from '../../src/core/config';
+import { type ChainSettings, type Heard, type TokenInfo, checkedSettings, exactUnits, fromUnits, keptSettings, tokenCalled } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
 import { tailOf } from '../../src/core/format';
 import { costsOf } from '../../src/core/history';
@@ -31,16 +31,17 @@ const USUAL_SECONDS = 60;
 const SETTINGS_MS = 3600_000;
 /** And for so long when there was no answer, or when AnomaPay had switched BNB Chain off. */
 const SETTINGS_SOON_MS = 60_000;
+/** Whoever only wants to look does not wait longer than this for them (milliseconds). */
+const LOOK_MS = 3_000;
+/** What AnomaPay has named last on this phone (`Heard`). */
+const SETTINGS_KEY = 'settings-v1';
 /** The contracts that this version does not know and the person has said yes to. */
 const AGREED_KEY = 'agreed-contracts-v1';
 /** Answers that have nothing to do with the request itself: the line, the load, the region. */
 const NOT_THE_REQUEST = [408, 429, 451, 502, 503, 504];
 
-/**
- * A name for a record. Its nonce and random seed are unique to it, and they are its secret too, so
- * the name is a one-way digest of them: it is written down on this phone.
- */
-export const recordId = (r: { nonce: string; randSeed: string }) => keccak256(stringToHex(`${r.nonce}:${r.randSeed}`)).slice(2, 26);
+/** So many of the newest requests of this phone are remembered, with what each uses up and makes. */
+const REQUESTS = 20;
 
 /** Names of records, each forgotten after a while. Kept in the browser, so that closing the app or a second tab changes nothing. */
 class Recent {
@@ -65,6 +66,15 @@ class Recent {
   }
 }
 
+/** What stands in the browser under a name of ours may still be anything. */
+function extentIn(kept: unknown): Extent | undefined {
+  const x = kept as Extent | null;
+  return Number.isInteger(x?.made) && Number.isInteger(x?.used) && ['number', 'undefined'].includes(typeof x?.lessSince) ? x! : undefined;
+}
+
+/** The requests of an account, as far as what stands there can be one. */
+const requestsIn = (kept: unknown): Handed[] => (Array.isArray(kept) ? kept.filter((x) => Array.isArray(x?.used) && Array.isArray(x?.made)) : []);
+
 export class Wallet implements Purse {
   readonly practice = false;
   readonly keyring: UserKeyring;
@@ -74,6 +84,10 @@ export class Wallet implements Purse {
   private indexer = new AnomaPayIndexer(undefined, loggedFetch);
   /** `good`: how long they are used without asking again (milliseconds). */
   private settings?: { at: number; good: number; chain: Promise<ChainSettings> };
+  /** The newest settings that AnomaPay itself has named on this phone, today or on another day. */
+  private known = keptSettings(memory.read(SETTINGS_KEY));
+  /** Why the last question about them had no good answer, if it had none. */
+  private silent?: unknown;
   private agreed?: string;
   private registered = false;
   /** AnomaPay has turned down a question about the fee for its made-up signature, and answered the same one signed by the account. */
@@ -82,6 +96,12 @@ export class Wallet implements Purse {
   private spent: Recent;
   /** Records of finished transactions that belong to this account: the indexer does not list them yet. */
   private coming: Recent;
+  /** What the newest requests of this phone use up and make: also here, for a browser that keeps nothing. */
+  private requests: Handed[] = [];
+  /** Under this name they stand in the browser. */
+  private handed: string;
+  /** Under this name stands how much of the account there was to read so far (`Extent`). */
+  private seen: string;
   /** How long to keep asking AnomaPay how a transaction ended, and how often (milliseconds). */
   patience = { total: 300_000, pause: 2000 };
 
@@ -92,6 +112,8 @@ export class Wallet implements Purse {
     const mine = tailOf(this.payAddress);
     this.spent = new Recent(`spent-v1-${mine}`, 10 * 60_000);
     this.coming = new Recent(`coming-v1-${mine}`, 3 * 60_000);
+    this.handed = `handed-v1-${mine}`;
+    this.seen = `seen-v1-${mine}`;
   }
 
   /** What the bot server may know: the two addresses and the see-only keys. */
@@ -103,13 +125,16 @@ export class Wallet implements Purse {
   chain(): Promise<ChainSettings> {
     const old = this.settings;
     if (old && ago(old.at) < old.good) return old.chain;
-    const next = { at: now(), good: SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s)) };
+    const next = { at: now(), good: SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s, this.known)) };
     next.chain = next.chain.then(
       (chain) => {
-        if (!chain.enabled) next.good = SETTINGS_SOON_MS;
+        this.silent = undefined;
+        if (chain.enabled) memory.write(SETTINGS_KEY, { at: now(), chain: (this.known = chain) } satisfies Heard);
+        else next.good = SETTINGS_SOON_MS;
         return chain;
       },
       (e) => {
+        this.silent = e;
         // They hardly ever change, so older ones are better than none.
         if (this.settings === next) this.settings = old && { at: now(), good: SETTINGS_SOON_MS, chain: old.chain };
         if (old) return old.chain;
@@ -118,6 +143,25 @@ export class Wallet implements Purse {
     );
     this.settings = next;
     return next.chain;
+  }
+
+  /**
+   * The settings for somebody who only looks. The records of the account lie with another server of
+   * AnomaPay's. So when the one that names the settings is silent or slow, those it has named before
+   * will do. But where it turns the whole region away, this app does not look for a way around that.
+   */
+  private async forLooking(): Promise<ChainSettings> {
+    const asked = this.chain();
+    const { known } = this;
+    if (!known) return asked;
+    const inTime = LOOK_MS - ago(this.settings!.at);
+    return Promise.race([
+      asked.catch((e) => {
+        if (e instanceof ApiError && e.regionBlocked) throw e;
+        return known;
+      }),
+      new Promise<ChainSettings>((ok) => setTimeout(() => ok(known), inTime)),
+    ]);
   }
 
   /** What keeps this app from moving money with these settings of AnomaPay, if anything does. */
@@ -157,22 +201,30 @@ export class Wallet implements Purse {
   }
 
   async balances(): Promise<Balances> {
-    const chain = await this.chain();
+    const chain = await this.forLooking();
     const v = viewKeysOf(this.keyring);
-    const { unspent, steps, records } = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain);
+    // Of two readings at the same time, the older one must not look as if something were missing.
+    const before = extentIn(memory.read(this.seen));
+    const found = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain, { handed: [...requestsIn(memory.read(this.handed)), ...this.requests] });
+    const { extent, whole } = weigh(found, before, now());
+    memory.write(this.seen, extent);
+    if (!whole) throw new Trouble({ code: 'forgetful' });
+    const { unspent, steps, records } = found;
     const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling } = this.usable(unspent);
     const bySymbol = balancesOf(usable, chain);
     // A cost is only shown when the past adds up to exactly what is there now.
     const adds = (p: { symbol: string; amount: number }) => {
-      const have = Number(exactUnits(bySymbol.get(p.symbol) ?? 0n, this.token(chain, p.symbol).decimals));
+      const have = Number(exactUnits(bySymbol.get(p.symbol) ?? 0n, tokenCalled(chain, p.symbol)!.decimals));
       return Math.abs(have - p.amount) <= have * 1e-6;
     };
     const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
     // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
     const synced = here ? here.synced : bySymbol.size > 0;
-    return { of: this.payAddress, bySymbol, unspent: usable, own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])), synced, settling, past: steps, costs };
+    // Another phone with the same 24 words may have traded a moment ago. This one knows nothing of it.
+    const half = halfWritten(records, now());
+    return { chain, silent: this.silent, of: this.payAddress, bySymbol, unspent: usable, own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])), synced, settling: settling || half, past: steps, costs };
   }
 
   /**
@@ -250,6 +302,8 @@ export class Wallet implements Purse {
     // closed in between. They come back when AnomaPay says that nothing became of the request, and
     // after a while without any word from it.
     this.spent.add(request.used);
+    this.requests.push({ used: request.used, made: request.made });
+    memory.write(this.handed, [...requestsIn(memory.read(this.handed)), ...this.requests.slice(-1)].slice(-REQUESTS));
     // Asked alongside, like the official app does: how long AnomaPay expects to need right now.
     const expected = this.backend.estimateDuration(chain.chain, parameters).catch(() => USUAL_SECONDS);
     const taken = await this.backend.submit(chain.chain, parameters).catch((e: unknown) => {
