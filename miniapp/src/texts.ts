@@ -53,7 +53,7 @@ const en = {
   backup: {
     head: 'Your 24 words', sub: 'Whoever has these words has your money. Write them on paper. No photo, no message.',
     only: 'They bring this account back in this app only. In another wallet they open a different, empty one.',
-    show: 'Show the words', wrote: 'I wrote them down',
+    show: 'Show the words', veil: 'Look around first. Nobody else should see this.', wrote: 'I wrote them down',
     ask: (n: number) => `Which word is number ${n}?`, askSub: 'Look at your paper.',
     of: (i: number, n: number) => `${i} of ${n}`,
     wrong: (n: number) => `That was not word ${n}. Look at your paper, then we start over with other words.`,
@@ -71,7 +71,7 @@ const en = {
 
   home: {
     mine: 'You see', others: 'Others see',
-    profit: (money: string, pct: string) => `${money} (${pct}) since you bought`,
+    balance: 'Your balance', profit: (money: string, pct: string) => `${money} (${pct}) since you bought`,
     empty: 'Nothing in here yet', emptySub: 'Put in a little USDT, and then buy your first coin.',
     have: 'What you have', latest: 'Latest', seeAll: 'See all',
     unpriced: 'Some coins have no price right now. They are left out of the total.',
@@ -89,9 +89,7 @@ const en = {
   coin: { day: 'Last 24 hours', have: 'You have', worth: 'Worth', paid: 'You paid', result: 'Result', more: 'Buy more', sellIt: 'Sell', noPrice: 'no price right now' },
 
   eye: {
-    caption: 'Your balance. A stranger cannot read it.',
-    here: 'This account', ordinary: 'An ordinary bot',
-    ordinaryCaption: 'With an ordinary bot, anyone could read this.',
+    card: 'Your account, as others see it', ordinary: 'With an ordinary bot',
     address: 'Your address', balance: 'Balance', coins: 'Coins', trades: 'Trades',
     tradesCount: (n: number) => (n === 1 ? '1 trade' : `${n} trades`), noCoins: 'none',
     ordinaryNote: 'An ordinary bot trades from one address. Whoever finds it sees your balance, your coins and every trade you ever made there.',
@@ -122,12 +120,13 @@ const en = {
 
   trade: {
     have: (what: string) => `You have ${what}`, see: 'See the price', pickBuy: 'What would you like to buy?', pickSell: 'What would you like to sell?',
-    search: 'Search', none: 'Nothing found', memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins',
+    search: 'Coin or stock name', clear: 'Clear', none: 'Nothing here has that name.', memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins',
     notEnough: 'More than you have', number: 'Use a dot for decimals, for example 2.5',
-    noCash: 'You have no USDT to spend yet', noCoins: 'You have no coins to sell yet',
+    noCash: 'No USDT yet', noCoins: 'You have no coins to sell yet', noCoinsSub: 'Buy your first one. A dollar is enough.',
+    flip: 'Switch between buying and selling',
   },
   review: {
-    buy: (coin: string, money: string) => `Buy ${coin}<br>with ${money}`, sell: (what: string) => `Sell<br>${what}`,
+    buy: (coin: string) => `Buy ${coin}`, sell: (coin: string) => `Sell ${coin}`,
     getting: 'Getting AnomaPay’s price', gets: 'You get', pays: 'You pay', fee: 'AnomaPay fee', takes: 'Takes', minute: 'about a minute', price: 'Price',
     ago: (s: number, by: string) => `${s} s ago · ${by}`, old: 'checked again when you approve',
     seen: 'What others will see',
@@ -200,7 +199,7 @@ const en = {
     open: 'An ordinary address: the amount and this address will be in the open.', hidden: 'An AnomaPay account: nobody else can see who paid whom, or how much.',
     notBack: 'Do not use the wallet you paid in from. That would tie both ends together.',
     much: 'How much?', check: 'Check it',
-    review: (what: string) => `Send<br>${what}`, to: 'To', account: 'AnomaPay account', wallet: 'ordinary address', gets: 'They get', left: 'Fee',
+    review: (coin: string) => `Send ${coin}`, to: 'To', account: 'AnomaPay account', wallet: 'ordinary address', gets: 'They get', left: 'Fee',
     final: 'This cannot be undone.', go: 'Send it', nothing: 'There is nothing to send yet.',
   },
   records: {
@@ -212,6 +211,12 @@ const en = {
     head: 'Settings', language: 'Language', words: 'My 24 words', checked: 'checked', unchecked: 'not checked yet',
     limits: 'My limits', perBuy: 'Most per buy', perDay: 'Most per day', fall: 'Tell me when a coin falls', rise: 'Tell me when a coin rises', none: 'no limit',
     limitsNote: 'The bot refuses chat orders above your limits.',
+    why: {
+      maxPerTrade: 'The bot takes no order from the chat that spends more than this. On the phone you are asked once more.',
+      maxPerDay: 'Everything you buy in one day, added up. The bot takes no order from the chat that goes over it. On the phone you are asked once more.',
+      stopLossPct: 'When a coin falls this far below what you paid, the bot writes to you. It never sells by itself.',
+      takeProfitPct: 'When a coin rises this far above what you paid, the bot writes to you. It never sells by itself.',
+    },
     practice: 'Practice with pretend money', on: 'on', off: 'off',
     watch: 'The bot watches this account', watchSub: 'So it can tell you when money arrives. It can never pay.',
     watchOffText: 'The bot then forgets its see-only keys, your balance and your scheduled buys, and it no longer tells you when money arrives. Your money stays where it is.', watchOff: 'Stop watching',
@@ -219,7 +224,7 @@ const en = {
     rescue: 'Key of my deposit address', rescueSub: 'To get back other coins that were sent there by mistake',
     rescueText: 'This key opens only the ordinary deposit address, not your hidden account. Typed into a wallet such as MetaMask, it reaches whatever lies at that address. Whoever has it can take what arrives there, so show it to nobody.', rescueShow: 'Show the key',
     remove: 'Take this account off this phone', removeText: 'Its key is deleted from this phone. The money stays where it is, and only the 24 words can move it.', removeDo: 'Delete the key', removeWords: 'Check my 24 words first',
-    accountHead: 'My account', account: 'My account address', accountSub: 'For payments inside AnomaPay', address: 'My deposit address', addressSub: 'For USDT on BNB Chain',
+    accountHead: 'My account', account: 'My account address', accountSub: 'For AnomaPay users', address: 'My deposit address', addressSub: 'For exchanges, wallets',
     second: 'Open another account', secondSub: 'For example if somebody may have seen your 24 words', secondText: 'You get a new account with 24 words of its own, and the bot watches that one from then on. This account stays on this phone: open it again from these settings to send its money over.', secondDo: 'Open another account',
     restore: 'Bring back another account', log: 'Log for troubleshooting', logSub: 'No keys and no words are in it.', logEmpty: 'Nothing yet.',
     open: 'Open a real account', aboutHead: 'About', source: 'Source code',
@@ -283,7 +288,7 @@ export type PhoneWords = typeof en;
 const ko: PhoneWords = {
   otherLang: 'English',
   back: '뒤로', close: '닫기', done: '완료', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
-  buy: '사기', sell: '팔기', add: '입금', send: '보내기', all: '전부', cash: '현금', today: '오늘',
+  buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', cash: '현금', today: '오늘',
   unofficial: '독립적으로 만든 공개 소스 앱이며 따로 받는 수수료가 없습니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 만 18세 이상만 쓸 수 있습니다.',
 
   paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', paid: '낸 것', got: '받은 것', sentBy: '보낸 곳', trader: '거래한 사람', amount: '금액', from: '보낸 주소', to: '받는 주소', hidden: '가려짐' },
@@ -328,7 +333,7 @@ const ko: PhoneWords = {
   backup: {
     head: '내 24개 단어', sub: '이 단어를 가진 사람이 돈의 주인입니다. 종이에 적으세요. 사진도, 메시지도 안 됩니다.',
     only: '이 단어는 이 앱에서만 이 계좌를 되살립니다. 다른 지갑에 넣으면 다른 빈 계좌가 열립니다.',
-    show: '단어 보기', wrote: '다 적었습니다',
+    show: '단어 보기', veil: '주변에 보는 사람이 없는지 먼저 확인하세요.', wrote: '다 적었습니다',
     ask: (n) => `${n}번째 단어는 무엇인가요?`, askSub: '적어 둔 종이를 보세요.',
     of: (i, n) => `${n}개 중 ${i}번째`,
     wrong: (n) => `${n}번째 단어가 아니었습니다. 종이를 확인해 보세요. 다른 단어로 다시 묻겠습니다.`,
@@ -346,7 +351,7 @@ const ko: PhoneWords = {
 
   home: {
     mine: '내가 보는 것', others: '남이 보는 것',
-    profit: (money, pct) => `산 뒤로 ${money} (${pct})`,
+    balance: '내 잔액', profit: (money, pct) => `산 뒤로 ${money} (${pct})`,
     empty: '아직 비어 있습니다', emptySub: 'USDT를 조금 넣고 첫 코인을 사 보세요.',
     have: '가진 것', latest: '최근 기록', seeAll: '전부 보기',
     unpriced: '지금 시세를 못 받은 코인이 있습니다. 합계에서 뺐습니다.',
@@ -361,12 +366,10 @@ const ko: PhoneWords = {
     botSilent: '봇이 지금 대답하지 않습니다', botSilentSub: '계좌는 봇 없이도 쓸 수 있습니다. 봇의 메시지는 늦게 올 수 있습니다.',
     came: (n) => `알림 ${n}개 더 보기`,
   },
-  coin: { day: '최근 24시간', have: '가진 양', worth: '지금 가치', paid: '산 값', result: '손익', more: '더 사기', sellIt: '팔기', noPrice: '지금 가격 없음' },
+  coin: { day: '최근 24시간', have: '가진 양', worth: '지금 가치', paid: '산 값', result: '손익', more: '추가 구매', sellIt: '판매', noPrice: '지금 가격 없음' },
 
   eye: {
-    caption: '내 잔액입니다. 남은 읽을 수 없습니다.',
-    here: '이 계좌', ordinary: '보통 봇이었다면',
-    ordinaryCaption: '보통 봇이었다면 누구나 이것을 읽습니다.',
+    card: '남이 보는 내 계좌', ordinary: '보통 봇이었다면',
     address: '내 주소', balance: '잔액', coins: '가진 코인', trades: '거래',
     tradesCount: (n) => `${n}건`, noCoins: '없음',
     ordinaryNote: '보통 봇은 주소 하나로 계속 거래합니다. 그 주소를 찾은 사람은 내 잔액, 가진 코인, 거기서 한 모든 거래를 봅니다.',
@@ -397,16 +400,17 @@ const ko: PhoneWords = {
 
   trade: {
     have: (what) => `가진 양 ${what}`, see: '가격 보기', pickBuy: '무엇을 살까요?', pickSell: '무엇을 팔까요?',
-    search: '찾기', none: '없습니다', memes: '밈코인', stocks: '주식', coins: '코인',
+    search: '코인이나 주식 이름', clear: '지우기', none: '여기에는 그런 이름이 없습니다.', memes: '밈코인', stocks: '주식', coins: '코인',
     notEnough: '가진 것보다 많습니다', number: '소수점은 점으로 써 주세요. 예: 2.5',
-    noCash: '아직 쓸 USDT가 없습니다', noCoins: '아직 팔 코인이 없습니다',
+    noCash: 'USDT가 아직 없습니다', noCoins: '아직 팔 코인이 없습니다', noCoinsSub: '첫 코인을 사 보세요. 1달러면 됩니다.',
+    flip: '구매와 판매 바꾸기',
   },
   review: {
-    buy: (coin, money) => `${money}로<br>${coin} 사기`, sell: (what) => `${what}<br>팔기`,
+    buy: (coin) => `${coin} 구매`, sell: (coin) => `${coin} 판매`,
     getting: 'AnomaPay에서 가격 받는 중', gets: '받는 것', pays: '내는 것', fee: 'AnomaPay 수수료', takes: '걸리는 시간', minute: '1분쯤', price: '가격 받은 때',
     ago: (s, by) => `${s}초 전 · ${by}`, old: '승인할 때 다시 확인',
     seen: '남에게는 이렇게 보입니다',
-    okBuy: '승인하고 사기', okSell: '승인하고 팔기', no: '안 할래요',
+    okBuy: '승인하고 구매', okSell: '승인하고 판매', no: '안 할래요',
     kinds: { real: '진짜 돈', practice: '가짜 돈' }, total: '계좌에서 나가는 돈',
     feeHigh: (pct, min) => `수수료가 거래 금액의 ${pct}입니다. ${min}쯤부터는 3% 아래로 내려갑니다.`,
     worse: (pct) => `채팅에서 본 것보다 ${pct} 적게 받습니다. 괜찮을 때만 승인하세요.`,
@@ -475,7 +479,7 @@ const ko: PhoneWords = {
     open: '보통 주소입니다. 금액과 이 주소가 누구에게나 보입니다.', hidden: 'AnomaPay 계좌입니다. 누가 누구에게 얼마를 보냈는지 다른 사람은 볼 수 없습니다.',
     notBack: '돈을 넣었던 그 지갑은 쓰지 마세요. 처음과 끝이 이어져 버립니다.',
     much: '얼마나 보낼까요?', check: '확인하기',
-    review: (what) => `${what}<br>보내기`, to: '받는 곳', account: 'AnomaPay 계좌', wallet: '보통 주소', gets: '받는 금액', left: '수수료',
+    review: (coin) => `${coin} 보내기`, to: '받는 곳', account: 'AnomaPay 계좌', wallet: '보통 주소', gets: '받는 금액', left: '수수료',
     final: '보내면 되돌릴 수 없습니다.', go: '보내기', nothing: '아직 보낼 것이 없습니다.',
   },
   records: {
@@ -487,6 +491,12 @@ const ko: PhoneWords = {
     head: '설정', language: '언어', words: '내 24개 단어', checked: '확인함', unchecked: '아직 확인 안 함',
     limits: '내 한도', perBuy: '한 번에 최대', perDay: '하루에 최대', fall: '코인이 내리면 알림', rise: '코인이 오르면 알림', none: '제한 없음',
     limitsNote: '한도를 넘는 채팅 주문은 봇이 받지 않습니다.',
+    why: {
+      maxPerTrade: '한 번에 이보다 많이 쓰는 채팅 주문은 봇이 받지 않습니다. 폰에서는 한 번 더 묻습니다.',
+      maxPerDay: '하루 동안 산 금액을 모두 더한 것입니다. 이를 넘기는 채팅 주문은 봇이 받지 않습니다. 폰에서는 한 번 더 묻습니다.',
+      stopLossPct: '코인이 산 값보다 이만큼 내리면 봇이 채팅으로 알려 줍니다. 저절로 팔지는 않습니다.',
+      takeProfitPct: '코인이 산 값보다 이만큼 오르면 봇이 채팅으로 알려 줍니다. 저절로 팔지는 않습니다.',
+    },
     practice: '가짜 돈으로 연습', on: '켜짐', off: '꺼짐',
     watch: '봇이 이 계좌를 지켜보기', watchSub: '그래야 돈이 들어올 때 알려 줍니다. 돈은 절대 보낼 수 없습니다.',
     watchOffText: '봇이 보기 전용 열쇠와 잔고, 예약 구매를 잊습니다. 돈이 들어와도 더는 알려 주지 않습니다. 돈은 그대로 있습니다.', watchOff: '지켜보기 끄기',
@@ -494,7 +504,7 @@ const ko: PhoneWords = {
     rescue: '내 입금 주소의 열쇠', rescueSub: '잘못 보낸 다른 코인을 되찾을 때',
     rescueText: '이 열쇠는 보통 입금 주소만 엽니다. 숨은 계좌는 열지 못합니다. MetaMask 같은 지갑에 넣으면 그 주소에 있는 것을 꺼낼 수 있습니다. 이 열쇠를 가진 사람은 그 주소에 들어오는 돈을 가져갈 수 있으니 아무에게도 보여 주지 마세요.', rescueShow: '열쇠 보기',
     remove: '이 폰에서 이 계좌 지우기', removeText: '이 폰에서 열쇠를 지웁니다. 돈은 그대로 있고, 24개 단어로만 움직일 수 있습니다.', removeDo: '열쇠 지우기', removeWords: '24개 단어부터 확인하기',
-    accountHead: '내 계좌', account: '내 계좌 주소', accountSub: 'AnomaPay 안에서 받을 때', address: '내 입금 주소', addressSub: 'BNB Chain의 USDT를 받을 때',
+    accountHead: '내 계좌', account: '내 계좌 주소', accountSub: 'AnomaPay에서 받을 때', address: '내 입금 주소', addressSub: '거래소에서 받을 때',
     second: '새 계좌 하나 더 만들기', secondSub: '누가 24개 단어를 봤을지 모를 때처럼', secondText: '24개 단어가 따로 있는 새 계좌가 생기고, 봇은 그때부터 새 계좌를 지켜봅니다. 지금 계좌는 이 폰에 남습니다. 설정에서 다시 열어 돈을 새 계좌로 보내면 됩니다.', secondDo: '새 계좌 만들기',
     restore: '다른 계좌 되찾기', log: '진단 기록', logSub: '열쇠와 단어는 들어 있지 않습니다.', logEmpty: '아직 없습니다.',
     open: '진짜 계좌 만들기', aboutHead: '이 앱에 대해', source: '소스 코드',

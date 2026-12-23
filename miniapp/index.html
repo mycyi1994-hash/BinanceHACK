@@ -3,16 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f5ecec" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)" />
     <title>AnomaEASY</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%23ffe11c'/%3E%3Cpath d='M15 22l34-1 .4 13.4L15.4 35.4z' fill='%23131417'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%23c4fc50'/%3E%3Cpath d='M17 22h30a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5v-2a5 5 0 0 1 5-5z' fill='%23131313'/%3E%3C/svg%3E" />
+    <link rel="apple-touch-icon" href="./touch.png" />
     <!-- Telegram's own script. src/start.ts loads it, and only when Telegram opened this page. -->
     <meta name="telegram-script" content="https://telegram.org/js/telegram-web-app.js" />
     <style>
       /* Before anything is loaded: the right colour, a sign of life, and after a while a word on what to do. */
-      html { background: #fff; color: #131417; font: 500 16px/1.5 system-ui, sans-serif }
-      @media (prefers-color-scheme: dark) { html { background: #131417; color: #f4f4f2 } }
+      html { background: #f5ecec; color: #131313; font: 500 16px/1.5 system-ui, sans-serif }
+      @media (prefers-color-scheme: dark) { html { background: #0c0c0d; color: #f7f1f1 } }
       .splash { display: grid; place-content: center; justify-items: center; gap: 20px; min-height: 100vh; padding: 24px; text-align: center }
       .splash p { max-width: 300px; margin: 0; opacity: 0; animation: late .3s 12s forwards }
       .splash.stuck p { animation: none; opacity: 1 }
@@ -22,7 +23,7 @@
   </head>
   <body>
     <main id="app">
-      <div class="splash"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c" /><path class="mark" d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417" /></svg>
+      <div class="splash"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#c4fc50" /><path class="mark" d="M17 22h30a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5v-2a5 5 0 0 1 5-5z" fill="#131313" /></svg>
         <p lang="en">This takes longer than usual. Check your connection, then close this screen and open it again.</p>
         <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요.</p>
         <noscript><p lang="en">This wallet makes its keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 지갑은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>

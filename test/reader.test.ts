@@ -71,6 +71,7 @@ describe('reading an order', () => {
       ['남은 페페 다 팔아', 'sell PEPE 1'],
       ['페페 절반 팔아줘', 'sell PEPE 0.5'],
       ['페페 절반 매도합니다', 'sell PEPE 0.5'],
+      ['페페 절반 판매해줘', 'sell PEPE 0.5'],
       ['페페 30% 매도', 'sell PEPE 0.3'],
       ['페페 30% 매도하겠습니다', 'sell PEPE 0.3'],
       ['페페 30% 팔아주면 좋겠다', 'sell PEPE 0.3'],
@@ -101,7 +102,7 @@ describe('reading an order', () => {
 
   it('asks for what is missing, and keeps what was said', () => {
     table([
-      ['buy', 'pick buy'], ['사줘', 'pick buy'], ['사기', 'pick buy'], ['sell', 'pick sell'], ['팔기', 'pick sell'],
+      ['buy', 'pick buy'], ['사줘', 'pick buy'], ['사기', 'pick buy'], ['구매', 'pick buy'], ['sell', 'pick sell'], ['팔기', 'pick sell'], ['판매', 'pick sell'],
       ['buy pepe', 'pick buy PEPE'], ['페페 사줘', 'pick buy PEPE'], ['pepe', 'pick buy PEPE'], ['페페 가격 알려줘', 'pick buy PEPE'],
       ['buy 10 usdt', 'pick buy 10'], ['10달러', 'pick buy 10'], ['주식 사고 싶어', 'pick buy stock'], ['buy some memecoins', 'pick buy meme'],
       ['sell pepe', 'pick sell PEPE'], ['페페 팔아', 'pick sell PEPE'], ['sell half', 'pick sell 0.5'], ['다 팔아', 'pick sell 1'],
@@ -145,7 +146,7 @@ describe('reading an order', () => {
       ['balance', 'balance'], ['잔고', 'balance'], ['/balance', 'balance'], ['내 수익 얼마야', 'balance'], ['페페 얼마나 있어?', 'balance'],
       ['what others see', 'eye'], ['stranger', 'eye'], ['남의 눈', 'eye'], ['who can see my trades', 'eye'],
       ['입금', 'deposit'], ['입금 주소 알려줘', 'deposit'], ['add money', 'deposit'], ['출금', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['규칙', 'rules'], ['stop loss 10%', 'rules'], ['손절 걸어줘', 'rules'],
-      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살까', 'tokens'],
+      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['예약 구매', 'plans'], ['예약 매수', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살까', 'tokens'],
       ['help', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
       ['한국어', 'language'], ['switch to english', 'language'], ['thanks!', 'thanks'], ['고마워', 'thanks'], ['delete my data', 'forget'],
     ]);

@@ -6,7 +6,7 @@ import { type Link, linkBot, linkQuietly, newAccount, setLang, setWordsChecked, 
 import { state, t } from '../state';
 import { inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
-import { esc, icon, kv, note, paper, pill, remark, steps, topRow } from '../ui';
+import { blank, coin, disc, esc, group, icon, kv, logo, note, paper, pill, remark, steps, topRow } from '../ui';
 import { restore, words } from './backup';
 import { EXAMPLE_ADDRESS } from './eye';
 import { home, toPractice } from './home';
@@ -28,8 +28,9 @@ function first(): void {
   const w = t().welcome;
   // A bot that was started for practice only has no real accounts.
   const real = state.me?.mode !== 'practice';
-  const page = show(`${topRow({ back: needsArrow(), right: `<button id="lang" class="chip">${t().otherLang}</button>` })}
-    <div class="hero draw">${paper([[t().paper.paid, '3 USDT'], [t().paper.got, '742,500 PEPE'], [t().paper.trader, `<span class="cover open num">${shortAddress(EXAMPLE_ADDRESS)}</span>`]])}</div>
+  // On one side of the record a coin that everybody knows, on the other what is left of it to see.
+  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang">${t().otherLang}</button>` })}
+    <div class="hero draw">${disc(coin('PEPE'), 'known')}${blank('hidden')}${paper([[t().paper.paid, '3 USDT'], [t().paper.got, '742,500 PEPE'], [t().paper.trader, `<span class="cover open num">${shortAddress(EXAMPLE_ADDRESS)}</span>`]])}</div>
     <h1 class="slogan">${w.head}</h1><p class="sub">${w.sub}</p>
     <div class="foot">${real ? pill('open', w.open) : ''}${pill('try', w.tryIt, real ? 'soft' : 'main')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
   page.on('lang', () => {
@@ -70,9 +71,9 @@ const created = (restored: boolean, link: Promise<Link | 'failed'>): Screen => (
   const w = t().created;
   const name = telegramUser()?.name;
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
-  const page = show(`${topRow()}<span class="stampmark">${icon('check', 28, 3)}</span><h1>${restored ? w.headBack : w.head}</h1>
-    ${restored ? '' : steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub, at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}
-    <div id="bot" aria-live="polite">${inTelegram ? watched : remark('eye', w.onlyYou)}</div>
+  const page = show(`${topRow()}<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${restored ? w.headBack : w.head}</h1>
+    ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub, at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
+    <div id="bot" class="notices" aria-live="polite">${inTelegram ? watched : remark('key', w.onlyYou)}</div>
     <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`);
   const tell = (how: Link | 'failed') => {
     if (!page.live || how === 'none' || how === 'linked') return;
@@ -96,7 +97,7 @@ function known(theirs?: string): void {
   const w = t().known;
   const asleep = state.missing === 'asleep';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${asleep ? w.wakeNote : w.sub}</p>
-    ${theirs ? `<div class="rows">${kv(w.theirs, shortAddress(theirs))}</div><p class="said">${w.freshNote}</p>` : ''}
+    ${theirs ? `<div class="stack">${group([kv(w.theirs, shortAddress(theirs))])}</div><p class="said below">${w.freshNote}</p>` : ''}
     <div class="foot">${asleep ? pill('wake', w.wake) : ''}${pill('restore', w.restore, asleep ? 'soft' : 'main')}${pill('fresh', w.fresh, 'soft')}${pill('try', t().welcome.tryIt, 'bare')}</div>`);
   page.on('wake', async () => {
     if (!(await wakeAccount())) throw new Trouble({ code: 'notWoken' });

@@ -14,7 +14,7 @@ import { marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, explain, raw } from '../trouble';
-import { bar, coin, esc, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, small, topRow, wait } from '../ui';
+import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
 import { home } from './home';
 import { logSheet, toChat } from './message';
 import { over as whenOver } from './order';
@@ -61,11 +61,10 @@ export const review = (ask: Ask): Screen => () => {
   const { side, symbol, practice, shown } = ask.order ? { ...ask.order, practice: ask.order.practice === true, shown: Number(ask.order.sellAmount) } : ask;
   const money = purseFor(practice)!;
   const [give, get] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
-  const title = (given: number) => (side === 'buy' ? w.buy(label(coin(symbol)), leg(given, CASH_SYMBOL)) : w.sell(leg(given, symbol)));
   const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}
-    <h1 id="title">${title(shown)}</h1>
+    <h1>${(side === 'buy' ? w.buy : w.sell)(label(coin(symbol)))}</h1>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <div class="rows" id="rows" aria-live="polite"></div>
+    <div id="rows" class="stack near" aria-live="polite"></div>
     <h2 class="part">${w.seen}</h2><div id="paper"></div>
     <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
   const button = changing(page.el('approve'));
@@ -97,19 +96,24 @@ export const review = (ask: Ask): Screen => () => {
     return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', price, fee, ...staysBehind(d.rest, d.sell)];
   }
 
+  /** What is given and what is got, one above the other. */
+  const pair = () => {
+    const half = (name: string, n: number | undefined, of: string) => sideOf({ name, figure: `<div class="figure num">${n === undefined ? wait(4) : figure(n, of)}</div>`, token: tokenOf(coin(of)) });
+    // "Everything" is only known once the fee is.
+    const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
+    return `<div class="pair fixed">${half(w.pays, given, give)}${half(w.gets, p?.received, get)}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
+  };
   const draw = () => {
-    if (p) page.fill('title', title(p.given));
     const rows = [
-      kv(w.gets, p ? leg(p.received, get) : wait(7)),
-      kv(w.pays, p ? leg(p.given, give) : wait(4)),
       kv(w.fee, p ? `${small(p.feeGiven, give)} · ${share(p.feeGiven / p.given)}` : wait(6)),
       kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)),
       kv(w.takes, w.minute),
       // The seconds are written by themselves, see `tick`, and nobody has to hear every one of them.
       kv(w.price, `<span id="age" aria-live="off">${wait(6)}</span>`),
     ];
-    page.fill('rows', !p && said ? '' : rows.join(''));
-    page.fill('paper', paper([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]], { small: true }));
+    page.fill('rows', !p && said ? '' : pair() + group(rows));
+    page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
+    page.fill('paper', paper([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]], { plain: true }));
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     tick();
   };

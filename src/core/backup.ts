@@ -24,6 +24,9 @@ export function secretIn(text: string): 'words' | 'key' | undefined {
   return (words.length >= 8 && known === words.length) || (words.length >= 12 && known >= words.length * 0.8) ? 'words' : undefined;
 }
 
+/** The same without a word that is still being typed: the last one counts once something follows it. */
+export const finishedWordsIn = (text: string): string[] => wordsIn(text).slice(0, /[a-z]$/i.test(text) ? -1 : undefined);
+
 /** The first word that is in no list, with its place (from 1). */
 export function oddWord(words: string[]): { place: number; word: string } | undefined {
   const at = words.findIndex((x) => !KNOWN.has(x));

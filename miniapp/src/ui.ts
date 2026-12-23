@@ -1,26 +1,34 @@
-// Small building blocks of the screens, as HTML. Two of them carry the whole idea: yellow marks
-// what only you see, and the black bar marks what everybody else gets to see of you.
+// Small building blocks of the screens, as HTML. Two materials carry the whole idea: lime is what
+// only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL } from '../../src/core/config';
 import { amount, cash, held } from '../../src/core/format';
-import { barOf, esc, icon, type Icon, kv } from './marks';
+import { barOf, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
 
-export { esc, icon, type Icon, kv };
+export { esc, icon, type Icon, kv, logo };
 
-/** The black bar. For a screen reader it says "hidden". */
+/** A value that nobody gets to read. For a screen reader it says "hidden". */
 export const bar = (width?: number) => barOf(t().paper.hidden, width);
+/** A value that everybody gets to read, and that says who it was. */
+export const open = (text: string) => `<span class="open">${text}</span>`;
 /** A grey shimmer where a value is still on its way. */
 export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i>`;
 
-/** A page of the public record: always white paper, whoever looks at it. */
-export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; small?: boolean; id?: string } = {}) =>
-  `<div class="paper${o.small ? ' s' : ''}"${o.id ? ` id="${o.id}"` : ''}>${o.small ? '' : `<div class="cap"><span>${o.left ?? t().paper.cap}</span><span class="num">${o.right ?? t().paper.anyone}</span></div>`}${rows.map(([k, v]) => kv(k, v)).join('')}</div>`;
+/**
+ * A page of the public record, as everybody else gets it. `naked`: the way an ordinary bot leaves
+ * it, in red. `plain`: without its headline, where the screen has already said what it is.
+ */
+export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean; naked?: boolean } = {}) =>
+  `<div class="paper${o.naked ? ' naked' : ''}">${o.plain ? '' : `<div class="cap"><span>${o.left ?? t().paper.cap}</span><span class="num">${o.right ?? t().paper.anyone}</span></div>`}${rows.map(([k, v]) => kv(k, v)).join('')}</div>`;
 
-export type PillKind = 'main' | 'go' | 'soft' | 'bare';
-/** `go` is yellow and reserved for the one button that moves money. */
+export type PillKind = 'main' | 'go' | 'soft' | 'bare' | 'alarm';
+/** `go` is lime and kept for the one button that moves money. `alarm` is red and takes something away. */
 export const pill = (id: string, text: string, kind: PillKind = 'main', disabled = false) =>
   `<button id="${id}" class="pill${kind === 'main' ? '' : ` ${kind}`}"${disabled ? ' disabled' : ''}>${text}</button>`;
+
+/** Rows that belong together, on one card. */
+export const group = (rows: string[]) => `<div class="group">${rows.join('')}</div>`;
 
 /** A notice. With `act` it can be pressed, see `Page.acts`. */
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
@@ -31,19 +39,23 @@ export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div
 
 /** Two choices next to each other with a thumb that slides between them. */
 export const segments = (id: string, labels: [string, string], at: 0 | 1, extra = '') =>
-  `<div class="seg ${extra}" id="${id}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
+  `<div class="seg${extra && ` ${extra}`}" id="${id}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
 
 export const steps = (rows: Array<{ text: string; sub?: string; at: 'done' | 'now' | 'next' }>) =>
   `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
 
 /** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. */
-export const topRow = (o: { back?: boolean; middle?: string; right?: string } = {}) =>
-  `<div class="top"><span>${o.back ? `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>` : ''}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>`;
+export const topRow = (o: { back?: boolean; left?: string; middle?: string; right?: string } = {}) =>
+  `<div class="top"><span>${o.back ? `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>` : (o.left ?? '')}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>`;
 
 // ---------- coins and amounts ----------
 
 export const coin = (symbol: string, token?: TokenInfo): Coin => coinOf(symbol, state.lang, token);
-export const disc = (c: Coin, small = false) => `<span class="disc${small ? ' s' : ''}" aria-hidden="true">${c.emoji}</span>`;
+export const disc = (c: Coin, as = '') => discOf(c.emoji, as);
+/** A hidden coin: the same glass, and nothing on it. */
+export const blank = (as = '') => discOf('', as);
+/** No coin, only a sign: money that came in or went out. */
+export const flat = (name: Icon) => `<span class="disc flat" aria-hidden="true">${icon(name)}</span>`;
 export const label = (c: Coin) => esc(coinLabel(c));
 
 /** The amount alone: "10", "2,311,904", "0.0237". */
@@ -60,6 +72,18 @@ export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? 
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
+/** One side of a deal: what it is called, how much, and of what. `token`: a pill that may be a button. */
+export const side = (o: { name: string; right?: string; figure: string; token: string; below?: string }) =>
+  `<div class="leg"><div class="label"><div>${o.name}</div>${o.right ?? ''}</div>${o.figure}${o.token}${o.below ?? ''}</div>`;
+export const token = (c: Coin) => `<span class="token">${disc(c, 's')}${label(c)}</span>`;
+
+/** Long numbers get smaller instead of running into what stands next to them. */
+export function fit(box: HTMLElement): void {
+  box.style.setProperty('--fit', '1');
+  const [room, need] = [box.clientWidth, box.scrollWidth];
+  if (room > 0 && need > room) box.style.setProperty('--fit', String(Math.max(0.4, room / need - 0.01)));
+}
+
 /** An address in groups of four, so it can be compared by eye. */
 export const grouped = (address: string) => `<span class="addr">${(address.match(/.{1,4}/g) ?? []).map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
 
@@ -67,11 +91,12 @@ const two = (n: number) => String(n).padStart(2, '0');
 /** "2026-12-22 18:42", in the phone's own time. */
 export const stamp = (at: number): string => {
   const d = new Date(at);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${timeOf(at)}`;
 };
-/** "today 18:42" or "22 Dec 18:42" / "12월 22일 18:42". */
-export const when = (at: number, clock = true): string => {
+/** "today" or "22 Dec" / "12월 22일". */
+export const dayOf = (at: number): string => {
   const d = new Date(at);
-  const day = d.toDateString() === new Date().toDateString() ? t().today : d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-GB', { day: 'numeric', month: state.lang === 'ko' ? 'long' : 'short' });
-  return clock ? `${day} ${two(d.getHours())}:${two(d.getMinutes())}` : day;
+  return d.toDateString() === new Date().toDateString() ? t().today : d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-GB', { day: 'numeric', month: state.lang === 'ko' ? 'long' : 'short' });
 };
+/** "18:42". */
+export const timeOf = (at: number): string => `${two(new Date(at).getHours())}:${two(new Date(at).getMinutes())}`;

@@ -1,7 +1,7 @@
 // Buying and selling: how much, of what. The price comes on the next screen.
 import { type Coin, coinLabel, coinOf, shelfOf } from '../../../src/core/coins';
 import { CASH_SYMBOL, numberOf, toUnits, tradableTokens } from '../../../src/core/config';
-import { dollars, held, percent, price } from '../../../src/core/format';
+import { held, percent, price } from '../../../src/core/format';
 import { ROUND_AMOUNTS } from '../../../src/core/hiding';
 import { lastTrade } from '../../../src/core/trail';
 import { Amount, type Entry, attachEntry, entryHtml, sharesOf, wantedOf } from '../amount';
@@ -9,7 +9,7 @@ import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, marketOf } from '../session';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
-import { coin, disc, esc, figure, icon, label, leg, pill, topRow } from '../ui';
+import { blank, coin, disc, esc, figure, group, icon, label, pill, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
@@ -32,14 +32,17 @@ export function trade(first: Side, wanted?: string): Screen {
     draw();
   };
   /** The switch works from the first moment on, also while the balance is still being read. */
-  const attach = (page: Page, symbol?: string) =>
-    page.el('side').addEventListener('click', (e) => {
-      const to = (e.target as HTMLElement).closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined;
+  const attach = (page: Page, symbol?: string) => {
+    const over = (to: Side | undefined) => {
       if (!to || to === side) return;
       // Going over to the other side of the same coin is what people mean.
       if (symbol) picked[to] = symbol;
       turn(to);
-    });
+    };
+    page.el('side').addEventListener('click', (e) => over((e.target as HTMLElement).closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined));
+    // The arrows between the two panels do the same: what was got is now given.
+    page.on('flip', () => over(side === 'buy' ? 'sell' : 'buy'));
+  };
   const draw = () => withLook(top, enter, attach);
 
   function enter(l: Look): Page {
@@ -56,7 +59,7 @@ export function trade(first: Side, wanted?: string): Screen {
         : (mine.find((h) => h.symbol === picked.sell) ?? mine[0])?.token;
 
     if (!token) {
-      const page = show(`${top()}<div class="empty"><h1>${side === 'sell' ? w.noCoins : w.none}</h1></div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`);
+      const page = show(`${top()}<div class="word">${blank('l')}<h1>${side === 'sell' ? w.noCoins : w.none}</h1>${side === 'sell' ? `<p class="sub">${w.noCoinsSub}</p>` : ''}</div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
       attach(page);
       page.on('other', () => turn('buy'));
       return page;
@@ -67,18 +70,23 @@ export function trade(first: Side, wanted?: string): Screen {
     if (typed?.token.symbol !== giving.symbol) typed = new Amount(giving);
     const have = bal.bySymbol.get(giving.symbol) ?? 0n;
     const c = coin(symbol, token);
-    let now = picture.holdings.find((h) => h.symbol === symbol)?.price;
+    /** What one of it costs. `null`: nobody says so right now. */
+    let now: number | null | undefined = picture.holdings.find((h) => h.symbol === symbol)?.price;
+    const buying = side === 'buy';
     const entry: Entry = {
       amount: typed,
       have,
-      quick: side === 'buy' ? ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), giving.decimals) })) : sharesOf(have),
-      about: (n) => (!now ? '&nbsp;' : n <= 0 ? `1 ${label(c)} = $${price(now)}` : `≈ ${side === 'buy' ? leg(n / now, symbol) : dollars(n * now)}`),
+      quick: buying ? ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), giving.decimals) })) : sharesOf(have),
+      about: (n) => (n <= 0 ? '<span class="none">0</span>' : now === undefined ? wait(3) : now === null ? '<span class="none">—</span>' : `<small>≈</small>${buying ? figure(n / now, symbol) : figure(n * now, CASH_SYMBOL)}`),
     };
+    const chosen = `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;
+    const cash = tokenOf(coin(CASH_SYMBOL));
     const page = show(
-      `${top()}<h1 class="quiet">${side === 'buy' ? t().buy : t().sell}</h1>${entryHtml(entry, {
-        name: side === 'buy' ? CASH_SYMBOL : label(c),
-        unit: label(coin(giving.symbol, giving)),
-        pick: `<button id="pick" class="pick">${disc(c, true)}${label(c)}${icon('dn', 18)}</button>`,
+      `${top()}<h1 class="quiet">${buying ? t().buy : t().sell}</h1>${entryHtml(entry, {
+        name: buying ? CASH_SYMBOL : label(c),
+        title: t().review.pays,
+        token: buying ? cash : chosen,
+        get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<button id="flip" class="flip" aria-label="${w.flip}">${icon('swap', 22, 2.4)}</button>`,
         next: w.see,
         nothing: { text: w.noCash, act: t().created.addMoney },
       })}`,
@@ -87,6 +95,8 @@ export function trade(first: Side, wanted?: string): Screen {
     // A coin that is not held cannot be sold: then the other side starts with one that is.
     attach(page, side === 'sell' || mine.some((h) => h.symbol === symbol) ? symbol : undefined);
     const changed = attachEntry(page, entry);
+    const priced = () => page.fill('rate', now === undefined ? wait(7) : now === null ? t().coin.noPrice : `1 ${label(c)} = $${price(now)}`);
+    priced();
     page.on('pick', () =>
       picker(l, side, symbol, (next) => {
         picked[side] = next;
@@ -97,8 +107,10 @@ export function trade(first: Side, wanted?: string): Screen {
     page.on('see', () => go(review({ side, symbol, wanted: wantedOf(entry), shown: numberOf(entry.amount.units, giving), practice: !!state.practice })));
     if (!now) {
       void marketOf(chain, [symbol]).then((m) => {
-        now = m[symbol]?.price;
-        if (page.live) changed();
+        now = m[symbol]?.price ?? null;
+        if (!page.live) return;
+        priced();
+        changed();
       });
     }
     return page;
@@ -116,31 +128,41 @@ function picker(l: Look, side: Side, now: string, choose: (symbol: string) => vo
   const all = shelves.flatMap(([, list]) => list);
   const long = all.length > 6;
   const head = side === 'buy' ? w.pickBuy : w.pickSell;
-  const find = `<label class="find">${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`;
-  const page = sheet(`<h2>${head}</h2>${long ? find : ''}<div id="shelves"></div>`, head);
-  if (long) page.root.querySelector('.sheet')!.classList.add('tall');
+  const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
+  // The question and the search stay in sight while the list goes by below them.
+  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find : ''}</div><div id="shelves"></div>`, head, long ? 'tall' : '');
 
-  let prices: Awaited<ReturnType<typeof marketOf>> = {};
+  let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {
     const h = side === 'sell' ? mine.get(c.symbol) : undefined;
     if (h) return `<b>${h.value === undefined ? '' : held.dollars(h.value)}</b><span class="sub">${figure(h.amount, h.symbol)}</span>`;
+    // Until the prices are there a place is kept for them; what then has none says so.
+    if (!prices) return wait(4);
     const m = prices[c.symbol];
-    if (!m) return '';
-    return `<b>$${price(m.price)}</b><span class="${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
+    if (!m) return `<span class="sub">${t().coin.noPrice}</span>`;
+    return `<b>$${price(m.price)}</b><span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
   };
   const row = (c: Coin): string =>
-    `<button class="coin${c.symbol === now ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${c.symbol === now ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub">${esc(c.shelf === 'stock' ? c.symbol : c.name)}</span></span><span class="r num small">${figures(c)}</span></button>`;
+    `<button class="coin${c.symbol === now ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${c.symbol === now ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub">${esc(c.shelf === 'stock' ? c.symbol : c.name)}</span></span><span class="r num">${figures(c)}</span></button>`;
   // Both languages and the ticker are searched, whichever language the screen is in.
   const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name].map((x) => x.toLowerCase());
   const draw = () => {
     const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
     const found = shelves.map(([name, list]) => ({ name, list: list.filter((c) => names(c).some((x) => x.includes(query))) })).filter((s) => s.list.length > 0);
-    const html = found.map(({ name, list }) => `${name ? `<h3 class="shelf">${name}</h3>` : ''}${list.map(row).join('')}`).join('');
+    const html = found.map(({ name, list }) => `${name ? `<h3 class="shelf">${name}</h3>` : ''}${group(list.map(row))}`).join('');
     page.fill('shelves', html || `<p class="sub nothing">${w.none}</p>`);
+    const clear = page.has('clear');
+    if (clear) clear.hidden = !query;
   };
   draw();
   page.has('find')?.addEventListener('input', draw);
   page.acts({
+    clear: () => {
+      const field = page.el<HTMLInputElement>('find');
+      field.value = '';
+      field.focus();
+      draw();
+    },
     choose: (symbol) => {
       buzz('pick');
       page.close();

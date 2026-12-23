@@ -1,114 +1,161 @@
-/* What the phone app and the web page have in common. Two marks carry the whole idea: yellow is
-   what only you see, and the black bar is what everybody else gets to see of you.
-   Wanted Sans: SIL Open Font License, see fonts/OFL.txt. */
-@font-face { font-family: 'Wanted Sans'; src: url('./fonts/wanted-sans.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+/* What the phone app and the web page have in common. Two materials carry the whole idea: lime is
+   what only you see, and black glass is what everybody else gets to see of you. Red is what an
+   ordinary bot would have given away.
+   Nata Sans, Wanted Sans and the signs on the coins: SIL Open Font License, see fonts/OFL.txt. */
+@font-face { font-family: 'Nata Sans'; src: url('./fonts/nata-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Wanted Sans'; src: url('./fonts/wanted-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Coin Faces'; src: url('./fonts/coin-faces.woff2') format('woff2'); font-display: swap; }
 
 :root {
-  --bg: #ffffff; --ink: #131417; --grey: #676b73; --faint: #8b8f97; --line: #e9e9eb; --soft: #f3f3f4; --soft-2: #e4e4e7;
-  --mine: #ffe11c; --on-mine: #131417; --marker: #131417;
-  --up: #0b8a4d; --mid: #a96b00; --down: #cf2e24; --down-soft: #fdeeec; --warn-soft: #fff6cc;
-  --pill: #131417; --on-pill: #ffffff; --shade: rgba(12, 13, 15, .46);
+  --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4;
+  --ink: #131313; --grey: #635a5b; --faint: #706667;
+  --mine: #c4fc50; --mine-press: #aeea34; --on-mine: #131313;
+  --naked: #df0f1d; --on-naked-soft: #fff3f3;
+  --up: #07703a; --mid: #855600; --down: #c70f1c; --down-soft: #ffe1df; --warn-soft: #ffeeb4;
+  --pill: #131313; --on-pill: #ffffff; --shade: rgba(19, 14, 14, .5);
+  /* Black glass: a dark face, and a rim that catches the light in every colour. */
+  --glass: linear-gradient(158deg, #242427, #0b0b0c 52%); --on-glass: #ffffff; --on-glass-soft: #bdb4b5;
+  --dull: #2b2b2f;
+  --light: var(--dull) 0 6%, #63dcff 13%, #c4fc50 19%, #ffd76a 25%, #ff7f6a 31%, var(--dull) 40% 56%, #ff7ad0 64%, #8c7bff 71%, #59c8ff 78%, var(--dull) 88%;
+  --hatch: repeating-linear-gradient(-45deg, #ffffff3d 0 3px, #ffffff1a 3px 6px);
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --vh: 100dvh;
+  --quick: cubic-bezier(.4, 0, .2, 1);
   color-scheme: light;
 }
 :root[data-theme='dark'] {
-  --bg: #101114; --ink: #f4f4f1; --grey: #a3a7ae; --faint: #7f838b; --line: #26282d; --soft: #1b1d21; --soft-2: #2c2f35;
-  --marker: #42464e;
-  --up: #3fd08b; --mid: #f0b429; --down: #ff7468; --down-soft: #331b1a; --warn-soft: #302b11;
-  --pill: #f4f4f1; --on-pill: #131417; --shade: rgba(0, 0, 0, .62);
+  --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a;
+  --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192;
+  --up: #7ddf8a; --mid: #f2b84b; --down: #ff8084; --down-soft: #401a1c; --warn-soft: #3b3110;
+  --pill: #f7f1f1; --on-pill: #131313; --shade: rgba(0, 0, 0, .66);
+  --glass: linear-gradient(158deg, #2c2c30, #101011 52%);
   color-scheme: dark;
+}
+/* For whoever asked the system for more contrast. */
+@media (prefers-contrast: more) {
+  :root { --grey: #3a3233; --faint: #453c3d; --line: #a89d9e; --on-glass-soft: #ffffff; }
+  :root[data-theme='dark'] { --grey: #e6dddd; --faint: #d8cecf; --line: #6d6566; }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: var(--bg); }
+/* 17 points, or whatever the person has set in the browser or, on an iPhone, for the whole phone.
+   Every size of text is given in rem, so all of it follows. */
+html { background: var(--bg); font-size: 106.25%; }
+@supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 body {
-  margin: 0; font-family: 'Wanted Sans', -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; font-size: 16px; line-height: 1.45; letter-spacing: -.012em;
-  color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+  margin: 0; font: 500 1rem/1.42 'Nata Sans', 'Wanted Sans', -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
+  color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; }
 button:disabled { cursor: default; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 h1:focus, .sheet:focus { outline: none; }
-:focus-visible { outline: 3px solid color-mix(in srgb, var(--ink) 45%, transparent); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 i { font-style: normal; }
+b { font-weight: 700; }
 svg.i { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .gone { display: none !important; }
 .num { font-variant-numeric: tabular-nums; }
 .sub { color: var(--grey); }
-.small { font-size: 14px; line-height: 1.45; }
+.small { font-size: .8824rem; line-height: 1.42; }
 .up { color: var(--up); } .down { color: var(--down); }
 .center { text-align: center; }
+/* A title that is there for those who listen instead of look. */
+.quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- buttons and switches ---------- */
-.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 22px; border-radius: 28px; font-size: 17px; font-weight: 650; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform .12s, opacity .2s; }
-.pill:active:not(:disabled) { transform: scale(.98); }
-.pill:disabled { opacity: .32; }
+/* Black is the next step. Lime is kept for the one button that moves money. */
+.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: 15px; font-size: 1rem; line-height: 1.25; font-weight: 800; letter-spacing: -.015em; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform .15s var(--quick), background .15s var(--quick), opacity .15s; }
+.pill:active:not(:disabled) { transform: scale(.975); opacity: .86; }
+.pill:disabled { background: var(--panel); color: var(--faint); }
 .pill.go { background: var(--mine); color: var(--on-mine); }
-.pill.soft { background: var(--soft); color: var(--ink); }
-.pill.bare { background: none; color: var(--grey); min-height: 44px; font-weight: 550; font-size: 16px; }
-.pill.go:disabled { opacity: .5; }
-.seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--soft); border-radius: 20px; padding: 3px; }
-.seg button { position: relative; min-height: 34px; padding: 0 15px; font-weight: 600; font-size: 15px; color: var(--grey); text-align: center; transition: color .2s; white-space: nowrap; }
+.pill.go:active:not(:disabled) { background: var(--mine-press); opacity: 1; }
+.pill.go:disabled { background: color-mix(in srgb, var(--mine) 42%, var(--bg)); color: var(--ink); }
+.pill.soft { background: var(--panel); color: var(--ink); }
+.pill.bare { background: none; color: var(--ink); min-height: 48px; font-weight: 700; }
+.pill.alarm { background: var(--naked); color: #fff; }
+/* It is working on something: a small wheel next to what it says. */
+.pill[data-busy]::before, .pill[aria-busy='true']::before { content: ''; width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: wheel .8s linear infinite; }
+@keyframes wheel { to { transform: rotate(1turn); } }
+
+/* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
+.seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 100px; }
+.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: 1.2; color: var(--grey); text-align: center; transition: color .2s; }
 .seg button[aria-pressed='true'] { color: var(--ink); }
-.seg::before { content: ''; position: absolute; inset: 3px calc(50% + 0px) 3px 3px; border-radius: 17px; background: var(--bg); box-shadow: 0 1px 4px rgba(12, 13, 15, .16); transition: transform .28s cubic-bezier(.3, .9, .3, 1), background .28s; }
+.seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: 100px; background: var(--card); transition: transform .28s cubic-bezier(.3, .9, .3, 1), background .28s; }
 .seg[data-at='1']::before { transform: translateX(100%); }
-:root[data-theme='dark'] .seg::before { background: var(--soft-2); }
+:root[data-theme='dark'] .seg::before { background: var(--panel-2); }
 .seg.wide { display: grid; }
-.seg.wide button { min-height: 40px; }
-/* The switch between your eyes and everybody else's wears the two colours of the app. */
+/* The switch between your eyes and everybody else's wears the two materials of the app. */
 .seg.eyes[data-at='0']::before { background: var(--mine); }
 .seg.eyes[data-at='0'] button[aria-pressed='true'] { color: var(--on-mine); }
-.seg.eyes[data-at='1']::before { background: var(--marker); }
-.seg.eyes[data-at='1'] button[aria-pressed='true'] { color: #fff; }
+.seg.eyes[data-at='1']::before, .seg.seen[data-at='0']::before { background: #0b0b0c; }
+.seg.eyes[data-at='1'] button[aria-pressed='true'], .seg.seen button[aria-pressed='true'] { color: #fff; }
+/* And the one between two records: under glass, or in the open. */
+.seg.seen[data-at='1']::before { background: var(--naked); }
 
-/* ---------- the two marks ---------- */
-.mine { display: inline-block; position: relative; background: var(--mine); color: var(--on-mine); padding: .1em .26em .12em; clip-path: polygon(0 5%, 99.4% 0, 100% 95%, .5% 100%); transition: background .3s, color .3s; }
-.bar { display: inline-block; vertical-align: -.2em; height: 1.2em; background: var(--marker); clip-path: polygon(0 7%, 99% 0, 100% 91%, 1.2% 100%); max-width: 100%; }
-.paper .bar { background: #131417; }
-.draw .bar { animation: strike .5s cubic-bezier(.7, 0, .2, 1) both; transform-origin: left; }
-.secret::after { content: ''; position: absolute; inset: -1px; background: var(--marker); transform: scaleX(0); transform-origin: left; transition: transform .42s cubic-bezier(.7, 0, .2, 1); }
+/* ---------- lime: yours alone ---------- */
+.mine { display: inline-block; position: relative; background: var(--mine); color: var(--on-mine); padding: 0 .16em; border-radius: .16em; }
+/* What was yours alone and now lies under glass. */
+.secret::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--hatch), #161618; transform: scaleX(0); transform-origin: left; transition: transform .42s cubic-bezier(.7, 0, .2, 1); }
 .struck .secret::after { transform: scaleX(1); }
-.struck .secret { background: var(--marker); transition: background 0s .42s; }
-.shown .mine { background: var(--down-soft); color: var(--down); }
-/* An address that is there for a moment, and then the marker goes over it. */
-.cover { position: relative; display: inline-block; }
-.cover::after { content: ''; position: absolute; inset: -2px -7px; background: #131417; clip-path: polygon(0 7%, 99% 0, 100% 91%, 1.2% 100%); transform-origin: left; animation: strike .55s .9s cubic-bezier(.7, 0, .2, 1) both; }
+
+/* ---------- black glass: what others see ---------- */
+/* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
+.paper { position: relative; border: 2px solid transparent; border-radius: 20px; padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
+.paper .cap { display: flex; justify-content: space-between; gap: 8px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
+.paper .kv { padding: 5px 0; }
+.paper .kv > :first-child { color: var(--on-glass-soft); }
+.paper .ex { display: block; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
+/* A value that nobody gets to read. */
+.bar { display: inline-block; vertical-align: -.22em; height: 1.2em; max-width: 100%; border-radius: 4px; background: linear-gradient(#3d3d42, #161618 55%); }
+.paper .bar, :root[data-theme='dark'] .bar { background: var(--hatch); }
+.draw .bar { animation: strike .5s cubic-bezier(.7, 0, .2, 1) both; transform-origin: left; }
 @keyframes strike { from { transform: scaleX(0); } }
-
-/* ---------- a page of the public record: always paper, in both colour modes ---------- */
-.paper { background: #fff; color: #131417; border-radius: 5px; padding: 16px 18px 12px; font-size: 15px; box-shadow: 0 0 0 1px rgba(19, 20, 23, .1), 0 10px 30px -14px rgba(19, 20, 23, .28); }
-.paper.s { padding: 9px 16px; }
-.paper .cap { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 600; color: #676b73; padding-bottom: 9px; border-bottom: 1.5px solid #131417; margin-bottom: 6px; }
-.paper .kv { padding: 6px 0; }
-.paper .kv > :first-child { color: #676b73; }
-.paper .open { color: #cf2e24; font-weight: 650; }
-
-.paper .ex { display: block; font-size: 12px; font-weight: 500; color: #676b73; }
+/* A value that everybody gets to read, and that says who it was. */
+.open { display: inline-block; white-space: nowrap; border-radius: 5px; padding: 0 .4em; margin-right: -.1em; background: var(--naked); color: #fff; font-weight: 700; }
+/* The whole page as an ordinary bot leaves it. */
+.paper.naked { background: var(--naked); }
+.paper.naked .cap, .paper.naked .kv > :first-child, .paper.naked .ex { color: var(--on-naked-soft); }
+.paper.naked .open { background: none; padding: 0; margin: 0; }
+/* An address that is there for a moment, and then the glass goes over it. */
+.cover { position: relative; display: inline-block; white-space: nowrap; }
+.cover::after { content: ''; position: absolute; inset: -1px -1px -1px 0; border-radius: 4px; background: var(--hatch), #1a1a1d; transform-origin: left; animation: strike .55s 1.1s cubic-bezier(.7, 0, .2, 1) both; }
+/* Coins, bars and the lime keep their colours where the system replaces all others. */
+@media (forced-colors: active) { .bar, .paper, .disc, .purse, .pill.go, .seg::before, .open { forced-color-adjust: none; } }
 
 /* ---------- a label with its value ---------- */
-.kv { display: flex; justify-content: space-between; gap: 20px; padding: 8px 0; }
-.kv > :first-child { color: var(--grey); flex: none; }
-.kv > :last-child { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
-.disc { width: 44px; height: 44px; border-radius: 50%; background: var(--soft); display: grid; place-items: center; font-size: 23px; line-height: 1; flex: none; }
-.disc.s { width: 32px; height: 32px; font-size: 17px; background: var(--bg); }
-.disc svg { color: var(--ink); }
+/* Where both do not fit, the label takes a second line before the value does. */
+.kv { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.kv > :first-child { flex: 0 999 auto; min-width: min-content; overflow-wrap: break-word; color: var(--grey); }
+.kv > :last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
+
+/* ---------- coins ---------- */
+/* Yours has a face. The same coin without one is what is left of it for others. */
+.disc { --s: 44px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s); border: calc(var(--s) * .055) solid transparent; border-radius: 50%; flex: none; color: #fff; box-shadow: 0 0 0 calc(var(--s) * .024) #0a0a0b;
+  background: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%) padding-box, radial-gradient(circle, #131315 0 56%, #26262a 71%) padding-box, conic-gradient(from 300deg, var(--light)) border-box; }
+.disc > i { font: 400 calc(var(--s) * .56)/1 'Coin Faces', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-variant-emoji: text; letter-spacing: 0; }
+.disc > svg { width: calc(var(--s) * .5) !important; height: calc(var(--s) * .5) !important; }
+.disc.s { --s: 32px; }
+.disc.l { --s: 64px; }
+/* No coin, only a sign on a quiet ground. */
+.disc.flat { border: 0; background: var(--panel); color: var(--ink); box-shadow: none; }
 
 /* ---------- how well hidden ---------- */
-.meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 12px 0 10px; }
-.meter i { height: 8px; border-radius: 4px; background: var(--soft-2); }
+.meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 12px 0; }
+.meter i { height: 8px; border-radius: 4px; background: var(--panel); }
 .meter[data-level='easy'] i:nth-child(1) { background: var(--down); }
 .meter[data-level='possible'] i:nth-child(-n + 2) { background: var(--mid); }
 .meter[data-level='hard'] i { background: var(--up); }
-.level { font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.level { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.025em; }
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */
-.wait { display: inline-block; height: .85em; vertical-align: -.08em; border-radius: 6px; background: linear-gradient(90deg, var(--soft-2) 25%, var(--soft) 50%, var(--soft-2) 75%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.wait { display: inline-block; height: .8em; vertical-align: -.06em; border-radius: 6px; background: linear-gradient(90deg, #8a7f8038 25%, #8a7f8018 50%, #8a7f8038 75%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 .come { animation: come .32s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes come { from { opacity: 0; transform: translateY(12px); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
