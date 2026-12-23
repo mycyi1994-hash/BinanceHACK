@@ -134,7 +134,8 @@ describe('the practice account inside Telegram', () => {
     await expect(books.read()).rejects.toMatchObject({ problem: { code: 'practiceOver' } });
     answer = [200, { received: 7 }];
     expect(await books.trade('buy', 'PEPE', 10)).toBe(7);
-    expect(asked.at(-1)).toEqual(['/api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 }]);
+    const NAME = expect.stringMatching(/^[0-9a-f]{24}$/);
+    expect(asked.at(-1)).toEqual(['/api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10, id: NAME }]);
     for (const [error, code] of [['no-price', 'noQuote'], ['not-enough', 'short'], ['not-practising', 'practiceOver']]) {
       answer = [409, { error }];
       await expect(books.trade('buy', 'PEPE', 10)).rejects.toMatchObject({ problem: { code } });
@@ -142,11 +143,56 @@ describe('the practice account inside Telegram', () => {
 
     answer = [200, { ok: true, received: 5 }];
     expect(await purse(books as never).approve('order-1', step)).toEqual({ received: 5 });
-    expect(asked.at(-1)).toEqual(['/api/order/order-1/approve', {}]);
+    expect(asked.at(-1)).toEqual(['/api/order/order-1/approve', { id: NAME }]);
     // The bot says why not, in its own words. Without a word it is the bot that has a problem.
     answer = [409, { error: 'refused', text: 'That order is already closed.' }];
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'refused', text: 'That order is already closed.' } });
     answer = [409, { error: 'refused' }];
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'botDown' } });
+  });
+
+  it('is asked again under the same name when an answer got lost, and under another one for the next trade', async () => {
+    vi.useFakeTimers();
+    try {
+      const names: string[] = [];
+      vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+        names.push(JSON.parse(String(init.body)).id);
+        if (names.length === 1) throw new TypeError('Failed to fetch');
+        return new Response(names.length === 2 ? '<h1>Bad gateway</h1>' : '{"received":7}', { status: names.length === 2 ? 502 : 200 });
+      });
+      const books = new ServerBooks();
+      const first = books.trade('buy', 'PEPE', 10);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(await first).toBe(7);
+      await books.trade('buy', 'PEPE', 10);
+      expect(names).toHaveLength(4);
+      expect([new Set(names.slice(0, 3)).size, new Set(names).size]).toEqual([1, 2]);
+      // Without any answer it is said in the end. The bot may have booked it all the same, so the
+      // next try goes by the same name, and so does nothing else.
+      let answer = () => Promise.reject<Response>(new TypeError('Failed to fetch'));
+      vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+        names.push(JSON.parse(String(init.body)).id);
+        return answer();
+      });
+      names.length = 0;
+      const lost = books.trade('buy', 'PEPE', 10).catch((e: Error) => e.name);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(await lost).toBe('TypeError');
+      const [name] = names;
+      expect(new Set(names)).toEqual(new Set([name]));
+      answer = async () => new Response('{"received":7}');
+      await books.trade('buy', 'PEPE', 11);
+      await books.trade('buy', 'PEPE', 10);
+      await books.trade('buy', 'PEPE', 10);
+      const [other, again, next] = names.slice(-3);
+      expect([again, new Set([name, other, next]).size]).toEqual([name, 3]);
+      // A clear no is an answer too.
+      answer = async () => new Response('{"error":"no-price"}', { status: 409 });
+      await expect(books.trade('buy', 'PEPE', 10)).rejects.toThrow();
+      await expect(books.trade('buy', 'PEPE', 10)).rejects.toThrow();
+      expect(names.at(-1)).not.toBe(names.at(-2));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -8,16 +8,14 @@ import type { Leg } from '../core/outside.js';
 import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
-import type { Going, UserRecord } from './records.js';
+import type { Going, Stand, UserRecord } from './records.js';
 import { BELOW, type Reply } from './reply.js';
-import { CLOCKS_MS, type UnderWay, announcedBy, fits, pastOf } from './under-way.js';
+import { CLOCKS_MS, type UnderWay, pastOf } from './under-way.js';
 
 /** The phone is about to say itself how its step ended, and shows it there. This long the chat waits for that. */
 const PHONE_FIRST_MS = 15_000;
 /** A step nobody has announced: the phone may only be late with its word. */
 const UNASKED_MS = 2 * 60_000;
-/** An order that is approved in its last second still needs this long to reach the chain. */
-const ORDER_LATE_MS = 10 * 60_000;
 
 export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
   const { clock, coin, hasAccount, pricesOf, screen, store, words } = desk;
@@ -52,14 +50,14 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
     return g.paid.symbol === CASH_SYMBOL ? w.buying(coin(u, g.got.symbol)) : w.selling(coin(u, g.paid.symbol));
   }
 
+  /** The phone never got to say that AnomaPay has this order, so its card in the chat still asks for an approval. */
+  const cardOf = (g: Going | undefined, from: Stand | undefined) => (g?.order && from === 'handed' ? { replaces: g.order } : {});
+
   /** Whose step this is, and whether it is time to speak of it. */
   function claim(u: UserRecord, s: Step): { g?: Going; wait?: boolean } {
     const g = way.announced(u, s);
     const age = clock() - s.at;
-    if (g) return { g, wait: g.state === 'going' && !g.order && s.kind !== 'in' && age < PHONE_FIRST_MS };
-    // An order that the phone did not get to report at all.
-    const order = store.openOrders(u.id).find((o) => s.at < o.expiresAt + ORDER_LATE_MS && fits(s, announcedBy(o)));
-    if (order) return { g: announcedBy(order) as Going };
+    if (g) return { g, wait: (g.state === 'handed' || g.state === 'going') && !g.order && s.kind !== 'in' && age < PHONE_FIRST_MS };
     // Money that comes in is told at once, unless a trade is on its way that might bring it.
     return { wait: age < UNASKED_MS && !(s.kind === 'in' && !store.awaits(u.id)) };
   }
@@ -67,8 +65,9 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
   /** Tells apart what is new in the account's own past. What cannot be told yet is new again next time. */
   function hearSteps(u: UserRecord, steps: Step[]): Reply[] {
     const fresh = missingIn(u.trail ?? [], steps);
-    // Whatever was done before the bot looked after this account is taken over without a word.
-    const older = fresh.filter((s) => s.at < u.account!.createdAt - CLOCKS_MS);
+    // Whatever was done before the bot looked after this account is taken over without a word,
+    // unless the phone has told of it since.
+    const older = fresh.filter((s) => s.at < u.account!.createdAt - CLOCKS_MS && !way.announced(u, s));
     if (older.length) store.update(u.id, (x) => (x.trail = recent([...(x.trail ?? []), ...older])));
     return fresh.filter((s) => !older.includes(s)).flatMap((s) => {
       const { g, wait } = claim(u, s);
@@ -78,8 +77,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
       const from = way.see(u, s, g);
       // The person knows already that this is done. Money coming in is always worth a word.
       if (from === 'done' && s.kind !== 'in') return [];
-      // The phone never got to report this order: its card in the chat still asks for an approval.
-      return [{ ...sayStep(u, s, g, first), ...(g?.order && !from ? { replaces: g.order } : {}) }];
+      return [{ ...sayStep(u, s, g, first), ...cardOf(g, from) }];
     });
   }
 
@@ -108,7 +106,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
     const w = words(u);
     const news = hearSteps(u, steps);
     for (const { g, from, minutes } of way.giveUp(u)) {
-      if (from !== 'done') news.push({ text: w.lost(nameOf(u, g), minutes), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] });
+      news.push({ text: w.lost(nameOf(u, g), minutes), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]], ...cardOf(g, from) });
     }
     return news;
   }

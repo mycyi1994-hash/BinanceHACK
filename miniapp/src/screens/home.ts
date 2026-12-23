@@ -162,7 +162,7 @@ export function home(): void {
     try {
       const l = await look(maxAge);
       error = undefined;
-      if (state.wallet && !practice) hear(state.wallet, l.bal);
+      hear(l.bal);
       void lookForMoney(l).then(draw, (e) => log(`deposit address: ${raw(e)}`));
     } catch (e) {
       log(`failed: ${raw(e)}`);

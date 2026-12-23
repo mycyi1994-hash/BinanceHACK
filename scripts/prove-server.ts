@@ -35,6 +35,7 @@ import type { AnomaPayIndexer, IndexedRecord } from '../src/core/anomapay.js';
 import { seedToWords } from '../src/core/backup.js';
 import { balancesOf, loadAccount } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, exactUnits, toUnits } from '../src/core/config.js';
+import { tailOf } from '../src/core/format.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
@@ -133,10 +134,12 @@ await engine.onText(USER, 'buy 10 PEPE');
 const [order] = store.pending(USER);
 const approve = await api(`/api/order/${order.id}/approve`, {});
 check('An order is typed in the chat. The server cannot approve it: it answers "signed-on-the-phone"', approve.status === 409 && approve.data.error === 'signed-on-the-phone' && store.order(order.id)?.status === 'pending');
-const trade = { paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_300_000 }, leaves: 10.05 };
-await api(`/api/order/${order.id}/result`, { ...trade, state: 'going' });
-await api(`/api/order/${order.id}/result`, { ...trade, state: 'done', hash: bytesToHex(random()) });
-check('The phone signs the order itself and only reports how it went', store.order(order.id)?.status === 'filled');
+const step = { id: 'the-first-try', of: tailOf(phone.payAddress), ago: 0, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_300_000 }, leaves: 10.05 };
+const taken = await api(`/api/order/${order.id}/take`, step);
+const again = await api(`/api/order/${order.id}/take`, { ...step, id: 'another-try' });
+await api(`/api/order/${order.id}/result`, { ...step, state: 'going' });
+await api(`/api/order/${order.id}/result`, { ...step, state: 'done', hash: bytesToHex(random()) });
+check('The phone takes the order, signs it itself and only reports how it went. Nobody can take it twice', taken.status === 200 && again.data.error === 'order-taken' && store.order(order.id)?.status === 'filled');
 
 // ---------- 2 ----------
 

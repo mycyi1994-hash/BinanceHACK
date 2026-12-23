@@ -64,9 +64,14 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice }) }], toMenu(u)] } };
-    const expected = spend / px;
-    const order = newOrder(u.id, 'buy', token.symbol, spend, expected, practice);
-    return { order, reply: orderCard(u, order, w.buyCard(c, spend, expected, px, Boolean(miniAppUrl))) };
+    const order = newOrder(u.id, 'buy', token.symbol, spend, spend / px, practice);
+    return { order, reply: buyCard(u, order) };
+  }
+
+  /** The card of a buy that waits for a yes. */
+  function buyCard(u: UserRecord, order: Order): Reply {
+    const [spend, expected] = [Number(order.sellAmount), Number(order.expected)];
+    return orderCard(u, order, words(u).buyCard(coin(u, order.symbol), spend, expected, spend / expected, Boolean(miniAppUrl)));
   }
 
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
@@ -126,12 +131,15 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return `sell:f:${symbol}:${Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4))}:${markOf(practice)}`;
   }
 
+  /** A phone has it, or AnomaPay: nobody can stop it any more, and how it ends is not known yet. */
+  const isOnItsWay = ({ status }: Order) => status === 'handed' || status === 'sent' || status === 'unknown';
+
   /** The order, if it can still be approved or cancelled; otherwise what to say. */
   function pendingOrder(u: UserRecord, orderId: string | undefined): Order | Reply {
     const w = words(u);
     const order = orderId ? store.order(orderId) : undefined;
     if (!order || order.userId !== u.id) return { text: w.orderGone, buttons: [toMenu(u)] };
-    if (order.status !== 'pending') return { text: w.orderClosed, buttons: [toMenu(u)] };
+    if (order.status !== 'pending') return { text: isOnItsWay(order) ? w.tooLate : w.orderClosed, buttons: [toMenu(u)] };
     if (clock() > order.expiresAt) {
       store.updateOrder(order.id, (o) => (o.status = 'expired'));
       return { text: w.orderExpired, buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], toMenu(u)] };
@@ -208,7 +216,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
         const { text } = cancel(u, o.id);
         return o.messageId === undefined ? [] : [{ text, replaces: o.id }];
       });
-      return [...cards, { text: w.cancelled, buttons: [toMenu(u)] }];
+      return [...cards, { text: store.awaits(u.id) ? w.cancelledRest : w.cancelled, buttons: [toMenu(u)] }];
     }
     return [{ text: store.awaits(u.id) ? w.tooLate : w.nothingOpen, buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.plans, data: 'plans' }], toMenu(u)] }];
   }
@@ -285,7 +293,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return makeSell(u, token, share / 100, practice);
   }
 
-  return { overLimit, makeBuy, makeSell, sellLess, sameAgain, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, buyCard, makeSell, sellLess, sameAgain, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

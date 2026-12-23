@@ -19,6 +19,8 @@ import { COARSE, type World, chain, goThrough, newWorld, openStage } from './wal
 const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
 const { web, engine, store, sent, signedIn } = stage;
 const said = (id: number) => sent.filter((m) => m.to === id).map((m) => m.text);
+/** From here on `said` begins anew for this person. Others are talking with the bot at the same time. */
+const turnPage = (id: number) => void sent.splice(0, sent.length, ...sent.filter((m) => m.to !== id));
 /** One line of what the bot said, for the report. */
 const flat = (x: string | string[]) => [x].flat().join(' | ').replace(/\s+/g, ' ');
 const created = (b: any) => b.resources.filter((r: any) => r.created).length;
@@ -81,6 +83,12 @@ async function choose(p: any, coin: string): Promise<void> {
 async function goBack(p: any): Promise<void> {
   if (await p.locator('#back').count()) await p.locator('#back').click();
   else await p.evaluate(() => (window as any).__telegram.pressBack());
+}
+/** What the chat makes of these words: the order, and the address behind the button under it. */
+async function ordered(id: number, words: string): Promise<{ id: string; open: string }> {
+  const card = (await engine.onText(id, words)).pop()!;
+  const { search, searchParams } = new URL(card.buttons!.flat().find((x) => x.webApp)!.webApp!);
+  return { id: searchParams.get('order')!, open: `${web}${search}${signedIn(id)}` };
 }
 /** Opens the settings, reads this account's AnomaPay address there, and comes home again. */
 async function accountOf(p: any): Promise<string> {
@@ -829,13 +837,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('telegram: the stranger view also names the ones that see more, the bot itself first', /남보다 더 보는 곳 봇 서버 .*텔레그램 .*AnomaPay /.test(await text(t)), (await text(t)).split('남보다 더 보는 곳')[1]?.slice(0, 160));
     const old = await stage.look(ID, world);
     check('telegram: what the account did before the bot came is taken over without a word', old.length === 0 && store.user(ID).cash === 50 && store.user(ID).trail?.length === 2, flat(old));
-    const order = async (words: string) => {
-      const card = (await engine.onText(ID, words)).pop()!;
-      const link = card.buttons?.flat().find((x: any) => x.webApp)?.webApp as string;
-      return { id: new URL(link).searchParams.get('order')!, open: at(new URL(link).search.slice(1)) };
-    };
-    sent.length = 0;
-    const o1 = await order('페페 3달러어치 사');
+    turnPage(ID);
+    const o1 = await ordered(ID, '페페 3달러어치 사');
     await visit(t, o1.open);
     await t.locator('#approve:not([disabled])').waitFor();
     check('order: AnomaPay\'s own numbers on the phone', /내는 것 3 USDT/.test(await text(t)) && /742,500 PEPE/.test(await text(t)), (await text(t)).slice(0, 140));
@@ -864,9 +867,9 @@ const acts: Record<string, () => Promise<void>> = {
     check('telegram: the last trade is looked up only when asked for, by the bot, for the own address', (await until(async () => /찾아봤습니다\. 없습니다/.test(await text(t, '#eye')))) && nodesHear() === 0 && JSON.stringify(stage.lookedUp) === JSON.stringify([[world.submitted[0].hash, store.user(ID).account!.depositAddress]]), `${stage.lookedUp.length} looked up`);
 
     // The phone is closed right after AnomaPay took the order. The bot reports it from the chain.
-    sent.length = 0;
+    turnPage(ID);
     world.stages = Array(200).fill('proofGeneration');
-    const oc = await order('페페 2달러어치 사');
+    const oc = await ordered(ID, '페페 2달러어치 사');
     await visit(t, oc.open);
     await t.locator('#approve').click();
     await until(() => store.order(oc.id)?.status === 'sent');
@@ -882,7 +885,7 @@ const acts: Record<string, () => Promise<void>> = {
 
     // The chat's picture is out of date: it thinks there are 6,000,000 PEPE, the account has 2,237,500.
     store.update(ID, (u: any) => (u.positions = [{ symbol: 'PEPE', amount: 6_000_000, cost: 24 }]));
-    const o2 = await order('페페 절반 팔아');
+    const o2 = await ordered(ID, '페페 절반 팔아');
     await visit(t, o2.open);
     await t.locator('.note.bad').waitFor();
     check('a sell larger than the account holds is refused, not turned into "everything"', !/승인/.test(await text(t, '#approve')) && /2,237,500/.test(await text(t, '.note.bad')), await text(t, '.note.bad'));
@@ -890,8 +893,8 @@ const acts: Record<string, () => Promise<void>> = {
 
     // No answer on a chat order.
     world.outcome = 'pending';
-    sent.length = 0;
-    const o3 = await order('페페 5달러어치 사');
+    turnPage(ID);
+    const o3 = await ordered(ID, '페페 5달러어치 사');
     await visit(t, o3.open);
     await t.locator('#approve').click();
     await t.getByText('결과를 기다리는 중').waitFor();
@@ -903,7 +906,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('no answer on a chat order: asked again, it has gone through, and the chat hears that', (await until(() => store.order(o3.id)?.status === 'filled')) && /샀습니다/.test(said(ID).at(-1) ?? ''), flat(said(ID).at(-1) ?? '').slice(0, 90));
 
     // Cancelled in the chat while the phone screen was open.
-    const o4 = await order('페페 2달러어치 사');
+    const o4 = await ordered(ID, '페페 2달러어치 사');
     await visit(t, o4.open);
     await t.locator('#approve:not([disabled])').waitFor();
     await engine.onText(ID, '취소');
@@ -920,6 +923,72 @@ const acts: Record<string, () => Promise<void>> = {
     await visit(t, at('sell=PEPE&share=50'));
     await t.locator('#approve:not([disabled])').waitFor();
     check('the button under a price alert: sells half, at the price of now', /1,7\d\d,\d{3} PEPE/.test(await text(t)), (await text(t)).slice(0, 140));
+  },
+
+  async 'one order, and never two of it'() {
+    const ID = 7474;
+    const world = newOne();
+    const phone = await stage.phone(world);
+    await open(phone, `${web}?screen=create${signedIn(ID)}`);
+    await home(phone);
+    await stage.look(ID, world);
+    // The same account on a computer, as after bringing it there with the 24 words.
+    const desk = await stage.phone(world);
+    await visit(desk);
+    await desk.evaluate((all: string) => Object.entries(JSON.parse(all)).forEach(([k, v]) => localStorage.setItem(k, String(v))), await phone.evaluate(() => JSON.stringify(localStorage)));
+    const last = (n: number) => said(ID).slice(-n);
+
+    const o1 = await ordered(ID, '페페 3달러어치 사');
+    const both = [phone, desk];
+    const chats = said(ID).length;
+    await Promise.all(both.map((p) => visit(p, o1.open)));
+    await Promise.all(both.map((p) => p.locator('#approve:not([disabled])').waitFor()));
+    await Promise.all(both.map((p) => p.locator('#approve').click()));
+    const screens = () => Promise.all(both.map((p) => text(p)));
+    const ended = await until(async () => {
+      const shown = (await screens()).join();
+      return /이미 승인한 주문입니다/.test(shown) && /742,500개를 샀습니다/.test(shown);
+    });
+    check('approved on two devices at the same moment: one of them trades, the other one says that it is approved already', ended && world.submitted.length === 1, (await screens()).map((x) => x.slice(0, 80)).join(' | '));
+    await until(() => said(ID).length === chats + 2);
+    check('approved on two devices: the chat hears of one order, and of nothing that failed', /주문을 보냈습니다/.test(last(2)[0]) && /샀습니다/.test(last(1)[0]) && said(ID).length === chats + 2 && store.user(ID).spent.amount === 3, flat(last(2)).slice(0, 160));
+    // The browser notes the bot's no by itself. One was wanted, and only one.
+    const noted = world.errors.findIndex((e) => / 409 /.test(e));
+    if (noted >= 0) world.errors.splice(noted, 1);
+
+    // The bot is started anew in the very moment of the yes. Without its word nothing goes out.
+    const o2 = await ordered(ID, '페페 4달러어치 사');
+    await visit(phone, o2.open);
+    await phone.locator('#approve:not([disabled])').waitFor();
+    world.away = true;
+    await phone.locator('#approve').click();
+    await phone.getByText('봇이 대답하지 않아 주문을 넘기지 않았습니다').waitFor();
+    check('the bot does not answer at the yes: nothing is handed over, and the screen says so', world.submitted.length === 1 && store.order(o2.id)?.status === 'pending', (await text(phone)).slice(0, 160));
+    await shot(phone, 'bot-away');
+    world.away = false;
+    await phone.getByRole('button', { name: '다시 하기' }).click();
+    await phone.getByRole('button', { name: '승인하고 구매' }).click();
+    await phone.locator('#compare').waitFor();
+    check('the bot is back: the same order is approved after all, once', world.submitted.length === 2 && (await until(() => store.order(o2.id)?.status === 'filled')) && store.user(ID).spent.amount === 7, `order ${store.order(o2.id)?.status}, spent today ${store.user(ID).spent.amount}`);
+
+    // The app is closed in the second in which the order is handed in: AnomaPay has it, and the phone never heard so.
+    const o3 = await ordered(ID, '페페 5달러어치 사');
+    await visit(phone, o3.open);
+    world.cut = true;
+    await phone.locator('#approve:not([disabled])').click();
+    await until(() => world.submitted.length === 3);
+    await phone.goto('about:blank');
+    world.cut = false;
+    await Promise.all(both.map((p) => visit(p, o3.open)));
+    await phone.getByText('결과를 기다리는 중').waitFor();
+    await desk.getByText('이미 승인한 주문입니다').waitFor();
+    check('closed while it was handed in: opened again, it cannot be approved once more, on no device', /도착했을 수도 있고 아닐 수도 있습니다/.test(await text(phone)) && (await phone.locator('#approve').count()) === 0 && (await desk.locator('#approve').count()) === 0, (await text(phone)).slice(0, 120));
+    check('closed while it was handed in: the chat does not claim to know either', (await until(() => /도착했을 수도|도착했는지/.test(last(1)[0] ?? ''))) && !/실패|되지 않았습니다/.test(flat(last(1))), flat(last(1)).slice(0, 160));
+    goThrough(world);
+    await phone.locator('#ask').click();
+    await phone.locator('#compare').waitFor();
+    check('closed while it was handed in: the account itself shows how it ended, and the chat hears it', (await until(() => store.order(o3.id)?.status === 'filled')) && world.submitted.length === 3 && /샀습니다/.test(last(1)[0]), `${(await text(phone)).slice(0, 60)} | ${flat(last(1)).slice(0, 80)}`);
+    check('three orders, three purchases: nothing is told twice', (await stage.look(ID, world)).length === 0 && store.user(ID).spent.amount === 12 && store.user(ID).cash === 37.85, `cash ${store.user(ID).cash}, spent today ${store.user(ID).spent.amount}`);
   },
 
   async 'practice inside Telegram'() {

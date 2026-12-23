@@ -1,5 +1,7 @@
 // An order that was made in the chat, or by a button under one of the bot's messages.
 import { ask } from '../bot';
+import { triedHere } from '../closing';
+import { resume } from '../job';
 import type { OrderView } from '../live';
 import { log } from '../log';
 import { type Screen, needsArrow, redraw, show, turnInto } from '../nav';
@@ -8,6 +10,7 @@ import { state, t } from '../state';
 import { Trouble, explain, isTrouble, raw } from '../trouble';
 import { topRow, wait } from '../ui';
 import { message, toAccount, toChat } from './message';
+import { outcome } from './progress';
 import { review } from './review';
 import { askToWatch, chooseAccount } from './watching';
 
@@ -17,10 +20,17 @@ export function over(e: unknown): Screen | undefined {
   const say = (head: string, sub = explain(e, state.lang)) => message({ head, sub, ways: [toChat()] });
   if (isTrouble(e, 'orderGone')) return say(w.none, w.noneSub);
   if (isTrouble(e, 'orderClosed')) return say(w.none);
+  if (isTrouble(e, 'orderTaken')) return say(w.taken);
   if (isTrouble(e, 'orderOld')) return say(w.old, w.oldSub);
   if (isTrouble(e, 'refused')) return say(w.refused);
   if (isTrouble(e, 'signedOut')) return say(t().crash);
   return undefined;
+}
+
+/** Why an order cannot be approved any more. Nothing if it still can: also by a page that has taken it and not handed it over. */
+export function closedBy({ id, status }: OrderView): Trouble | undefined {
+  if (status === 'pending' || (status === 'handed' && triedHere(id))) return undefined;
+  return new Trouble({ code: ['handed', 'sent', 'unknown'].includes(status) ? 'orderTaken' : status === 'expired' ? 'orderOld' : 'orderClosed' });
 }
 
 /** A link that names no order that could be made out. */
@@ -49,7 +59,10 @@ export const order = (id: string): Screen =>
     const found = await ask<OrderView>(`/api/order/${encodeURIComponent(id)}`);
     const again = order(id);
     const until = Date.now() + found.left;
-    if (found.status !== 'pending') throw new Trouble({ code: 'orderClosed' });
+    const closed = closedBy(found);
+    // It is this phone that has it on its way, so it can show how it stands.
+    if (closed && resume(id)) return outcome;
+    if (closed) throw closed;
     if (found.left <= 0) throw new Trouble({ code: 'orderOld' });
     if (!found.practice) {
       const w = t().order;

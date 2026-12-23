@@ -65,7 +65,7 @@ if (cutOff) restart(cutFromTelegram, undefined, 'none');
 else if (window.top !== window.self && !inTelegram) restart(framed, undefined, 'none');
 else {
   await Promise.all([meet(), findAccount()]);
-  if (state.wallet) resume(state.wallet);
+  resume();
   await open();
   void catchUpLink();
   window.addEventListener('storage', followKey);

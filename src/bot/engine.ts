@@ -367,6 +367,9 @@ export class Engine {
   practiceTrade: Ordering['practiceTrade'] = (userId, side, symbol, units) => this.orders.practiceTrade(userId, side, symbol, units);
   practiceSend: Ordering['practiceSend'] = (userId, symbol, units, open) => this.orders.practiceSend(userId, symbol, units, open);
   onAccount: Phone['onAccount'] = (userId, account, swap) => this.phone.onAccount(userId, account, swap);
+  isWatched: Phone['isWatched'] = (userId, tail) => this.phone.isWatched(userId, tail);
+  takeOrder: Phone['takeOrder'] = (userId, orderId, word) => this.phone.takeOrder(userId, orderId, word);
+  giveBack: Phone['giveBack'] = (userId, orderId, id) => this.phone.giveBack(userId, orderId, id);
   onOrder: Phone['onOrder'] = (userId, orderId, word) => this.phone.onOrder(userId, orderId, word);
   onStep: Phone['onStep'] = (userId, word) => this.phone.onStep(userId, word);
   /** Is the person's own address in the public record of their last trade? Asks a public node. */

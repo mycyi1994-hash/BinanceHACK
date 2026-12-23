@@ -8,8 +8,8 @@ import { type Problem, Trouble } from './trouble';
 const LIMIT = 15_000;
 
 /** One question, and whatever comes back. Fails only when nothing does. */
-export function api<T>(path: string, body?: unknown): Promise<{ status: number; data: T }> {
-  return inTime(LIMIT, async (signal) => {
+export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ status: number; data: T }> {
+  return inTime(limit, async (signal) => {
     const res = await fetch(path, {
       method: body === undefined ? 'GET' : 'POST',
       signal,
@@ -23,7 +23,11 @@ export function api<T>(path: string, body?: unknown): Promise<{ status: number; 
       // What was said still arrives when the app is closed in the same moment.
       keepalive: body !== undefined,
     });
-    return { status: res.status, data: ((await res.json().catch(() => null)) ?? {}) as T };
+    const data: unknown = await res.json().catch(() => undefined);
+    // The bot always answers in JSON. A page that says "all is well" comes from something in front of
+    // it, for instance while a new version goes up, and must not count as the bot's yes.
+    const real = typeof data === 'object' && data !== null;
+    return { status: real || !res.ok ? res.status : 502, data: (real ? data : {}) as T };
   });
 }
 
@@ -37,6 +41,10 @@ const REASONS: Record<string, Problem> = {
   'no-price': { code: 'noQuote' },
   'not-enough': { code: 'short' },
   'no-order': { code: 'orderGone' },
+  'order-closed': { code: 'orderClosed' },
+  'order-old': { code: 'orderOld' },
+  'order-taken': { code: 'orderTaken' },
+  'other-account': { code: 'otherAccount' },
   'not-practising': { code: 'practiceOver' },
 };
 
@@ -54,8 +62,30 @@ export const askSoon = <T>(path: string, body?: unknown, ms = 4_000): Promise<{ 
   Promise.race([api<T>(path, body).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), ms))]);
 
 /** The same for a caller that needs a yes. */
-export async function ask<T>(path: string, body?: unknown): Promise<T> {
-  const { status, data } = await api<T & No>(path, body);
+export async function ask<T>(path: string, body?: unknown, limit?: number): Promise<T> {
+  const { status, data } = await api<T & No>(path, body, limit);
   if (status !== 200) throw new Trouble(problemOf(status, data));
   return data;
+}
+
+/** Whether the bot itself has said no. After anything else it is not known whether it heard the question. */
+export const saidNo = (e: unknown): boolean => e instanceof Trouble && !('status' in e.problem && e.problem.status >= 500);
+
+/** A name for something that must happen only once. */
+export const newName = (): string => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Asks again as long as no answer comes, for about `ms` milliseconds. Whatever changes something at
+ * the bot has to carry a name (`id`) for that: so the bot knows it for the same one, asked twice.
+ */
+export async function insist<T>(path: string, body: { id: string; [more: string]: unknown } | undefined, ms: number, limit?: number): Promise<T> {
+  const until = Date.now() + ms;
+  for (let pause = 500; ; pause *= 2) {
+    try {
+      return await ask<T>(path, body, limit);
+    } catch (e) {
+      if (saidNo(e) || Date.now() + pause > until) throw e;
+      await new Promise((ok) => setTimeout(ok, pause));
+    }
+  }
 }

@@ -27,15 +27,21 @@ export class ApiError extends Error {
 }
 
 /**
- * AnomaPay accepted a request, but its outcome could not be learned in time. The transaction may
+ * A request was handed over, but its outcome could not be learned in time. The transaction may
  * still go through, so this must never be shown or handled as "failed".
  */
 export class PendingError extends Error {
-  constructor(readonly requestId: string) {
-    super(`Transaction ${requestId} was accepted but its outcome is not known yet`);
+  /**
+   * `requestId`: AnomaPay's number for it. Empty when no answer came, so it may not even have arrived.
+   * `last`: what AnomaPay said when it was asked for the last time: a stage of its work, or NOT_KNOWN.
+   */
+  constructor(readonly requestId: string, readonly last?: string) {
+    super(requestId ? `Transaction ${requestId} was accepted but its outcome is not known yet` : 'No answer to the request: it may have arrived or not');
     this.name = 'PendingError';
   }
 }
+/** Not a word of AnomaPay's: it answered that there is no request of this number. */
+export const NOT_KNOWN = 'not known';
 
 export interface SwapQuote {
   provider: string;
@@ -178,17 +184,21 @@ export class AnomaPayBackend {
    * Asks every two seconds until AnomaPay itself says the transaction completed or failed.
    * A status check that fails (network, server hiccup) is simply tried again: only the server's
    * own word counts as an outcome. If none comes in time, the answer is PendingError, not failure.
+   * Nor is it one when the server does not know the number: it may have taken it a moment ago.
    * `onStage` hears each stage the server reports on the way (see TransactionResult.status).
    */
   async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void): Promise<TransactionResult> {
     const deadline = Date.now() + timeoutMs;
     let stage = '';
     for (let misses = 0; ; ) {
-      const r = await this.result(requestId).catch(() => undefined);
+      const r = await this.result(requestId).catch((e: unknown): TransactionResult | undefined => (e instanceof ApiError && e.status === 404 ? { status: NOT_KNOWN } : undefined));
       if (r && (r.status === 'completed' || r.status === 'failed')) return r;
-      if (r && r.status !== stage) onStage?.((stage = r.status));
+      if (r && r.status !== stage) {
+        stage = r.status;
+        onStage?.(stage);
+      }
       misses = r ? 0 : misses + 1;
-      if (Date.now() > deadline) throw new PendingError(requestId);
+      if (Date.now() > deadline) throw new PendingError(requestId, stage || undefined);
       await new Promise((ok) => setTimeout(ok, Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000)));
     }
   }

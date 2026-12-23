@@ -53,8 +53,10 @@ export function dropNotes(of: string): void {
   memory.write(KEY, Object.fromEntries(Object.entries(all()).filter(([, n]) => n?.of && n.of !== of)));
 }
 
+/** What another window has noted about the same step, such as how long it took, stays. */
 export function writeNote(hash: string | undefined, note: Note): void {
   if (!hash) return;
-  const kept = Object.entries({ ...all(), [plain(hash)]: note }).sort(([, a], [, b]) => (b?.at ?? 0) - (a?.at ?? 0)).slice(0, KEEP);
+  const notes = all();
+  const kept = Object.entries({ ...notes, [plain(hash)]: { ...notes[plain(hash)], ...note } }).sort(([, a], [, b]) => (b?.at ?? 0) - (a?.at ?? 0)).slice(0, KEEP);
   memory.write(KEY, Object.fromEntries(kept));
 }

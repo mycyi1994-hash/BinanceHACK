@@ -55,7 +55,7 @@ const en = {
     approve: 'Approve', approveOnPhone: 'Approve on my phone', cancel: 'Cancel', again: 'Try again',
     words: 'Write down my 24 words', moveIn: 'Move it into my hidden account', openDeposit: 'Open the deposit screen', copyAddress: 'Copy the address', openSend: 'Open the send screen',
     eyeOnPhone: 'Open it in my wallet', search: 'Look for my address in my last trade', publicRecord: 'Open the public record',
-    sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', stopPlan: 'Stop this plan',
+    sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', onceMore: 'Buy once more', stopPlan: 'Stop this plan',
     alertMe: 'Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', most: 'Most', tradeList: 'What can I trade?',
     perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
@@ -121,7 +121,7 @@ const en = {
   readByClaude: '\n\n<i>I could not read your sentence, so Claude read it for me.</i>',
   helpClaude: '\n\nA sentence I cannot read goes to Claude, an AI made by Anthropic, which tells me what it means. Only that sentence is sent, without your name or account.',
   nothingOpen: 'No order is waiting, so nothing will be traded.\n\nPrice alerts and scheduled buys can be stopped in their lists.',
-  tooLate: 'Your last order is already on its way and cannot be stopped. I will tell you here when it is done.',
+  tooLate: 'It is already on its way and cannot be stopped. I will tell you here when it is done.',
   thanks: 'You are welcome.',
   secret: (what: 'words' | 'key', deleted: boolean) =>
     `🔒 <b>That looked like ${what === 'words' ? 'the secret words of an account' : 'the secret key of an account'}. ${deleted ? 'I deleted your message' : 'Please delete your message now'}</b>\n\n` +
@@ -166,10 +166,13 @@ const en = {
   orderChanged: 'Your balance or your limits changed after I showed this order, so it was not made.',
   approveOnPhone: 'Real orders are approved on your phone: press the button under the order.',
   cancelled: 'Cancelled. Nothing was traded.',
+  cancelledRest: 'Cancelled. What you approved before that is already on its way, though, and cannot be stopped. I will tell you here when it is done.',
   sent: (c: Coin, side: 'buy' | 'sell') =>
     `📨 <b>Your order to ${side} ${title(c)} is on its way</b>\n\nAnomaPay is making the proof that hides who traded. That takes about a minute.\n\nYou can close the phone screen. I will tell you here when it is done.`,
-  unknownOutcome: (c: Coin) =>
-    `⏳ <b>AnomaPay took your ${title(c)} order, but I cannot see how it ended yet</b>\n\nPlease do not order it again now, or it may happen twice. I will tell you here as soon as it shows on the chain.`,
+  unknownOutcome: (c: Coin, arrived: boolean) =>
+    arrived
+      ? `⏳ <b>AnomaPay took your ${title(c)} order, but I cannot see how it ended yet</b>\n\nPlease do not order it again now, or it may happen twice. I will tell you here as soon as it shows on the chain.`
+      : `⏳ <b>The line broke while your ${title(c)} order was being handed to AnomaPay</b>\n\nIt may have arrived or not. Please do not order it again now, or it may happen twice. I am watching the chain and will tell you here how it turned out.`,
   failed: (reason: string) => `⚠️ <b>The order did not go through</b>\n\n${esc(reason)}\n\nYour balance shows what you really have. It is read from the chain.`,
   step: {
     buying: (c: Coin) => `Buying ${title(c)}`,
@@ -320,6 +323,8 @@ const en = {
     `🗓️ <b>Time for your scheduled buy</b>\n\n${c.emoji} ${USDT(n)} of ${title(c)}, ${when}${px === undefined ? '' : `\nPrice now ${price(px)} USDT`}\n\nNothing is bought until you approve.`,
   planMissed: (line: string, when: string) => `🗓️ <b>A scheduled buy was missed</b>\n\n${line}\n\nI could not ask you on ${when}. I will ask again next time.`,
   planSkipped: 'Skipped. I will ask again next time.',
+  planGoing: 'This scheduled buy is already on its way. I will tell you here when it is done.',
+  planDone: (when: string) => `This scheduled buy is already done: ${when}. I will ask again next time.`,
   planStopped: 'Stopped. I will not ask for this one again.',
   tooManyPlans: 'I keep up to 10 scheduled buys. Please stop one first.',
 
@@ -373,7 +378,7 @@ const ko: Words = {
     approve: '승인', approveOnPhone: '폰에서 승인하기', cancel: '취소', again: '다시 해 보기',
     words: '24개 단어 적어 두기', moveIn: '숨은 계좌로 옮기기', openDeposit: '입금 화면 열기', copyAddress: '주소 복사', openSend: '보내기 화면 열기',
     eyeOnPhone: '지갑에서 보기', search: '마지막 거래에서 내 주소 찾아보기', publicRecord: '공개 기록 열기',
-    sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', stopPlan: '예약 끝내기',
+    sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', onceMore: '한 번 더 사기', stopPlan: '예약 끝내기',
     alertMe: '사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', most: '대부분', tradeList: '살 수 있는 것 보기',
     perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
@@ -437,7 +442,7 @@ const ko: Words = {
   readByClaude: '\n\n<i>제가 읽지 못한 문장이라 Claude가 대신 읽었습니다.</i>',
   helpClaude: '\n\n제가 읽지 못하는 문장은 Anthropic의 AI인 Claude에게 보내 뜻을 물어봅니다. 그 문장만 보내고, 이름이나 계좌는 보내지 않습니다.',
   nothingOpen: '기다리는 주문이 없습니다. 아무것도 거래되지 않습니다.\n\n가격 알림과 예약은 각 목록에서 지울 수 있습니다.',
-  tooLate: '마지막 주문은 이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
+  tooLate: '이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
   thanks: '별말씀을요.',
   secret: (what, deleted) =>
     `🔒 <b>계좌의 ${what === 'words' ? '비밀 단어' : '비밀 열쇠'}처럼 보입니다. ${deleted ? '보내신 글을 지웠습니다' : '보내신 글을 지금 지워 주세요'}</b>\n\n` +
@@ -479,10 +484,13 @@ const ko: Words = {
   orderChanged: '주문을 보여 드린 뒤에 잔고나 한도가 바뀌어서 이 주문은 넣지 않았습니다.',
   approveOnPhone: '진짜 주문은 폰에서 승인합니다. 주문 아래 버튼을 눌러 주세요.',
   cancelled: '취소했습니다. 아무것도 거래하지 않았습니다.',
+  cancelledRest: '취소했습니다. 다만 그 전에 승인하신 것은 이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
   sent: (c, side) =>
     `📨 <b>${title(c)} ${side === 'buy' ? '사는' : '파는'} 주문을 보냈습니다</b>\n\n지금 AnomaPay가 누가 거래했는지 가리는 증명을 만들고 있습니다. 1분쯤 걸립니다.\n\n폰 화면은 닫아도 됩니다. 끝나면 여기로 알려 드립니다.`,
-  unknownOutcome: (c) =>
-    `⏳ <b>AnomaPay가 ${title(c)} 주문을 받았는데, 어떻게 끝났는지 아직 안 보입니다</b>\n\n지금 다시 주문하지 마세요. 같은 거래가 두 번 될 수 있습니다. 체인에 나타나는 대로 여기로 알려 드립니다.`,
+  unknownOutcome: (c, arrived) =>
+    arrived
+      ? `⏳ <b>AnomaPay가 ${title(c)} 주문을 받았는데, 어떻게 끝났는지 아직 안 보입니다</b>\n\n지금 다시 주문하지 마세요. 같은 거래가 두 번 될 수 있습니다. 체인에 나타나는 대로 여기로 알려 드립니다.`
+      : `⏳ <b>${title(c)} 주문을 AnomaPay에 넘기다가 연결이 끊겼습니다</b>\n\n도착했을 수도 있고 아닐 수도 있습니다. 지금 다시 주문하지 마세요. 같은 거래가 두 번 될 수 있습니다. 체인을 지켜보고 어떻게 됐는지 여기로 알려 드립니다.`,
   failed: (reason) => `⚠️ <b>주문이 끝까지 가지 못했습니다</b>\n\n${esc(reason)}\n\n실제로 가진 것은 잔고에서 볼 수 있습니다. 체인에서 읽은 값입니다.`,
   step: {
     buying: (c) => `${title(c)} 구매`,
@@ -623,6 +631,8 @@ const ko: Words = {
     `🗓️ <b>예약한 구매 시간입니다</b>\n\n${c.emoji} ${title(c)} ${USDT(n)}어치, ${when}${px === undefined ? '' : `\n지금 가격 ${price(px)} USDT`}\n\n승인하기 전에는 아무것도 사지 않습니다.`,
   planMissed: (line, when) => `🗓️ <b>예약한 구매를 놓쳤습니다</b>\n\n${line}\n\n${when}에 물어봤어야 하는데 그러지 못했습니다. 다음 때에 다시 물어보겠습니다.`,
   planSkipped: '이번은 건너뜁니다. 다음 때에 다시 물어보겠습니다.',
+  planGoing: '이 예약 구매는 이미 나갔습니다. 끝나면 여기로 알려 드립니다.',
+  planDone: (when) => `이 예약 구매는 이미 했습니다: ${when}. 다음 때에 다시 물어보겠습니다.`,
   planStopped: '끝냈습니다. 이 예약은 다시 묻지 않습니다.',
   tooManyPlans: '예약은 10개까지 걸 수 있습니다. 먼저 하나를 끝내 주세요.',
 

@@ -2,6 +2,7 @@
 // (wallet.ts) and the practice account (practice.ts). Every screen works with either.
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
+import type { Trace } from '../../src/core/balance';
 import type { ChainSettings, TokenInfo } from '../../src/core/config';
 import type { Step as Past } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
@@ -28,8 +29,8 @@ export type Wanted = bigint | 'all' | { amount: bigint; fee: bigint };
 
 /** What a caller may want to hear while a request is on its way. */
 export interface SendOptions {
-  /** Signed, and handed over right after this returns. */
-  handing?: (request: Signed) => void;
+  /** Signed, and handed over once this has let it through. If it fails, nothing is handed over. */
+  handing?: (request: Signed) => Promise<void>;
   /** AnomaPay has taken the request. From here the phone is no longer needed for it to finish. */
   accepted?: (requestId: string) => void;
   /** The fee the person saw and said yes to. Clearly more than this is not paid without asking again. */
@@ -37,11 +38,13 @@ export interface SendOptions {
 }
 
 export interface Balances {
+  /** The account's address: whoever compares this with something has to know whose it is. Practice has none. */
+  of?: string;
   bySymbol: Map<string, bigint>;
   /** The records that can be used now. */
   unspent: AppResource[];
-  /** The names of all unspent records, also of those that are being used up right now. */
-  listed: ReadonlySet<string>;
+  /** Every record that is or ever was the account's, by its name. */
+  own: ReadonlyMap<string, Trace>;
   /** False while AnomaPay's indexer is still catching up for this account. */
   synced: boolean;
   /** True while a transaction this phone just made is not yet in what the indexer shows. */

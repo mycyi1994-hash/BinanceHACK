@@ -47,6 +47,10 @@ export interface World {
   blocked: boolean;
   /** Neither the price source nor any chain node answers. */
   down: boolean;
+  /** AnomaPay takes what it is handed, but its answer to that never arrives. */
+  cut: boolean;
+  /** The bot is being started anew: its host answers in its place. */
+  away: boolean;
   /** The hidden accounts, and every request the phone has handed over. */
   records: HiddenRecords;
   submitted: Request[];
@@ -66,7 +70,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, down: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -138,7 +142,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     if (wrong) return world.errors.push(`AnomaPay would refuse this: ${wrong}`), answer(route, { error: wrong }, 400);
     const id = `req-${world.submitted.length + 1}`;
     world.submitted.push({ id, hash: keccak256(stringToHex(id)), body });
-    return answer(route, { requestId: id });
+    return world.cut ? undefined : answer(route, { requestId: id });
   }
   if (url.pathname.startsWith('/transactions/receipt/')) return answer(route, { status: 'success' });
   const request = world.submitted.find((r) => url.pathname === `/transactions/${r.id}`);
@@ -249,12 +253,13 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
         await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
         await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
+        await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }) : r.fallback()));
       }
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
       if (world) {
         // A refusal the walk itself arranged is no error of the page.
-        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !(world.down && /503/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
+        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !(world.down && /503/.test(m.text())) && !(world.away && /502/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;

@@ -7,9 +7,9 @@ import type { Mark } from '../../../src/core/crowd';
 import { FeeRose, quoteIsFresh } from '../../../src/core/swap';
 import type { Better } from '../../../src/core/trail';
 import { sharesOf } from '../amount';
-import { askSoon, problemOf } from '../bot';
-import { titleOf } from '../closing';
-import { job, start } from '../job';
+import { askSoon } from '../bot';
+import { orderNow, titleOf } from '../closing';
+import { start, unsettled } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
 import { log } from '../log';
 import { type Page, type Screen, back, changing, needsArrow, restart, show, toast, turnInto } from '../nav';
@@ -23,7 +23,7 @@ import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, 
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
-import { offer, over as whenOver } from './order';
+import { closedBy, offer, over as whenOver } from './order';
 import { outcome } from './progress';
 
 /** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
@@ -45,8 +45,8 @@ const AGE = '<p id="age" class="said age num" aria-live="off"></p>';
 
 /** An earlier step whose outcome nobody knows may still go through. This one would come on top of it. */
 export function openBefore(practice: boolean): string[] {
-  const j = job();
-  return !practice && j?.end && !j.end.ok && j.end.pending ? [remark('alert', t().review.unsure(titleOf(j.what)), 'warn')] : [];
+  const [last] = !practice && state.wallet ? unsettled(state.wallet.payAddress) : [];
+  return last ? [remark('alert', t().review.unsure(titleOf(last)), 'warn')] : [];
 }
 /** More than one request can carry stays where it is. */
 export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest > 0n ? [remark('wait', t().review.rest(owned(numberOf(rest, token), token.symbol)))] : []);
@@ -70,14 +70,15 @@ export function wayOut(page: Page, no: { text: string; act: () => unknown }, bet
 /** Not quite all of it, as the button for it on the screen with the amount has it. */
 export const mostOf = (have: bigint | undefined, token: TokenInfo, price?: number): bigint => sharesOf(have ?? 0n, token, price).find((q) => q.n < 100 && q.n > 50)!.units;
 
-/** An order may have run out, or been cancelled in the chat, while this screen was open. */
+/**
+ * An order may have run out, or been cancelled in the chat, while this screen was open. Better to
+ * hear that now than after signing. What keeps it from being traded twice is `claim`, see closing.ts.
+ */
 async function stillOpen(order: OrderView, until: number): Promise<void> {
   if (Date.now() > until) throw new Trouble({ code: 'orderOld' });
   // Pretend money is booked by the bot itself, which looks again anyway.
-  if (order.practice) return;
-  const now = await askSoon<OrderView & { error?: string; text?: string }>(`/api/order/${encodeURIComponent(order.id)}`);
-  if (now?.status === 200 && now.data.status !== 'pending') throw new Trouble({ code: 'orderClosed' });
-  if (now?.status === 404 || now?.status === 409) throw new Trouble(problemOf(now.status, now.data));
+  const closed = !order.practice && closedBy(await orderNow<OrderView>(order.id));
+  if (closed) throw closed;
 }
 
 export const review = (ask: Ask): Screen => () => {

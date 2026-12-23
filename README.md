@@ -154,6 +154,8 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
   permission (once in the address's life) and a Permit2 signature.
 - **Private swap:** quotes from the providers AnomaPay offers, signed on the phone, proved and submitted by
   AnomaPay, which also pays the gas.
+- **One yes, one trade:** before the phone signs an order from the chat, it takes the order from the bot. Open
+  on two devices, it is still traded once. If the bot does not answer, nothing is sent.
 - **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden).
 - **Reading:** balance, trades, cost and profit are worked out from the encrypted records alone, with the keys
   that only look. The bot's server does the same, so it reports a trade even if the phone was closed.
@@ -216,7 +218,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 400 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 156 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 164 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |

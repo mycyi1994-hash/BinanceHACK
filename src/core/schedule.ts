@@ -21,6 +21,9 @@ export interface Plan extends PlanTime {
   amount: number;
   /** When the bot asks next. */
   nextAt: number;
+  /** When it asked last, and the order that came of that. */
+  askedAt?: number;
+  order?: string;
   practice?: boolean;
 }
 

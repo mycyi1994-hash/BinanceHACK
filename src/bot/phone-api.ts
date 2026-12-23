@@ -5,9 +5,9 @@ import { textOf } from '../core/html.js';
 import type { Leg } from '../core/outside.js';
 import type { Rules } from '../core/rules.js';
 import type { Engine } from './engine.js';
+import type { StepWord } from './phone-news.js';
 import type { Records, UserRecord, ViewKeys } from './records.js';
 import type { Reply } from './reply.js';
-import type { Word } from './under-way.js';
 
 export type Answer = [status: number, data: unknown];
 
@@ -39,7 +39,10 @@ const SWAP_MS = 3600_000;
 /** A phone that was off for longer than this has nothing to report that the chain has not told by then. */
 const OLDEST_STEP_MS = 7 * 86_400_000;
 
-const STATES = ['going', 'unknown', 'done', 'failed'] as const satisfies Array<Word['state']>;
+/** So many answers about pretend money are kept for a phone that did not get them and asks again. */
+const ANSWERS_KEPT = 500;
+
+const STATES = ['handed', 'going', 'unknown', 'done', 'failed'] as const satisfies Array<StepWord['state']>;
 const HEX = (bytes: number) => new RegExp(`^0x[0-9a-f]{${bytes * 2}}$`, 'i');
 const HASH = HEX(32);
 const ADDRESS = HEX(20);
@@ -54,11 +57,22 @@ function legOf(v: unknown): Leg | undefined {
   return symbol && amount ? { symbol, amount } : undefined;
 }
 
-/** What a phone says of a step it has signed. Whatever makes no sense in it is left out. */
-function wordOf(b: Record<string, unknown>) {
+/** The phone's own name for a step or a try. */
+const nameOf = (b: Record<string, unknown>) => stringOf(b.id, 40);
+const namesOf = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 20).flatMap((x) => stringOf(x, 40) ?? []) : []);
+
+/**
+ * What a phone says of a step it has the yes for: its own name for it, how it stands, and what the
+ * chain will show of it. By that the bot recognises it, so of what is paid it has to say as well
+ * what leaves the account in all.
+ */
+function wordOf(b: Record<string, unknown>): StepWord | undefined {
   const state = STATES.find((s) => s === b.state);
+  const id = nameOf(b);
+  const [paid, got, leaves] = [legOf(b.paid), legOf(b.got), amountOf(b.leaves)];
+  if (!state || !id || !(paid ? leaves : got)) return undefined;
   const hash = typeof b.hash === 'string' && HASH.test(b.hash) ? b.hash.toLowerCase() : undefined;
-  return state && { state, hash, paid: legOf(b.paid), got: legOf(b.got), leaves: amountOf(b.leaves), open: typeof b.open === 'boolean' ? b.open : undefined };
+  return { state, id, hash, ago: Math.min(amountOf(b.ago) ?? 0, OLDEST_STEP_MS), paid, got, leaves: paid && leaves, open: typeof b.open === 'boolean' ? b.open : undefined };
 }
 
 /** The account a phone wants looked after: two addresses and the see-only keys. The signing key is never asked for. */
@@ -76,6 +90,11 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
 
 export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
   const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.text) }];
+  /** An order was closed just now, because of a limit. Its card in the chat must not go on asking for a yes. */
+  const closed = (userId: number, id: string, reply: Reply): Answer => {
+    tell(userId, [{ ...reply, replaces: id }]);
+    return refused(reply);
+  };
 
   const describe = (u: UserRecord) => ({
     mode,
@@ -94,6 +113,27 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     const order = store.order(q.id);
     return order?.userId === q.userId ? answer(q, order.practice === true) : ([404, { error: 'no-order' }] satisfies Answer);
   };
+
+  const given = new Map<string, Promise<Answer>>();
+  /**
+   * For what must not be carried out twice: a phone that got no answer asks again under the same
+   * name, and hears what became of it the first time.
+   */
+  const once = (answer: (q: Question) => Answer | Promise<Answer>) => (q: Question): Answer | Promise<Answer> => {
+    const id = nameOf(q.body);
+    if (!id) return answer(q);
+    const name = `${q.userId}:${id}`;
+    const known = given.get(name);
+    if (known) return known;
+    const first = Promise.resolve(answer(q));
+    given.set(name, first);
+    first.catch(() => given.delete(name));
+    if (given.size > ANSWERS_KEPT) given.delete(given.keys().next().value!);
+    return first;
+  };
+
+  /** The phone may hold another account by now than the one that is looked after here, or this chat may. */
+  const elsewhere = (q: Question): Answer | undefined => (engine.isWatched(q.userId, stringOf(q.body.of, 12)) ? undefined : [409, { error: 'other-account' }]);
 
   return {
     'GET /api/me': ({ userId, languageTag }) => {
@@ -149,11 +189,12 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
 
     // A trade, a payment or a deposit made on the phone's own screens: it is on its way, or it has
     // ended. Without a word it only means: look at the account again.
-    'POST /api/sync': ({ userId, body }) => {
-      const word = wordOf(body);
-      const id = stringOf(body.id, 40);
-      if (word && id) engine.onStep(userId, { ...word, id, ago: Math.min(amountOf(body.ago) ?? 0, OLDEST_STEP_MS) });
-      onChanged?.(userId);
+    'POST /api/sync': (q) => {
+      const word = wordOf(q.body);
+      const other = word && elsewhere(q);
+      if (other) return other;
+      if (word) engine.onStep(q.userId, word);
+      onChanged?.(q.userId);
       return [200, { ok: true }];
     },
 
@@ -176,7 +217,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return [200, { id: order.id }];
     },
 
-    'POST /api/practice': async ({ userId, body }) => {
+    'POST /api/practice': once(async ({ userId, body }) => {
       const units = amountOf(body.amount) ?? 0;
       const symbol = stringOf(body.symbol, 40) ?? '';
       const { do: what, side } = body;
@@ -193,34 +234,61 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
         return 'error' in result ? [409, result] : me(userId);
       }
       return [400, { error: 'bad-request' }];
-    },
+    }),
 
     'GET /api/order/:id': aboutOrder(({ userId, id }) => {
       const opened = engine.openOrder(userId, id);
       if (!opened) return [404, { error: 'no-order' }];
-      if ('refused' in opened) return refused(opened.refused);
+      if ('refused' in opened) return closed(userId, id, opened.refused);
       const { side, symbol, sellAmount, expected, status, practice } = opened.order;
       // How long is left, not until when: the phone's clock may be wrong.
       return [200, { id, side, symbol, sellAmount, expected, status, left: opened.left, practice: practice === true }];
     }),
 
     // Pretend money only. A real order is signed on the phone; this server could not do it.
-    'POST /api/order/:id/approve': aboutOrder(async ({ userId, id }, practice) => {
-      if (!practice) return [409, { error: 'signed-on-the-phone' }];
-      const { ok, received, reply } = await engine.approvePractice(userId, id);
-      if (!ok) return refused(reply);
-      tell(userId, [{ ...reply, replaces: id }]);
-      return [200, { ok: true, received }];
+    'POST /api/order/:id/approve': aboutOrder(
+      once(async ({ userId, id }) => {
+        if (!store.order(id)!.practice) return [409, { error: 'signed-on-the-phone' }];
+        const { ok, received, reply } = await engine.approvePractice(userId, id);
+        if (!ok) return refused(reply);
+        tell(userId, [{ ...reply, replaces: id }]);
+        return [200, { ok: true, received }];
+      }),
+    ),
+
+    // The person has said yes on the phone, and the order is signed. Before the phone hands it over
+    // to AnomaPay it asks here, and without a yes it does not. `instead`: earlier tries of the same
+    // page that did not hand it over.
+    'POST /api/order/:id/take': aboutOrder((q, practice) => {
+      if (practice) return [409, { error: 'practice-order' }];
+      const word = wordOf({ ...q.body, state: 'handed' });
+      if (!word) return [400, { error: 'bad-request' }];
+      const other = elsewhere(q);
+      if (other) return other;
+      for (const id of namesOf(q.body.instead)) engine.giveBack(q.userId, q.id, id);
+      const no = engine.takeOrder(q.userId, q.id, word);
+      if (typeof no === 'string') return [409, { error: no }];
+      if (no) return closed(q.userId, q.id, no.refused);
+      onChanged?.(q.userId);
+      return [200, { ok: true }];
+    }),
+
+    // It was not handed over after all.
+    'POST /api/order/:id/back': aboutOrder(({ userId, id, body }) => {
+      engine.giveBack(userId, id, nameOf(body) ?? '');
+      return [200, { ok: true }];
     }),
 
     // How an order of the chat is going. The phone's word is used for the message in the chat only:
     // the balance the bot shows is read from the chain with the see-only keys.
-    'POST /api/order/:id/result': aboutOrder(({ userId, id, body }, practice) => {
+    'POST /api/order/:id/result': aboutOrder((q, practice) => {
       if (practice) return [409, { error: 'practice-order' }];
-      const word = wordOf(body);
-      if (!word) return [400, { error: 'bad-request' }];
-      tell(userId, engine.onOrder(userId, id, { ...word, reason: stringOf(body.reason, 200) }));
-      onChanged?.(userId);
+      const word = wordOf(q.body);
+      if (!word || word.state === 'handed') return [400, { error: 'bad-request' }];
+      const other = elsewhere(q);
+      if (other) return other;
+      tell(q.userId, engine.onOrder(q.userId, q.id, { ...word, reason: stringOf(q.body.reason, 200), arrived: q.body.arrived !== false }));
+      onChanged?.(q.userId);
       return [200, { ok: true }];
     }),
   };

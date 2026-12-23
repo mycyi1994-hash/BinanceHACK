@@ -122,7 +122,10 @@ export class Watcher {
     const u = this.o.store.user(userId);
     if (!u.account?.depositAddress) return { gasSent: false };
     const token = cashToken(this.o.chain);
-    const state = await this.readDeposit(u.account.depositAddress as Hex, token.address as Hex);
+    const address = u.account.depositAddress;
+    const state = await this.readDeposit(address as Hex, token.address as Hex);
+    // The account may have been replaced or taken out while we were reading the old one's address.
+    if (!this.o.store.has(userId) || this.o.store.user(userId).account?.depositAddress !== address) return { gasSent: false };
     await this.say(userId, this.o.engine.onDepositWaiting(userId, numberOf(state.tokenBalance, token)));
 
     // The deposit address must send one approval transaction in its life, and that needs a few
@@ -130,7 +133,6 @@ export class Watcher {
     // only to an address that really holds a deposit, and for at most a few addresses per user,
     // so it cannot be drained by empty or throwaway accounts.
     const funder = this.o.gasFunder;
-    const address = u.account.depositAddress;
     const needsGas = state.allowance < state.tokenBalance && state.gasBalance < state.approvalCost;
     if (!funder || !needsGas || u.gasSentFor === address || (u.gasCount ?? 0) >= MAX_GAS_GIFTS || state.tokenBalance < toUnits('1', token.decimals)) return { gasSent: false };
     const before = { gasSentFor: u.gasSentFor, gasCount: u.gasCount };
