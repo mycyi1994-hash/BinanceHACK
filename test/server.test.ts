@@ -208,6 +208,20 @@ describe('mini app server', () => {
     expect(store.user(7).lang).toBe('en');
   });
 
+  it('says which of the person’s own limits a buy on the phone would go over, for each kind of money by itself', async () => {
+    await call(174, 'settings', { lang: 'en', rules: { maxPerTrade: 30, maxPerDay: 40 } });
+    const over = async (spend: unknown, practice?: boolean) => (await call(174, 'limit', { spend, practice })).body;
+    expect(await over(30)).toEqual({});
+    expect(await over(30.5)).toEqual({ over: 'You set a limit of 30 USDT per buy, and this one is 30.5 USDT.' });
+    await call(174, 'practice', { do: 'on' });
+    await call(174, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 25 });
+    expect(await over(20, true)).toEqual({ over: 'You set a limit of 40 USDT per day. You have spent 25 USDT today, and this buy would make it 45 USDT.' });
+    expect(await over(20, false)).toEqual({});
+    // Nonsense goes over nothing, and somebody without pretend money has no limits on it.
+    for (const spend of ['lots', -5, null]) expect(await over(spend)).toEqual({});
+    expect((await call(175, 'limit', { spend: 5000, practice: true })).body).toEqual({});
+  });
+
   it('runs a whole practice trade from the phone, without a hidden account or a key', async () => {
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).status).toBe(409);
     const on = (await call(73, 'practice', { do: 'on' })).body;

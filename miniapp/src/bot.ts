@@ -49,6 +49,10 @@ export function problemOf(status: number, no: No): Problem {
   return REASONS[no.error ?? ''] ?? { code: 'botDown', status };
 }
 
+/** For what is good to know but not needed: a bot that is slow or silent does not stand in the way. */
+export const askSoon = <T>(path: string, body?: unknown, ms = 4_000): Promise<{ status: number; data: T } | undefined> =>
+  Promise.race([api<T>(path, body).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), ms))]);
+
 /** The same for a caller that needs a yes. */
 export async function ask<T>(path: string, body?: unknown): Promise<T> {
   const { status, data } = await api<T & No>(path, body);

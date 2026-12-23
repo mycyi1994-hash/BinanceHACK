@@ -154,6 +154,17 @@ describe('when a reminder is due', () => {
     expect(nextDue(plan, 'America/New_York', at('2026-03-07T10:00:00Z'))).toBe(at('2026-03-07T14:00:00Z'));
     expect(nextDue(plan, 'America/New_York', at('2026-03-07T15:00:00Z'))).toBe(at('2026-03-08T13:00:00Z'));
   });
+  it('comes an hour later, not earlier, in the night whose clocks jump over it, and once in the night that has it twice', () => {
+    const plan = { every: 'day', hour: 2, minute: 30 } as const;
+    // New York, 8 March 2026: after 1:59 comes 3:00. In Berlin that is on 28 March 2027.
+    expect(nextDue(plan, 'America/New_York', at('2026-03-07T12:00:00Z'))).toBe(at('2026-03-08T07:30:00Z'));
+    expect(nextDue(plan, 'Europe/Berlin', at('2027-03-27T12:00:00Z'))).toBe(at('2027-03-28T01:30:00Z'));
+    expect(nextDue(plan, 'America/New_York', at('2026-03-08T07:30:00Z'))).toBe(at('2026-03-09T06:30:00Z'));
+    // Berlin, 25 October 2026: 2:30 comes twice.
+    const once = nextDue(plan, 'Europe/Berlin', at('2026-10-24T12:00:00Z'));
+    expect(clockIn('Europe/Berlin', once)).toMatchObject({ day: 25, hour: 2, minute: 30 });
+    expect(clockIn('Europe/Berlin', nextDue(plan, 'Europe/Berlin', once))).toMatchObject({ day: 26, hour: 2, minute: 30 });
+  });
   it('names the day a person is in', () => {
     expect(dayIn('Asia/Seoul', at('2026-12-22T16:00:00Z'))).toBe('2026-12-23');
     expect(dayIn('UTC', at('2026-12-22T16:00:00Z'))).toBe('2026-12-22');

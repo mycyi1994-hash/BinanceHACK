@@ -6,9 +6,9 @@
 //   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens).
 //                      On Railway it may be left out: the generated domain is used.
 //   PORT               port of the mini app server (default 8787)
-//   DATA_FILE          where users and orders are kept (default ./data/store.json)
-//   DATA_KEY           encrypts the see-only keys at rest (required in live mode): 32 random bytes in
-//                      base64, or any phrase of 20 characters or more
+//   DATA_FILE          where people, their orders and the see-only keys are kept (default ./data/store.json)
+//   DATA_KEY           encrypts that file (required in live mode): 32 random bytes in base64, or any
+//                      phrase of 20 characters or more
 //   GAS_FUNDER_KEY     optional, live: private key of an ordinary address holding a little BNB; it pays
 //                      each new account's one-time approval gas (a fraction of a cent per account)
 //   OPERATOR_CHAT_ID   optional: the Telegram number of whoever runs the bot (send it /id to learn
@@ -20,6 +20,7 @@
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { GrammyError } from 'grammy';
+import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import { type Settings, NETWORK, SNAPSHOT, chainOf } from '../core/config.js';
@@ -35,37 +36,48 @@ import { createBot, setProfile } from './telegram.js';
 import { createUnderstand } from './understand.js';
 import { Watcher } from './watcher.js';
 
-const env = process.env;
-const token = env.BOT_TOKEN;
-if (!token) {
-  console.error('BOT_TOKEN is missing. Create a bot with @BotFather in Telegram and set its token.');
-  process.exit(1);
-}
-const mode = env.MODE?.trim().toLowerCase() || 'practice';
-if (mode !== 'live' && mode !== 'practice') {
-  // A slip of the finger must not leave people with pretend money who think it is real, or the other way round.
-  console.error(`MODE is "${env.MODE}". It has to be "live" or "practice".`);
-  process.exit(1);
-}
-// Railway names the service's public domain itself (without the https:// in front).
-const miniAppUrl = (env.MINIAPP_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : '')).replace(/\/+$/, '') || undefined;
-if (mode === 'live' && (!env.DATA_KEY || !miniAppUrl)) {
-  console.error(
-    'Live mode needs DATA_KEY (to encrypt see-only keys) and MINIAPP_URL (the public https address of this server; the phone signs every order there). ' +
-      `Missing: ${[!env.DATA_KEY && 'DATA_KEY', !miniAppUrl && 'MINIAPP_URL'].filter(Boolean).join(', ')}.`,
-  );
+/** A setting that cannot be right ends the start, with a word on what is wrong instead of a page of program code. */
+function stopHere(why: string): never {
+  console.error(why);
   process.exit(1);
 }
 
-const store = new Store(env.DATA_FILE ?? './data/store.json');
-const sealer = new Sealer(env.DATA_KEY);
-// With another key than they were saved with, no account could be read, and nobody would be told
-// anything any more. Better not to start at all.
-const sealed = store.users().flatMap((u) => u.account?.sealedViewKeys || []);
-if (sealed.length && !sealed.some((s) => sealer.fits(s))) {
-  console.error('DATA_KEY does not open the accounts kept in DATA_FILE. Use the key they were saved with.');
-  process.exit(1);
+const env = process.env;
+const token = env.BOT_TOKEN?.trim() ?? '';
+if (!token) stopHere('BOT_TOKEN is missing. Create a bot with @BotFather in Telegram and set its token.');
+const mode = env.MODE?.trim().toLowerCase() || 'practice';
+// A slip of the finger must not leave people with pretend money who think it is real, or the other way round.
+if (mode !== 'live' && mode !== 'practice') stopHere(`MODE is "${env.MODE}". It has to be "live" or "practice".`);
+// Railway names the service's public domain itself (without the https:// in front).
+const miniAppUrl = (env.MINIAPP_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : '')).replace(/\/+$/, '') || undefined;
+if (mode === 'live' && (!env.DATA_KEY || !miniAppUrl)) {
+  stopHere(
+    'Live mode needs DATA_KEY (to encrypt what is kept about people) and MINIAPP_URL (the public https address of this server; the phone signs every order there). ' +
+      `Missing: ${[!env.DATA_KEY && 'DATA_KEY', !miniAppUrl && 'MINIAPP_URL'].filter(Boolean).join(', ')}.`,
+  );
 }
+
+/** The gas helper's key, with or without 0x in front. A slip in it must not end in an error that shows the key. */
+function funderOf(key: string | undefined) {
+  if (!key?.trim()) return undefined;
+  try {
+    return privateKeyToAccount(key.trim().replace(/^(0x)?/i, '0x') as Hex);
+  } catch {
+    stopHere('GAS_FUNDER_KEY is not a private key. It has 64 digits from 0 to 9 and a to f, with or without 0x in front.');
+  }
+}
+const gasFunder = funderOf(env.GAS_FUNDER_KEY);
+
+/** What a class throws while it is being made is a word for whoever set the bot up. */
+function made<T>(make: () => T): T {
+  try {
+    return make();
+  } catch (e) {
+    stopHere(e instanceof Error ? e.message : String(e));
+  }
+}
+const sealer = made(() => new Sealer(env.DATA_KEY));
+const store = made(() => new Store(env.DATA_FILE?.trim() || './data/store.json', env.DATA_KEY ? sealer : undefined));
 
 // The server needs only AnomaPay's public settings (token list, contract addresses). If AnomaPay
 // does not answer from where this server runs, the copy bundled with the code is used. Orders are
@@ -90,7 +102,7 @@ const engine = new Engine({
   mode,
   miniAppUrl,
   refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
-  understand: env.AI_ORDERS === 'on' ? createUnderstand(chain) : undefined,
+  understand: env.AI_ORDERS?.trim().toLowerCase() === 'on' ? createUnderstand(chain) : undefined,
   crowd: new CrowdReader(chain.protocolAdapterAddress),
   lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
 });
@@ -109,7 +121,7 @@ if (mode === 'live') {
     chain,
     indexer: new AnomaPayIndexer(),
     send,
-    gasFunder: env.GAS_FUNDER_KEY ? privateKeyToAccount(env.GAS_FUNDER_KEY as `0x${string}`) : undefined,
+    gasFunder,
     log: (line) => console.log(anonymous(line)),
     onTrouble: (what, e) => operator.report(what, e),
   });

@@ -722,6 +722,21 @@ const acts: Record<string, () => Promise<void>> = {
     check('the old phone: one yes, and the bot watches its account again', store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p)));
   },
 
+  async 'over my own limit'() {
+    const ID = 6363;
+    const world = newOne();
+    const p = await stage.phone(world);
+    await open(p, `${web}?screen=create${signedIn(ID)}`);
+    await until(() => Boolean(store.user(ID).account));
+    store.update(ID, (u) => (u.rules.maxPerTrade = 5));
+    await price(p, 'buy', 'PEPE', '6').catch(() => undefined);
+    await until(async () => /한 번에 5 USDT까지만/.test(await text(p, '#warn')));
+    check('my own limit: the phone says that this buy goes over it, and that it can be changed', /이번에는 6 USDT/.test(await text(p, '#warn')) && /설정에서 바꿀 수/.test(await text(p, '#warn')), await text(p, '#warn'));
+    await until(async () => (await p.locator('#approve').isEnabled()) && /그래도/.test(await p.locator('#approve').innerText()));
+    await p.locator('#approve').click();
+    check('my own limit: one press more is needed, and nothing has been sent by the first', world.submitted.length === 0 && (await until(async () => /승인하고 사기/.test(await p.locator('#approve').innerText()))), await p.locator('#approve').innerText());
+  },
+
   async 'two accounts on one phone'() {
     // Somebody may have seen the 24 words: a new account, and the money of the old one moved over.
     const ID = 6262;

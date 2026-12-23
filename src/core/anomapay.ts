@@ -200,18 +200,6 @@ export class AnomaPayBackend {
   receipt(network: string, txHash: string): Promise<unknown> {
     return this.http.get(`/transactions/receipt/${network}/${txHash}`);
   }
-
-  /** Prices in US dollars. Token ids look like "bsc:0x55d3...". */
-  async prices(tokenIds: string[]): Promise<Record<string, number>> {
-    if (tokenIds.length === 0) return {};
-    const { prices } = await this.http.get<{ prices: { address: string; usdPrice: number }[] }>(`/tokens/prices?tokens=${tokenIds.join(',')}`);
-    const out: Record<string, number> = {};
-    for (const p of prices) {
-      const id = tokenIds.find((t) => t.toLowerCase().endsWith(`:${p.address.toLowerCase()}`));
-      if (id) out[id] = p.usdPrice;
-    }
-    return out;
-  }
 }
 
 /** The server that keeps every account's encrypted records, found by the account's discovery key. */

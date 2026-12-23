@@ -213,7 +213,7 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const same = (u.plans ?? []).find((p) => p.symbol === token.symbol && p.amount === spend && p.every === every && p.hour === hour && p.minute === minute && p.weekday === weekday && p.monthday === monthday && (p.practice === true) === practice);
     if (same) return planIsSet(u, same);
     if ((u.plans ?? []).length >= MAX_PLANS) return { text: w.tooManyPlans, buttons: [[{ text: w.b.plans, data: 'plans' }]] };
-    if (u.rules.maxPerTrade !== null && spend > u.rules.maxPerTrade) return { text: w.refusedTrade(u.rules.maxPerTrade, spend), buttons: [[{ text: w.b.limits, data: 'rules' }]] };
+    if (u.rules.maxPerTrade !== null && spend > u.rules.maxPerTrade) return { text: w.overTrade(u.rules.maxPerTrade, spend), buttons: [[{ text: w.b.limits, data: 'rules' }]] };
     const nextAt = nextDue(time, zone(u), clock());
     const plan: Plan = { id: newShortId(), symbol: token.symbol, amount: spend, every, hour, minute, weekday, monthday, nextAt, ...(practice ? { practice } : {}) };
     store.update(u.id, (x) => (x.plans = [...(x.plans ?? []), plan]));

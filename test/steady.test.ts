@@ -432,6 +432,57 @@ describe('the file on the disk', () => {
     quiet.mockRestore();
   });
 
+  it('is encrypted as a whole once there is a key, also one that was written without', () => {
+    const file = join(folder(), 'store.json');
+    const [key, other] = ['a phrase of twenty characters', 'another phrase, just as long'].map((x) => new Sealer(x));
+    const plainly = new Store(file);
+    plainly.update(77001, (u) => (u.positions = [{ symbol: 'PEPE', amount: 5, cost: 1 }]));
+    plainly.flush();
+    expect(readFileSync(file, 'utf8')).toContain('77001');
+
+    new Store(file, key);
+    for (const f of [file, `${file}.bak`]) expect(Buffer.from(readFileSync(f, 'utf8'), 'base64').toString('latin1') + readFileSync(f, 'utf8')).not.toMatch(/77001|PEPE|users/);
+    expect(new Store(file, key).user(77001).positions[0].symbol).toBe('PEPE');
+
+    // Neither without the key nor with another one is anything written over it.
+    const kept = readFileSync(file, 'utf8');
+    expect(() => new Store(file)).toThrow(/is encrypted, and DATA_KEY is missing/);
+    expect(() => new Store(file, other)).toThrow(/DATA_KEY does not open/);
+    expect(readFileSync(file, 'utf8')).toBe(kept);
+
+    // A damaged one is told apart from a wrong key by the copy from the last start.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    writeFileSync(file, `${kept.slice(0, 40)}AAAA${kept.slice(44)}`);
+    expect(new Store(file, key).user(77001).positions[0].amount).toBe(5);
+    expect(quiet.mock.calls.flat().join()).toMatch(/is damaged/);
+    quiet.mockRestore();
+  });
+
+  it('stays as it is when its accounts were sealed with another key', () => {
+    const file = join(folder(), 'store.json');
+    const saved = JSON.stringify({ users: { 7: { id: 7, account: { payAddress: 'x', depositAddress: '0x', sealedViewKeys: new Sealer('the phrase that was used at first').seal('{}'), createdAt: 1 } } }, orders: {} });
+    writeFileSync(file, saved);
+    expect(() => new Store(file, new Sealer('another phrase, just as long'))).toThrow(/DATA_KEY does not open what is kept in .* Use the key it was saved with/);
+    expect(readFileSync(file, 'utf8')).toBe(saved);
+  });
+
+  it('can be one from an earlier version, which knew less about a person', async () => {
+    const file = join(folder(), 'store.json');
+    const now = Date.UTC(2026, 11, 22, 3);
+    // As the first version wrote it: no language, no clock, no profit line, no past, no alerts.
+    const person = { id: 5, rules: { maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10 }, cash: 20, positions: [{ symbol: 'PEPE', amount: 1_000_000, cost: 12 }], spent: { day: '', amount: 0 } };
+    const account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: 'x', createdAt: 1 };
+    writeFileSync(file, JSON.stringify({ users: { 5: { ...person, account }, 6: person }, orders: { a: { id: 'a', userId: 5, side: 'buy', symbol: 'PEPE', sellAmount: '10', expected: '1', status: 'pending', createdAt: now, expiresAt: now + 60_000 } } }));
+    const store = new Store(file);
+    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+    engine.see(5, 'en');
+    for (const said of ['menu', 'balance', 'limits', 'alerts', 'plans', 'eye', 'deposit', 'withdraw', 'sell', 'buy 10 pepe', 'cancel', 'practice']) expect(text(await engine.onText(5, said)), said).not.toMatch(/undefined|NaN|null/);
+    expect(text(await engine.onText(5, 'limits'))).toContain('Tell me when a coin rises: +50%');
+    // PEPE is worth 9.4 now, which is more than ten percent below the 12 that were paid.
+    expect((await engine.tick()).map((w) => [w.userId, /is down/.test(w.reply.text)])).toEqual([[5, true]]);
+    expect(text(await engine.onText(6, 'balance'))).toContain('You have no account here yet');
+  });
+
   it('is written by itself a moment after a change, and says when it cannot be', async () => {
     const dir = folder();
     const file = join(dir, 'store.json');

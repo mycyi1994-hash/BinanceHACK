@@ -17,17 +17,11 @@ export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLoss
 /** What the chat and the phone offer to choose from. "No limit" and "off" come on top. */
 export const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
 
-export type RuleCheck = { ok: true } | { ok: false; rule: 'maxPerTrade' | 'maxPerDay' | 'balance'; limit: number; wanted: number };
-
-export function checkBuy(rules: Rules, spend: number, spentToday: number, cashBalance: number): RuleCheck {
-  if (rules.maxPerTrade !== null && spend > rules.maxPerTrade) {
-    return { ok: false, rule: 'maxPerTrade', limit: rules.maxPerTrade, wanted: spend };
-  }
-  if (rules.maxPerDay !== null && spentToday + spend > rules.maxPerDay) {
-    return { ok: false, rule: 'maxPerDay', limit: rules.maxPerDay, wanted: spentToday + spend };
-  }
-  if (spend > cashBalance) return { ok: false, rule: 'balance', limit: cashBalance, wanted: spend };
-  return { ok: true };
+/** The limit that a buy of this size would go over, if there is one. */
+export function limitBroken(rules: Rules, spend: number, spentToday: number): { rule: 'maxPerTrade' | 'maxPerDay'; limit: number } | undefined {
+  if (rules.maxPerTrade !== null && spend > rules.maxPerTrade) return { rule: 'maxPerTrade', limit: rules.maxPerTrade };
+  if (rules.maxPerDay !== null && spentToday + spend > rules.maxPerDay) return { rule: 'maxPerDay', limit: rules.maxPerDay };
+  return undefined;
 }
 
 /** One holding as the bot tracks it: how much, and what was paid for it in cash. */
@@ -44,7 +38,6 @@ export interface Position {
 export interface LineHit {
   line: 'stop' | 'profit';
   symbol: string;
-  amount: number;
   cost: number;
   value: number;
   changePct: number;
@@ -58,7 +51,7 @@ export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: 
     if (price === undefined || p.amount <= 0 || p.cost <= 0) continue;
     const value = p.amount * price;
     const changePct = (value / p.cost - 1) * 100;
-    const at = { symbol: p.symbol, amount: p.amount, cost: p.cost, value, changePct };
+    const at = { symbol: p.symbol, cost: p.cost, value, changePct };
     if (rules.stopLossPct !== null && !p.alerted && changePct <= -rules.stopLossPct) hits.push({ line: 'stop', ...at });
     // An older saved file has no profit line yet: no line means no alert.
     else if (rules.takeProfitPct && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });

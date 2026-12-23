@@ -144,6 +144,13 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return [200, { ok: true }];
     },
 
+    // The person's own limits, before a buy made on the phone's own screens. The phone asks once more
+    // then; it is their money, and their limit.
+    'POST /api/limit': ({ userId, body }) => {
+      const over = engine.overLimit(userId, amountOf(body.spend) ?? 0, body.practice === true);
+      return [200, over ? { over: plain(over) } : {}];
+    },
+
     'POST /api/gas': async ({ userId }) => [200, { ok: (await onGasAsked?.(userId)) ?? false }],
 
     'POST /api/offer': async ({ userId, body }) => {

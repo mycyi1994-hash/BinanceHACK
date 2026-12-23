@@ -7,7 +7,7 @@ import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
-import { applyFill, checkBuy, DEFAULT_RULES, lineHits } from '../src/core/rules.js';
+import { applyFill, DEFAULT_RULES, limitBroken, lineHits } from '../src/core/rules.js';
 import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
 import { remember } from '../src/core/trail.js';
 
@@ -43,11 +43,11 @@ function setup(o: Partial<EngineOptions> = {}) {
 }
 
 describe('the person’s own limits', () => {
-  it('refuses buys over the per-trade limit, the daily limit or the balance', () => {
-    expect(checkBuy(DEFAULT_RULES, 30, 0, 100)).toEqual({ ok: true });
-    expect(checkBuy(DEFAULT_RULES, 150, 0, 500)).toMatchObject({ ok: false, rule: 'maxPerTrade' });
-    expect(checkBuy(DEFAULT_RULES, 80, 250, 500)).toMatchObject({ ok: false, rule: 'maxPerDay' });
-    expect(checkBuy(DEFAULT_RULES, 80, 0, 50)).toMatchObject({ ok: false, rule: 'balance' });
+  it('are met up to the last cent, for one buy and for the day', () => {
+    expect(limitBroken(DEFAULT_RULES, 100, 200)).toBeUndefined();
+    expect(limitBroken(DEFAULT_RULES, 100.01, 0)).toEqual({ rule: 'maxPerTrade', limit: 100 });
+    expect(limitBroken(DEFAULT_RULES, 80, 220.01)).toEqual({ rule: 'maxPerDay', limit: 300 });
+    expect(limitBroken({ ...DEFAULT_RULES, maxPerTrade: null, maxPerDay: null }, 1e9, 1e9)).toBeUndefined();
   });
   it('tracks cost through buys and partial sells, and finds the stop and profit lines once each', () => {
     let pos = applyFill([], { side: 'buy', symbol: 'PEPE', amount: 1000, cash: 30 });
@@ -142,7 +142,7 @@ describe('trying it with pretend money', () => {
 
     r = await engine.onText(1, 'balance');
     expect(said(r)).toContain('Practice');
-    expect(said(r)).toContain('only you see this');
+    expect(said(r)).toContain('A stranger sees: ██');
     expect(said(r)).toMatch(/🐸 PEPE {2}2,6\d\d,\d\d\d PEPE, 25 USDT, −0\.1%/);
 
     expect(await round(engine)).toEqual([]);
@@ -171,7 +171,7 @@ describe('trying it with pretend money', () => {
     r = await press(r, '승인');
     expect(said(r)).toContain('샀습니다');
     expect(said(r)).toMatch(/낸 것 {2}10 USDT\n받은 것 {2}[\d,]+ PEPE\n거래한 사람 {2}█+/);
-    expect(said(await engine.onText(1, '잔고'))).toContain('나만 보는 숫자');
+    expect(said(await engine.onText(1, '잔고'))).toContain('남에게 보이는 것: ██');
   });
 
   it('speaks up once when a coin rises past the profit line', async () => {

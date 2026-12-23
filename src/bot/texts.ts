@@ -3,7 +3,7 @@
 // compiler checks it.
 import type { Coin } from '../core/coins.js';
 import { coinLabel } from '../core/coins.js';
-import { amount, cash, percent, price } from '../core/format.js';
+import { amount, cash, held, percent, price } from '../core/format.js';
 import type { Hiding } from '../core/hiding.js';
 import type { Lang } from '../core/lang.js';
 import type { PlanTime } from '../core/schedule.js';
@@ -16,6 +16,8 @@ export const BAR = '██████████';
 const USDT = (n: number) => `${cash(n)} USDT`;
 const title = (c: Coin) => esc(c.shelf === 'stock' ? `${c.name} (${c.symbol})` : c.short === c.name ? c.short : `${c.name} (${c.short})`);
 const some = (n: number, c: Coin) => `${amount(n)} ${esc(c.short)}`;
+/** What somebody has: never rounded up, or typing the number that is shown would be too much. */
+const have = (n: number) => `${held.cash(n)} USDT`;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -61,9 +63,9 @@ const en = {
   noAccount: 'You have no account here yet. Open a real one, or try it with pretend money first.',
   practiceOn: (money: number) =>
     '🧪 <b>Practice is on</b>\n\n' +
-    `You have ${cash(money)} pretend USDT. Prices are real, the money is not, and nothing goes on the chain.\n\n` +
+    `You have ${held.cash(money)} pretend USDT. Prices are real, the money is not, and nothing goes on the chain.\n\n` +
     'Tap a coin to buy it, or type <code>buy 10 PEPE</code>.',
-  practiceToppedUp: (money: number) => `You now have ${cash(money)} pretend USDT.`,
+  practiceToppedUp: (money: number) => `You now have ${held.cash(money)} pretend USDT.`,
   practiceOff: 'Practice is off. Your practice money stays where it is: send <code>practice</code> to go back.',
   accountOpen:
     '✅ <b>Step 1 of 3 done: your account is open</b>\n\n' +
@@ -131,7 +133,7 @@ const en = {
   pickPlanAmount: (c: Coin) => `${c.emoji} <b>${title(c)}</b>\n\nHow much each time? Tap an amount, or type your own.`,
   pickPlanEvery: (c: Coin, n: number) => `${c.emoji} <b>${USDT(n)} of ${title(c)}</b>\n\nHow often should I ask? For another time, type for example <code>buy ${cash(n)} ${esc(c.short)} every Friday at 21:30</code>.`,
   pickAmount: (c: Coin, px: number | undefined, money: number) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${USDT(money)}\n\nHow much would you like to spend? Tap an amount, or type your own. Round ones are common, so they stand out less.`,
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${have(money)}\n\nHow much would you like to spend? Tap an amount, or type your own. Round ones are common, so they stand out less.`,
   dayUsedUp: (c: Coin, limit: number, spent: number) => `${c.emoji} <b>${title(c)}</b>\n\nYou set a limit of ${USDT(limit)} per day and have spent ${USDT(spent)} today. You can buy again tomorrow, or change the limit.`,
   pickSell: (share: number | undefined) => `<b>What would you like to sell${share === undefined ? '' : share >= 1 ? ' all of' : ` ${Number((share * 100).toFixed(1))}% of`}?</b>`,
   nothingToSell: 'You have nothing to sell yet.',
@@ -145,9 +147,10 @@ const en = {
   sellCard: (c: Coin, units: number, share: number, expected: number, change: number | undefined, onPhone: boolean) =>
     `<b>Sell ${some(units, c)}</b>${share >= 1 ? ' (all of it)' : ` (${Math.round(share * 100)}% of it)`}\n\n💵 about ${USDT(expected)}${change === undefined ? '' : `\nThat is ${percent(change)} against what you paid`}\n\nNothing is sold until you approve${onPhone ? ' on your phone' : ''}. You have 3 minutes, and the price is looked up again at that moment.`,
   noPrice: (c: Coin) => `I could not get a price for ${title(c)} just now. Please try again in a moment.`,
-  refusedMoney: (have: number, want: number) => `You have ${USDT(have)} to spend, and this order needs ${USDT(want)}. No order was made.`,
-  refusedTrade: (limit: number, want: number) => `You set a limit of ${USDT(limit)} per buy, and this order is ${USDT(want)}. No order was made.`,
-  refusedDay: (limit: number, spent: number, total: number) => `You set a limit of ${USDT(limit)} per day. You have spent ${USDT(spent)} today, and this order would make it ${USDT(total)}. No order was made.`,
+  tooLittle: (money: number, want: number) => `You have ${have(money)} to spend, and this order needs ${USDT(want)}.`,
+  overTrade: (limit: number, want: number) => `You set a limit of ${USDT(limit)} per buy, and this one is ${USDT(want)}.`,
+  overDay: (limit: number, spent: number, total: number) => `You set a limit of ${USDT(limit)} per day. You have spent ${USDT(spent)} today, and this buy would make it ${USDT(total)}.`,
+  noOrder: ' No order was made.',
   orderGone: 'I cannot find that order.',
   orderClosed: 'That order is already closed.',
   orderExpired: 'The 3 minutes are over and the price may have moved. Ask for a new one.',
@@ -169,7 +172,7 @@ const en = {
     `⚠️ <b>${step}: nothing of it on the chain after ${minutes} minutes</b>\n\nI treat it as not done and have stopped waiting. Send <code>balance</code> to see what the chain says you have.`,
   bought: (c: Coin, got: number, paid: number) => `✅ <b>You bought ${some(got, c)}</b> for ${USDT(paid)}`,
   sold: (c: Coin, units: number, got: number) => `✅ <b>You sold ${some(units, c)}</b> for ${USDT(got)}`,
-  cashLeft: (money: number) => `\nYou have ${USDT(money)} left`,
+  cashLeft: (money: number) => `\nYou have ${have(money)} left`,
   soonInBalance: '\nYour balance follows as soon as the chain shows it, usually within a minute.',
   elsewhere: (side: 'buy' | 'sell') =>
     `${side === 'buy' ? ', fee included' : '. The fee is part of what you gave'}.\n\nThis was done with your account but not through me, for example on another device.`,
@@ -180,7 +183,7 @@ const en = {
 
   // ---------- money in and out ----------
   arrived: (n: number, total: number, first: boolean) =>
-    `💵 <b>${USDT(n)} is in your hidden account</b>\n\nYou can use ${USDT(total)}.` +
+    `💵 <b>${USDT(n)} is in your hidden account</b>\n\nYou can use ${have(total)}.` +
     (first ? '\n\n<b>Step 3 of 3.</b> Make a first small trade, for example <code>buy 5 PEPE</code>.' : '') +
     '\n\n👁️ A stranger can see that this money came in, but not what you do with it. If you trade right away, the two are easy to connect. Later, when others have traded too, it is harder.',
   arrivedCoin: (what: string) => `📥 <b>${esc(what)} came into your hidden account</b>\n\nTo tell you about gain and loss, I count it as bought at the price of this moment.`,
@@ -196,7 +199,7 @@ const en = {
     `<code>${esc(address)}</code>\n` +
     '2. I tell you here when it arrives.\n' +
     '3. One tap on your phone moves it into the hidden account.\n\n' +
-    'The address is an ordinary one, so a stranger can see what arrives there. After step 3 nobody can see what you do with it.',
+    'The address is an ordinary one, so a stranger can see what arrives there and that it goes on into AnomaPay. The trades you make after that do not carry an address of yours.',
   depositPractice: 'In practice you get pretend money instead of making a deposit. In a real account, this is where your deposit address would be.',
   withdraw:
     '📤 <b>Send money out</b>\n\nThis happens on your phone, because only your phone can sign.\n\n' +
@@ -208,10 +211,10 @@ const en = {
   // ---------- balance ----------
   balanceUnread: 'I have not been able to read your balance yet. Please send <code>balance</code> again in a moment.',
   balance: (total: number, lines: string[], ageMinutes: number | undefined) =>
-    `💰 <b>${USDT(total)}</b>  only you see this\n\n${lines.join('\n')}\n\n👁️ A stranger sees: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
-  cashLine: (money: number) => `💵 USDT  ${cash(money)}`,
+    `💰 <b>${USDT(total)}</b>\n\n${lines.join('\n')}\n\n👁️ A stranger sees: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
+  cashLine: (money: number) => `💵 USDT  ${held.cash(money)}`,
   holding: (c: Coin, units: number, value: number | undefined, change: number | undefined) =>
-    `${c.emoji} ${esc(coinLabel(c))}  ${some(units, c)}${value === undefined ? '  (no price right now)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
+    `${c.emoji} ${esc(coinLabel(c))}  ${held.amount(units)} ${esc(c.short)}${value === undefined ? '  (no price right now)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
 
   // ---------- the stranger's view ----------
   eye: {
@@ -283,7 +286,7 @@ const en = {
   // ---------- limits ----------
   limit: (n: number | null) => (n === null ? 'no limit' : USDT(n)),
   rules: (r: { trade: string; day: string; fall: string; rise: string }) =>
-    `⚙️ <b>My limits</b>\n\nMost per buy: ${r.trade}\nMost per day: ${r.day}\nTell me when a coin falls: ${r.fall}\nTell me when a coin rises: ${r.rise}\n\nI refuse orders above your limits. Tap one to change it.`,
+    `⚙️ <b>My limits</b>\n\nMost per buy: ${r.trade}\nMost per day: ${r.day}\nTell me when a coin falls: ${r.fall}\nTell me when a coin rises: ${r.rise}\n\nI take no order above your limits. When you buy in the wallet instead, it tells you and asks once more. Tap one to change it.`,
   offWord: 'off',
   ruleAsk: {
     maxPerTrade: 'What is the most one buy may spend? (USDT)',
@@ -347,9 +350,9 @@ const ko: Words = {
   noAccount: '아직 계좌가 없습니다. 진짜 계좌를 만들거나, 가짜 돈으로 먼저 해 보세요.',
   practiceOn: (money) =>
     '🧪 <b>연습을 시작합니다</b>\n\n' +
-    `가짜 돈 ${cash(money)} USDT가 있습니다. 가격은 진짜이고 돈은 가짜입니다. 체인에는 아무것도 올라가지 않습니다.\n\n` +
+    `가짜 돈 ${held.cash(money)} USDT가 있습니다. 가격은 진짜이고 돈은 가짜입니다. 체인에는 아무것도 올라가지 않습니다.\n\n` +
     '코인을 누르면 살 수 있습니다. <code>페페 10달러 사</code>라고 보내도 됩니다.',
-  practiceToppedUp: (money) => `가짜 돈이 ${cash(money)} USDT가 됐습니다.`,
+  practiceToppedUp: (money) => `가짜 돈이 ${held.cash(money)} USDT가 됐습니다.`,
   practiceOff: '연습을 끝냈습니다. 연습 돈은 그대로 두었습니다. <code>연습</code>이라고 보내면 돌아갑니다.',
   accountOpen:
     '✅ <b>3단계 중 1단계 끝: 계좌가 생겼습니다</b>\n\n' +
@@ -415,7 +418,7 @@ const ko: Words = {
   pickPlanAmount: (c) => `${c.emoji} <b>${title(c)}</b>\n\n한 번에 얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요.`,
   pickPlanEvery: (c, n) => `${c.emoji} <b>${title(c)} ${USDT(n)}어치</b>\n\n얼마나 자주 물어볼까요? 다른 시간은 <code>매주 금요일 밤 9시 ${esc(coinLabel(c))} ${cash(n)}달러 사줘</code>처럼 보내면 됩니다.`,
   pickAmount: (c, px, money) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}가진 돈 ${USDT(money)}\n\n얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요. 딱 떨어지는 금액은 남들도 많이 써서 덜 눈에 띕니다.`,
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}가진 돈 ${have(money)}\n\n얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요. 딱 떨어지는 금액은 남들도 많이 써서 덜 눈에 띕니다.`,
   dayUsedUp: (c, limit, spent) => `${c.emoji} <b>${title(c)}</b>\n\n하루에 ${USDT(limit)}까지만 사도록 정해 두셨고, 오늘 ${USDT(spent)}를 썼습니다. 내일 다시 살 수 있고, 한도를 바꿔도 됩니다.`,
   pickSell: (share) => `<b>무엇을 ${share === undefined ? '' : share >= 1 ? '전부 ' : `${Number((share * 100).toFixed(1))}% `}팔까요?</b>`,
   nothingToSell: '아직 팔 것이 없습니다.',
@@ -427,9 +430,10 @@ const ko: Words = {
   sellCard: (c, units, share, expected, change, onPhone) =>
     `<b>${some(units, c)} 팔기</b>${share >= 1 ? ' (전부)' : ` (가진 것의 ${Math.round(share * 100)}%)`}\n\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '폰에서 ' : ''}승인해야 팝니다. 3분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   noPrice: (c) => `${title(c)} 가격을 지금 가져오지 못했습니다. 잠시 뒤 다시 해 주세요.`,
-  refusedMoney: (have, want) => `쓸 수 있는 돈은 ${USDT(have)}인데 이 주문은 ${USDT(want)}입니다. 주문을 넣지 않았습니다.`,
-  refusedTrade: (limit, want) => `한 번에 ${USDT(limit)}까지만 사도록 정해 두셨는데 이 주문은 ${USDT(want)}입니다. 주문을 넣지 않았습니다.`,
-  refusedDay: (limit, spent, total) => `하루에 ${USDT(limit)}까지만 사도록 정해 두셨습니다. 오늘 이미 ${USDT(spent)}를 썼고, 이 주문까지 하면 ${USDT(total)}가 됩니다. 주문을 넣지 않았습니다.`,
+  tooLittle: (money, want) => `쓸 수 있는 돈은 ${have(money)}인데 이 주문은 ${USDT(want)}입니다.`,
+  overTrade: (limit, want) => `한 번에 ${USDT(limit)}까지만 사도록 정해 두셨는데 이번에는 ${USDT(want)}입니다.`,
+  overDay: (limit, spent, total) => `하루에 ${USDT(limit)}까지만 사도록 정해 두셨습니다. 오늘 이미 ${USDT(spent)}를 썼고, 이번 것까지 하면 ${USDT(total)}가 됩니다.`,
+  noOrder: ' 주문을 넣지 않았습니다.',
   orderGone: '그 주문을 찾지 못했습니다.',
   orderClosed: '이미 끝난 주문입니다.',
   orderExpired: '3분이 지나 가격이 바뀌었을 수 있습니다. 새 가격을 받으세요.',
@@ -451,7 +455,7 @@ const ko: Words = {
     `⚠️ <b>${step}: ${minutes}분이 지나도 체인에 나타나지 않았습니다</b>\n\n되지 않은 것으로 보고 더 기다리지 않습니다. <code>잔고</code>라고 보내면 체인에 실제로 있는 값을 보여 드립니다.`,
   bought: (c, got, paid) => `✅ <b>${some(got, c)} 샀습니다</b>\n쓴 돈 ${USDT(paid)}`,
   sold: (c, units, got) => `✅ <b>${some(units, c)} 팔았습니다</b>\n받은 돈 ${USDT(got)}`,
-  cashLeft: (money) => `, 남은 돈 ${USDT(money)}`,
+  cashLeft: (money) => `, 남은 돈 ${have(money)}`,
   soonInBalance: '\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.',
   elsewhere: (side) => `${side === 'buy' ? ' (수수료 포함)' : '\n판 양에는 수수료가 들어 있습니다.'}\n\n이 봇을 거치지 않고 내 계좌로 한 거래입니다. 예를 들면 다른 기기에서 한 것입니다.`,
   record: (r, practice, first) =>
@@ -460,7 +464,7 @@ const ko: Words = {
   swapped: (paid, got) => `🔁 <b>${esc(paid)} → ${esc(got)}</b>\n\n이 봇을 거치지 않고 내 계좌에서 바꾼 것입니다. 예를 들면 다른 기기에서 한 것입니다.`,
 
   arrived: (n, total, first) =>
-    `💵 <b>숨은 계좌에 ${USDT(n)}가 들어왔습니다</b>\n\n쓸 수 있는 돈은 ${USDT(total)}입니다.` +
+    `💵 <b>숨은 계좌에 ${USDT(n)}가 들어왔습니다</b>\n\n쓸 수 있는 돈은 ${have(total)}입니다.` +
     (first ? '\n\n<b>3단계 중 3단계.</b> 작은 거래를 한 번 해 보세요. 예: <code>페페 5달러 사</code>' : '') +
     '\n\n👁️ 이 돈이 들어온 것은 남도 볼 수 있지만, 이 돈으로 무엇을 하는지는 못 봅니다. 다만 지금 바로 거래하면 둘을 짝짓기 쉽습니다. 남들도 거래한 뒤라면 어려워집니다.',
   arrivedCoin: (what) => `📥 <b>숨은 계좌에 들어왔습니다: ${esc(what)}</b>\n\n손익을 알려 드릴 때는 지금 가격에 산 것으로 셉니다.`,
@@ -475,7 +479,7 @@ const ko: Words = {
     `<code>${esc(address)}</code>\n` +
     '2. 도착하면 여기로 알려 드립니다.\n' +
     '3. 폰에서 한 번 누르면 숨은 계좌로 옮겨집니다.\n\n' +
-    '이 주소는 보통 주소라서 무엇이 들어왔는지 남도 봅니다. 3번을 마치면 그 돈으로 무엇을 하는지는 아무도 못 봅니다.',
+    '이 주소는 보통 주소라서 무엇이 들어왔는지, 그 돈이 AnomaPay로 들어갔는지까지는 남도 봅니다. 그다음에 하는 거래에는 내 주소가 남지 않습니다.',
   depositPractice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에 입금 주소가 나옵니다.',
   withdraw:
     '📤 <b>보내기</b>\n\n서명은 폰에서만 할 수 있어서 폰 화면에서 합니다.\n\n' +
@@ -486,10 +490,10 @@ const ko: Words = {
 
   balanceUnread: '아직 잔고를 읽지 못했습니다. 잠시 뒤 <code>잔고</code>라고 다시 보내 주세요.',
   balance: (total, lines, ageMinutes) =>
-    `💰 <b>${USDT(total)}</b>  나만 보는 숫자\n\n${lines.join('\n')}\n\n👁️ 남에게 보이는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
-  cashLine: (money) => `💵 USDT  ${cash(money)}`,
+    `💰 <b>${USDT(total)}</b>\n\n${lines.join('\n')}\n\n👁️ 남에게 보이는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
+  cashLine: (money) => `💵 USDT  ${held.cash(money)}`,
   holding: (c, units, value, change) =>
-    `${c.emoji} ${esc(coinLabel(c))}  ${some(units, c)}${value === undefined ? '  (지금 가격 없음)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
+    `${c.emoji} ${esc(coinLabel(c))}  ${held.amount(units)} ${esc(c.short)}${value === undefined ? '  (지금 가격 없음)' : `, ${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
 
   eye: {
     head: `👁️ <b>남의 눈으로 본 나</b>\n\n잔고  ${BAR}\n가진 코인  ${BAR}\n이름  ${BAR}`,
@@ -558,7 +562,7 @@ const ko: Words = {
 
   limit: (n) => (n === null ? '제한 없음' : USDT(n)),
   rules: (r) =>
-    `⚙️ <b>내 한도</b>\n\n한 번에 최대: ${r.trade}\n하루에 최대: ${r.day}\n코인이 내릴 때 알림: ${r.fall}\n코인이 오를 때 알림: ${r.rise}\n\n한도를 넘는 주문은 받지 않습니다. 바꿀 것을 누르세요.`,
+    `⚙️ <b>내 한도</b>\n\n한 번에 최대: ${r.trade}\n하루에 최대: ${r.day}\n코인이 내릴 때 알림: ${r.fall}\n코인이 오를 때 알림: ${r.rise}\n\n한도를 넘는 주문은 받지 않습니다. 지갑에서 직접 살 때는 넘는다고 알려 드리고 한 번 더 묻습니다. 바꿀 것을 누르세요.`,
   offWord: '꺼짐',
   ruleAsk: {
     maxPerTrade: '한 번에 최대 얼마까지 살 수 있게 할까요? (USDT)',

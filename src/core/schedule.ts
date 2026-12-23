@@ -75,13 +75,15 @@ export function dayIn(zone: string, at: number): string {
 /** The moment at which a clock in `zone` shows this date and time. */
 function momentOf(zone: string, year: number, month: number, day: number, hour: number, minute: number): number {
   const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  const missing = (at: number) => {
+    const c = clockIn(zone, at);
+    return wanted - Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute);
+  };
   let at = wanted;
   // Two rounds are enough also on the days the clocks change.
-  for (let i = 0; i < 2; i++) {
-    const c = clockIn(zone, at);
-    at += wanted - Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute);
-  }
-  return at;
+  for (let i = 0; i < 2; i++) at += missing(at);
+  // One night a year has no 2:30: the clocks jump over it. Then it is 3:30, as in every calendar, and not 1:30.
+  return at + Math.max(0, missing(at));
 }
 
 /** The first due moment after `after`. */

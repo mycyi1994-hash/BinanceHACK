@@ -12,14 +12,23 @@ interface Pair {
   priceChange?: { h24?: number };
 }
 
+/** A price older than this is not shown as current. */
+const LASTS_MS = 5 * 60_000;
+
 export interface Market {
   price: number;
   /** Change over the last 24 hours in percent, when the source knows it. */
   day?: number;
 }
 
+/** A price this many times higher or lower than the last one has to be read twice before it counts. */
+const JUMP = 1.5;
+const farApart = (a: number, b: number) => a > b * JUMP || b > a * JUMP;
+
 export class DexScreenerPrices implements PriceSource {
   private cache = new Map<string, Market & { at: number }>();
+  /** Prices that jumped, by coin, until the next reading says whether that was so. */
+  private doubted = new Map<string, number>();
   /** When the whole list was last read without a gap. */
   private readAt = -Infinity;
   /** Since when that does not succeed, if it does not. */
@@ -43,8 +52,7 @@ export class DexScreenerPrices implements PriceSource {
     const out: Record<string, Market> = {};
     for (const symbol of symbols) {
       const hit = this.cache.get(symbol);
-      // A price older than five minutes is not shown as current.
-      if (hit && hit.at >= this.now() - 300_000) out[symbol] = { price: hit.price, day: hit.day };
+      if (hit && hit.at >= this.now() - LASTS_MS) out[symbol] = { price: hit.price, day: hit.day };
     }
     return out;
   }
@@ -80,8 +88,24 @@ export class DexScreenerPrices implements PriceSource {
     }
     for (const t of tokens) {
       const found = best.get(t.address.toLowerCase());
-      if (found) this.cache.set(t.symbol, { price: found.price, day: found.day, at: this.now() });
+      if (found && this.believes(t.symbol, found.price)) this.cache.set(t.symbol, { price: found.price, day: found.day, at: this.now() });
     }
+    return true;
+  }
+
+  /**
+   * One mixed-up pool must not wake somebody with "your coin fell by half". So a jump waits for a
+   * second reading that says the same, and until then the last price stands with its own age.
+   */
+  private believes(symbol: string, price: number): boolean {
+    const last = this.cache.get(symbol);
+    const before = this.doubted.get(symbol);
+    const jumped = last !== undefined && last.at >= this.now() - LASTS_MS && farApart(price, last.price);
+    if (jumped && (before === undefined || farApart(price, before))) {
+      this.doubted.set(symbol, price);
+      return false;
+    }
+    this.doubted.delete(symbol);
     return true;
   }
 }
