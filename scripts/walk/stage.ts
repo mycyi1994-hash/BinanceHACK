@@ -211,6 +211,9 @@ export interface Look {
   telegram?: Partial<Record<'secure' | 'device', 'silent' | 'broken' | 'asleep'>>;
 }
 
+/** Letters whose width does not follow their size exactly, as on GitHub's machines and some phones. The harder case for whatever has to fit. */
+export const COARSE = ['--font-render-hinting=full'];
+
 export async function openBrowser(args: string[] = []) {
   let chromium: any;
   try {

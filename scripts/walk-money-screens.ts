@@ -8,14 +8,15 @@
 // What is real and what is a stand-in is written at the top of scripts/walk/stage.ts. No real
 // money and no real AnomaPay transaction is involved.
 // Needs Playwright with a Chromium browser on this machine (npm i -D playwright; npx playwright install chromium).
+import { wordlist } from '@scure/bip39/wordlists/english';
 import { parseTransaction } from 'viem';
 import { depositAccountFromSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
-import { type World, chain, goThrough, newWorld, openStage } from './walk/stage.js';
+import { COARSE, type World, chain, goThrough, newWorld, openStage } from './walk/stage.js';
 
-const stage = await openStage({ web: 5199, api: 8798 });
+const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
 const { web, engine, store, sent, signedIn } = stage;
 const said = (id: number) => sent.filter((m) => m.to === id).map((m) => m.text);
 /** One line of what the bot said, for the report. */
@@ -683,6 +684,43 @@ const acts: Record<string, () => Promise<void>> = {
     await visit(t, `${web}?screen=eye${signedIn(ID, 'en')}`);
     await t.locator('.crowd').waitFor();
     await shot(t, 'small-others-telegram');
+
+    // Which 24 words somebody gets is chance. So the widest of all there are take their place.
+    await visit(p);
+    await home(p);
+    await press('[data-do=settings]');
+    await press('[data-do=words]');
+    await press('#show');
+    await p.locator('.words ol:not([aria-hidden])').waitFor();
+    const widest = await p.evaluate((all: string[]) => {
+      const places = [...document.querySelectorAll('.words li span')];
+      const style = getComputedStyle(places[0]);
+      const pen = document.createElement('canvas').getContext('2d')!;
+      pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const wide = all.map((word) => ({ word, width: pen.measureText(word).width })).sort((a, b) => b.width - a.width);
+      places.forEach((place, i) => (place.textContent = wide[(i % 8) * 3 + Math.floor(i / 8)].word));
+      window.dispatchEvent(new Event('resize'));
+      return wide.slice(0, 3).map((x) => x.word);
+    }, wordlist);
+    const broken = await measure(p);
+    check('the 24 widest of all 2,048 words: each stands whole on its line, also on the smallest phone', broken.length === 0 && widest.includes('mushroom'), broken.join(' ; ') || widest.join(', '));
+
+    // A long number, drawn in another font while its own is still on its way, on a phone that is then turned.
+    const late = await stage.phone(newOne(), { lang: 'en', width: 844, height: 390 });
+    let arrive = () => {};
+    const arrived = new Promise<void>((ok) => (arrive = ok));
+    await late.route('**/*.woff2', async (r: any) => (await arrived, r.fallback()));
+    await visit(late, `${web}?screen=practice`);
+    await late.locator('[data-do=buy]').click();
+    await late.locator('#amount').waitFor();
+    await choose(late, 'PEPE');
+    for (const k of '98.76543') await late.locator(`[data-key="${k}"]`).click();
+    await late.locator('#about', { hasText: 'PEPE' }).or(late.locator('#about', { hasText: /\d,\d{3},\d{3}/ })).first().waitFor();
+    await late.setViewportSize({ width: 320, height: 568 });
+    arrive();
+    await late.waitForFunction('document.fonts.status === "loaded" && document.fonts.check("900 20px \\"Nata Sans\\"")');
+    const torn = (await measure(late)).filter((x) => /cut off|sideways/.test(x));
+    check('a font that comes late and a phone that is turned: long numbers are made to fit again', torn.length === 0, torn.join(' ; '));
 
     // A measure that never finds anything would prove nothing.
     const bad = await stage.window({ width: 320 });

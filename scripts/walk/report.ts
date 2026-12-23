@@ -12,8 +12,17 @@ export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
 
 const LOOKS = readFileSync(new URL('./looks.js', import.meta.url), 'utf8');
+/** Until everything that moves once has arrived. What turns for ever is not waited for. */
+const RESTS = `Promise.race([
+  Promise.allSettled(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished)),
+  new Promise((ok) => setTimeout(ok, 3000)),
+]).then(() => undefined)`;
 /** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. */
-export const measure = (p: any): Promise<string[]> => p.evaluate(LOOKS);
+export async function measure(p: any): Promise<string[]> {
+  // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
+  await p.evaluate(RESTS);
+  return p.evaluate(LOOKS);
+}
 let looked = 0;
 const faults: string[] = [];
 /** Measures the screen that is open, and with `--shots` keeps a picture of it. */

@@ -79,9 +79,18 @@ export const token = (c: Coin) => `<span class="token">${disc(c, 's')}${label(c)
 
 /** Long numbers get smaller instead of running into what stands next to them. */
 export function fit(box: HTMLElement): void {
-  box.style.setProperty('--fit', '1');
-  const [room, need] = [box.clientWidth, box.scrollWidth];
-  if (room > 0 && need > room) box.style.setProperty('--fit', String(Math.max(0.4, room / need - 0.01)));
+  box.dataset.fit = '';
+  // Letters do not shrink exactly in step with their size on every phone, so it is measured after every step.
+  for (let scale = 1; ; scale = Math.max(0.4, (scale * box.clientWidth) / box.scrollWidth - 0.01)) {
+    box.style.setProperty('--fit', String(scale));
+    if (scale === 0.4 || box.scrollWidth <= box.clientWidth) return;
+  }
+}
+/** A font that comes late or a phone that is turned changes what fits. */
+export function keepFitting(): void {
+  const again = () => document.querySelectorAll<HTMLElement>('[data-fit]').forEach(fit);
+  window.addEventListener('resize', again);
+  document.fonts.addEventListener('loadingdone', again);
 }
 
 /** An address in groups of four, so it can be compared by eye. */
