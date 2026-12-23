@@ -18,7 +18,7 @@ const prices = new PracticePrices();
 const mark = (hoursAgo: number): Mark => ({ at: now - hoursAgo * 3600_000, total: 11_659 - Math.round(hoursAgo * 0.75) });
 const crowd = { get marks() { return [24, 12, 1, 0.5, 0].map(mark); } };
 const store = new Records();
-const engine = new Engine({ store, sealer: { seal: (s) => s, fits: () => true }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
+const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const show = (replies: Reply[]) => {

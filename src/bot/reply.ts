@@ -15,8 +15,6 @@ export interface Button {
   webApp?: string;
   /** Opens a web page. */
   url?: string;
-  /** Puts this text on the phone's clipboard. */
-  copy?: string;
   /**
    * At most one coloured button under a message, and one meaning for each colour: green moves money
    * or leads to its approval, blue is the one next step, red deletes. A question with several good

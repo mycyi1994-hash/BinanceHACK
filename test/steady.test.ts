@@ -408,7 +408,7 @@ describe('two orders at once', () => {
     const old = store.user(1).account!.payAddress;
     expect(engine.onAccount(1, newAccount())).toEqual({ other: old });
     expect(store.awaits(1)).toBe(true);
-    expect(engine.onAccount(1, newAccount(), true)).toMatchObject({ say: [{ text: expect.stringContaining('was changed') }] });
+    expect(engine.onAccount(1, newAccount(), { swap: true })).toMatchObject({ say: [{ text: expect.stringContaining('I look after another account now') }] });
     expect(store.awaits(1)).toBe(false);
     // An order that was made for the old account cannot be approved with the new one.
     expect([store.order(open), store.order(id), engine.openOrder(1, open)]).toEqual([undefined, undefined, undefined]);

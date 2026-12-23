@@ -3,7 +3,7 @@ import { depositKeyFromSeed } from '../../../src/core/account';
 import { shortAddress } from '../../../src/core/format';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
+import { botWatches, openWallet, otherAccounts, removeAccount, secondAccount, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
@@ -12,7 +12,7 @@ import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
 import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
-import { askToWatch, chooseAccount } from './watching';
+import { toWatching } from './watching';
 import { opened, welcome } from './welcome';
 
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
@@ -85,7 +85,7 @@ export function settings(): void {
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
     account: () => addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress),
     address: () => addressSheet(w.address, t().deposit.only, wallet!.depositAccount.address),
-    watch: () => (botWatches() ? unwatchSheet() : go(otherWatched() ? chooseAccount() : askToWatch())),
+    watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     second: secondSheet,
     restore: () => go(restore()),
     rescue: () => rescueSheet(wallet!),
@@ -141,7 +141,7 @@ function rescueSheet(wallet: Wallet): void {
 function removeSheet(wallet: Wallet): void {
   const w = t().settings;
   const safe = wordsChecked();
-  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}</p><div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
+  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}${botWatches() ? ` ${w.removeWatched}` : ''}</p><div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
   s.on('forget', async () => {
     await removeAccount(wallet);
     // Another account on this phone would otherwise be out of sight: these settings lead to it, and they need an open one.
@@ -160,10 +160,12 @@ function removeSheet(wallet: Wallet): void {
 function secondSheet(): void {
   const w = t().settings;
   const safe = wordsChecked();
-  const s = sheet(`<h2>${w.second}</h2><p class="sub">${w.secondText}</p><div class="foot">${safe ? '' : pill('check', w.removeWords)}${pill('second', w.secondDo, safe ? 'main' : 'soft')}</div>`, w.second);
+  const watched = botWatches();
+  const s = sheet(`<h2>${w.second}</h2><p class="sub">${w.secondText}${watched ? ` ${w.secondWatched}` : ''}</p><div class="foot">${safe ? '' : pill('check', w.removeWords)}${pill('second', w.secondDo, safe ? 'main' : 'soft')}</div>`, w.second);
   s.on('second', async () => {
     await secondAccount();
-    opened('new', true);
+    // Whoever does not want the bot to watch this one was not told that it would watch the next.
+    opened('new', watched ? 'instead' : undefined);
   });
   s.on('check', () => {
     s.close();

@@ -7,6 +7,10 @@ import { type Problem, Trouble } from './trouble';
 /** After this the server counts as silent (milliseconds). It answers from memory, except where it asks for prices itself. */
 const LIMIT = 15_000;
 
+/** What to do when it turns out that another bot has opened this page. Set once, when the app starts. */
+let foreign: () => void = () => undefined;
+export const whenForeign = (fn: typeof foreign) => void (foreign = fn);
+
 /** One question, and whatever comes back. Fails only when nothing does. */
 export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ status: number; data: T }> {
   return inTime(limit, async (signal) => {
@@ -27,6 +31,7 @@ export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ s
     // The bot always answers in JSON. A page that says "all is well" comes from something in front of
     // it, for instance while a new version goes up, and must not count as the bot's yes.
     const real = typeof data === 'object' && data !== null;
+    if (real && isForeign(data)) foreign();
     return { status: real || !res.ok ? res.status : 502, data: (real ? data : {}) as T };
   });
 }
@@ -36,6 +41,9 @@ export interface No {
   error?: string;
   text?: string;
 }
+
+/** Telegram signs with the token of the bot that opens a page, and only that bot's server can check it. */
+const isForeign = (no: No): boolean => no.error === 'bad-signature';
 
 const REASONS: Record<string, Problem> = {
   'no-price': { code: 'noQuote' },
@@ -51,6 +59,7 @@ const REASONS: Record<string, Problem> = {
 /** Why there was no yes, as something a person can act on. */
 export function problemOf(status: number, no: No): Problem {
   if (no.text) return { code: 'refused', text: no.text };
+  if (isForeign(no)) return { code: 'otherBot' };
   // Telegram signs who is asking once, when the app is opened, and that is good for a day.
   if (status === 401) return { code: 'signedOut' };
   if (status === 429) return { code: 'tooMany' };

@@ -6,6 +6,7 @@ import type { Balances } from '../miniapp/src/purse.js';
 import type { Me } from '../miniapp/src/state.js';
 import type { TelegramStorage } from '../miniapp/src/telegram.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
+import { newSeed } from '../src/core/account.js';
 import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 
@@ -224,6 +225,47 @@ describe('the account on this phone', () => {
   });
 });
 
+describe('a page that another bot has opened', () => {
+  // Telegram keeps its storages apart for each bot. What this page lays there would lie in the drawer of that bot.
+  it('keeps no key, and is told to close', async () => {
+    const drawer = new Map<string, string>();
+    phone.stores = [['secure', {
+      getItem: (k: string, cb: (e: null, v: string | null) => void) => cb(null, drawer.get(k) ?? null),
+      setItem: (k: string, v: string, cb: (e: null, ok: boolean) => void) => (drawer.set(k, v), cb(null, true)),
+      removeItem: (k: string, cb: (e: null, ok: boolean) => void) => (drawer.delete(k), cb(null, true)),
+    }]];
+    const app = await open();
+    let told = 0;
+    app.talk.whenForeign(() => told++);
+    const lies = () => [...kept.keys(), ...drawer.keys()].filter((k) => k.startsWith('seed'));
+    for (const [answer, code] of [[[401, { error: 'bad-signature' }], 'otherBot'], [[401, { error: 'expired' }], 'signedOut'], [[503, '<html>'], 'botDown']] as Array<[[number, unknown], string]>) {
+      bot.answer = () => answer;
+      await app.meet();
+      told = 0;
+      for (const make of [() => app.newAccount(), () => app.openWallet(newSeed())]) await expect(make(), code).rejects.toEqual(problem(code));
+      expect([app.state.wallet, lies(), told > 0]).toEqual([null, [], code === 'otherBot']);
+    }
+    // Nor while it is not known whose page this is.
+    bot.answer = () => 'down';
+    await expect(app.newAccount()).rejects.toThrow('Failed to fetch');
+    expect(lies()).toEqual([]);
+    bot.answer = () => [200, me()];
+    await app.newAccount();
+    expect([app.state.kept, lies()]).toEqual(['secure', ['seed-v1-in', 'seed-v1']]);
+    // Known once, the bot need not be there for the next account.
+    bot.answer = () => 'down';
+    await app.secondAccount();
+    expect(told).toBe(0);
+  });
+
+  it('is no matter in a browser, where there is no bot and no drawer', async () => {
+    phone.inTelegram = false;
+    const app = await open();
+    await app.newAccount();
+    expect([bot.asked, app.state.kept]).toEqual([[], 'browser']);
+  });
+});
+
 describe('what the bot may watch', () => {
   const linked = (q: Asked): [number, unknown] => (q.path === '/api/account' ? [200, { ok: true }] : [200, me()]);
 
@@ -235,7 +277,9 @@ describe('what the bot may watch', () => {
     expect(app.notWatched()).toBe(true);
     expect(await app.linkBot()).toBe('linked');
     const { body } = bot.asked.at(-1)!;
-    expect(Object.keys(body).sort()).toEqual(['depositAddress', 'payAddress', 'replace', 'viewKeys']);
+    expect(Object.keys(body).sort()).toEqual(['backedUp', 'depositAddress', 'payAddress', 'replace', 'viewKeys']);
+    // Nobody has written down the words of an account that is this new, and the bot will say so.
+    expect(body).toMatchObject({ backedUp: false, replace: false });
     const said = JSON.stringify(body).toLowerCase();
     const secrets = [wallet.seed, wallet.keyring.authorityKeyPair.privateKey].map((x) => Buffer.from(x as unknown as Uint8Array).toString('hex'));
     for (const secret of secrets) {
@@ -272,8 +316,6 @@ describe('what the bot may watch', () => {
       bot.answer = () => answer;
       await expect(app.linkBot()).rejects.toMatchObject({ problem: { code } });
     }
-    // It was wanted, so it is asked for again the next time.
-    expect(app.notWatched()).toBe(false);
     expect(app.botWatches()).toBe(false);
   });
 
@@ -285,25 +327,53 @@ describe('what the bot may watch', () => {
     expect([await app.linkBot(), app.notWatched(), paths()]).toEqual(['none', false, ['/api/me']]);
   });
 
-  it('is made up for the next time when the bot did not answer, but only if the person had wanted it', async () => {
+  it('is offered again when the bot did not take it, and no more after a no, for each account by itself', async () => {
     const app = await open();
-    await app.newAccount();
+    const first = await app.newAccount();
     bot.answer = () => 'down';
-    expect(await app.linkQuietly()).toBe('failed');
+    await app.linkQuietly();
     bot.answer = linked;
-    const again = await open();
-    await Promise.all([again.meet(), again.findAccount()]);
-    await again.catchUpLink();
-    expect(paths().at(-1)).toBe('/api/account');
-    expect(again.botWatches()).toBe(true);
-    // Said no: it is not asked for again, and the home screen does not nag.
-    await again.unlinkBot();
-    const third = await open();
-    await Promise.all([third.meet(), third.findAccount()]);
-    const before = bot.asked.length;
-    await third.catchUpLink();
-    expect(bot.asked).toHaveLength(before);
+    /** The app is opened again, and says whether it still offers this. */
+    const again = async () => {
+      const next = await open();
+      const before = bot.asked.length;
+      await Promise.all([next.meet(), next.findAccount()]);
+      // Nothing is made up for behind the person's back: the bot hears no more than hello.
+      expect(bot.asked.slice(before).map((q) => q.path)).toEqual(['/api/me']);
+      return next;
+    };
+    const second = await again();
+    expect([second.botWatches(), second.notWatched()]).toEqual([false, true]);
+    await second.linkBot();
+    expect([second.botWatches(), second.notWatched()]).toEqual([true, false]);
+    await second.unlinkBot();
+    const third = await again();
     expect([third.botWatches(), third.notWatched()]).toEqual([false, false]);
+    // That was said of this account. Another one is a question of its own, and does not undo the answer.
+    await third.secondAccount();
+    expect(third.notWatched()).toBe(true);
+    third.leaveUnlinked();
+    expect(third.notWatched()).toBe(false);
+    await third.openWallet(first.seed);
+    expect(third.notWatched()).toBe(false);
+    // Somebody else's Telegram did not say no.
+    phone.user = '8';
+    expect(third.notWatched()).toBe(true);
+    phone.user = '7';
+    // Taken off this phone and brought back, it begins anew.
+    await third.removeAccount(third.state.wallet!);
+    await third.openWallet(first.seed);
+    expect(third.notWatched()).toBe(true);
+  });
+
+  it('hears that the 24 words are safe, so that it does not send the person there', async () => {
+    bot.answer = linked;
+    const app = await open();
+    await app.meet();
+    await app.newAccount();
+    app.setWordsChecked();
+    await app.linkBot();
+    expect(bot.asked.at(-1)!.body).toMatchObject({ backedUp: true });
   });
 
   it('is not believed in a browser just because the bot says so: there, anybody can open this page in their own name', async () => {

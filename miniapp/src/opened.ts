@@ -3,7 +3,15 @@
 
 /** Where that script is. The copy of this app that is served without a bot names none. */
 const script = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="telegram-script"]')?.content;
-export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash);
+
+/**
+ * Whether Telegram is around this page. Its script knows three ways to speak to it, and these are
+ * they. The address proves nothing by itself: anybody can send a link that carries their own
+ * sign-in, and in a browser this page would then do everything in the name of the sender.
+ */
+const telegramAround = () => window.TelegramWebviewProxy !== undefined || 'notify' in (window.external ?? {}) || window.parent !== window;
+
+export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash) && telegramAround();
 
 /** Goes on after `ms` at the latest. Whether it worked shows in `cutOff` of telegram.ts. */
 export async function loadTelegram(ms = 10_000): Promise<void> {

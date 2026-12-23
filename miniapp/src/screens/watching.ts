@@ -1,19 +1,27 @@
-// Which account the bot watches. It gets see-only keys, and whoever that Telegram account belongs
-// to can read the balance from then on. So the screens here say whose it is and ask first.
+// Which account the bot watches. Its see-only keys show everything that ever happens in it, to the
+// bot and to whoever that Telegram account belongs to. So the screens here say whose it is, and ask.
 import { shortAddress } from '../../../src/core/format';
-import { type Screen, back, go, needsArrow, restart, show, turnInto } from '../nav';
-import { leaveUnlinked, linkBot, otherWatched } from '../session';
+import { type Screen, back, go, hasBelow, needsArrow, restart, show, turnInto } from '../nav';
+import { leaveUnlinked, linkBot, notWatched, otherWatched } from '../session';
 import { state, t } from '../state';
 import { telegramUser } from '../telegram';
-import { esc, group, kv, pill, remark, topRow } from '../ui';
+import { esc, group, icon, kv, note, pill, remark, topRow } from '../ui';
 import { restore } from './backup';
 import { home } from './home';
 
-const whose = () => {
+/** Whose Telegram this is. Where Telegram does not keep the key, the page may also have been opened by somebody else's link. */
+const whose = (): string => {
+  const w = t().known;
   const name = telegramUser()?.name;
-  return name ? remark('bell', t().known.askWhose(esc(name))) : '';
+  return `${name ? remark('bell', w.askWhose(esc(name))) : ''}${state.kept === 'browser' ? remark('alert', w.askLink) : ''}`;
 };
-const goOn = (next?: Screen) => (next ? turnInto(next) : restart(home, undefined, 'forward'));
+
+/** On to where the person was going, or back to where they came from. */
+const goOn = (next?: Screen) => (next ? turnInto(next) : hasBelow() ? back() : restart(home, undefined, 'forward'));
+
+/** One line that leads to the question. Nothing when the bot watches this account, or when the person does not want that. */
+export const unwatchedNote = (): string => (notWatched() ? note('eye', otherWatched() ? t().known.botHead : t().home.unlinked, { sub: t().home.unlinkedSub, act: 'watch' }) : '');
+export const toWatching = () => go(otherWatched() ? chooseAccount() : askToWatch());
 
 /** This phone holds one account, the bot watches another. Nothing is replaced without a choice. `next`: where the person was going. */
 export const chooseAccount = (next?: Screen): Screen => () => {
@@ -30,18 +38,21 @@ export const chooseAccount = (next?: Screen): Screen => () => {
   });
 };
 
-/** The bot could watch the account on this phone and does not. */
-export const askToWatch = (next?: Screen): Screen => () => {
+/** The bot could watch the account on this phone and does not. `just`: what was done with that account a moment ago. */
+export const askToWatch = (next?: Screen, just?: string): Screen => () => {
   const w = t().known;
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.askHead}</h1><p class="sub">${w.askSub}</p>
-    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress))])}${whose()}</div>
+  const theirs = otherWatched();
+  const page = show(`${topRow({ back: needsArrow() })}${just ? `<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1><h2 class="ask">${w.askHead}</h2>` : `<h1>${w.askHead}</h1>`}
+    <p class="sub">${w.askSub}${theirs ? ` ${w.askInstead}` : ''}</p>
+    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), theirs ? kv(w.theirs, shortAddress(theirs)) : ''])}${whose()}</div>
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
-    const how = await linkBot();
+    // Both accounts stand on this screen, and what happens to the other one.
+    const how = await linkBot(!!theirs);
     if (page.live) how === 'other' ? turnInto(chooseAccount(next)) : goOn(next);
   });
   page.on('no', () => {
     leaveUnlinked();
-    back();
+    goOn();
   });
 };

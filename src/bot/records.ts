@@ -7,14 +7,6 @@ import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Plan, PriceAlert } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 
-/** Keys that let the bot read an account but not spend from it. Never the signing key. */
-export interface ViewKeys {
-  encryptionPrivateKey: string;
-  nullifierKey: string;
-  discoveryPrivateKey: string;
-  discoveryPublicKey: string;
-}
-
 export interface Account {
   /** The AnomaPay address of the hidden account (public information). */
   payAddress: string;
@@ -104,6 +96,8 @@ export interface UserRecord extends Money {
   practice?: Money;
   /** True while the chat talks about the pretend money instead of the real account. */
   practising?: boolean;
+  /** An account was looked after here, and the person ended that. Whichever comes next is not the first one. */
+  hadAccount?: boolean;
   alerts?: PriceAlert[];
   plans?: Plan[];
   /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */

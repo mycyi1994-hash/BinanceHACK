@@ -26,11 +26,10 @@ import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
 import { Engine } from '../src/bot/engine.js';
-import type { ViewKeys } from '../src/bot/records.js';
 import { createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { Watcher } from '../src/bot/watcher.js';
-import { depositAccountFromSeed, keyringFromSeed, newSeed, toChainConfig } from '../src/core/account.js';
+import { type ViewKeys, depositAccountFromSeed, keyringFromSeed, newSeed, toChainConfig } from '../src/core/account.js';
 import type { AnomaPayIndexer, IndexedRecord } from '../src/core/anomapay.js';
 import { seedToWords } from '../src/core/backup.js';
 import { balancesOf, loadAccount } from '../src/core/balance.js';
@@ -147,7 +146,7 @@ part(2, 'An intruder takes the whole server');
 wire.close();
 web.close();
 const saved = store.user(USER).account!;
-const viewKeys = JSON.parse(new Sealer(DATA_KEY).open(saved.sealedViewKeys)) as { [K in keyof ViewKeys]: Hex };
+const viewKeys = JSON.parse(new Sealer(DATA_KEY).open(saved.sealedViewKeys)) as ViewKeys;
 const { unspent } = await loadAccount(indexer, { ...viewKeys, payAddress: saved.payAddress }, chain);
 
 /** Every text and every run of bytes that can be reached from these objects. */

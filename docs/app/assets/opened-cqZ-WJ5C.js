@@ -1,1 +1,0 @@
-const a=globalThis.document?.querySelector('meta[name="telegram-script"]')?.content,n=!!a&&/[#&]tgWebAppData=/.test(location.hash);async function r(o=1e4){!n||window.Telegram?.WebApp||await new Promise(t=>{const e=document.createElement("script");e.src=a,e.onload=e.onerror=()=>t(),setTimeout(t,o),document.head.append(e)})}export{n as b,r as l};

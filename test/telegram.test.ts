@@ -150,9 +150,8 @@ describe('telegram wiring', () => {
     await hear(text('buy 50 tesla'));
     expect(buttons()[0]).toMatchObject({ text: 'Approve on my phone', style: 'success' });
     expect(buttons()[0].web_app.url).toMatch(/^https:\/\/example\.test\/\?order=[A-Za-z0-9_-]+$/);
-    // The deposit address can be copied with one tap.
     await hear(text('deposit'));
-    expect(buttons()[0]).toEqual({ text: 'Copy the address', copy_text: { text: `0x${'b'.repeat(40)}` }, style: 'primary' });
+    expect(buttons()[0]).toEqual({ text: 'Open the deposit screen', web_app: { url: 'https://example.test/?screen=deposit' }, style: 'primary' });
   });
 
   it('stays silent in groups', async () => {

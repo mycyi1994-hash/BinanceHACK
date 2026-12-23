@@ -39,6 +39,8 @@ interface TelegramWebApp {
 declare global {
   interface Window {
     Telegram?: { WebApp?: TelegramWebApp };
+    /** Put into the page by the Telegram app that shows it. */
+    TelegramWebviewProxy?: unknown;
   }
 }
 

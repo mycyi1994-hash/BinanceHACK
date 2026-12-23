@@ -30,7 +30,6 @@ function buttonOf(b: Button): InlineKeyboardButton {
   const style = b.style ? { style: b.style } : {};
   if (b.webApp) return { text: b.text, web_app: { url: b.webApp }, ...style };
   if (b.url) return { text: b.text, url: b.url, ...style };
-  if (b.copy) return { text: b.text, copy_text: { text: b.copy }, ...style };
   return { text: b.text, callback_data: b.data ?? 'menu', ...style };
 }
 

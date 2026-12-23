@@ -13,6 +13,7 @@ import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { tailOf } from '../src/core/format.js';
+import { textOf } from '../src/core/html.js';
 import { PRACTICE_FEE } from '../src/core/practice.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
@@ -130,9 +131,18 @@ describe('mini app server', () => {
     const bad = account().body;
     bad.payAddress = bad.payAddress.slice(0, -1) + (bad.payAddress.endsWith('1') ? '2' : '1');
     expect((await fetch(`${base}/api/account`, { method: 'POST', headers: as(8), body: JSON.stringify(bad) })).status).toBe(400);
-    const noKeys = { ...account().body, viewKeys: {} };
-    expect((await fetch(`${base}/api/account`, { method: 'POST', headers: as(8), body: JSON.stringify(noKeys) })).status).toBe(400);
+    const [mine, other] = [account().body, account().body];
+    const { encryptionPrivateKey, nullifierKey, discoveryPrivateKey, discoveryPublicKey } = other.viewKeys;
+    for (const viewKeys of [
+      {}, null, { ...mine.viewKeys, nullifierKey: 5 }, { ...mine.viewKeys, encryptionPrivateKey: mine.viewKeys.encryptionPrivateKey.slice(0, -1) },
+      // Nought is no private key, and neither is a number above all of them.
+      { ...mine.viewKeys, encryptionPrivateKey: `0x${'0'.repeat(64)}` }, { ...mine.viewKeys, discoveryPrivateKey: `0x${'f'.repeat(64)}` },
+      // Every one of the keys has to belong to the account that they are brought for.
+      other.viewKeys, { ...mine.viewKeys, encryptionPrivateKey }, { ...mine.viewKeys, nullifierKey }, { ...mine.viewKeys, discoveryPrivateKey }, { ...mine.viewKeys, discoveryPublicKey }, { ...mine.viewKeys, discoveryPrivateKey, discoveryPublicKey },
+    ]) expect((await call(8, 'account', { ...mine, viewKeys })), JSON.stringify(viewKeys)).toEqual({ status: 400, body: { error: 'invalid-account' } });
+    for (const depositAddress of ['', 'mine', `${mine.depositAddress}0`, 5]) expect((await call(8, 'account', { ...mine, depositAddress })).status).toBe(400);
     expect(store.user(8).account).toBeUndefined();
+    expect((await call(8, 'account', mine)).status).toBe(200);
   });
 
   it('shows an order only to its owner, books the result once, and leaves the balance to the chain', async () => {
@@ -535,36 +545,84 @@ describe('mini app server', () => {
     });
   });
 
-  it('takes the keys again when it can no longer open the ones it has', async () => {
+  it('takes from the phone what belongs to an account it knows: the keys and the deposit address, without a word', async () => {
     const { body } = account();
     expect((await call(76, 'account', body)).body).toEqual({ ok: true });
-    const good = store.user(76).account!.sealedViewKeys;
-    store.update(76, (u) => (u.account!.sealedViewKeys = new Sealer('another phrase of enough length').seal('x')));
+    const opened = store.user(76).account!.createdAt;
     const chats = sent.length;
+    store.update(76, (u) => {
+      // Locked with a DATA_KEY that is gone, and somebody has written another address into the file.
+      Object.assign(u.account!, { sealedViewKeys: new Sealer('another phrase of enough length').seal('x'), depositAddress: `0x${'e'.repeat(40)}` });
+      u.waitingTold = '5.0000';
+    });
     expect((await call(76, 'account', body)).body).toEqual({ ok: true, known: true });
-    expect(JSON.parse(sealer.open(store.user(76).account!.sealedViewKeys))).toEqual(body.viewKeys);
-    // As long as they can be opened they are left alone.
-    store.update(76, (u) => (u.account!.sealedViewKeys = good));
+    const mended = store.user(76);
+    expect(JSON.parse(sealer.open(mended.account!.sealedViewKeys))).toEqual(body.viewKeys);
+    expect(mended.account).toMatchObject({ depositAddress: body.depositAddress, createdAt: opened });
+    // What waited at the wrong address says nothing about this one.
+    expect(mended.waitingTold).toBeUndefined();
+    store.update(76, (u) => (u.waitingTold = '7.0000'));
     await call(76, 'account', body);
-    expect(store.user(76).account!.sealedViewKeys).toBe(good);
+    expect(store.user(76).waitingTold).toBe('7.0000');
     expect(sent.length).toBe(chats);
   });
 
-  it('puts another account behind a chat only for whoever has just opened Telegram, and says so there', async () => {
+  it('puts an account behind a chat or takes it away only for whoever has just opened Telegram, and says so there', async () => {
     const [first, second] = [account().body, account().body];
-    await call(77, 'account', first);
     const hourOld = as(77, 'en', Date.now() - 2 * 3600_000);
-    expect(await call(77, 'account', { ...second, replace: true }, hourOld)).toEqual({ status: 401, body: { error: 'expired' } });
-    expect(store.user(77).account!.payAddress).toBe(first.payAddress);
-    // The same signature is good enough for everything else.
+    const expired = { status: 401, body: { error: 'expired' } };
+    const chat = () => sent.filter((s) => s.userId === 77).map((s) => textOf(s.replies[0].text).split('\n')[0]);
+    // Somebody has copied the start data. They cannot bring an account of theirs, not even as the first one.
+    expect(await call(77, 'account', second, hourOld)).toEqual(expired);
+    expect([store.user(77).account, chat()]).toEqual([undefined, []]);
+    await call(77, 'account', first);
+    expect(await call(77, 'account', { ...second, replace: true }, hourOld)).toEqual(expired);
+    // Nor in two steps, by taking the present one away first.
+    expect(await call(77, 'unwatch', {}, hourOld)).toEqual(expired);
+    expect(await call(77, 'account', second, hourOld)).toEqual(expired);
+    // Nor by hanging their own keys or deposit address on the address of the owner.
+    expect((await call(77, 'account', { ...second, payAddress: first.payAddress }, hourOld)).status).toBe(400);
+    expect(store.user(77).account).toMatchObject({ payAddress: first.payAddress, depositAddress: first.depositAddress });
+    expect(chat()).toEqual(['✅ Step 1 of 3 done: your account is open']);
+    // The same signature is good enough for everything else, and for the account that is known.
     expect((await call(77, 'me', undefined, hourOld)).status).toBe(200);
     expect((await call(77, 'account', first, hourOld)).body).toEqual({ ok: true, known: true });
     expect((await call(77, 'account', { ...second, replace: true })).status).toBe(200);
     expect(store.user(77).account!.payAddress).toBe(second.payAddress);
-    expect(sent.at(-1)).toMatchObject({ userId: 77 });
-    expect(sent.at(-1)!.replies[0].text).toContain('The account behind this chat was changed');
+    expect(chat().at(-1)).toBe('🔄 I look after another account now');
     // Going back to the first one is a change like any other.
     expect((await call(77, 'account', first)).status).toBe(409);
+    // After "stop watching" the next account is news, too, and whoever did not do it reads what to do.
+    expect((await call(77, 'unwatch', {})).body).toMatchObject({ hasAccount: false });
+    await call(77, 'account', first);
+    expect(chat().at(-1)).toBe('✅ I look after this account from now on');
+    expect(sent.at(-1)!.replies[0].text).toContain('If this was not you');
+  });
+
+  it('sends nobody to 24 words that they have just typed or have shown to know', async () => {
+    const buttons = () => sent.at(-1)!.replies[0].buttons!.flat().map((b) => b.text);
+    await call(85, 'account', { ...account().body, backedUp: true });
+    expect(sent.at(-1)!.replies[0].text).toContain('I look after this account from now on');
+    expect(buttons()).toEqual(['Add money', '← Menu']);
+    await call(85, 'account', { ...account().body, replace: true });
+    expect(buttons()).toEqual(['Write down my 24 words', 'Add money', '← Menu']);
+    await call(85, 'account', { ...account().body, replace: true, backedUp: true });
+    expect(buttons()).toEqual(['Add money', '← Menu']);
+  });
+
+  it('never writes a deposit address into the chat, whatever is asked there', async () => {
+    const { body } = account();
+    await call(86, 'account', body);
+    store.update(86, (u) => (u.cash = 100));
+    const said: Reply[] = sent.filter((s) => s.userId === 86).flatMap((s) => s.replies);
+    for (const words of ['deposit', 'menu', 'help', 'balance', 'stranger', 'withdraw', 'buy', 'buy 500 pepe', 'buy 10 pepe', 'limits', 'my deposit address']) said.push(...(await engine.onText(86, words)));
+    for (const data of ['dep', 'wd', 'eye', 'menu', 'search']) said.push(...(await engine.onButton(86, data)));
+    said.push(...engine.onDepositWaiting(86, 5));
+    expect(said.length).toBeGreaterThan(15);
+    expect(JSON.stringify(said).toLowerCase()).not.toContain(body.depositAddress.toLowerCase().slice(2));
+    // Every way to add or send money leads to the phone, which knows the address from its own key.
+    const ways = said.flatMap((r) => r.buttons?.flat() ?? []).filter((b) => /^(Add money|Send out|Open the deposit screen|Open the send screen)$/.test(b.text));
+    expect(new Set(ways.map((b) => b.webApp))).toEqual(new Set(['https://example.test/?screen=deposit', 'https://example.test/?screen=withdraw']));
   });
 
   it('a copy for practice only takes no account at all', async () => {

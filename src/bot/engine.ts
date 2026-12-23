@@ -366,7 +366,7 @@ export class Engine {
   }
   practiceTrade: Ordering['practiceTrade'] = (userId, side, symbol, units) => this.orders.practiceTrade(userId, side, symbol, units);
   practiceSend: Ordering['practiceSend'] = (userId, symbol, units, open) => this.orders.practiceSend(userId, symbol, units, open);
-  onAccount: Phone['onAccount'] = (userId, account, swap) => this.phone.onAccount(userId, account, swap);
+  onAccount: Phone['onAccount'] = (userId, account, how) => this.phone.onAccount(userId, account, how);
   isWatched: Phone['isWatched'] = (userId, tail) => this.phone.isWatched(userId, tail);
   takeOrder: Phone['takeOrder'] = (userId, orderId, word) => this.phone.takeOrder(userId, orderId, word);
   giveBack: Phone['giveBack'] = (userId, orderId, id) => this.phone.giveBack(userId, orderId, id);

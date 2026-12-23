@@ -10,7 +10,7 @@ import { type UserRecord, leaveAccount } from './records.js';
 import { type Reply, within } from './reply.js';
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toMenu, words } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -67,7 +67,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       buttons: [
         [{ text: b.buy, data: 'buy', style: 'primary' }, { text: b.sell, data: 'sell' }],
         [{ text: b.balance, data: 'bal' }, { text: b.eye, data: 'eye' }],
-        [{ text: b.add, data: 'dep' }, { text: b.out, data: 'wd' }],
+        practice ? [{ text: b.add, data: 'dep' }, { text: b.out, data: 'wd' }] : [toDeposit(u), toSend(u)],
         [{ text: b.alerts, data: 'alerts' }, { text: b.plans, data: 'plans' }],
         ...(wallet ? [[{ text: b.wallet, webApp: wallet }]] : []),
         [{ text: b.limits, data: 'rules' }, { text: b.help, data: 'help' }, { text: b.otherLang, data: 'lang' }],
@@ -139,9 +139,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function deposit(u: UserRecord): Reply {
     const w = words(u);
     if (practising(u)) return { text: bookTag(u, true) + w.depositPractice, buttons: [[{ text: w.b.topUp, data: 'practice:top', style: 'primary' }], toMenu(u)] };
-    const address = u.account!.depositAddress;
-    const webApp = screen('?screen=deposit');
-    return { text: w.deposit(address), buttons: [[{ text: w.b.copyAddress, copy: address, style: 'primary' }], ...(webApp ? [[{ text: w.b.openDeposit, webApp }]] : []), toMenu(u)] };
+    return { text: w.deposit, buttons: [[{ ...toDeposit(u), text: w.b.openDeposit, style: 'primary' }], toMenu(u)] };
   }
 
   function withdraw(u: UserRecord): Reply {
@@ -207,6 +205,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     store.dropOrders(u.id);
     store.update(u.id, (x) => {
       leaveAccount(x);
+      x.hadAccount = true;
       x.plans = x.plans?.filter((p) => p.practice);
     });
     return [{ text: words(u).notWatching }];

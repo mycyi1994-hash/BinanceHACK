@@ -53,7 +53,7 @@ const en = {
     add: 'Add money', out: 'Send out', limits: 'My limits', help: 'Help', wallet: 'Open my wallet', menu: '← Menu', back: '← Back',
     practiceOn: '🧪 Practice', practiceOff: 'Leave practice', topUp: '+100 pretend USDT',
     approve: 'Approve', approveOnPhone: 'Approve on my phone', cancel: 'Cancel', again: 'Try again',
-    words: 'Write down my 24 words', moveIn: 'Move it into my hidden account', openDeposit: 'Open the deposit screen', copyAddress: 'Copy the address', openSend: 'Open the send screen',
+    words: 'Write down my 24 words', moveIn: 'Move it into my hidden account', openDeposit: 'Open the deposit screen', openSend: 'Open the send screen',
     eyeOnPhone: 'Open it in my wallet', search: 'Look for my address in my last trade', publicRecord: 'Open the public record',
     sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', onceMore: 'Buy once more', stopPlan: 'Stop this plan',
     alertMe: 'Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
@@ -78,12 +78,16 @@ const en = {
   practiceOff: 'Practice is off. Your practice money stays where it is: send <code>practice</code> to go back.',
   accountOpen:
     '✅ <b>Step 1 of 3 done: your account is open</b>\n\n' +
-    'The key that moves money is on this phone and nowhere else. I hold see-only keys: I can read your balance to warn you in time, but I can never spend it.\n\n' +
+    'The key that moves money is on this phone and nowhere else. I hold see-only keys. They show me everything that happens in this account, so I can warn you in time, but I can never spend it.\n\n' +
     '<b>Step 2.</b> Write down your 24 words, then put in a little USDT.',
+  accountHere:
+    '✅ <b>I look after this account from now on</b>\n\n' +
+    'It is the one that is open on your phone. I hold see-only keys. They show me everything that happens in it, so I can warn you in time, but I can never spend it.\n\n' +
+    'If this was not you, somebody else is using your Telegram: look at the list of devices in Telegram’s settings.',
   accountChanged:
-    '🔄 <b>The account behind this chat was changed</b>\n\n' +
-    'From now on I look after the account that was just chosen on your phone, and the deposit address has changed with it. The old account and its money are still there: its 24 words open it.\n\n' +
-    'If this was not you, somebody else is using your Telegram. Do not deposit anything, and look at the list of devices in Telegram’s settings.',
+    '🔄 <b>I look after another account now</b>\n\n' +
+    'It is the one that was just chosen on your phone. It has a deposit address of its own. The old account and its money are still there: its 24 words open it.\n\n' +
+    'If this was not you, somebody else is using your Telegram: look at the list of devices in Telegram’s settings.',
   languageSet: 'English from now on.',
 
   // ---------- menu and help ----------
@@ -205,14 +209,13 @@ const en = {
     `⚠️ <b>${esc(what)} left your hidden account</b>\n\nYour phone did not tell me about it. If you sent it yourself, all is well. If not, somebody else has your 24 words: open a new account in the wallet’s settings and send the rest there at once.`,
   waiting: (n: number) =>
     `📥 <b>${USDT(n)} has arrived at your deposit address</b>\n\nIt is still at an ordinary address that everyone can see. One tap moves it into your hidden account. Only your phone can sign that.`,
-  deposit: (address: string) =>
+  deposit:
     '➕ <b>Add money</b>\n\n' +
-    '1. Send USDT on <b>BNB Chain (BEP20)</b> to this address, from an exchange or any wallet:\n' +
-    `<code>${esc(address)}</code>\n` +
-    '2. I tell you here when it arrives.\n' +
-    '3. One tap on your phone moves it into the hidden account.\n\n' +
+    '1. Open the deposit screen. Your deposit address stands there and only there. I never write it here, so nobody can slip you another one.\n' +
+    '2. Send USDT to it on <b>BNB Chain (BEP20)</b>, from an exchange or any wallet.\n' +
+    '3. I tell you here when it arrives. One tap on your phone then moves it into the hidden account.\n\n' +
     'The address is an ordinary one, so a stranger can see what arrives there and that it goes on into AnomaPay. The trades you make after that do not carry an address of yours.',
-  depositPractice: 'In practice you get pretend money instead of making a deposit. In a real account, this is where your deposit address would be.',
+  depositPractice: 'In practice you get pretend money instead of making a deposit. In a real account, the deposit screen would open here.',
   withdraw:
     '📤 <b>Send money out</b>\n\nThis happens on your phone, because only your phone can sign.\n\n' +
     '• To an ordinary address (0x…), a stranger can see the amount and that address.\n' +
@@ -376,7 +379,7 @@ const ko: Words = {
     add: '입금', out: '보내기', limits: '내 한도', help: '도움말', wallet: '내 지갑 열기', menu: '← 메뉴', back: '← 뒤로',
     practiceOn: '🧪 연습', practiceOff: '연습 끝내기', topUp: '가짜 돈 100 USDT 더',
     approve: '승인', approveOnPhone: '폰에서 승인하기', cancel: '취소', again: '다시 해 보기',
-    words: '24개 단어 적어 두기', moveIn: '숨은 계좌로 옮기기', openDeposit: '입금 화면 열기', copyAddress: '주소 복사', openSend: '보내기 화면 열기',
+    words: '24개 단어 적어 두기', moveIn: '숨은 계좌로 옮기기', openDeposit: '입금 화면 열기', openSend: '보내기 화면 열기',
     eyeOnPhone: '지갑에서 보기', search: '마지막 거래에서 내 주소 찾아보기', publicRecord: '공개 기록 열기',
     sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', onceMore: '한 번 더 사기', stopPlan: '예약 끝내기',
     alertMe: '사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
@@ -400,12 +403,16 @@ const ko: Words = {
   practiceOff: '연습을 끝냈습니다. 연습 돈은 그대로 두었습니다. <code>연습</code>이라고 보내면 돌아갑니다.',
   accountOpen:
     '✅ <b>3단계 중 1단계 끝: 계좌가 생겼습니다</b>\n\n' +
-    '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 잔고를 보고 제때 알려 드릴 수는 있어도, 돈을 쓸 수는 없습니다.\n\n' +
+    '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 쓸 수는 없습니다.\n\n' +
     '<b>2단계.</b> 24개 단어를 적어 두고, USDT를 조금 넣어 보세요.',
+  accountHere:
+    '✅ <b>이제부터 이 계좌를 지켜봅니다</b>\n\n' +
+    '지금 폰에 열려 있는 계좌입니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 쓸 수는 없습니다.\n\n' +
+    '직접 켠 것이 아니라면 다른 사람이 내 텔레그램을 쓰고 있는 것입니다. 텔레그램 설정에서 기기 목록을 확인하세요.',
   accountChanged:
-    '🔄 <b>이 대화에 연결된 계좌가 바뀌었습니다</b>\n\n' +
-    '이제부터 방금 폰에서 고른 계좌를 지켜봅니다. 입금 주소도 함께 바뀌었습니다. 전에 쓰던 계좌와 그 돈은 그대로 있고, 그 계좌의 24개 단어로 다시 열 수 있습니다.\n\n' +
-    '직접 바꾼 것이 아니라면 다른 사람이 내 텔레그램을 쓰고 있는 것입니다. 아무것도 입금하지 말고, 텔레그램 설정에서 기기 목록을 확인하세요.',
+    '🔄 <b>이제 다른 계좌를 지켜봅니다</b>\n\n' +
+    '방금 폰에서 고른 계좌입니다. 입금 주소도 이 계좌의 것으로 바뀌었습니다. 전에 쓰던 계좌와 그 돈은 그대로 있고, 그 계좌의 24개 단어로 다시 열 수 있습니다.\n\n' +
+    '직접 바꾼 것이 아니라면 다른 사람이 내 텔레그램을 쓰고 있는 것입니다. 텔레그램 설정에서 기기 목록을 확인하세요.',
   languageSet: '이제부터 한국어로 말하겠습니다.',
 
   menu: '<b>무엇을 할까요?</b>\n\n버튼을 누르거나, 이렇게 보내세요.\n<code>페페 10달러 사</code>\n<code>페페 절반 팔아</code>\n<code>비앤비 1000 넘으면 알려줘</code>\n<code>매일 9시 비앤비 5달러 사줘</code>',
@@ -520,14 +527,13 @@ const ko: Words = {
     `⚠️ <b>숨은 계좌에서 나갔습니다: ${esc(what)}</b>\n\n폰에서 알려 온 적이 없는 돈입니다. 직접 보냈다면 괜찮습니다. 아니라면 다른 사람이 내 24개 단어를 가지고 있는 것입니다. 지갑 설정에서 새 계좌를 만들고 남은 돈을 바로 그리로 보내세요.`,
   waiting: (n) =>
     `📥 <b>입금 주소에 ${USDT(n)}가 도착했습니다</b>\n\n아직은 누구나 볼 수 있는 보통 주소에 있습니다. 한 번만 더 누르면 숨은 계좌로 옮겨집니다. 이 서명은 폰에서만 할 수 있습니다.`,
-  deposit: (address) =>
+  deposit:
     '➕ <b>입금</b>\n\n' +
-    '1. 거래소나 지갑에서 USDT를 <b>BNB Chain(BEP20)</b>으로 이 주소에 보내세요.\n' +
-    `<code>${esc(address)}</code>\n` +
-    '2. 도착하면 여기로 알려 드립니다.\n' +
-    '3. 폰에서 한 번 누르면 숨은 계좌로 옮겨집니다.\n\n' +
+    '1. 입금 화면을 여세요. 내 입금 주소는 그 화면에만 나옵니다. 누가 다른 주소로 바꿔치기할 수 없도록 채팅에는 적지 않습니다.\n' +
+    '2. 거래소나 지갑에서 USDT를 <b>BNB Chain(BEP20)</b>으로 그 주소에 보내세요.\n' +
+    '3. 도착하면 여기로 알려 드립니다. 그때 폰에서 한 번 누르면 숨은 계좌로 옮겨집니다.\n\n' +
     '이 주소는 보통 주소라서 무엇이 들어왔는지, 그 돈이 AnomaPay로 들어갔는지까지는 남도 봅니다. 그다음에 하는 거래에는 내 주소가 남지 않습니다.',
-  depositPractice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에 입금 주소가 나옵니다.',
+  depositPractice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에서 입금 화면이 열립니다.',
   withdraw:
     '📤 <b>보내기</b>\n\n서명은 폰에서만 할 수 있어서 폰 화면에서 합니다.\n\n' +
     '• 보통 주소(0x…)로 보내면 금액과 그 주소가 남에게 보입니다.\n' +
