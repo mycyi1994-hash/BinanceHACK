@@ -20,6 +20,8 @@ export interface Note {
   seconds?: number;
   /** The address money was sent to. */
   to?: string;
+  /** Whose step it was: the end of that account's address. Older notes do not say. */
+  of?: string;
 }
 
 const plain = (hash: string) => hash.toLowerCase().replace(/^0x/, '');
@@ -44,6 +46,11 @@ export function inPublic(past: Step[]): Step[] {
     const paid = s.paid && typeof n.paid === 'number' ? { paid: { ...s.paid, amount: n.paid } } : { withFee };
     return { ...rest, ...paid, ...(s.kind === 'out' && { open: n.kind !== 'hidden' }) };
   });
+}
+
+/** Forgets what was noted about the steps of one account, and what does not say whose it was. */
+export function dropNotes(of: string): void {
+  memory.write(KEY, Object.fromEntries(Object.entries(all()).filter(([, n]) => n?.of && n.of !== of)));
 }
 
 export function writeNote(hash: string | undefined, note: Note): void {

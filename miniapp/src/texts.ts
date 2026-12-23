@@ -20,7 +20,7 @@ const en = {
   },
 
   created: {
-    head: 'Your account is open', headBack: 'Your account is back',
+    head: 'Your account is open', headBack: 'Your account is back', headOther: 'The other account is open',
     one: 'Account opened', oneSub: 'No name, no email, no waiting.',
     kept: { secure: 'The key is in this phone’s secure storage.', device: 'The key is in Telegram’s storage on this device.', browser: 'The key is in this browser and nowhere else.' },
     two: 'Write down your 24 words', twoSub: 'The only way back if this phone is lost.',
@@ -223,6 +223,7 @@ const en = {
     watch: 'The bot watches this account', watchSub: 'So it can tell you when money arrives. It can never pay.',
     watchOffText: 'The bot then forgets its see-only keys, your balance and your scheduled buys, and it no longer tells you when money arrives. Your money stays where it is.', watchOff: 'Stop watching',
     others: 'Other accounts on this phone', othersSub: 'Accounts that were open here before. Opening one puts the present one aside.', openThis: 'Open this account',
+    wakeOthers: 'Bring back earlier accounts', wakeOthersSub: 'Telegram still has keys of an earlier installation on this phone. It asks you first.',
     rescue: 'Key of my deposit address', rescueSub: 'To get back other coins that were sent there by mistake',
     rescueText: 'This key opens only the ordinary deposit address, not your hidden account. Typed into a wallet such as MetaMask, it reaches whatever lies at that address. Whoever has it can take what arrives there, so show it to nobody.', rescueShow: 'Show the key',
     remove: 'Take this account off this phone', removeText: 'Its key is deleted from this phone. The money stays where it is, and only the 24 words can move it.', removeDo: 'Delete the key', removeWords: 'Check my 24 words first',
@@ -303,7 +304,7 @@ const ko: PhoneWords = {
   },
 
   created: {
-    head: '계좌가 생겼습니다', headBack: '계좌를 되찾았습니다',
+    head: '계좌가 생겼습니다', headBack: '계좌를 되찾았습니다', headOther: '다른 계좌를 열었습니다',
     one: '계좌 만들기', oneSub: '이름도, 이메일도, 심사도 없습니다.',
     kept: { secure: '열쇠는 이 폰의 보안 저장소에 있습니다.', device: '열쇠는 이 기기의 텔레그램 저장소에 있습니다.', browser: '열쇠는 이 브라우저에만 있습니다.' },
     two: '24개 단어 적어 두기', twoSub: '폰을 잃어버렸을 때 되찾는 유일한 방법입니다.',
@@ -505,6 +506,7 @@ const ko: PhoneWords = {
     watch: '봇이 이 계좌를 지켜보기', watchSub: '그래야 돈이 들어올 때 알려 줍니다. 돈은 절대 보낼 수 없습니다.',
     watchOffText: '봇이 보기 전용 열쇠와 잔고, 예약 구매를 잊습니다. 돈이 들어와도 더는 알려 주지 않습니다. 돈은 그대로 있습니다.', watchOff: '지켜보기 끄기',
     others: '이 폰의 다른 계좌', othersSub: '전에 여기서 열었던 계좌입니다. 하나를 열면 지금 계좌는 옆에 치워 둡니다.', openThis: '이 계좌 열기',
+    wakeOthers: '전에 쓰던 계좌 되살리기', wakeOthersSub: '전에 설치했을 때의 열쇠를 텔레그램이 이 폰에 아직 갖고 있습니다. 먼저 물어봅니다.',
     rescue: '내 입금 주소의 열쇠', rescueSub: '잘못 보낸 다른 코인을 되찾을 때',
     rescueText: '이 열쇠는 보통 입금 주소만 엽니다. 숨은 계좌는 열지 못합니다. MetaMask 같은 지갑에 넣으면 그 주소에 있는 것을 꺼낼 수 있습니다. 이 열쇠를 가진 사람은 그 주소에 들어오는 돈을 가져갈 수 있으니 아무에게도 보여 주지 마세요.', rescueShow: '열쇠 보기',
     remove: '이 폰에서 이 계좌 지우기', removeText: '이 폰에서 열쇠를 지웁니다. 돈은 그대로 있고, 24개 단어로만 움직일 수 있습니다.', removeDo: '열쇠 지우기', removeWords: '24개 단어부터 확인하기',

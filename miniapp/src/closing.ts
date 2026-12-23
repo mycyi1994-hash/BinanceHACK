@@ -76,7 +76,7 @@ async function reportEnd(j: Job): Promise<void> {
 function writeDown(j: Job): void {
   const { what: w, end } = j;
   if (j.practice || !end?.ok) return;
-  const common = { at: end.at, fee: j.fee === undefined || w.kind === 'add' ? undefined : { symbol: givenOf(w).symbol, amount: j.fee }, seconds: end.seconds };
+  const common = { of: j.account?.slice(-12), at: end.at, fee: j.fee === undefined || w.kind === 'add' ? undefined : { symbol: givenOf(w).symbol, amount: j.fee }, seconds: end.seconds };
   if ('paid' in w) writeNote(end.hash, { kind: 'trade', ...common, paid: w.paid.amount });
   else if (w.kind === 'add') writeNote(end.hash, { kind: 'deposit', ...common });
   else writeNote(end.hash, { kind: w.to.kind === 'wallet' ? 'open' : 'hidden', ...common, to: w.to.kind === 'wallet' ? w.to.address : shortAddress(w.to.payAddress) });

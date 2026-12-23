@@ -14,9 +14,10 @@ import type { Rules } from '../../src/core/rules';
 import { type No, api, ask, askSoon, problemOf } from './bot';
 import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
-import { forget, keep, others, recall, wake } from './keys';
+import { forget, keep, others, recall, wake, wakeOthers } from './keys';
 import { log, loggedFetch } from './log';
 import { memory } from './memory';
+import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
 import { type Me, purse, state } from './state';
@@ -177,22 +178,29 @@ export async function wakeAccount(): Promise<boolean> {
   return Boolean(found);
 }
 
-/** The accounts whose keys were put aside on this phone. */
-export async function otherAccounts(): Promise<Wallet[]> {
+/** The accounts whose keys were put aside on this phone. `asleep`: Telegram holds more of an earlier installation. */
+export async function otherAccounts(): Promise<{ wallets: Wallet[]; asleep: boolean }> {
   await loadToolkit();
-  return (await others(SEED_KEY, state.wallet ? bytesToHex(state.wallet.seed) : '', isSeed)).map((x) => new Wallet(seedOf(x)));
+  const { keys, asleep } = await others(SEED_KEY, state.wallet ? bytesToHex(state.wallet.seed) : '', isSeed);
+  return { wallets: keys.map((x) => new Wallet(seedOf(x))), asleep };
 }
 
-/** Takes the account's key off this phone, and everything that was noted about it here. */
-export async function removeAccount(): Promise<void> {
+/** Lets Telegram bring back those too. False when it does not. */
+export async function wakeOtherAccounts(): Promise<boolean> {
+  await wakeOthers(SEED_KEY);
+  return !(await otherAccounts()).asleep;
+}
+
+/** Takes the account's key off this phone, and everything that was noted about it here. Other accounts stay. */
+export async function removeAccount(wallet: Wallet): Promise<void> {
   settled();
-  const { wallet } = state;
-  await forget(SEED_KEY).catch((e) => {
+  await forget(SEED_KEY, bytesToHex(wallet.seed)).catch((e) => {
     log(`key not removed: ${raw(e)}`);
     throw new Trouble({ code: 'keySilent' });
   });
-  if (wallet) memory.set(CHECKED_KEY, checked().filter((x) => x !== tail(wallet)).join(','));
-  for (const name of [LINKED_KEY, EXPECTING_KEY, 'notes-v1', ...(wallet ? ['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`) : [])]) memory.drop(name);
+  memory.set(CHECKED_KEY, checked().filter((x) => x !== tail(wallet)).join(','));
+  dropNotes(tail(wallet));
+  for (const name of [LINKED_KEY, EXPECTING_KEY, ...['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`)]) memory.drop(name);
   state.wallet = null;
   letGo();
 }

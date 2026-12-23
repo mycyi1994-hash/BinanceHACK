@@ -55,23 +55,24 @@ async function openNew(page: Page, replace = false): Promise<void> {
   if (page.live) opened('new', replace);
 }
 
-/**
- * An account was just opened here: a new one, one from its 24 words, or one whose key Telegram
- * brought back. The bot is told while the person reads on.
- */
-export function opened(how: 'new' | 'typed' | 'woken', replace = false): void {
+/** An account that is new, that its 24 words brought back, that Telegram brought back, or another one that lay on this phone. */
+type How = 'new' | 'typed' | 'woken' | 'other';
+
+/** An account was just opened here. The bot is told while the person reads on. */
+export function opened(how: How, replace = false): void {
   // Whoever has just typed all 24 words has them.
   if (how === 'typed') setWordsChecked();
   stopPractising();
-  restart(created(how !== 'new', linkQuietly(replace)), undefined, 'forward');
+  restart(created(how, linkQuietly(replace)), undefined, 'forward');
 }
 
 /** What happened, and what comes next. Two of the three steps can wait. */
-const created = (restored: boolean, link: Promise<Link | 'failed'>): Screen => () => {
+const created = (how: How, link: Promise<Link | 'failed'>): Screen => () => {
   const w = t().created;
+  const restored = how !== 'new';
   const name = telegramUser()?.name;
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
-  const page = show(`${topRow()}<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${restored ? w.headBack : w.head}</h1>
+  const page = show(`${topRow()}<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1>
     ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub, at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
     <div id="bot" class="notices" aria-live="polite">${inTelegram ? watched : remark('key', w.onlyYou)}</div>
     <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`);

@@ -1,11 +1,13 @@
 // Where this phone keeps the one key that can move the money. Telegram offers two places of its
 // own: the phone's secure storage, and a plainer one on the device. A browser has one.
 //
-// Losing this key means losing the money. So three rules:
+// Losing this key means losing the money. So four rules:
 //  1. What was written is read back before it counts as kept.
 //  2. A place that gives no answer is not an empty place. The two are told apart, and nothing is
 //     written over what could not be looked at.
 //  3. Another key that lies there already is put aside, never simply overwritten.
+//  4. No key is ever thrown out to make room. Only a person can take one off this phone, and then
+//     that one and no other.
 import { inTime } from '../../src/core/patience';
 import { memory } from './memory';
 import { type TelegramStorage, telegramStores } from './telegram';
@@ -14,8 +16,6 @@ export type Kept = 'secure' | 'device' | 'browser';
 
 /** A storage answers at once or not at all. Bringing something back waits for the person's yes. */
 const LIMIT = { ask: 5_000, person: 120_000 };
-/** How many keys that were replaced are kept aside. */
-const ASIDE = 5;
 
 interface Place {
   kind: Kept;
@@ -119,9 +119,11 @@ export async function keep(name: string, value: string): Promise<Kept> {
     // Not to be looked at, or asleep: something may lie there that writing would destroy.
     if (!there || there.asleep) continue;
     if (there.value && there.value !== value) {
-      const aside = listOf((await place.get(before(name)).catch(() => undefined))?.value ?? null);
-      const list = [there.value, ...aside.filter((x) => x !== there.value && x !== value)].slice(0, ASIDE);
-      if (!(await putSafely(place, before(name), JSON.stringify(list)))) continue;
+      const list = await place.get(before(name)).catch(() => undefined);
+      if (!list || list.asleep) continue;
+      // However many there are. When no more fit in here, the next place takes the new one.
+      const aside = [there.value, ...listOf(list.value).filter((x) => x !== there.value)];
+      if (!(await putSafely(place, before(name), JSON.stringify(aside)))) continue;
     }
     if (kept) {
       // It already lies in a better place. One left here could be taken for the right one later.
@@ -137,15 +139,22 @@ export async function keep(name: string, value: string): Promise<Kept> {
   return kept;
 }
 
-/** Keys on this phone other than the one in use: replaced ones, and any left lying in another place. */
-export async function others(name: string, inUse: string, fits: (value: string) => boolean): Promise<string[]> {
-  const found = await Promise.all(
-    places().map(async (place) => {
-      const [own, aside] = await Promise.all([place.get(name).catch(() => undefined), place.get(before(name)).catch(() => undefined)]);
-      return [own?.value ?? '', ...listOf(aside?.value ?? null)];
-    }),
-  );
-  return [...new Set(found.flat())].filter((x) => x !== inUse && fits(x));
+/** Everything that lies under these names, place by place. */
+const lying = (name: string) => places().flatMap((place) => [name, before(name)].map((n) => ({ place, name: n, got: place.get(n) })));
+
+/**
+ * Keys on this phone other than the one in use: replaced ones, and any left lying in another place.
+ * `asleep`: an earlier installation left more, which only the person can bring back.
+ */
+export async function others(name: string, inUse: string, fits: (value: string) => boolean): Promise<{ keys: string[]; asleep: boolean }> {
+  const found = await Promise.all(lying(name).map(async ({ name: n, got }) => ({ n, ...(await got.catch(() => ({ value: null, asleep: false }))) })));
+  const keys = found.flatMap(({ n, value }) => (n === name ? [value ?? ''] : listOf(value)));
+  return { keys: [...new Set(keys)].filter((x) => x !== inUse && fits(x)), asleep: found.some((x) => x.asleep) };
+}
+
+/** Lets Telegram ask the person whether those may come back. The key in use stays the one in use. */
+export async function wakeOthers(name: string): Promise<void> {
+  for (const { place, name: n, got } of lying(name)) if ((await got.catch(() => undefined))?.asleep) await place.wake?.(n).catch(() => null);
 }
 
 /** Lets Telegram ask the person whether the key of an earlier installation may come back. */
@@ -159,11 +168,16 @@ export async function wake(name: string, fits: (value: string) => boolean): Prom
   return undefined;
 }
 
-/** Takes the key off this phone for good. The ones that were put aside stay. */
-export async function forget(name: string): Promise<void> {
-  for (const place of places()) {
-    await place.drop(name).catch(() => undefined);
-    if ((await place.get(name)).value) throw new Error('the key is still there');
+/** Takes one key off this phone for good, wherever it lies. Any other stays. */
+export async function forget(name: string, value: string): Promise<void> {
+  // Everything has to answer before the first place is touched. Otherwise the key could be gone from there already, and be said to be still on the phone.
+  const found = await Promise.all(lying(name).map(async ({ place, name: n, got }) => ({ place, n, value: (await got).value })));
+  for (const { place, n, value: there } of found) {
+    const rest = n === name ? [] : listOf(there).filter((x) => x !== value);
+    if (n === name ? there !== value : !listOf(there).includes(value)) continue;
+    if (rest.length) await place.set(n, JSON.stringify(rest)).catch(() => undefined);
+    else await place.drop(n).catch(() => undefined);
+    if ((await place.get(n)).value?.includes(value)) throw new Error('the key is still there');
   }
   memory.drop(where(name));
 }

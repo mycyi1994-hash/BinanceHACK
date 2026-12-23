@@ -1061,6 +1061,26 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#home').click();
     await home(p);
     check('another account: opened again, it is the same as before', (await accountOf(p)) === first);
+
+    // One of the two is taken off the phone. The other one is not out of sight then: it opens.
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=remove]').click();
+    await p.locator('.sheet #check').click();
+    await proveWords(p);
+    await p.locator('#home').click();
+    await home(p);
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=remove]').click();
+    await p.locator('.sheet #forget').click();
+    await p.locator('.stampmark').waitFor();
+    check('two accounts: when one is taken off the phone, the other one opens', /다른 계좌를 열었습니다/.test(await text(p)), (await text(p)).slice(0, 90));
+    await p.locator('#home').click();
+    await home(p);
+    check('two accounts: and it is the right one', (await accountOf(p)) === second);
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=remove]').waitFor();
+    await pause(500);
+    check('two accounts: the one that was taken off is nowhere on this phone', !(await text(p)).includes(first.slice(-4)) && (await p.locator('[data-do=other]').count()) === 0);
   },
 
   async 'the key in Telegram\'s own storage'() {
@@ -1080,6 +1100,9 @@ const acts: Record<string, () => Promise<void>> = {
     check('a storage that gives no answer: said so, and no new account is offered over the old one', /대답하지 않습니다/.test(await text(t)) && (await t.locator('#open, #fresh').count()) === 0, (await text(t)).slice(0, 150));
     await shot(t, 'silent');
     await now({ secure: 'asleep' });
+    /** What Telegram kept for the app is asleep until the person lets it wake. */
+    const installAgain = () => t.evaluate(() => sessionStorage.clear());
+    await installAgain();
     await visit(t, at);
     await t.locator('#wake').click();
     await t.locator('.stampmark').waitFor();
@@ -1087,6 +1110,26 @@ const acts: Record<string, () => Promise<void>> = {
     await t.locator('#home').click();
     await home(t);
     check('the app was installed again: the same account as before', (await accountOf(t)) === store.user(ID).account!.payAddress);
+
+    // Another account was put aside there before. It comes back as well, once the person says so.
+    const before = store.user(ID).account!.payAddress;
+    await t.locator('[data-do=settings]').click();
+    await t.locator('[data-do=second]').click();
+    await t.locator('.sheet #second').click();
+    await t.locator('.stampmark').waitFor();
+    await installAgain();
+    await visit(t, at);
+    await t.locator('#wake').click();
+    await t.locator('.stampmark').waitFor();
+    await t.locator('#home').click();
+    await home(t);
+    await t.locator('[data-do=settings]').click();
+    await t.locator('[data-do=wake]').waitFor();
+    const hidden = await t.locator('[data-do=other]').count();
+    await t.locator('[data-do=wake]').click();
+    await t.locator('[data-do=other]').waitFor();
+    await t.locator('[data-do=other]').click();
+    check('the app was installed again: accounts that were put aside come back too', hidden === 0 && (await text(t, '.sheet')).includes(before), await text(t, '.sheet'));
 
     // An older Telegram without such storages: the browser's own has to do.
     const old = await stage.phone(newOne());
