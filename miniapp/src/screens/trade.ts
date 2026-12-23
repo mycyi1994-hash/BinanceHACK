@@ -136,7 +136,7 @@ function picker(l: Look, side: Side, now: string, choose: (symbol: string) => vo
     const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
     const found = shelves.map(([name, list]) => ({ name, list: list.filter((c) => names(c).some((x) => x.includes(query))) })).filter((s) => s.list.length > 0);
     const html = found.map(({ name, list }) => `${name ? `<h3 class="shelf">${name}</h3>` : ''}${list.map(row).join('')}`).join('');
-    page.fill('shelves', html || `<p class="sub none">${w.none}</p>`);
+    page.fill('shelves', html || `<p class="sub nothing">${w.none}</p>`);
   };
   draw();
   page.has('find')?.addEventListener('input', draw);

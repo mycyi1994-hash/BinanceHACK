@@ -143,7 +143,7 @@ export function readOut(title: HTMLElement | null): void {
 export function show(html: string, className = ''): Page {
   closeSheet?.();
   const root = document.createElement('div');
-  root.className = `screen ${className} ${motion}`;
+  root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = html;
   if (motion !== 'none') {
     settle(root);
