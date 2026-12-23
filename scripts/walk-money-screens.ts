@@ -581,6 +581,52 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(p, 'records');
   },
 
+  async 'a step that a stranger could tie to me'() {
+    const ago = (hours: number) => Date.now() - hours * 3600_000;
+    const came = (hours: number) => ({ kind: 'in' as const, at: ago(hours), got: { symbol: 'USDT', amount: 80 } });
+    const told = (p: any, words: RegExp) => until(async () => words.test(await text(p, '#tell')));
+    /** How often a chain node was asked how many hidden records there are. */
+    const counts = (world: World) => world.requests.filter((r) => /0x252dba42/.test(r)).length;
+
+    // The money came in minutes ago. The bot can say later when it is a better moment.
+    const ID = 6464;
+    const fresh = newOne({ holds: [['USDT', '80']], past: [came(0.15)] });
+    const t = await stage.phone(fresh);
+    await open(t, `${web}?screen=create${signedIn(ID)}`);
+    await until(() => Boolean(store.user(ID).account));
+    await price(t, 'buy', 'PEPE', '10');
+    check('last look: minutes after the deposit it says that this is easy to tie to me, and offers to tell me when it is better', (await told(t, /남이 이것을 나와 쉽게 이을 수 있습니다\. 돈이 들어간 지 겨우 9분 됐습니다/)) && (await text(t, '#no')) === '더 좋은 때 알려 주기', `${await text(t, '#tell')} [${await text(t, '#no')}]`);
+    await shot(t, 'soon');
+    await t.locator('#no').click();
+    await home(t);
+    check('last look: whoever would rather wait has asked the bot for it, and nothing was traded', (await until(() => store.user(ID).waitForCrowd === true)) && fresh.submitted.length === 0 && /알려 드립니다/.test(await text(t, '#toast')), await text(t, '#toast'));
+    await price(t, 'buy', 'PEPE', '10');
+    check('last look: it is offered once, and a yes is still possible', (await told(t, /쉽게 이을 수 있습니다/)) && (await text(t, '#no')) === '안 할래요' && (await t.locator('#approve').isEnabled()));
+
+    // Bought minutes after the deposit two days ago, and now all of it is to be sold.
+    const bought = [came(48), { kind: 'trade' as const, at: ago(47.8), paid: { symbol: 'USDT', amount: 30.05 }, withFee: true, got: { symbol: 'PEPE', amount: 2_311_904 } }];
+    const all = newOne({ holds: [['USDT', '49.9'], ['PEPE', '2311904']], past: bought });
+    const p = await stage.phone(all);
+    await open(p);
+    await price(p, 'sell', 'PEPE', 'all');
+    check('last look: a sale of just what was bought is easy to tie to me, and a little less is offered', (await told(p, /쉽게 이을 수 있습니다\. 산 양 그대로입니다/)) && (await text(p, '#no')) === '조금 남기기', `${await text(p, '#tell')} [${await text(p, '#no')}]`);
+    await p.locator('#no').click();
+    await until(async () => /2,200,000/.test(await text(p, '.pair')));
+    await p.locator('#approve:not([disabled])').waitFor();
+    check('last look: most of it, as a number somebody could have typed, is not as easy', (await told(p, /운이 좋으면/)) && /내는 것 2,200,000 PEPE/.test(await text(p)) && (await text(p, '#no')) === '안 할래요', `${await text(p, '.pair')} ${await text(p, '#tell')}`);
+    check('last look: with real money no chain node is asked for a count that would tell it of a trade to come', counts(all) === 0 && counts(fresh) === 0);
+
+    // Whoever has sold all of it sees the way back from there to the address. A look with the eyes of others may ask a node.
+    const sold = newOne({ holds: [['USDT', '49.9'], ['USDT', '28.7']], past: [...bought, { kind: 'trade' as const, at: ago(6), paid: { symbol: 'PEPE', amount: 2_311_904 }, withFee: true, got: { symbol: 'USDT', amount: 28.7 } }] });
+    const q = await stage.phone(sold);
+    await open(q);
+    await home(q);
+    await q.locator('#eyes [data-at="1"]').click();
+    const way = q.locator('ol.way li');
+    await way.nth(2).waitFor();
+    check('others see: the way back from the last trade to the address, one step below the other', /내 마지막 거래 산 양 그대로 PEPE 삼 입금 12분 뒤 들어옴/.test(await text(q, 'ol.way')) && (await way.count()) === 3 && counts(sold) > 0, await text(q, 'ol.way'));
+  },
+
   async 'every screen: small, dark and in English'() {
     const world = newOne();
     const p = await stage.phone(world, { lang: 'en', dark: true, width: 320, height: 568 });
@@ -944,7 +990,7 @@ const acts: Record<string, () => Promise<void>> = {
     world.deposit = { token: usdt(100), gas: 10n ** 15n, allowance: 0n };
     await visit(p, (await press(B, engine.onDepositWaiting(B, 100), 'Move it in')).opens);
     await tap(p, '#move');
-    await p.locator('#buy').waitFor({ timeout: 60_000 });
+    await p.locator('#tellme').waitFor({ timeout: 60_000 });
     const money = lap();
     const [seen, steps] = await world.records.look(store.user(B).account!.payAddress);
     await order(p, B, (await press(B, await engine.onBalances(B, seen, steps), 'Buy')).replies);

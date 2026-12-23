@@ -5,15 +5,22 @@ import { crowdOf } from '../core/crowd.js';
 import { amount, cash } from '../core/format.js';
 import { GOOD_COMPANY } from '../core/hiding.js';
 import type { Leg } from '../core/outside.js';
-import { type Step, assess, lastTrade } from '../core/trail.js';
+import { type Better, type Step, assess, betterThan, inTheOpen, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
-import type { UserRecord } from './records.js';
+import type { Order, UserRecord } from './records.js';
 import { type Reply, within } from './reply.js';
 import { dateText } from './texts.js';
 import { pastOf } from './under-way.js';
 
+/** So many of the newest steps are listed. */
+const NEWEST = 5;
+/** A trade that is only being thought of. */
+const TRADE = { kind: 'trade' } as const;
+/** Others can count the hidden records, too. So the bot waits up to this much longer before it calls a moment good, each time a different while. */
+const LINGER_MS = 12 * 3600_000;
+
 export function eyeView(desk: Desk) {
-  const { bookTag, clock, coin, hasAccount, lang, o, practising, screen, store, toMenu, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, o, practising, random, screen, store, toMenu, words, zone } = desk;
 
   /** The last trade with real money that can be looked up. */
   const lastRecord = (u: UserRecord): string | undefined => (o.lookUp && !practising(u) && hasAccount(u) ? lastTrade(pastOf(u))?.hash : undefined);
@@ -23,22 +30,28 @@ export function eyeView(desk: Desk) {
     const e = w.eye;
     const practice = practising(u);
     const trail = practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : [];
-    // A payment to another AnomaPay account does not stand in the open.
-    const steps = trail.filter((s) => s.open !== false).reverse();
     const verdict = assess(trail, clock(), { marks: o.crowd?.marks, practice });
+    // The newest ones, and in any case the last deposit and whatever the answer below speaks of.
+    const open = trail.filter(inTheOpen);
+    const spoken = new Set([open.findLast((s) => s.kind === 'in'), ...(verdict?.way ?? []).flatMap((l) => [l.later, l.earlier])]);
+    const steps = open.filter((s, i) => i >= open.length - NEWEST || spoken.has(s)).reverse();
+    const atAddress = practice ? 0 : Number(u.waitingTold ?? 0);
     const leg = (l?: Leg) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coin(u, l.symbol).short}` : '?');
     const when = (at: number) => dateText(at, zone(u), lang(u));
-    const line = (s: Step) => (s.kind === 'in' ? e.in(when(s.at), leg(s.got)) : s.kind === 'out' ? e.out(when(s.at), leg(s.paid)) : e.trade(when(s.at), { paid: leg(s.paid), got: leg(s.got) }));
+    const line = (s: Step) => {
+      const clue = verdict?.clues.get(s);
+      return (s.kind === 'in' ? e.in(when(s.at), leg(s.got)) : s.kind === 'out' ? e.out(when(s.at), leg(s.paid)) : e.trade(when(s.at), { paid: leg(s.paid), got: leg(s.got) })) + (clue ? ` <i>(${e.clue(clue)})</i>` : '');
+    };
+    const list = [...(atAddress >= 0.01 ? [e.atAddress(atAddress)] : []), ...steps.map(line), ...(open.length > steps.length ? [e.left(open.length - steps.length)] : [])];
     const phone = screen('?screen=eye');
-    const waiting = !practice && verdict && verdict.hiding.level !== 'hard' && steps.some((s) => s.kind === 'in') && !u.waitForCrowd;
     return {
       text:
         bookTag(u, practice) + e.head +
-        (steps.length ? (practice ? e.practice : e.canFind) + steps.slice(0, 6).map(line).join('') : e.nothing) +
-        (verdict ? e.ask(verdict.about) + e.level[verdict.hiding.level] + e.why(verdict.hiding, verdict.about) + (verdict.hiding.level === 'hard' ? '' : e.better) + e.rule : ''),
+        (list.length ? (practice ? e.practice : e.canFind) + list.join('') : e.nothing) +
+        (verdict ? `\n\n<b>${e.ask[verdict.about]}</b>\n${e.level[verdict.level]} ${e.why(verdict)}${verdict.more ? ` ${e.more(verdict.more)}` : ''}${verdict.level === 'hard' ? '' : e.better}${e.rule}` : ''),
       buttons: [
         ...(phone ? [[{ text: w.b.eyeOnPhone, webApp: phone }]] : []),
-        ...(waiting ? [[{ text: w.b.waitCrowd, data: 'wait' }]] : []),
+        ...(!practice && !u.waitForCrowd && waitingHelps(u) ? [[{ text: w.b.waitCrowd, data: 'wait' }]] : []),
         ...(lastRecord(u) ? [[{ text: w.b.search, data: 'search' }]] : []),
         toMenu(u),
       ],
@@ -67,22 +80,50 @@ export function eyeView(desk: Desk) {
     };
   }
 
+  /**
+   * For the card of an order: a warning when a stranger could easily tie it to this person, and
+   * what would be better. `wait`: the same at another time. `less`: not quite all of it.
+   */
+  function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): { text: string; better?: Better } | undefined {
+    const [paid, got] = [Number(sellAmount), Number(expected)].map((n, i) => ({ symbol: (side === 'buy') === (i === 0) ? CASH_SYMBOL : symbol, amount: n }));
+    const verdict = assess(practice ? (u.practice?.trail ?? []) : pastOf(u), clock(), { marks: o.crowd?.marks, practice, plan: { kind: 'trade', paid, got } })!;
+    if (verdict.level !== 'easy') return undefined;
+    const e = words(u).eye;
+    const better = betterThan(verdict);
+    return { text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}<b>${e.ahead.easy}</b> ${e.why(verdict)}`, better: better === 'wait' && (practice || u.waitForCrowd) ? undefined : better };
+  }
+
   function waitForCrowd(u: UserRecord): Reply {
     store.update(u.id, (x) => (x.waitForCrowd = true));
     const marks = o.crowd?.marks;
     return { text: words(u).waitCrowdSet(marks && crowdOf(marks).day), buttons: [toMenu(u)] };
   }
 
+  /** How a trade would be hidden that is made right now. */
+  const forNow = (u: UserRecord) => assess(pastOf(u), clock(), { marks: o.crowd?.marks, plan: TRADE });
+  /** Whether it would be hidden better later on. */
+  function waitingHelps(u: UserRecord): boolean {
+    const now = hasAccount(u) ? forNow(u) : undefined;
+    return !!now?.way.length && now.level !== 'hard';
+  }
+
   /** For someone who asked to be told: have enough others used AnomaPay since their money came in, and would a trade still be easy to connect with it? */
   function betterMoment(u: UserRecord): { reply: Reply; told: (x: UserRecord) => void } | undefined {
-    const hiding = assess(pastOf(u), clock(), { marks: o.crowd?.marks, forNow: true })?.hiding;
-    if (!hiding?.others || hiding.others < GOOD_COMPANY || hiding.level === 'easy') return undefined;
+    const now = forNow(u);
+    const others = now?.way[0]?.tie.others;
+    if (now?.level === 'easy' || Number(others) < GOOD_COMPANY) {
+      if (u.waitForCrowd !== true) store.update(u.id, (x) => (x.waitForCrowd = true));
+      return undefined;
+    }
+    if (others === undefined) return undefined;
+    if (u.waitForCrowd === true) store.update(u.id, (x) => (x.waitForCrowd = clock() + Math.floor(random() * LINGER_MS)));
+    if (Number(u.waitForCrowd) > clock()) return undefined;
     const w = words(u);
     return {
-      reply: { text: w.goodMoment(hiding.others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.eye, data: 'eye' }]] },
+      reply: { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.eye, data: 'eye' }]] },
       told: (x) => (x.waitForCrowd = undefined),
     };
   }
 
-  return { eye, search, searched, waitForCrowd, betterMoment };
+  return { eye, ahead, search, searched, waitForCrowd, betterMoment };
 }

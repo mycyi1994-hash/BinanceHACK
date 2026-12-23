@@ -1,42 +1,120 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { howHidden } from '../src/core/hiding.js';
+import { ROUND_AMOUNTS, amountTie, asTyped, isRound, nearlyAll, restTie, timeTie } from '../src/core/hiding.js';
 import { readRecord } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
 import { type Step, missingIn, recent } from '../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
-const MIN = 60_000;
-const HOUR = 60 * MIN;
 
-describe('how easily a stranger could guess', () => {
-  const now = Date.UTC(2026, 11, 22, 12);
-  it('says so plainly when nobody else used AnomaPay in between, however long that was', () => {
-    expect(howHidden({ at: now, cash: 0.1 }, [{ at: now - 86_000, amount: 1 }], 0)).toEqual({ level: 'easy', why: 'nobody-else', minutes: 1, others: 0 });
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 9 * HOUR, amount: 100 }], 2).level).toBe('easy');
-  });
-  it('counts a trade minutes after the deposit as easy, and the same amount as possible', () => {
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 10 * MIN, amount: 100 }], 40)).toMatchObject({ level: 'easy', why: 'minutes-after' });
-    expect(howHidden({ at: now, cash: 99 }, [{ at: now - 5 * HOUR, amount: 100 }], 400)).toMatchObject({ level: 'possible', why: 'same-amount' });
-  });
-  it('gets better with company, and never claims "hard" without having counted it', () => {
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 5 * HOUR, amount: 100 }], 30)).toMatchObject({ level: 'possible', why: 'few-others' });
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }], 240)).toMatchObject({ level: 'hard', why: 'mixed-in' });
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }])).toMatchObject({ level: 'possible' });
-  });
-  it('changes its mind at the very numbers that the page and the chat name', () => {
-    const level = (others: number | undefined, minutes: number, cash = 5) => howHidden({ at: now, cash }, [{ at: now - minutes * MIN, amount: 100 }], others).level;
+describe('what ties two steps together', () => {
+  it('goes by the very numbers that the page and the chat name', () => {
+    const level = (others: number | undefined, minutes: number) => timeTie(minutes, others).level;
     expect([level(4, 600), level(5, 600)]).toEqual(['easy', 'possible']);
     expect([level(500, 29), level(500, 30)]).toEqual(['easy', 'hard']);
-    // Where nobody could count, it takes six hours instead of half an hour.
-    expect([level(undefined, 359), level(undefined, 360)]).toEqual(['easy', 'possible']);
     expect([level(99, 600), level(100, 600)]).toEqual(['possible', 'hard']);
-    // About the same amount: up to a tenth less or more.
-    expect([89.9, 90, 100, 110, 110.1].map((cash) => level(500, 600, cash))).toEqual(['hard', 'possible', 'possible', 'possible', 'hard']);
+    // Where nobody could count, it takes six hours instead of half an hour, and never gets hard.
+    expect([level(undefined, 359), level(undefined, 360), level(undefined, 60_000)]).toEqual(['easy', 'possible', 'possible']);
   });
-  it('looks at the last deposit before the trade, not one after it', () => {
-    expect(howHidden({ at: now, cash: 5 }, [{ at: now + HOUR, amount: 5 }, { at: now - 20 * HOUR, amount: 50 }], 300).level).toBe('hard');
-    expect(howHidden({ at: now, cash: 5 }, []).why).toBe('no-deposit');
+  it('says why: nobody else there, minutes apart, few others, or a crowd', () => {
+    expect(timeTie(9 * 60, 2)).toEqual({ level: 'easy', clue: 'alone', minutes: 540, others: 2 });
+    expect([timeTie(1, 0), timeTie(60, 0), timeTie(300, 30), timeTie(2880, 240), timeTie(400)].map((t) => t.clue)).toEqual(['soon', 'alone', 'few', 'crowd', 'few']);
+  });
+  it('knows a number again, also when AnomaPay’s few cents are taken off it or stand on top', () => {
+    const part = (amount: number, whole: number, withFee?: boolean) => amountTie({ amount, cash: amount, withFee }, whole)?.part;
+    // All of what came in: as it stands in the public record, and as it left the account.
+    expect([part(9.89, 9.945), part(9.945, 9.945, true), part(137.36, 137.42), part(0.944, 0.999)]).toEqual([1, 1, 1, 1]);
+    // Exactly a half, three quarters, a quarter: alone, and with the fee on top.
+    expect([part(6.71, 13.42), part(6.765, 13.42, true), part(10.065, 13.42), part(3.355, 13.42)]).toEqual([0.5, 0.5, 0.75, 0.25]);
+    // Of a coin nobody knows the price of, a hundredth may be the fee.
+    expect(amountTie({ amount: 99_100 }, 100_000)).toEqual({ level: 'easy', clue: 'number', part: 1 });
+  });
+  it('does not take any number for that', () => {
+    const tie = (amount: number, whole: number, withFee?: boolean) => amountTie({ amount, cash: amount, withFee }, whole);
+    expect(tie(37.3, 100)).toBeUndefined();
+    // More than there was: not this money, or not only this.
+    expect(tie(13.6, 13.42)).toEqual({ level: 'possible', clue: 'size' });
+    // A fee is only taken off all of it, and only stands on top of a part when it is counted.
+    expect(tie(6.66, 13.42)).toBeUndefined();
+    expect(tie(6.765, 13.42)).toBeUndefined();
+    // The fee is in this one already, so what stayed is more than a fee.
+    expect(tie(1.34, 1.4, true)).toEqual({ level: 'possible', clue: 'size' });
+    // About as much: up to a tenth less or more.
+    expect([89.9, 90.1, 99, 109.9, 110.1].map((n) => tie(n, 100)?.level)).toEqual([undefined, 'possible', 'possible', 'possible', undefined]);
+  });
+  it('finds nothing in a round number, which many people type', () => {
+    expect([5, 7, 7.5, 10, 15, 25, 50, 100, 150, 250, 1_000_000, 0.5].filter((n) => !isRound(n))).toEqual([]);
+    expect([7.3, 9.9, 13, 12.5, 37, 99.945, 137, 1_250, 2_288_781].filter((n) => isRound(n))).toEqual([]);
+    expect([isRound(25.055), isRound(25.055, 0.004), isRound(24.945, 0.004)]).toEqual([false, true, false]);
+    expect(amountTie({ amount: 50, cash: 50 }, 100)).toBeUndefined();
+    expect(amountTie({ amount: 50.055, cash: 50.055, withFee: true }, 100)).toBeUndefined();
+    // All of a round sum is still about as much.
+    expect(amountTie({ amount: 100, cash: 100 }, 100.055)).toEqual({ level: 'possible', clue: 'size' });
+    // And what the buttons offer is round.
+    expect(ROUND_AMOUNTS.filter((n) => !isRound(n))).toEqual([]);
+  });
+  it('sees when somebody gives all that was left, and allows for the fees nobody wrote down', () => {
+    // 100 came in, 37.2 were traded, and with two fees 62.69 are the rest.
+    expect(restTie({ amount: 62.69, cash: 62.69 }, 100 - 37.2, 1)).toEqual({ level: 'easy', clue: 'number', part: 'rest' });
+    expect(restTie({ amount: 62.3, cash: 62.3 }, 62.8, 1)).toBeUndefined();
+    expect(restTie({ amount: 62.3, cash: 62.3 }, 62.8, 9)).toBeDefined();
+    expect(restTie({ amount: 60, cash: 60 }, 60.1, 1)).toBeUndefined();
+    expect(restTie({ amount: 62.69, cash: 62.69 }, -3, 1)).toBeUndefined();
+    // A round sum with the fee on top, and a number of a coin that somebody could have typed.
+    expect(restTie({ amount: 60.055, cash: 60.055, withFee: true }, 60.1, 1)).toBeUndefined();
+    expect(restTie({ amount: 1_100_000, cash: 10, coin: true }, 1_100_000, 1)).toBeUndefined();
+    expect(restTie({ amount: 1_188_781, cash: 10, coin: true }, 1_188_781, 1)).toEqual({ level: 'easy', clue: 'number', part: 'rest' });
+  });
+});
+
+describe('numbers that somebody could have typed', () => {
+  it('stand in for a share of what is there: of a coin two digits, of cash one that people use', () => {
+    expect([1_083_127.3, 541_563.65, 0.0123456, 99.6, 7].map((n) => asTyped(n, true))).toEqual([1_100_000, 540_000, 0.012, 100, 7]);
+    expect([49.97, 24.98, 37, 13.7, 61.2, 98.4].map((n) => asTyped(n, false))).toEqual([50, 25, 35, 15, 60, 100]);
+    // Never more than there is, when that is asked for.
+    expect([1_083_127.3, 99.6, 0.99].map((n) => asTyped(n, true, true))).toEqual([1_000_000, 99, 0.99]);
+    expect([49.97, 14.9, 99.9].map((n) => asTyped(n, false, true))).toEqual([45, 12, 95]);
+    expect([asTyped(0, true), asTyped(-3, false), asTyped(NaN, true)]).toEqual([0, 0, 0]);
+    // A computer counts 0.29 as 28.999999999999996 hundredths, and 57 hundredths as 0.5700000000000001.
+    expect([asTyped(0.29, true, true), asTyped(0.57, true)]).toEqual([0.29, 0.57]);
+  });
+  it('are asked for with "most of it" as well, and leave enough for the fee', () => {
+    expect([nearlyAll(1_083_127, true, 10), nearlyAll(99.945, false, 99.945), nearlyAll(100, false, 100)]).toEqual([1_000_000, 95, 95]);
+    // The fee is ten cents at most. Of half a dollar that is a fifth, and of five cents nothing is left.
+    expect([nearlyAll(50_000, true, 0.5), nearlyAll(0.5, false, 0.5), nearlyAll(0.05, false, 0.05)]).toEqual([40_000, 0.4, 0]);
+    expect(nearlyAll(50_000, true)).toBe(48_000);
+  });
+  it('never give a step away, whatever was bought and whatever it cost, from a dollar on', () => {
+    // A row of numbers that looks like chance and is the same every time.
+    let seed = 7;
+    const chance = () => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+    const easy: string[] = [];
+    for (let i = 0; i < 4000; i++) {
+      const price = 10 ** (chance() * 9 - 6);
+      const spent = 4 + chance() * 200;
+      const coin = i % 2 === 0;
+      const [had, worth] = coin ? [spent / price, spent] : [spent, spent];
+      const steps = [had * 0.25, had * 0.5].map((n) => asTyped(n, coin)).concat(nearlyAll(had, coin, worth));
+      for (const amount of steps) {
+        if (!(amount > 0) || amount > had) easy.push(`${amount} of ${had}: more than there is, or nothing`);
+        const cash = (worth * amount) / had;
+        // As the public record has it, and as the account's own records have it: with the fee.
+        const inPublic = amountTie({ amount, cash, coin }, had);
+        const own = amountTie({ amount: amount * (1 + 0.055 / cash), cash, coin, withFee: true }, had);
+        if (inPublic?.level === 'easy' || own?.level === 'easy') easy.push(`${amount} of ${had}: ${JSON.stringify([inPublic, own])}`);
+      }
+    }
+    expect(easy).toEqual([]);
+  });
+  it('are no excuse for the very number that was bought, or for an odd one next to it', () => {
+    // 1,100,000 were bought, and 1,100,000 are sold. Only a number that many people type says nothing by itself.
+    expect(amountTie({ amount: 1_100_000, cash: 10, coin: true }, 1_100_000)).toEqual({ level: 'easy', clue: 'number', part: 1 });
+    expect(amountTie({ amount: 1_000_000, cash: 10, coin: true }, 1_000_000)).toEqual({ level: 'possible', clue: 'size' });
+    expect(amountTie({ amount: 1_083_127, cash: 10, coin: true }, 1_083_127)).toEqual({ level: 'easy', clue: 'number', part: 1 });
+    expect(amountTie({ amount: 541_563, cash: 5, coin: true }, 1_083_127)).toEqual({ level: 'easy', clue: 'number', part: 0.5 });
+    expect(amountTie({ amount: 13, cash: 13 }, 26)).toEqual({ level: 'easy', clue: 'number', part: 0.5 });
+    // 540,000 and a fee, or 541,563 and none? The account's own records do not tell.
+    expect(amountTie({ amount: 541_563, cash: 5, coin: true, withFee: true }, 1_083_127)).toEqual({ level: 'possible', clue: 'number', part: 0.5 });
   });
 });
 

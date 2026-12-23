@@ -57,8 +57,8 @@ export class Engine {
     this.helper = { one: new Limiter(15, DAY_MS, this.desk.clock), all: new Limiter(500, DAY_MS, this.desk.clock) };
     this.choose = choosing(this.desk);
     this.menus = menus(this.desk, this.choose);
-    this.orders = ordering(this.desk);
     this.look = eyeView(this.desk);
+    this.orders = ordering(this.desk, this.look.ahead);
     this.standing = standing(this.desk, this.orders, this.look.betterMoment);
     const way = underWay(this.desk);
     this.phone = phoneNews(this.desk, this.orders, way);
@@ -259,7 +259,7 @@ export class Engine {
       case 'eye':
         return this.look.eye(u);
       case 'wait':
-        return this.look.waitForCrowd(u);
+        return this.waitForCrowd(u.id, a);
       case 'search':
         return this.look.searched(u);
       case 'dep':
@@ -324,6 +324,8 @@ export class Engine {
         return (await this.orders.approvePractice(u.id, a)).reply;
       case 'no':
         return this.orders.cancel(u, a);
+      case 'less':
+        return (await this.orders.sellLess(u, a)).reply;
       default:
     }
     return { text: w.oldButton, buttons: [[{ text: w.b.menu, data: 'menu' }]] };
@@ -343,7 +345,14 @@ export class Engine {
   async offer(userId: number, ask: Ask): Promise<Offer> {
     const u = this.desk.store.user(userId);
     if (ask.practice === true ? !u.practice : !this.desk.hasAccount(u)) return { reply: { text: this.desk.words(u).noAccount } };
-    return ask.plan ? this.standing.offerPlan(u, ask.plan) : this.orders.offerSale(u, ask);
+    return ask.plan ? this.standing.offerPlan(u, ask.plan) : ask.less ? this.orders.sellLess(u, ask.less) : this.orders.offerSale(u, ask);
+  }
+
+  /** "Tell me when it is a better moment." An order that was about to be approved is dropped with it. */
+  waitForCrowd(userId: number, orderId?: string): Reply {
+    const u = this.desk.store.user(userId);
+    if (orderId) this.orders.cancel(u, orderId);
+    return this.look.waitForCrowd(u);
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));

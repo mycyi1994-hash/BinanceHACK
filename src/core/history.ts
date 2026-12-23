@@ -58,7 +58,7 @@ export function historyOf(records: OwnRecord[]): Step[] {
     const got = largest(1);
     const paid = largest(-1);
     if (!got && !paid) continue;
-    steps.push({ kind: got && paid ? 'trade' : got ? 'in' : 'out', at, paid, got, hash });
+    steps.push({ kind: got && paid ? 'trade' : got ? 'in' : 'out', at, paid, got, hash, ...(paid && { withFee: true }) });
   }
   return steps.sort((a, b) => a.at - b.at);
 }

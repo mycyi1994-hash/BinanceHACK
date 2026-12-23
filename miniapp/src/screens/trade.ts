@@ -76,7 +76,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const entry: Entry = {
       amount: typed,
       have,
-      quick: buying ? ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), giving.decimals) })) : sharesOf(have),
+      quick: buying ? ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), giving.decimals) })) : sharesOf(have, giving, now),
       about: (n) => (n <= 0 ? '<span class="none">0</span>' : now === undefined ? wait(3) : now === null ? '<span class="none">—</span>' : `<small>≈</small>${buying ? figure(n / now, symbol) : figure(n * now, CASH_SYMBOL)}`),
     };
     const chosen = `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;

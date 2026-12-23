@@ -7,6 +7,7 @@ import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/orders.js';
 import type { PlanTime } from '../core/schedule.js';
 import type { Desk } from './desk.js';
+import { MOST } from './ordering.js';
 import type { UserRecord } from './records.js';
 import { type Reply, rowsOf } from './reply.js';
 
@@ -113,7 +114,8 @@ export function choosing(desk: Desk) {
     return {
       text: bookTag(u, practice) + w.pickShare(c, held.amount, px === undefined ? undefined : held.amount * px),
       buttons: [
-        [25, 50, 100].map((n) => ({ text: n === 100 ? w.b.all : `${n}%`, data: shareButton(token.symbol, n / 100, practice) })),
+        [25, 50].map((n) => ({ text: `${n}%`, data: shareButton(token.symbol, n / 100, practice) })),
+        [{ text: w.b.most, data: shareButton(token.symbol, MOST, practice) }, { text: w.b.all, data: shareButton(token.symbol, 1, practice) }],
         [{ text: w.b.back, data: 'sell' }],
       ],
       asks: { purpose: 'sell', token },

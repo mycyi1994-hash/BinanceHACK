@@ -1,23 +1,29 @@
-// The last look before money moves: AnomaPay's real price, the fee, and what others will see of
-// it. A trade from the trade screen and an order from the chat end here in the same way.
+// The last look before money moves: AnomaPay's real price, the fee, what others will see of it and
+// how easily they could tell whose it is. A trade from the trade screen and an order from the chat
+// end here in the same way.
+import { WORDS } from '../../../src/bot/texts';
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
+import type { Mark } from '../../../src/core/crowd';
 import { FeeRose, quoteIsFresh } from '../../../src/core/swap';
+import type { Better } from '../../../src/core/trail';
+import { sharesOf } from '../amount';
 import { askSoon, problemOf } from '../bot';
 import { titleOf } from '../closing';
 import { job, start } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
 import { log } from '../log';
-import { type Screen, back, changing, needsArrow, restart, show, turnInto } from '../nav';
+import { type Page, type Screen, back, changing, needsArrow, restart, show, toast, turnInto } from '../nav';
 import type { PracticeWallet } from '../practice';
 import type { Wanted } from '../purse';
-import { marketSoon, purseFor } from '../session';
+import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, explain, raw } from '../trouble';
 import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
+import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
-import { over as whenOver } from './order';
+import { offer, over as whenOver } from './order';
 import { outcome } from './progress';
 
 /** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
@@ -34,6 +40,8 @@ const WORSE = 0.03;
 const MUCH_WORSE = 0.1;
 /** A new price may be this much worse than the one that was seen. */
 const SLIP = 0.005;
+/** Whose price it is and how old. The seconds are written by themselves, see `tick`, and nobody has to hear every one of them. */
+const AGE = '<p id="age" class="said age num" aria-live="off"></p>';
 
 /** An earlier step whose outcome nobody knows may still go through. This one would come on top of it. */
 export function openBefore(practice: boolean): string[] {
@@ -44,6 +52,23 @@ export function openBefore(practice: boolean): string[] {
 export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest > 0n ? [remark('wait', t().review.rest(owned(numberOf(rest, token), token.symbol)))] : []);
 /** Why it did not work, and where more about it stands. */
 export const failure = (e: unknown): string => `${remark('alert', explain(e, state.lang), 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
+
+/** The button under the yes. It leads out, or to something better than what is asked for here. */
+export function wayOut(page: Page, no: { text: string; act: () => unknown }, better: Partial<Record<Better, () => unknown>>): (found: Foresight | undefined) => void {
+  const button = changing(page.el('no'));
+  const { b } = WORDS[state.lang];
+  let now: Better | 'no' | undefined;
+  return (found) => {
+    const next = found?.better && better[found.better] ? found.better : 'no';
+    if (next === now) return;
+    now = next;
+    if (next === 'no') button(no.text, 'bare', no.act);
+    else button(next === 'wait' ? b.waitCrowd : b.keepSome, 'soft', better[next]);
+  };
+}
+
+/** Not quite all of it, as the button for it on the screen with the amount has it. */
+export const mostOf = (have: bigint | undefined, token: TokenInfo, price?: number): bigint => sharesOf(have ?? 0n, token, price).find((q) => q.n < 100 && q.n > 50)!.units;
 
 /** An order may have run out, or been cancelled in the chat, while this screen was open. */
 async function stillOpen(order: OrderView, until: number): Promise<void> {
@@ -66,7 +91,7 @@ export const review = (ask: Ask): Screen => () => {
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div id="rows" class="stack near" aria-live="polite"></div>
     <h2 class="part">${w.seen}</h2><div id="paper"></div>
-    <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
+    <div class="foot stick"><div id="tell" class="tell" aria-live="polite"></div>${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
   const button = changing(page.el('approve'));
 
   let p: Prepared | undefined;
@@ -78,6 +103,8 @@ export const review = (ask: Ask): Screen => () => {
   let over = '';
   /** The person has said that they want it all the same. */
   let sure = false;
+  /** How many others there are, as soon as that is known. Nobody has to wait for it with the yes. */
+  let counted: { marks?: Mark[] } | undefined;
 
   const gap = () => (p && market ? gapOf(p, market) : 0);
 
@@ -103,25 +130,54 @@ export const review = (ask: Ask): Screen => () => {
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
     return `<div class="pair fixed">${half(w.pays, given, give)}${half(w.gets, p?.received, get)}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
   };
+  /** Of a few cents there is no "nearly all": the fee would take the rest. */
+  const most = () => mostOf(p!.balances.bySymbol.get(give), p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
+  const others = wayOut(
+    page,
+    { text: w.no, act: () => (order ? toChat().go() : back()) },
+    {
+      wait: async () => {
+        await askToBeTold(order?.id);
+        buzz('success');
+        if (order) return toChat().go();
+        restart(home);
+        toast(w.willTell);
+      },
+      // An order from the chat is made anew by the bot. It knows only how to do that for a sale.
+      ...(!(order && side === 'buy') && {
+        less: () => {
+          if (order) return turnInto(offer({ less: order.id }, practice));
+          const units = most();
+          turnInto(review({ side, symbol, practice, wanted: units, shown: numberOf(units, p!.sell) }));
+        },
+      }),
+    },
+  );
+  /** What a stranger could make of this step, while there is still time to think again. */
+  const ahead = () => {
+    const known = p && counted;
+    const found = known && foretell(p!.balances.past, { kind: 'trade', paid: { symbol: give, amount: p!.given }, got: { symbol: get, amount: p!.received } }, practice, counted!.marks);
+    page.fill('tell', found ? found.html : known || said ? '' : foretelling());
+    others(found?.better === 'less' && !most() ? undefined : found);
+  };
   const draw = () => {
     const rows = [
       kv(w.fee, p ? `${small(p.feeGiven, give)} · ${share(p.feeGiven / p.given)}` : wait(6)),
       kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)),
       kv(w.takes, w.minute),
-      // The seconds are written by themselves, see `tick`, and nobody has to hear every one of them.
-      kv(w.price, `<span id="age" aria-live="off">${wait(6)}</span>`),
     ];
-    page.fill('rows', !p && said ? '' : pair() + group(rows));
+    page.fill('rows', !p && said ? '' : pair() + AGE + group(rows));
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
     page.fill('paper', paper([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]], { plain: true }));
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
+    ahead();
     tick();
   };
   const tick = () => {
     const age = page.has('age');
-    if (!p || !age) return;
-    const by = esc(p.quote.provider.replace(/^./, (x) => x.toUpperCase()));
-    age.innerHTML = quoteIsFresh(p.quote, p.at) ? w.ago(Math.round((Date.now() - p.at) / 1000), by) : w.old;
+    if (!age) return;
+    const by = p && esc(p.quote.provider.replace(/^./, (x) => x.toUpperCase()));
+    age.innerHTML = !p ? wait(11) : quoteIsFresh(p.quote, p.at) ? w.ago(Math.round((Date.now() - p.at) / 1000), by!) : w.old;
   };
   /** What the button is for now that there is a price. */
   const ready = () => {
@@ -211,8 +267,11 @@ export const review = (ask: Ask): Screen => () => {
     restart(home, outcome, 'forward');
   };
 
-  page.on('no', () => (order ? toChat().go() : back()));
   page.acts({ log: logSheet });
   const clock = setInterval(() => (page.live ? tick() : clearInterval(clock)), 1000);
   void load();
+  void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {
+    counted = { marks };
+    if (page.live) draw();
+  });
 };

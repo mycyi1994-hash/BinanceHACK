@@ -303,6 +303,21 @@ export function sourcesOf(chain: ChainSettings) {
   return found;
 }
 
+/**
+ * The count for a last look before a step. With real money no public node is asked here: it would
+ * learn that somebody at this internet address is about to do something, and a minute later the
+ * step stands on the chain. So it is the bot's count, or what this phone has counted before.
+ */
+export const countedFor = (chain: ChainSettings, practice: boolean): Promise<Mark[] | undefined> => {
+  const { crowd } = sourcesOf(chain);
+  return practice ? crowd.read().catch(() => undefined) : crowd.quietly();
+};
+
+/** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
+export async function askToBeTold(order?: string): Promise<void> {
+  state.me = await ask<Me>('/api/wait', { order });
+}
+
 /** Prices are a help, not a condition: without them the screens show amounts only. */
 export const marketOf = (chain: ChainSettings, symbols: string[]): Promise<Record<string, Market>> => sourcesOf(chain).prices.market(symbols).catch(() => ({}));
 /** The same for somebody who does not want to wait: what is there after `ms`. The rest is there the next time. */

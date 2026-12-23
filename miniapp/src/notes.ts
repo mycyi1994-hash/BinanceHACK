@@ -2,6 +2,7 @@
 // money came from an ordinary address, what the fee was, how many seconds it took. Kept in this
 // browser only. Losing it costs nothing but those details.
 import type { Leg } from '../../src/core/outside';
+import type { Step } from '../../src/core/trail';
 import { memory } from './memory';
 
 const KEY = 'notes-v1';
@@ -29,6 +30,21 @@ function all(): Record<string, Note> {
 }
 
 export const noteOf = (hash: string | undefined): Note | undefined => (hash ? all()[plain(hash)] : undefined);
+
+/**
+ * The past as the public record shows it, as far as this phone knows more of it than the account's
+ * own records tell: what was paid without the fee, and whether it went to an ordinary address.
+ */
+export function inPublic(past: Step[]): Step[] {
+  const notes = all();
+  return past.map((s) => {
+    const n = s.hash ? notes[plain(s.hash)] : undefined;
+    if (!n) return s;
+    const { withFee, ...rest } = s;
+    const paid = s.paid && typeof n.paid === 'number' ? { paid: { ...s.paid, amount: n.paid } } : { withFee };
+    return { ...rest, ...paid, ...(s.kind === 'out' && { open: n.kind !== 'hidden' }) };
+  });
+}
 
 export function writeNote(hash: string | undefined, note: Note): void {
   if (!hash) return;

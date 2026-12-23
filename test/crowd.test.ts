@@ -79,6 +79,29 @@ describe('the question to a public node', () => {
     expect(asked.at(-1)!.url).toBe('http://two');
   });
 
+  it('is asked again of another node when one answers with something that is no count', async () => {
+    const { fetchFn, now } = world();
+    const strange = (answer: object) => {
+      const asked: string[] = [];
+      const reader = new CrowdReader(chain, {
+        now,
+        nodes: [{ url: 'http://strange', most: 50 }, { url: 'http://two', most: 50 }],
+        fetchFn: (async (url: string, init: RequestInit) => {
+          asked.push(url);
+          return url === 'http://strange' ? Response.json([{ id: 0, ...answer }]) : fetchFn(url, init);
+        }) as typeof fetch,
+      });
+      return { reader, asked };
+    };
+    const usual = await world().reader().read();
+    const length = (n: number) => n.toString(16).padStart(64, '0');
+    for (const answer of [{ result: '0x' }, { result: `0x${[7, 64, 2, 64, 128, 31, 5, 32, 9].map(length).join('')}` }, { error: { message: 'busy' } }, {}]) {
+      const { reader, asked } = strange(answer);
+      expect(await reader.read()).toEqual(usual);
+      expect(asked.slice(0, 2)).toEqual(['http://strange', 'http://two']);
+    }
+  });
+
   it('never goes to those who are asked about a deposit address', async () => {
     const asked: string[] = [];
     const deaf = (async (url: string) => (asked.push(url), new Response('{}'))) as unknown as typeof fetch;
@@ -158,6 +181,30 @@ describe('the count', () => {
       expect(crowdOf(await r.read()).total).toBe(Math.floor((HEAD + (now() - T0) / PACE) / 1000));
     }
     expect(crowdOf(await reader({ first: async () => Promise.reject(new Error('silent')) }).read()).total).toBeGreaterThan(7);
+  });
+
+  it('can be asked for without any node hearing of it, right before a step with real money', async () => {
+    const { reader, asked, pass } = world();
+    let given: Mark[] | undefined = [{ at: T0, total: 7 }];
+    let times = 0;
+    const r = reader({ first: async () => (times++, given) });
+    expect([await r.quietly(), await r.quietly(), times]).toEqual([given, given, 1]);
+    // The bot is silent: what was counted last is good for an hour.
+    given = undefined;
+    pass(20 * MIN);
+    expect(await r.quietly()).toEqual([{ at: T0, total: 7 }]);
+    pass(41 * MIN);
+    expect(await r.quietly()).toBeUndefined();
+    expect(await reader({ first: async () => Promise.reject(new Error('silent')) }).quietly()).toBeUndefined();
+    // In a browser there is no bot. What the stranger view has counted there is used.
+    const alone = reader({});
+    expect(await alone.quietly()).toBeUndefined();
+    expect(asked).toEqual([]);
+    const marks = await alone.read();
+    asked.length = 0;
+    pass(20 * MIN);
+    expect(await alone.quietly()).toBe(marks);
+    expect(asked).toEqual([]);
   });
 
   it('starts anew when AnomaPay moves to another contract', async () => {
@@ -273,16 +320,20 @@ describe('how many others there were between two moments', () => {
 
   it('leads to a word that is careful where nobody could count', () => {
     const came = (before: number): Step[] => [{ kind: 'in', at: T0 - before, got: { symbol: 'USDT', amount: 100 } }];
-    expect(assess(came(5 * HOUR), T0)!.hiding).toMatchObject({ level: 'easy', why: 'minutes-after' });
-    expect(assess(came(7 * HOUR), T0)!.hiding).toMatchObject({ level: 'possible', why: 'few-others', others: undefined });
-    expect(assess(came(7 * HOUR), T0, { marks: steady })!.hiding).toMatchObject({ level: 'possible', why: 'few-others', others: 27 });
-    expect(assess(came(HOUR), T0, { marks: steady })!.hiding).toMatchObject({ level: 'easy', why: 'nobody-else' });
+    const said = (hours: number, marks?: Mark[]) => {
+      const v = assess(came(hours * HOUR), T0, { marks })!;
+      return [v.level, v.way[0].tie.clue, v.way[0].tie.others];
+    };
+    expect(said(5)).toEqual(['easy', 'soon', undefined]);
+    expect(said(7)).toEqual(['possible', 'few', undefined]);
+    expect(said(7, steady)).toEqual(['possible', 'few', 27]);
+    expect(said(1, steady)).toEqual(['easy', 'alone', 3]);
   });
 
   it('takes nothing off for trades with pretend money: they are not among the records', () => {
     const trail: Step[] = [{ kind: 'in', at: T0 - 9 * HOUR, got: { symbol: 'USDT', amount: 100 } }, ...[7, 5, 3].map((h): Step => ({ kind: 'trade', at: T0 - h * HOUR, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1 } }))];
-    // Three trades and the deposit.
-    expect(assess(trail, T0, { marks: steady })!.hiding.others).toBe(24 - 13);
-    expect(assess(trail, T0, { marks: steady, practice: true })!.hiding.others).toBe(24);
+    // From the deposit to the last trade, six hours: three trades and the deposit are the own ones.
+    const others = (practice: boolean) => assess(trail, T0, { marks: steady, practice })!.way[0].tie.others;
+    expect([others(false), others(true)]).toEqual([24 - 13, 24]);
   });
 });

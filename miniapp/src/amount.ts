@@ -1,7 +1,9 @@
 // The big number with its own number pad: used for trading and for sending. It never guesses.
 // What a finger types is taken digit by digit; what is pasted is taken only if it is plainly a
 // number. And what is shown is what is used.
-import { type TokenInfo, exactUnits, fromUnits, numberOf, parseAmount } from '../../src/core/config';
+import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
+import { plain } from '../../src/core/format';
+import { asTyped, nearlyAll } from '../../src/core/hiding';
 import type { Page } from './nav';
 import type { Wanted } from './purse';
 import { state, t } from './state';
@@ -169,8 +171,20 @@ export interface Entry {
   about: (n: number) => string;
 }
 
-/** Shares of what somebody has. */
-export const sharesOf = (have: bigint): Entry['quick'] => [25, 50, 75, 100].map((n) => ({ n, text: n === 100 ? t().all : `${n}%`, units: (have * BigInt(n)) / 100n }));
+/**
+ * Shares of what somebody has. They are numbers that could have been typed: whoever sells exactly
+ * half of what they bought can be recognised by it. Only "all" cannot be rounded. `price`: of one, in cash.
+ */
+export function sharesOf(have: bigint, token: TokenInfo, price?: number | null): Entry['quick'] {
+  const all = numberOf(have, token);
+  const isCoin = token.symbol !== CASH_SYMBOL;
+  const units = (n: number) => toUnits(plain(n), token.decimals);
+  return [
+    ...[25, 50].map((n) => ({ n, text: `${n}%`, units: units(asTyped((all * n) / 100, isCoin)) })),
+    { n: 97, text: t().most, units: units(nearlyAll(all, isCoin, isCoin ? price ? all * price : undefined : all)) },
+    { n: 100, text: t().all, units: have },
+  ];
+}
 
 /** What was typed, for the wallet. Whoever types the very number they have means everything: the fee then comes out of it. */
 export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amount.units === have ? 'all' : amount.units);

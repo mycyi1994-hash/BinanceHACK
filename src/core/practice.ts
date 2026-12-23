@@ -9,6 +9,12 @@ export const PRACTICE_GRANT = 100;
 /** Kept from every practice trade and payment, in cash: about what AnomaPay keeps from a real one. */
 export const PRACTICE_FEE = 0.026;
 
+/**
+ * The first pretend money counts as put in so long before. A stranger's view that says "you traded
+ * two minutes after your deposit" to everybody who tries it out would teach nothing about the rest.
+ */
+const PUT_IN_BEFORE = 7 * 86_400_000;
+
 export interface Book {
   cash: number;
   positions: Position[];
@@ -18,7 +24,7 @@ export interface Book {
 }
 
 export function newBook(at: number): Book {
-  return topUp({ cash: 0, positions: [], trail: [] }, at);
+  return topUp({ cash: 0, positions: [], trail: [] }, at - PUT_IN_BEFORE);
 }
 
 export function topUp(book: Book, at: number): Book {

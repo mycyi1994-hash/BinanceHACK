@@ -229,7 +229,7 @@ describe('orders', () => {
     const [card] = await engine.onText(1, 'buy 10 pepe');
     await engine.onStart(1, 'practice');
     wait(3 * 60_000 + 1);
-    const [late] = await engine.onButton(1, card.buttons![1][0].data!);
+    const [late] = await engine.onButton(1, `no:${card.card}`);
     expect(late.text).toContain('The 3 minutes are over');
     const [again] = await engine.onButton(1, late.buttons![0][0].data!);
     expect(again.text).not.toContain('Practice');
@@ -242,7 +242,7 @@ describe('orders', () => {
     const [card] = await engine.onText(1, 'sell 30% pepe');
     expect(Number(store.order(card.card!)!.sellAmount)).toBeCloseTo(900_000, 0);
     wait(3 * 60_000 + 1);
-    const [late] = await engine.onButton(1, card.buttons![1][0].data!);
+    const [late] = await engine.onButton(1, `no:${card.card}`);
     expect(late.buttons![0][0].data).toBe('sell:f:PEPE:30:r');
     account.receive('PEPE', 1_000_000);
     await look(1);

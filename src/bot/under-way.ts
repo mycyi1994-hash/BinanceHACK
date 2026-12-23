@@ -42,7 +42,8 @@ export function fits(s: Step, a: Announced): boolean {
 
 /**
  * The step as it is kept and shown. What was paid stays the amount without the fee, because that is
- * what a stranger reads. Time, transaction and what came back are the chain's once it shows them.
+ * what a stranger reads; only of a step nobody announced the fee is still in it. Time, transaction
+ * and what came back are the chain's once it shows them.
  */
 const stepOf = (g: Going, shown?: Step): Step => ({
   kind: !g.paid ? 'in' : g.got ? 'trade' : 'out',
@@ -50,6 +51,7 @@ const stepOf = (g: Going, shown?: Step): Step => ({
   paid: g.paid,
   got: shown?.got ?? g.got,
   hash: shown?.hash ?? g.hash,
+  ...(g.unasked && g.paid ? { withFee: true } : {}),
   ...(g.open === undefined ? {} : { open: g.open }),
 });
 

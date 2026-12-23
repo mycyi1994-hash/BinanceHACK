@@ -3,22 +3,24 @@
 import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, numberOf } from '../../../src/core/config';
 import { dollars, shortAddress } from '../../../src/core/format';
 import { type Destination, isDeadEnd, parseDestination } from '../../../src/core/transfer';
+import type { Mark } from '../../../src/core/crowd';
 import { Amount, type Entry, attachEntry, entryHtml, sharesOf, wantedOf } from '../amount';
 import { start } from '../job';
 import { log } from '../log';
-import { type Page, type Screen, back, changing, go, needsArrow, restart, sheet, show } from '../nav';
+import { type Page, type Screen, back, changing, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
 import type { Balances, Priced, Wanted } from '../purse';
-import { type Look, lastLook, purseFor } from '../session';
+import { type Look, countedFor, lastLook, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { raw } from '../trouble';
 import { bar, blank, coin, disc, esc, figure, fit, group, grouped, icon, kindOfMoney, kv, label, leg, open, owned, paper, pill, remark, side, small, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
+import { foretell, foretelling } from './eye';
 import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
 import { outcome } from './progress';
-import { failure, openBefore, staysBehind } from './review';
+import { failure, mostOf, openBefore, staysBehind, wayOut } from './review';
 
 /** What the public record will show of a payment. */
 function seen(to: Destination, amount?: string): string {
@@ -91,7 +93,7 @@ function howMuch(to: Destination): Screen {
     if (typed?.token.symbol !== symbol) typed = new Amount(h.token);
     const c = coin(symbol, h.token);
     const many = holdings.length > 1;
-    const entry: Entry = { amount: typed, have: h.units, quick: sharesOf(h.units), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
+    const entry: Entry = { amount: typed, have: h.units, quick: sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
       `${top()}<h1>${w.much}</h1>${entryHtml(entry, {
         name: w.much,
@@ -133,11 +135,23 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
       <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : w.account}</p>${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</div>
+      ${remark('alert', w.final, 'warn')}
       <div id="rows" aria-live="polite"></div></div>
     <h2 class="part">${r.seen}</h2><div id="paper">${seen(to, leg(shown, symbol))}</div>
-    <div class="notices">${remark('alert', w.final, 'warn')}</div>
-    <div class="foot stick">${pill('go', w.go, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
+    <div class="foot stick"><div id="tell" class="tell" aria-live="polite"></div>${pill('go', w.go, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
   const button = changing(page.el('go'));
+  let ready: { p: Priced; bal: Balances } | undefined;
+  let counted: { marks?: Mark[] } | undefined;
+  let most = 0n;
+  const others = wayOut(page, { text: r.no, act: back }, { less: () => turnInto(check(to, token, most, numberOf(most, token), practice)) });
+  /** What a stranger could make of it. Between two AnomaPay accounts there is nothing to see, so nothing is said. */
+  const ahead = () => {
+    if (to.kind !== 'wallet') return others(undefined);
+    const known = ready && counted;
+    const found = known && foretell(ready!.bal.past, { kind: 'out', paid: { symbol, amount: numberOf(ready!.p.amount, token) } }, practice, counted!.marks);
+    page.fill('tell', found ? found.html : known || page.has('warn')?.querySelector('.bad') ? '' : foretelling());
+    others(found?.better === 'less' && !most ? undefined : found);
+  };
   const much = (n?: number) => {
     page.fill('gets', n === undefined ? wait(4) : figure(n, symbol));
     fit(page.el('gets'));
@@ -146,6 +160,7 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
   const load = async (): Promise<void> => {
     button(w.go, 'go');
     page.fill('warn', '');
+    ahead();
     // "Everything" is only known once the fee is.
     much(wanted === 'all' ? undefined : shown);
     page.fill('rows', group([kv(w.left, wait(5)), kv(r.total, wait(5))]));
@@ -158,6 +173,9 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
       page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
       page.fill('paper', seen(to, leg(amount, symbol)));
       page.fill('warn', [...openBefore(practice), ...staysBehind(p.rest, token)].join(''));
+      ready = { p, bal };
+      most = mostOf(bal.bySymbol.get(symbol), token, symbol === CASH_SYMBOL ? 1 : lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price ?? undefined);
+      ahead();
       button(w.go, 'go', () => begin(p, bal));
     } catch (e) {
       log(`failed: ${raw(e)}`);
@@ -165,6 +183,7 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
       buzz('error');
       page.fill('rows', '');
       page.fill('warn', failure(e));
+      ahead();
       button(t().retry, 'main', load);
     }
   };
@@ -178,7 +197,12 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
     );
     restart(home, outcome, 'forward');
   };
-  page.on('no', back);
   page.acts({ log: logSheet });
   void load();
+  if (to.kind === 'wallet') {
+    void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {
+      counted = { marks };
+      if (page.live) ahead();
+    });
+  }
 };

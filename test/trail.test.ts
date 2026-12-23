@@ -1,0 +1,268 @@
+// What a stranger can make of a past: the pasts below can be read at a glance by anybody who has
+// the public record in front of them, and the answer has to say so.
+import { describe, expect, it } from 'vitest';
+import { WORDS } from '../src/bot/texts.js';
+import type { Mark } from '../src/core/crowd.js';
+import { type Step, type Verdict, assess, betterThan, company, follow, missingIn, recent, remember } from '../src/core/trail.js';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const T0 = Date.UTC(2026, 11, 1, 12, 3);
+const NOW = T0 + 9 * DAY;
+
+const usdt = (amount: number) => ({ symbol: 'USDT', amount });
+const pepe = (amount: number) => ({ symbol: 'PEPE', amount });
+const came = (at: number, n: number): Step => ({ kind: 'in', at: T0 + at, got: usdt(n) });
+const buy = (at: number, n: number, units = n * 231_190.37): Step => ({ kind: 'trade', at: T0 + at, paid: usdt(n), got: pepe(units) });
+const sell = (at: number, units: number, n: number): Step => ({ kind: 'trade', at: T0 + at, paid: pepe(units), got: usdt(n) });
+const out = (at: number, n: number, open: boolean | undefined = true): Step => ({ kind: 'out', at: T0 + at, paid: usdt(n), open });
+
+/** Other people add so many hidden records a day. */
+const others = (perDay: number) => (from: number, to: number) => Math.floor(((to - from) / DAY) * perDay);
+/** What is said about the last step of a past. */
+const said = (steps: Step[], perDay = 40, asked = steps.at(-1)!) => follow(steps, asked, others(perDay));
+const chain = (t: { way: Verdict['way'] }) => t.way.map((l) => `${l.tie.clue}${l.tie.part ? ` ${l.tie.part}` : ''}`);
+const rows = (steps: Step[], perDay = 40) => {
+  const { clues } = said(steps, perDay);
+  return steps.map((s) => clues.get(s)?.tie.clue);
+};
+
+describe('the trail that a stranger can follow', () => {
+  it('leads from a sale of all that was bought to the purchase, and from there to the deposit', () => {
+    // 10 in, of which 9.945 arrive, all of it traded two minutes later, and a week later every one of these coins sold.
+    const steps = [came(0, 9.945), buy(2 * MIN, 9.89, 2_288_781.27), sell(7 * DAY, 2_277_221.75, 11.2)];
+    expect(said(steps)).toMatchObject({ level: 'easy', more: 0 });
+    expect(chain(said(steps))).toEqual(['number 1', 'number 1']);
+    expect(rows(steps)).toEqual([undefined, 'number', 'number']);
+    // The same, had the coins been sold in a round number: only the coin is the same then.
+    const round = [...steps.slice(0, 2), sell(7 * DAY, 1_500_000, 7.1)];
+    expect([said(round).level, chain(said(round))]).toEqual(['possible', ['coin', 'number 1']]);
+    expect(rows(round)).toEqual([undefined, 'number', 'coin']);
+  });
+
+  it('adds up what one address put in, and finds an older deposit behind a newer one', () => {
+    expect(chain(said([came(0, 50), came(DAY, 50), buy(8 * DAY, 99.8)]))).toEqual(['number 1']);
+    const older = said([came(0, 500), came(3 * HOUR, 5), buy(3 * DAY, 499)]);
+    expect([older.level, older.way[0].earlier.got!.amount]).toEqual(['easy', 500]);
+    // An amount like nobody else's.
+    expect(said([came(0, 137.42), buy(7 * DAY, 137.36)]).level).toBe('easy');
+    // The same waits with round amounts, and a crowd of 280 in between.
+    expect(said([came(0, 137.42), buy(7 * DAY, 25)])).toMatchObject({ level: 'hard', way: [{ tie: { clue: 'crowd', others: 280 } }] });
+  });
+
+  it('adds up only what came in since some of it was last given away', () => {
+    // 50 and 50 came in, but 20 of it is gone. There are no 100 any more, so nobody can have traded all of them.
+    expect(said([came(0, 50), came(DAY, 50), buy(5 * DAY, 20), buy(9 * DAY, 99.9)]).way.map((l) => l.tie.clue)).toEqual(['crowd']);
+  });
+
+  it('goes on from a trade to one a minute later', () => {
+    const steps = [came(0, 100), buy(5 * DAY, 20, 4_623_807), sell(5 * DAY + MIN, 4_600_000, 19.8)];
+    expect(said(steps)).toMatchObject({ level: 'hard' });
+    // Hidden from the deposit both, but tied to one another: whoever finds one has the other.
+    const early = [came(0, 100), buy(10 * MIN, 20, 4_623_807), sell(12 * MIN, 1_000_000, 4.1)];
+    expect(chain(said(early))).toEqual(['soon']);
+    // A purchase that has nothing to do with the rest stands a minute behind a sale that leads all the way home.
+    const beside = [came(0, 100), buy(10 * MIN, 20, 4_623_807), sell(5 * DAY, 4_612_345, 19.8), buy(5 * DAY + MIN, 10)];
+    expect([said(beside).level, chain(said(beside))]).toEqual(['easy', ['soon', 'number 1', 'soon']]);
+  });
+
+  it('looks back from a payment to an ordinary address, too', () => {
+    // What a sale brought goes out to an address an hour later.
+    const steps = [came(0, 100), buy(3 * DAY, 25, 5_780_000), sell(6 * DAY, 1_500_000, 7.137), out(6 * DAY + HOUR, 7.08)];
+    const trade = said(steps, 40, steps[2]);
+    expect([trade.level, chain(trade), trade.way[0].later.kind]).toEqual(['easy', ['number 1'], 'out']);
+    // With another amount it is the hour that tells, as nobody else was there in it.
+    const later = [...steps.slice(0, 3), out(6 * DAY + HOUR, 5)];
+    expect(chain(said(later, 40, steps[2]))).toEqual(['alone']);
+    // Another AnomaPay account gets it: nothing to see, and nothing that leads anywhere.
+    expect(said([...steps.slice(0, 3), out(6 * DAY + HOUR, 7.08, false)], 40, steps[2]).level).toBe('hard');
+    // Nobody knows where it went: then it is taken for an address.
+    expect(said([...steps.slice(0, 3), out(6 * DAY + HOUR, 7.08, undefined)], 40, steps[2]).level).toBe('easy');
+  });
+
+  it('ties a payment to the deposit it came from', () => {
+    const paid = assess([came(0, 50), out(40 * MIN, 49.9)], NOW)!;
+    expect([paid.about, paid.level, chain(paid)]).toEqual(['payment', 'easy', ['number 1']]);
+    // A payment names an address itself. That is not what is asked.
+    expect(assess([came(0, 50), out(5 * DAY, 15)], NOW)).toMatchObject({ about: 'payment', level: 'possible', way: [{ tie: { clue: 'few', others: undefined } }] });
+  });
+
+  it('does not go through a payment that nobody can see', () => {
+    // The rest of a coin is sold after a part of it went to another AnomaPay account. That part names no address.
+    const steps = (open: boolean): Step[] => [came(0, 100), buy(4 * DAY, 25, 5_780_123), { kind: 'out', at: T0 + 5 * DAY, paid: pepe(1_500_000), open }, sell(8 * DAY, 4_270_000, 18.4)];
+    expect([said(steps(false)).level, said(steps(true)).level]).toEqual(['hard', 'easy']);
+  });
+
+  it('knows what was left over after other steps: in one coin that says much, in cash only a little', () => {
+    const coins = [came(0, 100), buy(10 * MIN, 25, 5_780_123), sell(3 * DAY, 1_500_000, 6.5), sell(6 * DAY, 4_270_000, 18.4)];
+    expect(chain(said(coins))[0]).toBe('number rest');
+    expect(said(coins).level).toBe('easy');
+    const cash = [came(0, 100), buy(4 * DAY, 37.2), buy(8 * DAY, 62.69)];
+    expect([said(cash).level, chain(said(cash))]).toEqual(['possible', ['number rest']]);
+  });
+
+  it('allows one guess on the way, not two', () => {
+    // A day after the deposit, 40 others: a guess. The same coin: another one.
+    const steps = [came(0, 100), buy(DAY, 25, 5_780_123), sell(8 * DAY, 1_000_000, 4.4)];
+    expect(said(steps.slice(0, 2)).level).toBe('possible');
+    expect(said(steps)).toMatchObject({ level: 'hard', way: [{ tie: { others: 320 } }] });
+    // A sale of all of it leads to the purchase for certain, so there is one guess left.
+    expect(chain(said([...steps.slice(0, 2), sell(8 * DAY, 5_780_123 * 0.998, 25.2)]))).toEqual(['number 1', 'few']);
+  });
+
+  it('counts the crowd of the least hidden of all steps that hang together', () => {
+    const steps = [came(0, 100), buy(3 * DAY, 25, 5_780_123), sell(8 * DAY, 5_780_123 * 0.998, 25.2)];
+    expect(said(steps)).toMatchObject({ level: 'hard', way: [{ tie: { others: 120 } }] });
+  });
+
+  it('says how many others are easy to tie besides the one in question, and marks them', () => {
+    const steps = [came(0, 100), buy(5 * MIN, 25), buy(9 * MIN, 10), buy(4 * DAY, 10)];
+    expect(said(steps)).toMatchObject({ level: 'hard', more: 2 });
+    expect(rows(steps)).toEqual([undefined, 'soon', 'soon', undefined]);
+    // Two that hang together, but lead nowhere, are not marked.
+    expect(rows([came(0, 100), buy(4 * DAY, 10), buy(4 * DAY + 5 * MIN, 10)])).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('does not say "hard" when no money was ever seen coming in', () => {
+    expect(said([buy(0, 10)])).toMatchObject({ level: 'possible', way: [] });
+    expect(assess([], NOW)).toBeUndefined();
+    expect(assess([out(0, 5, false)], NOW)).toBeUndefined();
+  });
+});
+
+describe('what the question is about', () => {
+  const marks: Mark[] = Array.from({ length: 24 * 10 + 1 }, (_, i) => ({ at: T0 - DAY + i * HOUR, total: 1_000 + 2 * i }));
+  const about = (steps: Step[]) => assess(steps, NOW, { marks })!.about;
+
+  it('the last trade, a payment without one, or a trade right now', () => {
+    expect(about([came(0, 100), buy(DAY, 10), out(2 * DAY, 5)])).toBe('trade');
+    expect(about([came(0, 100), buy(DAY, 10), came(2 * DAY, 50), out(3 * DAY, 5)])).toBe('payment');
+    expect(about([came(0, 100), buy(DAY, 10), came(2 * DAY, 50)])).toBe('now');
+    expect(about([came(0, 100), out(DAY, 5, false)])).toBe('now');
+  });
+
+  it('a step that is only being thought of, whatever was done before', () => {
+    const past = [came(0, 100), buy(3 * DAY, 25, 5_780_123)];
+    const all = assess(past, NOW, { marks, plan: { kind: 'trade', paid: pepe(5_770_000), got: usdt(25) } })!;
+    expect([all.about, all.level, chain(all)]).toEqual(['now', 'hard', ['crowd']]);
+    // Two weeks later the purchase is as well hidden as it was. Minutes after the deposit it was not.
+    const early = assess([came(0, 100), buy(3 * MIN, 25, 5_780_123)], NOW, { marks, plan: { kind: 'trade', paid: pepe(5_770_000), got: usdt(25) } })!;
+    expect([early.level, chain(early)]).toEqual(['easy', ['number 1', 'soon']]);
+    // Without an amount, only the time can tell.
+    expect(assess(past, NOW, { marks, plan: { kind: 'trade' } })).toMatchObject({ about: 'now', level: 'hard', way: [{ tie: { others: 9 * 48 - 5 } }] });
+    // It is not written into the past.
+    expect(past).toHaveLength(2);
+  });
+
+  it('the steps may come in any order', () => {
+    const steps = [came(0, 100), buy(10 * MIN, 25, 5_780_123), sell(5 * DAY, 5_770_000, 25.1)];
+    const verdict = assess(steps, NOW, { marks })!;
+    expect(verdict).toMatchObject({ about: 'trade', level: 'easy', asked: steps[2] });
+    expect(assess([steps[2], steps[0], steps[1]], NOW, { marks })).toEqual(verdict);
+  });
+
+  it('and what would be better: another time, or not quite all of it', () => {
+    const planned = (past: Step[], paid: { symbol: string; amount: number }) => betterThan(assess(past, NOW, { marks, plan: { kind: 'trade', paid } })!);
+    expect(planned([{ ...came(0, 100), at: NOW - 5 * MIN }], usdt(10))).toBe('wait');
+    const past = [came(0, 100), buy(3 * MIN, 25, 5_780_123)];
+    expect(planned(past, pepe(5_780_123))).toBe('less');
+    expect(planned([...past, sell(DAY, 1_500_000, 6.5)], pepe(4_280_123))).toBe('less');
+    // Just half of it: keeping back a little more would be another amount altogether.
+    expect(assess(past, NOW, { marks, plan: { kind: 'trade', paid: pepe(5_780_123 / 2) } })).toMatchObject({ level: 'easy', way: [{ tie: { clue: 'number', part: 0.5 } }, { tie: { clue: 'soon' } }] });
+    expect(planned(past, pepe(5_780_123 / 2))).toBeUndefined();
+    // Where it is not easy anyway, nothing has to be better.
+    expect(planned(past, pepe(1_100_000))).toBeUndefined();
+  });
+});
+
+describe('a busy person in an empty pool', () => {
+  it('is not told that there were others, however many of the own steps the list has forgotten', () => {
+    const all: Step[] = [came(0, 100)];
+    for (let i = 1; i <= 60; i++) all.push(i % 2 ? buy(i * 3 * HOUR, 7) : sell(i * 3 * HOUR, 1_000_000, 4.3));
+    let total = 5_000;
+    const marks: Mark[] = Array.from({ length: 400 }, (_, i) => {
+      const at = T0 - HOUR + i * 30 * MIN + 7 * MIN;
+      return { at, total: total + all.filter((s) => s.at <= at).reduce((n, s) => n + (s.kind === 'in' ? 1 : 4), 0) };
+    });
+    let kept: Step[] | undefined;
+    for (const s of all) kept = remember(kept, s);
+    expect(kept).toHaveLength(30);
+    // 60 trades, 29 of them kept.
+    expect(kept![0]).toMatchObject({ kind: 'in', gone: 31 * 4 });
+    const now = all.at(-1)!.at + HOUR;
+    for (const trail of [kept!, all]) expect(assess(trail, now, { marks })!.level).toBe('easy');
+    // Between two moments after the forgotten ones, they are not taken off.
+    total += 0;
+    const busy = marks.map((m) => ({ ...m, total: m.total + Math.max(0, Math.floor((m.at - T0) / HOUR)) }));
+    const [from, to] = [kept![1].at + HOUR, now];
+    expect(company(busy, from, to, kept!)).toBeGreaterThan(80);
+    expect(company(busy, kept![0].at + HOUR, to, kept!)).toBeLessThanOrEqual(180);
+  });
+
+  it('says that there was nobody where the newest count is older than now', () => {
+    const at = (minutes: number, total: number): Mark => ({ at: NOW - minutes * MIN, total });
+    // Money came in 35 minutes ago. The last count is ten minutes old, and since the one before it three records were added.
+    expect(company([at(70, 990), at(40, 1_000), at(10, 1_003)], NOW - 35 * MIN, NOW, [])).toBe(0);
+    // Many in that half hour: some of them may have been there before the money.
+    expect(company([at(70, 990), at(40, 1_000), at(10, 1_030)], NOW - 35 * MIN, NOW, [])).toBeUndefined();
+  });
+
+  it('does not take a step of the same second for a new one that it has forgotten', () => {
+    const hash = (i: number) => `0x${i.toString(16).padStart(64, '0')}`;
+    const steps = Array.from({ length: 40 }, (_, i): Step => ({ ...buy(Math.floor(i / 2) * HOUR, 5), hash: hash(i) }));
+    steps[0] = { ...came(-HOUR, 100), hash: hash(0) };
+    let kept: Step[] | undefined;
+    for (const s of steps) kept = remember(kept, s);
+    // The oldest trade that is kept has a twin of the same second that is not.
+    expect([kept![1].at, kept!.some((s) => s.hash === hash(10))]).toEqual([steps[10].at, false]);
+    expect(missingIn(kept!, steps)).toEqual([]);
+    const next: Step = { ...buy(30 * HOUR, 5), hash: hash(99) };
+    expect(missingIn(kept!, [...steps, next])).toEqual([next]);
+  });
+
+  it('forgets nothing as long as there is room, and adds up what it forgets', () => {
+    const steps = [came(0, 100), ...Array.from({ length: 29 }, (_, i) => buy((i + 1) * HOUR, 5))];
+    expect(recent(steps)).toEqual(steps);
+    const one = recent([...steps, buy(40 * HOUR, 5)]);
+    expect([one.length, one[0].gone, one[1].at]).toEqual([30, 4, T0 + 2 * HOUR]);
+    expect(recent([...one, buy(41 * HOUR, 5), out(42 * HOUR, 5)])[0].gone).toBe(12);
+    // A new deposit is judged by itself.
+    let kept: Step[] = one;
+    for (let i = 0; i < 40; i++) kept = remember(kept, i === 5 ? came(50 * HOUR, 20) : buy((45 + i) * HOUR, 5));
+    expect(kept[0]).toMatchObject({ kind: 'in', at: T0 + 50 * HOUR });
+    expect(kept[0].gone).toBe(5 * 4);
+  });
+});
+
+describe('the words for it', () => {
+  const say = (steps: Step[], lang: 'en' | 'ko', perDay = 40, asked = steps.at(-1)!) => WORDS[lang].eye.why({ about: 'trade', ...follow(steps, asked, others(perDay)) });
+
+  it('name what ties the trade, and where it leads', () => {
+    const sold = [came(0, 9.945), buy(2 * MIN, 9.89, 2_288_781.27), sell(7 * DAY, 2_277_221.75, 11.2)];
+    expect(say(sold, 'en')).toBe('It was as much as was bought, and that purchase is easy to tie to you.');
+    expect(say(sold, 'ko')).toBe('산 양 그대로입니다. 그 구매는 나와 잇기 쉽습니다.');
+    expect(say(sold.slice(0, 2), 'en')).toMatch(/^It took as much as came in\. A number like that/);
+    expect(say([came(0, 10), buy(2 * MIN, 5)], 'en', 4000)).toBe('It came only 2 minutes after the money went in.');
+    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toMatch(/at least 120 hidden records in between, about as many as 30 trades leave\. Only those that your money could have paid for hide you\.$/);
+  });
+
+  it('are there in both languages for every clue, and never show a hole', () => {
+    const pasts: Step[][] = [
+      [came(0, 10), buy(2 * MIN, 5)], [came(0, 10), buy(9 * HOUR, 5)], [came(0, 10), buy(DAY, 9.5)], [came(0, 13.42), buy(DAY, 6.71)], [came(0, 10), buy(6 * DAY, 9.5)],
+      [came(0, 100), buy(4 * DAY, 37.2), buy(8 * DAY, 62.69)], [came(0, 100), buy(3 * DAY, 25), sell(3 * DAY + 2 * MIN, 1_000_000, 4)],
+      [came(0, 100), buy(2 * MIN, 25), sell(8 * DAY, 1_000_000, 4)], [came(0, 100), buy(2 * MIN, 25), sell(8 * DAY, 5_500_000, 24)], [buy(0, 5)],
+    ];
+    for (const steps of pasts) {
+      for (const lang of ['en', 'ko'] as const) {
+        for (const perDay of [0, 40]) {
+          const trail = follow(steps, steps.at(-1)!, others(perDay));
+          for (const about of ['trade', 'payment', 'now'] as const) {
+            const text = `${WORDS[lang].eye.why({ about, ...trail })} ${[...trail.clues.values()].map((l) => WORDS[lang].eye.clue(l)).join(' ')}`;
+            expect(text, `${lang} ${about}`).not.toMatch(/undefined|NaN|null|\[object/);
+          }
+        }
+      }
+    }
+  });
+});

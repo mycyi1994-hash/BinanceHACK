@@ -60,7 +60,7 @@ const en = {
     head: 'How well hidden?<br>The bot tells you.',
     sub: 'Hiding is not yes or no. If you put money in and trade a minute later, a stranger can guess that it was you. Wait, and others trade in the meantime.',
     put: 'I put in 100 USDT and trade', later: 'later',
-    amounts: ['10 USDT', '100 USDT'],
+    amounts: ['10 USDT', 'All of it'],
     waits: ['1 minute', '10 minutes', '1 hour', '6 hours', '1 day', '3 days', '1 week'],
     wait: 'How long you wait', amount: 'How much you trade',
     ask: 'Could a stranger tell that it was me?',
@@ -72,7 +72,7 @@ const en = {
     find: 'Which one is you?',
     counted: (total: string, day: string, week: string) => `Counted on BNB Chain just now: ${total} hidden records, ${day} from the last 24 hours, ${week} from the last 7 days.`,
     older: (total: string, day: string, week: string) => `Counted on BNB Chain on December 22, 2026: ${total} hidden records, ${day} from 24 hours, ${week} from 7 days.`,
-    rule: 'This is the same rule the bot uses. It is a rule of thumb, not a proof.',
+    rule: 'This is the same rule the bot uses. It is a rule of thumb, not a proof: it counts records, not people.',
   },
 
   steps: {
@@ -211,7 +211,7 @@ const ko: SiteWords = {
     head: '얼마나 잘 숨었는지도<br>봇이 말해 줍니다',
     sub: '숨는다는 것은 되고 안 되고의 문제가 아닙니다. 돈을 넣고 1분 뒤에 거래하면 남이 나라고 짐작할 수 있습니다. 기다리면 그사이 다른 사람들도 거래합니다.',
     put: '100 USDT를 넣고, 거래는', later: '뒤에',
-    amounts: ['10 USDT', '100 USDT'],
+    amounts: ['10 USDT', '전부'],
     waits: ['1분', '10분', '1시간', '6시간', '하루', '3일', '일주일'],
     wait: '기다리는 시간', amount: '거래하는 금액',
     ask: '남이 나라는 것을 알 수 있을까요?',
@@ -222,7 +222,7 @@ const ko: SiteWords = {
     find: '어느 것이 나일까요?',
     counted: (total, day, week) => `방금 BNB Chain에서 센 숫자입니다. 숨은 기록 ${total}개, 그중 최근 24시간 ${day}개, 최근 7일 ${week}개.`,
     older: (total, day, week) => `2026년 12월 22일에 BNB Chain에서 센 숫자입니다. 숨은 기록 ${total}개, 그중 24시간 ${day}개, 7일 ${week}개.`,
-    rule: '봇이 쓰는 것과 같은 규칙입니다. 어림셈이지 증명은 아닙니다.',
+    rule: '봇이 쓰는 것과 같은 규칙입니다. 사람 수가 아니라 기록 수를 센 어림셈이지 증명은 아닙니다.',
   },
 
   steps: {

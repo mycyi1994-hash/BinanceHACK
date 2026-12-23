@@ -84,6 +84,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     hasAccount: engine.hasAccount(u),
     payAddress: engine.hasAccount(u) ? u.account!.payAddress : null,
     rules: u.rules,
+    waiting: !!u.waitForCrowd,
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
   });
   const me = (userId: number): Answer => [200, describe(store.user(userId))];
@@ -101,6 +102,15 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     },
 
     'GET /api/crowd': () => [200, { marks: engine.marks() }],
+
+    // "Tell me when it is a better moment", pressed on the phone. `order`: the one that was open there.
+    'POST /api/wait': ({ userId, body }) => {
+      if (!engine.hasAccount(store.user(userId))) return [409, { error: 'no-account' }];
+      const asked = store.order(stringOf(body.order, 40) ?? '');
+      const order = asked?.userId === userId && asked.status === 'pending' ? asked.id : undefined;
+      tell(userId, [{ ...engine.waitForCrowd(userId, order), replaces: order }]);
+      return me(userId);
+    },
 
     'POST /api/record': async ({ userId }) => {
       const found = await engine.search(userId);
@@ -158,8 +168,12 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
 
     'POST /api/offer': async ({ userId, body }) => {
       const share = typeof body.share === 'number' ? body.share : undefined;
-      const { order, reply } = await engine.offer(userId, { plan: stringOf(body.plan, 40), sell: stringOf(body.sell, 40), share, practice: body.practice === true });
-      return order ? [200, { id: order.id }] : refused(reply);
+      const less = stringOf(body.less, 40);
+      const { order, reply } = await engine.offer(userId, { plan: stringOf(body.plan, 40), less, sell: stringOf(body.sell, 40), share, practice: body.practice === true });
+      if (!order) return refused(reply);
+      // The card of the order that this one takes the place of shows the new one from now on.
+      if (less) tell(userId, [{ ...reply, replaces: less }]);
+      return [200, { id: order.id }];
     },
 
     'POST /api/practice': async ({ userId, body }) => {

@@ -16,6 +16,8 @@ export interface Me {
   hasAccount: boolean;
   payAddress: string | null;
   rules: Rules;
+  /** The bot is going to say when it is a better moment to trade. */
+  waiting: boolean;
   practice: Book | null;
 }
 
