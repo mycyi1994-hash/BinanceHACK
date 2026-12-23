@@ -93,6 +93,8 @@ export const underWay = () => running(current);
 export function clearJob(): void {
   if (current?.end && (current.end.ok || !current.end.pending)) current = undefined;
 }
+/** Another account is opened, or none. What nobody knows yet about a step of this one stays written down until it is opened again. */
+export const letGo = (): void => void (current = undefined);
 
 /** Screens that show how it is going. They are told at every change and every second. */
 const watchers = new Map<Page, () => void>();
@@ -176,7 +178,6 @@ function follow(j: Job, work: Promise<Done>): void {
 /** The server's answer and the chain itself may both tell how it ended. The first one counts. */
 function finish(j: Job, end: End): void {
   if (j.end && (j.end.ok || !j.end.pending)) return;
-  if (!end.ok && end.pending && j.end) return;
   j.end = end;
   if (j.account && (end.ok || !end.pending)) memory.drop(slipName(j.account));
   lock(false);

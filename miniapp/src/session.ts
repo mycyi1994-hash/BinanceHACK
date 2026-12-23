@@ -13,7 +13,7 @@ import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
 import { api, ask } from './bot';
 import { type Picture, pictureOf } from './holdings';
-import { underWay } from './job';
+import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake } from './keys';
 import { log, loggedFetch } from './log';
 import { memory } from './memory';
@@ -152,7 +152,10 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
   });
   state.kept = kept;
   state.missing = undefined;
-  return (state.wallet = wallet);
+  state.wallet = wallet;
+  letGo();
+  resume(wallet);
+  return wallet;
 }
 
 /**
@@ -188,13 +191,16 @@ export async function removeAccount(): Promise<void> {
     log(`key not removed: ${raw(e)}`);
     throw new Trouble({ code: 'keySilent' });
   });
-  for (const name of [CHECKED_KEY, LINKED_KEY, EXPECTING_KEY, 'notes-v1', ...(wallet ? ['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`) : [])]) memory.drop(name);
+  if (wallet) memory.set(CHECKED_KEY, checked().filter((x) => x !== tail(wallet)).join(','));
+  for (const name of [LINKED_KEY, EXPECTING_KEY, 'notes-v1', ...(wallet ? ['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`) : [])]) memory.drop(name);
   state.wallet = null;
+  letGo();
 }
 
-/** Whether the 24 words of this very account were checked. Says nothing about the words. */
-export const wordsChecked = () => !!state.wallet && memory.get(CHECKED_KEY) === tail(state.wallet);
-export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, tail(state.wallet));
+/** The accounts whose 24 words were checked. Says nothing about the words. */
+const checked = () => (memory.get(CHECKED_KEY) ?? '').split(',').filter(Boolean);
+export const wordsChecked = () => !!state.wallet && checked().includes(tail(state.wallet));
+export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, [...new Set([tail(state.wallet), ...checked()])].join(','));
 
 // ---------- what the bot may watch ----------
 

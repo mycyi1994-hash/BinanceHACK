@@ -3,9 +3,9 @@
 // a sentence like "execution reverted: STF" helps nobody.
 import { InsufficientResourcesError } from '@anomaorg/anoma-app-sdk';
 import { BaseError, InsufficientFundsError } from 'viem';
-import { esc } from '../../src/bot/texts';
 import { ApiError, PendingError } from '../../src/core/anomapay';
 import { ApprovalFailed } from '../../src/core/chain';
+import { esc } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { NoAnswer } from '../../src/core/patience';
 import { TooManyPieces } from '../../src/core/pieces';

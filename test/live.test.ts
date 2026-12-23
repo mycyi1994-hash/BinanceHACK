@@ -418,6 +418,33 @@ describe('the conversation in live mode', () => {
     expect(store.user(7).practice!.cash).toBeCloseTo(89.974, 9);
   });
 
+  it('keeps each button to the money it was made for, whatever was switched to since', async () => {
+    const { engine, store, open } = liveEngine();
+    await open(['USDT', 100], ['PEPE', 5_000_000]);
+    const buttons = (r: Reply[]) => r.flatMap((x) => x.buttons ?? []).flat();
+    /** Which money the order is about that this press has made. */
+    const press = async (data: string) => {
+      const [card] = await engine.onButton(7, data);
+      const order = card.card && store.order(card.card);
+      return order ? (order.practice ? 'pretend' : 'real') : card.text;
+    };
+    const dataOf = (r: Reply[], start: string) => buttons(r).find((b) => b.data?.startsWith(start))!.data!;
+    const real = [dataOf(await engine.onText(7, 'buy pepe'), 'buy:a:PEPE'), dataOf(await engine.onText(7, 'sell pepe'), 'sell:f:PEPE')];
+    // From before this person asked to be forgotten: there is no pretend money now.
+    expect(await press('buy:a:PEPE:10:p')).toContain('no longer');
+
+    await engine.onButton(7, 'practice');
+    const pretend = dataOf(await engine.onText(7, 'buy pepe'), 'buy:a:PEPE');
+    for (const data of real) expect(await press(data), data).toBe('real');
+    await engine.onButton(7, 'practice:off');
+    expect(await press(pretend)).toBe('pretend');
+
+    // A button from before buttons said which money they mean, or one for money that is gone, makes no order at all.
+    for (const data of ['buy:a:PEPE:10', 'sell:f:PEPE:50', 'plan:s:PEPE:10:day', 'buy:a:PEPE:10:x']) expect(await press(data), data).toContain('no longer');
+    engine.stopWatching(7);
+    for (const data of real) expect(await press(data), data).toMatch(/no longer|no account/);
+  });
+
   it('tells someone who waits for it when enough others have used AnomaPay', async () => {
     let others = 3;
     const crowd = { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => others };

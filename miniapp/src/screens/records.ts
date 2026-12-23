@@ -1,12 +1,13 @@
 // Everything that happened in the account, by date. Only this phone can make the list: it is
 // worked out from the account's own keys, see src/core/history.ts.
 import { CASH_SYMBOL } from '../../../src/core/config';
+import { textOf } from '../../../src/core/html';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { copyText, needsArrow, sheet, show } from '../nav';
 import { type Note, noteOf } from '../notes';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { coin, disc, esc, icon, kv, label, leg, pill, plain, small, stamp, topRow, when } from '../ui';
+import { coin, disc, esc, icon, kv, label, leg, pill, small, stamp, topRow, when } from '../ui';
 import { withLook } from './looking';
 
 /** The coin a step is about: for a trade the one that is not cash. */
@@ -59,7 +60,7 @@ export function recordSheet(s: Past): void {
     `<h2>${titleOf(s)}</h2><p class="sub num">${stamp(s.at)}</p>
      <div class="rows">${rows.filter(Boolean).join('')}</div><p class="said">${openIn(s, n)}</p>
      ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${t().receipt.openNote}</p></div>` : ''}`,
-    plain(titleOf(s)),
+    textOf(titleOf(s)),
   );
   page.on('open', () => openLink(recordUrl(s.hash!)));
 }
@@ -69,7 +70,7 @@ export function asText(past: Past[]): string {
   const w = t().records;
   const rows = past.map((s) => {
     const n = noteOf(s.hash);
-    return [stamp(s.at), titleOf(s), s.paid ? leg(s.paid.amount, s.paid.symbol) : '', s.got ? leg(s.got.amount, s.got.symbol) : '', n ? feeIn(n) : '', n?.seconds ?? '', s.hash ?? ''].map((x) => plain(String(x))).join('\t');
+    return [stamp(s.at), titleOf(s), s.paid ? leg(s.paid.amount, s.paid.symbol) : '', s.got ? leg(s.got.amount, s.got.symbol) : '', n ? feeIn(n) : '', n?.seconds ?? '', s.hash ?? ''].map((x) => textOf(String(x))).join('\t');
   });
   return [['', '', w.pay, t().paper.got, w.fee, w.took, 'BNB Chain'].join('\t'), ...rows].join('\n');
 }

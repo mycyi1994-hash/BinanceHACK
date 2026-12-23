@@ -8,9 +8,6 @@ import { state, t } from './state';
 
 export { esc, icon, type Icon, kv };
 
-/** The other way round, for places that take plain text. */
-export const plain = (html: string) => new DOMParser().parseFromString(html.replace(/<br\s*\/?>/g, ' '), 'text/html').body.textContent ?? '';
-
 /** The black bar. For a screen reader it says "hidden". */
 export const bar = (width?: number) => barOf(t().paper.hidden, width);
 /** A grey shimmer where a value is still on its way. */

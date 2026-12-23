@@ -22,8 +22,11 @@ export const check = (label: string, ok: boolean, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
 };
 
-/** Runs all acts side by side, prints the result and ends the program: 1 if anything failed. */
-export async function perform(acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, extra: () => string = () => ''): Promise<never> {
+/**
+ * Runs all acts side by side, prints the result and ends the program: 1 if anything failed.
+ * `after`: looks at all of it once more, and may add a word to the last line.
+ */
+export async function perform(acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, after: () => string = () => ''): Promise<never> {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const chosen = Object.entries(acts).filter(([name]) => !only || name.includes(only));
   if (!chosen.length) check(`an act with "${only}" in its name`, false, Object.keys(acts).join(', '));
@@ -35,8 +38,9 @@ export async function perform(acts: Record<string, () => Promise<void>>, worlds:
       }),
     ),
   );
+  const more = after();
   const errors = worlds.flatMap((w) => w.errors);
-  console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${extra()} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`);
+  console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${more} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`);
   await close();
   process.exit(failed || errors.length ? 1 : 0);
 }

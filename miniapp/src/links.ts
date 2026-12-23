@@ -22,7 +22,7 @@ export function wishOf(query: string): Wish {
   if (order) return { practice, order };
   if (plan) return { practice, offer: { plan } };
   if (sell) {
-    const share = q.has('share') ? Number(q.get('share') || NaN) : 100;
+    const share = q.has('share') ? Number(q.get('share')) : 100;
     return share > 0 && share <= 100 ? { practice, offer: { sell, share } } : { practice, broken: true };
   }
   return { practice, place: SCREENS.find((x) => x === q.get('screen')) };

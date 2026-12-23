@@ -91,8 +91,8 @@ export class Wallet implements Purse {
     const old = this.settings;
     if (old && Date.now() - old.at < SETTINGS_MS) return old.chain;
     const chain: Promise<ChainSettings> = this.backend.settings().then((s) => chainOf(s, NETWORK)).catch((e) => {
-      // Not kept, so the next question asks again. They hardly ever change: older ones are better than none.
-      if (this.settings?.chain === chain) this.settings = undefined;
+      // They hardly ever change, so older ones are better than none. In a minute they are asked for again.
+      if (this.settings?.chain === chain) this.settings = old && { at: Date.now() - SETTINGS_MS + 60_000, chain: old.chain };
       if (old) return old.chain;
       throw e;
     });
@@ -168,7 +168,7 @@ export class Wallet implements Purse {
     const own = this.keyring.encryptionKeyPair.publicKey;
     return {
       used: getConsumedResources(parameters).filter((r) => !r.resource.isEphemeral).map((r) => recordId(r.resource)),
-      made: getOwnedCreatedResources(getCreatedResources(parameters), own).filter((r) => BigInt(r.resource.quantity) > 0n).map((r) => recordId(r.resource)),
+      made: getOwnedCreatedResources(getCreatedResources(parameters), own).map((r) => recordId(r.resource)),
       fee,
     };
   }

@@ -94,6 +94,10 @@ names for this are done over: a payment signed with any key the intruder has is 
 thousands of stretches of 32 bytes in the loot is the right key or the secret behind it. The same payment
 signed by the phone passes, so the checks work. It runs on every push.
 
+And the phone app itself is watched. While the real screens are pressed through in a real browser
+(`npm run walk:money`), every request it sends, to anybody, is searched for its key, its signing keys and its
+24 words. None of them has ever been in one.
+
 ## From Start to the first trade
 
 <p>
@@ -205,8 +209,8 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | 296 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 124 and 45 checks |
+| The code | 365 tests, no network needed |
+| The phone app and the web page | Pressed through in a real browser: 126 and 45 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 

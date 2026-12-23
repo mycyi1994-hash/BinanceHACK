@@ -20,6 +20,7 @@ import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
 import { signInitData } from '../../src/core/telegram-auth.js';
 import type { Step } from '../../src/core/trail.js';
 import { HiddenRecords, type Request } from './records.js';
+import { TELLS_KEYS, wholeOf } from './secrets.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const TOKEN = '123456:made-up-token-for-a-local-walk';
@@ -53,12 +54,15 @@ export interface World {
   asked: { quotes: number; fees: number; durations: number };
   quotedAmounts: bigint[];
   errors: string[];
+  /** Every request a phone in it has sent, whoever it went to, and the keys that phone has kept. */
+  requests: string[];
+  keys: Set<string>;
 }
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
     outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, records: new HiddenRecords(holds, past), submitted: [],
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: { total: 11_659, perDay: 18 }, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], ...o,
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: { total: 11_659, perDay: 18 }, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 /** What AnomaPay has taken goes through, whether or not a phone is still asking. */
@@ -213,6 +217,9 @@ export async function openBrowser(args: string[] = []) {
       const [width, height] = [o.width ?? 390, o.height ?? 844];
       const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.scale ?? 1, locale: (o.lang ?? 'ko') === 'ko' ? 'ko-KR' : 'en-US', timezoneId: 'Asia/Seoul', colorScheme: o.dark ? 'dark' : 'light', hasTouch: width < 600 });
       if (world) {
+        ctx.on('request', (r: any) => void world.requests.push(wholeOf(r)));
+        await ctx.exposeFunction('__key', (key: string) => void world.keys.add(key));
+        await ctx.addInitScript({ content: TELLS_KEYS });
         // Whatever has no stand-in stays here, and the walk fails for it.
         await ctx.route('**/*', (r: any) => {
           const { protocol, hostname } = new URL(r.request().url());

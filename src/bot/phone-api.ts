@@ -1,6 +1,7 @@
 // What the phone may ask of the bot's server, and what it may report. Everything here is about the
 // one person whom Telegram's signature names. How a question arrives and is checked: server.ts.
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
+import { textOf } from '../core/html.js';
 import type { Leg } from '../core/outside.js';
 import type { Rules } from '../core/rules.js';
 import type { Engine } from './engine.js';
@@ -44,11 +45,11 @@ const HASH = HEX(32);
 const ADDRESS = HEX(20);
 
 const amountOf = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
-const textOf = (v: unknown, most: number): string | undefined => (typeof v === 'string' && v !== '' ? v.slice(0, most) : undefined);
+const stringOf = (v: unknown, most: number): string | undefined => (typeof v === 'string' && v !== '' ? v.slice(0, most) : undefined);
 const objectOf = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
 function legOf(v: unknown): Leg | undefined {
-  const symbol = textOf(objectOf(v).symbol, 40);
+  const symbol = stringOf(objectOf(v).symbol, 40);
   const amount = amountOf(objectOf(v).amount);
   return symbol && amount ? { symbol, amount } : undefined;
 }
@@ -73,11 +74,8 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
   return Object.values(viewKeys).every(Boolean) ? { payAddress, depositAddress, viewKeys } : undefined;
 }
 
-/** The bot's sentences are Telegram HTML; the phone shows plain text. */
-const plain = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-
 export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
-  const refused = (reply: Reply): Answer => [409, { error: 'refused', text: plain(reply.text) }];
+  const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.text) }];
 
   const describe = (u: UserRecord) => ({
     mode,
@@ -138,7 +136,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     // ended. Without a word it only means: look at the account again.
     'POST /api/sync': ({ userId, body }) => {
       const word = wordOf(body);
-      const id = textOf(body.id, 40);
+      const id = stringOf(body.id, 40);
       if (word && id) engine.onStep(userId, { ...word, id, ago: Math.min(amountOf(body.ago) ?? 0, OLDEST_STEP_MS) });
       onChanged?.(userId);
       return [200, { ok: true }];
@@ -148,20 +146,20 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     // then; it is their money, and their limit.
     'POST /api/limit': ({ userId, body }) => {
       const over = engine.overLimit(userId, amountOf(body.spend) ?? 0, body.practice === true);
-      return [200, over ? { over: plain(over) } : {}];
+      return [200, over ? { over: textOf(over) } : {}];
     },
 
     'POST /api/gas': async ({ userId }) => [200, { ok: (await onGasAsked?.(userId)) ?? false }],
 
     'POST /api/offer': async ({ userId, body }) => {
       const share = typeof body.share === 'number' ? body.share : undefined;
-      const { order, reply } = await engine.offer(userId, { plan: textOf(body.plan, 40), sell: textOf(body.sell, 40), share, practice: body.practice === true });
+      const { order, reply } = await engine.offer(userId, { plan: stringOf(body.plan, 40), sell: stringOf(body.sell, 40), share, practice: body.practice === true });
       return order ? [200, { id: order.id }] : refused(reply);
     },
 
     'POST /api/practice': async ({ userId, body }) => {
       const units = amountOf(body.amount) ?? 0;
-      const symbol = textOf(body.symbol, 40) ?? '';
+      const symbol = stringOf(body.symbol, 40) ?? '';
       const { do: what, side } = body;
       if (what === 'on' || what === 'off' || what === 'top') {
         engine.practice(userId, what);
@@ -202,7 +200,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       if (practice) return [409, { error: 'practice-order' }];
       const word = wordOf(body);
       if (!word) return [400, { error: 'bad-request' }];
-      tell(userId, engine.onOrder(userId, id, { ...word, reason: textOf(body.reason, 200) }));
+      tell(userId, engine.onOrder(userId, id, { ...word, reason: stringOf(body.reason, 200) }));
       onChanged?.(userId);
       return [200, { ok: true }];
     }),

@@ -53,6 +53,10 @@ jobs:
           docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e MINIAPP_URL=https://bot.example anomaeasy
           for i in $(seq 20); do curl -fs http://localhost:8787/health && exit 0; sleep 1; done
           docker logs bot; exit 1
+      - name: Its own health check finds it well
+        run: |
+          for i in $(seq 50); do test "$(docker inspect --format '{{.State.Health.Status}}' bot)" = healthy && exit 0; sleep 1; done
+          docker inspect --format '{{json .State.Health}}' bot; exit 1
       - name: It stops in order when the host asks it to
         run: |
           docker stop --time 15 bot

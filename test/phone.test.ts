@@ -1,0 +1,418 @@
+// The phone app's dealings with its account and with the bot: opening, changing and removing an
+// account, who may watch it, and what happens when somebody does not answer. The keys and
+// addresses are made by AnomaPay's own toolkit; the servers and Telegram are played.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Balances } from '../miniapp/src/purse.js';
+import type { Me } from '../miniapp/src/state.js';
+import type { TelegramStorage } from '../miniapp/src/telegram.js';
+import type { Wallet } from '../miniapp/src/wallet.js';
+import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
+
+const phone = vi.hoisted(() => ({ inTelegram: true, user: '7', tag: 'ko-KR', stores: [] as unknown[] }));
+vi.mock('../miniapp/src/telegram.js', () => ({
+  get inTelegram() {
+    return phone.inTelegram;
+  },
+  tg: { initData: 'signed-by-telegram' },
+  telegramUser: () => (phone.inTelegram ? { id: phone.user, name: 'M' } : undefined),
+  languageTag: () => phone.tag,
+  telegramStores: () => phone.stores,
+  buzz: () => undefined,
+}));
+vi.mock('../miniapp/src/nav.js', () => ({ lock: () => undefined, toast: () => undefined }));
+
+type Asked = { path: string; method: string; headers: Record<string, string>; body: any };
+const chain = chainOf(SNAPSHOT);
+const usdt = findToken(chain, 'USDT')!;
+const rules = { perTrade: 100, perDay: 300, takeProfit: null, stopLoss: null } as unknown as Me['rules'];
+const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, practice: null, ...part });
+
+let kept: Map<string, string>;
+let page: { lang?: string };
+const bot = { asked: [] as Asked[], answer: ((_q) => [200, me()]) as (q: Asked) => [number, unknown] | 'silence' | 'down' };
+/** What AnomaPay's settings answer with: how it is found out whether it opens here. */
+let anomaPay: number | 'silence';
+
+const json = (data: unknown, status = 200) => new Response(typeof data === 'string' ? data : JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+async function served(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const never = () => new Promise<Response>(() => undefined);
+  const url = String(input);
+  if (!url.startsWith('/api/')) return anomaPay === 'silence' ? never() : json(anomaPay === 200 ? SNAPSHOT : { message: 'service not available in your region' }, anomaPay);
+  const q: Asked = { path: url, method: init?.method ?? 'GET', headers: init?.headers as Record<string, string>, body: init?.body ? JSON.parse(String(init.body)) : undefined };
+  bot.asked.push(q);
+  const answer = bot.answer(q);
+  if (answer === 'silence') return never();
+  if (answer === 'down') throw new TypeError('Failed to fetch');
+  return json(answer[1], answer[0]);
+}
+
+/** The app as it is after it was opened. Doing this again is closing and opening it: only the phone's memory stays. */
+async function open() {
+  vi.resetModules();
+  const [session, { state }, job, { Trouble }, talk, { PendingError }] = await Promise.all([
+    import('../miniapp/src/session.js'), import('../miniapp/src/state.js'), import('../miniapp/src/job.js'), import('../miniapp/src/trouble.js'), import('../miniapp/src/bot.js'), import('../src/core/anomapay.js'),
+  ]);
+  return { ...session, state, job, Trouble, talk, PendingError };
+}
+const paths = () => bot.asked.map((q) => q.path);
+const problem = (code: string) => expect.objectContaining({ problem: expect.objectContaining({ code }) });
+
+beforeAll(() => initSdkNode());
+beforeEach(() => {
+  kept = new Map();
+  page = {};
+  Object.assign(phone, { inTelegram: true, user: '7', tag: 'ko-KR', stores: [] });
+  Object.assign(bot, { asked: [], answer: () => [200, me()] });
+  anomaPay = 200;
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  vi.stubGlobal('document', { documentElement: page });
+  vi.stubGlobal('fetch', served);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('opening the app', () => {
+  it('speaks the phone’s language, then the one chosen here, then the one the bot knows', async () => {
+    const app = await open();
+    app.ownLang();
+    expect([app.state.lang, page.lang]).toEqual(['ko', 'ko']);
+    app.setLang('en');
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/settings', method: 'POST', body: { lang: 'en' }, headers: { 'x-telegram-init-data': 'signed-by-telegram' } });
+    const again = await open();
+    again.ownLang();
+    expect(again.state.lang).toBe('en');
+    bot.answer = () => [200, me({ lang: 'ko' })];
+    await again.meet();
+    expect(again.state.lang).toBe('ko');
+  });
+
+  it('does not wait for a silent bot, and then goes by what this phone remembers', async () => {
+    vi.useFakeTimers();
+    bot.answer = () => 'silence';
+    kept.set('practising-v1', '1');
+    const app = await open();
+    const met = app.meet();
+    await vi.advanceTimersByTimeAsync(3_900);
+    expect(app.state.practice).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    await met;
+    expect(app.state).toMatchObject({ me: null, practice: { practice: true } });
+  });
+
+  it('asks nobody in an ordinary browser', async () => {
+    phone.inTelegram = false;
+    const app = await open();
+    await app.meet();
+    await app.startPractising();
+    const again = await open();
+    await again.meet();
+    expect(again.state.practice).not.toBeNull();
+    again.stopPractising();
+    await app.meet();
+    app.stopPractising();
+    const third = await open();
+    await third.meet();
+    expect(third.state.practice).toBeNull();
+    app.setLang('en');
+    expect(await app.linkBot()).toBe('none');
+    expect([bot.asked, app.state.me, app.notWatched()]).toEqual([[], null, false]);
+  });
+
+  it('leaves practice at once, and tells the bot later if it was silent just then', async () => {
+    const app = await open();
+    bot.answer = () => [200, me({ practising: true })];
+    await app.startPractising();
+    expect(app.state.practice).not.toBeNull();
+    bot.answer = () => 'down';
+    app.stopPractising();
+    expect(app.state.practice).toBeNull();
+    await vi.waitFor(() => expect(bot.asked.at(-1)?.body).toEqual({ do: 'off' }));
+    // The bot still believes in practice. This phone knows better.
+    bot.answer = (q) => [200, me({ practising: q.path === '/api/me' })];
+    const again = await open();
+    await again.meet();
+    expect(again.state.practice).toBeNull();
+    await vi.waitFor(() => expect(again.state.me?.practising).toBe(false));
+    expect(kept.has('left-practice-v1')).toBe(false);
+  });
+});
+
+describe('the account on this phone', () => {
+  it('is opened once, however often somebody presses, and found again the next time', async () => {
+    const app = await open();
+    await app.findAccount();
+    expect(app.state).toMatchObject({ wallet: null, missing: undefined });
+    const first = await app.newAccount();
+    expect((await app.newAccount()).payAddress).toBe(first.payAddress);
+    const again = await open();
+    await again.findAccount();
+    expect(again.state).toMatchObject({ kept: 'browser', wallet: { payAddress: first.payAddress } });
+    // As the first version kept it. Another name or form would lock people out.
+    expect(kept.get('seed-v1')).toMatch(/^0x[0-9a-f]{64}$/);
+  });
+
+  it('is called "silent", never "none", when the place for keys does not answer', async () => {
+    vi.useFakeTimers();
+    const mute = () => undefined;
+    phone.stores = [['secure', { getItem: mute, setItem: mute, removeItem: mute } satisfies TelegramStorage]];
+    const app = await open();
+    const found = app.findAccount();
+    await vi.advanceTimersByTimeAsync(6_000);
+    await found;
+    expect(app.state).toMatchObject({ wallet: null, missing: 'silent' });
+  });
+
+  it('is not promised when nothing on this phone keeps the key', async () => {
+    const app = await open();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => undefined });
+    await expect(app.newAccount()).rejects.toEqual(problem('keySilent'));
+    expect(app.state.wallet).toBeNull();
+    phone.inTelegram = false;
+    await expect(app.newAccount()).rejects.toEqual(problem('noStorage'));
+  });
+
+  it('stands next to others: each can be opened again, and each knows by itself whether its words were checked', async () => {
+    const app = await open();
+    const a = await app.newAccount();
+    app.setWordsChecked();
+    const b = await app.secondAccount();
+    expect(b.payAddress).not.toBe(a.payAddress);
+    expect(app.wordsChecked()).toBe(false);
+    app.setWordsChecked();
+    expect((await app.otherAccounts()).map((w) => w.payAddress)).toEqual([a.payAddress]);
+    await app.openWallet(a.seed);
+    expect(app.state.wallet!.payAddress).toBe(a.payAddress);
+    expect(app.wordsChecked()).toBe(true);
+    expect((await app.otherAccounts()).map((w) => w.payAddress)).toEqual([b.payAddress]);
+    // Taking one off the phone leaves the other alone, and takes along what was noted about it.
+    kept.set('notes-v1', '{}');
+    await app.removeAccount();
+    expect(app.state.wallet).toBeNull();
+    const tail = a.payAddress.slice(-12);
+    expect([...kept].filter(([name, value]) => name === 'notes-v1' || `${name}${value}`.includes(tail))).toEqual([]);
+    const [left] = await app.otherAccounts();
+    await app.openWallet(left.seed);
+    expect(app.state.wallet!.payAddress).toBe(b.payAddress);
+    expect(app.wordsChecked()).toBe(true);
+  });
+
+  it('is not changed or removed while a step is on its way, and takes what is open about it along', async () => {
+    const app = await open();
+    const a = await app.newAccount();
+    let end!: (e: unknown) => void;
+    const paid = { symbol: 'USDT', amount: 10 };
+    app.job.start({ what: { kind: 'buy', paid, got: { symbol: 'PEPE', amount: 1 } }, practice: false, account: a.payAddress }, (_step, { handing }) => (handing!({ used: ['u'], made: ['m'] }), new Promise((_, not) => (end = not))));
+    for (const change of [() => app.secondAccount(), () => app.openWallet(a.seed), () => app.removeAccount()]) await expect(change()).rejects.toEqual(problem('busy'));
+    end(new app.PendingError('(no answer)'));
+    await vi.waitFor(() => expect(app.job.job()?.end).toMatchObject({ pending: true }));
+    // Nobody knows yet how it ended. That is a matter of the first account, not of the second.
+    await app.secondAccount();
+    expect(app.job.job()).toBeUndefined();
+    await app.openWallet(a.seed);
+    expect(app.job.job()).toMatchObject({ account: a.payAddress, what: { paid }, end: { pending: true } });
+    await app.removeAccount();
+    expect(app.job.job()).toBeUndefined();
+  });
+});
+
+describe('what the bot may watch', () => {
+  const linked = (q: Asked): [number, unknown] => (q.path === '/api/account' ? [200, { ok: true }] : [200, me()]);
+
+  it('is this account, with see-only keys and never the one that signs', async () => {
+    bot.answer = linked;
+    const app = await open();
+    await app.meet();
+    const wallet = await app.newAccount();
+    expect(app.notWatched()).toBe(true);
+    expect(await app.linkBot()).toBe('linked');
+    const { body } = bot.asked.at(-1)!;
+    expect(Object.keys(body).sort()).toEqual(['depositAddress', 'payAddress', 'replace', 'viewKeys']);
+    const said = JSON.stringify(body).toLowerCase();
+    const secrets = [wallet.seed, wallet.keyring.authorityKeyPair.privateKey].map((x) => Buffer.from(x as unknown as Uint8Array).toString('hex'));
+    for (const secret of secrets) {
+      expect(secret).toHaveLength(64);
+      expect(said).not.toContain(secret);
+    }
+    expect([app.botWatches(), app.notWatched()]).toEqual([true, false]);
+  });
+
+  it('is not taken from an account it watches already, unless the person says so', async () => {
+    bot.answer = (q) => (q.path === '/api/account' ? (q.body.replace ? [200, { ok: true }] : [409, { error: 'account-exists', payAddress: 'an-older-one' }]) : [200, me()]);
+    const app = await open();
+    await app.meet();
+    await app.newAccount();
+    expect(await app.linkBot()).toBe('other');
+    expect([app.otherWatched(), app.botWatches()]).toEqual(['an-older-one', false]);
+    // Now it is known, and the keys stay here instead of being sent just to be refused.
+    const before = bot.asked.length;
+    expect(await app.linkBot()).toBe('other');
+    expect(bot.asked).toHaveLength(before);
+    expect(await app.linkBot(true)).toBe('linked');
+    expect(app.otherWatched()).toBeUndefined();
+  });
+
+  it('gets nothing where the bot only does practice', async () => {
+    bot.answer = () => [200, me({ mode: 'practice' })];
+    const app = await open();
+    await app.meet();
+    await app.newAccount();
+    expect([await app.linkBot(), app.notWatched(), paths()]).toEqual(['none', false, ['/api/me']]);
+  });
+
+  it('is made up for the next time when the bot did not answer, but only if the person had wanted it', async () => {
+    const app = await open();
+    await app.newAccount();
+    bot.answer = () => 'down';
+    expect(await app.linkBot()).toBe('failed');
+    bot.answer = linked;
+    const again = await open();
+    await Promise.all([again.meet(), again.findAccount()]);
+    await again.catchUpLink();
+    expect(paths().at(-1)).toBe('/api/account');
+    expect(again.botWatches()).toBe(true);
+    // Said no: it is not asked for again, and the home screen does not nag.
+    await again.unlinkBot();
+    const third = await open();
+    await Promise.all([third.meet(), third.findAccount()]);
+    const before = bot.asked.length;
+    await third.catchUpLink();
+    expect(bot.asked).toHaveLength(before);
+    expect([third.botWatches(), third.notWatched()]).toEqual([false, false]);
+  });
+
+  it('is not believed in a browser just because the bot says so: there, anybody can open this page in their own name', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    bot.answer = () => [200, me({ hasAccount: true, payAddress: wallet.payAddress })];
+    await app.askBot();
+    expect(app.botWatches()).toBe(false);
+    // Inside Telegram's own storage the key can only be there for this very person.
+    app.state.kept = 'secure';
+    expect(app.botWatches()).toBe(true);
+    // The keys were given to one person. Somebody else's sign-in is not them.
+    app.leaveUnlinked();
+    expect(app.botWatches()).toBe(true);
+    phone.user = '8';
+    expect(app.botWatches()).toBe(false);
+  });
+});
+
+describe('what the bot answers', () => {
+  it('becomes something a person can act on', async () => {
+    const { talk } = await open();
+    for (const [answer, expected] of [
+      [[401, { error: 'expired' }], { code: 'signedOut' }],
+      [[429, {}], { code: 'tooMany' }],
+      [[409, { error: 'no-price' }], { code: 'noQuote' }],
+      [[409, { error: 'refused', text: 'Over your limit' }], { code: 'refused', text: 'Over your limit' }],
+      [[502, '<html>Bad gateway</html>'], { code: 'botDown', status: 502 }],
+    ] as Array<[[number, unknown], object]>) {
+      bot.answer = () => answer;
+      await expect(talk.ask('/api/x', {})).rejects.toMatchObject({ problem: expected });
+    }
+  });
+
+  it('is waited for fifteen seconds when it is needed, and four when it is not', async () => {
+    vi.useFakeTimers();
+    bot.answer = () => 'silence';
+    const { talk } = await open();
+    const needed = talk.ask('/api/x').catch((e: Error) => e.name);
+    let soon: unknown = 'waiting';
+    void talk.askSoon('/api/limit', {}).then((x) => (soon = x));
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(soon).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await needed).toBe('NoAnswer');
+  });
+});
+
+describe('the balance on the screen', () => {
+  const empty: Balances = { bySymbol: new Map(), unspent: [], listed: new Set(), synced: true, settling: false, past: [], costs: new Map() };
+  /** An account whose readings the test decides. */
+  function played(app: Awaited<ReturnType<typeof open>>, cash = 0) {
+    const wallet = {
+      chain: vi.fn(async () => chain),
+      balances: vi.fn(async (): Promise<Balances> => ({ ...empty, bySymbol: new Map(cash ? [['USDT', toUnits(String(cash), 18)]] : []) })),
+      token: () => usdt,
+      waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
+    };
+    app.state.wallet = wallet as unknown as Wallet;
+    return wallet;
+  }
+
+  it('is read again when it is old or something has changed, and is then said to be behind', async () => {
+    vi.useFakeTimers();
+    const app = await open();
+    const wallet = played(app, 10);
+    const [a, b] = await Promise.all([app.look(3000), app.look(3000)]);
+    expect(a).toBe(b);
+    expect(a.picture.total).toBe(10);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await app.look(3000);
+    expect(wallet.balances).toHaveBeenCalledTimes(1);
+    app.balancesChanged();
+    expect(app.lastLook()?.bal.settling).toBe(true);
+    // Until the new reading is there, the old one stays on the screen. It does not go blank.
+    const next = app.look(3000);
+    expect(app.lastLook()?.picture.total).toBe(10);
+    await next;
+    expect([wallet.balances.mock.calls.length, app.lastLook()?.bal.settling]).toEqual([2, false]);
+    // A reading that failed is not kept.
+    wallet.balances.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await vi.advanceTimersByTimeAsync(4_000);
+    await expect(app.look(3000)).rejects.toThrow();
+    expect(app.lastLook()?.picture.total).toBe(10);
+    await app.look(3000);
+    expect(wallet.balances).toHaveBeenCalledTimes(4);
+    // Another account starts from nothing, also while its first reading is on its way.
+    played(app, 5);
+    const first = app.look(3000);
+    expect(app.lastLook()).toBeUndefined();
+    await first;
+    expect(app.lastLook()?.picture.total).toBe(5);
+  });
+
+  it('is not asked for at the deposit address without a reason, because whoever answers learns of the interest', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const rich = played(app, 10);
+    await app.lookForMoney(await app.look());
+    expect(rich.waiting).not.toHaveBeenCalled();
+    app.expectMoney(true);
+    rich.waiting.mockResolvedValue({ tokenBalance: toUnits('25', 18), gasBalance: 0n, allowance: 0n, approvalCost: 0n });
+    await app.lookForMoney(await app.look());
+    expect(app.arrived()).toBe(toUnits('25', 18));
+    // At most once a minute.
+    await app.lookForMoney(await app.look());
+    expect(rich.waiting).toHaveBeenCalledTimes(1);
+    app.moneyMovedIn();
+    expect(app.arrived()).toBe(0n);
+    // Crumbs are not worth a word.
+    await vi.advanceTimersByTimeAsync(61_000);
+    rich.waiting.mockResolvedValue({ tokenBalance: 10n ** 15n, gasBalance: 0n, allowance: 0n, approvalCost: 0n });
+    await app.lookForMoney(await app.look());
+    expect([rich.waiting.mock.calls.length, app.arrived()]).toEqual([2, 0n]);
+    await vi.advanceTimersByTimeAsync(3 * 86_400_000);
+    await app.lookForMoney(await app.look());
+    expect(rich.waiting).toHaveBeenCalledTimes(2);
+    // An empty account is waiting for money by itself.
+    const poor = played(app);
+    await app.lookForMoney(await app.look());
+    expect(poor.waiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('learns before money is sent whether AnomaPay opens here, and does not take silence for a no', async () => {
+    const app = await open();
+    anomaPay = 451;
+    expect(await app.turnedAway()).toBe(true);
+    for (anomaPay of [200, 503]) expect(await app.turnedAway()).toBe(false);
+    vi.useFakeTimers();
+    anomaPay = 'silence';
+    const asked = app.turnedAway();
+    await vi.advanceTimersByTimeAsync(4_100);
+    expect(await asked).toBe(false);
+  });
+});
