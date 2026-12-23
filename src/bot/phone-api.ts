@@ -1,12 +1,15 @@
 // What the phone may ask of the bot's server, and what it may report. Everything here is about the
 // one person whom Telegram's signature names. How a question arrives and is checked: server.ts.
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
+import type { Hex } from 'viem';
+import { type ViewKeys, viewKeysFit } from '../core/account.js';
+import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
 import type { Leg } from '../core/outside.js';
 import type { Rules } from '../core/rules.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
-import type { Records, UserRecord, ViewKeys } from './records.js';
+import type { Records, UserRecord } from './records.js';
 import type { Reply } from './reply.js';
 
 export type Answer = [status: number, data: unknown];
@@ -34,8 +37,11 @@ export interface PhoneApiOptions {
   onGasAsked?: (userId: number) => Promise<boolean>;
 }
 
-/** To put another account behind a chat takes a signature that is not older than this. The start data could have been copied. */
-const SWAP_MS = 3600_000;
+/**
+ * To put an account behind a chat, or to take it away, needs a signature that is not older than
+ * this. The start data is good for a day otherwise, and somebody could have copied it.
+ */
+const FRESH_MS = 3600_000;
 /** A phone that was off for longer than this has nothing to report that the chain has not told by then. */
 const OLDEST_STEP_MS = 7 * 86_400_000;
 
@@ -75,17 +81,21 @@ function wordOf(b: Record<string, unknown>): StepWord | undefined {
   return { state, id, hash, ago: Math.min(amountOf(b.ago) ?? 0, OLDEST_STEP_MS), paid, got, leaves: paid && leaves, open: typeof b.open === 'boolean' ? b.open : undefined };
 }
 
-/** The account a phone wants looked after: two addresses and the see-only keys. The signing key is never asked for. */
+/**
+ * The account a phone wants looked after: two addresses and the see-only keys. The signing key is
+ * never asked for. Whoever brings an account has to hold its keys, so nobody can report somebody
+ * else's with a deposit address of their own.
+ */
 function accountOf(b: Record<string, unknown>): { payAddress: string; depositAddress: string; viewKeys: ViewKeys } | undefined {
   const keys = objectOf(b.viewKeys);
-  const key = (name: keyof ViewKeys, bytes: number): string => {
+  const key = (name: keyof ViewKeys, bytes: number): Hex => {
     const value = keys[name];
-    return typeof value === 'string' && HEX(bytes).test(value) ? value : '';
+    return typeof value === 'string' && HEX(bytes).test(value) ? (value as Hex) : '0x';
   };
   const viewKeys: ViewKeys = { encryptionPrivateKey: key('encryptionPrivateKey', 32), nullifierKey: key('nullifierKey', 32), discoveryPrivateKey: key('discoveryPrivateKey', 32), discoveryPublicKey: key('discoveryPublicKey', 33) };
   const { payAddress, depositAddress } = b;
   if (typeof payAddress !== 'string' || !isValidPayAddress(payAddress) || typeof depositAddress !== 'string' || !ADDRESS.test(depositAddress)) return undefined;
-  return Object.values(viewKeys).every(Boolean) ? { payAddress, depositAddress, viewKeys } : undefined;
+  return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, viewKeys } : undefined;
 }
 
 export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
@@ -165,16 +175,15 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return me(userId);
     },
 
-    // The phone reports its account every time it opens. A different one than before is taken only
-    // when the person chose that on the phone, after a warning there: the bot stops watching the old
-    // account then (its money stays where its own key is).
+    // The phone brings the account that the person wants looked after. A different one than so far is
+    // taken only when they chose that on the phone, after a warning there: the bot stops watching the
+    // old account then (its money stays where its own key is).
     'POST /api/account': ({ userId, body, signedAgo }) => {
       if (mode === 'practice') return [409, { error: 'practice-only' }];
       const account = accountOf(body);
       if (!account) return [400, { error: 'invalid-account' }];
-      const swap = body.replace === true;
-      if (swap && signedAgo > SWAP_MS) return [401, { error: 'expired' }];
-      const taken = engine.onAccount(userId, account, swap);
+      if (signedAgo > FRESH_MS && !engine.isWatched(userId, tailOf(account.payAddress))) return [401, { error: 'expired' }];
+      const taken = engine.onAccount(userId, account, { swap: body.replace === true, backedUp: body.backedUp === true });
       if ('known' in taken) return [200, { ok: true, known: true }];
       if ('other' in taken) return [409, { error: 'account-exists', payAddress: taken.other }];
       tell(userId, taken.say);
@@ -182,7 +191,8 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return [200, { ok: true }];
     },
 
-    'POST /api/unwatch': ({ userId }) => {
+    'POST /api/unwatch': ({ userId, signedAgo }) => {
+      if (signedAgo > FRESH_MS) return [401, { error: 'expired' }];
       tell(userId, engine.stopWatching(userId));
       return me(userId);
     },

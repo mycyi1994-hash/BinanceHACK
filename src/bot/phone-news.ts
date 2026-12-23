@@ -1,12 +1,13 @@
 // What the phone tells the bot: which account to watch, and how the steps it signed are going. The
 // phone's word is good for a message in the chat. The balance itself is only ever taken from the
 // chain, so a phone cannot make the bot show money that is not there.
+import type { ViewKeys } from '../core/account.js';
 import { CASH_SYMBOL } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
-import { type Account, type Order, type ViewKeys, leaveAccount } from './records.js';
+import { type Account, type Order, leaveAccount } from './records.js';
 import type { Reply } from './reply.js';
 import { type UnderWay, type Word, pastOf } from './under-way.js';
 
@@ -28,18 +29,22 @@ export interface OrderWord extends StepWord {
 const SIGNING_MS = 2 * 60_000;
 
 export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, way: UnderWay) {
-  const { chain, clock, coin, hasAccount, screen, sealer, store, words } = desk;
+  const { chain, clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
 
   /**
    * The phone brings the account it holds: the addresses and the see-only keys, never the signing
-   * key. `swap`: the person wants this one looked after instead of the one so far.
+   * key. `swap`: the person wants this one looked after instead of the one so far. `backedUp`: they
+   * have its 24 words already.
    */
-  function onAccount(userId: number, { viewKeys, ...addresses }: { payAddress: string; depositAddress: string; viewKeys: ViewKeys }, swap = false): { known: true } | { other: string } | { say: Reply[] } {
-    const old = store.user(userId).account;
+  function onAccount(userId: number, { viewKeys, ...addresses }: { payAddress: string; depositAddress: string; viewKeys: ViewKeys }, { swap = false, backedUp = false } = {}): { known: true } | { other: string } | { say: Reply[] } {
+    const { account: old, hadAccount } = store.user(userId);
     const kept: Account = { ...addresses, sealedViewKeys: sealer.seal(JSON.stringify(viewKeys)), createdAt: clock() };
     if (old?.payAddress === kept.payAddress) {
-      // The keys at hand were locked with another DATA_KEY, and the phone has just brought them again.
-      if (!sealer.fits(old.sealedViewKeys)) store.update(userId, () => (old.sealedViewKeys = kept.sealedViewKeys));
+      // Whoever has the keys knows best which deposit address belongs to them.
+      store.update(userId, (x) => {
+        if (old.depositAddress !== kept.depositAddress) x.waitingTold = undefined;
+        x.account = { ...kept, createdAt: old.createdAt };
+      });
       return { known: true };
     }
     if (old && !swap) return { other: old.payAddress };
@@ -52,10 +57,14 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
       x.practising = false;
     });
     const w = words(u);
-    const next = [{ text: w.b.add, data: 'dep' }, { text: w.b.menu, data: 'menu' }];
-    if (old) return { say: [{ text: w.accountChanged, buttons: [next] }] };
-    const backup = screen('?screen=backup');
-    return { say: [{ text: w.accountOpen, buttons: [...(backup ? [[{ text: w.b.words, webApp: backup, style: 'primary' as const }]] : []), next] }] };
+    const backup = backedUp ? undefined : screen('?screen=backup');
+    return {
+      say: [{
+        // Any but a first new account comes with a warning: it may have been somebody else.
+        text: old ? w.accountChanged : hadAccount || backedUp ? w.accountHere : w.accountOpen,
+        buttons: [...(backup ? [[{ text: w.b.words, webApp: backup, style: 'primary' as const }]] : []), [toDeposit(u), ...toMenu(u)]],
+      }],
+    };
   }
 
   /** Whether this is the account that is looked after here. The phone may hold another one by now, or this chat may. */

@@ -34,7 +34,7 @@ export const ORDER_LIFETIME_MS = 3 * 60_000;
 
 /** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
-  const { bookTag, clock, coin, countBuy, hasAccount, markOf, miniAppUrl, money, practising, priceOf, screen, spentToday, store, tokenOf, toMenu, words } = desk;
+  const { bookTag, clock, coin, countBuy, hasAccount, markOf, miniAppUrl, money, practising, priceOf, screen, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -50,7 +50,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const over = overLimit(u, spend, practice);
     const { cash } = money(u, practice);
     if (!over && spend <= cash) return undefined;
-    const more = practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
+    const more = practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
     return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more], toMenu(u)] };
   }
 

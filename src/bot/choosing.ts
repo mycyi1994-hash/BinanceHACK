@@ -29,7 +29,7 @@ export function timeOf(code: string | undefined): PlanTime | undefined {
 export const planButton = (symbol: string, spend: string | number | undefined, time: PlanTime | undefined, mark: 'p' | 'r'): string => `plan:s:${symbol}:${spend ?? ''}:${codeOf(time)}:${mark}`;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, spentToday, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
@@ -76,7 +76,7 @@ export function choosing(desk: Desk) {
     const m = money(u, practice);
     const { maxPerDay } = u.rules;
     const usedUp = amounts.length === 0 && maxPerDay !== null && m.cash >= 1;
-    const more = usedUp ? { text: w.b.limits, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
+    const more = usedUp ? { text: w.b.limits, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
     return {
       text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(coin(u, token.symbol), maxPerDay, spentToday(u, m)) : w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), m.cash)),
       buttons: [

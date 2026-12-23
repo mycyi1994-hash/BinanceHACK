@@ -77,7 +77,7 @@ const en = {
 
   steps: {
     head: 'From Start to your first trade',
-    sub: 'Five taps to a first practice trade. With real money it is sixteen, besides the steps at your exchange. Six of them are for writing down and proving your 24 words.',
+    sub: 'Five taps to a first practice trade. With real money it is seventeen, besides the steps at your exchange. Six of them are for writing down and proving your 24 words.',
     list: [
       ['Open an account', 'One tap. No name, no email, no waiting. The key that moves money is made on your phone and stays there.'],
       ['Put in a little USDT', 'Send it to your own deposit address from an exchange or a wallet. The bot tells you when it is there, and one tap moves it in. The first time, that address also needs about a cent of BNB for the network fee.'],
@@ -227,7 +227,7 @@ const ko: SiteWords = {
 
   steps: {
     head: '시작부터 첫 거래까지',
-    sub: '첫 연습 거래까지 다섯 번 누릅니다. 진짜 돈이면 거래소에서 누르는 것을 빼고 열여섯 번이고, 그중 여섯 번은 24개 단어를 적고 확인하는 데 씁니다.',
+    sub: '첫 연습 거래까지 다섯 번 누릅니다. 진짜 돈이면 거래소에서 누르는 것을 빼고 열일곱 번이고, 그중 여섯 번은 24개 단어를 적고 확인하는 데 씁니다.',
     list: [
       ['계좌를 엽니다', '한 번 누르면 됩니다. 이름도 이메일도 기다림도 없습니다. 돈을 움직이는 열쇠는 내 폰에서 만들어지고 거기에만 있습니다.'],
       ['USDT를 조금 넣습니다', '거래소나 지갑에서 내 입금 주소로 보냅니다. 도착하면 봇이 알려 주고, 한 번 누르면 숨은 계좌로 옮겨집니다. 처음 한 번은 네트워크 수수료로 BNB도 1센트어치쯤 필요합니다.'],

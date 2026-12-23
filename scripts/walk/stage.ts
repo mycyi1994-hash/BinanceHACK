@@ -216,8 +216,8 @@ export interface Look {
   height?: number;
   /** How long the phone waits for the end of a request, and how often it asks. */
   patience?: { total: number; pause: number };
-  /** How Telegram's two storages behave, see telegram-web-app.js. */
-  telegram?: Partial<Record<'secure' | 'device', 'silent' | 'broken' | 'asleep'>>;
+  /** How Telegram's two storages behave, see telegram-web-app.js. `none`: this is a browser, whatever the address says. */
+  telegram?: Partial<Record<'secure' | 'device', 'silent' | 'broken' | 'asleep'>> | 'none';
 }
 
 /** Letters whose width does not follow their size exactly, as on GitHub's machines and some phones. The harder case for whatever has to fit. */
@@ -305,13 +305,15 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
       post(id, news);
       return news.map((r) => r.text);
     },
-    /** What Telegram adds to the address when it opens the app for this person. */
-    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '8.0') =>
-      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, TOKEN))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
+    /** What Telegram adds to the address when it opens the app for this person. Before version 9.0 it kept no keys. */
+    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN) =>
+      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, token))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
     /** The phone app: open `web` in it. */
     async phone(world: World, o: Look = {}) {
       const page = await browser.window(o, world);
       await page.context().addInitScript((w: unknown) => ((window as any).__walk = w), { patience: o.patience, telegram: o.telegram });
+      // What the Telegram app puts into every page that it shows.
+      if (o.telegram !== 'none') await page.context().addInitScript({ content: 'window.TelegramWebviewProxy = { postEvent() {} };' });
       return page;
     },
     /** Any other page, such as the web page. */

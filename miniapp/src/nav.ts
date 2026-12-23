@@ -174,8 +174,10 @@ export function repeat(page: Page, work: () => Promise<number>): void {
   void turn();
 }
 
+/** Whether another screen lies under the present one. */
+export const hasBelow = () => stack.length > 1;
 /** Whether a screen should draw its own way back. */
-export const needsArrow = () => !inTelegram && stack.length > 1 && !locked;
+export const needsArrow = () => !inTelegram && hasBelow() && !locked;
 
 function follow(): void {
   showBack(!locked && (stack.length > 1 || closeSheet !== null));
@@ -190,11 +192,20 @@ function follow(): void {
   for (let depth = have + 1; depth <= want; depth++) history.pushState({ depth }, '');
 }
 
+/** The screen after which there is no other one. */
+let last: Screen | undefined;
+/** Shows a screen for good. Whatever was still going on can draw nothing over it. */
+export function end(screen: Screen): void {
+  last = screen;
+  draw('none');
+}
+
 /** What to show when a screen itself could not be drawn. Set once, when the app starts. */
 let broken: (e: unknown) => void = () => undefined;
 export const whenBroken = (fn: typeof broken) => void (broken = fn);
 
 function draw(how: typeof motion): void {
+  if (last) stack = [last];
   motion = how;
   closeSheet?.(true);
   follow();

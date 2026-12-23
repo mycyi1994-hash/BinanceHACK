@@ -32,7 +32,7 @@ const PRACTISING_KEY = 'practising-v1';
 /** Practice was left while the bot did not answer: it is told the next time. */
 const LEFT_KEY = 'left-practice-v1';
 const CHECKED_KEY = 'words-checked-v1';
-const LINKED_KEY = 'linked-v1';
+const LINKED_KEY = 'linked-v2';
 const EXPECTING_KEY = 'expecting-v1';
 
 type Seed = Uint8Array<ArrayBuffer>;
@@ -143,9 +143,14 @@ function settled(): void {
   if (state.wallet && underWay()) throw new Trouble({ code: 'busy' });
 }
 
-/** Keeps a key on this phone and opens its account. Another key that lies there is put aside, not overwritten. */
+/**
+ * Keeps a key on this phone and opens its account. Another key that lies there is put aside, not
+ * overwritten. Telegram has a drawer of its own for each bot, and this page may have been opened by
+ * another one. So nothing is laid into it before our own server has known the sign-in for its own.
+ */
 export async function openWallet(seed: Seed): Promise<Wallet> {
   settled();
+  if (!state.me) await askBot();
   await loadToolkit();
   const wallet = new Wallet(seed);
   const kept = await keep(SEED_KEY, bytesToHex(seed)).catch((e) => {
@@ -201,7 +206,9 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   });
   memory.set(CHECKED_KEY, checked().filter((x) => x !== tail(wallet)).join(','));
   dropNotes(tail(wallet));
-  for (const name of [LINKED_KEY, EXPECTING_KEY, ...['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`)]) memory.drop(name);
+  const { [tail(wallet)]: _, ...rest } = links();
+  memory.write(LINKED_KEY, rest);
+  for (const name of [EXPECTING_KEY, ...['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`)]) memory.drop(name);
   state.wallet = null;
   letGo();
 }
@@ -213,26 +220,22 @@ export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, [..
 
 // ---------- what the bot may watch ----------
 
-/** Whom this phone gave the see-only keys to. `done`: the bot took them. `off`: the person does not want it. */
-interface Linked {
-  user: string;
-  account: string;
-  done: boolean;
-  off?: boolean;
-}
-const linked = () => memory.read(LINKED_KEY) as Linked | null;
-const noteLink = (done: boolean, off = false) => state.wallet && memory.write(LINKED_KEY, { user: telegramUser()?.id ?? '', account: tail(state.wallet), done, off } satisfies Linked);
-const ours = (l: Linked | null) => l?.user === telegramUser()?.id && l?.account === (state.wallet && tail(state.wallet));
+/** For each account of this phone the person whose bot was given the see-only keys. `off`: they do not want it to watch. */
+type Links = Record<string, { user: string; off: boolean }>;
+const links = () => (memory.read(LINKED_KEY) ?? {}) as Links;
+const linkOf = (wallet: Wallet) => links()[tail(wallet)];
+const noteLink = (wallet: Wallet, off = false) => memory.write(LINKED_KEY, { ...links(), [tail(wallet)]: { user: telegramUser()?.id ?? '', off } } satisfies Links);
 
 /**
- * Whether the bot watches this very account for this very person. In a browser anybody can make a
- * link that opens this page in their own name. So the bot's word is not enough there: this phone
- * must have given the keys to that person itself.
+ * Whether the bot watches this very account for this very person. Where Telegram does not keep the
+ * key, this page may have been opened by somebody else's link. So the bot's word is not enough
+ * there: this phone must have given the keys to that person itself.
  */
 export function botWatches(): boolean {
   const { me, wallet } = state;
   if (!inTelegram || !wallet || me?.payAddress !== wallet.payAddress) return false;
-  return linked() ? ours(linked()) : state.kept !== 'browser';
+  const link = linkOf(wallet);
+  return link ? link.user === telegramUser()?.id : state.kept !== 'browser';
 }
 
 /** The account the bot watches, if it is another one than the one on this phone. */
@@ -246,49 +249,39 @@ export type Link = 'none' | 'linked' | 'other';
 
 /**
  * Gives the bot what it needs to watch this account: its two addresses and the see-only keys.
- * Whoever this Telegram belongs to can read the balance from then on, so it is only called when
- * the person has just opened the account here or has said yes to it. When the bot already watches
+ * Whoever this Telegram belongs to sees everything that happens in it from then on, so it is only
+ * called where the person was told that before, or has said yes to it. When the bot already watches
  * another account, nothing is replaced unless `replace` says so. Throws when the bot did not take it.
  */
 export async function linkBot(replace = false): Promise<Link> {
-  const { wallet, me } = state;
-  if (!inTelegram || !wallet || me?.mode === 'practice') return 'none';
+  const { wallet } = state;
+  if (!inTelegram || !wallet || state.me?.mode === 'practice') return 'none';
   // Known already: then this account's keys need not leave the phone just to be refused.
   if (!replace && otherWatched()) return 'other';
-  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace }).catch((e) => {
-    noteLink(false);
-    throw e;
-  });
-  if (status === 409 && data.payAddress) {
-    if (me) state.me = { ...me, hasAccount: true, payAddress: data.payAddress };
-    return 'other';
-  }
-  noteLink(status === 200);
-  if (status !== 200) throw new Trouble(problemOf(status, data));
-  if (me) state.me = { ...me, hasAccount: true, payAddress: wallet.payAddress };
-  return 'linked';
+  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace, backedUp: wordsChecked() });
+  const watched = status === 200 ? wallet.payAddress : status === 409 ? data.payAddress : undefined;
+  if (!watched) throw new Trouble(problemOf(status, data));
+  noteLink(wallet);
+  if (state.me) state.me = { ...state.me, hasAccount: true, payAddress: watched };
+  return status === 200 ? 'linked' : 'other';
 }
 
-/** The same on the side, where nobody waits for it. */
-export const linkQuietly = (replace = false): Promise<Link | 'failed'> =>
-  linkBot(replace).catch((e) => {
-    log(`bot did not take the account: ${raw(e)}`);
-    return 'failed';
-  });
+/** The same on the side, where nobody waits for it. Whether it worked shows in `botWatches`. */
+export const linkQuietly = (replace = false): Promise<unknown> => linkBot(replace).catch((e) => log(`bot did not take the account: ${raw(e)}`));
 
 export async function unlinkBot(): Promise<void> {
+  const { wallet } = state;
   state.me = await ask<Me>('/api/unwatch', {});
-  noteLink(true, true);
+  if (wallet) noteLink(wallet, true);
 }
-export const leaveUnlinked = () => noteLink(true, true);
+export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
 
-/** The bot could watch this account and does not: worth a word on the home screen, unless the person wants it so. */
-export const notWatched = () => inTelegram && !!state.wallet && !!state.me && state.me.mode !== 'practice' && !botWatches() && !(ours(linked()) && linked()?.off);
-
-/** A link that was wanted when the account was opened, and that only failed, is made up for. Any other needs a yes. */
-export async function catchUpLink(): Promise<void> {
-  const l = linked();
-  if (state.me && !state.me.hasAccount && l && ours(l) && !l.done) await linkQuietly();
+/** The bot could watch this account and does not: worth a word, unless the person wants it so. Nothing is given to it without them. */
+export function notWatched(): boolean {
+  const { me, wallet } = state;
+  if (!inTelegram || !wallet || !me || me.mode === 'practice' || botWatches()) return false;
+  const link = linkOf(wallet);
+  return !(link?.off && link.user === telegramUser()?.id);
 }
 
 // ---------- where AnomaPay opens ----------

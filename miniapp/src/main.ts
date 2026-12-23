@@ -2,11 +2,12 @@
 // screens work on their own, without any bot. One rule shapes all of it: the key that can move
 // money is made here, stays here and signs here.
 import { bytesToHex } from 'viem';
+import { whenForeign } from './bot';
 import { resume, underWay } from './job';
 import { type Place, wishOf } from './links';
 import { log } from './log';
 import { memory } from './memory';
-import { type Screen, back, redraw, restart, toast, whenBroken } from './nav';
+import { type Screen, back, end, redraw, restart, toast, whenBroken } from './nav';
 import { words } from './screens/backup';
 import { deposit } from './screens/deposit';
 import { home, startWithOthers } from './screens/home';
@@ -14,8 +15,8 @@ import { message, toAccount, toLog } from './screens/message';
 import { gone, offer, order } from './screens/order';
 import { send } from './screens/send';
 import { trade } from './screens/trade';
-import { cutFromTelegram, framed } from './screens/welcome';
-import { SEED_KEY, catchUpLink, findAccount, meet, ownLang, startPractising, stopPractising } from './session';
+import { cutFromTelegram, framed, otherBot } from './screens/welcome';
+import { SEED_KEY, findAccount, meet, ownLang, startPractising, stopPractising } from './session';
 import { state, t } from './state';
 import './style.css';
 import { cutOff, followTheme, inTelegram, openFrame } from './telegram';
@@ -25,10 +26,13 @@ import { keepFitting } from './ui';
 /** Screens that lie on top of home and that a link can open. */
 const ABOVE: Partial<Record<Place, () => Screen>> = { deposit: () => deposit, withdraw: send, trade: () => trade('buy'), backup: () => words() };
 
-/** Goes where the link leads. Afterwards the address is a plain one: loading the page again must not repeat an order. */
+/**
+ * Goes where the link leads. Afterwards the address is a plain one: loading the page again must not
+ * repeat an order. In a browser a sign-in that somebody put into it goes, too.
+ */
 async function open(): Promise<void> {
   const { place, order: id, offer: what, broken, practice } = wishOf(location.search);
-  history.replaceState(history.state, '', location.pathname + location.hash);
+  history.replaceState(history.state, '', location.pathname + (inTelegram ? location.hash : ''));
   let trouble: unknown;
   if (place === 'practice') await startPractising().catch((e) => (trouble = e));
   if (place === 'eye') startWithOthers();
@@ -58,6 +62,7 @@ followTheme();
 keepFitting();
 openFrame(back);
 ownLang();
+whenForeign(() => end(otherBot));
 whenBroken((e) => message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, toAccount(), toLog()] })());
 
 if (cutOff) restart(cutFromTelegram, undefined, 'none');
@@ -67,6 +72,5 @@ else {
   await Promise.all([meet(), findAccount()]);
   resume();
   await open();
-  void catchUpLink();
   window.addEventListener('storage', followKey);
 }

@@ -8,7 +8,7 @@ import type { Holding } from '../holdings';
 import { clearJob, hear, job, watch } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from '../nav';
-import { type Look, arrived, askBot, balancesChanged, lastLook, look, lookForMoney, notWatched, otherWatched, startPractising, stopPractising, wordsChecked } from '../session';
+import { type Look, arrived, askBot, balancesChanged, lastLook, look, lookForMoney, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { explain, raw } from '../trouble';
@@ -21,7 +21,7 @@ import { recordSheet, records, stepRow } from './records';
 import { send } from './send';
 import { settings } from './settings';
 import { trade } from './trade';
-import { askToWatch, chooseAccount } from './watching';
+import { toWatching, unwatchedNote } from './watching';
 import { welcome } from './welcome';
 
 /** Which side of the card is shown: what you see, or what others see. Kept while the app is open. */
@@ -82,7 +82,7 @@ function noticesOf(error: unknown): string[] {
   if (state.practice) return out;
   if (arrived() > 0n) out.push(note('down', w.waiting(fromUnits(arrived(), 18, 2)), { sub: w.waitingSub, kind: 'warn', act: 'deposit' }));
   if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub, act: 'words' }));
-  if (notWatched()) out.push(note('eye', otherWatched() ? t().known.botHead : w.unlinked, { sub: w.unlinkedSub, act: 'watch' }));
+  if (unwatchedNote()) out.push(unwatchedNote());
   if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   return out;
 }
@@ -199,7 +199,7 @@ export function home(): void {
     fill: () => go(deposit),
     send: () => go(send()),
     words: () => go(words()),
-    watch: () => go(otherWatched() ? chooseAccount() : askToWatch()),
+    watch: toWatching,
     records: () => go(records),
     record: (at) => recordSheet(lastLook()!.bal.past[Number(at)]),
     coin: (address) => {

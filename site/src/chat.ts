@@ -100,7 +100,7 @@ export class Chat {
     this.used = same !== undefined;
     // An answer that chat is still working on may be a trade: this one speaks after it.
     if (same) this.line = same.line;
-    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s, fits: () => true }, chain, prices: this.prices, mode: 'practice', crowd });
+    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s }, chain, prices: this.prices, mode: 'practice', crowd });
     this.engine.setLang(ME, lang);
     this.engine.setZone(ME, Intl.DateTimeFormat().resolvedOptions().timeZone);
     at.log.replaceChildren();

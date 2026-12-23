@@ -119,11 +119,10 @@ describe('the conversation in live mode', () => {
     // Nothing was read yet: the bot says so instead of showing zero as if it were a fact.
     expect(text(await engine.onText(7, 'balance'))).toContain('not been able to read your balance yet');
 
-    // Deposit instructions: the address can be copied with one tap, and a button opens the phone screen.
+    // The deposit address stands on the phone alone, which works it out from its own key.
     const dep = await engine.onText(7, 'deposit');
-    expect(dep[0].text).toContain(`<code>${account.depositAddress}</code>`);
-    expect(dep[0].buttons![0][0].copy).toBe(account.depositAddress);
-    expect(dep[0].buttons![1][0].webApp).toBe('https://example.test/?screen=deposit');
+    expect(dep[0].text).toContain('Your deposit address stands there and only there');
+    expect(dep[0].buttons![0][0].webApp).toBe('https://example.test/?screen=deposit');
 
     // Money waiting in the ordinary address: told once, with the button to move it.
     const waiting = engine.onDepositWaiting(7, 100);
@@ -406,7 +405,12 @@ describe('the conversation in live mode', () => {
   it('keeps practice and real money apart, and warns about the real account even while practising', async () => {
     const { store, prices, engine, phone, played, look, open } = liveEngine();
     await open(['USDT', 50], ['PEPE', 1_000_000]);
+    /** Where the menu leads whoever wants to add or send money. */
+    const ways = async () => (await engine.onText(7, 'menu'))[0].buttons!.flat().filter((b) => /^(Add money|Send out)$/.test(b.text)).map((b) => b.webApp ?? b.data);
+    expect(await ways()).toEqual(['https://example.test/?screen=deposit', 'https://example.test/?screen=withdraw']);
     await engine.onText(7, 'practice');
+    // Pretend money comes from the chat. The deposit screen of the real account is no place for it.
+    expect(await ways()).toEqual(['dep', 'wd']);
     const card = await engine.onText(7, 'buy 10 pepe');
     expect(card[0].text).toContain('Practice');
     // A practice order never counts as a real one, whatever a phone reports about it.

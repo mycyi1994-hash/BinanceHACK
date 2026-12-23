@@ -4,9 +4,12 @@
 //
 // The caller must have run the toolkit's `initSdk()` first.
 import {
-  type UserKeyring,
+  KeyPair,
+  NullifierKeyPair,
   type SupportedChainConfig,
+  type UserKeyring,
   createUserKeyringFromIkm,
+  decodePayAddress,
   getPayAddressFromKeyring,
   isValidPayAddress,
 } from '@anomaorg/anoma-app-sdk';
@@ -55,20 +58,37 @@ export function payAddressOf(keyring: UserKeyring): string {
  * - the nullifier key tells which records were already spent.
  * Spending also needs a signature from the authority key, which is NOT included here.
  */
-export interface ViewKeysHex {
+export interface ViewKeys {
   encryptionPrivateKey: Hex;
   nullifierKey: Hex;
   discoveryPrivateKey: Hex;
   discoveryPublicKey: Hex;
 }
 
-export function viewKeysOf(keyring: UserKeyring): ViewKeysHex {
+export function viewKeysOf(keyring: UserKeyring): ViewKeys {
   return {
     encryptionPrivateKey: bytesToHex(keyring.encryptionKeyPair.privateKey),
     nullifierKey: bytesToHex(keyring.nullifierKeyPair.nk),
     discoveryPrivateKey: bytesToHex(keyring.discoveryKeyPair.privateKey),
     discoveryPublicKey: bytesToHex(keyring.discoveryKeyPair.publicKey),
   };
+}
+
+/** Whether these see-only keys are the ones of this account. Its address holds the public half of each of them. */
+export function viewKeysFit(payAddress: string, keys: ViewKeys): boolean {
+  const secret = (hex: Hex) => hexToBytes(hex) as Uint8Array<ArrayBuffer>;
+  try {
+    const of = decodePayAddress(payAddress);
+    return (
+      bytesToHex(KeyPair.derivePublicKey(secret(keys.encryptionPrivateKey))) === bytesToHex(of.encryptionPublicKey) &&
+      bytesToHex(KeyPair.derivePublicKey(secret(keys.discoveryPrivateKey))) === bytesToHex(of.discoveryPublicKey) &&
+      bytesToHex(NullifierKeyPair.derivePublicKey(secret(keys.nullifierKey))) === bytesToHex(of.nullifierKeyCommitment) &&
+      keys.discoveryPublicKey.toLowerCase() === bytesToHex(of.discoveryPublicKey)
+    );
+  } catch {
+    // Not every number is a key.
+    return false;
+  }
 }
 
 /** Turns one network of AnomaPay's settings into the shape the toolkit works with. */

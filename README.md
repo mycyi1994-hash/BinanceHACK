@@ -114,17 +114,19 @@ And the phone app itself is watched. While the real screens are pressed through 
 </p>
 
 1. **Open an account.** One tap. No name, no email, no waiting: an AnomaPay account is a set of keys.
-2. **Put in a little USDT.** Send it to your own deposit address from an exchange or a wallet. The bot tells
-   you when it is there, and one tap moves it in. The first time only, that address also needs about a cent of
-   BNB for the network fee; whoever runs the bot can [have it pay that](#host-it).
+2. **Put in a little USDT.** Send it to your own deposit address from an exchange or a wallet. The address
+   stands on the phone alone, which works it out from its key; the chat never names one, so nobody can slip in
+   another. The bot tells you when the money is there, and one tap moves it in. The first time only, that
+   address also needs about a cent of BNB for the network fee; whoever runs the bot can
+   [have it pay that](#host-it).
 3. **Order in the chat, approve on the phone.** Type `buy 10 PEPE` or tap a button. The phone shows what you
    get, the fee, and what others will see. AnomaPay then needs about a minute for the proof that hides you.
    You can close the phone; the bot tells you when it is done.
 4. **Look back as a stranger.**
 
 Counted on the real screens, and counted again on every push: a first practice trade takes **five taps** after
-Start. With real money it is **sixteen**, besides the steps at your exchange: two for the account, six to write
-down and prove the 24 words, three to put money in and five for the trade.
+Start. With real money it is **seventeen**, besides the steps at your exchange: two for the account, six to
+write down and prove the 24 words, four to put money in and five for the trade.
 
 There are 31 things to trade, all paid in USDT: 11 memecoins, 12 of Binance's tokenized stocks such as Tesla
 and NVIDIA, and 8 coins, among them BNB, ETH and gold. The bot reads whole sentences in English and Korean:
@@ -177,7 +179,7 @@ And these see more than a stranger does:
 | Who | What they see | What they cannot do |
 |---|---|---|
 | **AnomaPay's servers** | Each trade, because they make the proof, and which trades belong to one account | Sign for you. They are not told a name |
-| **The bot's server** | Your balance, your orders, your Telegram number and your deposit address. It writes them down only encrypted, but it holds the password too. The app inside Telegram comes from it, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
+| **The bot's server** | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, your Telegram number and your deposit address. It writes them down only encrypted, but it holds the password too. See-only keys cannot be changed, so whoever copied them goes on seeing until you open a new account. The app inside Telegram comes from this server, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
 | **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone shows the screens and stores your key, so you trust it the way you trust the phone |
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. Then nobody warns you
@@ -185,6 +187,8 @@ either.
 
 What the project itself takes care not to give away:
 
+- The bot gets an account's see-only keys only after you were told or asked. A link that somebody made with
+  their own Telegram sign-in gives their bot nothing when you open it in a browser.
 - The phone asks for all prices at once, never only for the coins you hold.
 - It counts other people's records at moments that are the same for everybody, never at the time of your own
   deposit or trade.
@@ -202,6 +206,9 @@ Further limits:
 - **A trade takes about a minute**, most of it for AnomaPay's proof. This is not a tool for being first.
 - **Nobody has audited this project.** Start with very little money. AnomaPay itself was audited (link above).
 - **The key is on one phone.** Without the 24 words nobody can bring it back.
+- **A bot that only looks like this one** can show you a copy of these screens and take what you type there.
+  Look at the name above the chat, [@AnomaEASYbot](https://t.me/AnomaEASYbot), before you open an account or
+  type your 24 words. The real screens close when another bot opens them.
 - **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage.
 - **AnomaPay is closed in some countries**, among them the United States. Practice works everywhere.
 - AnomaPay's terms allow personal use by adults. This project charges nothing.
@@ -218,7 +225,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 400 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 164 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 180 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |

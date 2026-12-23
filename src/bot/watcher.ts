@@ -3,12 +3,13 @@
 // That is how the bot can say "money arrived" or "your order went through" on its own. It cannot
 // move money: the only keys it ever holds for an account are see-only.
 import type { Hex, PrivateKeyAccount } from 'viem';
+import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { balancesOf, loadSettled } from '../core/balance.js';
 import { type DepositState, depositState, sendGas } from '../core/chain.js';
 import { type ChainSettings, cashToken, numberOf, toUnits } from '../core/config.js';
 import type { Engine, Reply } from './engine.js';
-import type { Records, ViewKeys } from './records.js';
+import type { Records } from './records.js';
 import type { Sealer } from './store.js';
 
 export interface WatcherOptions {
@@ -85,10 +86,9 @@ export class Watcher {
     if (!account?.sealedViewKeys) return false;
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
-    const read = { discoveryPublicKey: keys.discoveryPublicKey as Hex, discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex, payAddress: account.payAddress };
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
-    const found = await loadSettled(this.o.indexer, read, this.o.chain);
+    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain);
     if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
     if (!this.o.store.has(userId) || this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;

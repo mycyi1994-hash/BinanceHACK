@@ -14,8 +14,8 @@ import { WORDS, type Words } from './texts.js';
 
 export interface EngineOptions {
   store: Records;
-  /** Encrypts the see-only keys before they are kept. `fits`: whether it can open what was kept. */
-  sealer: { seal(plain: string): string; fits(sealed: string): boolean };
+  /** Encrypts the see-only keys before they are kept. */
+  sealer: { seal(plain: string): string };
   chain: ChainSettings;
   prices: PriceSource;
   /** practice: pretend money only. live: real accounts too; their orders are signed on the phone. */
@@ -61,6 +61,12 @@ export function openDesk(o: EngineOptions) {
   const pricesOf = async (symbols: string[]): Promise<Record<string, number>> => (symbols.length ? prices.prices(symbols).catch(() => ({})) : {});
   const priceOf = async (symbol: string): Promise<number | undefined> => (await pricesOf([symbol]))[symbol];
   const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: 'menu' }];
+  /**
+   * The chat never names a deposit address: only the phone works it out from its key. So nobody can
+   * slip in an address of theirs, not even somebody who has got hold of this server.
+   */
+  const toDeposit = (u: UserRecord): Button => ({ text: words(u).b.add, webApp: screen('?screen=deposit') });
+  const toSend = (u: UserRecord): Button => ({ text: words(u).b.out, webApp: screen('?screen=withdraw') });
 
   function spentToday(u: UserRecord, m: Money): number {
     return m.spent.day === dayIn(zone(u), clock()) ? m.spent.amount : 0;
@@ -72,7 +78,7 @@ export function openDesk(o: EngineOptions) {
     if (dayIn(zone(u), at) === today) m.spent = { day: today, amount: Math.max(0, spentToday(u, m) + spend) };
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, spentToday, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, toDeposit, toSend, spentToday, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

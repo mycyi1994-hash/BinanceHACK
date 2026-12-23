@@ -12,6 +12,7 @@ import { wordlist } from '@scure/bip39/wordlists/english';
 import { parseTransaction } from 'viem';
 import { depositAccountFromSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
+import { shortAddress } from '../src/core/format.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { COARSE, type World, chain, goThrough, newWorld, openStage } from './walk/stage.js';
@@ -830,8 +831,8 @@ const acts: Record<string, () => Promise<void>> = {
     const t = await stage.phone(world, { patience: { total: 2500, pause: 300 } });
     const at = (query: string) => `${web}?${query}${signedIn(ID)}`;
     await open(t, at('screen=create'));
-    const { browser } = await keyIn(t);
-    check('telegram: the see-only keys reached the bot, the signing key did not', Boolean(store.user(ID).account?.payAddress) && Boolean(browser) && !JSON.stringify([store.user(ID), sent]).includes(browser!.slice(2)));
+    const { secure } = await keyIn(t);
+    check('telegram: the see-only keys reached the bot, the signing key did not', Boolean(store.user(ID).account?.payAddress) && Boolean(secure) && !JSON.stringify([store.user(ID), sent]).includes(secure!.slice(2)));
     await visit(t, at('screen=eye'));
     await t.getByText('남보다 더 보는 곳').waitFor();
     check('telegram: the stranger view also names the ones that see more, the bot itself first', /남보다 더 보는 곳 봇 서버 .*텔레그램 .*AnomaPay /.test(await text(t)), (await text(t)).split('남보다 더 보는 곳')[1]?.slice(0, 160));
@@ -1054,8 +1055,9 @@ const acts: Record<string, () => Promise<void>> = {
     await proveWords(p, (what) => tap(p, what));
     const proof = lap();
     await until(() => sent.some((m) => m.to === B));
-    const copied = (await engine.onText(B, 'deposit')).flatMap((r) => r.buttons ?? []).flat().find((x: any) => x.copy)?.copy;
-    if (copied === store.user(B).account!.depositAddress) taps++; // "Copy the address"
+    await tap(p, '#add');
+    await tap(p, '#copy');
+    await until(async () => /Copied/.test(await text(p, '#toast')));
     world.deposit = { token: usdt(100), gas: 10n ** 15n, allowance: 0n };
     await visit(p, (await press(B, engine.onDepositWaiting(B, 100), 'Move it in')).opens);
     await tap(p, '#move');
@@ -1064,7 +1066,7 @@ const acts: Record<string, () => Promise<void>> = {
     const [seen, steps] = await world.records.look(store.user(B).account!.payAddress);
     await order(p, B, (await press(B, await engine.onBalances(B, seen, steps), 'Buy')).replies);
     const trade = lap();
-    check('taps: with real money two for the account, six for the 24 words, three to put money in, five for the trade', [account, proof, money, trade].join() === '2,6,3,5', [account, proof, money, trade].join(' + '));
+    check('taps: with real money two for the account, six for the 24 words, four to put money in, five for the trade', [account, proof, money, trade].join() === '2,6,4,5', [account, proof, money, trade].join(' + '));
   },
 
   async 'a second phone'() {
@@ -1126,10 +1128,13 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('[data-do=other]').click();
     check('another account: the first one still lies on this phone', (await text(p, '.sheet')).includes(first), (await text(p, '.sheet')).slice(0, 90));
     await p.locator('#openthis').click();
-    await p.locator('.stampmark').waitFor();
-    await p.locator('#home').click();
+    await p.locator('#yes').waitFor();
+    const asks = await text(p);
+    check('another account: opened again, it asks which of the two the bot is to watch, and names both', /다른 계좌를 열었습니다/.test(asks) && /한 번에 한 계좌만/.test(asks) && [first, second].every((x) => asks.includes(shortAddress(x))) && store.user(ID).account!.payAddress === second, asks.slice(0, 220));
+    await shot(p, 'other-open');
+    await p.locator('#yes').click();
     await home(p);
-    check('another account: opened again, it is the same as before', (await accountOf(p)) === first);
+    check('another account: opened again, it is the same as before, and after a yes the bot watches it', (await accountOf(p)) === first && store.user(ID).account!.payAddress === first);
 
     // One of the two is taken off the phone. The other one is not out of sight then: it opens.
     await p.locator('[data-do=settings]').click();
@@ -1140,12 +1145,13 @@ const acts: Record<string, () => Promise<void>> = {
     await home(p);
     await p.locator('[data-do=settings]').click();
     await p.locator('[data-do=remove]').click();
+    check('two accounts: before one is taken off the phone, it says that the bot goes on watching it', /계속 지켜봅니다/.test(await text(p, '.sheet')), await text(p, '.sheet'));
     await p.locator('.sheet #forget').click();
-    await p.locator('.stampmark').waitFor();
+    await p.locator('#no').waitFor();
     check('two accounts: when one is taken off the phone, the other one opens', /다른 계좌를 열었습니다/.test(await text(p)), (await text(p)).slice(0, 90));
-    await p.locator('#home').click();
+    await p.locator('#no').click();
     await home(p);
-    check('two accounts: and it is the right one', (await accountOf(p)) === second);
+    check('two accounts: and it is the right one, and after a no the bot watches what it watched before', (await accountOf(p)) === second && store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p, '#notices')));
     await p.locator('[data-do=settings]').click();
     await p.locator('[data-do=remove]').waitFor();
     await pause(500);
@@ -1200,37 +1206,124 @@ const acts: Record<string, () => Promise<void>> = {
     await t.locator('[data-do=other]').click();
     check('the app was installed again: accounts that were put aside come back too', hidden === 0 && (await text(t, '.sheet')).includes(before), await text(t, '.sheet'));
 
-    // An older Telegram without such storages: the browser's own has to do.
+    // An older Telegram without such storages: the browser's own has to do. A page that somebody
+    // else's link has opened in some app looks just like that. So here the bot is given nothing
+    // before a yes, not even a new account.
+    const NEW = ID + 1;
+    engine.see(NEW, 'ko');
+    const older = `${web}?screen=create${signedIn(NEW, 'ko', '7.0')}`;
     const old = await stage.phone(newOne());
-    await visit(old, `${web}?screen=create${signedIn(ID + 1, 'ko', '7.0')}`);
+    await visit(old, older);
     await old.locator('#open').click();
     await old.locator('.stampmark').waitFor();
     check('an older Telegram: the key goes where it can be kept, and the screen says where', (await keyIn(old)).browser !== null && /이 브라우저에만/.test(await text(old)));
+    check('an older Telegram: a new account is not given to the bot by itself, and the screen says so', !store.user(NEW).account && /봇이 이 계좌를 보고 있지 않습니다/.test(await text(old, '#bot')), await text(old, '#bot'));
+    await old.locator('[data-do=watch]').click();
+    await old.locator('#yes').waitFor();
+    const question = await text(old);
+    check('an older Telegram: before a yes, it says whose Telegram this is, what they will see, and to beware of links', /텔레그램 계정 T에서 열렸습니다/.test(question) && /지난 거래와 앞으로의 거래/.test(question) && /보낸 링크로 들어왔다면 켜지 마세요/.test(question), question.slice(0, 260));
+    await shot(old, 'ask-watch');
+    await old.locator('#no').click();
+    await old.locator('#words').waitFor();
+    check('an older Telegram: a no leads back to the new account, which now belongs to nobody else', !store.user(NEW).account && /다른 누구에게도 없습니다/.test(await text(old, '#bot')), await text(old, '#bot'));
+    await visit(old, older);
+    await home(old);
+    check('an older Telegram: a no is kept, and not asked again', !store.user(NEW).account && !/보고 있지 않습니다/.test(await text(old)));
+    await old.locator('[data-do=settings]').click();
+    await old.locator('[data-do=watch]').click();
+    await old.locator('#yes').click();
+    await old.locator('[data-do=watch][aria-checked=true]').waitFor();
+    check('an older Telegram: whoever changes their mind finds it in the settings', store.user(NEW).account?.payAddress !== undefined && said(NEW).some((x) => /계좌가 생겼습니다/.test(x)), flat(said(NEW)).slice(0, 120));
+  },
+
+  async 'the 24 words, typed inside Telegram'() {
+    // An account that comes back has a past. The bot sees all of it once it has the see-only keys, so it gets them only after a yes.
+    const ID = 9292;
+    const at = (query: string) => `${web}?${query}${signedIn(ID)}`;
+    const world = newOne();
+    const before = await stage.phone(newOne());
+    await open(before);
+    const words = wordsOf((await keyIn(before)).browser);
+    const typed = async (p: any) => {
+      await visit(p, at('screen=create'));
+      await p.locator('#words').click();
+      await p.locator('textarea').fill(words);
+      await p.locator('#go').click();
+      await p.locator('#yes').waitFor();
+    };
+    engine.see(ID, 'ko');
+    const p = await stage.phone(world);
+    await visit(p, at('screen=create'));
+    await p.locator('#open').waitFor();
+    check('telegram: what the bot gets of a new account stands beside the button that opens one', /볼 수만 있고 돈은 못 쓰는 열쇠/.test(await text(p)), (await text(p)).slice(-220));
+    await typed(p);
+    check('telegram: the 24 words bring the account back, and the bot is told only after a yes', /계좌를 되찾았습니다 봇이 이 계좌를 지켜볼까요\?/.test(await text(p)) && /텔레그램 계정 T에서 열렸습니다/.test(await text(p)) && !store.user(ID).account && said(ID).length === 0 && !world.requests.some((r) => r.includes('viewKeys')), (await text(p)).slice(0, 200));
+    await shot(p, 'back-ask');
+    await p.locator('#no').click();
+    await home(p);
+    check('telegram: after a no the account is open and the bot knows nothing of it', !store.user(ID).account && !world.requests.some((r) => r.includes('viewKeys')) && !/보고 있지 않습니다/.test(await text(p)));
+    const q = await stage.phone(newOne());
+    await typed(q);
+    await q.locator('#yes').click();
+    await home(q);
+    const chat = sent.filter((m) => m.to === ID).at(-1);
+    check('telegram: after a yes the bot watches it, and sends nobody to words that they have just typed', Boolean(store.user(ID).account) && /이제부터 이 계좌를 지켜봅니다/.test(chat?.text ?? '') && !chat!.links.some((x) => x.includes('screen=backup')), flat(chat?.text ?? '').slice(0, 120));
+    check('telegram: and the settings say so', await (async () => {
+      await q.locator('[data-do=settings]').click();
+      return (await q.locator('[data-do=watch][aria-checked=true]').count()) === 1;
+    })());
   },
 
   async 'a link from somebody else'() {
-    // Anybody can send a link that opens this page signed in as the sender. The one who opens it must not hand over anything by that.
+    // Anybody can send a link that carries their own sign-in. Opened in a browser, nothing that is
+    // done there may reach the sender: no account, no words, not even that somebody was there.
     const EVIL = 9191;
-    const p = await stage.phone(newOne());
-    await open(p);
-    await home(p);
     engine.see(EVIL, 'ko');
-    const at = (query: string) => `${web}?${query}${signedIn(EVIL)}`;
-    await visit(p, at(''));
+    const link = (query: string) => `${web}?${query}${signedIn(EVIL)}`;
+    const [mine, fresh, back] = [newOne(), newOne(), newOne()];
+    const p = await stage.phone(mine, { telegram: 'none' });
+    await open(p);
+    const words = wordsOf((await keyIn(p)).browser);
+    await visit(p, link(''));
     await home(p);
     await pause(500);
-    check('somebody else\'s link: their bot learns nothing about this account', !store.user(EVIL).account && /봇이 이 계좌를 보고 있지 않습니다/.test(await text(p, '#notices')), await text(p, '#notices'));
-    await p.locator('[data-do=watch]').click();
-    await p.locator('#yes').waitFor();
-    check('somebody else\'s link: before a yes, it says whose Telegram this is', /텔레그램 계정 T에게 갑니다/.test(await text(p)), (await text(p)).slice(0, 200));
-    await p.locator('#no').click();
-    await home(p);
-    check('somebody else\'s link: a no is kept, and not asked again', !store.user(EVIL).account && !/보고 있지 않습니다/.test(await text(p)));
+    check('somebody else\'s link: a wallet that is open in this browser stays a wallet without a bot', !/봇/.test(await text(p)) && /다른 누구에게도|24개 단어/.test(await text(p)), (await text(p)).slice(0, 120));
+    check('somebody else\'s link: their sign-in is gone from the address, so nobody passes it on', !(await p.evaluate(() => location.href)).includes('tgWebAppData'));
+    const q = await stage.phone(fresh, { telegram: 'none' });
+    await visit(q, link('screen=create'));
+    await q.locator('#open').click();
+    await q.locator('.stampmark').waitFor();
+    check('somebody else\'s link: a new account opened there has nobody watching it', /다른 누구에게도 없습니다/.test(await text(q, '#bot')), await text(q, '#bot'));
+    const r = await stage.phone(back, { telegram: 'none' });
+    await visit(r, link('screen=create'));
+    await r.locator('#words').click();
+    await r.locator('textarea').fill(words);
+    await r.locator('#go').click();
+    await r.locator('.stampmark').waitFor();
+    await r.locator('#home').click();
+    await home(r);
+    await pause(500);
+    check('somebody else\'s link: words typed there stay there, too', !store.user(EVIL).account && said(EVIL).length === 0);
+    check('somebody else\'s link: not one request went to their bot', [mine, fresh, back].every((w) => w.requests.length > 0 && !w.requests.some((x) => /\/api\/|tgWebAppData|user%22|init-data/i.test(x))), [mine, fresh, back].flatMap((w) => w.requests.filter((x) => /\/api\//.test(x))).slice(0, 2).join(' '));
+
+    // A stranger's bot has this very page behind its own button. Telegram keeps the drawers of each
+    // bot apart, so what lies there comes from that bot, and what is laid there goes to it.
+    const foreign = newOne();
+    const g = await stage.phone(foreign);
+    await g.context().addInitScript((drawer: string) => void (location.protocol === 'http:' && localStorage.setItem('telegram-secure', drawer)), JSON.stringify({ 'seed-v1': (await keyIn(p)).browser }));
+    await visit(g, `${web}?screen=deposit${signedIn(9393, 'ko', '9.1', 'a stranger:TOKEN')}`);
+    await g.locator('#shut').waitFor();
+    await pause(500);
+    check('opened by a stranger\'s bot: said so, and there is nothing to press but "close"', /다른 봇이 연 화면/.test(await text(g)) && (await g.locator('#app button').count()) === 1 && !foreign.requests.some((x) => x.includes('galileo')), await text(g));
+    await g.locator('#shut').click();
+    check('opened by a stranger\'s bot: the page closes, and the bot has never met this person', (await g.evaluate(() => (window as any).__telegram.closed)) === 1 && !store.has(9393));
+    // The browser notes the bot's no by itself. It was wanted.
+    foreign.errors.splice(0, Infinity, ...foreign.errors.filter((e) => !/ 401 /.test(e)));
 
     // Another page has put the wallet inside itself.
-    const q = await stage.phone(newOne());
-    await q.setContent(`<iframe src="${web}" style="width:390px;height:700px"></iframe>`);
-    const inside = q.frameLocator('iframe');
+    const f = await stage.phone(newOne());
+    await f.setContent(`<iframe src="${web}" style="width:390px;height:700px"></iframe>`);
+    const inside = f.frameLocator('iframe');
     await inside.locator('#alone').waitFor();
     check('inside a foreign page: nothing of the wallet can be pressed', /다른 페이지 안에/.test(await inside.locator('#app').innerText()) && (await inside.locator('#open').count()) === 0);
   },
