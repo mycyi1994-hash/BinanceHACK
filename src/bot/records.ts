@@ -104,6 +104,8 @@ export interface UserRecord extends Money {
   waitForCrowd?: true | number;
   /** The language of the button next to the message box, once it was changed from English. */
   buttonLang?: Lang;
+  /** May a sentence that the bot cannot read go to Claude? Nothing here: the person has not been asked yet. */
+  askClaude?: boolean;
   /** Telegram says this person has blocked the bot. Cleared when they write again. */
   blocked?: boolean;
   /** When the hidden balance was last read from the chain. */

@@ -25,6 +25,9 @@ const text = (t: string, o: { chatType?: 'private' | 'group'; lang?: string } = 
     ...(t.startsWith('/') ? { entities: [{ type: 'bot_command' as const, offset: 0, length: t.split(' ')[0].length }] } : {}),
   },
 });
+/** A message without text of its own: a photo, or a note by Telegram. */
+const of = (what: object) => ({ update_id: updateId++, message: { message_id: 5000 + updateId, date: 0, from: person(), chat: { id: 5, type: 'private' as const, first_name: 'U' }, ...what } });
+const edited = (message_id: number, t: string) => ({ update_id: updateId++, edited_message: { message_id, date: 0, edit_date: 1, text: t, from: person(), chat: { id: 5, type: 'private' as const, first_name: 'U' } } });
 const tap = (data: string, messageId = 1) => ({
   update_id: updateId++,
   callback_query: { id: String(updateId), from: person(), chat_instance: 'x', data, message: { message_id: messageId, date: 0, chat: { id: 5, type: 'private' as const, first_name: 'U' } } },
@@ -366,14 +369,131 @@ describe('telegram wiring', () => {
     calls.length = 0;
     const update = text(words);
     await hear(update);
-    expect(calls.map((c) => c.method)).toEqual(['sendChatAction', 'deleteMessage', 'sendMessage']);
-    expect(calls[1].payload).toEqual({ chat_id: 5, message_id: update.message.message_id });
-    expect(calls[2].payload.text).toContain('I deleted your message');
+    expect(calls.map((c) => c.method)).toEqual(['deleteMessage', 'sendMessage']);
+    expect(calls[0].payload).toEqual({ chat_id: 5, message_id: update.message.message_id });
+    expect(calls[1].payload.text).toContain('I deleted your message');
 
     const old = setup({ answer: (method) => (method === 'deleteMessage' ? { ok: false, error_code: 400, description: 'Bad Request: message can\'t be deleted' } : undefined) });
     await old.hear(text(words));
     expect(old.sent().at(-1)!.payload.text).toContain('Please delete your message now');
     expect(JSON.stringify(old.calls)).not.toContain(words.split(' ').slice(0, 3).join(' '));
+  });
+
+  it('takes it out of any kind of message, also from somebody who has sent too many', async () => {
+    const words = seedToWords(newSeed());
+    const { hear, calls, sent, engine } = setup();
+    engine.see(5, 'en');
+    const kinds: Record<string, unknown> = {
+      'under a photo': of({ photo: [{ file_id: 'x', file_unique_id: 'x', width: 1, height: 1 }], caption: words }),
+      'behind a command': text(`/start ${words}`),
+      'in a command nobody knows': text(`/restore ${words}`),
+      'in an earlier message that was changed': edited(77, words),
+    };
+    for (const [name, update] of Object.entries(kinds)) {
+      calls.length = 0;
+      await hear(update);
+      const { message_id } = Object.values(update as object)[1];
+      expect(calls.map((c) => c.method), name).toEqual(['deleteMessage', 'sendMessage']);
+      expect(calls[0].payload, name).toEqual({ chat_id: 5, message_id });
+      expect(calls[1].payload.text, name).toContain('That looked like the secret words of an account');
+    }
+    for (let i = 0; i < 25; i++) await hear(text('menu'));
+    expect(sent().at(-1)!.payload.text).toContain('a lot at once');
+    calls.length = 0;
+    for (let i = 0; i < 9; i++) await hear(text(words));
+    // Every one of them goes, but five answers in twenty seconds are enough, and four were given above.
+    expect(calls.filter((c) => c.method === 'deleteMessage')).toHaveLength(9);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('takes it out at once, even while an earlier message is still being answered', async () => {
+    const { bot, calls, idle, engine } = setup();
+    let free = () => {};
+    const onText = engine.onText.bind(engine);
+    engine.onText = async (id, said, message) => {
+      if (said === 'balance') await new Promise<void>((ok) => (free = ok));
+      return onText(id, said, message);
+    };
+    await bot.handleUpdate(text('balance') as never);
+    await bot.handleUpdate(text(seedToWords(newSeed())) as never);
+    await new Promise((ok) => setTimeout(ok, 5));
+    expect(calls.map((c) => c.method)).toEqual(['sendChatAction', 'deleteMessage']);
+    free();
+    await idle();
+    expect(calls.filter((c) => c.method === 'sendMessage')).toHaveLength(2);
+  });
+
+  it('takes out all the messages in which it came bit by bit, and says so if one of them stays', async () => {
+    const six = ['abandon ability able about above absent', 'absorb abstract absurd abuse access accident'];
+    const { hear, calls, sent } = setup();
+    const [first, second] = six.map((t) => text(t));
+    await hear(first);
+    expect(calls.some((c) => c.method === 'deleteMessage')).toBe(false);
+    await hear(second);
+    const gone = () => calls.filter((c) => c.method === 'deleteMessage').map((c) => c.payload.message_id);
+    expect(gone()).toEqual([second.message.message_id, first.message.message_id]);
+    expect(sent().at(-1)!.payload.text).toContain('I deleted your messages');
+    // One of them is two days old: Telegram does not let the bot delete it any more.
+    const stays = setup({ answer: (method, _, nth) => (method === 'deleteMessage' && nth === 1 ? { ok: false, error_code: 400, description: 'Bad Request: message can\'t be deleted' } : undefined) });
+    const last = text(six[1]);
+    await stays.hear(text(six[0]));
+    await stays.hear(last);
+    expect(stays.sent().at(-1)!.payload.text).toContain('Please delete your messages now');
+    // Nothing of it is remembered. Whoever writes something else over the words has not sent anything new.
+    const said = stays.sent().length;
+    await stays.hear(edited(last.message.message_id, 'xxx'));
+    expect(stays.sent()).toHaveLength(said);
+  });
+
+  it('reads what somebody typed last once more when they correct it', async () => {
+    const { hear, sent, store, calls } = setup();
+    await hear(text('/start practice'));
+    const [older, slip] = [text('menu'), text('buy 10 peep')];
+    await hear(older);
+    await hear(slip);
+    expect(sent().at(-1)!.payload.text).toContain('“peep” is not on AnomaPay’s list');
+    const answers = () => sent().length;
+    let before = answers();
+    await hear(edited(slip.message.message_id, 'buy 10 pepe'));
+    expect(answers()).toBe(before + 1);
+    expect(sent().at(-1)).toMatchObject({ method: 'sendMessage', payload: { text: expect.stringContaining('Buy Pepe (PEPE) with 10 USDT') } });
+    expect(store.pending(5)).toHaveLength(1);
+    // Telegram reports it again without any change, or an older message is changed: no second order.
+    before = answers();
+    await hear(edited(slip.message.message_id, 'buy 10 pepe'));
+    await hear(edited(older.message.message_id, 'buy 20 pepe'));
+    expect(answers()).toBe(before);
+    expect(store.pending(5)).toHaveLength(1);
+    // A correction is nothing that whoever had themselves forgotten still wants, nor does it make them known again.
+    const leaving = text('/forget');
+    await hear(leaving);
+    await hear(tap('forget:yes'));
+    before = calls.length;
+    await hear(edited(leaving.message.message_id, 'buy 30 pepe'));
+    expect(calls).toHaveLength(before);
+    expect(store.has(5)).toBe(false);
+  });
+
+  it('says once that it reads only text, for a whole album too, and nothing to what Telegram itself writes', async () => {
+    const file = { file_id: 'x', file_unique_id: 'x' };
+    const photo = { photo: [{ ...file, width: 1, height: 1 }] };
+    const kinds = [
+      photo, { sticker: { ...file, type: 'regular', width: 1, height: 1, is_animated: false, is_video: false } }, { voice: { ...file, duration: 1 } }, { video_note: { ...file, length: 1, duration: 1 } }, { document: file },
+      { audio: { ...file, duration: 1 } }, { video: { ...file, width: 1, height: 1, duration: 1 } }, { animation: { ...file, width: 1, height: 1, duration: 1 }, document: file }, { contact: { phone_number: '1', first_name: 'x' } },
+      { location: { latitude: 1, longitude: 1 } }, { poll: { id: 'x' } }, { dice: { emoji: '🎲', value: 1 } }, { story: { id: 1 } }, { paid_media: { star_count: 1, paid_media: [] } }, { game: { title: 'x' } }, { checklist: { title: 'x', tasks: [] } },
+    ];
+    for (const kind of kinds) {
+      const { hear, sent } = setup();
+      await hear(of(kind));
+      expect(sent().map((c) => c.payload.text), Object.keys(kind)[0]).toEqual([expect.stringContaining('I can only read text')]);
+    }
+    const { hear, sent } = setup();
+    for (let i = 0; i < 5; i++) await hear(of({ ...photo, media_group_id: '1' }));
+    expect(sent()).toHaveLength(1);
+    const quiet = setup();
+    const notes = [{ message_auto_delete_timer_changed: { message_auto_delete_time: 86_400 } }, { pinned_message: text('x').message }, { chat_background_set: { type: {} } }, { write_access_allowed: {} }, { something_new: {} }];
+    for (const note of notes) await quiet.hear(of(note));
+    expect(quiet.sent()).toEqual([]);
   });
 
   it('answers every command it lists', async () => {

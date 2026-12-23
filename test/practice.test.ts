@@ -5,6 +5,7 @@ import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
 import { CASH_SYMBOL, toUnits } from '../src/core/config.js';
 import { PRACTICE_FEE, PRACTICE_GRANT, newBook, practiceTrade, topUp } from '../src/core/practice.js';
+import { DEFAULT_RULES } from '../src/core/rules.js';
 
 const kept = new Map<string, string>();
 const market = { price: 0.000005, asked: 0, market: async (symbols: string[]) => (market.asked++, market.price ? Object.fromEntries(symbols.map((s) => [s, { price: market.price }])) : {}) };
@@ -128,9 +129,10 @@ describe('the practice account inside Telegram', () => {
       return new Response(JSON.stringify(answer[1]), { status: answer[0] });
     });
     const books = new ServerBooks();
-    answer = [200, { practice: { cash: 42, positions: [], trail: [] } }];
+    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, waiting: false, paysGas: false };
+    answer = [200, { ...me, practice: { cash: 42, positions: [], trail: [] } }];
     expect((await purse(books as never).balances()).bySymbol.get('USDT')).toBeGreaterThan(toUnits('41.999999', 18));
-    answer = [200, { practice: null }];
+    answer = [200, { ...me, practice: null }];
     await expect(books.read()).rejects.toMatchObject({ problem: { code: 'practiceOver' } });
     answer = [200, { received: 7 }];
     expect(await books.trade('buy', 'PEPE', 10)).toBe(7);

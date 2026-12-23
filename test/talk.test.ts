@@ -1,9 +1,9 @@
 // Typed sentences in the chat, from the words to what the bot does: what it asks back, what it
 // remembers of its own question, and what it never takes for an order.
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { newSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import type { Intent } from '../src/core/orders.js';
@@ -27,7 +27,7 @@ async function talk(o: Partial<EngineOptions> & { lang?: 'en' | 'ko'; practice?:
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', now: () => now, ...rest });
   engine.see(ME, lang);
   if (practice) await engine.onStart(ME, 'practice');
-  const say = (text: string) => engine.onText(ME, text);
+  const say = (text: string, message?: number) => engine.onText(ME, text, message);
   const press = (data: string) => engine.onButton(ME, data);
   /** Buys with pretend money, through to the end. */
   const buy = async (text: string) => {
@@ -266,21 +266,38 @@ describe('"cancel", typed', () => {
 });
 
 describe('the secret of an account, typed into the chat', () => {
-  const words = seedToWords(newSeed());
+  /** Always the same: what the bot makes of a few words side by side depends on the words. */
+  const wordsOf = (no: number) => seedToWords(new Uint8Array(createHash('sha256').update(String(no)).digest())).split(' ');
+  const list = wordsOf(0);
+  const words = list.join(' ');
   const key = `0x${'5e'.repeat(32)}`;
+  /** A bot whose helper is switched on, and may be asked. */
+  const watched = async () => {
+    const heard: string[] = [];
+    const bot = await talk({ understand: async (t) => (heard.push(t), null) });
+    await bot.press('claude:on');
+    return { ...bot, heard };
+  };
+  const numbered = (sign: string, between = ' ') => list.map((w, i) => sign.replace('#', String(i + 1)) + w).join(between);
 
   it('is recognised in any form, answered first, and kept nowhere', async () => {
-    const heard: string[] = [];
-    const { store, say, press } = await talk({ understand: async (t) => (heard.push(t), null) });
+    const { store, heard, say, press } = await watched();
     await press('buy:c:PEPE');
     const kept = () => JSON.stringify((store as unknown as { data: unknown }).data);
     const before = kept();
-    const list = words.split(' ');
-    const forms = [words, words.toUpperCase(), list.map((w, i) => `${i + 1}. ${w}`).join('\n'), `my words: ${words}`, list.slice(0, 12).join(', '), key, key.slice(2), `key ${key}`];
+    const between = [' ', '\n', '\t', ', ', ',', ' / ', '/', ' | ', '|', '_', '=', ' → ', '-', ' - ', '、', ';', ' \u200b', '\u00a0', '+', '&', ' · '].map((sign) => list.join(sign));
+    const forms = [
+      ...between, words.toUpperCase(), words.replace(/[a-z]/g, (x) => String.fromCodePoint(x.codePointAt(0)! + 0xfee0)),
+      numbered('#. ', '\n'), numbered('#. '), numbered('#.', ''), numbered('#/ '), numbered('(#) '), numbered('#', ''), numbered('• ', '\n'), numbered('* ', '\n'), numbered('[#] ', '\n'),
+      JSON.stringify(list), list.map((w) => `"${w}"`).join(' '), list.map((w) => `'${w}'`).join(','), list.map((w) => `“${w}”`).join(' '), list.map((w) => `<li>${w}</li>`).join(''),
+      numbered('no. #: '), numbered('#번 '), numbered('단어#: ', '\n'),
+      `my words: ${words}`, `/restore ${words}`, `내 단어 ${words}`, `1-12: ${list.slice(0, 12).join(' ')}`, `the first eight are ${list.slice(0, 8).join(' ')}, ok?`, [...list.slice(0, 5), 'abandn', ...list.slice(6, 11), 'abuot'].join(' '),
+      key, key.slice(2), `key ${key}`, `${key.slice(2).replace(/(.{4})/g, '$1 ')}`, `my key is 0x${key.slice(2).replace(/(.{8})/g, '$1\n')}`,
+    ];
     for (const text of forms) {
       const [reply] = await say(text);
-      expect(reply.text, text.slice(0, 20)).toContain('I deleted your message');
-      expect(reply.wipe, text.slice(0, 20)).toContain('Please delete your message now');
+      expect(reply.text, text.slice(0, 40)).toContain('I deleted your message<');
+      expect(reply.wipe, text.slice(0, 40)).toContain('Please delete your message now<');
     }
     expect(heard).toEqual([]);
     // Not one letter of it, and nothing else either: what is kept is the same as before.
@@ -290,13 +307,98 @@ describe('the secret of an account, typed into the chat', () => {
   it('is recognised before somebody has an account too', async () => {
     const { say } = await talk({ practice: false, lang: 'ko' });
     expect(said(await say(words))).toContain('보내신 글을 지웠습니다');
+    // In pieces as well, although whoever has no account is shown the way to one for anything else.
+    expect(said(await say(list.slice(0, 5).join(' ')))).toContain('혹시 계좌의 비밀 단어였다면');
+    expect((await say(list.slice(5, 10).join(' ')))[0].wipe).toBeTruthy();
+    expect(said(await say('뭐라고'))).toContain('아직 계좌가 없습니다');
   });
 
   it('is not seen in an order, an address, a link or a chat', async () => {
     const { say } = await talk();
-    for (const text of ['buy 10 usdt of pepe', '0x25d887ce7a35172c62febfd67a1856f20faebb00', `https://bscscan.com/tx/${key}`, 'can you please tell me what the best coin to buy is right now because I have no idea']) {
-      expect((await say(text))[0].wipe, text).toBeUndefined();
+    const plain = [
+      'buy 10 usdt of pepe', '0x25d887ce7a35172c62febfd67a1856f20faebb00', `https://bscscan.com/tx/${key}`, 'can you please tell me what the best coin to buy is right now because I have no idea',
+      'what can you tell me about this coin right now', 'You can have any picture you like, but not that one', 'sell all my pepe and all my bnb and everything else that is there',
+    ];
+    for (const text of plain) expect((await say(text))[0].wipe, text).toBeUndefined();
+  });
+
+  it('is recognised in pieces, and all of them are taken out', async () => {
+    const { heard, say } = await watched();
+    const six = [0, 6, 12, 18].map((i) => list.slice(i, i + 6).join(' '));
+    // Six words may be a sentence. They go nowhere, and the person hears what to do if they were not.
+    const [first] = await say(six[0], 501);
+    expect(first.wipe).toBeUndefined();
+    expect(first.text).toContain('If these were secret words of an account, delete your message now');
+    const [second] = await say(six[1], 502);
+    expect(second).toMatchObject({ text: expect.stringContaining('I deleted your messages<'), wipe: expect.stringContaining('Please delete your messages now<'), wipeAlso: [501] });
+    // Whoever goes on is stopped each time. What is gone already is not taken out again.
+    expect((await say(six[2], 503))[0]).toMatchObject({ text: expect.stringContaining('I deleted your message<'), wipeAlso: [] });
+    expect(heard).toEqual([]);
+  });
+
+  it('is recognised in pieces whatever the words are, also where the bot takes some of them for a request', async () => {
+    const { heard, say } = await watched();
+    const late: string[] = [];
+    let understood = 0;
+    for (let no = 1; no <= 400; no++) {
+      const all = wordsOf(no);
+      await say('buy 10 pepe');
+      const pieces = [0, 6, 12, 18].map((i) => all.slice(i, i + 6).join(' '));
+      const seen = new Set<number>();
+      const missed: number[] = [];
+      for (const [i, piece] of pieces.entries()) {
+        const [reply] = await say(piece, i);
+        if (reply.wipe) for (const n of [i, ...reply.wipeAlso!]) seen.add(n);
+        else if (!reply.text.includes('If these were secret words')) missed.push(i);
+      }
+      understood += missed.length;
+      // At most one of the four stays in the chat: a last one that the bot took for a request.
+      if (seen.size < 3) late.push(all.join(' '));
     }
+    expect(late).toEqual([]);
+    expect(understood).toBeGreaterThan(20);
+    expect(heard).toEqual([]);
+  });
+
+  it('is recognised word by word, with a word the bot knows among them, but not in what people say to it', async () => {
+    const { heard, say, press, wait } = await watched();
+    const some = ['abandon', 'ability', 'abstract', 'absurd', 'abuse', 'acid', 'acoustic', 'acquire', 'across', 'actress'];
+    for (const [i, word] of some.slice(0, 6).entries()) expect((await say(word, i))[0].wipe, word).toBeUndefined();
+    // "help" is one of the 2,048 words as well. It gets its answer, and the row goes on; a number does no harm either.
+    expect(said(await say('help', 77))).toContain('What you can type');
+    await say('7', 78);
+    for (const [i, word] of some.slice(6, 9).entries()) expect((await say(word, 6 + i))[0].wipe, word).toBeUndefined();
+    expect((await say(some[9], 9))[0]).toMatchObject({ wipe: expect.any(String), wipeAlso: [0, 1, 2, 3, 4, 5, 77, 6, 7, 8] });
+    expect(heard).toEqual([]);
+    // Any other word in between ends the row, and so do ten minutes.
+    const nine = some.slice(0, 9).join(' ').split(' ');
+    const row = async () => {
+      for (const word of nine) expect((await say(word))[0].wipe, word).toBeUndefined();
+    };
+    await say('buy 10 pepe');
+    await row();
+    await say('that was my list');
+    await row();
+    wait(10 * 60_000 + 1);
+    await row();
+    // So does being forgotten: it is somebody new who types the tenth.
+    await press('forget:yes');
+    await press('practice:on');
+    expect((await say(some[9]))[0].wipe).toBeUndefined();
+  });
+
+  it('is not suspected in a greeting or in an ordinary sentence', async () => {
+    const { say } = await talk();
+    for (const text of ['good morning', 'is this thing on', 'why so slow today', 'you are a funny one']) expect(said(await say(text)), text).toMatch(/I did not understand that\.\n\nTry/);
+    expect(said(await say('what about this one'))).toContain('If these were secret words');
+  });
+
+  it('is shown to no helper either when a slip of the pen is among a few words', async () => {
+    const { heard, say } = await watched();
+    for (const text of ['abandon ability abel about above absent', 'and abandon ability able about above', 'abandon', 'abandon ability', 'zebra zone', words.replace(/ /g, '')]) await say(text);
+    expect(heard).toEqual([]);
+    await say('put half of my cash into the frog');
+    expect(heard).toEqual(['put half of my cash into the frog']);
   });
 });
 
@@ -306,40 +408,122 @@ describe('the optional helper', () => {
     return { heard, understand: async (t: string) => (heard.push(t), read(t)) };
   };
 
-  it('is asked only about what the bot cannot read, and what it reads is shown first', async () => {
+  const FROG = 'grab thirty smackers of the frog';
+
+  it('hears nothing before the person has said yes, and then the sentence that was waiting', async () => {
     const { heard, understand } = helped();
     const { store, say, press } = await talk({ understand });
-    for (const text of ['balance', 'buy 10 pepe', 'cancel', "don't buy pepe", 'buy 5 pepe and 10 tesla', 'buy 2,5 pepe', 'buy bnb at 800', 'buy 5000 won of pepe']) await say(text);
+    const question = await say(FROG);
+    // The bot's own answer comes first, and its buttons stay.
+    expect(said(question)).toMatch(/is not on AnomaPay’s list[\s\S]*May I ask Claude, an AI made by Anthropic/);
+    expect(keys(question)).toEqual(['claude:now', 'claude:off', 'tokens']);
     expect(heard).toEqual([]);
-    const asked = await say('grab thirty smackers of the frog');
-    expect(heard).toEqual(['grab thirty smackers of the frog']);
+    const asked = await press('claude:now');
+    expect(heard).toEqual([FROG]);
+    expect(asked[0].edit).toBe(true);
     expect(said(asked)).toContain('Buy Pepe (PEPE) for 30 USDT');
     expect(said(asked)).toContain('Claude read it for me');
     expect(waiting(store)).toEqual([]);
     await press(keys(asked)[0]);
     expect(waiting(store)).toEqual(['buy PEPE 30']);
-    expect(said(await say('help'))).toContain('goes to Claude');
+    // Asked once: from now on it goes there at once.
+    await say(FROG);
+    expect(heard).toEqual([FROG, FROG]);
+  });
+
+  it('never hears anything after a no, until the person switches it on under Help', async () => {
+    const { heard, understand } = helped();
+    const { store, say, press } = await talk({ understand, lang: 'ko' });
+    expect(said(await say('개구리 삼십 불어치 담자'))).toContain('Claude에게 물어봐도 될까요?');
+    expect(said(await press('claude:off'))).toContain('Claude에게 보내지 않습니다');
+    const plain = await say('개구리 삼십 불어치 담자');
+    expect(said(plain)).not.toContain('Claude');
+    expect(heard).toEqual([]);
+    const help = await say('도움말');
+    expect(said(help)).toContain('허락하시면');
+    expect(keys(help)).toEqual(['claude:on', 'menu']);
+    expect(said(await press('claude:on'))).toBe('이제 못 읽는 문장은 Claude에게 물어보겠습니다.');
+    await say('개구리 삼십 불어치 담자');
+    expect(heard).toHaveLength(1);
+    expect(keys(await say('도움말'))).toEqual(['claude:off', 'menu']);
+    // It is part of what is kept about a person, so it goes with them.
+    expect(store.user(ME).askClaude).toBe(true);
+    await press('forget:yes');
+    expect(store.user(ME).askClaude).toBeUndefined();
+  });
+
+  it('is not given a sentence that waited too long, or whose writer has left', async () => {
+    const { heard, understand } = helped();
+    const { say, press, wait } = await talk({ understand });
+    await say(FROG);
+    wait(10 * 60_000 + 1);
+    expect(said(await press('claude:now'))).toBe('From now on I ask Claude when I cannot read a sentence. Please type yours again.');
+    /** Somebody who starts anew and has not been asked yet. */
+    const anew = async () => {
+      await press('forget:yes');
+      await press('practice:on');
+    };
+    await anew();
+    await say(FROG);
+    await anew();
+    await press('claude:now');
+    // Switching it on under Help does not send what was asked about before.
+    await anew();
+    await say(FROG);
+    await press('claude:on');
+    expect(heard).toEqual([]);
+  });
+
+  it('is asked only about what the bot cannot read, and every answer it had a part in says so', async () => {
+    let meant: Intent | null = null;
+    const { heard, understand } = helped(() => meant);
+    const { say, press } = await talk({ understand });
+    await press('claude:on');
+    for (const text of ['balance', 'buy 10 pepe', 'cancel', "don't buy pepe", 'buy 5 pepe and 10 tesla', 'buy 2,5 pepe', 'buy bnb at 800', 'buy 5000 won of pepe']) await say(text);
+    expect(heard).toEqual([]);
+    expect(said(await say(FROG))).toMatch(/is not on AnomaPay’s list[\s\S]*I asked Claude as well\. That did not help/);
+    meant = { kind: 'balance' };
+    expect(said(await say('how much did my frogs make me lose'))).toMatch(/💰[\s\S]*Claude read it for me/);
+    expect(heard).toHaveLength(2);
+    expect(said(await say('help'))).toContain('A sentence I cannot read goes to Claude');
+  });
+
+  it('is not shown anything long or copied, and that costs nobody one of their questions', async () => {
+    const { heard, understand } = helped(() => null);
+    const { say, press } = await talk({ understand });
+    await press('claude:on');
+    const kept = [`what is this ${'bla '.repeat(80)}`, `look at 0x${'ab'.repeat(20)} for me`, `open https://example.com/${'a'.repeat(30)} now`, `my old key ${'5Kb8kLf9'.repeat(6)} please`];
+    for (let i = 0; i < 5; i++) for (const text of kept) expect(said(await say(text)), text.slice(0, 30)).not.toContain('Claude');
+    expect(heard).toEqual([]);
+    for (let i = 0; i < 15; i++) await say(`hmm ${'z'.repeat(i + 1)}`);
+    expect(heard).toHaveLength(15);
   });
 
   it('is asked so many times a day and no more, by one person and by all together', async () => {
     const { heard, understand } = helped(() => null);
-    const { engine, say, wait } = await talk({ understand });
-    for (let i = 0; i < 40; i++) await say(`hmm ${'z'.repeat(i + 1)}`);
+    const { engine, say, press, wait } = await talk({ understand });
+    await press('claude:on');
+    for (let i = 0; i < 20; i++) await say(`hmm ${'z'.repeat(i + 1)}`);
     expect(heard).toHaveLength(15);
     wait(86_400_000);
     for (let user = 2; user < 60; user++) {
       engine.see(user, 'en');
       await engine.onStart(user, 'practice');
+      await engine.onButton(user, 'claude:on');
       for (let i = 0; i < 15; i++) await engine.onText(user, `hmm ${'z'.repeat(i + 1)}`);
     }
     expect(heard).toHaveLength(515);
   });
 
   it('is not mentioned where nobody has switched it on, and never needed', async () => {
-    const { say } = await talk();
+    const { store, say, press } = await talk();
     expect(said(await say('help'))).not.toContain('Claude');
+    expect(said(await say(FROG))).not.toContain('Claude');
+    expect(said(await press('claude:now'))).toContain('no longer works');
+    expect(store.user(ME).askClaude).toBeUndefined();
     const failing = await talk({ understand: async () => { throw new Error('down'); } });
-    expect(said(await failing.say('grab thirty smackers of the frog'))).toContain('is not on AnomaPay’s list');
+    await failing.press('claude:on');
+    expect(said(await failing.say(FROG))).toMatch(/is not on AnomaPay’s list[\s\S]*That did not help/);
   });
 });
 

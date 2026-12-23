@@ -307,8 +307,16 @@ export function reader(chain: ChainSettings) {
     return undefined;
   }
 
-  /** "페페전부팔아줘", "10pepe": known words written as one. */
-  function apart(w: string): Raw[] | undefined {
+  /**
+   * "페페전부팔아줘", "10pepe": known words written as one. `tried`: what came of each rest of a word
+   * so far in this sentence, so that none is cut up in all possible ways a second time.
+   */
+  function apart(w: string, tried: Map<string, Raw[] | undefined>): Raw[] | undefined {
+    if (!tried.has(w)) tried.set(w, cut(w, tried));
+    return tried.get(w);
+  }
+
+  function cut(w: string, tried: Map<string, Raw[] | undefined>): Raw[] | undefined {
     const glued = /^(\$?\d+(?:\.\d+)?)([a-z$][a-z\d$&]*)$/.exec(w) ?? /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(w);
     if (glued && !HANGUL.test(w)) {
       const both = [meaning(glued[1]), meaning(glued[2])];
@@ -322,7 +330,7 @@ export function reader(chain: ChainSettings) {
       const first = meaning(left);
       if (!first) continue;
       const last = right.length > 1 || (right === '사' && first.some((p) => p.is === 'coin' || p.is === 'cash')) ? meaning(right) : undefined;
-      const rest = last ?? apart(right);
+      const rest = last ?? apart(right, tried);
       if (rest) return [...first, ...rest];
     }
     return undefined;
@@ -333,6 +341,7 @@ export function reader(chain: ChainSettings) {
     const { text, broken } = tidy(raw);
     const words = text.split(' ').filter(Boolean);
     const found: Raw[] = [];
+    const tried = new Map<string, Raw[] | undefined>();
     for (let i = 0; i < words.length; ) {
       // Names of several words first: "baby doge", "베이비 도지".
       const wide = [3, 2].map((n) => ({ n, name: words.slice(i, i + n) })).filter(({ n, name }) => name.length === n && !name.some((x) => /^[§\d]/.test(x)))
@@ -343,7 +352,7 @@ export function reader(chain: ChainSettings) {
         continue;
       }
       const w = words[i++];
-      found.push(...(meaning(w) ?? apart(w) ?? [{ is: 'odd' as const, text: w }]));
+      found.push(...(meaning(w) ?? apart(w, tried) ?? [{ is: 'odd' as const, text: w }]));
     }
     return { parts: withTimes(found), broken };
   };

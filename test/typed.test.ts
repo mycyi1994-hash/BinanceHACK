@@ -128,7 +128,7 @@ describe('the 24 words', () => {
   it('may be typed the way people write them down', () => {
     const seed = new Uint8Array(32).map((_, i) => i * 7);
     const words = seedToWords(seed).split(' ');
-    for (const text of [words.map((w, i) => `${i + 1}. ${w}`).join('\n'), words.map((w) => w.toUpperCase()).join(', '), `(${words.join(') (')})`, words.map((w, i) => `${i + 1}:${w}`).join(' ')]) {
+    for (const text of [words.map((w, i) => `${i + 1}. ${w}`).join('\n'), words.map((w) => w.toUpperCase()).join(', '), `(${words.join(') (')})`, words.map((w, i) => `${i + 1}:${w}`).join(' '), words.join(' / '), JSON.stringify(words), words.map((w) => `• “${w}”`).join('\n'), words.join('、')]) {
       expect(wordsIn(text)).toEqual(words);
       expect(wordsToSeed(text)).toEqual(seed);
     }
@@ -139,7 +139,7 @@ describe('the 24 words', () => {
   it('are looked at one by one while they are typed, but never before a word is finished', () => {
     const slip = (text: string) => oddWord(finishedWordsIn(text));
     expect(['', 'ab', 'abandn', 'above abandn', '1. above 2. bridg'].map(slip)).toEqual(Array(5).fill(undefined));
-    for (const text of ['abandn ', 'abandn,', 'abandn\n', 'abandn 2']) expect(slip(text), text).toEqual({ place: 1, word: 'abandn' });
+    for (const text of ['abandn ', 'abandn,', 'abandn\n', 'abandn 2', 'abandn/', '"abandn"']) expect(slip(text), text).toEqual({ place: 1, word: 'abandn' });
     expect(slip('1. above 2. abandn 3. c')).toEqual({ place: 2, word: 'abandn' });
   });
 });

@@ -1,6 +1,9 @@
 // Talking to the bot's own server. Only inside Telegram: in an ordinary browser there is no bot
 // behind the app, and nothing here is called.
 import { inTime } from '../../src/core/patience';
+import { isBook } from '../../src/core/practice';
+import { RULE_CHOICES, isRule } from '../../src/core/rules';
+import type { Me } from './state';
 import { tg } from './telegram';
 import { type Problem, Trouble } from './trouble';
 
@@ -75,6 +78,24 @@ export async function ask<T>(path: string, body?: unknown, limit?: number): Prom
   const { status, data } = await api<T & No>(path, body, limit);
   if (status !== 200) throw new Trouble(problemOf(status, data));
   return data;
+}
+
+/**
+ * What the bot says about the person. It decides how the app opens and stands on the screen of the
+ * settings, so only an answer of the right form is taken. A server of another version, or something
+ * in front of it that says yes to everything, counts as silent: the app does without the bot then.
+ */
+export async function askMe(path: string, body?: unknown): Promise<Me> {
+  const me = await ask<Me>(path, body);
+  const right =
+    ['practice', 'live'].includes(me.mode) &&
+    [null, 'en', 'ko'].includes(me.lang) &&
+    typeof me.practising === 'boolean' &&
+    (me.payAddress === null || (typeof me.payAddress === 'string' && /^[a-z\d]+$/i.test(me.payAddress))) &&
+    Object.keys(RULE_CHOICES).every((rule) => isRule(rule, me.rules?.[rule as keyof Me['rules']])) &&
+    (me.practice === null || isBook(me.practice));
+  if (!right) throw new Trouble({ code: 'botDown', status: 502 });
+  return me;
 }
 
 /** Whether the bot itself has said no. After anything else it is not known whether it heard the question. */

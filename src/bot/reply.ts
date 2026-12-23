@@ -39,6 +39,8 @@ export interface Reply {
   asks?: Question;
   /** The message this answers gives a secret away: take it out of the chat first. If that fails, say this instead. */
   wipe?: string;
+  /** Earlier messages that belong to it, by the numbers they came with. */
+  wipeAlso?: number[];
 }
 
 /** Something the bot says by itself, without having been asked. */

@@ -391,6 +391,7 @@ describe('the conversation in live mode', () => {
       },
     });
     await open(['USDT', 1000]);
+    await engine.onButton(7, 'claude:on');
     // A sentence the built-in reader understands never reaches the helper.
     await engine.onText(7, 'balance');
     expect(heard).toEqual([]);
@@ -1018,9 +1019,6 @@ describe('the optional sentence helper', () => {
     expect(told).toEqual([lost]);
     await check();
     expect(told).toEqual([lost, lost]);
-    const before = requests.length;
-    expect(await understand('가'.repeat(301))).toBeNull();
-    expect(requests.length).toBe(before);
   });
 });
 

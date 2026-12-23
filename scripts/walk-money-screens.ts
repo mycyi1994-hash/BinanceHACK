@@ -347,6 +347,15 @@ const acts: Record<string, () => Promise<void>> = {
     check('no answer: the account itself shows that it went through', await until(async () => /끝났습니다: PEPE 삼/.test(await q.locator('#toast').innerText()), 20_000));
     check('no answer: then the numbers are right again and nothing is open any more', (await shows(q, '$53.70')) && (await settled(q)), (await text(q)).slice(0, 140));
 
+    // Something in front of the bot says yes to every question. The app opens all the same.
+    const there = web + signedIn(8383);
+    const h = await stage.phone(newOne());
+    await open(h, there);
+    await h.route(/\/api\//, (route: any) => route.fulfill({ json: {} }));
+    await visit(h, there);
+    await home(h);
+    check('odd bot: the account opens and works without it, and the screen says so', (await shows(h, '$54.00')) && /봇이 지금 대답하지 않습니다/.test(await text(h)), (await text(h)).slice(0, 140));
+
     // A country AnomaPay does not serve: heard before any money is sent, and practice still works.
     const blocked = newOne({ blocked: true });
     const r = await stage.phone(blocked);

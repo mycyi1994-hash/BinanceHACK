@@ -78,6 +78,8 @@ export class Chat {
   private over?: 'gone' | 'handed';
   /** The number of the last message from the bot. */
   private last = 0;
+  /** What the visitor typed. */
+  private typed: HTMLElement[] = [];
   /** The visitor has done something here. */
   private used: boolean;
   /** They were told that these are example prices. */
@@ -134,8 +136,8 @@ export class Chat {
     const mine = this.own(line);
     await this.inTurn(() =>
       this.answer(async () => {
-        const replies = await this.engine.onText(ME, line);
-        if (replies.some((r) => r.wipe)) mine.remove();
+        const replies = await this.engine.onText(ME, line, this.typed.push(mine) - 1);
+        for (const { wipe, wipeAlso = [] } of replies) if (wipe) for (const gone of [mine, ...wipeAlso.map((n) => this.typed[n])]) gone.remove();
         return replies;
       }),
     );

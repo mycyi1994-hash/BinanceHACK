@@ -1,9 +1,11 @@
 // The Telegram side: turns chat updates into engine calls and engine replies into messages.
 import { Bot, GrammyError, InlineKeyboard, InputFile } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
+import { secretIn } from '../core/backup.js';
 import type { Lang } from '../core/lang.js';
 import { inTime } from '../core/patience.js';
 import type { Button, Engine, Reply } from './engine.js';
+import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
 import { HOLD_S } from './listen.js';
 import type { Operator } from './operator.js';
@@ -48,6 +50,8 @@ const APART_MS = 40;
 const PATIENCE_S = 60;
 /** After so long without an answer, one question to Telegram counts as failed. The question for news is one that Telegram holds open by itself. */
 const LIMIT_MS = 20_000;
+/** Whoever corrects what they typed last is answered anew, within this time. */
+const CORRECTED_MS = 10 * 60_000;
 
 /** One line per chat: what belongs to one person happens in order, and nobody waits for anybody else. */
 export class Lines {
@@ -75,6 +79,11 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   );
   const limiter = o.limiter ?? new Limiter(20, 20_000);
   const warned = new Limiter(1, 20_000);
+  /** Answers to a typed secret, and to what cannot be read. The five photos of an album get one. */
+  const secrets = new Limiter(5, 20_000);
+  const unreadable = new Limiter(1, 3_000);
+  const typed = new Lately<{ message: number; text: string }>(CORRECTED_MS);
+  store.whenLeaving((id) => typed.drop(id));
   const words = (userId: number) => WORDS[store.user(userId).lang ?? 'en'];
 
   const updates = new Lines();
@@ -128,6 +137,21 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   /** Messages into one chat go out in the order they were given, whoever gives them. */
   const send = (chatId: number, replies: Reply[], pressed?: number): Promise<void> => (replies.length ? messages.run(chatId, () => deliver(chatId, replies, pressed)) : Promise.resolve());
 
+  /** Takes messages out of the chat. False: one of them is still there. */
+  const takeOut = async (chatId: number, messages: number[]): Promise<boolean> =>
+    (await Promise.all(messages.map((m) => bot.api.deleteMessage(chatId, m).then(() => true, () => false)))).every(Boolean);
+
+  /** Answers what somebody typed. `gone`: that message is being taken out already. */
+  const answerText = async (chatId: number, userId: number, text: string, message: number, gone?: Promise<boolean>): Promise<void> => {
+    const replies = await engine.onText(userId, text, message);
+    for (const r of replies) {
+      if (!r.wipe) continue;
+      typed.drop(userId);
+      if (!(await (gone ?? takeOut(chatId, [message, ...(r.wipeAlso ?? [])])))) r.text = r.wipe;
+    }
+    await send(chatId, replies);
+  };
+
   // Money talk belongs in a private chat only: groups and channels are ignored.
   const chat = bot.chatType('private');
   /**
@@ -147,22 +171,40 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   chat.use(async (ctx, next) => {
     if (!ctx.from) return;
     const { id, language_code } = ctx.from;
+    // Not waited for: an answer that takes seconds, such as a balance read from the chain, must
+    // not hold up the next person's message.
+    const inTurn = (job: () => Promise<void>): void => {
+      void updates.run(ctx.chat.id, async () => {
+        // In their turn as well: what was written after "forget me" comes from somebody new.
+        engine.see(id, language_code);
+        o.onHere?.(id);
+        const { buttonLang } = store.user(id);
+        await job();
+        await nameWalletButton(id, buttonLang);
+      }).catch(trouble);
+    };
+    const written = ctx.message ?? ctx.editedMessage;
+    const text = written?.text ?? written?.caption ?? '';
+    if (written && secretIn(text)) {
+      // The secret of an account leaves the chat at once: before the limit, before its turn, and
+      // whatever kind of message it came in.
+      const gone = takeOut(ctx.chat.id, [written.message_id]);
+      if (secrets.take(id)) inTurn(() => answerText(ctx.chat.id, id, text, written.message_id, gone));
+      return;
+    }
+    if (ctx.editedMessage) {
+      // What was typed last and reads otherwise now is answered again. Telegram also reports changes that nobody made.
+      const last = typed.of(id);
+      if (last?.message !== ctx.editedMessage.message_id || last.text === text) return;
+    }
     if (!limiter.take(id)) {
       // Without an answer the pressed button would go on spinning.
       if (ctx.callbackQuery) void ctx.answerCallbackQuery().catch(() => undefined);
       if (warned.take(id)) void send(ctx.chat.id, [{ text: words(id).tooFast }]).catch(trouble);
       return;
     }
-    // Not waited for: an answer that takes seconds, such as a balance read from the chain, must
-    // not hold up the next person's message.
-    void updates.run(ctx.chat.id, async () => {
-      // In their turn as well: what was written after "forget me" comes from somebody new.
-      engine.see(id, language_code);
-      o.onHere?.(id);
-      const { buttonLang } = store.user(id);
-      await next();
-      await nameWalletButton(id, buttonLang);
-    }).catch(trouble);
+    if (written?.text) typed.note(id, { message: written.message_id, text });
+    inTurn(next);
   });
   chat.command('start', async (ctx) => send(ctx.chat.id, await engine.onStart(ctx.from.id, ctx.match)));
   chat.command('id', async (ctx) => send(ctx.chat.id, [{ text: words(ctx.from.id).yourId(ctx.from.id) }]));
@@ -172,17 +214,16 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     const { accounts, trades, practising, practiceTrades } = engine.totals();
     await send(ctx.chat.id, [{ text: `${accounts} accounts, ${trades} trades\n${practising} people tried practice, ${practiceTrades} practice trades` }]);
   });
-  chat.on('message:text', async (ctx) => {
+  chat.on(['message:text', 'edited_message:text'], async (ctx) => {
     // Reading the chain or a price can take a moment; the chat shows that something is happening.
     void ctx.replyWithChatAction('typing').catch(() => undefined);
-    const replies = await engine.onText(ctx.from.id, ctx.message.text);
-    const secret = replies.find((r) => r.wipe);
-    if (secret && !(await ctx.deleteMessage().catch(() => false))) secret.text = secret.wipe!;
-    await send(ctx.chat.id, replies);
+    await answerText(ctx.chat.id, ctx.from.id, ctx.msg.text, ctx.msg.message_id);
   });
-  // A photo, a voice message, a sticker: say so instead of staying silent.
-  chat.on('message', async (ctx) => {
-    if (!ctx.message.pinned_message) await send(ctx.chat.id, [{ text: words(ctx.from.id).onlyText, buttons: [[{ text: words(ctx.from.id).b.menu, data: 'menu' }]] }]);
+  // A photo, a voice message, a sticker: say so instead of staying silent. What Telegram itself
+  // writes into a chat, such as "message pinned", needs no answer.
+  chat.on(['message:file', 'message:paid_media', 'message:story', 'message:contact', 'message:location', 'message:poll', 'message:dice', 'message:game', 'message:checklist'], async (ctx) => {
+    const { onlyText, b } = words(ctx.from.id);
+    if (unreadable.take(ctx.from.id)) await send(ctx.chat.id, [{ text: onlyText, buttons: [[{ text: b.menu, data: 'menu' }]] }]);
   });
   chat.on('callback_query:data', async (ctx) => {
     void ctx.answerCallbackQuery().catch(() => undefined);

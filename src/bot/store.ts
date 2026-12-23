@@ -3,6 +3,7 @@
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { DEFAULT_RULES } from '../core/rules.js';
 import { type Data, Records } from './records.js';
 
 /** What stands in front of a sealed text, in bytes: the salt its key was made with, a number used once, and the seal itself. */
@@ -81,6 +82,8 @@ export class Store extends Records {
       mkdirSync(dirname(file), { recursive: true });
       const kept = read(file, sealer);
       this.data = kept.data ?? this.data;
+      // What an earlier version did not know a line for yet.
+      for (const u of this.users()) u.rules = { ...DEFAULT_RULES, ...u.rules };
       this.notice = kept.notice;
       // Found out now rather than at the first order: this place can be written to.
       this.flush();

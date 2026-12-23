@@ -139,7 +139,9 @@ buy 20 Tesla             stranger                 buy 5 BNB every day at 9
 
 It never guesses. An order is made only when every word was understood; otherwise the bot says what it read and
 asks. `buy BNB at 800` becomes an alert, because the bot does not trade by itself. `cancel` closes whatever still
-waits for your yes. And if you type your 24 words into the chat by mistake, it deletes the message at once.
+waits for your yes. And if the 24 words of an account end up in the chat by mistake, the bot takes the message
+out at once and says what to do. It notices eight of them in one message, whatever stands between them, and also
+when they come in pieces.
 
 Everyone can **practise first**, inside the same bot: real prices, pretend money, nothing on the chain. The
 phone app also works [on its own in any browser](https://mycyi1994-hash.github.io/BinanceHACK/app/), without
@@ -246,7 +248,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 600 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 206 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 207 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
@@ -319,9 +321,11 @@ payments come from one address in the open, so anyone can list the deposit addre
 pays only for whoever has read this on the phone and pressed the button. It pays only an address that holds a
 deposit and has never sent anything, at most 0.0003 BNB for one, three a day for one person and 0.002 BNB a day in
 all, and tells you when it runs dry. `AI_ORDERS=on`, together with an
-`ANTHROPIC_API_KEY`, sends sentences the bot does not understand to Claude. Only that sentence and the public
-list of coins are sent. The bot says in its help that it does so, shows what Claude made of the sentence and asks
-whether that is right; the same limits and the same approval on the phone apply after that.
+`ANTHROPIC_API_KEY`, lets the bot ask Claude about sentences it does not understand. Each person is asked first,
+once, and can change their mind under Help. Only that sentence, as it was typed, and the public list of coins are
+sent; anything long or copied, and anything that looks like the words of an account, never is. Every answer Claude
+had a part in says so. An order it has read comes back as a question first; the same limits and the same approval
+on the phone apply after that.
 
 The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
 talks to AnomaPay.
