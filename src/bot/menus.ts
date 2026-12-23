@@ -1,6 +1,5 @@
 // The menu and the pages behind it: first contact, language, practice, balance, money in and out,
 // and the person's own limits.
-import { CASH_SYMBOL } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';

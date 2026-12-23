@@ -7,6 +7,8 @@
 /** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
 export const RECORDS_PER_DEPOSIT = 1;
 export const RECORDS_PER_TRADE = 4;
+/** About how many trades leave that many records. People understand trades. */
+export const tradesIn = (records: number): number => Math.round(records / RECORDS_PER_TRADE);
 /** From this many records by other people in between, the bot calls it a good moment. */
 export const GOOD_COMPANY = 20;
 

@@ -72,14 +72,22 @@ const RETHINK_MS = 500;
 export function changing(button: HTMLButtonElement): (text: string, kind: PillKind, act?: () => unknown) => void {
   let now: (() => unknown) | undefined;
   let rest: ReturnType<typeof setTimeout> | undefined;
+  /** Whoever goes by keyboard was on it. A button that rests loses them, so they are brought back. */
+  let here = false;
   button.addEventListener('click', () => now && void press(button, now));
   return (text, kind, act) => {
     now = act;
+    here ||= document.activeElement === button;
     button.textContent = text;
     button.className = kind === 'main' ? 'pill' : `pill ${kind}`;
     button.disabled = true;
     clearTimeout(rest);
-    if (act) rest = setTimeout(() => (button.disabled = false), RETHINK_MS);
+    if (!act) return;
+    rest = setTimeout(() => {
+      button.disabled = false;
+      if (here && (document.activeElement ?? document.body) === document.body) button.focus({ preventScroll: true });
+      here = false;
+    }, RETHINK_MS);
   };
 }
 

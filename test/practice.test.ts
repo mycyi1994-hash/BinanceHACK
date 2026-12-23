@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
 import { CASH_SYMBOL, toUnits } from '../src/core/config.js';
-import { PRACTICE_FEE } from '../src/core/practice.js';
+import { PRACTICE_FEE, PRACTICE_GRANT, newBook, practiceTrade, topUp } from '../src/core/practice.js';
 
 const kept = new Map<string, string>();
 const market = { price: 0.000005, asked: 0, market: async (symbols: string[]) => (market.asked++, market.price ? Object.fromEntries(symbols.map((s) => [s, { price: market.price }])) : {}) };
@@ -101,6 +101,19 @@ describe('the practice account in a browser', () => {
     const all = await prepareOrder(w, order);
     expect(all.sellAmount + all.fee).toBe((await w.balances()).bySymbol.get('PEPE'));
     await expect(prepareOrder(w, { ...order, sellAmount: String(have * 2) })).rejects.toMatchObject({ problem: { code: 'orderOutdated' } });
+  });
+});
+
+describe('the practice book', () => {
+  it('knows how much pretend money it ever gave, also after the list of steps has forgotten it', () => {
+    let book = topUp(newBook(0), 1);
+    for (let i = 0; i < 40; i++) {
+      const bought = practiceTrade(book, 'buy', 'PEPE', 1, 0.5, i * 2 + 2);
+      book = practiceTrade(bought.book, 'sell', 'PEPE', 0.5, 0.5, i * 2 + 3).book;
+    }
+    // Without that number, winning or losing would be counted from the last grant alone.
+    expect(book.trail!.filter((s) => s.kind === 'in')).toHaveLength(1);
+    expect(book.given).toBe(2 * PRACTICE_GRANT);
   });
 });
 

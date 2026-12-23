@@ -1,5 +1,6 @@
 // Hands out the built phone screens: only files inside their folder, packed small on the way, and
-// with the headers that keep other sites from putting the wallet inside a page of theirs.
+// with the headers that keep other sites from putting the wallet inside a page of theirs. The web
+// page's development server uses it as well.
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -10,7 +11,8 @@ import { brotliCompress, constants, gzip } from 'node:zlib';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.woff2': 'font/woff2',
+  '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8',
 };
 /** What gets a third of its size when packed. Pictures and fonts are packed already. */
 const PACKABLE = new Set(['.html', '.js', '.css', '.wasm', '.svg', '.json']);

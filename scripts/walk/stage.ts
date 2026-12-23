@@ -8,7 +8,6 @@
 // encrypted records, because only AnomaPay's side can encrypt them.
 // So this shows that the screens and the wallet fit together, not that AnomaPay takes a request.
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { type Hex, keccak256, maxUint256, stringToHex } from 'viem';
@@ -43,9 +42,13 @@ export interface World {
   stages: string[];
   /** AnomaPay refuses this region. */
   blocked: boolean;
+  /** Neither the price source nor any chain node answers. */
+  down: boolean;
   /** The hidden accounts, and every request the phone has handed over. */
   records: HiddenRecords;
   submitted: Request[];
+  /** What was sent along with every transaction that a chain node is asked for. */
+  written: string;
   /** What the chain node says about the ordinary deposit address, and the signed transactions it was handed. */
   deposit: { token: bigint; gas: bigint; allowance: bigint };
   rawSent: Hex[];
@@ -61,7 +64,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, records: new HiddenRecords(holds, past), submitted: [],
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, down: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: { total: 11_659, perDay: 18 }, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -151,6 +154,7 @@ const HEAD = 100_000_000;
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+  if (world.down) return answer(route, { error: 'down' }, 503);
   const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
@@ -169,7 +173,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
       : r.method === 'eth_blockNumber' ? `0x${HEAD.toString(16)}`
       : r.method === 'eth_getBlockByNumber' ? { number: `0x${at.toString(16)}`, hash: word(16n), parentHash: word(15n), timestamp: `0x${timeOf(at).toString(16)}`, baseFeePerGas: '0x0', gasLimit: '0x5f5e100', gasUsed: '0x0', transactions: [] }
       : r.method === 'eth_sendRawTransaction' ? (world.rawSent.push(r.params[0]), (world.deposit.allowance = maxUint256), keccak256(r.params[0]))
-      : r.method === 'eth_getTransactionByHash' && !world.rawSent.length ? { input: '0x', hash: r.params[0] }
+      : r.method === 'eth_getTransactionByHash' && !world.rawSent.length ? { input: world.written, hash: r.params[0] }
       : r.method === 'eth_getTransactionReceipt'
         ? { transactionHash: r.params[0], status: '0x1', blockNumber: `0x${HEAD.toString(16)}`, blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: `0x${'0'.repeat(40)}`, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
       : undefined;
@@ -179,18 +183,24 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   return answer(route, Array.isArray(rpc) ? rpc.map(one) : one(rpc));
 }
 
-const prices = (route: any) =>
+const prices = (world: World, route: any) =>
   answer(
     route,
+    world.down ? [] :
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
       const p = PRICES[tokenAt(address)?.symbol];
       return p ? [{ baseToken: { address }, priceUsd: String(p[0]), liquidity: { usd: 1e6 }, priceChange: { h24: p[1] } }] : [];
     }),
+    world.down ? 503 : 200,
   );
 
 export interface Look {
   lang?: 'en' | 'ko';
   dark?: boolean;
+  /** Set on the device: as little movement as possible. */
+  calm?: boolean;
+  /** False: no program runs in this window. */
+  script?: false;
   /** Pixels per point: 2 for pictures that people will look at. */
   scale?: number;
   width?: number;
@@ -215,7 +225,7 @@ export async function openBrowser(args: string[] = []) {
     /** A browser window. With a world it finds that world outside, without one the real internet. */
     async window(o: Look, world?: World) {
       const [width, height] = [o.width ?? 390, o.height ?? 844];
-      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.scale ?? 1, locale: (o.lang ?? 'ko') === 'ko' ? 'ko-KR' : 'en-US', timezoneId: 'Asia/Seoul', colorScheme: o.dark ? 'dark' : 'light', hasTouch: width < 600 });
+      const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: o.scale ?? 1, locale: (o.lang ?? 'ko') === 'ko' ? 'ko-KR' : 'en-US', timezoneId: 'Asia/Seoul', colorScheme: o.dark ? 'dark' : 'light', reducedMotion: o.calm ? 'reduce' : 'no-preference', javaScriptEnabled: o.script, hasTouch: width < 600 });
       if (world) {
         ctx.on('request', (r: any) => void world.requests.push(wholeOf(r)));
         await ctx.exposeFunction('__key', (key: string) => void world.keys.add(key));
@@ -230,13 +240,13 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route('https://telegram.org/js/telegram-web-app.js', (r: any) => r.fulfill({ contentType: 'text/javascript', path: `${ROOT}/scripts/walk/telegram-web-app.js` }));
         await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
         await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
-        await ctx.route('https://api.dexscreener.com/**', prices);
+        await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
       }
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
       if (world) {
         // A refusal the walk itself arranged is no error of the page.
-        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
+        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !(world.down && /503/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;

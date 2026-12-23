@@ -13,6 +13,8 @@ export interface Book {
   cash: number;
   positions: Position[];
   trail?: Step[];
+  /** All the pretend money that was ever handed out. The trail forgets what is long past. */
+  given?: number;
 }
 
 export function newBook(at: number): Book {
@@ -20,7 +22,7 @@ export function newBook(at: number): Book {
 }
 
 export function topUp(book: Book, at: number): Book {
-  return { ...book, cash: book.cash + PRACTICE_GRANT, trail: remember(book.trail, { kind: 'in', at, got: { symbol: CASH_SYMBOL, amount: PRACTICE_GRANT } }) };
+  return { ...book, cash: book.cash + PRACTICE_GRANT, given: (book.given ?? 0) + PRACTICE_GRANT, trail: remember(book.trail, { kind: 'in', at, got: { symbol: CASH_SYMBOL, amount: PRACTICE_GRANT } }) };
 }
 
 const held = (book: Book, symbol: string) => (symbol === CASH_SYMBOL ? book.cash : (book.positions.find((p) => p.symbol === symbol)?.amount ?? 0));

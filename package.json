@@ -3,25 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Telegram trading bot whose trades cannot be traced to a wallet: private swaps inside AnomaPay on BNB Chain. The bot can look, only the phone can pay.",
+  "description": "Telegram trading bot for private swaps inside AnomaPay on BNB Chain: the public record shows the trade and not the trader. The bot can look, only the phone can pay.",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.9"
   },
   "scripts": {
     "bot": "node --env-file-if-exists=.env --import tsx src/bot/main.ts",
     "miniapp:dev": "vite --config miniapp/vite.config.ts",
     "miniapp:build": "vite build --config miniapp/vite.config.ts",
-    "preview:chat": "tsx scripts/preview-chat.ts",
+    "preview:chat": "tsx --disable-warning=DEP0151 scripts/preview-chat.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "site:dev": "vite --config site/vite.config.ts",
     "site:build": "npm run miniapp:build && vite build --config site/vite.config.ts && node scripts/publish-site.mjs",
-    "walk:money": "tsx scripts/walk-money-screens.ts",
-    "walk:page": "tsx scripts/walk-page.ts",
-    "prove:server": "tsx scripts/prove-server.ts",
-    "pictures": "tsx scripts/pictures.ts",
-    "film": "tsx scripts/film/film.ts"
+    "walk:money": "tsx --disable-warning=DEP0151 scripts/walk-money-screens.ts",
+    "walk:page": "tsx --disable-warning=DEP0151 scripts/walk-page.ts",
+    "prove:server": "tsx --disable-warning=DEP0151 scripts/prove-server.ts",
+    "check:chain": "tsx --disable-warning=DEP0151 scripts/check-chain.ts",
+    "pictures": "tsx --disable-warning=DEP0151 scripts/pictures.ts",
+    "film": "tsx --disable-warning=DEP0151 scripts/film/film.ts"
   },
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",

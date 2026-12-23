@@ -254,6 +254,23 @@ describe('what the bot may watch', () => {
     expect(app.otherWatched()).toBeUndefined();
   });
 
+  it('is refused for a reason, and that reason is what the person hears', async () => {
+    const app = await open();
+    await app.newAccount();
+    for (const [answer, code] of [
+      // Telegram's sign-in is good for a day. "Slow" would send somebody into trying for ever.
+      [[401, { error: 'expired' }], 'signedOut'],
+      [[429, { error: 'slow-down' }], 'tooMany'],
+      [[502, {}], 'botDown'],
+    ] as Array<[[number, unknown], string]>) {
+      bot.answer = () => answer;
+      await expect(app.linkBot()).rejects.toMatchObject({ problem: { code } });
+    }
+    // It was wanted, so it is asked for again the next time.
+    expect(app.notWatched()).toBe(false);
+    expect(app.botWatches()).toBe(false);
+  });
+
   it('gets nothing where the bot only does practice', async () => {
     bot.answer = () => [200, me({ mode: 'practice' })];
     const app = await open();
@@ -266,7 +283,7 @@ describe('what the bot may watch', () => {
     const app = await open();
     await app.newAccount();
     bot.answer = () => 'down';
-    expect(await app.linkBot()).toBe('failed');
+    expect(await app.linkQuietly()).toBe('failed');
     bot.answer = linked;
     const again = await open();
     await Promise.all([again.meet(), again.findAccount()]);

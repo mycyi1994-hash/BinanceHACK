@@ -5,7 +5,6 @@ import { type Screen, back, go, needsArrow, restart, show, turnInto } from '../n
 import { leaveUnlinked, linkBot, otherWatched } from '../session';
 import { state, t } from '../state';
 import { telegramUser } from '../telegram';
-import { Trouble } from '../trouble';
 import { esc, kv, pill, remark, topRow } from '../ui';
 import { restore } from './backup';
 import { home } from './home';
@@ -26,7 +25,7 @@ export const chooseAccount = (next?: Screen): Screen => () => {
     <div class="foot">${pill('restore', w.restore)}${pill('use', w.use, 'soft')}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
-    if ((await linkBot(true)) !== 'linked') throw new Trouble({ code: 'slow' });
+    await linkBot(true);
     if (page.live) goOn(next);
   });
 };
@@ -39,7 +38,6 @@ export const askToWatch = (next?: Screen): Screen => () => {
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
     const how = await linkBot();
-    if (how === 'failed') throw new Trouble({ code: 'slow' });
     if (page.live) how === 'other' ? turnInto(chooseAccount(next)) : goOn(next);
   });
   page.on('no', () => {

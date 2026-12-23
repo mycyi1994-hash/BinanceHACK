@@ -206,7 +206,6 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
 
   function setPlan(u: UserRecord, token: TokenInfo, spend: number, time: PlanTime, practice: boolean): Reply {
     const w = words(u);
-    const c = coin(u, token.symbol);
     if (!(spend > 0)) return { text: w.noAmount };
     const { every, hour, minute, weekday, monthday } = time;
     // Pressed twice, or asked for again: one is enough.

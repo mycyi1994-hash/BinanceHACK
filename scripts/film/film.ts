@@ -2,7 +2,7 @@
 //     npm run film                       all of it, about six minutes: film/AnomaEASY.mp4
 //     npm run film -- approve proof      only these parts again, then joined with the others
 //     npm run film -- --join             no filming: joins the parts there are, say with another voice
-//     npm run film -- --draft            two pictures a second, to look at the scenes quickly
+//     npm run film -- --draft            two pictures a second into film/draft, to look at the scenes quickly
 // The copies made of it (for the web page, for X, the subtitles) are in versions.ts.
 // The voice comes first, see speak.py. Needs Playwright with Chromium, and ffmpeg.
 //
@@ -20,6 +20,11 @@ import { type Said, forThePage, square, subtitles } from './versions.js';
 const args = process.argv.slice(2);
 const draft = args.includes('--draft');
 const only = args.filter((a) => PARTS.includes(a));
+const unknown = args.filter((a) => !a.startsWith('--') && !PARTS.includes(a));
+if (unknown.length) {
+  console.error(`There is no part called ${unknown.join(', ')}. The parts are: ${PARTS.join(', ')}`);
+  process.exit(2);
+}
 
 /** The time in the story when the film begins: a quarter to seven in the evening in Seoul. */
 const START = Date.parse('2026-12-28T18:36:00+09:00');
@@ -90,6 +95,7 @@ async function work(number: number): Promise<void> {
 
 /** Who films what. Each list takes about as long as the others. */
 const SHARES = [['record', 'bar', 'crowd'], ['open', 'deposit', 'write', 'approve'], ['proof', 'done', 'flip', 'ordinary', 'honest'], ['watch', 'prove', 'limits', 'end']];
+if (SHARES.flat().sort().join() !== [...PARTS].sort().join()) throw new Error('A part of the story is filmed by nobody, or twice: see SHARES');
 
 async function film(): Promise<void> {
   if (!args.includes('--join')) await shootAll();

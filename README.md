@@ -22,9 +22,9 @@ its own. Not made by Anoma, AnomaPay, Binance or Telegram.
 
 | Do this | and see this |
 |---|---|
-| On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then the yellow button | You own PEPE. On the left a slip of paper comes out: with real money, that is all the world would get |
-| Press **Others see** | Your whole side of the page goes black |
+| On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then the yellow button | You own PEPE. On the other side of the page a slip of paper comes out: with real money, that is all the world would get |
 | Press **Make PEPE fall 12%** | The bot speaks first. It asks, and sells nothing |
+| Press **Others see** | Your whole side of the page goes black. **You see** brings it back |
 | Go down to **How well hidden?** and move the slider | The rule the bot uses, with numbers counted on BNB Chain just now |
 | `npm install && npm run prove:server` | An intruder takes everything the bot's server has, tries to pay with it, and cannot |
 
@@ -58,7 +58,7 @@ you see what was read, and whether you are in it.
 
 Hiding is not a yes or a no. If you put money in and trade a minute later, the time alone gives you away. So
 the bot counts how many hidden records other people left in between, on a counter that AnomaPay's contract
-keeps in public, and sums it up in a word:
+keeps in public, and sums it up in a word. One trade leaves about four such records:
 
 | Between putting money in and trading | Could a stranger tell that it was you? |
 |---|---|
@@ -205,12 +205,13 @@ Further limits:
 | Deposit and a private swap into PEPE | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
 | Selling, sending out, an order started in the Telegram chat, every other coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
-| The deposit signature | Checked by the real Permit2 contract on BNB Chain in a simulated call that moves nothing: the right one passes; another key, caller, amount or deposit is refused |
+| The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 11 checks. The right signature passes; another key, caller, amount or deposit is refused |
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | 365 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 126 and 45 checks |
+| The code | More than 350 tests, no network needed |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 136 checks |
+| The web page | The same: `npm run walk:page`, 70 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
@@ -220,6 +221,7 @@ Further limits:
 npm install
 npm test               # the tests
 npm run prove:server   # an intruder takes the bot's server and tries to pay
+npm run check:chain    # asks the real contracts on BNB Chain, moves nothing
 npm run site:dev       # the web page
 npm run miniapp:dev    # the phone app, in a browser
 npm run preview:chat   # a conversation, in the terminal
@@ -273,10 +275,10 @@ Any host works that runs a Docker image all the time, gives it an https address 
 
 Two settings are optional. `GAS_FUNDER_KEY` is the key of an ordinary address with a few dollars of BNB: it
 pays each new account's one permission, so nobody needs BNB to begin. It pays only for an address that already
-holds a deposit, once per address, and for at most three addresses per person. `AI_ORDERS=on` sends sentences
-the bot does not understand to Claude. Only that sentence and the public list of coins are sent. The bot says in
-its help that it does so, shows what Claude made of the sentence and asks whether that is right; the same limits
-and the same yellow button apply after that.
+holds a deposit, once per address, and for at most three addresses per person. `AI_ORDERS=on`, together with an
+`ANTHROPIC_API_KEY`, sends sentences the bot does not understand to Claude. Only that sentence and the public
+list of coins are sent. The bot says in its help that it does so, shows what Claude made of the sentence and asks
+whether that is right; the same limits and the same yellow button apply after that.
 
 The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
 talks to AnomaPay. Only one copy of the bot may run with one token.
@@ -296,7 +298,7 @@ src/core/     the parts that need no Telegram and no server: used by the phone, 
 src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage
 miniapp/      the phone app, inside Telegram or alone in a browser
 site/         the web page, with the bot's own code in it
-scripts/      prove-server, the walks through the screens, the pictures, the film
+scripts/      prove-server, check-chain, the walks through the screens, the pictures, the film
 docs/         what GitHub Pages serves: the page, the app in docs/app, the pictures, the film
 ```
 

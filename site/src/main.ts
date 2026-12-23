@@ -6,7 +6,7 @@ import { amount, cash, percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
-import { Chat } from './chat';
+import { Chat, still } from './chat';
 import { type Bot, type Count, type Seen, START_WAIT, answers, chain, film, hiding, page, slip } from './page';
 import { SITE } from './texts';
 
@@ -17,10 +17,13 @@ const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
 const crowd = new CrowdReader(chain.protocolAdapterAddress);
 
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
+/** There from the first drawing on. */
 let chat: Chat;
 let count: Count | undefined;
+/** Where the slider and the amount stand, and whether somebody has moved them. */
 let wait = START_WAIT;
 let size = 0;
+let taken = false;
 
 const two = (n: number) => String(n).padStart(2, '0');
 const clock = (at: number, seconds = false) => {
@@ -57,33 +60,48 @@ function shut(on: boolean): void {
 }
 
 /** Another slip of paper comes out. The older ones stay underneath. */
-function print(step: Step): void {
+function print(step: Step, isNew = true): void {
   const w = SITE[lang].hero;
   const slips = el('slips');
-  slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: w.now, paid: leg(step.paid), got: leg(step.got) }));
+  slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
   el('outcap').textContent = w.outYours;
+  // "Just now" is true for a minute.
+  const now = slips.lastElementChild!.querySelector('small');
+  setTimeout(() => now?.remove(), 60_000);
 }
 
-function newChat(): void {
-  chat?.stop();
-  chat = new Chat({ log: el('log'), chips: el('chips'), prices: el('prices') }, lang, crowd, (trade) => {
-    if (trade) print(trade);
+const tradesOf = (c: Chat): Step[] => (c.book?.trail ?? []).filter((s) => s.kind === 'trade');
+
+/** `before`: the page is drawn in another language, and whoever has traded already keeps all of it. */
+function newChat(before?: Chat): void {
+  let last: Step | undefined;
+  /** Gives every trade its slip that has none yet. */
+  const printed = (isNew: boolean) => {
+    const trades = tradesOf(chat);
+    for (const trade of trades.slice(trades.indexOf(last!) + 1).slice(-3)) print(trade, isNew);
+    last = trades.at(-1);
+  };
+  chat = new Chat({ log: el('log'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
+    printed(true);
     void lookUp();
-  });
+  }, before);
+  printed(false);
   void chat.start();
 }
 
 // ---------- the visitor's own practice trades, looked up by a stranger ----------
 
+let looked = 0;
 async function lookUp(): Promise<void> {
-  const mine = chat;
-  const book = mine.book;
-  const trades = (book?.trail ?? []).filter((s) => s.kind === 'trade').reverse();
+  const me = ++looked;
+  const { book } = chat;
+  const trades = tradesOf(chat).reverse();
   if (!book || !trades.length) return;
-  const prices = await mine.worth(book.positions.map((p) => p.symbol));
-  if (mine !== chat) return;
-  const came = (book.trail ?? []).filter((s) => s.kind === 'in').reduce((sum, s) => sum + (s.got?.amount ?? 0), 0);
+  const prices = await chat.worth(book.positions.map((p) => p.symbol));
+  // Something has happened in the meantime, and is being looked up itself.
+  if (me !== looked) return;
+  const came = book.given!;
   const worth = book.cash + book.positions.reduce((sum, p) => sum + p.amount * (prices[p.symbol] ?? 0), 0);
   const seen: Seen = {
     own: true,
@@ -123,7 +141,7 @@ function walkSlider(): void {
   const slider = el<HTMLInputElement>('wait');
   const to = START_WAIT;
   const go = (at: number) => {
-    if (!slider.isConnected || taken) return;
+    if (!slider.isConnected || taken || still.matches) return;
     wait = at;
     slider.value = String(at);
     measure();
@@ -135,7 +153,11 @@ function walkSlider(): void {
     go(0);
   }, { threshold: 1 }).observe(slider);
 }
-let taken = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** From here on the visitor moves it, and what it says is read out as well. */
+function take(): void {
+  taken = true;
+  el('verdict').setAttribute('aria-live', 'polite');
+}
 
 function measure(): void {
   const h = hiding(lang, wait, size, count);
@@ -173,7 +195,6 @@ function hasWallet(): boolean {
 function begin(): void {
   el('have').classList.toggle('gone', !hasWallet());
   setTimeout(() => document.querySelector('h1')?.classList.add('struck'), 1100);
-  el('secret').onclick = () => void document.querySelector('h1')!.classList.toggle('struck');
 
   onSwitch('eyes', (at) => shut(at === '1'));
   for (const way of document.querySelectorAll<HTMLAnchorElement>('a.film'))
@@ -190,6 +211,8 @@ function begin(): void {
     el('outcap').textContent = SITE[lang].hero.out;
     el('answers').innerHTML = answers(lang);
     el('whose').textContent = SITE[lang].look.example;
+    looked++;
+    chat.stop();
     newChat();
   };
   el<HTMLFormElement>('ask').onsubmit = (e) => {
@@ -206,14 +229,21 @@ function begin(): void {
       /* The browser keeps nothing. The choice then holds until the page is closed. */
     }
     draw();
+    // Drawn anew, but whoever goes by keyboard is where they were.
+    el('lang').focus({ preventScroll: true });
   };
 
-  el<HTMLInputElement>('wait').oninput = (e) => {
-    taken = true;
-    wait = Number((e.target as HTMLInputElement).value);
+  const slider = el<HTMLInputElement>('wait');
+  slider.value = String(wait);
+  slide(el('size'), String(size));
+  if (taken) take();
+  slider.oninput = () => {
+    take();
+    wait = Number(slider.value);
     measure();
   };
   onSwitch('size', (at) => {
+    take();
     size = Number(at);
     measure();
   });
@@ -227,14 +257,14 @@ function begin(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {
       shut(false);
-      el('try').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el('try').scrollIntoView({ block: 'center' });
       void chat.pick(b.dataset.coin!);
     };
   for (const part of document.querySelectorAll('.answers, .who table')) {
     part.classList.add('later');
     inView.observe(part);
   }
-  newChat();
+  newChat(chat);
 }
 
 /** Draws the whole page in the language that was chosen. */

@@ -8,7 +8,8 @@ import { ROOT, type Stage, type World } from '../walk/stage.js';
 import type { Film } from './page.js';
 
 export const DIR = `${ROOT}/film`;
-export const PARTS = `${DIR}/parts`;
+/** Where the parts are kept. A draft has its own place: a quick look must not cost six minutes of filming. */
+export const PARTS = `${DIR}/${process.argv.includes('--draft') ? 'draft' : 'parts'}`;
 mkdirSync(PARTS, { recursive: true });
 
 export interface Line {

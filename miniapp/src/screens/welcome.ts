@@ -2,7 +2,7 @@
 // on this phone cannot be had right now.
 import { shortAddress } from '../../../src/core/format';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { type Link, linkBot, newAccount, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
+import { type Link, linkBot, linkQuietly, newAccount, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
 import { state, t } from '../state';
 import { inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
@@ -62,11 +62,11 @@ export function opened(how: 'new' | 'typed' | 'woken', replace = false): void {
   // Whoever has just typed all 24 words has them.
   if (how === 'typed') setWordsChecked();
   stopPractising();
-  restart(created(how !== 'new', linkBot(replace)), undefined, 'forward');
+  restart(created(how !== 'new', linkQuietly(replace)), undefined, 'forward');
 }
 
 /** What happened, and what comes next. Two of the three steps can wait. */
-const created = (restored: boolean, link: Promise<Link>): Screen => () => {
+const created = (restored: boolean, link: Promise<Link | 'failed'>): Screen => () => {
   const w = t().created;
   const name = telegramUser()?.name;
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
@@ -74,7 +74,7 @@ const created = (restored: boolean, link: Promise<Link>): Screen => () => {
     ${restored ? '' : steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub, at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}
     <div id="bot" aria-live="polite">${inTelegram ? watched : remark('eye', w.onlyYou)}</div>
     <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`);
-  const tell = (how: Link) => {
+  const tell = (how: Link | 'failed') => {
     if (!page.live || how === 'none' || how === 'linked') return;
     page.el('bot').innerHTML = how === 'other' ? note('alert', t().known.botHead, { kind: 'warn', act: 'choose' }) : note('alert', t().home.linkFailed, { sub: t().home.unlinkedSub, kind: 'warn', act: 'link' });
   };
@@ -83,7 +83,6 @@ const created = (restored: boolean, link: Promise<Link>): Screen => () => {
     choose: () => go(chooseAccount()),
     link: async () => {
       const how = await linkBot();
-      if (how === 'failed') throw new Trouble({ code: 'slow' });
       if (how === 'linked' && page.live) page.el('bot').innerHTML = watched;
       tell(how);
     },

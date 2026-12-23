@@ -8,6 +8,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
+import { type Bot, page } from '../site/src/page.js';
 import { check, perform, shot, text, until } from './walk/report.js';
 import { type Look, ROOT, type World, newWorld, openBrowser } from './walk/stage.js';
 
@@ -15,19 +16,27 @@ const PORT = 5205;
 const PATH = '/BinanceHACK/';
 const HOME = `http://localhost:${PORT}${PATH}`;
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.vtt': 'text/vtt' };
+/** The published page as it would be built if site/index.html said the bot's server is on, or off. */
+function asIf(html: string, on: boolean): string {
+  const [, is, link] = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html)!;
+  const written = page('en', { on: is === 'yes', link });
+  if (!html.includes(written)) throw new Error('docs/index.html does not hold the page this code writes. Build it first: npm run site:build');
+  return html.replace(`name="bot" content="${is}"`, `name="bot" content="${on ? 'yes' : 'no'}"`).replace(written, () => page('en', { on, link } satisfies Bot));
+}
 const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url!, HOME);
-  const file = `${ROOT}/docs/${pathname.slice(PATH.length)}${pathname.endsWith('/') ? 'index.html' : ''}`;
-  if (!pathname.startsWith(PATH) || !existsSync(file)) return void res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  const [, state, path] = /^(on\/|off\/)?(.*)$/.exec(new URL(req.url!, HOME).pathname.slice(PATH.length))!;
+  const file = `${ROOT}/docs/${path}${path === '' || path.endsWith('/') ? 'index.html' : ''}`;
+  if (!req.url!.startsWith(PATH) || !existsSync(file)) return void res.writeHead(404).end();
+  const body = readFileSync(file);
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(state && !path ? asIf(String(body), state === 'on/') : body);
 });
 await new Promise<void>((ok) => server.listen(PORT, ok));
 
 const browser = await openBrowser();
 const worlds: World[] = [];
-/** A visitor's browser window, and every host it talks to. */
-async function visitor(o: Look): Promise<{ p: any; hosts: Set<string> }> {
-  const world = newWorld();
+/** A visitor's browser window, and every host it talks to. `outside`: how the world there differs from the usual one. */
+async function visitor(o: Look, outside: Partial<World> = {}): Promise<{ p: any; hosts: Set<string> }> {
+  const world = newWorld(outside);
   worlds.push(world);
   const p = await browser.window({ width: 1440, height: 900, ...o }, world);
   const hosts = new Set<string>();
@@ -63,6 +72,64 @@ const acts: Record<string, () => Promise<void>> = {
     check('the links in the menu lead somewhere', dead.length === 0, dead.join(' '));
     const allowed = [new URL(HOME).host, 'api.dexscreener.com', 'bsc.rpc.sentio.xyz', 'bsc.api.pocket.network'];
     check('the page talks to the price source and the public nodes, and to nobody else', [...hosts].every((h) => allowed.includes(h)), [...hosts].join(' '));
+  },
+
+  async 'locks and lights out'() {
+    // A window of its own that is not looked at for errors: here they are wanted.
+    for (const place of ['', 'app/']) {
+      const p = await browser.window({ lang: 'en' }, newWorld());
+      await p.goto(HOME + place);
+      const refused = await p.evaluate(
+        () =>
+          new Promise<string>((ok) => {
+            document.addEventListener('securitypolicyviolation', (e) => ok(`${e.effectiveDirective} ${e.blockedURI}`), { once: true });
+            void fetch('https://example.com/').catch(() => setTimeout(() => ok('nothing held it back'), 1000));
+          }),
+      );
+      check(`${place || 'the page'}: a question to a foreign server is held back by the page's own locks`, refused === 'connect-src https://example.com/', refused);
+      await p.context().close();
+    }
+    const dark = await browser.window({ lang: 'ko', script: false });
+    await dark.goto(HOME);
+    check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 7, await text(dark, '#log'));
+    await dark.goto(`${HOME}app/`);
+    check('without JavaScript: the app says so at once, and nothing else', /^This wallet makes its keys.*자바스크립트가 필요합니다/.test(await text(dark)) && !/longer than usual/.test(await text(dark)), await text(dark));
+  },
+
+  async 'when nothing outside answers'() {
+    const { p } = await visitor({ lang: 'en', dark: true, calm: true }, { down: true });
+    await arrive(p);
+    check('no prices yet: none are called live', (await text(p, '#prices')) === 'pretend money', await text(p, '#prices'));
+    await p.locator('#chips button').first().click();
+    await p.locator('.keys .go').waitFor();
+    check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
+    check('no chain node answers: the counter says from which day its numbers are', /on December 22, 2026: 11,659 hidden records/.test(await text(p, '#counted')) && !/just now/.test(await text(p, '#counted')), await text(p, '#counted'));
+    const slider = p.locator('#wait');
+    await slider.scrollIntoViewIfNeeded();
+    await p.waitForTimeout(900);
+    check('as little movement as possible: the slider does not walk by itself, the page does not glide', (await slider.inputValue()) === '4' && (await p.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)) === 'auto');
+    check('dark: the page follows the device', await p.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor !== 'rgb(255, 255, 255)'));
+    // The page's program is held up: somebody who reads Korean must not be shown English for a blink, nor an empty page for ever.
+    const slow = await browser.window({ lang: 'ko', calm: true });
+    await slow.route('**/assets/*.js', (r: any) => r.abort());
+    await slow.goto(HOME, { waitUntil: 'commit' });
+    await slow.locator('h1').waitFor({ state: 'attached' });
+    const seen = () => slow.evaluate(() => getComputedStyle(document.getElementById('page')!).visibility);
+    const first = await seen();
+    check('Korean: nothing English is shown while the Korean page is on its way, and the page if it never comes', first === 'hidden' && (await until(async () => (await seen()) === 'visible', 6_000)), first);
+  },
+
+  async 'with the bot switched on, and off'() {
+    const { p } = await visitor({ lang: 'en' });
+    const ways = async () => (await p.locator('.hero .ways a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => `${a.innerText.trim()} ${a.getAttribute('href')}`))).join(' | ');
+    for (const lang of ['en', 'ko']) {
+      await arrive(p, `${HOME}on/?lang=${lang}`);
+      const on = await ways();
+      check(`${lang}, on: Telegram comes first, the app second, and nothing says that the server is off`, /^(Open in Telegram|텔레그램에서 열기) https:\/\/t\.me\/\w+\?start=practice \| (Open the app|앱 열기) \.\/app\/ \|/.test(on) && (await p.locator('.hero .note').count()) === 0, on);
+      await arrive(p, `${HOME}off/?lang=${lang}`);
+      const off = await ways();
+      check(`${lang}, off: the app comes first, and it says that the server is off`, /^(Open the app|앱 열기) /.test(off) && !/t\.me/.test(off) && (await p.locator('.hero .note').count()) === 1, off);
+    }
   },
 
   async 'trading in the chat'() {
@@ -108,6 +175,37 @@ const acts: Record<string, () => Promise<void>> = {
     const secret = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
     await type(secret);
     check('an account\'s secret words are taken out of the chat at once', await until(async () => /I deleted your message/.test(await last())) && !(await text(p, '#log')).includes('abandon'), (await last()).slice(0, 90));
+    // Two lines in one breath: neither is lost, and the answers come in order.
+    const lines = p.locator('#log .m:not(.typing)');
+    const already = await lines.count();
+    await type('limits');
+    await type('balance');
+    const spoken = async (): Promise<string[]> => (await lines.allInnerTexts()).slice(already);
+    check('two lines in one breath: both are answered, one after the other', (await until(async () => (await spoken()).length === 4)) && /^limits\|balance\|.*My limits.*\|.*A stranger sees/s.test((await spoken()).join('|')), (await spoken()).join(' | ').replace(/\s+/g, ' '));
+    // By keyboard: a pressed button is replaced by the next ones, and the place is kept.
+    await p.locator('#chips button').first().focus();
+    await p.keyboard.press('Enter');
+    await until(async () => (await spoken()).length === 6);
+    check('by keyboard: after an answer one is still at the same place', await p.evaluate(() => document.activeElement?.parentElement?.id === 'chips'));
+
+    // Another language in the middle of it: what was done stays done.
+    await p.locator('#wait').fill('6');
+    await p.locator('#size [data-at="1"]').click();
+    await p.locator('#lang').click();
+    await p.locator('#log .keys').first().waitFor();
+    check('another language: the own trade is still there, on the slip and when looked up', (await until(async () => /위에서 방금/.test(await text(p, '#whose')))) && /낸 것 10 USDT 받은 것 2,500,000 PEPE/.test(await text(p, '#slips .paper:last-child')) && !/방금/.test(await text(p, '#slips .paper:last-child')), await text(p, '#slips .paper:last-child'));
+    check('another language: slider and amount stand where they were, and say the same', (await p.locator('#wait').inputValue()) === '6' && (await p.locator('#size').getAttribute('data-at')) === '1' && /일주일/.test(await text(p, '#waited')), await text(p, '#waited'));
+    check('another language: by keyboard one is still at the button', await p.evaluate(() => document.activeElement?.id === 'lang'));
+    // Approved, and in the same moment another language: the trade was made, so its slip has to come.
+    await type('비앤비 5달러 사줘');
+    await p.locator('.keys .go').waitFor();
+    await p.evaluate(() => {
+      document.querySelector<HTMLElement>('.keys .go')!.click();
+      document.getElementById('lang')!.click();
+    });
+    check('another language in the moment of a trade: it still gets its slip', await until(async () => /Got 0\.00\d+ BNB/.test(await text(p, '#slips .paper:last-child'))), await text(p, '#slips .paper:last-child'));
+    check('and the bot greets once, after it', (await until(async () => (await p.locator('#log .keys').count()) === 1)) && (await p.locator('#log .m').count()) === 2, await text(p, '#log'));
+    check('and no trade has two slips', (await text(p, '#slips')).match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
     await p.locator('#again').click();
     check('start over: a new chat and the example again', await until(async () => (await p.locator('#slips .paper').count()) === 0 && /This is an example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1));
   },
@@ -155,6 +253,14 @@ const acts: Record<string, () => Promise<void>> = {
     await wallet(p).click();
     await p.locator('#open').waitFor();
     check('the app next door opens in the same language', /계좌/.test(await text(p, '#app')), (await text(p, '#app')).slice(0, 90));
+    // A link may name the language. Whoever changes it then is not overruled by that link.
+    await arrive(p, `${HOME}?lang=en#how`);
+    check('a language named in the link: it is taken, and gone from the address', /Everyone sees/.test(await text(p, 'h1')) && p.url() === `${HOME}#how`, p.url());
+    await p.locator('#lang').click();
+    await p.locator('#log .keys').first().waitFor();
+    await p.reload();
+    await p.locator('#log .keys').first().waitFor();
+    check('and a later choice stands against it', /거래는 보여도/.test(await text(p, 'h1')));
     const { p: q } = await visitor({ lang: 'ko', width: 390, height: 844 });
     await arrive(q);
     check('a Korean browser gets Korean at once', /거래는 보여도/.test(await text(q, 'h1')));
@@ -179,7 +285,9 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#size [data-at="1"]').click();
     check('the same amount as the deposit gives it away again', (await level()) === 'possible', await text(p, '#verdict'));
     await p.locator('#crowdeyes [data-at="1"]').click();
-    check('seen by others, the own dot is one of many', (await p.locator('.hide.others').count()) === 1 && (await p.locator('#which').getAttribute('aria-hidden')) === 'false' && (await p.locator('#crowd circle').count()) > 100);
+    check('seen by others, the own dot is one of many', (await p.locator('.hide.others').count()) === 1 && (await p.locator('#which').getAttribute('aria-hidden')) === 'false');
+    // Four records are one trade: 18 a day are 126 in a week, and those are 32 trades. One more dot is the own one.
+    check('the dots are trades, not records', /about 126 hidden records in that time, as many as 32 trades do\. Each dot is one trade/.test(await text(p, '#dots')) && (await p.locator('#crowd circle').count()) === 33, await text(p, '#dots'));
   },
 
   async 'the app next door'() {
@@ -221,11 +329,11 @@ const acts: Record<string, () => Promise<void>> = {
         }
       }),
     );
-    check('from 320 to 2560 pixels: nothing sticks out sideways, and the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
+    check('from 320 to 2560 pixels: nothing sticks out sideways, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
   },
 };
 
-await perform(acts, worlds, async () => {
+await perform('walk:page', acts, worlds, async () => {
   await browser.close();
   server.close();
 });

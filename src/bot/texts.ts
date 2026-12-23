@@ -5,7 +5,7 @@ import type { Coin } from '../core/coins.js';
 import { coinLabel } from '../core/coins.js';
 import { amount, cash, held, percent, price } from '../core/format.js';
 import { esc } from '../core/html.js';
-import type { Hiding } from '../core/hiding.js';
+import { type Hiding, tradesIn } from '../core/hiding.js';
 import type { Lang } from '../core/lang.js';
 import type { PlanTime } from '../core/schedule.js';
 
@@ -17,6 +17,9 @@ const title = (c: Coin) => esc(c.shelf === 'stock' ? `${c.name} (${c.symbol})` :
 const some = (n: number, c: Coin) => `${amount(n)} ${esc(c.short)}`;
 /** What somebody has: never rounded up, or typing the number that is shown would be too much. */
 const have = (n: number) => `${held.cash(n)} USDT`;
+/** Hidden records, said in trades: one trade leaves four. */
+const asTrades = (records: number) => `about as many as ${tradesIn(records) > 1 ? `${tradesIn(records)} trades leave` : 'one trade leaves'}`;
+const tradesKo = (records: number) => `거래 ${Math.max(1, tradesIn(records))}건쯤`;
 const pad = (n: number) => String(n).padStart(2, '0');
 
 const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -238,8 +241,8 @@ const en = {
         case 'nobody-else': return then ? `The trade came ${gap} after the money went in, and almost nobody else used AnomaPay in between.` : `The money went in ${gap} ago, and almost nobody else has used AnomaPay since.`;
         case 'minutes-after': return then ? `The trade came only ${gap} after the money went in.` : `The money went in only ${gap} ago.`;
         case 'same-amount': return 'The trade was about as large as the deposit, and that is a hint.';
-        case 'few-others': return h.others === undefined ? 'I could not count how many others were active in between.' : `Other people added only ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}.`;
-        case 'mixed-in': return `Other people added ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}, and any of them could be the trader.`;
+        case 'few-others': return h.others === undefined ? 'I could not count how many others were active in between.' : `Other people added only ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others)}.`;
+        case 'mixed-in': return `Other people added ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others!)}. Any of those could be yours.`;
         case 'no-deposit': return 'I have not seen money come in, so I cannot compare.';
       }
     },
@@ -249,7 +252,7 @@ const en = {
   },
   waitCrowdSet: (day?: number) =>
     `🔔 I will tell you once enough other people have used AnomaPay since your money went in.${day === undefined ? '' : ` In the last 24 hours they added ${day} hidden records, and I wait for 20, so this can take a while.`}`,
-  goodMoment: (others: number) => `👁️ <b>A better moment to trade</b>\n\nSince your money went in, other people have added ${others} hidden records to AnomaPay. A trade now is harder to connect with you.`,
+  goodMoment: (others: number) => `👁️ <b>A better moment to trade</b>\n\nSince your money went in, other people have added ${others} hidden records to AnomaPay, ${asTrades(others)}. A trade now is harder to connect with you.`,
 
   // ---------- the bot speaks first ----------
   stop: (c: Coin, change: number, cost: number, value: number, line: number) =>
@@ -516,8 +519,8 @@ const ko: Words = {
         case 'nobody-else': return then ? `돈이 들어가고 ${gap} 뒤에 거래가 있었는데, 그사이 AnomaPay를 쓴 다른 사람이 거의 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 그 뒤로 AnomaPay를 쓴 다른 사람이 거의 없습니다.`;
         case 'minutes-after': return then ? `돈이 들어가고 겨우 ${gap} 뒤에 거래가 있었습니다.` : `돈이 들어간 지 겨우 ${gap} 됐습니다.`;
         case 'same-amount': return '거래 금액이 들어온 금액과 거의 같아서 단서가 됩니다.';
-        case 'few-others': return h.others === undefined ? '그사이 다른 사람이 얼마나 썼는지 세지 못했습니다.' : `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 남긴 숨은 기록이 ${h.others}개뿐입니다.`;
-        case 'mixed-in': return `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 숨은 기록을 ${h.others}개 남겼고, 그중 누구든 거래한 사람일 수 있습니다.`;
+        case 'few-others': return h.others === undefined ? '그사이 다른 사람이 얼마나 썼는지 세지 못했습니다.' : `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 남긴 숨은 기록이 ${h.others}개뿐입니다. ${tradesKo(h.others)}입니다.`;
+        case 'mixed-in': return `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 숨은 기록을 ${h.others}개 남겼습니다. ${tradesKo(h.others!)}이고, 그중 어느 것이든 내 거래일 수 있습니다.`;
         case 'no-deposit': return '들어온 돈을 본 적이 없어서 비교할 수 없습니다.';
       }
     },
@@ -527,7 +530,7 @@ const ko: Words = {
   },
   waitCrowdSet: (day) =>
     `🔔 돈이 들어간 뒤로 다른 사람들이 충분히 쓰면 알려 드리겠습니다.${day === undefined ? '' : ` 최근 24시간에 늘어난 숨은 기록은 ${day}개이고 20개를 기다리니, 시간이 좀 걸릴 수 있습니다.`}`,
-  goodMoment: (others) => `👁️ <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 ${others}개 남겼습니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
+  goodMoment: (others) => `👁️ <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 ${others}개 남겼습니다. ${tradesKo(others)}입니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
 
   stop: (c, change, cost, value, line) =>
     `📉 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 내렸습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 −${line}%입니다.\n\n팔까요? 승인하기 전에는 아무것도 팔지 않습니다.`,

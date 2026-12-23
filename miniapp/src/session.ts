@@ -5,13 +5,13 @@ import { initSdk } from '@anomaorg/anoma-app-sdk';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
-import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, toUnits } from '../../src/core/config';
 import { CrowdReader } from '../../src/core/crowd';
 import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
-import { api, ask } from './bot';
+import { type No, api, ask, problemOf } from './bot';
 import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake } from './keys';
@@ -232,31 +232,40 @@ export function otherWatched(): string | undefined {
   return me?.hasAccount && me.payAddress && wallet && me.payAddress !== wallet.payAddress ? me.payAddress : undefined;
 }
 
-/** `other`: the bot watches another account already, see `otherWatched`. */
-export type Link = 'none' | 'linked' | 'failed' | 'other';
+/** `none`: there is no bot to tell. `other`: it watches another account already, see `otherWatched`. */
+export type Link = 'none' | 'linked' | 'other';
 
 /**
  * Gives the bot what it needs to watch this account: its two addresses and the see-only keys.
  * Whoever this Telegram belongs to can read the balance from then on, so it is only called when
  * the person has just opened the account here or has said yes to it. When the bot already watches
- * another account, nothing is replaced unless `replace` says so.
+ * another account, nothing is replaced unless `replace` says so. Throws when the bot did not take it.
  */
 export async function linkBot(replace = false): Promise<Link> {
   const { wallet, me } = state;
   if (!inTelegram || !wallet || me?.mode === 'practice') return 'none';
   // Known already: then this account's keys need not leave the phone just to be refused.
   if (!replace && otherWatched()) return 'other';
-  const answer = await api<{ payAddress?: string }>('/api/account', { ...wallet.forServer(), replace }).catch((e) => log(`bot: ${raw(e)}`));
-  if (answer?.status === 409 && answer.data.payAddress) {
-    if (me) state.me = { ...me, hasAccount: true, payAddress: answer.data.payAddress };
+  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace }).catch((e) => {
+    noteLink(false);
+    throw e;
+  });
+  if (status === 409 && data.payAddress) {
+    if (me) state.me = { ...me, hasAccount: true, payAddress: data.payAddress };
     return 'other';
   }
-  const done = answer?.status === 200;
-  if (answer && !done) log(`bot did not take the account: HTTP ${answer.status}`);
-  noteLink(done);
-  if (done && me) state.me = { ...me, hasAccount: true, payAddress: wallet.payAddress };
-  return done ? 'linked' : 'failed';
+  noteLink(status === 200);
+  if (status !== 200) throw new Trouble(problemOf(status, data));
+  if (me) state.me = { ...me, hasAccount: true, payAddress: wallet.payAddress };
+  return 'linked';
 }
+
+/** The same on the side, where nobody waits for it. */
+export const linkQuietly = (replace = false): Promise<Link | 'failed'> =>
+  linkBot(replace).catch((e) => {
+    log(`bot did not take the account: ${raw(e)}`);
+    return 'failed';
+  });
 
 export async function unlinkBot(): Promise<void> {
   state.me = await ask<Me>('/api/unwatch', {});
@@ -270,7 +279,7 @@ export const notWatched = () => inTelegram && !!state.wallet && !!state.me && st
 /** A link that was wanted when the account was opened, and that only failed, is made up for. Any other needs a yes. */
 export async function catchUpLink(): Promise<void> {
   const l = linked();
-  if (state.me && !state.me.hasAccount && l && ours(l) && !l.done) await linkBot();
+  if (state.me && !state.me.hasAccount && l && ours(l) && !l.done) await linkQuietly();
 }
 
 // ---------- where AnomaPay opens ----------
@@ -340,7 +349,7 @@ export const expectMoney = (yes: boolean) => void (yes ? memory.set(EXPECTING_KE
 const expectingMoney = () => Date.now() - Number(memory.get(EXPECTING_KEY) ?? 0) < 3 * 86_400_000;
 
 /** Less than a cent is not worth a word: moving it would cost more. */
-export const DUST = 10n ** 16n;
+export const isDust = (units: bigint, cash: TokenInfo): boolean => units < toUnits('0.01', cash.decimals);
 
 /** What was last seen there, for each account by itself. */
 const arrivals = new WeakMap<Wallet, { asked: number; units: bigint }>();
@@ -353,6 +362,7 @@ export async function lookForMoney({ chain, picture }: Look): Promise<void> {
   if (practice || !wallet || (picture.holdings.length > 0 && !expectingMoney())) return;
   if (Date.now() - (arrivals.get(wallet)?.asked ?? 0) < 60_000) return;
   arrivals.set(wallet, { asked: Date.now(), units: arrivals.get(wallet)?.units ?? 0n });
-  const { tokenBalance } = await wallet.waiting(wallet.token(chain, CASH_SYMBOL));
-  arrivals.set(wallet, { asked: Date.now(), units: tokenBalance < DUST ? 0n : tokenBalance });
+  const token = wallet.token(chain, CASH_SYMBOL);
+  const { tokenBalance } = await wallet.waiting(token);
+  arrivals.set(wallet, { asked: Date.now(), units: isDust(tokenBalance, token) ? 0n : tokenBalance });
 }

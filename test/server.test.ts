@@ -1,7 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { type ServerOptions, createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
@@ -399,5 +404,24 @@ describe('mini app server', () => {
     expect((await fetch(`${base}/index.html`)).status).toBe(200);
     expect((await fetch(`${base}/..%2Fpackage.json`)).status).toBe(404);
     expect((await fetch(`${base}/%2e%2e/package.json`)).status).toBe(404);
+  });
+
+  it('and would do so even if a path came in that no browser and no URL lets through', async () => {
+    const place = mkdtempSync(join(tmpdir(), 'files-'));
+    for (const folder of ['app', 'app-old', 'app/sub']) mkdirSync(join(place, folder));
+    for (const file of ['app/index.html', 'app/sub/a.js', 'app-old/index.html', 'secret.json']) writeFileSync(join(place, file), 'x');
+    const hand = fileServer(join(place, 'app'));
+    const direct = createServer((req, res) => void hand(req, res, req.headers['x-path'] as string));
+    await new Promise<void>((ok) => direct.listen(0, '127.0.0.1', ok));
+    const at = `http://127.0.0.1:${(direct.address() as AddressInfo).port}/`;
+    const status = async (path: string) => (await fetch(at, { headers: { 'x-path': path } })).status;
+    try {
+      expect(await Promise.all(['/', '/sub/a.js', '/../secret.json', '/sub/../../secret.json', '/sub'].map(status))).toEqual([200, 200, 404, 404, 404]);
+      // A folder next door whose name only begins the same.
+      expect(await status('/../app-old/index.html')).toBe(404);
+    } finally {
+      direct.close();
+      rmSync(place, { recursive: true });
+    }
   });
 });

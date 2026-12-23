@@ -5,9 +5,10 @@
 :root { --night: #131417; --void: #131417; --side: max(24px, calc((100vw - 1280px) / 2)); }
 :root[data-theme='dark'] { --night: #1a1c20; --void: #000; }
 
-html { scroll-behavior: smooth; }
-/* Until the page is drawn in the right language. Should that never happen, it is shown after all. */
-html.hold #page { animation: hold 3s step-end; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Until the page is drawn in the right language. Should that never happen, it is shown after all.
+   This is no movement, so it takes its three seconds also where movement is not wanted. */
+html.hold #page { animation: hold 3s step-end !important; }
 @keyframes hold { from { visibility: hidden; } to { visibility: visible; } }
 a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 main > section { padding: clamp(76px, 9vw, 136px) 0; }
@@ -52,7 +53,6 @@ nav a, .tools a { text-decoration: none; }
 .say-it { padding: clamp(20px, 5svh, 64px) 48px 0 0; }
 .say-it .lead { max-width: 33em; margin: 22px 0 28px; }
 .say-it .note { max-width: 36em; margin-top: 16px; }
-.say-it .mine { cursor: pointer; }
 
 /* The slot in the wall between the two sides, and the paper that comes out of it. */
 .slot { margin-top: auto; padding: 28px 0 38px; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 456px); gap: 28px; align-items: end; }

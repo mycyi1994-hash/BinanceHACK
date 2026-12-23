@@ -1,5 +1,6 @@
-// What the browser walks share: checks that print one line each, and how a walk runs and ends.
-import { mkdirSync } from 'node:fs';
+// What the scripts that check something share: one printed line for each check, how a walk through
+// the screens runs, and how they end.
+import { mkdirSync, readFileSync } from 'node:fs';
 import type { World } from './stage.js';
 
 const shotsAt = process.argv.indexOf('--shots');
@@ -22,11 +23,26 @@ export const check = (label: string, ok: boolean, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
 };
 
+/** How many checks a command makes, as the README has it. A number that nobody looks after is soon a wrong one. */
+export const inReadme = (command: string): number =>
+  Number(new RegExp(`\`npm run ${command}\`[^|]*?\\b(\\d+) checks`).exec(readFileSync(new URL('../../README.md', import.meta.url), 'utf8'))?.[1]);
+
+export function asTheReadmeSays(command: string): void {
+  const made = passed + failed;
+  if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
+}
+
+/** Prints the result and ends the program: 1 if anything failed. */
+export function conclude(more = '', alsoWrong = false): never {
+  console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${more}`);
+  process.exit(failed || alsoWrong ? 1 : 0);
+}
+
 /**
- * Runs all acts side by side, prints the result and ends the program: 1 if anything failed.
- * `after`: looks at all of it once more, and may add a word to the last line.
+ * Runs all acts of the walk `command` side by side and ends the program.
+ * `after`: looks at all of it once more, and may add a word to the last line. It is told whether every act has run.
  */
-export async function perform(acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, after: () => string = () => ''): Promise<never> {
+export async function perform(command: string, acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, after: (all: boolean) => string = () => ''): Promise<never> {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const chosen = Object.entries(acts).filter(([name]) => !only || name.includes(only));
   if (!chosen.length) check(`an act with "${only}" in its name`, false, Object.keys(acts).join(', '));
@@ -38,9 +54,9 @@ export async function perform(acts: Record<string, () => Promise<void>>, worlds:
       }),
     ),
   );
-  const more = after();
+  const more = after(!only);
+  if (!only) asTheReadmeSays(command);
   const errors = worlds.flatMap((w) => w.errors);
-  console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${more} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`);
   await close();
-  process.exit(failed || errors.length ? 1 : 0);
+  conclude(`${more} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`, errors.length > 0);
 }

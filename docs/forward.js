@@ -1,6 +1,16 @@
 // Runs before anything is drawn.
 (function () {
   var asked = new URLSearchParams(location.search);
+  // A language named in the link is a choice like the one the button makes: it is kept, for this
+  // page and for the app, and taken out of the address, so that it does not overrule a later one.
+  var named = asked.get('lang');
+  if (named === 'ko' || named === 'en') {
+    try {
+      localStorage.setItem('lang-v1', named);
+      asked.delete('lang');
+      history.replaceState(null, '', location.pathname + (asked.toString() && '?' + asked) + location.hash);
+    } catch (e) { /* the browser keeps nothing: then it stays in the address */ }
+  }
   // The app used to live at this address. Links into it, such as an order from the chat, go on to
   // where it lives now.
   var intoApp = ['screen', 'order', 'plan', 'sell'].some(function (k) { return asked.has(k); }) || /tgWebApp/.test(location.hash);

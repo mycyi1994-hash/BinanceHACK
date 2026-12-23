@@ -10,7 +10,7 @@ import type { Lang } from '../../src/core/lang';
 import { DexScreenerPrices } from '../../src/core/market';
 import { type PriceSource, PracticePrices } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
-import { type Step, lastTrade } from '../../src/core/trail';
+import { lastTrade } from '../../src/core/trail';
 import { message } from './message';
 import { chain } from './page';
 import { SITE } from './texts';
@@ -18,6 +18,8 @@ import { SITE } from './texts';
 /** The visitor's number in this chat. There is only one person here. */
 const ME = 1;
 const pause = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms));
+/** Set on this device: nothing on a page should move without need. */
+export const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
  * Live prices, which the visitor may push down to see the bot speak up. A coin that has no live
@@ -29,10 +31,17 @@ class Prices implements PriceSource {
   private last = new Map<string, number>();
   private example = new Set<string>();
   private pushed = new Map<string, number>();
+  private reached = false;
 
-  /** True once any price shown was not a live one. */
-  get invented(): boolean {
-    return this.example.size > 0;
+  /** What may be said about them: nothing yet, all of them live, or some made up for this page. */
+  get kind(): 'none' | 'live' | 'made' {
+    return this.example.size ? 'made' : this.reached || this.last.size ? 'live' : 'none';
+  }
+
+  /** Asks for the whole list ahead of the first question, which is then answered at once. */
+  async warm(): Promise<void> {
+    const now = await this.live.prices(chain.tokens.map((t) => t.symbol)).catch(() => ({}));
+    this.reached = Object.keys(now).length > 0;
   }
 
   push(symbol: string, by: number): void {
@@ -58,25 +67,41 @@ class Prices implements PriceSource {
 }
 
 export class Chat {
-  private store = new Records();
-  private prices = new Prices();
+  private store: Records;
+  private prices: Prices;
   private engine: Engine;
-  private busy = false;
-  private pushed = false;
-  /** Set when the chat was started over: answers still on their way belong to nobody. */
-  private over = false;
+  /** Answers come one after the other, the way Telegram hands messages to the bot. A line sent meanwhile waits its turn. */
+  private line: Promise<void> = Promise.resolve();
+  private waiting = 0;
+  private pushed: boolean;
+  /** Nothing is shown here any more. "gone": the chat was started over, so what still waits its turn is dropped. "handed": another one goes on with the same money. */
+  private over?: 'gone' | 'handed';
   /** The number of the last message from the bot. */
   private last = 0;
+  /** The visitor has done something here. */
+  private used: boolean;
+  /** They were told that these are example prices. */
+  private warned = false;
 
   constructor(
     private at: { log: HTMLElement; chips: HTMLElement; prices: HTMLElement },
     lang: Lang,
     crowd: CrowdReader,
-    /** Called after every answer. `trade` is set when the visitor has just traded. */
-    private changed: (trade?: Step) => void,
+    /** Called after every answer. */
+    private changed: () => void,
+    /** The chat before the page was drawn in another language. The same person goes on, with their money, trades and alerts. */
+    before?: Chat,
   ) {
+    const same = before?.used ? before : undefined;
+    if (before) before.over = same ? 'handed' : 'gone';
+    this.store = same?.store ?? new Records();
+    this.prices = same?.prices ?? new Prices();
+    this.pushed = same?.pushed ?? false;
+    this.used = same !== undefined;
+    // An answer that chat is still working on may be a trade: this one speaks after it.
+    if (same) this.line = same.line;
     this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s, fits: () => true }, chain, prices: this.prices, mode: 'practice', crowd });
-    this.engine.see(ME, lang);
+    this.engine.setLang(ME, lang);
     this.engine.setZone(ME, Intl.DateTimeFormat().resolvedOptions().timeZone);
     at.log.replaceChildren();
     at.chips.replaceChildren();
@@ -92,35 +117,46 @@ export class Chat {
   worth = (symbols: string[]) => this.prices.prices(symbols);
 
   async start(): Promise<void> {
+    void this.prices.warm().then(() => this.tell());
     this.own('/start');
-    await this.answer(() => this.engine.onStart(ME, 'practice'), false);
+    await this.inTurn(() => this.answer(() => this.engine.onStart(ME, 'practice'), false));
   }
 
-  /** The chat was started over or the page is drawn anew. */
+  /** The chat is started over. */
   stop(): void {
-    this.over = true;
+    this.over = 'gone';
   }
 
   async say(text: string): Promise<void> {
-    if (!text.trim() || this.busy) return;
-    const mine = this.own(text.trim());
-    await this.answer(async () => {
-      const replies = await this.engine.onText(ME, text.trim());
-      if (replies.some((r) => r.wipe)) mine.remove();
-      return replies;
-    });
+    const line = text.trim();
+    if (!line) return;
+    const mine = this.own(line);
+    await this.inTurn(() =>
+      this.answer(async () => {
+        const replies = await this.engine.onText(ME, line);
+        if (replies.some((r) => r.wipe)) mine.remove();
+        return replies;
+      }),
+    );
   }
 
   /** As if the visitor had picked this coin from the bot's list. */
   async pick(symbol: string): Promise<void> {
-    if (this.busy) return;
     this.own(coinLabel(coinOf(symbol, this.lang)));
-    await this.answer(async () => (await this.engine.onButton(ME, `buy:c:${symbol}`)).map((r) => ({ ...r, edit: false })));
+    await this.inTurn(() => this.answer(async () => (await this.engine.onButton(ME, `buy:c:${symbol}`)).map((r) => ({ ...r, edit: false }))));
   }
 
   /** Runs what the bot does on its own: price alerts, stop lines, scheduled buys. */
   async tick(): Promise<void> {
-    if (this.busy) return;
+    if (!this.waiting) await this.inTurn(() => this.look());
+  }
+
+  private inTurn(act: () => Promise<void>): Promise<void> {
+    this.waiting++;
+    return (this.line = this.line.then(() => (this.over === 'gone' ? undefined : act())).catch((e) => console.error(e)).finally(() => this.waiting--));
+  }
+
+  private async look(): Promise<void> {
     const said = await this.engine.tick().catch(() => []);
     if (this.over) return;
     for (const { reply, told } of said) {
@@ -133,11 +169,20 @@ export class Chat {
   // ---------- messages ----------
 
   private own(text: string): HTMLElement {
+    if (text !== '/start') this.used = true;
     const el = document.createElement('div');
     el.className = 'm me come';
     el.innerHTML = `<span class="t">${esc(text)}</span>`;
     this.add(el);
     return el;
+  }
+
+  /** A line that nobody said: what has just happened on this page. */
+  private aside(text: string): void {
+    const el = document.createElement('p');
+    el.className = 'aside come';
+    el.innerHTML = `<span class="t">${esc(text)}</span>`;
+    this.add(el);
   }
 
   private add(el: HTMLElement): void {
@@ -151,12 +196,17 @@ export class Chat {
   private show(el: HTMLElement): void {
     const { log } = this.at;
     const tall = el.offsetHeight > log.clientHeight - 80;
-    log.scrollTo({ top: tall ? el.offsetTop - log.offsetTop - 12 : log.scrollHeight, behavior: log.children.length > 2 ? 'smooth' : 'auto' });
+    log.scrollTo({ top: tall ? el.offsetTop - log.offsetTop - 12 : log.scrollHeight, behavior: log.children.length > 2 && !still.matches ? 'smooth' : 'instant' });
+  }
+
+  /** Whoever goes by keyboard stays where they were when buttons are put in the place of others. */
+  private swap(from: HTMLElement, put: () => HTMLElement): void {
+    const here = from.contains(document.activeElement);
+    const to = put();
+    if (here) to.querySelector('button')?.focus({ preventScroll: true });
   }
 
   private async answer(ask: () => Promise<Reply[]>, wait = true, pressed?: HTMLElement): Promise<void> {
-    this.busy = true;
-    const before = lastTrade(this.book?.trail ?? []);
     const dots = document.createElement('div');
     if (!pressed && wait) {
       dots.className = 'm bot typing';
@@ -171,15 +221,11 @@ export class Chat {
     } catch (e) {
       console.error(e);
       replies = [{ text: SITE[this.lang].chat.failed }];
-    } finally {
-      // Whatever happened: the box must not stay locked.
-      dots.remove();
-      this.busy = false;
     }
+    dots.remove();
     if (this.over) return;
     for (const r of replies) this.put(r, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined);
-    const now = lastTrade(this.book?.trail ?? []);
-    this.after(now && now !== before ? now : undefined);
+    this.after();
   }
 
   private message(id: number | undefined): HTMLElement | undefined {
@@ -199,7 +245,7 @@ export class Chat {
     el.append(text);
     if (reply.buttons?.length) el.append(this.keys(reply.buttons, el));
     if (instead?.isConnected) {
-      instead.replaceWith(el);
+      this.swap(instead, () => (instead.replaceWith(el), el));
       if (!el.nextElementSibling) this.show(el);
     } else this.add(el);
   }
@@ -216,9 +262,15 @@ export class Chat {
         if (b.data?.startsWith('ok:')) key.className = 'go';
         key.innerHTML = `<span class="t">${esc(b.text)}</span>`;
         key.onclick = () => {
-          if (this.busy) return;
+          // One press for each message at a time: the second one of a double click asks for nothing new.
+          if (box.dataset.pressed) return;
+          box.dataset.pressed = '1';
+          this.used = true;
           key.classList.add('pressed');
-          void this.answer(() => this.engine.onButton(ME, b.data ?? 'menu'), true, el);
+          void this.inTurn(() => this.answer(() => this.engine.onButton(ME, b.data ?? 'menu'), true, el)).then(() => {
+            delete box.dataset.pressed;
+            key.classList.remove('pressed');
+          });
         };
         line.append(key);
       }
@@ -229,10 +281,21 @@ export class Chat {
 
   // ---------- what to try next ----------
 
-  private after(trade?: Step): void {
+  private after(): void {
     this.suggest();
-    this.at.prices.textContent = SITE[this.lang].chat[this.prices.invented ? 'made' : 'live'];
-    this.changed(trade);
+    this.tell();
+    this.changed();
+  }
+
+  /** What kind of prices these are, over the chat, and once in it when they are not the real ones. */
+  private tell(): void {
+    if (this.over) return;
+    const w = SITE[this.lang].chat;
+    const { kind } = this.prices;
+    this.at.prices.textContent = w.prices[kind];
+    if (kind !== 'made' || this.warned) return;
+    this.warned = true;
+    this.aside(w.madeUp);
   }
 
   private suggest(): void {
@@ -248,10 +311,14 @@ export class Chat {
     };
     const say = (text: string) => chip(text, () => void this.say(text));
     const fall = this.canFall();
-    this.at.chips.replaceChildren(
-      ...(!traded ? w.first.map(say) : this.pushed ? w.fallen.map(say) : [...(fall ? [chip(w.fall(fall.name, fall.pct), () => void this.push(fall), true)] : []), ...w.traded.map(say)]),
-    );
-    this.at.chips.scrollLeft = 0;
+    const { chips } = this.at;
+    this.swap(chips, () => {
+      chips.replaceChildren(
+        ...(!traded ? w.first.map(say) : this.pushed ? w.fallen.map(say) : [...(fall ? [chip(w.fall(fall.name, fall.pct), () => void this.push(fall), true)] : []), ...w.traded.map(say)]),
+      );
+      return chips;
+    });
+    chips.scrollLeft = 0;
   }
 
   /** The coin the visitor bought last, and how far it must fall for the bot to speak up. */
@@ -262,21 +329,18 @@ export class Chat {
     return { symbol: held.symbol, name: coinLabel(coinOf(held.symbol, this.lang)), pct: Math.round(u.rules.stopLossPct + 2) };
   }
 
-  private async push(fall: { symbol: string; name: string; pct: number }): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
-    this.pushed = true;
-    const held = this.book!.positions.find((p) => p.symbol === fall.symbol)!;
-    const price = (await this.prices.prices([fall.symbol]))[fall.symbol];
-    this.busy = false;
-    if (this.over || price === undefined) return;
-    this.prices.push(fall.symbol, ((1 - fall.pct / 100) * held.cost) / (held.amount * price));
-    const note = document.createElement('p');
-    note.className = 'aside come';
-    note.innerHTML = `<span class="t">${esc(SITE[this.lang].chat.fell(fall.name, fall.pct))}</span>`;
-    this.add(note);
-    this.suggest();
-    await pause(700);
-    if (!this.over) await this.tick();
+  private push(fall: { symbol: string; name: string; pct: number }): Promise<void> {
+    return this.inTurn(async () => {
+      const held = this.book?.positions.find((p) => p.symbol === fall.symbol);
+      const price = (await this.prices.prices([fall.symbol]))[fall.symbol];
+      // Pressed twice, or sold in the meantime.
+      if (this.over || this.pushed || !held || price === undefined) return;
+      this.pushed = true;
+      this.prices.push(fall.symbol, ((1 - fall.pct / 100) * held.cost) / (held.amount * price));
+      this.aside(SITE[this.lang].chat.fell(fall.name, fall.pct));
+      this.suggest();
+      await pause(700);
+      if (!this.over) await this.look();
+    });
   }
 }

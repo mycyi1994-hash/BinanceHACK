@@ -51,7 +51,8 @@ jobs:
         run: |
           # No real token here, so Telegram is out of reach on purpose: the server waits for it.
           docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e MINIAPP_URL=https://bot.example anomaeasy
-          for i in $(seq 20); do curl -fs http://localhost:8787/health && exit 0; sleep 1; done
+          for i in $(seq 20); do curl -fs http://localhost:8787/health && break; sleep 1; done
+          curl -fs http://localhost:8787/ | grep -q '<title>AnomaEASY</title>' && exit 0
           docker logs bot; exit 1
       - name: Its own health check finds it well
         run: |
