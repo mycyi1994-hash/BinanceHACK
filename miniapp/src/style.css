@@ -71,7 +71,7 @@ h2.part { margin: 30px 0 6px; }
 .rows .kv + .kv { border-top: 1px solid var(--line); }
 .rows .kv { padding: 11px 0; }
 .coin.title { padding: 0 44px 10px 0; }
-.none { padding: 28px 0; text-align: center; }
+.nothing { padding: 28px 0; text-align: center; }
 .coin { display: flex; align-items: center; gap: 14px; padding: 10px 0; width: 100%; }
 .coin > :nth-child(2) { min-width: 0; }
 .coin b { display: block; font-weight: 650; }
