@@ -201,7 +201,7 @@ const server = createMiniAppServer({
 });
 
 // Failing here must not stop the bot.
-await setProfile(bot, miniAppUrl).catch((e) => console.warn(`bot profile texts not set: ${String(e)}`));
+await setProfile(bot, miniAppUrl, fileURLToPath(new URL('../../miniapp/dist/logo.jpg', import.meta.url))).catch((e) => console.warn(`bot profile not set in full: ${String(e)}`));
 
 // The host stops the old copy of the bot when a new one goes up. What was begun is finished first,
 // and what the bot knows is written down.

@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Engine } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
@@ -82,31 +83,60 @@ describe('telegram wiring', () => {
     expect(store.user(5)).toMatchObject({ lang: 'ko', practising: true });
   });
 
-  it('keeps every button within Telegram’s 64 bytes, through every screen a person can tap to', async () => {
+  /** How wide a label is drawn, counted in Latin letters: a Korean or Chinese sign and a coin's picture are two wide. */
+  const width = (label: string) => [...label.replace(/\uFE0F/g, '')].reduce((n, sign) => n + (/[\u1100-\u9fff\uac00-\ud7a3]|\p{Extended_Pictographic}/u.test(sign) ? 2 : 1), 0);
+  /** What fits on a button when so many stand side by side on a phone. Telegram cuts off the rest. */
+  const ROOM = [0, 38, 18, 12, 8, 6];
+
+  it.each(['en', 'ko'])('shows no screen that Telegram would refuse or cut off, and none without a way on: all of them, tapped through (%s)', async (lang) => {
     const { hear, calls, store, engine } = setup({ mode: 'live', miniAppUrl: 'https://example.test', limiter: new Limiter(100_000, 1) });
     store.update(5, (u) => (u.account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 }));
-    engine.see(5, 'ko');
+    engine.see(5, lang);
     await engine.onStart(5, 'practice');
+    await engine.onText(5, 'buy 10 pepe').then(([card]) => engine.approvePractice(5, card.card));
+    await engine.onText(5, 'alert BNB above 1000');
     const seen = new Set<string>();
-    const open = ['menu'];
+    const open = ['menu', 'forget', 'sell:c:PEPE', 'sell:f:PEPE:50:p', 'buy:a:PEPE:10:p', 'alert:c:哈基米'];
     while (open.length) {
       const data = open.pop()!;
       if (seen.has(data)) continue;
       seen.add(data);
       const before = calls.length;
       await hear(tap(data));
-      for (const c of calls.slice(before)) {
-        for (const b of (c.payload.reply_markup?.inline_keyboard ?? []).flat()) {
+      for (const { method, payload } of calls.slice(before)) {
+        if (method !== 'editMessageText' && method !== 'sendMessage') continue;
+        const rows = (payload.reply_markup?.inline_keyboard ?? []) as any[][];
+        expect(rows.length, `${data} leads nowhere: ${payload.text}`).toBeGreaterThan(0);
+        for (const row of rows) for (const b of row) expect(width(b.text), `${b.text} (${row.length} in a row)`).toBeLessThanOrEqual(ROOM[row.length]);
+        // One colour at a time, and each has one meaning: green leads to an approval, red deletes.
+        const coloured = rows.flat().filter((b) => b.style);
+        expect(coloured.length, coloured.map((b) => b.text).join(', ')).toBeLessThanOrEqual(1);
+        for (const b of coloured) {
+          if (b.style === 'success') expect(b.callback_data ?? b.web_app.url).toMatch(/^ok:|[?](order|plan)=|[?]screen=deposit/);
+          if (b.style === 'danger') expect(b.callback_data).toBe('forget:yes');
+        }
+        for (const b of rows.flat()) {
           expect(Buffer.byteLength(b.callback_data ?? ''), b.callback_data).toBeLessThanOrEqual(64);
           expect(b.text.length).toBeGreaterThan(0);
           // Follow every button except the ones that would go on for ever (orders and deletions).
-          if (b.callback_data && !/^(ok|no|alert:p|alert:del|plan:s:[^:]+:[^:]+:[^:]|plan:del|buy:a|lang|practice)/.test(b.callback_data)) open.push(b.callback_data);
+          if (b.callback_data && !/^(ok|no|alert:p|alert:del|plan:s:[^:]+:[^:]+:[^:]|plan:del|buy:a|lang|practice|forget:yes)/.test(b.callback_data)) open.push(b.callback_data);
         }
       }
     }
     expect(seen.size).toBeGreaterThan(80);
     expect([...seen].some((d) => d.includes('哈基米'))).toBe(true);
   }, 20_000);
+
+  it('greets with a picture where there is an address to fetch it from, and the picture goes when the message becomes another', async () => {
+    const { hear, sent } = setup({ miniAppUrl: 'https://example.test/' });
+    for (const lang of ['en', 'ko']) {
+      await hear(tap(`lang:${lang}`));
+      expect(sent().at(-1)!.payload.link_preview_options).toEqual({ url: `https://example.test/hello-${lang}.jpg`, prefer_large_media: true, show_above_text: true });
+      expect(existsSync(new URL(`../miniapp/public/hello-${lang}.jpg`, import.meta.url)), lang).toBe(true);
+    }
+    await hear(tap('practice:on'));
+    expect(sent().at(-1)!.payload.link_preview_options).toEqual({ is_disabled: true });
+  });
 
   it('opens the phone for a real account and for approval when a mini app address is set', async () => {
     const { hear, store, buttons } = setup({ miniAppUrl: 'https://example.test/', mode: 'live' });
@@ -121,7 +151,7 @@ describe('telegram wiring', () => {
     expect(buttons()[0].web_app.url).toMatch(/^https:\/\/example\.test\/\?order=[A-Za-z0-9_-]+$/);
     // The deposit address can be copied with one tap.
     await hear(text('deposit'));
-    expect(buttons()[0]).toEqual({ text: '📋 Copy the address', copy_text: { text: `0x${'b'.repeat(40)}` } });
+    expect(buttons()[0]).toEqual({ text: 'Copy the address', copy_text: { text: `0x${'b'.repeat(40)}` }, style: 'primary' });
   });
 
   it('stays silent in groups', async () => {
@@ -241,6 +271,18 @@ describe('telegram wiring', () => {
     ]);
     expect(calls[0].payload.commands.map((c: any) => c.command)).toContain('stranger');
     expect(calls.at(-1)!.payload.menu_button).toMatchObject({ type: 'web_app', web_app: { url: 'https://example.test/' } });
+  });
+
+  it('gives itself a picture only while it has none', async () => {
+    const kept = (total_count: number) => setup({ answer: (m) => (m === 'getMe' ? { ok: true, result: { id: 99 } } : m === 'getUserProfilePhotos' ? { ok: true, result: { total_count, photos: [] } } : undefined) });
+    const picture = new URL('../miniapp/public/logo.jpg', import.meta.url).pathname;
+    expect(existsSync(picture)).toBe(true);
+    const fresh = kept(0);
+    await setProfile(fresh.bot, undefined, picture);
+    expect(fresh.calls.at(-1)).toMatchObject({ method: 'setMyProfilePhoto', payload: { photo: { type: 'static' } } });
+    const chosen = kept(1);
+    await setProfile(chosen.bot, undefined, picture);
+    expect(chosen.calls.some((c) => c.method === 'setMyProfilePhoto')).toBe(false);
   });
 
   it('takes a typed secret out of the chat before it says anything, and says so if that fails', async () => {

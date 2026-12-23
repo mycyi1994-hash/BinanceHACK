@@ -9,7 +9,7 @@ import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.j
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
 import type { Going, UserRecord } from './records.js';
-import type { Reply } from './reply.js';
+import { BELOW, type Reply } from './reply.js';
 import { CLOCKS_MS, type UnderWay, announcedBy, fits, pastOf } from './under-way.js';
 
 /** The phone is about to say itself how its step ended, and shows it there. This long the chat waits for that. */
@@ -20,25 +20,27 @@ const UNASKED_MS = 2 * 60_000;
 const ORDER_LATE_MS = 10 * 60_000;
 
 export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
-  const { clock, coin, hasAccount, pricesOf, screen, store, toMenu, words } = desk;
+  const { clock, coin, hasAccount, pricesOf, screen, store, words } = desk;
 
   /** "10 USDT" */
   const some = (u: UserRecord, { symbol, amount: n }: Leg) => `${symbol === CASH_SYMBOL ? cash(n) : amount(n)} ${coin(u, symbol).short}`;
+  /** What happened to the money stays in the chat: the menu comes below it. */
+  const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: `${BELOW}menu` }];
 
   /** What there is to say about a step the chain has shown. `g`: what was announced of it. */
   function sayStep(u: UserRecord, s: Step, g: Going | undefined, first: boolean): Reply {
     const w = words(u);
     if (s.kind === 'in') {
-      if (s.got!.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, s.got!)), buttons: [toMenu(u)] };
-      return { text: w.arrived(s.got!.amount, u.cash, first), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }], [{ text: w.b.waitCrowd, data: 'wait' }]] };
+      if (s.got!.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, s.got!)), buttons: [menuBelow(u)] };
+      return { text: w.arrived(s.got!.amount, u.cash, first), buttons: [[{ text: w.b.buy, data: `${BELOW}buy`, style: 'primary' }], [{ text: w.b.waitCrowd, data: `${BELOW}wait` }]] };
     }
     const wallet = screen('');
     if (s.kind === 'out') {
-      if (g) return { text: w.sentOut(some(u, g.paid!), g.open === true), buttons: [toMenu(u)] };
+      if (g) return { text: w.sentOut(some(u, g.paid!), g.open === true), buttons: [menuBelow(u)] };
       return { text: w.leftUnasked(some(u, s.paid!)), buttons: wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' }]] : undefined };
     }
     const side = sideOf(s);
-    if (side === 'sell' && s.got!.symbol !== CASH_SYMBOL) return { text: w.swapped(some(u, s.paid!), some(u, s.got!)), buttons: [toMenu(u)] };
+    if (side === 'sell' && s.got!.symbol !== CASH_SYMBOL) return { text: w.swapped(some(u, s.paid!), some(u, s.got!)), buttons: [menuBelow(u)] };
     return done(u, side, (side === 'buy' ? s.got! : s.paid!).symbol, (g ?? s).paid!.amount, s.got!.amount, { first, hash: s.hash, onChain: true, elsewhere: !g });
   }
 

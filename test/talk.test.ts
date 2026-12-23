@@ -58,7 +58,7 @@ describe('a sentence the bot is not sure about', () => {
     await buy('페페 10달러 사줘');
     const sale = await say('페페 절반 빨랑 팔아줘');
     expect(said(sale)).toContain('이렇게 읽은 것이 맞나요?');
-    expect(said(sale)).toContain('50% 팔기');
+    expect(said(sale)).toContain('50% 판매');
     expect(said(sale)).toContain('모르는 말: “빨랑”');
     await press(keys(sale)[0]);
     expect(waiting(store)).toEqual([`sell PEPE ${Math.round(10 / PRACTICE_PRICES.PEPE / 2)}`]);
@@ -180,7 +180,7 @@ describe('what is never made into an order', () => {
   it('a price that cannot be meant: "PEPE at 10" is read back as 10 USDT of it', async () => {
     const { store, say, press } = await talk({ lang: 'ko' });
     const asked = await say('페페 10달러에 사줘');
-    expect(said(asked)).toContain('페페 (PEPE) 10 USDT어치 사기');
+    expect(said(asked)).toContain('페페 (PEPE) 10 USDT어치 구매');
     expect(store.user(ME).alerts ?? []).toEqual([]);
     await press(keys(asked)[0]);
     expect(waiting(store)).toEqual(['buy PEPE 10']);

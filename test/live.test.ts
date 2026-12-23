@@ -154,7 +154,7 @@ describe('the conversation in live mode', () => {
     // It was known from the phone's report, so the chain showing it is not a second trade.
     expect(store.user(7).trail).toHaveLength(2);
     expect(engine.totals().trades).toBe(1);
-    expect(text(await engine.onText(7, 'balance'))).toMatch(/PEPE {2}3,000,000 PEPE/);
+    expect(text(await engine.onText(7, 'balance'))).toContain('🐸 PEPE: 28.2 USDT, −6.2%');
 
     // The price falls past the stop line: the bot speaks first, once.
     prices.set('PEPE', 0.0000094 * 0.85);
@@ -278,7 +278,10 @@ describe('the conversation in live mode', () => {
     const first = await offerBuy(engine, store);
     engine.onOrder(7, first.id, { state: 'going' });
     expect(store.user(7).spent.amount).toBe(30);
-    expect(text(engine.onOrder(7, first.id, { state: 'failed', reason: 'slippage too high' }))).toMatch(/did not go through[^]*slippage too high/);
+    const failed = engine.onOrder(7, first.id, { state: 'failed', reason: 'slippage too high' });
+    expect(text(failed)).toMatch(/did not go through[^]*slippage too high/);
+    // The next step is one tap away: the same order again, or a look at what is really there.
+    expect(failed[0].buttons!.flat().map((b) => b.data)).toEqual(['buy:a:PEPE:30:r', 'bal', 'menu']);
     expect(store.order(first.id)!.status).toBe('failed');
     expect(store.user(7).spent.amount).toBe(0);
 
@@ -346,7 +349,7 @@ describe('the conversation in live mode', () => {
     tick(5 * 60_000);
     const reply = text(await engine.onText(7, 'balance'));
     expect(asked).toEqual([7]);
-    expect(reply).toContain('USDT  12\n');
+    expect(reply).toContain('Cash: 12 USDT\n');
     expect(reply).toContain('Read 5 minutes ago');
   });
 
@@ -450,7 +453,7 @@ describe('the conversation in live mode', () => {
     const crowd = { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => others };
     const { store, engine, open, tick } = liveEngine({ crowd });
     const arrived = await open(['USDT', 100]);
-    const wait = arrived[0].buttons!.flat().find((b) => b.data === 'wait')!;
+    const wait = arrived[0].buttons!.flat().find((b) => b.data?.endsWith('wait'))!;
     expect(text(await engine.onButton(7, wait.data!))).toContain('they added 18 hidden records, and I wait for 20');
     tick(3 * 3600_000);
     expect(await round(engine)).toEqual([]);
@@ -473,7 +476,7 @@ describe('the conversation in live mode', () => {
     const hash = `0x${'ab'.repeat(32)}`;
     engine.onOrder(7, orderIn(await engine.onText(7, 'buy 10 pepe')), { state: 'done', got: { symbol: 'PEPE', amount: 1_063_000 }, hash });
     const eye = await engine.onText(7, 'stranger');
-    expect(text(eye)).toContain('searched all of it for your deposit address. It is not there');
+    expect(text(eye)).toContain('searched the public record of your last trade for your deposit address. It is not there');
     expect(text(eye)).toContain('Easily. The trade came only 2 minutes after the money went in.');
     expect(eye[0].buttons!.flat().map((b) => b.url ?? b.webApp ?? b.data)).toEqual(['https://example.test/?screen=eye', 'wait', `https://bscscan.com/tx/${hash}`, 'menu']);
     await engine.onText(7, 'stranger');

@@ -77,13 +77,13 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const w = words(u);
     const c = coin(u, hit.symbol);
     const line = hit.line === 'stop' ? u.rules.stopLossPct! : u.rules.takeProfitPct!;
-    const sell = (text: string, share: number, style?: Button['style']): Button => {
+    const sell = (text: string, share: number): Button => {
       const webApp = screen(`?sell=${encodeURIComponent(hit.symbol)}&share=${share}${practice ? '&practice=1' : ''}`);
-      return webApp ? { text, webApp, style } : { text, data: `sell:f:${hit.symbol}:${share}:${markOf(practice)}`, style };
+      return webApp ? { text, webApp } : { text, data: `sell:f:${hit.symbol}:${share}:${markOf(practice)}` };
     };
     return {
       text: bookTag(u, practice) + (hit.line === 'stop' ? w.stop : w.profit)(c, hit.changePct, hit.cost, hit.value, line),
-      buttons: [[sell(w.b.sellAll, 100, 'danger'), sell(w.b.sellHalf, 50)], [{ text: w.b.keep, data: `keep:${hit.symbol}` }]],
+      buttons: [[sell(w.b.sellAll, 100), sell(w.b.sellHalf, 50)], [{ text: w.b.keep, data: `keep:${hit.symbol}` }]],
     };
   }
 
@@ -102,7 +102,7 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const w = words(u);
     const px = await priceOf(token.symbol);
     const c = coin(u, token.symbol);
-    if (px === undefined) return { text: w.noPrice(c), buttons: [toMenu(u)] };
+    if (px === undefined) return { text: w.noPrice(c), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
     const chip = (n: number): Button => ({ text: `${n > 0 ? '+' : '−'}${Math.abs(n)}%`, data: `alert:p:${token.symbol}:${n}` });
     return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]], asks: { purpose: 'alert', token } };
   }
@@ -123,12 +123,12 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const c = coin(u, token.symbol);
     if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts, buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
     const px = await priceOf(token.symbol);
-    if (px === undefined) return { text: w.noPrice(c) };
+    if (px === undefined) return { text: w.noPrice(c), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
     const target = targetOf(ask, px);
-    if (!(target > 0)) return { text: w.noAmount };
+    if (!(target > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
     if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
-    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'success' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]] };
+    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]] };
     // Pressed twice, or asked for again: one is enough. "Up 10%" is not quite the same price a second later.
     const slack = ask.price === undefined ? 5e-3 : 1e-9;
     const kept = u.alerts?.find((a) => a.symbol === token.symbol && a.when === when && Math.abs(a.price / target - 1) < slack);
@@ -152,7 +152,7 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
   function tradeButtons(u: UserRecord, symbol: string): Button[][] {
     const { b } = words(u);
     const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === symbol));
-    return [[{ text: b.buy, data: `buy:c:${symbol}`, style: 'success' }, ...(held ? [{ text: b.sell, data: `sell:c:${symbol}`, style: 'danger' as const }] : [])]];
+    return [[{ text: b.buy, data: `buy:c:${symbol}` }, ...(held ? [{ text: b.sell, data: `sell:c:${symbol}` }] : [])]];
   }
 
   function priceReached(u: UserRecord, alert: PriceAlert, now: number): Reply {
@@ -195,7 +195,8 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const w = words(u);
     const choice = (every: Every): Button[] => {
       const time = firstTime(u, every);
-      return [{ text: w.when(time), data: planButton(token.symbol, spend, time, markOf(practice)) }];
+      const text = w.when(time);
+      return [{ text: text[0].toUpperCase() + text.slice(1), data: planButton(token.symbol, spend, time, markOf(practice)) }];
     };
     return {
       text: bookTag(u, practice) + w.pickPlanEvery(coin(u, token.symbol), Number(spend)),
@@ -206,7 +207,7 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
 
   function setPlan(u: UserRecord, token: TokenInfo, spend: number, time: PlanTime, practice: boolean): Reply {
     const w = words(u);
-    if (!(spend > 0)) return { text: w.noAmount };
+    if (!(spend > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const { every, hour, minute, weekday, monthday } = time;
     // Pressed twice, or asked for again: one is enough.
     const same = (u.plans ?? []).find((p) => p.symbol === token.symbol && p.amount === spend && p.every === every && p.hour === hour && p.minute === minute && p.weekday === weekday && p.monthday === monthday && (p.practice === true) === practice);

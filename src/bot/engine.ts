@@ -22,7 +22,7 @@ import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
 import { phoneNews } from './phone-news.js';
 import type { UserRecord } from './records.js';
-import type { Reply, Word } from './reply.js';
+import { BELOW, type Reply, type Word } from './reply.js';
 import { standing } from './standing.js';
 import { underWay } from './under-way.js';
 
@@ -221,11 +221,12 @@ export class Engine {
     }
   }
 
-  /** A pressed button. The answer takes the place of the message the button was on. */
+  /** A pressed button. The answer takes the place of the message the button was on, unless that one is to stay. */
   async onButton(userId: number, data: string): Promise<Reply[]> {
     const u = this.desk.store.user(userId);
-    const reply = await this.press(u, data);
-    return this.asking(u, [{ ...reply, edit: true }]);
+    const stays = data.startsWith(BELOW);
+    const reply = await this.press(u, stays ? data.slice(BELOW.length) : data);
+    return this.asking(u, [{ ...reply, ...(!stays && { edit: true }) }]);
   }
 
   private async press(u: UserRecord, data: string): Promise<Reply> {
@@ -282,7 +283,8 @@ export class Engine {
         return { text: w.cancelled, buttons: [[{ text: w.b.menu, data: 'menu' }]] };
       case 'keep': {
         const kept = this.desk.tokenOf(a);
-        return kept ? { text: w.kept(this.desk.coin(u, kept.symbol)) } : { text: w.oldButton };
+        if (kept) return { text: w.kept(this.desk.coin(u, kept.symbol)), buttons: [this.desk.toMenu(u)] };
+        break;
       }
       case 'alerts':
         return this.standing.alerts(u);
@@ -303,10 +305,10 @@ export class Engine {
           if (practice !== undefined) return this.next(u, { purpose: 'plan', token, spend: more, time: timeOf(d) }, practice);
         }
         if (a === 'go') return (await this.standing.offerPlan(u, b)).reply;
-        if (a === 'skip') return { text: w.planSkipped };
+        if (a === 'skip') return { text: w.planSkipped, buttons: [this.desk.toMenu(u)] };
         if (a === 'del') {
           this.desk.store.update(u.id, (x) => (x.plans = x.plans?.filter((q) => q.id !== b)));
-          return c ? { text: w.planStopped } : this.standing.plans(u);
+          return c ? { text: w.planStopped, buttons: [this.desk.toMenu(u)] } : this.standing.plans(u);
         }
         break;
       case 'rules':
@@ -314,7 +316,8 @@ export class Engine {
       case 'rule':
         return this.menus.ruleChoices(u, a as keyof Rules);
       case 'set':
-        return this.menus.setRule(u, a as keyof Rules, b === 'off' ? null : Number(b)) ? { ...this.menus.rules(u), text: w.ruleSet + this.menus.rules(u).text } : { text: w.oldButton };
+        if (this.menus.setRule(u, a as keyof Rules, b === 'off' ? null : Number(b))) return { ...this.menus.rules(u), text: w.ruleSet + this.menus.rules(u).text };
+        break;
       case 'ok':
         return (await this.orders.approvePractice(u.id, a)).reply;
       case 'no':

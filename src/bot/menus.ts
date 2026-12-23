@@ -10,7 +10,7 @@ import { type UserRecord, leaveAccount } from './records.js';
 import { type Reply, within } from './reply.js';
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, clock, coin, hasAccount, lang, mode, money, o, practising, pricesOf, ready, screen, store, toMenu, words } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toMenu, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -21,6 +21,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const create = mode === 'live' ? screen('?screen=create') : undefined;
     return {
       text: text ?? start(mode === 'practice'),
+      ...(text === undefined && miniAppUrl && { picture: `${miniAppUrl}/hello-${lang(u)}.jpg` }),
       buttons: [
         [{ text: b.tryIt, data: 'practice:on', style: 'primary' }],
         ...(create ? [[{ text: b.openReal, webApp: create }]] : []),
@@ -64,11 +65,11 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return {
       text: `${bookTag(u, practice)}${first ? `${first}\n\n` : ''}${menu}`,
       buttons: [
-        ...(wallet ? [[{ text: b.wallet, webApp: wallet, style: 'primary' as const }]] : []),
-        [{ text: b.buy, data: 'buy', style: 'success' }, { text: b.sell, data: 'sell', style: 'danger' }],
+        [{ text: b.buy, data: 'buy', style: 'primary' }, { text: b.sell, data: 'sell' }],
         [{ text: b.balance, data: 'bal' }, { text: b.eye, data: 'eye' }],
-        [{ text: b.alerts, data: 'alerts' }, { text: b.plans, data: 'plans' }],
         [{ text: b.add, data: 'dep' }, { text: b.out, data: 'wd' }],
+        [{ text: b.alerts, data: 'alerts' }, { text: b.plans, data: 'plans' }],
+        ...(wallet ? [[{ text: b.wallet, webApp: wallet }]] : []),
         [{ text: b.limits, data: 'rules' }, { text: b.help, data: 'help' }, { text: b.otherLang, data: 'lang' }],
         ...(practice && !hasAccount(u) ? (real ? [[{ text: b.openReal, webApp: real }]] : []) : [[practice ? { text: b.practiceOff, data: 'practice:off' } : { text: b.practiceOn, data: 'practice:on' }]]),
       ],
@@ -82,8 +83,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   /** Somebody typed the words or the key of an account into the chat. */
   function secretSeen(u: UserRecord, what: 'words' | 'key'): Reply {
-    const { secret } = words(u);
-    return { text: secret(what, true), wipe: secret(what, false) };
+    const { b, secret } = words(u);
+    const wallet = screen('');
+    return { text: secret(what, true), wipe: secret(what, false), buttons: [...(wallet ? [[{ text: b.wallet, webApp: wallet }]] : []), toMenu(u)] };
   }
 
   function unknown(u: UserRecord, reason: Reason, word?: string): Reply {
@@ -97,11 +99,11 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       case 'cash-token':
         return { text: w.cashToken, buttons: [list] };
       case 'no-amount':
-        return { text: w.noAmount };
+        return { text: w.noAmount, buttons: [toMenu(u)] };
       case 'one-at-a-time':
-        return { text: w.oneAtATime };
+        return { text: w.oneAtATime, buttons: [toMenu(u)] };
       case 'only-usdt':
-        return { text: w.onlyUsdt };
+        return { text: w.onlyUsdt, buttons: [toMenu(u)] };
       case 'time':
         return { text: w.onlyTimes, buttons: [[{ text: w.b.newPlan, data: 'pick:plan' }]] };
       case 'alone':
@@ -118,7 +120,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       // Ask the chain again first; if that fails, the last picture is shown with its age.
       // Wait a few seconds at most, so a slow indexer does not leave the chat hanging.
       await within(6_000, o.refresh?.(u.id));
-      if (!u.syncedAt) return { text: w.balanceUnread, buttons: [toMenu(u)] };
+      if (!u.syncedAt) return { text: w.balanceUnread, buttons: [[{ text: w.b.again, data: 'bal' }], toMenu(u)] };
     }
     const m = money(u, practice);
     const prices = await pricesOf(m.positions.map((p) => p.symbol));
@@ -130,7 +132,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const age = practice ? 0 : Math.round((clock() - u.syncedAt!) / 60_000);
     return {
       text: bookTag(u, practice) + w.balance(total, lines, age > 2 ? age : undefined),
-      buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.sell, data: 'sell', style: 'danger' }], [{ text: w.b.seeEye, data: 'eye' }], toMenu(u)],
+      buttons: [[{ text: w.b.buy, data: 'buy' }, { text: w.b.sell, data: 'sell' }], [{ text: w.b.eye, data: 'eye' }], toMenu(u)],
     };
   }
 
@@ -139,14 +141,14 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     if (practising(u)) return { text: bookTag(u, true) + w.depositPractice, buttons: [[{ text: w.b.topUp, data: 'practice:top', style: 'primary' }], toMenu(u)] };
     const address = u.account!.depositAddress;
     const webApp = screen('?screen=deposit');
-    return { text: w.deposit(address), buttons: [[{ text: w.b.copyAddress, copy: address }], ...(webApp ? [[{ text: w.b.openDeposit, webApp }]] : []), toMenu(u)] };
+    return { text: w.deposit(address), buttons: [[{ text: w.b.copyAddress, copy: address, style: 'primary' }], ...(webApp ? [[{ text: w.b.openDeposit, webApp }]] : []), toMenu(u)] };
   }
 
   function withdraw(u: UserRecord): Reply {
     const w = words(u);
     const practice = practising(u);
     const webApp = screen(`?screen=withdraw${practice ? '&practice=1' : ''}`);
-    return { text: bookTag(u, practice) + (practice ? w.withdrawPractice : w.withdraw), buttons: [...(webApp ? [[{ text: w.b.openSend, webApp }]] : []), toMenu(u)] };
+    return { text: bookTag(u, practice) + (practice ? w.withdrawPractice : w.withdraw), buttons: [...(webApp ? [[{ text: w.b.openSend, webApp, style: 'primary' as const }]] : []), toMenu(u)] };
   }
 
   function rules(u: UserRecord): Reply {
@@ -161,11 +163,14 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   function ruleChoices(u: UserRecord, rule: keyof Rules): Reply {
     const w = words(u);
-    if (!Object.hasOwn(RULE_CHOICES, rule)) return { text: w.oldButton };
+    if (!Object.hasOwn(RULE_CHOICES, rule)) return { text: w.oldButton, buttons: [toMenu(u)] };
     const choices = RULE_CHOICES[rule];
     const money = rule === 'maxPerTrade' || rule === 'maxPerDay';
     const label = (n: number) => (money ? String(n) : `${rule === 'stopLossPct' ? '−' : '+'}${n}%`);
-    return { text: w.ruleAsk[rule], buttons: [choices.map((n) => ({ text: label(n), data: `set:${rule}:${n}` })), [{ text: money ? w.b.noLimit : w.b.off, data: `set:${rule}:off` }], [{ text: w.b.back, data: 'rules' }]] };
+    const now = { ...DEFAULT_RULES, ...u.rules }[rule];
+    /** The one that holds now is ticked. */
+    const choice = (n: number | null, text: string) => ({ text: n === now ? `✓ ${text}` : text, data: `set:${rule}:${n ?? 'off'}` });
+    return { text: w.ruleAsk[rule], buttons: [choices.map((n) => choice(n, label(n))), [choice(null, money ? w.b.noLimit : w.b.off)], [{ text: w.b.back, data: 'rules' }]] };
   }
 
   /** False when there is no such limit or the number makes no sense. */

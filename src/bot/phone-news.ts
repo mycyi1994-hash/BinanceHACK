@@ -20,7 +20,7 @@ export interface OrderWord extends Omit<Word, 'id' | 'order' | 'at'> {
   reason?: string;
 }
 
-export function phoneNews(desk: Desk, { done }: Ordering, way: UnderWay) {
+export function phoneNews(desk: Desk, { done, sameAgain }: Ordering, way: UnderWay) {
   const { chain, clock, coin, hasAccount, screen, sealer, store, words } = desk;
 
   /**
@@ -82,7 +82,8 @@ export function phoneNews(desk: Desk, { done }: Ordering, way: UnderWay) {
         return [{ text: w.unknownOutcome(c), ...card }];
       case 'failed':
         // Nothing has changed, and the chat has said so already.
-        return wasClosed || from === 'lost' ? [] : [{ text: w.failed(reason), ...card }];
+        if (wasClosed || from === 'lost') return [];
+        return [{ text: w.failed(reason), buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], [{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]], ...card }];
       case 'done':
         return [{ ...done(u, order.side, order.symbol, paid.amount, got.amount, { first, hash: word.hash }), ...card }];
     }
