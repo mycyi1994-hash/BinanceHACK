@@ -2,7 +2,7 @@
 // which money. The parts themselves are in the files next to this one.
 import { type Coin, coinOf } from '../core/coins.js';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
-import type { Crowd } from '../core/crowd.js';
+import type { Mark } from '../core/crowd.js';
 import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
 import type { PublicRecord } from '../core/outside.js';
@@ -26,9 +26,9 @@ export interface EngineOptions {
   refresh?: (userId: number) => Promise<unknown>;
   /** Optional: turns a sentence the built-in reader did not understand into an order. It never trades. */
   understand?: (text: string) => Promise<Intent | null>;
-  /** Counts AnomaPay's hidden records, for the stranger's view. */
-  crowd?: { read(): Promise<Crowd>; between(from: number, to: number): Promise<number> };
-  /** Reads a transaction from a public node and searches it for these addresses. */
+  /** How many hidden records AnomaPay held at certain moments, as counted lately. Looking here asks nobody. */
+  crowd?: { readonly marks: Mark[] | undefined };
+  /** Reads a transaction from a public node and searches it for these addresses. Only when the person asks for it. */
   lookUp?: (hash: string, mine: string[]) => Promise<PublicRecord>;
   now?: () => number;
 }

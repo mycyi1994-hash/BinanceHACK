@@ -94,6 +94,7 @@ const chain = chainOf((mode === 'live' && (await freshSettings())) || SNAPSHOT, 
 
 let watcher: Watcher | undefined;
 const prices = new DexScreenerPrices(chain);
+const crowd = new CrowdReader(chain);
 const engine = new Engine({
   store,
   sealer,
@@ -103,7 +104,7 @@ const engine = new Engine({
   miniAppUrl,
   refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
   understand: env.AI_ORDERS?.trim().toLowerCase() === 'on' ? createUnderstand(chain) : undefined,
-  crowd: new CrowdReader(chain.protocolAdapterAddress),
+  crowd,
   lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
 });
 const operator: Operator = new Operator(Number(env.OPERATOR_CHAT_ID) || undefined, (chatId, text) => bot.api.sendMessage(chatId, text));
@@ -162,7 +163,13 @@ every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
   life.round = Date.now();
   if (prices.troubledSince && Date.now() - prices.troubledSince > TEN_MINUTES) operator.report('No prices for ten minutes', 'The price list (DexScreener) does not answer in full. Alerts, stop lines and orders wait for it.');
 });
-every(TEN_MINUTES, 'Better moments to trade could not be counted', async () => sayAll(await engine.moments()));
+// Hidden records are counted by the clock and never because somebody asks: a public node does not
+// learn that anybody did, or when.
+crowd.read().catch((e) => console.warn(`hidden records not counted yet: ${String(e)}`));
+every(TEN_MINUTES, 'Hidden records could not be counted', async () => {
+  await crowd.read();
+  await sayAll(engine.moments());
+});
 
 if (watcher) {
   const eyes = watcher;

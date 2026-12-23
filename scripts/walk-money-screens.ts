@@ -396,6 +396,7 @@ const acts: Record<string, () => Promise<void>> = {
     };
     await others();
     const askedFor = () => world.requests.filter((r) => /eth_getTransactionByHash/.test(r));
+    await p.locator('.crowd').waitFor();
     await pause(1500);
     check('looking up: this phone does not ask for its own trade by itself, and says what a node would learn', askedFor().length === 0 && /그 서버는 어떤 기록을 봤는지 알게 됩니다/.test(await text(p, '#eye')));
     await p.locator('#lookup').click();
@@ -412,7 +413,7 @@ const acts: Record<string, () => Promise<void>> = {
     await visit(p);
     await others();
     await p.locator('#lookup').click();
-    check('looking up: no node answers, and one can try again', (await answered(/답하는 공개 서버가 없습니다/)) && (await p.locator('#lookup').isEnabled()));
+    check('looking up: no node answers, and one can try again', (await answered(/답이 오지 않았습니다/)) && (await p.locator('#lookup').isEnabled()));
     Object.assign(world, { down: false, written: '0x' });
     await p.locator('#lookup').click();
     check('looking up: the second try answers', await answered(/찾아봤습니다\. 없습니다/));
@@ -569,7 +570,7 @@ const acts: Record<string, () => Promise<void>> = {
     await patient.locator('.level').waitFor();
     check('others see: a day between the two makes it harder, and few others are named as the reason', (await patient.locator('.level').getAttribute('data-level')) === 'possible' && /18/.test(await text(patient, '#eye')), await text(patient, '.level'));
     check('others see: how many hidden records there are, from the chain', /11,659/.test(await text(p, '.crowd')), await text(p, '.crowd'));
-    check('others see: without the bot, only AnomaPay sees more than a stranger', /남보다 더 보는 곳 AnomaPay/.test(hidden) && !/봇 서버/.test(hidden));
+    check('others see: without the bot, only AnomaPay and the public servers see more than a stranger', /남보다 더 보는 곳 AnomaPay .*BNB Chain 공개 서버/.test(hidden) && !/봇 서버|텔레그램/.test(hidden));
     await shot(p, 'others');
     const paper = await text(p, '.paper.naked');
     check('an ordinary bot: address, balance, coins and trades in the open', /내 주소 0x/.test(paper) && /\$54\.00/.test(paper) && /PEPE/.test(paper) && /1건/.test(paper), paper);
@@ -806,6 +807,15 @@ const acts: Record<string, () => Promise<void>> = {
     check('the bot\'s balance did not move on the phone\'s word, and the buy counts once against today\'s limit', store.user(ID).cash === 50 && store.user(ID).spent.amount === 3, `cash ${store.user(ID).cash}, spent today ${store.user(ID).spent.amount}`);
     const again = await stage.look(ID, world);
     check('order done: the chain shows it, the balance follows, and nothing is told twice', again.length === 0 && store.user(ID).cash === 46.95 && store.user(ID).spent.amount === 3, `cash ${store.user(ID).cash} ${flat(again)}`);
+
+    // With a stranger's eyes. What there is to ask about it, the bot asks.
+    await visit(t, at('screen=eye'));
+    await t.locator('#lookup').waitFor();
+    await t.locator('.crowd').waitFor();
+    const nodesHear = () => world.requests.filter((r) => /0x252dba42|eth_getTransactionByHash/.test(r)).length;
+    check('telegram: how many hidden records there are, this phone hears from the bot', /11,659/.test(await text(t, '.crowd')) && nodesHear() === 0 && stage.lookedUp.length === 0, await text(t, '.crowd'));
+    await t.locator('#lookup').click();
+    check('telegram: the last trade is looked up only when asked for, by the bot, for the own address', (await until(async () => /찾아봤습니다\. 없습니다/.test(await text(t, '#eye')))) && nodesHear() === 0 && JSON.stringify(stage.lookedUp) === JSON.stringify([[world.submitted[0].hash, store.user(ID).account!.depositAddress]]), `${stage.lookedUp.length} looked up`);
 
     // The phone is closed right after AnomaPay took the order. The bot reports it from the chain.
     sent.length = 0;

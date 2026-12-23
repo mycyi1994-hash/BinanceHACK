@@ -10,6 +10,7 @@ import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { applyFill, DEFAULT_RULES, limitBroken, lineHits } from '../src/core/rules.js';
 import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
 import { remember } from '../src/core/trail.js';
+import { counter } from './counted.js';
 
 /** One round of the bot's timer, with every message delivered. */
 const round = async (engine: Engine) => {
@@ -27,11 +28,13 @@ const find = (r: Reply[], label: string) => {
   return b;
 };
 
-function setup(o: Partial<EngineOptions> = {}) {
+/** `others`: so many hidden records everybody else adds in an hour. Without it nobody could count. */
+function setup({ others, ...o }: Partial<EngineOptions> & { others?: number } = {}) {
   let now = START;
   const prices = new PracticePrices();
   const store = new Store();
-  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', now: () => now, ...o });
+  const crowd = others === undefined ? undefined : counter(() => now, START, others);
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, crowd, mode: 'practice', now: () => now, ...o });
   const press = (replies: Reply[], label: string, user = 1) => engine.onButton(user, find(replies, label).data!);
   /** Practice from the first tap, in the given language. */
   const practising = async (lang: 'en' | 'ko' = 'en', user = 1) => {
@@ -421,10 +424,8 @@ describe('scheduled buys', () => {
 });
 
 describe('the stranger’s view', () => {
-  const crowd = (between: number) => ({ read: async () => ({ total: 11_659, day: 18, week: 280, at: START }), between: async () => between });
-
   it('shows what practice would have left behind, and how easily it could be put together', async () => {
-    const { engine, press, practising, tick } = setup({ crowd: crowd(6) });
+    const { engine, press, practising, tick } = setup({ others: 14 });
     await practising();
     let r = await engine.onText(1, 'stranger');
     expect(said(r)).toMatch(/Balance {2}█+\nCoins {2}█+\nName {2}█+/);
@@ -432,40 +433,49 @@ describe('the stranger’s view', () => {
     expect(said(r)).toContain('If you traded right now');
     tick(3 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
-    // Too short a time to count anybody without giving away which trade is meant.
-    expect(said(await engine.onText(1, 'what others see'))).toContain('Easily. The trade came only 3 minutes after the money went in.');
-    tick(22 * 60_000);
+    expect(said(await engine.onText(1, 'what others see'))).toContain('Easily. The trade came 3 minutes after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.');
+    tick(17 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     r = await engine.onText(1, 'what others see');
     expect(said(r)).toMatch(/: an address put in 100 USDT\n/);
     expect(said(r)).toMatch(/: someone swapped 10 USDT for 1,06\d,\d\d\d PEPE\n/);
-    // Six new records in between, four of them from this account's own first trade.
-    expect(said(r)).toContain('Easily. The trade came 25 minutes after the money went in, and almost nobody else used AnomaPay in between.');
+    expect(said(r)).toContain('Easily. The trade came 20 minutes after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.');
+    tick(25 * 60_000);
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    // Ten records by others. The two pretend trades before it are none: practice adds nothing to the chain.
+    expect(said(await engine.onText(1, 'what others see'))).toContain('With some luck. Other people added at least 10 hidden records in between, about as many as 3 trades leave. That is not many.');
     expect(said(r)).toContain('To hide better');
     expect(said(r)).toContain('rule of thumb, not a proof');
   });
 
   it('says so when it is hard to tell, and still answers when the counter does not', async () => {
-    const { engine, press, practising, tick } = setup({ crowd: crowd(400) });
+    const { engine, press, practising, tick } = setup({ others: 5.5 });
     await practising('ko');
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남의 눈'));
-    // Four of the 400 are the trade's own.
-    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 396개 남겼습니다. 거래 99건쯤이고,');
+    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 적어도 396개 남겼습니다. 거래 99건쯤이고,');
     expect(r).not.toContain('더 잘 숨으려면');
 
-    const broken = setup({ crowd: { read: async () => Promise.reject(new Error('down')), between: async () => Promise.reject(new Error('down')) } });
-    await broken.practising();
-    broken.tick(3 * 86_400_000);
-    await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-    expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count');
+    for (const crowd of [undefined, { marks: undefined }]) {
+      const broken = setup({ crowd });
+      await broken.practising();
+      broken.tick(3 * 86_400_000);
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count how many others have been active since the money went in.');
+      await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count how many others were active in between.');
+    }
   });
 
-  it('has nothing to show for someone new', async () => {
-    const { engine } = setup();
-    expect((await engine.eyeData(9)).steps).toEqual([]);
-    expect((await engine.eyeData(9)).verdict).toBeUndefined();
+  it('looks nothing up for practice: there is no record of it', async () => {
+    const asked: string[] = [];
+    const { engine, press, practising } = setup({ lookUp: async (hash) => Promise.reject(asked.push(hash)) });
+    await practising();
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    const eye = await engine.onText(1, 'stranger');
+    expect(eye[0].buttons!.flat().map((b) => b.data)).toEqual(['menu']);
+    expect(await engine.search(1)).toBeUndefined();
+    expect(asked).toEqual([]);
   });
 });
 

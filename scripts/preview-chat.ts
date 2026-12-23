@@ -5,6 +5,7 @@
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Records } from '../src/bot/records.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import type { Mark } from '../src/core/crowd.js';
 import { langOf } from '../src/core/lang.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 
@@ -13,7 +14,9 @@ const lang = langOf(process.argv[2]);
 const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);
 let now = Date.UTC(2026, 11, 22, 3);
 const prices = new PracticePrices();
-const crowd = { read: async () => ({ total: 11_659, day: 18, week: 280, at: now }), between: async () => 6 };
+/** As counted on 2026-12-22: 18 new hidden records in a day. */
+const mark = (hoursAgo: number): Mark => ({ at: now - hoursAgo * 3600_000, total: 11_659 - Math.round(hoursAgo * 0.75) });
+const crowd = { get marks() { return [24, 12, 1, 0.5, 0].map(mark); } };
 const store = new Records();
 const engine = new Engine({ store, sealer: { seal: (s) => s, fits: () => true }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 

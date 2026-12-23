@@ -1,25 +1,25 @@
 import './style.css';
 import { coinLabel, coinOf } from '../../src/core/coins';
 import { CASH_SYMBOL } from '../../src/core/config';
-import { CrowdReader } from '../../src/core/crowd';
+import { type Crowd, CrowdReader, crowdOf } from '../../src/core/crowd';
 import { amount, cash, percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat, still } from './chat';
-import { type Bot, type Count, type Seen, START_WAIT, answers, chain, film, hiding, page, slip } from './page';
+import { type Bot, type Seen, START_WAIT, answers, chain, film, hiding, page, slip } from './page';
 import { SITE } from './texts';
 
 const root = document.documentElement;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
 const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
-const crowd = new CrowdReader(chain.protocolAdapterAddress);
+const crowd = new CrowdReader(chain);
 
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
 /** There from the first drawing on. */
 let chat: Chat;
-let count: Count | undefined;
+let count: Crowd | undefined;
 /** Where the slider and the amount stand, and whether somebody has moved them. */
 let wait = START_WAIT;
 let size = 0;
@@ -290,14 +290,14 @@ else draw();
 // A link that leads straight to the film.
 if (location.hash === '#film') showFilm(false);
 
-crowd.read().then(
-  (c) => {
-    count = c;
-    measure();
-  },
-  () => undefined,
-);
+/** How many hidden records there are. The bot in the chat judges by the same count. */
+async function countOthers(): Promise<void> {
+  count = crowdOf(await crowd.read());
+  measure();
+}
+/** Does it again and again while somebody is looking. What fails is tried again the next time. */
+const every = (ms: number, job: () => Promise<unknown>) => setInterval(() => void (document.hidden || job().catch(() => undefined)), ms);
+countOthers().catch(() => undefined);
+every(600_000, countOthers);
 // Now and then the bot looks at prices on its own, as it does on its server.
-setInterval(() => {
-  if (!document.hidden) void chat.tick().catch(() => undefined);
-}, 20_000);
+every(20_000, () => chat.tick());

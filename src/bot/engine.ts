@@ -11,12 +11,13 @@ import { type Intent, type Question, parseIntent } from '../core/orders.js';
 import { type Lang, langOf } from '../core/lang.js';
 import type { Rules } from '../core/rules.js';
 import { type Shelf } from '../core/coins.js';
+import type { Mark } from '../core/crowd.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 import { chainNews } from './chain-news.js';
 import { choosing, timeOf } from './choosing.js';
 import { type Desk, type EngineOptions, openDesk } from './desk.js';
-import { type EyeData, eyeView } from './eye.js';
+import { eyeView } from './eye.js';
 import { Limiter } from './limiter.js';
 import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
@@ -27,7 +28,6 @@ import { standing } from './standing.js';
 import { underWay } from './under-way.js';
 
 export type { EngineOptions } from './desk.js';
-export type { EyeData } from './eye.js';
 export type { Ask } from './ordering.js';
 export type { OrderWord, StepWord } from './phone-news.js';
 export type { Button, Reply, Word } from './reply.js';
@@ -184,7 +184,7 @@ export class Engine {
       case 'balance':
         return [await this.menus.balance(u)];
       case 'eye':
-        return [await this.look.eye(u)];
+        return [this.look.eye(u)];
       case 'deposit':
         return [this.menus.deposit(u)];
       case 'withdraw':
@@ -260,6 +260,8 @@ export class Engine {
         return this.look.eye(u);
       case 'wait':
         return this.look.waitForCrowd(u);
+      case 'search':
+        return this.look.searched(u);
       case 'dep':
         return this.menus.deposit(u);
       case 'wd':
@@ -358,7 +360,10 @@ export class Engine {
   onAccount: Phone['onAccount'] = (userId, account, swap) => this.phone.onAccount(userId, account, swap);
   onOrder: Phone['onOrder'] = (userId, orderId, word) => this.phone.onOrder(userId, orderId, word);
   onStep: Phone['onStep'] = (userId, word) => this.phone.onStep(userId, word);
-  eyeData = (userId: number): Promise<EyeData> => this.look.eyeData(userId);
+  /** Is the person's own address in the public record of their last trade? Asks a public node. */
+  search = (userId: number): ReturnType<ReturnType<typeof eyeView>['search']> => this.look.search(this.desk.store.user(userId));
+  /** How many hidden records there were at certain moments: the same list for everybody. */
+  marks = (): Mark[] => this.desk.o.crowd?.marks ?? [];
 
   // ---------- what the chain shows, and what the bot says by itself ----------
 
@@ -367,8 +372,8 @@ export class Engine {
   onDepositWaiting = (userId: number, waiting: number): Reply[] => this.chain.onDepositWaiting(userId, waiting);
   /** Run on a timer. Returns what to say to whom, and what to call once it was said. It never trades. */
   tick = (): Promise<Word[]> => this.standing.tick();
-  /** The same for those who asked to hear of a better moment to trade. Counting takes a while, so it has a slower timer. */
-  moments = (): Promise<Word[]> => this.standing.moments();
+  /** The same for those who asked to hear of a better moment to trade: whenever the hidden records were counted anew. */
+  moments = (): Word[] => this.standing.moments();
 
   // ---------- for whoever runs the bot ----------
 

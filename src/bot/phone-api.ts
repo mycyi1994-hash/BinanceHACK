@@ -100,7 +100,12 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return me(userId);
     },
 
-    'GET /api/eye': async ({ userId }) => [200, await engine.eyeData(userId)],
+    'GET /api/crowd': () => [200, { marks: engine.marks() }],
+
+    'POST /api/record': async ({ userId }) => {
+      const found = await engine.search(userId);
+      return found ? [200, found] : [404, { error: 'no-record' }];
+    },
 
     'POST /api/settings': ({ userId, body }) => {
       if (body.lang === 'en' || body.lang === 'ko') engine.setLang(userId, body.lang);

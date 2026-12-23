@@ -3,10 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader } from '../src/core/crowd.js';
+import { CrowdReader, type Mark, crowdOf } from '../src/core/crowd.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { fetchRecord } from '../src/core/outside.js';
 import { NoAnswer, inTime } from '../src/core/patience.js';
+import { nodes } from './counted.js';
 
 const chain = chainOf(SNAPSHOT);
 const answer = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -45,14 +46,12 @@ describe('a server that never answers', () => {
   });
 
   it('is left for the next one where there are several', async () => {
-    const asked: string[] = [];
-    const nodes = ((url: string, init: RequestInit) => {
-      asked.push(url);
-      return url === 'http://deaf' ? new Promise(() => {}) : Promise.resolve(answer({ result: JSON.parse(init.body as string).method === 'eth_getBlockByNumber' ? { timestamp: '0x6770a000' } : '0x10' }));
-    }) as unknown as typeof fetch;
-    const crowd = new CrowdReader(chain.protocolAdapterAddress, nodes, ['http://deaf', 'http://good'], () => 0);
-    expect(await ends(crowd.read(), 30_000)).toMatchObject({ total: 16 });
-    expect(asked).toContain('http://good');
+    const good = nodes({ head: () => 9_000, at: (block) => block * 450, total: () => 16 });
+    const half = ((url: string, init: { body: string }) => (url === 'http://deaf' ? new Promise(() => {}) : good.fetchFn(url, init as RequestInit))) as unknown as typeof fetch;
+    const reader = new CrowdReader(chain, { fetchFn: half, nodes: [{ url: 'http://deaf', most: 50 }, { url: 'http://good', most: 50 }], now: () => 0 });
+    const marks = await ends(reader.read(), 30_000);
+    expect(marks).toBeInstanceOf(Array);
+    expect(crowdOf(marks as Mark[]).total).toBe(16);
     expect(await ends(fetchRecord(`0x${'1'.repeat(64)}`, chain, [], silent().fetchFn), 60_000)).toBeInstanceOf(Error);
   });
 

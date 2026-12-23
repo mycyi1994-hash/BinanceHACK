@@ -166,7 +166,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('the price falls: the bot speaks first, and sells nothing by itself', /is down 12/.test(alert) && /Nothing is sold until you approve/.test(alert), alert.slice(0, 160));
 
     await p.locator('#eyes [data-at="1"]').click();
-    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /how much of it a stranger sees/.test(await text(p, '#own')) && (await p.locator('#in .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity)) !== '1');
+    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /how much of it a stranger sees/.test(await text(p, '#own')) && (await until(() => p.locator('#in .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
     await shot(p, 'others');
     await p.locator('[data-coin="TSLAB"]').click();
     const asked = await until(async () => /Tesla/.test(await text(p, '#log .msg:last-child')));

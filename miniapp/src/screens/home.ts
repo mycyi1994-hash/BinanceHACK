@@ -15,7 +15,7 @@ import { explain, raw } from '../trouble';
 import { blank, coin, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, timeOf, wait } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
-import { type Findings, eyePanel, hiddenCard, investigate, lookUpLastTrade } from './eye';
+import { type Findings, countOthers, eyePanel, hiddenCard, lookUpLastTrade } from './eye';
 import { outcome } from './progress';
 import { recordSheet, records, stepRow } from './records';
 import { send } from './send';
@@ -126,7 +126,6 @@ export function home(): void {
   let error: unknown;
   let allNotices = false;
   const found: Findings = {};
-  let studied = '';
 
   const draw = () => {
     if (!page.live) return;
@@ -155,11 +154,7 @@ export function home(): void {
 
   const study = () => {
     const l = lastLook();
-    if (!others || !l) return;
-    // Worked out again when something happened, and every minute, because time passes.
-    const key = `${l.bal.past.length}|${Math.floor(Date.now() / 60_000)}`;
-    if (key !== studied) investigate(l, found, draw);
-    studied = key;
+    if (others && l) void countOthers(l, found, draw);
   };
   const refresh = async (maxAge: number): Promise<number> => {
     // It did not answer when the app was opened. Nothing here waits for it.

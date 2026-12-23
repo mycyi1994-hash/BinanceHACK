@@ -19,7 +19,7 @@ const MAX_ALERTS = 20;
 const FAR = 20;
 const MAX_PLANS = 10;
 
-export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: UserRecord) => Promise<{ reply: Reply; told: (x: UserRecord) => void } | undefined>) {
+export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
   const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
 
   /** A message to this person. They may have asked to be forgotten while it was on its way. */
@@ -66,11 +66,13 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     return out;
   }
 
-  /** Run on a slower timer of its own: counting what others did takes a while, and no alert should wait for it. */
-  async function moments(): Promise<Word[]> {
+  /** Run whenever the hidden records were counted anew. */
+  function moments(): Word[] {
     const waiting = store.users().filter((u) => !u.blocked && u.waitForCrowd && hasAccount(u));
-    const found = await Promise.all(waiting.map(async (u) => ({ u, better: await betterMoment(u) })));
-    return found.flatMap(({ u, better }) => (better ? [word(u, better.reply, better.told)] : []));
+    return waiting.flatMap((u) => {
+      const better = betterMoment(u);
+      return better ? [word(u, better.reply, better.told)] : [];
+    });
   }
 
   function lineAlert(u: UserRecord, hit: LineHit, practice: boolean): Reply {
