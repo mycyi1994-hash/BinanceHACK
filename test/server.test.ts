@@ -23,8 +23,12 @@ describe('mini app server', () => {
   const store = new Store();
   const sealer = new Sealer();
   const sent: Array<{ userId: number; replies: Reply[] }> = [];
-  const crowd = { read: async () => ({ total: 11_659, day: 18, week: 280, at: Date.now() }), between: async () => 5 };
-  const engine = new Engine({ store, sealer, chain: chainOf(SNAPSHOT), prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd });
+  const marks = [{ at: Date.now() - 60_000, total: 11_650 }, { at: Date.now(), total: 11_659 }];
+  const looked: string[][] = [];
+  const engine = new Engine({
+    store, sealer, chain: chainOf(SNAPSHOT), prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },
+    lookUp: async (hash, mine) => (looked.push([hash, ...mine]), { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: false }),
+  });
   const changed: number[] = [];
   const gasAsked: number[] = [];
   const trouble: string[] = [];
@@ -242,9 +246,25 @@ describe('mini app server', () => {
     expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 40, open: true })).body.practice.cash).toBeCloseTo(50 - 2 * PRACTICE_FEE, 9);
     expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 60 })).status).toBe(409);
     expect((await call(73, 'practice', { do: 'steal' })).status).toBe(400);
-    const eye = (await call(73, 'eye')).body;
-    expect(eye).toMatchObject({ practice: true, crowd: { total: 11_659 }, verdict: { about: 'trade', hiding: { level: 'easy' } } });
-    expect(eye.steps.map((s: any) => s.kind)).toEqual(['out', 'trade', 'in']);
+    expect((await call(73, 'me')).body.practice.trail.map((s: any) => s.kind)).toEqual(['in', 'trade', 'out']);
+  });
+
+  it('hands everybody the same count of hidden records, and looks a trade up only for whose it is, when they ask', async () => {
+    const [one, two] = [(await call(81, 'crowd')).body, (await call(82, 'crowd')).body];
+    expect(one).toEqual({ marks });
+    expect(two).toEqual(one);
+    expect((await call(81, 'record', {})).status).toBe(404);
+    const { body } = account();
+    expect((await call(81, 'account', body)).status).toBe(200);
+    const hash = `0x${'cd'.repeat(32)}`;
+    const bought = { id: 'b-1', ago: 0, paid: { symbol: 'USDT', amount: 5 }, got: { symbol: 'PEPE', amount: 500_000 } };
+    engine.onStep(81, { ...bought, state: 'going' });
+    engine.onStep(81, { ...bought, state: 'done', hash });
+    await engine.onText(81, 'stranger');
+    expect(looked).toEqual([]);
+    expect(await call(81, 'record', {})).toEqual({ status: 200, body: { hash, found: false } });
+    expect(looked).toEqual([[hash, body.depositAddress]]);
+    expect((await call(82, 'record', {})).status).toBe(404);
   });
 
   it('approves a practice order from the phone and changes the chat’s message, but never a real one', async () => {

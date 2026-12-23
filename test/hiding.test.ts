@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader, marksBetween } from '../src/core/crowd.js';
 import { howHidden } from '../src/core/hiding.js';
 import { readRecord } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
@@ -26,9 +25,11 @@ describe('how easily a stranger could guess', () => {
     expect(howHidden({ at: now, cash: 5 }, [{ at: now - 48 * HOUR, amount: 100 }])).toMatchObject({ level: 'possible' });
   });
   it('changes its mind at the very numbers that the page and the chat name', () => {
-    const level = (others: number, minutes: number, cash = 5) => howHidden({ at: now, cash }, [{ at: now - minutes * MIN, amount: 100 }], others).level;
+    const level = (others: number | undefined, minutes: number, cash = 5) => howHidden({ at: now, cash }, [{ at: now - minutes * MIN, amount: 100 }], others).level;
     expect([level(4, 600), level(5, 600)]).toEqual(['easy', 'possible']);
     expect([level(500, 29), level(500, 30)]).toEqual(['easy', 'hard']);
+    // Where nobody could count, it takes six hours instead of half an hour.
+    expect([level(undefined, 359), level(undefined, 360)]).toEqual(['easy', 'possible']);
     expect([level(99, 600), level(100, 600)]).toEqual(['possible', 'hard']);
     // About the same amount: up to a tenth less or more.
     expect([89.9, 90, 100, 110, 110.1].map((cash) => level(500, 600, cash))).toEqual(['hard', 'possible', 'possible', 'possible', 'hard']);
@@ -36,74 +37,6 @@ describe('how easily a stranger could guess', () => {
   it('looks at the last deposit before the trade, not one after it', () => {
     expect(howHidden({ at: now, cash: 5 }, [{ at: now + HOUR, amount: 5 }, { at: now - 20 * HOUR, amount: 50 }], 300).level).toBe('hard');
     expect(howHidden({ at: now, cash: 5 }, []).why).toBe('no-deposit');
-  });
-});
-
-describe('counting the company', () => {
-  // A stand-in node: one block every 450 ms, one new record every 1,000 blocks.
-  const head = 10_000_000;
-  const t0 = Date.UTC(2026, 11, 22);
-  const asked: number[] = [];
-  const fetchFn = (async (_url: string, init: { body: string }) => {
-    const { method, params } = JSON.parse(init.body) as { method: string; params: unknown[] };
-    const block = method === 'eth_call' ? Number(params[1]) : Number(params[0]);
-    if (method === 'eth_call') asked.push(block);
-    const result = method === 'eth_blockNumber' ? `0x${head.toString(16)}` : method === 'eth_call' ? `0x${Math.floor(block / 1000).toString(16)}` : { timestamp: `0x${Math.round((t0 - (head - block) * 450) / 1000).toString(16)}` };
-    return new Response(JSON.stringify({ result }));
-  }) as unknown as typeof fetch;
-
-  it('gives the total, the last day and the last week', async () => {
-    const c = await new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0).read();
-    expect(c).toEqual({ total: 10_000, day: 192, week: 1344, at: t0 });
-  });
-  it('asks for whole ten minutes only, so the node cannot tell which trade is meant', async () => {
-    const reader = new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0);
-    await reader.read();
-    asked.length = 0;
-    const n = await reader.between(t0 - 5 * HOUR - 123_456, t0 - HOUR - 77_777);
-    // 32 were added in all. Counted are those between the full ten minutes that lie inside: never more than there were.
-    expect(n).toBe(30);
-    const moments = asked.map((b) => t0 - (head - b) * 450);
-    for (const m of moments) expect(Math.abs(m / 600_000 - Math.round(m / 600_000)) * 600_000).toBeLessThan(1000);
-  });
-  it('does not count a time that is too short, and does not ask about it either', async () => {
-    const reader = new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0);
-    asked.length = 0;
-    await expect(reader.between(t0 - HOUR + 60_000, t0 - HOUR + 500_000)).rejects.toThrow('too short');
-    expect(asked).toEqual([]);
-    expect(marksBetween(t0 + 1, t0 + 1_199_999)).toBeUndefined();
-    expect(marksBetween(t0, t0 + 600_000)).toEqual({ from: t0, to: t0 + 600_000 });
-  });
-  it('finds the right moment further back, where the chain ran at another pace', async () => {
-    // Up to a day ago one block came every 450 ms, before that one every 900 ms.
-    const day = 86_400_000;
-    const turn = head - day / 450;
-    const time = (block: number) => (block >= turn ? t0 - (head - block) * 450 : t0 - day - (turn - block) * 900);
-    const looked: number[] = [];
-    const slow = (async (_url: string, init: { body: string }) => {
-      const { method, params } = JSON.parse(init.body) as { method: string; params: unknown[] };
-      const block = method === 'eth_call' ? Number(params[1]) : Number(params[0]);
-      if (method === 'eth_call') looked.push(block);
-      const result = method === 'eth_blockNumber' ? `0x${head.toString(16)}` : method === 'eth_call' ? `0x${Math.floor(block / 1000).toString(16)}` : { timestamp: `0x${Math.round(time(block) / 1000).toString(16)}` };
-      return new Response(JSON.stringify({ result }));
-    }) as unknown as typeof fetch;
-    const reader = new CrowdReader(chain.protocolAdapterAddress, slow, ['http://node'], () => t0);
-    await reader.read();
-    looked.length = 0;
-    await reader.between(t0 - 1.5 * day, t0 - 1.25 * day);
-    // By the pace of the last day alone it would be half a day off.
-    expect(looked.map((b) => Math.round((time(b) - t0) / MIN))).toEqual([-1.5 * 1440, -1.25 * 1440]);
-  });
-  it('moves on to the next node when one fails', async () => {
-    let calls = 0;
-    const flaky = (async (url: string, init: { body: string }) => {
-      calls += 1;
-      if (url === 'http://down') throw new Error('down');
-      return (fetchFn as unknown as (u: string, i: { body: string }) => Promise<Response>)(url, init);
-    }) as unknown as typeof fetch;
-    const c = await new CrowdReader(chain.protocolAdapterAddress, flaky, ['http://down', 'http://node'], () => t0).read();
-    expect(c.total).toBe(10_000);
-    expect(calls).toBeGreaterThan(6);
   });
 });
 

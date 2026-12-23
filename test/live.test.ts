@@ -14,11 +14,12 @@ import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/c
 import { holdingsOf } from '../src/core/ledger.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { counter } from './counted.js';
 import { PlayedAccount } from './played-account.js';
 
 /** One round of the bot's timers, with every message delivered. */
 const round = async (engine: Engine) => {
-  const words = [...(await engine.tick()), ...(await engine.moments())];
+  const words = [...(await engine.tick()), ...engine.moments()];
   for (const w of words) w.told();
   return words;
 };
@@ -97,7 +98,7 @@ function liveEngine(extra: Partial<ConstructorParameters<typeof Engine>[0]> = {}
     for (const [symbol, amount] of holds) played.receive(symbol, amount);
     return look();
   };
-  return { store, sealer, prices, engine, account, keyring, played, look, open, tick: (ms: number) => (now += ms) };
+  return { store, sealer, prices, engine, account, keyring, played, look, open, tick: (ms: number) => (now += ms), at: () => now };
 }
 
 /** A buy order as the chat offers it, and the amount of PEPE the preview promised. */
@@ -449,38 +450,68 @@ describe('the conversation in live mode', () => {
   });
 
   it('tells someone who waits for it when enough others have used AnomaPay', async () => {
-    let others = 3;
-    const crowd = { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => others };
-    const { store, engine, open, tick } = liveEngine({ crowd });
+    // Four an hour, one of them the person's own.
+    const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
+    const { store, engine, open, tick, at } = liveEngine({ crowd: others });
     const arrived = await open(['USDT', 100]);
     const wait = arrived[0].buttons!.flat().find((b) => b.data?.endsWith('wait'))!;
-    expect(text(await engine.onButton(7, wait.data!))).toContain('they added 18 hidden records, and I wait for 20');
     tick(3 * 3600_000);
+    expect(text(await engine.onButton(7, wait.data!))).toContain('they added 12 hidden records, and I wait for 20');
     expect(await round(engine)).toEqual([]);
-    others = 45;
+    // After five hours 20 were added, but one of them is the person's own deposit.
+    tick(2 * 3600_000);
+    expect(await round(engine)).toEqual([]);
+    tick(1800_000);
     const told = await round(engine);
     expect(told).toHaveLength(1);
-    expect(told[0].reply.text).toContain('45 hidden records');
+    expect(told[0].reply.text).toContain('at least 21 hidden records');
     expect(store.user(7).waitForCrowd).toBeFalsy();
     expect(await round(engine)).toEqual([]);
   });
 
-  it('reads the last trade from a public node, searches it for the person’s own address, and asks only once', async () => {
+  it('waits on while nobody can count', async () => {
+    const { store, engine, open, tick } = liveEngine({ crowd: { marks: undefined } });
+    await open(['USDT', 100]);
+    expect(text(await engine.onButton(7, 'wait'))).not.toMatch(/24 hours/);
+    tick(9 * 86_400_000);
+    expect(await round(engine)).toEqual([]);
+    expect(store.user(7).waitForCrowd).toBe(true);
+  });
+
+  it('reads the last trade from a public node only when asked to, and searches it for the person’s own address', async () => {
     const asked: string[][] = [];
+    let answer: 'clean' | 'found' | 'silent' = 'clean';
     const { engine, account, open, tick } = liveEngine({
-      crowd: { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => 5 },
-      lookUp: async (hash, mine) => (asked.push([hash, ...mine]), { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: false }),
+      lookUp: async (hash, mine) => {
+        asked.push([hash, ...mine]);
+        if (answer === 'silent') throw new Error('no node answered');
+        return { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: answer === 'found' };
+      },
     });
     await open(['USDT', 100]);
+    const buttons = (r: Reply[]) => r[0].buttons!.flat().map((b) => b.url ?? b.webApp ?? b.data);
+    // Nothing was traded yet, so there is no record to look at.
+    expect(buttons(await engine.onText(7, 'stranger'))).toEqual(['https://example.test/?screen=eye', 'wait', 'menu']);
+    expect(await engine.search(7)).toBeUndefined();
     tick(90_000);
     const hash = `0x${'ab'.repeat(32)}`;
     engine.onOrder(7, orderIn(await engine.onText(7, 'buy 10 pepe')), { state: 'done', got: { symbol: 'PEPE', amount: 1_063_000 }, hash });
     const eye = await engine.onText(7, 'stranger');
-    expect(text(eye)).toContain('searched the public record of your last trade for your deposit address. It is not there');
     expect(text(eye)).toContain('Easily. The trade came only 2 minutes after the money went in.');
-    expect(eye[0].buttons!.flat().map((b) => b.url ?? b.webApp ?? b.data)).toEqual(['https://example.test/?screen=eye', 'wait', `https://bscscan.com/tx/${hash}`, 'menu']);
-    await engine.onText(7, 'stranger');
+    expect(buttons(eye)).toEqual(['https://example.test/?screen=eye', 'wait', 'search', 'menu']);
+    expect(asked).toEqual([]);
+
+    const clean = await engine.onButton(7, 'search');
+    expect(text(clean)).toContain('It is not there.');
+    expect(buttons(clean)).toEqual([`https://bscscan.com/tx/${hash}`, 'eye']);
     expect(asked).toEqual([[hash, account.depositAddress]]);
+    expect(await engine.search(7)).toEqual({ hash, found: false });
+    answer = 'found';
+    expect(text(await engine.onButton(7, 'search'))).toContain('It is there.');
+    answer = 'silent';
+    const silent = await engine.onButton(7, 'search');
+    expect(text(silent)).toContain('No public server has answered.');
+    expect(buttons(silent)).toEqual(['search', 'eye']);
   });
 });
 

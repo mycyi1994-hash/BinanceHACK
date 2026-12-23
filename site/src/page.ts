@@ -5,6 +5,7 @@ import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
 import { type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { SNAPSHOT, chainOf } from '../../src/core/config';
+import type { Crowd } from '../../src/core/crowd';
 import { howHidden, tradesIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { message } from './message';
@@ -158,17 +159,11 @@ const look = (lang: Lang): string => {
 const WAITS = [1, 10, 60, 360, 1440, 4320, 10080];
 const AMOUNTS = [10, 100];
 const DEPOSIT = 100;
-/** Hidden records on BNB Chain. */
-export interface Count {
-  total: number;
-  day: number;
-  week: number;
-}
-/** What the counter said on 2026-12-22, for when no public node answers. */
-const COUNTED: Count = { total: 11_659, day: 18, week: 280 };
+/** The hidden records on BNB Chain as counted on 2026-12-22, for when no public node answers. */
+const COUNTED: Crowd = { total: 11_659, day: 18, week: 280 };
 
 /** About how many records other people add in that time, going by the last day and the last week. */
-export const othersIn = (minutes: number, c: Count): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
+export const othersIn = (minutes: number, c: Crowd): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
 
 /** The colours that light leaves on a rim of black glass, as in marks.css. */
 const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
@@ -189,7 +184,7 @@ function crowd(trades: number, each: number, label: string): string {
 }
 
 /** Everything in that section that changes when the slider or the amount moves. */
-export function hiding(lang: Lang, wait: number, size: number, counted?: Count): { say: string; dots: string; crowd: string; counted: string; waited: string } {
+export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd): { say: string; dots: string; crowd: string; counted: string; waited: string } {
   const w = SITE[lang].hide;
   const c = counted ?? COUNTED;
   const others = othersIn(WAITS[wait], c);
@@ -201,7 +196,7 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Count):
   const each = Math.max(1, Math.ceil(trades / 900));
   const text = w.dots(many(others), trades, each);
   return {
-    say: `<p class="level" data-level="${h.level}">${bot.level[h.level].trim()}</p><div class="meter" data-level="${h.level}"><i></i><i></i><i></i></div><p>${bot.why(h, 'trade')}</p>`,
+    say: `<p class="level" data-level="${h.level}">${bot.level[h.level].trim()}</p><div class="meter" data-level="${h.level}"><i></i><i></i><i></i></div><p>${bot.why(h, 'trade', true)}</p>`,
     dots: text,
     crowd: crowd(trades, each, text),
     counted: (counted ? w.counted : w.older)(many(c.total), many(c.day), many(c.week)),

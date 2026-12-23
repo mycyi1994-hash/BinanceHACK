@@ -11,6 +11,12 @@ export const RECORDS_PER_TRADE = 4;
 export const tradesIn = (records: number): number => Math.round(records / RECORDS_PER_TRADE);
 /** From this many records by other people in between, the bot calls it a good moment. */
 export const GOOD_COMPANY = 20;
+/** Fewer than this many are as good as none: hardly more than one trade. */
+export const ALONE = 5;
+/** A trade within so many minutes is easy to put together, whoever else was there. */
+const SOON = 30;
+/** And within so many when nobody knows whether anybody else was there. */
+const SOON_ALONE = 360;
 
 /** Amounts that many people use: a trade of 10 says less about you than one of 13.37. */
 export const ROUND_AMOUNTS = [5, 10, 25, 50];
@@ -23,7 +29,7 @@ export interface Hiding {
   why: 'minutes-after' | 'nobody-else' | 'few-others' | 'same-amount' | 'mixed-in' | 'no-deposit';
   /** Minutes from the last deposit to the trade. */
   minutes?: number;
-  /** Hidden records other people added in that time, when the chain could be asked. */
+  /** Hidden records other people added in that time, as far as they could be counted: never more than there were. */
   others?: number;
 }
 
@@ -41,8 +47,8 @@ export function howHidden(trade: { at: number; cash: number }, arrivals: Arrival
   const last = arrivals.filter((a) => a.at <= trade.at).sort((a, b) => b.at - a.at)[0];
   if (!last) return { level: 'possible', why: 'no-deposit', others };
   const minutes = Math.max(0, Math.round((trade.at - last.at) / 60_000));
-  if (others !== undefined && others < 5) return { level: 'easy', why: 'nobody-else', minutes, others };
-  if (minutes < 30) return { level: 'easy', why: 'minutes-after', minutes, others };
+  if (others !== undefined && others < ALONE) return { level: 'easy', why: 'nobody-else', minutes, others };
+  if (minutes < (others === undefined ? SOON_ALONE : SOON)) return { level: 'easy', why: 'minutes-after', minutes, others };
   if (trade.cash >= last.amount * 0.9 && trade.cash <= last.amount * 1.1) return { level: 'possible', why: 'same-amount', minutes, others };
   if (others === undefined || others < GOOD_COMPANY * 5) return { level: 'possible', why: 'few-others', minutes, others };
   return { level: 'hard', why: 'mixed-in', minutes, others };

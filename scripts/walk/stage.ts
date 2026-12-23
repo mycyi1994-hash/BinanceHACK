@@ -30,6 +30,9 @@ const units = (n: number, decimals: number) => BigInt(Math.round(n * 1e6)) * 10n
 /** Stand-in prices with their change over a day. 1 USDT buys 250,000 PEPE. */
 export const PRICES: Record<string, [price: number, day: number]> = { PEPE: [0.000004, 6.7], TSLAB: [421.1, -1.2], FLOKI: [0.0000512, 3.1], NVDAB: [181.4, 0.8], WBNB: [871.2, 1.4], $BANANA: [0.0121, 12.4] };
 
+/** Hidden records on the chain now, and how many of them came in a day. As counted on 2026-12-22. */
+const COUNTED = { total: 11_659, perDay: 18 };
+
 /** What one phone finds outside. Each phone in a walk has its own, so several can walk at once. */
 export interface World {
   /** How the requests end that AnomaPay is asked about from now on. */
@@ -52,8 +55,7 @@ export interface World {
   /** What the chain node says about the ordinary deposit address, and the signed transactions it was handed. */
   deposit: { token: bigint; gas: bigint; allowance: bigint };
   rawSent: Hex[];
-  /** Hidden records on the chain now, and how many of them are from the last days. */
-  crowd: { total: number; perDay: number };
+  crowd: typeof COUNTED;
   asked: { quotes: number; fees: number; durations: number };
   quotedAmounts: bigint[];
   errors: string[];
@@ -65,7 +67,7 @@ export interface World {
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
     outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, down: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: { total: 11_659, perDay: 18 }, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 /** What AnomaPay has taken goes through, whether or not a phone is still asking. */
@@ -150,6 +152,8 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
 }
 
 const HEAD = 100_000_000;
+/** Several numbers in a row, the way a contract answers. */
+const words = (...values: Array<number | bigint>) => `0x${values.map((v) => word(BigInt(v)).slice(2)).join('')}`;
 /** BNB Chain nodes: one deposit address, its one approval transaction, and AnomaPay's public counter. */
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
@@ -164,7 +168,8 @@ async function chainNode(world: World, route: any): Promise<unknown> {
       r.method === 'eth_chainId' ? '0x38'
       : r.method === 'eth_gasPrice' ? '0x2faf080'
       : r.method === 'eth_getBalance' ? `0x${world.deposit.gas.toString(16)}`
-      : r.method === 'eth_call' && data.startsWith('0xc44956d1') ? word(BigInt(Math.round(world.crowd.total - (world.crowd.perDay * (HEAD - block) * 0.45) / 86_400)))
+      // The count of hidden records and the time of a block, both in one: number of the block, then the two answers, each behind its place and its length.
+      : r.method === 'eth_call' && data.startsWith('0x252dba42') ? words(block, 64, 2, 64, 128, 32, Math.round(world.crowd.total - (world.crowd.perDay * (HEAD - block) * 0.45) / 86_400), 32, timeOf(block))
       : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(world.deposit.token)
       : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(world.deposit.allowance)
       : r.method === 'eth_getTransactionCount' ? '0x0'
@@ -272,8 +277,12 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const store = new Store();
   const sent: Array<{ to: number; text: string; links: string[]; reply: Reply }> = [];
   const post = (to: number, replies: Reply[]) => replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])), reply: r }));
+  /** The transactions the bot was asked to read, each with the addresses to search it for. */
+  const lookedUp: string[][] = [];
   const engine = new Engine({
     store, sealer: new Sealer(randomBytes(32).toString('base64')), chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now: o.now,
+    crowd: { get marks() { return [168, 24, 12, 2, 1.5, 1, 0.5, 0].map((h) => ({ at: (o.now ?? Date.now)() - h * 3600_000, total: Math.round(COUNTED.total - (h * COUNTED.perDay) / 24) })); } },
+    lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), { at: Date.now(), sentBy: `0x${'0'.repeat(40)}`, mineFound: false }),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
   const apiServer = createMiniAppServer({
@@ -284,7 +293,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const browser = await openBrowser(o.browser);
   return {
     web: `http://localhost:${ports.web}/`,
-    engine, store, sent,
+    engine, store, sent, lookedUp,
     /** The bot reads this person's account, as its watcher does, and says what there is to say about it. */
     async look(id: number, world: World): Promise<string[]> {
       const news = await engine.onBalances(id, ...(await world.records.look(store.user(id).account!.payAddress)));

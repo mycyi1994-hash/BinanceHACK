@@ -9,7 +9,7 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { keyringFromSeed, newSeed } from '../src/core/account.js';
 import { PERMIT2, publicClient } from '../src/core/chain.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits, tradableTokens } from '../src/core/config.js';
-import { CrowdReader } from '../src/core/crowd.js';
+import { CrowdReader, crowdOf } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
@@ -107,7 +107,7 @@ check(`all ${listed.length} listed coins, stocks and dollars: name and decimal p
 
 // ---------- the count of hidden records ----------
 
-const { total, day, week } = await new CrowdReader(chain.protocolAdapterAddress).read();
+const { total, day, week } = crowdOf(await new CrowdReader(chain).read());
 check('the count of hidden records can be read, today and for the past', total > 0 && day >= 0 && day <= week && week <= total, `${total} in all, ${day} in a day, ${week} in a week`);
 
 asTheReadmeSays('check:chain');

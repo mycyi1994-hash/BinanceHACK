@@ -6,8 +6,9 @@ import { bsc } from 'viem/chains';
 /** Uniswap's Permit2 contract, same address on every chain. AnomaPay pulls deposits through it. */
 export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3' as const;
 
-const RPCS = ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.binance.org'];
-const transport = () => fallback(RPCS.map((url) => http(url, { timeout: 12_000 })));
+/** Asked about the deposit address, and never about a trade: see RECORD_NODES in outside.ts. */
+export const ADDRESS_NODES = ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.binance.org'];
+const transport = () => fallback(ADDRESS_NODES.map((url) => http(url, { timeout: 12_000 })));
 
 export const publicClient = () => createPublicClient({ chain: bsc, transport: transport() });
 

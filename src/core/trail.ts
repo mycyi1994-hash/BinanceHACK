@@ -2,8 +2,8 @@
 // and what came back, never whose it was. The stranger's view and the list of past trades are
 // both made from this, in the bot and on the phone.
 import { CASH_SYMBOL } from './config.js';
-import { marksBetween } from './crowd.js';
-import { type Arrival, type Hiding, RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE, howHidden } from './hiding.js';
+import { type Mark, type Stretch, around } from './crowd.js';
+import { ALONE, type Arrival, type Hiding, RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE, howHidden } from './hiding.js';
 import type { Leg } from './outside.js';
 
 export interface Step {
@@ -54,12 +54,35 @@ export interface Verdict {
   hiding: Hiding;
 }
 
+/** The time that stands with a step may be the moment the bot heard of it, a little after the chain. */
+const LAG = 120_000;
+
 /**
- * How easily could a stranger put the last trade together with the last money that came in?
- * `between` counts all hidden records added between two moments; the account's own are taken off.
- * `forNow`: ask about a trade right now, whatever was traded before.
+ * Hidden records that other people added between two moments, going by the marks: never more than
+ * there were, and nothing where the marks do not tell. `own`: the own steps that are on the chain.
  */
-export async function assess(trail: Step[], now: number, between?: (from: number, to: number) => Promise<number>, forNow = false): Promise<Verdict | undefined> {
+export function company(marks: Mark[], from: number, to: number, own: Step[]): number | undefined {
+  /** The own ones among them are taken off. `wide`: also those that may lie just outside. */
+  const others = ([a, b]: Stretch, wide: number) =>
+    Math.max(0, own.reduce((rest, s) => (s.at > a.at - wide && s.at <= b.at + wide ? rest - (s.kind === 'in' ? RECORDS_PER_DEPOSIT : RECORDS_PER_TRADE) : rest), b.total - a.total));
+  // Nothing is known of the time since the newest mark.
+  const { inner, outer } = around(marks, from, Math.min(to, marks.at(-1)!.at));
+  if (inner) return others(inner, LAG);
+  // Too short a time to hold two marks. But where next to nothing was added around it, next to nothing was within it.
+  return outer && others(outer, -LAG) < ALONE ? 0 : undefined;
+}
+
+export interface Circumstances {
+  /** How many hidden records there were at certain moments. */
+  marks?: Mark[];
+  /** The trail is one of practice: nothing of it is among the records that were counted. */
+  practice?: boolean;
+  /** Ask about a trade right now, whatever was traded before. */
+  forNow?: boolean;
+}
+
+/** How easily could a stranger put the last trade together with the last money that came in? */
+export function assess(trail: Step[], now: number, { marks, practice, forNow }: Circumstances = {}): Verdict | undefined {
   const came = arrivals(trail);
   const trade = lastTrade(trail);
   if (!trade && came.length === 0) return undefined;
@@ -67,12 +90,6 @@ export async function assess(trail: Step[], now: number, between?: (from: number
   const about = !forNow && trade && !(newest && newest.at > trade.at) ? 'trade' : 'now';
   const at = about === 'trade' ? trade!.at : now;
   const from = came.filter((a) => a.at <= at).at(-1)?.at;
-  let others: number | undefined;
-  // Records are only counted between full ten minutes, so the own ones are taken off for the same stretch.
-  const marks = from === undefined ? undefined : marksBetween(from, at);
-  if (marks && between) {
-    const own = trail.filter((s) => s.at > marks.from && s.at <= marks.to).reduce((sum, s) => sum + (s.kind === 'in' ? RECORDS_PER_DEPOSIT : RECORDS_PER_TRADE), 0);
-    others = await between(marks.from, marks.to).then((n) => Math.max(0, n - own)).catch(() => undefined);
-  }
+  const others = marks && from !== undefined ? company(marks, from, at, practice ? [] : trail) : undefined;
   return { about, hiding: howHidden({ at, cash: about === 'trade' ? cashOf(trade!) : 0 }, came, others) };
 }

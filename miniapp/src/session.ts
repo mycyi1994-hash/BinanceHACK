@@ -6,12 +6,12 @@ import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, toUnits } from '../../src/core/config';
-import { CrowdReader } from '../../src/core/crowd';
+import { CrowdReader, type Mark } from '../../src/core/crowd';
 import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
-import { type No, api, ask, problemOf } from './bot';
+import { type No, api, ask, askSoon, problemOf } from './bot';
 import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake } from './keys';
@@ -293,10 +293,13 @@ export const turnedAway = (ms = 4_000): Promise<boolean> =>
 
 // ---------- balance and prices ----------
 
+/** The bot has counted the hidden records already and hands everybody the same list. So this phone need not ask a public node. */
+const countedByBot = async (): Promise<Mark[] | undefined> => (await askSoon<{ marks?: Mark[] }>('/api/crowd'))?.data.marks;
+
 const sources = new WeakMap<ChainSettings, { prices: DexScreenerPrices; crowd: CrowdReader }>();
 export function sourcesOf(chain: ChainSettings) {
   let found = sources.get(chain);
-  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain.protocolAdapterAddress) }));
+  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: inTelegram ? countedByBot : undefined }) }));
   return found;
 }
 

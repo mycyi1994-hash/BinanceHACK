@@ -47,7 +47,7 @@ const en = {
     practiceOn: '🧪 Practice', practiceOff: 'Leave practice', topUp: '+100 pretend USDT',
     approve: 'Approve', approveOnPhone: 'Approve on my phone', cancel: 'Cancel', again: 'Try again',
     words: 'Write down my 24 words', moveIn: 'Move it into my hidden account', openDeposit: 'Open the deposit screen', copyAddress: 'Copy the address', openSend: 'Open the send screen',
-    eyeOnPhone: 'Open it in my wallet', publicRecord: 'Open the public record',
+    eyeOnPhone: 'Open it in my wallet', search: 'Look for my address in my last trade', publicRecord: 'Open the public record',
     sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', stopPlan: 'Stop this plan',
     alertMe: 'Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', tradeList: 'What can I trade?',
@@ -227,31 +227,39 @@ const en = {
     out: (when: string, what: string) => `\n• ${when}: an address was paid ${esc(what)}`,
     trade: (when: string, r: RecordLine) => `\n• ${when}: someone swapped ${esc(r.paid)} for ${esc(r.got)}`,
     practice: '\n\nPractice never reaches the chain, so there is nothing to find. <b>If this had been real money, a stranger could find:</b>',
-    checked: (found: boolean): string =>
-      found
-        ? '\n\n🔎 I searched the public record of your last trade for your deposit address, and it does stand in it.'
-        : '\n\n🔎 I searched the public record of your last trade for your deposit address. It is not there.',
     ask: (about: 'trade' | 'now'): string => (about === 'trade' ? '\n\n<b>Could they put the money and the trade together?</b>\n' : '\n\n<b>If you traded right now, could they put the two together?</b>\n'),
     level: { easy: 'Easily. ', possible: 'With some luck. ', hard: 'Hardly. ' } as Record<Hiding['level'], string>,
-    why: (h: Hiding, about: 'trade' | 'now'): string => {
+    /** `roughly`: the number of others is a guess from what is usual, not a count. */
+    why: (h: Hiding, about: 'trade' | 'now', roughly = false): string => {
+      const added = `${roughly ? 'about' : 'at least'} ${h.others} hidden records`;
       const m = Math.max(1, h.minutes ?? 0);
       const gap = m < 90 ? `${m} minute${m > 1 ? 's' : ''}` : `${Math.round(m / 60)} hours`;
       const then = about === 'trade';
       switch (h.why) {
-        case 'nobody-else': return then ? `The trade came ${gap} after the money went in, and almost nobody else used AnomaPay in between.` : `The money went in ${gap} ago, and almost nobody else has used AnomaPay since.`;
+        case 'nobody-else': return then ? `The trade came ${gap} after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.` : `The money went in ${gap} ago, and as far as I can count, almost nobody else has used AnomaPay since.`;
         case 'minutes-after': return then ? `The trade came only ${gap} after the money went in.` : `The money went in only ${gap} ago.`;
         case 'same-amount': return 'The trade was about as large as the deposit, and that is a hint.';
-        case 'few-others': return h.others === undefined ? 'I could not count how many others were active in between.' : `Other people added only ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others)}.`;
-        case 'mixed-in': return `Other people added ${h.others} hidden records ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others!)}. Any of those could be yours.`;
+        case 'few-others': return h.others === undefined ? `I could not count how many others ${then ? 'were active in between' : 'have been active since the money went in'}.` : `Other people added ${added} ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others)}. That is not many.`;
+        case 'mixed-in': return `Other people added ${added} ${then ? 'in between' : 'since the money went in'}, ${asTrades(h.others!)}. Any of those could be yours.`;
         case 'no-deposit': return 'I have not seen money come in, so I cannot compare.';
       }
     },
     better: '\n\nTo hide better: wait a while after a deposit, use round amounts, and never send money back to the wallet it came from.',
     rule: '\n\n<i>This is a rule of thumb, not a proof.</i>',
   },
+  /** Is the person's own address in the public record of their last trade? */
+  search: {
+    head: '🔎 <b>Your address in your last trade</b>\n\n',
+    result: (found: boolean): string =>
+      (found
+        ? 'It is there. I read the public record of that trade, and your deposit address stands in it.'
+        : 'It is not there. I read the whole public record of that trade and searched it for your deposit address.') +
+      '\n\nFor this I asked a public server. It learned that somebody looked at this trade, not who. If you open the record yourself, BscScan sees your internet address.',
+    silent: 'No public server has answered. Please try again in a moment.',
+  },
   waitCrowdSet: (day?: number) =>
     `🔔 I will tell you once enough other people have used AnomaPay since your money went in.${day === undefined ? '' : ` In the last 24 hours they added ${day} hidden records, and I wait for 20, so this can take a while.`}`,
-  goodMoment: (others: number) => `👁️ <b>A better moment to trade</b>\n\nSince your money went in, other people have added ${others} hidden records to AnomaPay, ${asTrades(others)}. A trade now is harder to connect with you.`,
+  goodMoment: (others: number) => `👁️ <b>A better moment to trade</b>\n\nSince your money went in, other people have added at least ${others} hidden records to AnomaPay, ${asTrades(others)}. A trade now is harder to connect with you.`,
 
   // ---------- the bot speaks first ----------
   stop: (c: Coin, change: number, cost: number, value: number, line: number) =>
@@ -333,7 +341,7 @@ const ko: Words = {
     practiceOn: '🧪 연습', practiceOff: '연습 끝내기', topUp: '가짜 돈 100 USDT 더',
     approve: '승인', approveOnPhone: '폰에서 승인하기', cancel: '취소', again: '다시 해 보기',
     words: '24개 단어 적어 두기', moveIn: '숨은 계좌로 옮기기', openDeposit: '입금 화면 열기', copyAddress: '주소 복사', openSend: '보내기 화면 열기',
-    eyeOnPhone: '지갑에서 보기', publicRecord: '공개 기록 열기',
+    eyeOnPhone: '지갑에서 보기', search: '마지막 거래에서 내 주소 찾아보기', publicRecord: '공개 기록 열기',
     sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', stopPlan: '예약 끝내기',
     alertMe: '사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식', coins: '코인', all: '전부', tradeList: '살 수 있는 것 보기',
@@ -503,31 +511,37 @@ const ko: Words = {
     out: (when, what) => `\n• ${when}: 어떤 주소로 ${esc(what)} 나감`,
     trade: (when, r) => `\n• ${when}: 누군가 ${esc(r.paid)} → ${esc(r.got)}`,
     practice: '\n\n연습은 체인에 올라가지 않으니 찾을 것이 없습니다. <b>진짜 돈이었다면 남이 찾아낼 수 있는 것:</b>',
-    checked: (found) =>
-      found
-        ? '\n\n🔎 마지막 거래의 공개 기록에서 내 입금 주소를 찾아봤더니, 들어 있습니다.'
-        : '\n\n🔎 마지막 거래의 공개 기록에서 내 입금 주소를 찾아봤습니다. 없습니다.',
     ask: (about) => (about === 'trade' ? '\n\n<b>들어온 돈과 거래를 짝지을 수 있을까요?</b>\n' : '\n\n<b>지금 바로 거래하면 둘을 짝지을 수 있을까요?</b>\n'),
     level: { easy: '쉽습니다. ', possible: '운이 좋으면 할 수 있습니다. ', hard: '어렵습니다. ' },
-    why: (h, about) => {
+    why: (h, about, roughly) => {
+      const added = roughly ? `${h.others}개쯤` : `적어도 ${h.others}개`;
       const m = Math.max(1, h.minutes ?? 0);
       const gap = m < 90 ? `${m}분` : `${Math.round(m / 60)}시간`;
       const then = about === 'trade';
       switch (h.why) {
-        case 'nobody-else': return then ? `돈이 들어가고 ${gap} 뒤에 거래가 있었는데, 그사이 AnomaPay를 쓴 다른 사람이 거의 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 그 뒤로 AnomaPay를 쓴 다른 사람이 거의 없습니다.`;
+        case 'nobody-else': return then ? `돈이 들어가고 ${gap} 뒤에 거래가 있었는데, 세어 본 바로는 그사이 AnomaPay를 쓴 다른 사람이 거의 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 세어 본 바로는 그 뒤로 AnomaPay를 쓴 다른 사람이 거의 없습니다.`;
         case 'minutes-after': return then ? `돈이 들어가고 겨우 ${gap} 뒤에 거래가 있었습니다.` : `돈이 들어간 지 겨우 ${gap} 됐습니다.`;
         case 'same-amount': return '거래 금액이 들어온 금액과 거의 같아서 단서가 됩니다.';
-        case 'few-others': return h.others === undefined ? '그사이 다른 사람이 얼마나 썼는지 세지 못했습니다.' : `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 남긴 숨은 기록이 ${h.others}개뿐입니다. ${tradesKo(h.others)}입니다.`;
-        case 'mixed-in': return `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 숨은 기록을 ${h.others}개 남겼습니다. ${tradesKo(h.others!)}이고, 그중 어느 것이든 내 거래일 수 있습니다.`;
+        case 'few-others': return h.others === undefined ? `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람이 얼마나 썼는지 세지 못했습니다.` : `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 남긴 숨은 기록은 ${added}, ${tradesKo(h.others)}입니다. 많지 않습니다.`;
+        case 'mixed-in': return `${then ? '그사이' : '돈이 들어간 뒤로'} 다른 사람들이 숨은 기록을 ${added} 남겼습니다. ${tradesKo(h.others!)}이고, 그중 어느 것이든 내 거래일 수 있습니다.`;
         case 'no-deposit': return '들어온 돈을 본 적이 없어서 비교할 수 없습니다.';
       }
     },
     better: '\n\n더 잘 숨으려면: 입금하고 시간을 두고, 딱 떨어지는 금액을 쓰고, 돈이 온 지갑으로는 되돌려 보내지 마세요.',
     rule: '\n\n<i>어림셈이지 증명은 아닙니다.</i>',
   },
+  search: {
+    head: '🔎 <b>마지막 거래에서 내 주소 찾기</b>\n\n',
+    result: (found) =>
+      (found
+        ? '있습니다. 그 거래의 공개 기록을 읽어 보니 내 입금 주소가 들어 있습니다.'
+        : '없습니다. 그 거래의 공개 기록을 통째로 읽고 내 입금 주소를 찾아봤습니다.') +
+      '\n\n기록은 공개 서버에 물어서 받았습니다. 그 서버는 누군가 이 거래를 봤다는 것만 알고, 누구인지는 모릅니다. 직접 열어 보면 BscScan이 내 인터넷 주소를 알게 됩니다.',
+    silent: '답하는 공개 서버가 없습니다. 잠시 뒤 다시 눌러 주세요.',
+  },
   waitCrowdSet: (day) =>
     `🔔 돈이 들어간 뒤로 다른 사람들이 충분히 쓰면 알려 드리겠습니다.${day === undefined ? '' : ` 최근 24시간에 늘어난 숨은 기록은 ${day}개이고 20개를 기다리니, 시간이 좀 걸릴 수 있습니다.`}`,
-  goodMoment: (others) => `👁️ <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 ${others}개 남겼습니다. ${tradesKo(others)}입니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
+  goodMoment: (others) => `👁️ <b>거래하기 더 좋은 때입니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 적어도 ${others}개 남겼습니다. ${tradesKo(others)}입니다. 지금 거래하면 나와 짝짓기가 더 어렵습니다.`,
 
   stop: (c, change, cost, value, line) =>
     `📉 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 내렸습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 −${line}%입니다.\n\n팔까요? 승인하기 전에는 아무것도 팔지 않습니다.`,

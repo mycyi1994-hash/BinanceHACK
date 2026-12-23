@@ -62,7 +62,7 @@ keeps in public, and sums it up in a word. One trade leaves about four such reco
 
 | Between putting money in and trading | Could a stranger tell that it was you? |
 |---|---|
-| fewer than 5 hidden records by others, or less than 30 minutes | Easily |
+| fewer than 5 hidden records by others, or less than 30 minutes (6 hours when nobody could count) | Easily |
 | the trade is about as large as the deposit, or fewer than 100 records by others | With some luck |
 | anything better | Hardly |
 
@@ -178,11 +178,11 @@ either.
 What the project itself takes care not to give away:
 
 - The phone asks for all prices at once, never only for the coins you hold.
-- It counts other people's records in steps of ten minutes, so the question does not say which moment you
-  care about.
-- It never looks up your own trade in the public record by itself. In a browser you press a button for that,
-  and are told that the node will know. Inside Telegram the bot's server asks, so the node does not hear
-  from your phone.
+- It counts other people's records at moments that are the same for everybody, never at the time of your own
+  deposit or trade.
+- It looks your own trade up in the public record only when you press a button for that. In a browser the
+  node that answers then sees your internet address; inside Telegram the bot's server asks. It is never a
+  node that is asked about your deposit address.
 - The pages may talk only to the servers they need, and the browser enforces it. There is no analytics, and
   no script or font from elsewhere, except Telegram's own script when the app runs inside Telegram.
 - The bot's log and its messages to the operator leave out addresses, transactions and Telegram numbers. Its
@@ -210,7 +210,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 350 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 143 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 145 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
