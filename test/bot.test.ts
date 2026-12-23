@@ -53,6 +53,18 @@ describe('the person’s own limits', () => {
     expect(limitBroken(DEFAULT_RULES, 100.01, 0)).toEqual({ rule: 'maxPerTrade', limit: 100 });
     expect(limitBroken(DEFAULT_RULES, 80, 220.01)).toEqual({ rule: 'maxPerDay', limit: 300 });
     expect(limitBroken({ ...DEFAULT_RULES, maxPerTrade: null, maxPerDay: null }, 1e9, 1e9)).toBeUndefined();
+    // Every way to make up 100 of three amounts with one decimal. As a computer adds them, some come to 100.00000000000001.
+    const day = { ...DEFAULT_RULES, maxPerTrade: null, maxPerDay: 100 };
+    let odd = 0;
+    for (let a = 1; a < 999; a++) {
+      for (let b = 1; a + b < 1000; b++) {
+        const [first, second, third] = [a / 10, b / 10, (1000 - a - b) / 10];
+        if (first + second + third > 100) odd++;
+        if (limitBroken(day, third, first + second)) throw new Error(`${first} + ${second} + ${third}`);
+      }
+    }
+    expect(odd).toBeGreaterThan(100);
+    expect(limitBroken(day, 31.21, 4.4 + 64.4)).toEqual({ rule: 'maxPerDay', limit: 100 });
   });
   it('tracks cost through buys and partial sells, and finds the stop and profit lines once each', () => {
     let pos = applyFill([], { side: 'buy', symbol: 'PEPE', amount: 1000, cash: 30 });

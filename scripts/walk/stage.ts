@@ -19,7 +19,7 @@ import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
 import { initSdkNode } from '../../src/core/sdk-node.js';
 import { signInitData } from '../../src/core/telegram-auth.js';
 import type { Step } from '../../src/core/trail.js';
-import { fromWire, judge } from './judge.js';
+import { fromWire, judge, outOfTime } from './judge.js';
 import { HiddenRecords, type Request } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 
@@ -42,6 +42,7 @@ export interface World {
   /** Makes the price move: 0.9 means 10% worse. */
   rate: number;
   expiryIn: number;
+  /** The true time. The clock of a phone can be a different one (see `clock` in Look). */
   now: () => number;
   /** Stages AnomaPay reports before the outcome, used up one per question. */
   stages: string[];
@@ -149,7 +150,8 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
     const body = JSON.parse(req.postData() ?? '{}');
-    const wrong = judge(fromWire(body)) === 'passes' ? world.records.wrongWith(body, world.submitted.filter((r) => !r.end)) : 'the owner has not signed this';
+    const request = fromWire(body);
+    const wrong = judge(request) === 'passes' ? (outOfTime(request, world.now()) ?? world.records.wrongWith(body, world.submitted.filter((r) => !r.end))) : 'the owner has not signed this';
     if (wrong) return world.errors.push(`AnomaPay would refuse this: ${wrong}`), answer(route, { error: wrong }, 400);
     const id = `req-${world.submitted.length + 1}`;
     world.submitted.push({ id, hash: keccak256(stringToHex(id)), body });
@@ -225,6 +227,8 @@ export interface Look {
   scale?: number;
   width?: number;
   height?: number;
+  /** How far the clock of this device is ahead (milliseconds). */
+  clock?: number;
   /** How long the phone waits for the end of a request, and how often it asks. */
   patience?: { total: number; pause: number };
   /** How Telegram's two storages behave, see telegram-web-app.js. `none`: this is a browser, whatever the address says. */
@@ -264,8 +268,11 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
         await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
         await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
+        // The server that the page came from is asked for the time.
+        await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));
         await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }) : r.fallback()));
       }
+      if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
       if (world) {

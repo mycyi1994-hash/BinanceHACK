@@ -18,6 +18,7 @@ import { PRACTICE_FEE } from '../src/core/practice.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
+import { bought } from './bought.js';
 import { signed } from './played-phone.js';
 
 const BOT_TOKEN = '123456:TEST-TOKEN';
@@ -173,11 +174,11 @@ describe('mini app server', () => {
     expect(store.user(7)).toMatchObject({ cash: 100, positions: [] });
     expect(changed).toEqual([7]);
     // Today's spending counts at once, so the daily limit cannot be dodged by reporting slowly.
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
 
     await say(7, id, done);
     expect(sent.length).toBe(chats + 1);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
   });
 
   it('an order the phone could not follow to the end is recorded as unknown, not failed, and the chain is asked', async () => {
@@ -261,13 +262,13 @@ describe('mini app server', () => {
 
   it('gives an order to a second try of the same page although it never heard that the first came to nothing', async () => {
     const id = await ordered(7, 'buy 12 pepe');
-    const { amount } = store.user(7).spent;
+    const before = bought(store.user(7));
     await take(7, id, { id: 'first' });
-    expect(store.user(7).spent.amount).toBe(amount + 12);
+    expect(bought(store.user(7))).toBe(before + 12);
     for (const instead of ['first', 5, [5, null, ''], ['other']]) expect((await take(7, id, { id: 'second', instead })).status, JSON.stringify(instead)).toBe(409);
     expect((await take(7, id, { id: 'second', instead: ['other', 'first'] })).status).toBe(200);
     expect(store.user(7).going!.filter((g) => g.order === id)).toMatchObject([{ id: 'second', state: 'handed' }]);
-    expect(store.user(7).spent.amount).toBe(amount + 12);
+    expect(bought(store.user(7))).toBe(before + 12);
     // A name that stands for something else already is no yes: nothing would be booked under it.
     const next = await ordered(7, 'buy 12 pepe');
     expect((await take(7, next, { id: 'second' })).body).toEqual({ error: 'order-taken' });
@@ -303,7 +304,7 @@ describe('mini app server', () => {
 
     const over = await ordered(7, 'buy 14 pepe');
     const { spent, rules } = structuredClone(store.user(7));
-    store.update(7, (u) => (u.rules.maxPerDay = u.spent.amount + 13));
+    store.update(7, (u) => (u.rules.maxPerDay = bought(u) + 13));
     const no = await take(7, over);
     expect(no).toMatchObject({ status: 409, body: { error: 'refused', text: expect.stringContaining('You set a limit of') } });
     expect(store.order(over)!.status).toBe('cancelled');
@@ -691,6 +692,9 @@ describe('mini app server', () => {
 
   it('serves only files inside the mini app folder', async () => {
     expect((await fetch(`${base}/index.html`)).status).toBe(200);
+    // The app asks its own server for the time (miniapp/src/clock.ts).
+    const time = await fetch(`${base}/?time=0.123`, { method: 'HEAD' });
+    expect([time.status, Math.abs(Date.parse(time.headers.get('date')!) - Date.now()) < 2_000]).toEqual([200, true]);
     expect((await fetch(`${base}/..%2Fpackage.json`)).status).toBe(404);
     expect((await fetch(`${base}/%2e%2e/package.json`)).status).toBe(404);
   });

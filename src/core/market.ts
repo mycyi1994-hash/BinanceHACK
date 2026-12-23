@@ -47,12 +47,17 @@ export class DexScreenerPrices implements PriceSource {
     return Object.fromEntries(Object.entries(await this.market(symbols)).map(([symbol, m]) => [symbol, m.price]));
   }
 
+  /** In both directions: a clock that was set back must not keep old prices alive. */
+  private age(at: number): number {
+    return Math.abs(this.now() - at);
+  }
+
   async market(symbols: string[]): Promise<Record<string, Market>> {
-    if (symbols.length && this.readAt < this.now() - this.maxAgeMs) await (this.reading ??= this.readAll().finally(() => (this.reading = undefined)));
+    if (symbols.length && this.age(this.readAt) > this.maxAgeMs) await (this.reading ??= this.readAll().finally(() => (this.reading = undefined)));
     const out: Record<string, Market> = {};
     for (const symbol of symbols) {
       const hit = this.cache.get(symbol);
-      if (hit && hit.at >= this.now() - LASTS_MS) out[symbol] = { price: hit.price, day: hit.day };
+      if (hit && this.age(hit.at) <= LASTS_MS) out[symbol] = { price: hit.price, day: hit.day };
     }
     return out;
   }
@@ -100,7 +105,7 @@ export class DexScreenerPrices implements PriceSource {
   private believes(symbol: string, price: number): boolean {
     const last = this.cache.get(symbol);
     const before = this.doubted.get(symbol);
-    const jumped = last !== undefined && last.at >= this.now() - LASTS_MS && farApart(price, last.price);
+    const jumped = last !== undefined && this.age(last.at) <= LASTS_MS && farApart(price, last.price);
     if (jumped && (before === undefined || farApart(price, before))) {
       this.doubted.set(symbol, price);
       return false;

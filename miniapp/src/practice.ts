@@ -9,6 +9,7 @@ import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { type Book, isBook, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
 import { askMe, insist, newName, saidNo } from './bot';
+import { now } from './clock';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
 import { Trouble } from './trouble';
@@ -69,22 +70,22 @@ export class BrowserBooks implements Books {
 
   async read(): Promise<Book> {
     const book = memory.read(BOOK_KEY) ?? this.here;
-    return isBook(book) ? book : this.write(newBook(Date.now()));
+    return isBook(book) ? book : this.write(newBook(now()));
   }
   private write(book: Book): Book {
     memory.write(BOOK_KEY, book);
     return (this.here = book);
   }
   async top() {
-    this.write(topUp(await this.read(), Date.now()));
+    this.write(topUp(await this.read(), now()));
   }
   async trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number) {
-    const { book, received } = practiceTrade(await this.read(), side, symbol, amount, price, Date.now());
+    const { book, received } = practiceTrade(await this.read(), side, symbol, amount, price, now());
     this.write(book);
     return received;
   }
   async send(symbol: string, amount: number, price: number, open: boolean) {
-    this.write(practiceSend(await this.read(), symbol, amount, open, Date.now(), price));
+    this.write(practiceSend(await this.read(), symbol, amount, open, now(), price));
   }
 }
 
@@ -158,7 +159,7 @@ export class PracticeWallet implements Purse {
     const given = numberOf(fitted.amount, sell);
     const received = unitsOf(buying ? given / price : given * price, buy);
     if (received <= 0n) throw new Trouble({ code: 'nothingLeft' });
-    return { ...fitted, quote: { provider: 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, at: Date.now() };
+    return { ...fitted, quote: { provider: 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, at: now() };
   }
 
   /** Plays the steps; `work` is done at the moment a real request would be handed over. */

@@ -8,6 +8,7 @@ import type { Moment } from '../../src/core/history';
 import type { Leg } from '../../src/core/outside';
 import type { Destination } from '../../src/core/transfer';
 import { newName } from './bot';
+import { ago, now } from './clock';
 import { afterwards, claim, reportEnd, reportHanding, reportSent, saidOf } from './closing';
 import { log } from './log';
 import { memory } from './memory';
@@ -107,7 +108,7 @@ const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
 const ELSEWHERE_MS = 6 * 60_000;
 /** Steps that this window began or took up. */
 const here = new Set<string>();
-const elsewhere = (account: string) => slipsOf(account).some((s) => !here.has(s.id) && Date.now() - s.at < ELSEWHERE_MS);
+const elsewhere = (account: string) => slipsOf(account).some((s) => !here.has(s.id) && ago(s.at) < ELSEWHERE_MS);
 
 /**
  * Only one window of this browser at a time prepares a step of this account and hands it over. The
@@ -156,7 +157,7 @@ export const unsettled = (account: string): What[] => newestFirst(slipsOf(accoun
 export function start(plan: Plan, run: (step: Step, options: SendOptions) => Promise<Done>): Job {
   const { account } = plan;
   if (running(current) || (account && elsewhere(account))) throw new Trouble({ code: 'busy' });
-  const j: Job = { ...plan, id: newName(), stage: 'signing', startedAt: Date.now(), expect: 0, since: 0, handed: false, accepted: false };
+  const j: Job = { ...plan, id: newName(), stage: 'signing', startedAt: now(), expect: 0, since: 0, handed: false, accepted: false };
   current = j;
   lock(true);
   const work = async () => {
@@ -209,7 +210,7 @@ const stepsOf = (j: Job): Step => (stage, seconds) => {
   j.stage = stage;
   if (seconds !== undefined) {
     j.expect = seconds;
-    j.since = seconds > 0 ? Date.now() : 0;
+    j.since = seconds > 0 ? now() : 0;
   }
   changed();
 };
@@ -221,9 +222,8 @@ function follow(j: Job, work: Promise<Done>): void {
       ({ txHash, fee, received }) => {
         if (received !== undefined && 'got' in j.what) j.what = { ...j.what, got: { ...j.what.got, amount: received } };
         j.fee = fee ?? j.fee;
-        const at = Date.now();
         // How long it took is only known to somebody who was there all the time.
-        finish(j, { ok: true, at, hash: txHash, seconds: j.resumed ? undefined : Math.max(1, Math.round((at - j.startedAt) / 1000)) });
+        finish(j, { ok: true, at: now(), hash: txHash, seconds: j.resumed ? undefined : Math.max(1, Math.round(ago(j.startedAt) / 1000)) });
       },
       (error: unknown) => failed(j, error),
     )
@@ -234,7 +234,9 @@ function failed(j: Job, error: unknown): void {
   log(`failed: ${raw(error)}`);
   const pending = error instanceof PendingError;
   if (pending) j.heard = error.last;
-  finish(j, { ok: false, error, pending });
+  // What a reason such as "expired" means depends on what was done.
+  const known = error instanceof Trouble && error.problem.code === 'failed' ? new Trouble({ ...error.problem, step: j.what.kind }) : error;
+  finish(j, { ok: false, error: known, pending });
 }
 
 /**
@@ -321,10 +323,10 @@ export async function askAgain(): Promise<void> {
     const { requestId } = slip;
     if (requestId) {
       await wallet.outcome({ ...slip, requestId }, () => undefined, 0).then(
-        ({ txHash }) => finish(j, { ok: true, at: Date.now(), hash: txHash }),
+        ({ txHash }) => finish(j, { ok: true, at: now(), hash: txHash }),
         (error: unknown) => {
           if (error instanceof PendingError) j.heard = error.last;
-          else finish(j, { ok: false, pending: false, error });
+          else failed(j, error);
         },
       );
     }
@@ -359,9 +361,10 @@ const GIVEN_UP_MS = 30 * 60_000;
 
 function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
   const { went, by } = fateOf(slip, own);
-  if (went) return finish(j, { ok: true, at: by?.at ?? Date.now(), hash: by?.hash }, true);
+  if (went) return finish(j, { ok: true, at: by?.at ?? now(), hash: by?.hash }, true);
   if (!open(j) || !synced) return;
-  const longAgo = (at: number) => Date.now() - at > GIVEN_UP_MS;
+  // Should the clock have been wrong when it was written down, it is better to wait too long than to give up too early.
+  const longAgo = (at: number) => now() - at > GIVEN_UP_MS;
   // The indexer learns of new records and of used ones one after the other. By then it knows both.
   if (by && longAgo(by.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: 'overtaken' }) });
   // As long as AnomaPay has it, it can still go through, however long that takes.

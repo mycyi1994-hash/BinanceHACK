@@ -200,7 +200,7 @@ export class AnomaPayBackend {
    * `onStage` hears each stage the server reports on the way (see TransactionResult.status).
    */
   async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void): Promise<TransactionResult> {
-    const deadline = Date.now() + timeoutMs;
+    const deadline = performance.now() + timeoutMs;
     let stage = '';
     for (let misses = 0; ; ) {
       const said = await this.result(requestId).catch((e: unknown): TransactionResult | undefined => (e instanceof ApiError && e.status === 404 ? { status: NOT_KNOWN } : undefined));
@@ -211,7 +211,7 @@ export class AnomaPayBackend {
         onStage?.(stage);
       }
       misses = r ? 0 : misses + 1;
-      if (Date.now() > deadline) throw new PendingError(requestId, stage || undefined);
+      if (performance.now() > deadline) throw new PendingError(requestId, stage || undefined);
       await new Promise((ok) => setTimeout(ok, Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000)));
     }
   }

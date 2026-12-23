@@ -13,6 +13,7 @@ import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
 import { type No, api, ask, askMe, askSoon, problemOf } from './bot';
+import { ago, now } from './clock';
 import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake, wakeOthers } from './keys';
@@ -21,7 +22,7 @@ import { memory } from './memory';
 import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
-import { purse, state } from './state';
+import { type Me, purse, state } from './state';
 import { inTelegram, languageTag, telegramUser } from './telegram';
 import { Trouble, raw } from './trouble';
 import { Wallet } from './wallet';
@@ -33,7 +34,6 @@ const PRACTISING_KEY = 'practising-v1';
 const LEFT_KEY = 'left-practice-v1';
 const CHECKED_KEY = 'words-checked-v1';
 const LINKED_KEY = 'linked-v2';
-const EXPECTING_KEY = 'expecting-v1';
 
 type Seed = Uint8Array<ArrayBuffer>;
 export const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
@@ -54,9 +54,28 @@ export const ownLang = () => speak(langOf(memory.get(LANG_KEY) ?? languageTag())
 
 const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new BrowserBooks(), sourcesOf(chainOf(SNAPSHOT)).prices);
 
+let asked = 0;
+let heard = 0;
+/**
+ * Takes over what the bot says about the person. To be called before the question: an answer that
+ * comes after one to a newer question changes nothing any more.
+ */
+function inOrder(): (me: Me) => void {
+  const no = ++asked;
+  return (me) => {
+    if (no < heard) return;
+    heard = no;
+    state.me = me;
+  };
+}
+async function learn(path: string, body?: unknown): Promise<void> {
+  const take = inOrder();
+  take(await askMe(path, body));
+}
+
 /** Asks the bot who this is. Without an answer everything stays as it was. */
 export async function askBot(): Promise<void> {
-  if (inTelegram) state.me = await askMe('/api/me');
+  if (inTelegram) await learn('/api/me');
 }
 
 /** At the opening: what this phone remembers, and inside Telegram what the bot says, if it answers soon. */
@@ -79,23 +98,33 @@ export function setLang(lang: Lang): void {
   if (inTelegram) void ask('/api/settings', { lang }).catch((e) => log(`bot: ${raw(e)}`));
 }
 
-export async function setRule(rule: keyof Rules, value: number | null): Promise<void> {
-  state.me = await askMe('/api/settings', { rules: { [rule]: value } });
-}
+export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
 
-export async function startPractising(): Promise<void> {
-  if (inTelegram) state.me = await askMe('/api/practice', { do: 'on' });
+let wishes = 0;
+/**
+ * Changes over to pretend money, once the bot does so too. `still`: whether the person is still
+ * where they asked for it. If not, pretend money would turn up on a screen for real money, so
+ * nothing changes here and the bot is told to change back. False then.
+ */
+export async function startPractising(still = () => true): Promise<boolean> {
+  const wish = ++wishes;
+  if (inTelegram) await learn('/api/practice', { do: 'on' });
+  if (!still()) {
+    // Unless they have asked for it again somewhere else by now.
+    if (inTelegram && wish === wishes) tellLeft();
+    return false;
+  }
   memory.set(PRACTISING_KEY, '1');
   memory.drop(LEFT_KEY);
   state.practice = practising();
+  return true;
 }
 
+/** If the bot does not hear it now, it is told the next time. */
 function tellLeft(): void {
-  askMe('/api/practice', { do: 'off' }).then(
-    (me) => {
-      state.me = me;
-      memory.drop(LEFT_KEY);
-    },
+  memory.set(LEFT_KEY, '1');
+  learn('/api/practice', { do: 'off' }).then(
+    () => memory.drop(LEFT_KEY),
     (e) => log(`bot: ${raw(e)}`),
   );
 }
@@ -105,9 +134,7 @@ export function stopPractising(): void {
   if (!state.practice) return;
   state.practice = null;
   memory.drop(PRACTISING_KEY);
-  if (!inTelegram) return;
-  memory.set(LEFT_KEY, '1');
-  tellLeft();
+  if (inTelegram) tellLeft();
 }
 
 // ---------- the account on this phone ----------
@@ -208,7 +235,7 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   dropNotes(tail(wallet));
   const { [tail(wallet)]: _, ...rest } = links();
   memory.write(LINKED_KEY, rest);
-  for (const name of [EXPECTING_KEY, ...['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`)]) memory.drop(name);
+  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'on-its-way-v1']) memory.drop(`${name}-${tail(wallet)}`);
   state.wallet = null;
   letGo();
 }
@@ -258,11 +285,12 @@ export async function linkBot(replace = false): Promise<Link> {
   if (!inTelegram || !wallet || state.me?.mode === 'practice') return 'none';
   // Known already: then this account's keys need not leave the phone just to be refused.
   if (!replace && otherWatched()) return 'other';
+  const take = inOrder();
   const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace, backedUp: wordsChecked() });
   const watched = status === 200 ? wallet.payAddress : status === 409 ? data.payAddress : undefined;
   if (!watched) throw new Trouble(problemOf(status, data));
   noteLink(wallet);
-  if (state.me) state.me = { ...state.me, hasAccount: true, payAddress: watched };
+  if (state.me) take({ ...state.me, hasAccount: true, payAddress: watched });
   return status === 200 ? 'linked' : 'other';
 }
 
@@ -271,7 +299,7 @@ export const linkQuietly = (replace = false): Promise<unknown> => linkBot(replac
 
 export async function unlinkBot(): Promise<void> {
   const { wallet } = state;
-  state.me = await askMe('/api/unwatch', {});
+  await learn('/api/unwatch', {});
   if (wallet) noteLink(wallet, true);
 }
 export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
@@ -316,9 +344,7 @@ export const countedFor = (chain: ChainSettings, practice: boolean): Promise<Mar
 };
 
 /** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
-export async function askToBeTold(order?: string): Promise<void> {
-  state.me = await askMe('/api/wait', { order });
-}
+export const askToBeTold = (order?: string): Promise<void> => learn('/api/wait', { order });
 
 /** Prices are a help, not a condition: without them the screens show amounts only. */
 export const marketOf = (chain: ChainSettings, symbols: string[]): Promise<Record<string, Market>> => sourcesOf(chain).prices.market(symbols).catch(() => ({}));
@@ -336,7 +362,7 @@ let last: { purse: Purse; at: number; look: Promise<Look>; known?: Look } | unde
 /** The balance with prices, read again when the last reading is older than `maxAge` milliseconds. */
 export function look(maxAge = 0): Promise<Look> {
   const p = purse();
-  if (last?.purse === p && Date.now() - last.at < maxAge) return last.look;
+  if (last?.purse === p && ago(last.at) < maxAge) return last.look;
   const read = async (): Promise<Look> => {
     const chain = await p.chain();
     const bal = await p.balances();
@@ -345,7 +371,7 @@ export function look(maxAge = 0): Promise<Look> {
     const market = await (coins.length ? marketSoon(chain, coins) : (void marketOf(chain, [CASH_SYMBOL]), {}));
     return { chain, bal, picture: pictureOf(chain, bal, market) };
   };
-  const entry: NonNullable<typeof last> = { purse: p, at: Date.now(), look: read(), known: last?.purse === p ? last.known : undefined };
+  const entry: NonNullable<typeof last> = { purse: p, at: now(), look: read(), known: last?.purse === p ? last.known : undefined };
   last = entry;
   entry.look.then((l) => (entry.known = l)).catch(() => (entry.at = 0));
   return entry.look;
@@ -363,28 +389,39 @@ export const lastLook = (): Look | undefined => (last?.purse === purse() ? last.
 // ---------- money at the ordinary deposit address ----------
 
 /**
- * Set while somebody was shown the deposit address and no money was moved in yet. Only then, or
- * when the account is empty, does the home screen ask a public node about that address: whoever
- * answers learns that this phone cares about it, so it is not asked for nothing.
+ * Set while somebody was shown the deposit address of an account and no money was moved in yet.
+ * Only then, or when the account is empty, does the home screen ask a public node about that
+ * address: whoever answers learns that this phone cares about it, so it is not asked for nothing,
+ * and never about one account because of another.
  */
-export const expectMoney = (yes: boolean) => void (yes ? memory.set(EXPECTING_KEY, String(Date.now())) : memory.drop(EXPECTING_KEY));
-const expectingMoney = () => Date.now() - Number(memory.get(EXPECTING_KEY) ?? 0) < 3 * 86_400_000;
+const expectingName = (account: string) => `expecting-v1-${tailOf(account)}`;
+export const expectMoney = (account: string): void => void memory.set(expectingName(account), String(now()));
+const expecting = (account: string) => ago(Number(memory.get(expectingName(account)) ?? 0)) < 3 * 86_400_000;
 
 /** Less than a cent is not worth a word: moving it would cost more. */
 export const isDust = (units: bigint, cash: TokenInfo): boolean => units < toUnits('0.01', cash.decimals);
 
 /** What was last seen there, for each account by itself. */
-const arrivals = new WeakMap<Wallet, { asked: number; units: bigint }>();
-export const arrived = (): bigint => (state.wallet && arrivals.get(state.wallet)?.units) ?? 0n;
-/** The deposit screen moved the money itself. */
-export const moneyMovedIn = () => void (state.wallet && arrivals.set(state.wallet, { asked: Date.now(), units: 0n }));
+const arrivals = new Map<string, { asked: number; units: bigint }>();
+export const arrived = (): bigint => (state.wallet && arrivals.get(state.wallet.payAddress)?.units) ?? 0n;
+/** The deposit screen has moved it into the hidden account. */
+export function moneyMovedIn(account: string): void {
+  memory.drop(expectingName(account));
+  arrivals.set(account, { asked: now(), units: 0n });
+}
 
 export async function lookForMoney({ chain, picture }: Look): Promise<void> {
   const { wallet, practice } = state;
-  if (practice || !wallet || (picture.holdings.length > 0 && !expectingMoney())) return;
-  if (Date.now() - (arrivals.get(wallet)?.asked ?? 0) < 60_000) return;
-  arrivals.set(wallet, { asked: Date.now(), units: arrivals.get(wallet)?.units ?? 0n });
+  if (practice || !wallet) return;
+  const account = wallet.payAddress;
+  // Another window may have moved it in: then what was seen here before is no longer true.
+  if (picture.holdings.length > 0 && !expecting(account)) return void arrivals.delete(account);
+  const before = arrivals.get(account);
+  if (before && ago(before.asked) < 60_000) return;
+  const question = { asked: now(), units: before?.units ?? 0n };
+  arrivals.set(account, question);
   const token = wallet.token(chain, CASH_SYMBOL);
   const { tokenBalance } = await wallet.waiting(token);
-  arrivals.set(wallet, { asked: Date.now(), units: isDust(tokenBalance, token) ? 0n : tokenBalance });
+  // It was moved in while the node was answering. What the node says is older.
+  if (arrivals.get(account) === question) arrivals.set(account, { asked: now(), units: isDust(tokenBalance, token) ? 0n : tokenBalance });
 }

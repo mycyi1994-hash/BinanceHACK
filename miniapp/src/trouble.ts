@@ -11,17 +11,18 @@ import type { Lang } from '../../src/core/lang';
 import { NoAnswer } from '../../src/core/patience';
 import { TooManyPieces } from '../../src/core/pieces';
 import { FeeRose, FeeUnsettled } from '../../src/core/request';
+import type { What } from './job';
 import { PHONE, type PhoneWords } from './texts';
 
-type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice' | 'newContracts'>;
+type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice' | 'failedDeposit' | 'newContracts'>;
 
 export type Problem =
   | { code: Simple }
   | { code: 'listed'; coin: string }
   /** `contracts`: which ones, for the log and for the person's yes to exactly these. */
   | { code: 'newContracts'; contracts: string }
-  /** `reason`: AnomaPay's own words, for the log. */
-  | { code: 'failed'; reason: string }
+  /** `reason`: AnomaPay's own words, for the log. `step`: what it was about. */
+  | { code: 'failed'; reason: string; step?: What['kind'] }
   | { code: 'notEnough'; coin: string; have: string }
   | { code: 'feeShort'; fee: string }
   /** `most`: what one request can carry at most, for people: "1,200 PEPE". */
@@ -54,7 +55,8 @@ export function explain(e: unknown, lang: Lang): string {
     const p = e.problem;
     switch (p.code) {
       case 'listed': return t.listed(esc(p.coin));
-      case 'failed': return /slippage|expired|deadline/i.test(p.reason) ? t.failedPrice : t.failed;
+      // Every request is good for a certain time only. For a trade, that is as long as its price holds.
+      case 'failed': return !/slippage|expired|deadline/i.test(p.reason) || p.step === 'send' ? t.failed : p.step === 'add' ? t.failedDeposit : t.failedPrice;
       case 'notEnough': return t.notEnough(esc(p.coin), p.have);
       case 'feeShort': return t.feeShort(esc(p.fee));
       case 'manyPieces': return t.manyPieces(esc(p.most ?? ''));

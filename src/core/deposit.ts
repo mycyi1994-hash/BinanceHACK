@@ -53,6 +53,7 @@ export async function depositRequest(o: {
   keyring: UserKeyring;
   /** The ordinary address that holds the tokens now. */
   from: PrivateKeyAccount;
+  /** The true time in milliseconds, where the clock of this device may be wrong. */
   now?: number;
 }): Promise<{ parameters: Parameters; permit: ReturnType<typeof permitMessage>; signature: Hex }> {
   const builder = await TransferBuilder.init(o.chain.transferLogicVerifyingKey);

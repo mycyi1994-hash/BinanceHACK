@@ -71,7 +71,7 @@ export function underWay({ clock, countBuy, store }: Desk) {
   /** Moves an entry on. The only place where anything is booked, so nothing is booked twice. */
   function turn(x: UserRecord, g: Going, to: Stand, from: Stand | undefined): void {
     if (g.paid && g.got) {
-      if (g.paid.symbol === CASH_SYMBOL) countBuy(x, x, (spent(to) - spent(from)) * g.paid.amount, g.at);
+      if (g.paid.symbol === CASH_SYMBOL) countBuy(x, (spent(to) - spent(from)) * g.paid.amount, g.at);
       if (over(to) !== over(from)) store.count('trades', over(to) ? 1 : -1);
     }
     g.state = to;

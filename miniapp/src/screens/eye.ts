@@ -8,6 +8,7 @@ import type { Level } from '../../../src/core/hiding';
 import { fetchRecord } from '../../../src/core/outside';
 import { type Better, type Link, type Step, type Verdict, assess, betterThan, inTheOpen, lastTrade } from '../../../src/core/trail';
 import { ask } from '../bot';
+import { now } from '../clock';
 import { log } from '../log';
 import { inPublic, noteOf } from '../notes';
 import { type Look, arrived, botWatches, sourcesOf } from '../session';
@@ -135,7 +136,7 @@ export interface Foresight {
  * when no money is known to have come in: then there is nothing to hold the step against.
  */
 export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>, practice: boolean, marks: Mark[] | undefined): Foresight | undefined {
-  const verdict = assess(inPublic(past), Date.now(), { marks, practice, plan })!;
+  const verdict = assess(inPublic(past), now(), { marks, practice, plan })!;
   if (!verdict.way.length) return undefined;
   const say = WORDS[state.lang].eye;
   const { level } = verdict;
@@ -180,7 +181,7 @@ export function eyePanel(l: Look, f: Findings): string {
   const past = inPublic(l.bal.past);
   // Without the count, times and amounts still tell something. But as long as it is on its way, nothing is said that may change in a moment.
   const counted = f.marks !== undefined;
-  const verdict = counted ? assess(past, Date.now(), { marks: f.marks ?? undefined, practice: !!state.practice }) : undefined;
+  const verdict = counted ? assess(past, now(), { marks: f.marks ?? undefined, practice: !!state.practice }) : undefined;
   return `<p class="said below">${w.hereNote}</p>
     <div class="against">${nakedCard(l)}</div><p class="said below">${w.ordinaryNote}</p>
     ${traces(past, verdict, f.all)}${guess(verdict, counted)}${lookup(l, f)}${crowd}${helpers()}`;

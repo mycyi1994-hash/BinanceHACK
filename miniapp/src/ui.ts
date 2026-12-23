@@ -3,6 +3,7 @@
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL } from '../../src/core/config';
 import { amount, cash, held } from '../../src/core/format';
+import { now } from './clock';
 import { barOf, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
 
@@ -108,7 +109,7 @@ export const stamp = (at: number): string => {
 /** "today" or "22 Dec" / "12월 22일". */
 export const dayOf = (at: number): string => {
   const d = new Date(at);
-  return d.toDateString() === new Date().toDateString() ? t().today : d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-GB', { day: 'numeric', month: state.lang === 'ko' ? 'long' : 'short' });
+  return d.toDateString() === new Date(now()).toDateString() ? t().today : d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-GB', { day: 'numeric', month: state.lang === 'ko' ? 'long' : 'short' });
 };
 /** "18:42". */
 export const timeOf = (at: number): string => `${two(new Date(at).getHours())}:${two(new Date(at).getMinutes())}`;

@@ -3,6 +3,7 @@
 // money is made here, stays here and signs here.
 import { bytesToHex } from 'viem';
 import { whenForeign } from './bot';
+import { checkClock, sureOfTime } from './clock';
 import { resume, underWay } from './job';
 import { type Place, wishOf } from './links';
 import { log } from './log';
@@ -69,7 +70,8 @@ if (cutOff) restart(cutFromTelegram, undefined, 'none');
 // Telegram's web versions show this app inside their own page. Anybody else who does so has something in mind.
 else if (window.top !== window.self && !inTelegram) restart(framed, undefined, 'none');
 else {
-  await Promise.all([meet(), findAccount()]);
+  void checkClock();
+  await Promise.all([meet(), findAccount(), sureOfTime(1_000)]);
   resume();
   await open();
   window.addEventListener('storage', followKey);

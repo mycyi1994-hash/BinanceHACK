@@ -98,6 +98,12 @@ function momentOf(zone: string, year: number, month: number, day: number, hour: 
   return at + Math.max(0, missing(at));
 }
 
+/** When the day began in `zone` in which `at` lies. */
+export function dayBegan(zone: string, at: number): number {
+  const { year, month, day } = clockIn(zone, at);
+  return momentOf(zone, year, month, day, 0, 0);
+}
+
 /** The first due moment after `after`. */
 export function nextDue(p: PlanTime, zone: string, after: number): number {
   const today = clockIn(zone, after);

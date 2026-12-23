@@ -182,6 +182,22 @@ describe('live prices (DexScreener format)', () => {
     expect(await down.prices(['PEPE'])).toEqual({});
   });
 
+  it('reads anew after the clock was set back, or the prices of now would stand there for hours', async () => {
+    let now = 100 * 3600_000;
+    let price = 4;
+    const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    let answers = true;
+    const src = new DexScreenerPrices(chain, (async () => (answers ? new Response(JSON.stringify([{ baseToken: { address: pepe }, priceUsd: String(price), liquidity: { usd: 1e6 } }])) : new Response('', { status: 500 }))) as unknown as typeof fetch, 20_000, () => now);
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 4 });
+    now -= 3 * 3600_000;
+    // What was read by the wrong clock is nothing to compare with either: this price counts at once.
+    price = 40;
+    expect(await src.prices(['PEPE'])).toEqual({ PEPE: 40 });
+    now -= 3 * 3600_000;
+    answers = false;
+    expect(await src.prices(['PEPE'])).toEqual({});
+  });
+
   it('lets a price that jumped wait for a second reading, so one mixed-up pool raises no alarm', async () => {
     let now = 1_000_000;
     let price = 4;

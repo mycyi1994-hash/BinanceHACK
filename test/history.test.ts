@@ -8,7 +8,7 @@ import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } fro
 import type { AnomaPayIndexer } from '../src/core/anomapay.js';
 import { balancesOf, loadAccount } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
-import { type OwnRecord, costsOf, historyOf, momentOf } from '../src/core/history.js';
+import { type Moment, type OwnRecord, costsOf, historyOf, momentOf } from '../src/core/history.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 
 const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
@@ -54,6 +54,46 @@ describe('the past of an account, from its own records', () => {
     ]);
     // 1,000 for 10 and 1,000 for 20; then a quarter of the 2,000 was sold.
     expect(costsOf(steps)).toEqual([expect.objectContaining({ symbol: 'PEPE', amount: 1500, cost: 22.5 })]);
+  });
+
+  it('knows the cost again once everything that somebody sent is sold or sent on', () => {
+    const all = [
+      record('USDT', 10, 1, 2), record('PEPE', 1000, 2, 4), // bought for 10
+      record('PEPE', 500, 3, 5), // came from somewhere
+      record('PEPE', 400, 4, 5), record('USDT', 9, 4), // 600 of the first ones sold
+      // The fifth step sends the 900 away.
+      record('USDT', 7, 6, 7), record('PEPE', 800, 7), // bought anew for 7
+    ];
+    /** What the records said right after the step with this number. */
+    const after = (n: number) => costsOf(historyOf(all.filter((r) => r.made.at <= at(n)).map((r) => (r.spent && r.spent.at <= at(n) ? r : { ...r, spent: undefined })))).map((p) => [p.symbol, p.amount, p.cost]);
+    expect([2, 3, 4, 5, 6, 7].map(after)).toEqual([[['PEPE', 1000, 10]], [], [], [], [], [['PEPE', 800, 7]]]);
+  });
+
+  it('puts what used a record behind what made it when both stand in the same second', () => {
+    const second = (n: number): Moment => ({ hash: tx(n).hash, at: at(50) });
+    // Money comes in, buys a coin, the coin is sold for more: all within one second, and named in every order.
+    const records: OwnRecord[] = [
+      { symbol: 'USDT', amount: 12, made: second(3) },
+      { symbol: 'PEPE', amount: 1000, made: second(2), spent: second(3) },
+      { symbol: 'USDT', amount: 10, made: second(1), spent: second(2) },
+      { symbol: 'FLOKI', amount: 5, made: tx(49) },
+    ];
+    for (const list of [records, [...records].reverse(), [records[2], records[0], records[3], records[1]]]) {
+      expect(historyOf(list).map((s) => [s.kind, s.got?.symbol])).toEqual([['in', 'FLOKI'], ['in', 'USDT'], ['trade', 'PEPE'], ['trade', 'USDT']]);
+      expect(costsOf(historyOf(list))).toEqual([]);
+    }
+    // Two that use each other's records cannot be. A server that says so must not keep the app busy for ever.
+    const circle: OwnRecord[] = [{ symbol: 'USDT', amount: 1, made: second(1), spent: second(2) }, { symbol: 'PEPE', amount: 2, made: second(2), spent: second(1) }];
+    expect(historyOf(circle)).toHaveLength(2);
+  });
+
+  it('goes through a long past in which each step uses what the one before has made', () => {
+    const many = 30_000;
+    // The last two stand in the same second.
+    const step = (n: number): Moment => ({ hash: tx(n).hash, at: at(Math.min(n, many - 1)) });
+    const records = Array.from({ length: many }, (_, i): OwnRecord => ({ symbol: i % 2 ? 'PEPE' : 'USDT', amount: 1, made: step(i), spent: step(i + 1) }));
+    const steps = historyOf(records.reverse());
+    expect([steps.length, steps[0].kind, steps[1].paid?.symbol, steps.at(-2)!.hash, steps.at(-1)!.hash]).toEqual([many + 1, 'in', 'USDT', step(many - 1).hash, step(many).hash]);
   });
 });
 

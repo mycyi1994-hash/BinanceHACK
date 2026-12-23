@@ -7,10 +7,11 @@ import { shortAddress, tailOf } from '../../src/core/format';
 import { textOf } from '../../src/core/html';
 import type { Leg } from '../../src/core/outside';
 import { ask, insist, saidNo } from './bot';
+import { ago } from './clock';
 import type { Job, What } from './job';
 import { log } from './log';
 import { writeNote } from './notes';
-import { askBot, balancesChanged, botWatches, expectMoney, moneyMovedIn } from './session';
+import { askBot, balancesChanged, botWatches, moneyMovedIn } from './session';
 import { state, t } from './state';
 import { Trouble, explain, isTrouble, raw } from './trouble';
 import { coin, label, leg, small } from './ui';
@@ -50,7 +51,7 @@ function shownBy({ what: w, fee }: Job) {
 }
 
 /** Which step it is, how long ago it began, whose account it belongs to, and what the chain will show of it. */
-const wordOf = (j: Job) => ({ id: j.id, of: tailOf(j.account ?? ''), ago: Date.now() - j.startedAt, ...shownBy(j) });
+const wordOf = (j: Job) => ({ id: j.id, of: tailOf(j.account ?? ''), ago: ago(j.startedAt), ...shownBy(j) });
 const tell = (j: Job, word: { state: 'handed' | 'going' | 'unknown' | 'done' | 'failed'; hash?: string; reason?: string; arrived?: boolean }) =>
   ask(j.order ? orderPath(j.order, '/result') : '/api/sync', { ...wordOf(j), ...word });
 
@@ -155,9 +156,7 @@ export function afterwards(j: Job, shown: boolean): void {
     },
     () => writeDown(j),
     () => {
-      if (j.what.kind !== 'add' || !j.end?.ok || j.what.amount.symbol !== CASH_SYMBOL) return;
-      expectMoney(false);
-      moneyMovedIn();
+      if (j.what.kind === 'add' && j.end?.ok && j.account && j.what.amount.symbol === CASH_SYMBOL) moneyMovedIn(j.account);
     },
     () => reportEnd(j),
   ];

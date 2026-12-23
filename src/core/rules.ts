@@ -23,8 +23,10 @@ export const isRule = (rule: string, value: unknown): rule is keyof Rules =>
 
 /** The limit that a buy of this size would go over, if there is one. */
 export function limitBroken(rules: Rules, spend: number, spentToday: number): { rule: 'maxPerTrade' | 'maxPerDay'; limit: number } | undefined {
-  if (rules.maxPerTrade !== null && spend > rules.maxPerTrade) return { rule: 'maxPerTrade', limit: rules.maxPerTrade };
-  if (rules.maxPerDay !== null && spentToday + spend > rules.maxPerDay) return { rule: 'maxPerDay', limit: rules.maxPerDay };
+  // Added up by a computer, 4.40, 64.40 and 31.20 are a hair more than 100.
+  const over = (sum: number, limit: number | null): limit is number => limit !== null && sum - limit > 0.001;
+  if (over(spend, rules.maxPerTrade)) return { rule: 'maxPerTrade', limit: rules.maxPerTrade };
+  if (over(spentToday + spend, rules.maxPerDay)) return { rule: 'maxPerDay', limit: rules.maxPerDay };
   return undefined;
 }
 
@@ -77,7 +79,10 @@ export function recovered(rules: Rules, positions: Position[], priceOf: (symbol:
   });
 }
 
-/** Updates a holding after a buy (adds amount and cost) or a sell (removes the same share of both). */
+/**
+ * Updates a holding after a buy (adds amount and cost) or a sell (removes the same share of both). A
+ * cost of NaN stands for one that nobody knows. It stays unknown until none of the holding is left.
+ */
 export function applyFill(positions: Position[], fill: { side: 'buy' | 'sell'; symbol: string; amount: number; cash: number }): Position[] {
   const rest = positions.filter((p) => p.symbol !== fill.symbol);
   const cur = positions.find((p) => p.symbol === fill.symbol) ?? { symbol: fill.symbol, amount: 0, cost: 0 };

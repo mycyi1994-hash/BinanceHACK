@@ -21,6 +21,7 @@ import { type Position, DEFAULT_RULES, recovered } from '../src/core/rules.js';
 import { asksAt } from '../src/core/schedule.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
+import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf, signed } from './played-phone.js';
 
@@ -225,7 +226,7 @@ describe('orders', () => {
     const both = await Promise.all([engine.onButton(1, approve), engine.onButton(1, approve)]);
     expect(both.map(text).filter((t) => t.includes('You bought'))).toHaveLength(1);
     expect(store.user(1).practice!.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
-    expect(store.user(1).practice!.spent.amount).toBe(10);
+    expect(bought(store.user(1).practice!)).toBe(10);
   });
 
   it('asks again with the same kind of money the expired order was made with', async () => {
@@ -286,7 +287,7 @@ describe('orders', () => {
     await person(1, { USDT: 500 });
     store.update(1, (u) => {
       u.rules.maxPerDay = 100;
-      u.spent = { day: '2026-12-22', amount: 100 };
+      u.spent = [{ at: Date.UTC(2026, 11, 22, 2), amount: 100 }];
     });
     const [reply] = await engine.onButton(1, 'buy:c:PEPE');
     expect(reply.text).toContain('have spent 100 USDT today');
@@ -316,7 +317,7 @@ describe('two orders at once', () => {
     expect(rest[0].text).toContain('You bought 4,900,000 PEPE');
     expect(store.awaits(1)).toBe(false);
     expect(store.user(1).trail!.filter((s) => s.kind === 'trade')).toHaveLength(2);
-    expect(store.user(1).spent.amount).toBe(100);
+    expect(bought(store.user(1))).toBe(100);
     expect(engine.totals().trades).toBe(2);
   });
 
@@ -333,7 +334,7 @@ describe('two orders at once', () => {
     expect(news).toContain('You bought 2,000,000 PEPE</b> for 20 USDT');
     expect(news).toContain(`You sold 1 TSLAB</b> for ${PRACTICE_PRICES.TSLAB} USDT`);
     // Only what is bought uses up the day's limit.
-    expect(store.user(1).spent.amount).toBe(20);
+    expect(bought(store.user(1))).toBe(20);
   });
 
   it('is not closed by a trade on the chain unless that very order was approved', async () => {
@@ -401,7 +402,7 @@ describe('two orders at once', () => {
     phone.back(other, 'one');
     expect([id, other].map((x) => store.order(x)!.status)).toEqual(['handed', 'pending']);
     phone.back(id, 'one');
-    expect([store.order(id)!.status, store.user(1).spent.amount, store.user(1).going!.some((g) => g.order === id)]).toEqual(['pending', 0, false]);
+    expect([store.order(id)!.status, bought(store.user(1)), store.user(1).going!.some((g) => g.order === id)]).toEqual(['pending', 0, false]);
     // Once it has failed, or was given up, it is closed for good. A new one is a tap away.
     phone.take(id, { id: 'three' });
     phone.say(id, { id: 'three', state: 'failed' });
@@ -470,7 +471,7 @@ describe('steps under way', () => {
     for (const from of Object.keys(moves) as State[]) {
       for (const word of ['handed', 'going', 'unknown', 'done', 'failed'] as const) {
         const { engine, account, look, wait, u, entry } = await somebody();
-        const booked = () => [entry('s1')!.state, u().spent.amount, engine.totals().trades];
+        const booked = () => [entry('s1')!.state, bought(u()), engine.totals().trades];
         const like = (state: State) => [state, state === 'lost' || state === 'failed' ? 0 : 10, state === 'done' || state === 'seen' ? 1 : 0];
         engine.onStep(1, { ...buying, state: 'handed' });
         if (from === 'lost') wait(11 * MINUTE);
@@ -506,7 +507,7 @@ describe('steps under way', () => {
     expect(entry('a')!.state).toBe('going');
     wait(11 * MINUTE);
     expect([await said(), entry('a')!.state]).toEqual(['', 'lost']);
-    expect(u().spent.amount).toBe(0);
+    expect(bought(u())).toBe(0);
   });
 
   it('are told in the chat only when the phone does not come to say it first', async () => {
@@ -729,7 +730,7 @@ describe('steps under way', () => {
       engine.onStep(1, { ...buying, ago: 3 * MINUTE, state: word.state, hash: 'hashed' in word ? hash : undefined });
       expect(entry('s1'), JSON.stringify(word)).toMatchObject({ state: 'seen', hash });
       expect(u().going!.some((g) => g.unasked && g.paid)).toBe(false);
-      expect([u().spent.amount, engine.totals().trades, u().trail!.length]).toEqual([10, 1, 2]);
+      expect([bought(u()), engine.totals().trades, u().trail!.length]).toEqual([10, 1, 2]);
       expect(u().trail!.at(-1)).toMatchObject({ hash, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 } });
       wait(40 * MINUTE);
       expect(await said()).toBe('');
@@ -743,16 +744,53 @@ describe('steps under way', () => {
     // 03:00 UTC, and this person has told no other clock. Shortly before midnight:
     wait(20 * 3_600_000 + 58 * 60_000);
     engine.onStep(1, { ...buying, state: 'going' });
-    expect(spent()).toEqual({ day: '2026-12-22', amount: 10 });
+    const evening = { at: Date.UTC(2026, 11, 22, 23, 45), amount: 10 };
+    expect(spent()).toEqual([evening]);
     wait(5 * 60_000);
     const next = { ...buying, id: 's2', paid: { symbol: 'USDT', amount: 25 }, leaves: 25.05 };
     engine.onStep(1, { ...next, state: 'going' });
-    expect(spent()).toEqual({ day: '2026-12-23', amount: 25 });
+    const morning = { at: Date.UTC(2026, 11, 23), amount: 25 };
+    expect(spent()).toEqual([evening, morning]);
+    store.update(1, (u) => (u.rules.maxPerDay = 40));
+    expect(text(await engine.onText(1, 'buy 20 pepe'))).toContain('You have spent 25 USDT today');
     // Yesterday's comes to nothing. That makes nothing free today, whatever the phone's clock says by now.
     engine.onStep(1, { ...buying, ago: 0, state: 'failed' });
-    expect(spent()).toEqual({ day: '2026-12-23', amount: 25 });
+    expect(spent()).toEqual([morning]);
     engine.onStep(1, { ...next, state: 'failed' });
-    expect(spent().amount).toBe(0);
+    expect(spent()).toEqual([]);
+  });
+
+  it('count towards today by when they were made, whichever device tells the time zone', async () => {
+    const { engine, store, person, wait } = setup();
+    await person(1, { USDT: 500 });
+    store.update(1, (u) => (u.rules.maxPerDay = 100));
+    const buy = (id: string, amount: number) => engine.onStep(1, { ...buying, id, paid: { symbol: 'USDT', amount }, leaves: amount + 0.05, state: 'going' });
+    const told = async () => /You have spent (\d+) USDT today/.exec(text(await engine.onText(1, 'buy 90 pepe')))?.[1];
+    engine.setZone(1, 'Asia/Seoul');
+    // Half past eleven at night in Seoul, the afternoon in London.
+    wait(11.5 * 3_600_000);
+    buy('s1', 90);
+    // The laptop says London, then the phone says Seoul. Neither makes a new day.
+    for (const zone of ['Europe/London', 'Asia/Seoul', 'Europe/London']) {
+      engine.setZone(1, zone);
+      expect(await told()).toBe('90');
+    }
+    wait(3_600_000);
+    // In London it is still the same day. In Seoul a new one has begun, and what is bought in it counts in both places.
+    expect(await told()).toBe('90');
+    engine.setZone(1, 'Asia/Seoul');
+    expect(await told()).toBeUndefined();
+    buy('s2', 40);
+    expect(await told()).toBe('40');
+    engine.setZone(1, 'Europe/London');
+    expect(await told()).toBe('130');
+    engine.setZone(1, 'Asia/Seoul');
+    // Nothing is kept for longer than it can matter.
+    wait(3 * 86_400_000);
+    expect(await told()).toBeUndefined();
+    expect(store.user(1).spent).toHaveLength(2);
+    buy('s3', 5);
+    expect(store.user(1).spent).toHaveLength(1);
   });
 
   it('that failed are not mistaken for a trade the chain shows', async () => {
@@ -768,7 +806,7 @@ describe('steps under way', () => {
     engine.onStep(1, { ...buying, ago: 3 * 60_000, state: 'failed' });
     expect(shown()).toMatchObject({ unasked: true, state: 'seen' });
     // Counted as it left the account, fee included: nobody had said what the fee was.
-    const spent = () => store.user(1).spent.amount;
+    const spent = () => bought(store.user(1));
     expect(spent()).toBeCloseTo(10.05, 9);
     // Had it said "done", it would have been that very trade, only told late. Now the fee is known.
     engine.onStep(1, { ...buying, id: 's2', ago: 3 * 60_000, state: 'done' });
@@ -790,7 +828,7 @@ describe('steps under way', () => {
     engine.onAccount(1, newAccount());
     expect(await engine.onBalances(1, ...account.look())).toEqual([]);
     engine.onStep(1, { ...buying, ago: 5 * 60_000, state: 'done', hash });
-    expect(store.user(1)).toMatchObject({ spent: { amount: 0 }, trail: [{ kind: 'in' }, { kind: 'trade', hash }] });
+    expect(store.user(1)).toMatchObject({ spent: [], trail: [{ kind: 'in' }, { kind: 'trade', hash }] });
     expect(engine.totals().trades).toBe(0);
   });
 

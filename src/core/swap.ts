@@ -29,7 +29,12 @@ export interface SwapPlan {
   /** The account's unspent records of the sell token. */
   resources: AppResource[];
   keyring: UserKeyring;
+  /** The true time in milliseconds, where the clock of this device may be wrong. */
+  now?: () => number;
 }
+
+/** So long (seconds) a trade is good for once it is made. The official app gives it just as much. */
+const GOOD_FOR = 60;
 
 const address = (x?: string) => isAddress(x ?? '', { strict: false });
 /** Whether a trading house has said which contract is to be called, and with what. */
@@ -61,9 +66,12 @@ export function quoteIsFresh(quote: SwapQuote, receivedAt: number, now = Date.no
 
 const registry = (t: TokenInfo, network: string): TokenRegistry => ({ ...t, address: t.address as Hex, network, swapProviders: t.swapProviders as never });
 
-/** Returns a function that builds the request for a given fee, not yet signed (see request.ts). */
+/**
+ * Returns a function that builds the request for a given fee, not yet signed (see request.ts). The
+ * time that the request is good for counts from the moment at which it is built.
+ */
 export async function swapRequestBuilder(plan: SwapPlan): Promise<(fee: bigint) => Draft> {
-  const { chain, sell, buy, sellAmount, quote, resources, keyring } = plan;
+  const { chain, sell, buy, sellAmount, quote, resources, keyring, now = Date.now } = plan;
   if (!quote.tx) throw new Error('Quote carries no transaction');
   const minBuyAmount = BigInt(quote.minBuyAmount);
   const calls = buildSwapCalls({
@@ -78,16 +86,21 @@ export async function swapRequestBuilder(plan: SwapPlan): Promise<(fee: bigint) 
   });
   const resolver = new SwapResolver(await TransferBuilder.init(chain.transferLogicVerifyingKey), keyring, toChainConfig(chain));
   const most = mostPieces(chain, 'trade');
+  // The toolkit counts from the clock of this device, and the chain turns down what is past its time.
+  const goodFor = () => GOOD_FOR + Math.round((now() - Date.now()) / 1000);
   return (fee) =>
     new PayloadBuilder(
-      resolver.resolve({
-        senderResources: choosePieces(resources, sellAmount + fee, most),
-        tokenA: registry(sell, chain.chain),
-        tokenB: registry(buy, chain.chain),
-        swapAmount: sellAmount,
-        minBuyAmount,
-        calls,
-        fee,
-      }),
+      resolver.resolve(
+        {
+          senderResources: choosePieces(resources, sellAmount + fee, most),
+          tokenA: registry(sell, chain.chain),
+          tokenB: registry(buy, chain.chain),
+          swapAmount: sellAmount,
+          minBuyAmount,
+          calls,
+          fee,
+        },
+        goodFor(),
+      ),
     );
 }

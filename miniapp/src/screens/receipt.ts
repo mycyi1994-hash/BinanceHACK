@@ -2,6 +2,7 @@
 // record that everybody else gets, once as it is and once as an ordinary bot would have left it.
 import { WORDS } from '../../../src/bot/texts';
 import { shortAddress } from '../../../src/core/format';
+import { now } from '../clock';
 import { feeOf, givenOf } from '../closing';
 import type { Job } from '../job';
 import { type Screen, go, restart, show, toast } from '../nav';
@@ -48,7 +49,7 @@ function textUnder({ what: w, practice }: Job, ordinary: boolean): string {
 export const receipt = (j: Job): Screen => () => {
   const r = t().receipt;
   const { what: w, practice, end } = j;
-  const { at, seconds, hash } = end?.ok ? end : { at: Date.now(), seconds: undefined, hash: undefined };
+  const { at, seconds, hash } = end?.ok ? end : { at: now(), seconds: undefined, hash: undefined };
   const isTrade = 'paid' in w;
   const cash = isTrade ? (w.kind === 'buy' ? w.paid : w.got) : undefined;
   const fee = feeOf(j);

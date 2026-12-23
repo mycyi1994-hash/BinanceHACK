@@ -82,8 +82,11 @@ export class Store extends Records {
       mkdirSync(dirname(file), { recursive: true });
       const kept = read(file, sealer);
       this.data = kept.data ?? this.data;
-      // What an earlier version did not know a line for yet.
-      for (const u of this.users()) u.rules = { ...DEFAULT_RULES, ...u.rules };
+      // What an earlier version did not know yet, or kept in another form: one sum for one day.
+      for (const u of this.users()) {
+        u.rules = { ...DEFAULT_RULES, ...u.rules };
+        for (const m of [u, u.practice]) if (m && !Array.isArray(m.spent)) m.spent = [];
+      }
       this.notice = kept.notice;
       // Found out now rather than at the first order: this place can be written to.
       this.flush();

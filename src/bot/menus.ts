@@ -38,7 +38,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function startPractice(u: UserRecord): Reply {
     const fresh = store.update(u.id, (x) => {
       x.practising = true;
-      x.practice ??= { ...newBook(clock()), spent: { day: '', amount: 0 } };
+      x.practice ??= { ...newBook(clock()), spent: [] };
     });
     const { b, practiceOn } = words(u);
     const list = pickCoin(fresh, { purpose: 'buy' });

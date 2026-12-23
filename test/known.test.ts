@@ -14,6 +14,7 @@ import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { bought } from './bought.js';
 
 const HER = 5;
 const chain = chainOf(SNAPSHOT);
@@ -215,7 +216,7 @@ describe('being forgotten', () => {
     expect(store.user(HER).practice!.positions).toHaveLength(1);
     // His number begins like hers. Nothing of his is gone.
     await trade(HIM);
-    expect(store.user(HIM).practice!.spent.amount).toBe(10);
+    expect(bought(store.user(HIM).practice!)).toBe(10);
   });
 
   it('ends the looks at the chain that were planned', async () => {

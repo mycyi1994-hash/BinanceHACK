@@ -109,12 +109,12 @@ export const newName = (): string => Array.from(crypto.getRandomValues(new Uint8
  * the bot has to carry a name (`id`) for that: so the bot knows it for the same one, asked twice.
  */
 export async function insist<T>(path: string, body: { id: string; [more: string]: unknown } | undefined, ms: number, limit?: number): Promise<T> {
-  const until = Date.now() + ms;
+  const until = performance.now() + ms;
   for (let pause = 500; ; pause *= 2) {
     try {
       return await ask<T>(path, body, limit);
     } catch (e) {
-      if (saidNo(e) || Date.now() + pause > until) throw e;
+      if (saidNo(e) || performance.now() + pause > until) throw e;
       await new Promise((ok) => setTimeout(ok, pause));
     }
   }

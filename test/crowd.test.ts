@@ -37,6 +37,45 @@ describe('the question to a public node', () => {
     expect(first).toEqual(['latest', ...blocksAt(HEAD)]);
   });
 
+  it('tells the time of the newest block each time a node names it, and only then', async () => {
+    const heard: number[] = [];
+    const { reader, pass, now } = world();
+    const r = reader({ onTime: (at: number) => heard.push(at) });
+    await r.read();
+    expect(heard).toEqual([now()]);
+    pass(8 * MIN);
+    await r.read();
+    expect(heard).toHaveLength(1);
+    pass(2 * MIN);
+    await r.read();
+    expect(heard).toHaveLength(2);
+    expect(Math.abs(heard[1] - now())).toBeLessThan(1000);
+    // What somebody else has counted says nothing about now.
+    await reader({ onTime: (at: number) => heard.push(at), first: async () => [{ at: T0 - HOUR, total: 5 }] }).read();
+    expect(heard).toHaveLength(2);
+  });
+
+  it('is asked again when the clock was set back, and an old count is not used for a new one', async () => {
+    const { fetchFn, asked } = world();
+    let now = T0;
+    let answers = true;
+    const r = new CrowdReader(chain, { fetchFn: ((...a) => (answers ? fetchFn(...a) : Promise.reject(new TypeError('Failed to fetch')))) as typeof fetch, nodes: [{ url: 'http://one', most: 50 }], now: () => now });
+    await r.read();
+    asked.length = 0;
+    now += 8 * MIN;
+    await r.read();
+    expect(asked).toEqual([]);
+    expect(r.marks).toBeDefined();
+    now -= 3 * HOUR;
+    expect(r.marks).toBeUndefined();
+    await r.read();
+    expect(asked.length).toBeGreaterThan(0);
+    now -= 3 * HOUR;
+    answers = false;
+    await expect(r.read()).rejects.toThrow();
+    expect(r.marks).toBeUndefined();
+  });
+
   it('names whole steps of the grid only: every half hour for a day, every two hours for a week, every day for five weeks', () => {
     const blocks = blocksAt(HEAD);
     expect(blocks).toEqual([...blocks].sort((a, b) => a - b));

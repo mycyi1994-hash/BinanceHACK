@@ -5,12 +5,13 @@
 import { type AppResource, InsufficientResourcesError, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { type Hex, decodeFunctionData, erc20Abi, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkClock, now } from '../miniapp/src/clock.js';
 import { type OrderView, executeTrade, prepareOrder, prepareTrade, renew } from '../miniapp/src/live.js';
 import { diagnostics, log, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
 import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet, recordId } from '../miniapp/src/wallet.js';
-import { type Judgement, fromWire, judge } from '../scripts/walk/judge.js';
+import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { PERMIT2 } from '../src/core/chain.js';
@@ -18,11 +19,14 @@ import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { FeeRose } from '../src/core/request.js';
+import { quoteIsFresh } from '../src/core/swap.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
 const pepe = findToken(chain, 'PEPE')!;
 const realFetch = globalThis.fetch;
+/** The true time. A test may set the clock of the phone, which is what everything else here goes by. */
+const truth = () => performance.timeOrigin + performance.now();
 
 const world = {
   submitted: [] as any[],
@@ -31,6 +35,8 @@ const world = {
   questions: [] as Judgement[],
   /** AnomaPay names a fee only for a request that the account has signed. */
   insists: false,
+  /** A request is looked at for how long it is good. */
+  strict: true,
   /** Answers to questions about the fee, used up one by one before it is named: a status, or a broken line. */
   feeTrouble: [] as Array<number | 'broken'>,
   quoteAsked: [] as URLSearchParams[],
@@ -58,17 +64,27 @@ const world = {
   /** AnomaPay's own estimate of how long a request will take; 0 means it gives none. */
   duration: 45,
   durationAsked: 0,
+  /** Time that a test lets go by without waiting for it (milliseconds), and how much of it each question about the fee takes. */
+  passed: 0,
+  feeTakes: 0,
+  /** So long (milliseconds, real ones) the page's own server takes to say what time it is. */
+  timeTakes: 0,
 };
 const fresh = () => ({
-  settings: SNAPSHOT as unknown, submitted: [], feeAsked: 0, questions: [], insists: false, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
+  settings: SNAPSHOT as unknown, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`;
 
 async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  // The server that the app itself came from, asked for the time.
+  if (init?.method === 'HEAD' && /^\/app\/\?time=/.test(String(input))) {
+    if (world.timeTakes) await new Promise((ok) => setTimeout(ok, world.timeTakes));
+    return new Response(null, { headers: { date: new Date(truth()).toUTCString() } });
+  }
   const request = input instanceof Request ? input : undefined;
   const url = new URL(request ? request.url : String(input));
   const method = request?.method ?? init?.method ?? 'GET';
@@ -90,6 +106,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     }
     if (url.pathname === '/transactions/bsc/estimate-fee') {
       world.feeAsked++;
+      world.passed += world.feeTakes;
       const sent = JSON.parse(body);
       if (!sent.feeToken || !Array.isArray(sent.transaction?.resources)) return json({ error: 'bad fee request' }, 400);
       const judged = judge(fromWire(sent.transaction));
@@ -107,8 +124,9 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     }
     if (url.pathname === '/transactions/bsc' && method === 'POST') {
       if (typeof world.submit === 'number') return json({ error: 'refused' }, world.submit);
-      const judged = judge(fromWire(JSON.parse(body)));
-      if (judged !== 'passes') return json({ error: judged }, 400);
+      const handed = fromWire(JSON.parse(body));
+      const wrong = judge(handed) !== 'passes' ? 'not signed by the owner' : world.strict ? outOfTime(handed, truth()) : undefined;
+      if (wrong) return json({ error: wrong }, 400);
       world.submitted.push(JSON.parse(body));
       if (world.submit === 'broken') throw new TypeError('Failed to fetch');
       if (world.submit === 'mute') return json({ ok: true });
@@ -257,6 +275,97 @@ describe('the phone wallet against stand-in servers', () => {
     const out = feeOf(world.submitted.at(-1));
     expect(out).toContain(toUnits('0.05', 18));
     expect(out).not.toContain(toUnits('0.5', 18));
+  });
+
+  it('trades and puts money in on a phone whose clock is wrong by hours, and gives nobody a permission for longer than on any other', async () => {
+    vi.stubGlobal('location', { pathname: '/app/' });
+    const [day, run] = [Date.now, performance.now.bind(performance)];
+    vi.spyOn(performance, 'now').mockImplementation(() => run() + world.passed);
+    /** For how many more seconds the request that was handed over last may be carried out. */
+    const left = () => {
+      const [{ permit2Data }] = world.submitted.at(-1).resources.flatMap((r: any) => r.consumed?.witnessData?.TokenTransferEphemeralWrap ?? []);
+      return permit2Data.deadline - truth() / 1000;
+    };
+    try {
+      for (const off of [-3, 5]) {
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => day() + world.passed + off * 3600_000);
+        await checkClock();
+        const wallet = new Wallet(newSeed());
+        wallet.patience = { total: 5000, pause: 2 };
+        const bal = await holding(wallet, usdt, '50');
+        const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+        expect(Math.abs(p.at - truth()), `${off} h`).toBeLessThan(2_000);
+        expect(quoteIsFresh(p.quote, p.at, now()), `${off} h`).toBe(true);
+        // The fee is asked for twice, and each answer takes a quarter of a minute. The minute counts from the end.
+        world.feeTakes = 15_000;
+        await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step);
+        world.feeTakes = 0;
+        expect(left(), `${off} h`).toBeGreaterThan(57);
+        expect(left(), `${off} h`).toBeLessThan(62);
+        world.deposit = { token: toUnits('3', 18), gas: 0n, allowance: maxUint256 };
+        await wallet.deposit(usdt, toUnits('3', 18), step);
+        expect(Math.abs(left() - 1800), `${off} h`).toBeLessThan(3);
+        // What was sent just now stays put aside, also once the clock is right again.
+        clock.mockImplementation(() => day() + world.passed);
+        await checkClock();
+        expect(wallet.usable(bal.unspent).usable, `${off} h`).toEqual([]);
+        clock.mockRestore();
+      }
+    } finally {
+      vi.restoreAllMocks();
+      world.passed = 0;
+      await checkClock();
+    }
+  });
+
+  it('signs nothing that is good for a certain time before it knows what time it is, while the question for that is on its way', async () => {
+    vi.stubGlobal('location', { pathname: '/app/' });
+    const real = Date.now;
+    try {
+      for (const what of ['trade', 'deposit']) {
+        const wallet = new Wallet(newSeed());
+        wallet.patience = { total: 5000, pause: 2 };
+        const bal = await holding(wallet, usdt, '50');
+        const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+        world.deposit = { token: toUnits('3', 18), gas: 0n, allowance: maxUint256 };
+        vi.spyOn(Date, 'now').mockImplementation(() => real() - 3 * 3600_000);
+        world.timeTakes = 250;
+        void checkClock();
+        // The stand-in refuses what is good for too short or too long a time.
+        const done = what === 'trade' ? wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step) : wallet.deposit(usdt, toUnits('3', 18), step);
+        expect(await done, what).toMatchObject({ txHash: '0xfeed' });
+        vi.restoreAllMocks();
+        world.timeTakes = 0;
+        await checkClock();
+      }
+    } finally {
+      vi.restoreAllMocks();
+      world.timeTakes = 0;
+      await checkClock();
+    }
+  });
+
+  it('has the money of a trade back after ten minutes at most, also when the clock was hours ahead and is put right', async () => {
+    vi.stubGlobal('location', undefined);
+    const real = Date.now;
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 2 };
+    const bal = await holding(wallet, usdt, '50');
+    try {
+      // Nobody can say what time it is, so the phone goes by its own clock.
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => real() + 5 * 3600_000);
+      const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+      world.outcome = { status: 'pending' };
+      wallet.patience = { total: 20, pause: 2 };
+      // The request itself is good for too long then, which AnomaPay does not mind.
+      world.strict = false;
+      await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step).catch(() => undefined);
+      expect(wallet.usable(bal.unspent).usable).toEqual([]);
+      clock.mockImplementation(() => real() + 11 * 60_000);
+      expect(wallet.usable(bal.unspent).usable).toEqual(bal.unspent);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('reads an empty account and says when the indexer is still catching up', async () => {
@@ -695,6 +804,10 @@ describe('the phone wallet against stand-in servers', () => {
       expect(await wallet.chain()).not.toBe(first);
       await wallet.chain();
       expect(world.settingsAsked).toBe(4);
+      // A clock that was ahead and is put right does not keep old ones alive.
+      vi.setSystemTime(Date.now() - 5 * 3600_000);
+      await wallet.chain();
+      expect(world.settingsAsked).toBe(5);
     } finally {
       vi.useRealTimers();
     }
@@ -865,7 +978,7 @@ describe('the phone wallet against stand-in servers', () => {
     expect(explain(failed, 'en')).toBe('AnomaPay says that this did not go through. Your money is where it was.');
     expect(raw(failed)).toBe('Trouble: failed proof rejected');
     // The one reason somebody can do something about is said.
-    expect(explain(new Trouble({ code: 'failed', reason: 'Slippage too high' }), 'en')).toContain('price moved too far');
+    expect(explain(new Trouble({ code: 'failed', reason: 'Slippage too high' }), 'en')).toContain('the price no longer held');
 
     world.settingsStatus = 451;
     const blocked = await new Wallet(newSeed()).chain().catch((e) => e);

@@ -1,5 +1,6 @@
 // An order that was made in the chat, or by a button under one of the bot's messages.
 import { ask } from '../bot';
+import { now } from '../clock';
 import { triedHere } from '../closing';
 import { resume } from '../job';
 import type { OrderView } from '../live';
@@ -58,7 +59,7 @@ export const order = (id: string): Screen =>
     if (!state.me) await askBot().catch((e) => log(`bot: ${raw(e)}`));
     const found = await ask<OrderView>(`/api/order/${encodeURIComponent(id)}`);
     const again = order(id);
-    const until = Date.now() + found.left;
+    const until = now() + found.left;
     const closed = closedBy(found);
     // It is this phone that has it on its way, so it can show how it stands.
     if (closed && resume(id)) return outcome;

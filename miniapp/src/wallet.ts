@@ -17,6 +17,7 @@ import { mostPieces, reachOf } from '../../src/core/pieces';
 import { type Draft, FeeRose, asQuestion, settleFee, signedBy } from '../../src/core/request';
 import { bestQuote, swapRequestBuilder } from '../../src/core/swap';
 import { type Destination, isDeadEnd, transferRequestBuilder } from '../../src/core/transfer';
+import { ago, now, sureOfTime } from './clock';
 import { log, loggedFetch } from './log';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Signed, Stage, Step, Wanted } from './purse';
@@ -50,7 +51,7 @@ class Recent {
     return new Set(this.entries().map(([id]) => id));
   }
   add(ids: string[]): void {
-    for (const id of ids) this.own.set(id, Date.now());
+    for (const id of ids) this.own.set(id, now());
     memory.write(this.name, Object.fromEntries(this.entries()));
   }
   drop(ids: string[]): void {
@@ -60,7 +61,7 @@ class Recent {
   }
   private entries(): Array<[string, number]> {
     const kept = Object.entries((memory.read(this.name) ?? {}) as Record<string, unknown>);
-    return [...new Map([...kept, ...this.own])].filter((x): x is [string, number] => typeof x[1] === 'number' && Date.now() - x[1] < this.ms);
+    return [...new Map([...kept, ...this.own])].filter((x): x is [string, number] => typeof x[1] === 'number' && ago(x[1]) < this.ms);
   }
 }
 
@@ -71,7 +72,8 @@ export class Wallet implements Purse {
   readonly payAddress: string;
   private backend = new AnomaPayBackend(undefined, loggedFetch);
   private indexer = new AnomaPayIndexer(undefined, loggedFetch);
-  private settings?: { until: number; chain: Promise<ChainSettings> };
+  /** `good`: how long they are used without asking again (milliseconds). */
+  private settings?: { at: number; good: number; chain: Promise<ChainSettings> };
   private agreed?: string;
   private registered = false;
   /** AnomaPay has turned down a question about the fee for its made-up signature, and answered the same one signed by the account. */
@@ -100,16 +102,16 @@ export class Wallet implements Purse {
   /** AnomaPay's current settings for BNB Chain: token list, contract addresses, fee keys. */
   chain(): Promise<ChainSettings> {
     const old = this.settings;
-    if (old && Date.now() < old.until) return old.chain;
-    const next = { until: Date.now() + SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s)) };
+    if (old && ago(old.at) < old.good) return old.chain;
+    const next = { at: now(), good: SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s)) };
     next.chain = next.chain.then(
       (chain) => {
-        if (!chain.enabled) next.until = Date.now() + SETTINGS_SOON_MS;
+        if (!chain.enabled) next.good = SETTINGS_SOON_MS;
         return chain;
       },
       (e) => {
         // They hardly ever change, so older ones are better than none.
-        if (this.settings === next) this.settings = old && { until: Date.now() + SETTINGS_SOON_MS, chain: old.chain };
+        if (this.settings === next) this.settings = old && { at: now(), good: SETTINGS_SOON_MS, chain: old.chain };
         if (old) return old.chain;
         throw e;
       },
@@ -263,7 +265,7 @@ export class Wallet implements Purse {
     const requestId = taken?.requestId;
     if (!requestId) throw new PendingError('');
     log(`request accepted: ${requestId}`);
-    const at = Date.now();
+    const at = now();
     options.accepted?.(requestId);
     // The estimate must not hold anything up: if it is not here within a second, the usual time is shown.
     const seconds = await Promise.race([expected, new Promise<number>((ok) => setTimeout(() => ok(USUAL_SECONDS), 1000))]);
@@ -278,7 +280,7 @@ export class Wallet implements Purse {
    * handed over.
    */
   async outcome({ requestId, used, made, at }: { requestId: string; used: string[]; made: string[]; at: number }, step: Step, patience = this.patience.total): Promise<Done> {
-    const seconds = () => Math.round((Date.now() - at) / 1000);
+    const seconds = () => Math.round(ago(at) / 1000);
     let result: TransactionResult;
     try {
       result = await this.backend.waitFor(requestId, patience, this.patience.pause, (stage) => {
@@ -317,13 +319,14 @@ export class Wallet implements Purse {
       // The official app goes on only once AnomaPay's own node has seen the approval. Same here,
       // but without getting stuck: a public node has already confirmed it.
       step('allow-seen', 15);
-      const asked = Date.now();
+      const asked = now();
       let seen = false;
-      while (!(seen = Boolean(await this.backend.receipt(chain.chain, approval).catch(() => undefined))) && Date.now() - asked < 40_000) await new Promise((ok) => setTimeout(ok, 1000));
-      log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round((Date.now() - asked) / 1000)} s`);
+      while (!(seen = Boolean(await this.backend.receipt(chain.chain, approval).catch(() => undefined))) && ago(asked) < 40_000) await new Promise((ok) => setTimeout(ok, 1000));
+      log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round(ago(asked) / 1000)} s`);
     }
     step('signing');
-    const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount });
+    await sureOfTime();
+    const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount, now: now() });
     return this.send(chain, parameters, step, options);
   }
 
@@ -392,8 +395,8 @@ export class Wallet implements Purse {
     const resources = getResourcesForToken(sell.address as Hex, bal.unspent);
     return this.fit(sell, wanted, bal, mostPieces(chain, 'trade'), async (sellAmount, withFee) => {
       const quote = await this.quote(sell, buy, sellAmount);
-      const at = Date.now();
-      const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
+      const at = now();
+      const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring, now });
       return { quote, at, fee: await this.feeFor(chain, sell, build(withFee)), early: this.wantsSigned };
     });
   }
@@ -403,9 +406,11 @@ export class Wallet implements Purse {
     const chain = await this.forMoney();
     step('signing');
     const resources = this.still(sell, sellAmount, unspent);
-    const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
-    const { draft, fee } = await settleFee(build, (d) => this.feeFor(chain, sell, d), { shown: options.shownFee });
-    const parameters = this.sign(draft);
+    await sureOfTime();
+    const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring, now });
+    const { fee } = await settleFee(build, (d) => this.feeFor(chain, sell, d), { shown: options.shownFee });
+    // Built once more, for the same fee: a trade is good for a minute, and the question about the fee must not eat into that.
+    const parameters = this.sign(build(fee));
     log(`swap fee: ${fee} (smallest unit of ${sell.symbol}), records: ${parameters.resources.length}`);
     return this.send(chain, parameters, step, options, Number(exactUnits(fee, sell.decimals)));
   }

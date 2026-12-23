@@ -9,6 +9,7 @@ import { quoteIsFresh } from '../../../src/core/swap';
 import type { Better } from '../../../src/core/trail';
 import { sharesOf } from '../amount';
 import { askSoon } from '../bot';
+import { ago, now } from '../clock';
 import { orderNow, titleOf } from '../closing';
 import { start, unsettled } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
@@ -87,7 +88,7 @@ export const mostOf = (have: bigint | undefined, token: TokenInfo, price?: numbe
  * hear that now than after signing. What keeps it from being traded twice is `claim`, see closing.ts.
  */
 async function stillOpen(order: OrderView, until: number): Promise<void> {
-  if (Date.now() > until) throw new Trouble({ code: 'orderOld' });
+  if (now() > until) throw new Trouble({ code: 'orderOld' });
   // Pretend money is booked by the bot itself, which looks again anyway.
   const closed = !order.practice && closedBy(await orderNow<OrderView>(order.id));
   if (closed) throw closed;
@@ -190,7 +191,7 @@ export const review = (ask: Ask): Screen => () => {
     const age = page.has('age');
     if (!age) return;
     const by = p && esc(p.quote.provider.replace(/^./, (x) => x.toUpperCase()));
-    age.innerHTML = !p ? wait(11) : quoteIsFresh(p.quote, p.at) ? w.ago(Math.round((Date.now() - p.at) / 1000), by!) : w.old;
+    age.innerHTML = !p ? wait(11) : quoteIsFresh(p.quote, p.at, now()) ? w.ago(Math.round(ago(p.at) / 1000), by!) : w.old;
   };
   /** What the button is for now that there is a price. */
   const ready = () => {
@@ -248,7 +249,7 @@ export const review = (ask: Ask): Screen => () => {
       const seen = p!;
       // A price is only good for a short while. If the person took longer, get a new one first,
       // and go on only if it is about as good as the one they saw.
-      if (!quoteIsFresh(seen.quote, seen.at)) {
+      if (!quoteIsFresh(seen.quote, seen.at, now())) {
         const d = await take(renew(money, seen));
         if (!page.live) return;
         if (d.received < seen.received * (1 - SLIP) || (gap() >= MUCH_WORSE && !sure)) {

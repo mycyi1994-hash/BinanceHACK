@@ -30,6 +30,24 @@ export function judge({ resources }: Parameters): Judgement {
   return 'passes';
 }
 
+/**
+ * A deposit and a trade carry a permission with a time until which it is good, and Permit2 refuses it
+ * from then on. AnomaPay has taken up to 35 seconds to bring a request that far. Nor should anybody
+ * hold a permission for longer than this app means to give it: a minute for a trade, half an hour for
+ * a deposit. `now` is the true time in milliseconds.
+ */
+export function outOfTime({ resources }: Parameters, now: number): string | undefined {
+  const used = resources.flatMap((r) => ('consumed' in r ? [r.consumed] : []));
+  const most = used.some((c) => !c.resource.isEphemeral) ? 60 : 1800;
+  for (const { witnessData } of used) {
+    const permission = (witnessData as { TokenTransferEphemeralWrap?: { permit2Data: { deadline: number } } }).TokenTransferEphemeralWrap?.permit2Data;
+    if (!permission) continue;
+    const left = Math.round(permission.deadline - now / 1000);
+    if (left < 35 || left > most + 5) return `the permission is good for ${left} more seconds`;
+  }
+  return undefined;
+}
+
 /** A request as it goes over the line (see toWire in src/core/anomapay.ts), read back. */
 export function fromWire(body: any): Parameters {
   const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
