@@ -34,8 +34,8 @@ export interface PhoneApiOptions {
   tell: (userId: number, replies: Reply[]) => void;
   /** Something changed in the hidden account or is about to, so read it from the chain again. */
   onChanged?: (userId: number) => void;
-  /** The phone asks for the one-time approval gas. Resolves true if it was sent. */
-  onGasAsked?: (userId: number) => Promise<boolean>;
+  /** There is a gas helper: pays the one network fee of this deposit address. True: the BNB is on its way, or there already. */
+  payGas?: (userId: number, depositAddress: Hex) => Promise<boolean>;
 }
 
 /**
@@ -99,7 +99,7 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
   return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, viewKeys } : undefined;
 }
 
-export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
+export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
   const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.text) }];
   /** An order was closed just now, because of a limit. Its card in the chat must not go on asking for a yes. */
   const closed = (userId: number, id: string, reply: Reply): Answer => {
@@ -115,6 +115,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
     payAddress: engine.hasAccount(u) ? u.account!.payAddress : null,
     rules: u.rules,
     waiting: !!u.waitForCrowd,
+    paysGas: !!payGas,
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
   });
   const me = (userId: number): Answer => [200, describe(store.user(userId))];
@@ -230,7 +231,11 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return [200, over ? { over: textOf(over) } : {}];
     },
 
-    'POST /api/gas': async ({ userId }) => [200, { ok: (await onGasAsked?.(userId)) ?? false }],
+    // Pressed under the words that this payment stands in public. The bot never makes one by itself.
+    'POST /api/gas': async ({ userId }) => {
+      const u = store.user(userId);
+      return [200, { ok: !!payGas && engine.hasAccount(u) && (await payGas(userId, u.account!.depositAddress as Hex)) }];
+    },
 
     'POST /api/offer': async ({ userId, body }) => {
       const share = typeof body.share === 'number' ? body.share : undefined;

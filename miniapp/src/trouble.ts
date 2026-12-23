@@ -5,18 +5,21 @@ import { InsufficientResourcesError } from '@anomaorg/anoma-app-sdk';
 import { BaseError, InsufficientFundsError } from 'viem';
 import { ApiError, PendingError } from '../../src/core/anomapay';
 import { ApprovalFailed } from '../../src/core/chain';
+import { OddSettings } from '../../src/core/config';
 import { esc } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { NoAnswer } from '../../src/core/patience';
 import { TooManyPieces } from '../../src/core/pieces';
-import { FeeRose, FeeUnsettled } from '../../src/core/swap';
+import { FeeRose, FeeUnsettled } from '../../src/core/request';
 import { PHONE, type PhoneWords } from './texts';
 
-type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice'>;
+type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice' | 'newContracts'>;
 
 export type Problem =
   | { code: Simple }
   | { code: 'listed'; coin: string }
+  /** `contracts`: which ones, for the log and for the person's yes to exactly these. */
+  | { code: 'newContracts'; contracts: string }
   /** `reason`: AnomaPay's own words, for the log. */
   | { code: 'failed'; reason: string }
   | { code: 'notEnough'; coin: string; have: string }
@@ -37,6 +40,9 @@ export class Trouble extends Error {
 }
 
 export const isTrouble = (e: unknown, ...codes: Array<Problem['code']>): e is Trouble => e instanceof Trouble && codes.includes(e.problem.code);
+
+/** The contracts that somebody has to say yes to first, if that is what stands in the way. */
+export const contractsIn = (e: unknown): string | undefined => (e instanceof Trouble && e.problem.code === 'newContracts' ? e.problem.contracts : undefined);
 
 /** An error of this kind anywhere in the row of errors that led to this one. */
 const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) => x instanceof kind) !== null;
@@ -64,6 +70,7 @@ export function explain(e: unknown, lang: Lang): string {
   if (e instanceof TooManyPieces) return t.manyPieces('');
   if (e instanceof ApprovalFailed) return t.approvalFailed;
   if (e instanceof ApiError) return e.regionBlocked ? t.region : t.server(e.status);
+  if (e instanceof OddSettings) return t.odd;
   if (e instanceof NoAnswer) return t.slow;
   if (e instanceof BaseError) return within(e, InsufficientFundsError) ? t.noGas : t.chain;
   const message = e instanceof Error ? e.message : String(e);

@@ -159,19 +159,27 @@ export function show(html: string, className = ''): Page {
   return page;
 }
 
-/** Runs `work` again and again while the screen is open and looked at. It returns the pause until the next time. */
-export function repeat(page: Page, work: () => Promise<number>): void {
-  const turn = async () => {
-    if (!page.live) return;
-    const next = document.hidden
-      ? 1000
-      : await work().catch((e) => {
-          log(`failed: ${raw(e)}`);
-          return 15_000;
-        });
-    setTimeout(turn, next);
-  };
+/**
+ * Runs `work` again and again while the screen is open and looked at, and never twice at the same
+ * time. It returns the pause until the next time. What comes back runs it without that pause.
+ */
+export function repeat(page: Page, work: () => Promise<number>): () => Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let last = Promise.resolve();
+  const turn = () =>
+    (last = last.then(async () => {
+      clearTimeout(timer);
+      if (!page.live) return;
+      const next = document.hidden
+        ? 1000
+        : await work().catch((e) => {
+            log(`failed: ${raw(e)}`);
+            return 15_000;
+          });
+      timer = setTimeout(turn, next);
+    }));
   void turn();
+  return turn;
 }
 
 /** Whether another screen lies under the present one. */

@@ -19,6 +19,8 @@ export interface Me {
   rules: Rules;
   /** The bot is going to say when it is a better moment to trade. */
   waiting: boolean;
+  /** The bot can pay the one network fee of a deposit address, if the person wants that. */
+  paysGas: boolean;
   practice: Book | null;
 }
 

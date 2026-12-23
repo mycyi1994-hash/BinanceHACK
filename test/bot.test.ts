@@ -538,6 +538,18 @@ describe('looking after the bot', () => {
     expect(told).toHaveLength(1);
     log.mockRestore();
   });
+  it('says what went wrong with a question to the chain in one line, without the question', () => {
+    const everybody = Array.from({ length: 50 }, (_, i) => `0x${String(i).padStart(40, 'a')}`).join();
+    const http = Object.assign(new Error(`HTTP request failed.\n\nStatus: 429\nRequest body: ${everybody}`), { status: 429 });
+    const call = new Error(`HTTP request failed.\n\nRaw Call Arguments: ${everybody}`, { cause: new Error('no word of its own', { cause: http }) });
+    expect([http, call].map(reasonOf)).toEqual(['HTTP request failed. (429)', 'HTTP request failed. (429)']);
+    // What is said already is not said twice.
+    expect(reasonOf(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }))).toBe('ENOSPC: no space left on device, write');
+    // Two that name each other as the cause do not hold it up.
+    const [a, b] = [new Error('a') as Error & { cause?: unknown }, new Error('b') as Error & { cause?: unknown }];
+    [a.cause, b.cause] = [b, a];
+    expect(reasonOf(a)).toBe('a');
+  });
   it('tells trouble again after a minute when the first word of it did not get through', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let [now, tries, away] = [0, 0, true];

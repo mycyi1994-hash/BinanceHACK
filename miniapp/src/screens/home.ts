@@ -80,6 +80,7 @@ function noticesOf(error: unknown): string[] {
   if (error instanceof ApiError && error.regionBlocked) out.push(note('alert', w.blocked, { sub: w.blockedSub, kind: 'warn', act: 'practise' }));
   else if (error) out.push(note('alert', w.noData, { sub: explain(error, state.lang), kind: 'bad', act: 'again' }));
   if (state.practice) return out;
+  if (lastLook()?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
   if (arrived() > 0n) out.push(note('down', w.waiting(fromUnits(arrived(), 18, 2)), { sub: w.waitingSub, kind: 'warn', act: 'deposit' }));
   if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub, act: 'words' }));
   if (unwatchedNote()) out.push(unwatchedNote());

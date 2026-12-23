@@ -235,7 +235,9 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   });
 
   it('knows people again after a restart also without a DATA_KEY, and goes on after a mishap that nobody caught', async () => {
-    const mishap = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent("setTimeout(() => Promise.reject(new Error('nobody caught this')), 1500)")}` };
+    // It comes as soon as the bot is prepared for it. Before that nothing would hold it.
+    const code = "const t = setInterval(() => process.listenerCount('unhandledRejection') && (clearInterval(t), Promise.reject(new Error('nobody caught this'))), 20)";
+    const mishap = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` };
     for (const [n, settings] of [mishap, {}].entries()) {
       const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '1', ...settings });
       if (n === 0) {
@@ -280,7 +282,8 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   it('a token that is taken back while the bot runs ends it as well, with everything written down', async () => {
     const bot = start({ BOT_TOKEN: TOKEN });
     write(42, '/start');
-    expect(await until(() => heard(42).length), bot.out).toBe(true);
+    // It has answered and holds the line again. What is written now it still hears, and then nothing more.
+    expect(await until(() => heard(42).length && calls.some((c) => c.method === 'getUpdates' && c.body.offset > updates)), bot.out).toBe(true);
     refusals.getUpdates = [[401, 'Unauthorized']];
     write(43, '/start');
     expect(await bot.over).toBe(1);

@@ -75,6 +75,61 @@ describe('a server that never answers', () => {
   });
 });
 
+describe('a server that says "fine" and something else', () => {
+  afterEach(() => void vi.useRealTimers());
+  const says = (data: unknown) => new AnomaPayBackend('http://a', (async () => (typeof data === 'string' ? new Response(data) : answer(data))) as typeof fetch);
+  const inTrouble = { name: 'ApiError', status: 502 };
+  const parameters = { resources: [] } as never;
+  const odd = ['<h1>Back soon</h1>', null, {}, [], 7];
+
+  it('has named no fee', async () => {
+    for (const data of [...odd, { baseFee: null }, { baseFee: -5 }, { baseFee: '-5', percentageFee: '0' }, { baseFee: '0.5', percentageFee: '0' }, { baseFee: '1e18' }, { baseFee: 1.5 }, { baseFee: '7', percentageFee: 'x' }, { baseFee: '9'.repeat(79) }]) {
+      await expect(says(data).estimateFee('bsc', '0x1', parameters), JSON.stringify(data)).rejects.toMatchObject(inTrouble);
+    }
+    // The larger of the two counts. A share that is not mentioned is none.
+    expect(await says({ baseFee: '7', percentageFee: '9' }).estimateFee('bsc', '0x1', parameters)).toBe(9n);
+    expect(await says({ baseFee: '70', percentageFee: 9 }).estimateFee('bsc', '0x1', parameters)).toBe(70n);
+    expect(await says({ baseFee: '70' }).estimateFee('bsc', '0x1', parameters)).toBe(70n);
+  });
+
+  it('has named no price, and an empty entry among the others is none', async () => {
+    const q = { sellToken: '0x1', buyToken: '0x2', sellAmount: 5n, taker: '0xAB' };
+    for (const data of [...odd, { quotes: 'none' }, { quotes: null }]) await expect(says(data).swapQuote('bsc', q), JSON.stringify(data)).rejects.toMatchObject(inTrouble);
+    expect(await says({ quotes: [null, { provider: 'a' }] }).swapQuote('bsc', q)).toEqual({ quotes: [{ provider: 'a' }] });
+    expect(await says({ quotes: [] }).swapQuote('bsc', q)).toEqual({ quotes: [] });
+  });
+
+  it('has said nothing about a request either, so it is still on its way', async () => {
+    for (const data of [...odd, { status: 5 }]) {
+      const heard: string[] = [];
+      await expect(says(data).waitFor('r-1', 0, 1, (s) => heard.push(s)), JSON.stringify(data)).rejects.toMatchObject({ name: 'PendingError', requestId: 'r-1', last: undefined });
+      expect(heard).toEqual([]);
+    }
+  });
+
+  it('has not said how long it will take', async () => {
+    for (const data of [...odd, { estimatedTotalSeconds: 0 }, { estimatedTotalSeconds: -5 }, { estimatedTotalSeconds: 'soon' }]) await expect(says(data).estimateDuration('bsc', parameters), JSON.stringify(data)).rejects.toThrow('No duration estimate');
+    expect(await says({ estimatedTotalSeconds: 41.6 }).estimateDuration('bsc', parameters)).toBe(42);
+  });
+
+  it('is asked less often while it does not know, and every two seconds as soon as it does', async () => {
+    vi.useFakeTimers();
+    const askedInAMinute = async (data: unknown) => {
+      let asked = 0;
+      const backend = new AnomaPayBackend('http://a', (async () => (asked++, answer(data))) as typeof fetch);
+      const end = backend.waitFor('r-1', 60_000).catch(() => undefined);
+      await vi.advanceTimersByTimeAsync(60_000);
+      const n = asked;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await end;
+      return n;
+    };
+    // At 0, 4, 12, 27, 42 and 57 seconds.
+    expect(await askedInAMinute({ error: 'x' })).toBe(6);
+    expect(await askedInAMinute({ status: 'Pending' })).toBe(31);
+  });
+});
+
 describe('prices', () => {
   it('keeps those that came when the question about the others failed', async () => {
     const symbols = chain.tokens.filter((t) => t.swapProviders.length > 0).map((t) => t.symbol);

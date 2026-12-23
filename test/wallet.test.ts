@@ -8,15 +8,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { type OrderView, executeTrade, prepareOrder, prepareTrade, renew } from '../miniapp/src/live.js';
 import { diagnostics, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
-import { Trouble, explain, raw } from '../miniapp/src/trouble.js';
+import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet, recordId } from '../miniapp/src/wallet.js';
+import { type Judgement, fromWire, judge } from '../scripts/walk/judge.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
-import { FeeRose } from '../src/core/swap.js';
+import { FeeRose } from '../src/core/request.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -26,6 +27,12 @@ const realFetch = globalThis.fetch;
 const world = {
   submitted: [] as any[],
   feeAsked: 0,
+  /** Whether AnomaPay could have carried out what it was only asked about, question by question. */
+  questions: [] as Judgement[],
+  /** AnomaPay names a fee only for a request that the account has signed. */
+  insists: false,
+  /** Answers to questions about the fee, used up one by one before it is named: a status, or a broken line. */
+  feeTrouble: [] as Array<number | 'broken'>,
   quoteAsked: [] as URLSearchParams[],
   fee: toUnits('0.05', 18),
   /** Fees asked one after another, used up before `fee`. */
@@ -35,6 +42,8 @@ const world = {
   submit: 'taken' as 'taken' | 'mute' | 'broken' | number,
   outcome: { status: 'completed', transactionHash: '0xfeed' } as Record<string, string>,
   settingsStatus: 200,
+  /** What AnomaPay says about its coins and contracts. */
+  settings: SNAPSHOT as unknown,
   settingsAsked: 0,
   deposit: { token: 0n, gas: 0n, allowance: 0n },
   /** Answers to "how did the transaction end", used up one by one before `outcome`: a number is an HTTP error. */
@@ -51,7 +60,7 @@ const world = {
   durationAsked: 0,
 };
 const fresh = () => ({
-  submitted: [], feeAsked: 0, quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
+  settings: SNAPSHOT as unknown, submitted: [], feeAsked: 0, questions: [], insists: false, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
   statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0,
 });
@@ -66,7 +75,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
   const body = request ? await request.text() : typeof init?.body === 'string' ? init.body : '';
 
   if (url.host === 'pay.v2.prod.heliax.app') {
-    if (url.pathname === '/configuration/all') return ++world.settingsAsked, world.settingsStatus === 200 ? json(SNAPSHOT) : json({ message: 'service not available in your region' }, world.settingsStatus);
+    if (url.pathname === '/configuration/all') return ++world.settingsAsked, world.settingsStatus === 200 ? json(world.settings) : json({ message: 'service not available in your region' }, world.settingsStatus);
     if (url.pathname === '/swap/bsc/quote') {
       world.quoteAsked.push(url.searchParams);
       if (world.quoteError) return json({ quotes: [{ provider: 'bebop', buyAmount: '0', minBuyAmount: '0', error: { message: 'InsufficientLiquidity' } }] });
@@ -83,6 +92,12 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
       world.feeAsked++;
       const sent = JSON.parse(body);
       if (!sent.feeToken || !Array.isArray(sent.transaction?.resources)) return json({ error: 'bad fee request' }, 400);
+      const judged = judge(fromWire(sent.transaction));
+      world.questions.push(judged);
+      const trouble = world.feeTrouble.shift();
+      if (trouble === 'broken') throw new TypeError('Failed to fetch');
+      if (trouble) return json({ error: 'no fee' }, trouble);
+      if (world.insists && judged !== 'passes') return json({ error: 'invalid authorization' }, 400);
       return json({ baseFee: (world.feeScript.shift() ?? world.fee).toString(), percentageFee: '0' });
     }
     if (url.pathname === '/transactions/bsc/estimate-duration') {
@@ -92,6 +107,8 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     }
     if (url.pathname === '/transactions/bsc' && method === 'POST') {
       if (typeof world.submit === 'number') return json({ error: 'refused' }, world.submit);
+      const judged = judge(fromWire(JSON.parse(body)));
+      if (judged !== 'passes') return json({ error: judged }, 400);
       world.submitted.push(JSON.parse(body));
       if (world.submit === 'broken') throw new TypeError('Failed to fetch');
       if (world.submit === 'mute') return json({ ok: true });
@@ -288,6 +305,70 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.submitted).toHaveLength(1);
   });
 
+  it('shows AnomaPay nothing that it could carry out before the yes, and signs once after it', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 1 };
+    const to = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as Hex };
+    const bal = await holding(wallet, usdt, '50', 2);
+    const p = await wallet.prepareSwap(usdt, pepe, 'all', bal);
+    const pay = await wallet.prepareSend(usdt, toUnits('3', 18), to, bal);
+    expect([p.early, pay.early]).toEqual([false, false]);
+    expect(world.questions.length).toBeGreaterThanOrEqual(3);
+    expect(world.submitted).toEqual([]);
+    // After the yes the fee is asked for once more, and that question is no request either.
+    await wallet.swap(usdt, pepe, toUnits('3', 18), p.quote, bal.unspent, step, { shownFee: p.fee });
+    await wallet.sendOut(usdt, toUnits('3', 18), to, wallet.usable(bal.unspent).usable, step, { shownFee: pay.fee });
+    expect(new Set(world.questions)).toEqual(new Set(['wrong signature']));
+    // The stand-in takes only what the account has signed (see `judge`).
+    expect(world.submitted).toHaveLength(2);
+  });
+
+  it('gives its signature for a fee only to an AnomaPay that insists on it, and says so before the yes', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 5000, pause: 1 };
+    const bal = await holding(wallet, usdt, '50');
+    world.insists = true;
+    const p = await prepareTrade(wallet, 'buy', 'PEPE', toUnits('3', 18), bal);
+    expect(p.early).toBe(true);
+    expect(world.questions).toEqual(['wrong signature', 'passes']);
+    expect(diagnostics()).toContain('AnomaPay names its fee only for a request signed by the account');
+    // From then on it is not asked in vain any more, and every last look says it.
+    const pay = await wallet.prepareSend(usdt, toUnits('3', 18), { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' }, bal);
+    expect(pay).toMatchObject({ fee: toUnits('0.05', 18), early: true });
+    await executeTrade(wallet, p, step);
+    expect(world.questions).toEqual(['wrong signature', 'passes', 'passes', 'passes']);
+    expect(world.submitted).toHaveLength(1);
+  });
+
+  it('does not sign because of a broken line, a busy server, a blocked region or a bad moment', async () => {
+    const wallet = new Wallet(newSeed());
+    const bal = await holding(wallet, usdt, '50');
+    const look = () => wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    for (const status of [408, 429, 451, 502, 503, 504]) {
+      world.feeTrouble = [status];
+      await expect(look(), String(status)).rejects.toMatchObject({ name: 'ApiError', status });
+    }
+    world.feeTrouble = ['broken'];
+    await expect(look()).rejects.toThrow('Failed to fetch');
+    // A server that fell over once is asked the same again.
+    world.feeTrouble = [500];
+    expect(await look()).toMatchObject({ fee: toUnits('0.05', 18), early: false });
+    expect(world.questions).toEqual(Array(9).fill('wrong signature'));
+  });
+
+  it('takes a no for a no when the signature was not the reason, and starts without it the next time', async () => {
+    const wallet = new Wallet(newSeed());
+    const bal = await holding(wallet, usdt, '50');
+    const look = () => wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.feeTrouble = [422, 422];
+    await expect(look()).rejects.toMatchObject({ name: 'ApiError', status: 422 });
+    world.feeTrouble = [500, 500, 500];
+    await expect(look()).rejects.toMatchObject({ name: 'ApiError', status: 500 });
+    expect(world.questions).toEqual(['wrong signature', 'passes', 'wrong signature', 'wrong signature', 'passes']);
+    expect(await look()).toMatchObject({ early: false });
+    expect(world.questions.at(-1)).toBe('wrong signature');
+  });
+
   it('buys: best usable quote, fee on top, change back, every created record accounted for', async () => {
     const wallet = new Wallet(newSeed());
     const bal = await holding(wallet, usdt, '50');
@@ -438,7 +519,7 @@ describe('the phone wallet against stand-in servers', () => {
     const bal = await holding(wallet, usdt, '50');
     const to = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as Hex };
     const p = await wallet.prepareSend(usdt, toUnits('20', 18), to, bal);
-    expect(p).toEqual({ amount: toUnits('20', 18), fee: toUnits('0.05', 18), rest: 0n });
+    expect(p).toEqual({ amount: toUnits('20', 18), fee: toUnits('0.05', 18), rest: 0n, early: false });
     expect(world.submitted).toEqual([]);
     expect(await wallet.sendOut(usdt, p.amount, to, bal.unspent, step, { shownFee: p.fee })).toEqual({ txHash: '0xfeed', fee: 0.05 });
     expect(quantities(created(world.submitted[0]))).toEqual([toUnits('0.05', 18), toUnits('20', 18), toUnits('29.95', 18)]);
@@ -448,7 +529,7 @@ describe('the phone wallet against stand-in servers', () => {
     const friend = { kind: 'anomapay' as const, payAddress: new Wallet(newSeed()).payAddress };
     const next = await holding(wallet, usdt, '50');
     const all = await wallet.prepareSend(usdt, 'all', friend, next);
-    expect(all).toEqual({ amount: toUnits('49.95', 18), fee: toUnits('0.05', 18), rest: 0n });
+    expect(all).toEqual({ amount: toUnits('49.95', 18), fee: toUnits('0.05', 18), rest: 0n, early: false });
     let handed: Signed | undefined;
     await wallet.sendOut(usdt, all.amount, friend, next.unspent, step, { shownFee: all.fee, handing: async (r) => void (handed = r) });
     expect(quantities(created(world.submitted[1])).filter((q) => q > 0n)).toEqual([toUnits('0.05', 18), toUnits('49.95', 18)]);
@@ -615,6 +696,94 @@ describe('the phone wallet against stand-in servers', () => {
       await wallet.chain();
       expect(world.settingsAsked).toBe(4);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moves no money through contracts it does not know before the person has said yes to just these', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+    try {
+      const named = (forwarderAddress: string) => ({ configurations: [{ ...SNAPSHOT.configurations[0], forwarderAddress }] });
+      const [first, second] = [`0x${'66'.repeat(20)}`, `0x${'77'.repeat(20)}`];
+      const to = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as Hex };
+      const steps = (w: Wallet, bal: Balances) => [
+        () => w.prepareSwap(usdt, pepe, toUnits('3', 18), bal),
+        () => w.prepareSend(usdt, toUnits('3', 18), to, bal),
+        () => w.sendOut(usdt, toUnits('3', 18), to, bal.unspent, step),
+        () => w.deposit(usdt, toUnits('3', 18), step),
+      ];
+      const seed = newSeed();
+      const wallet = new Wallet(seed);
+      const bal = await holding(wallet, usdt, '50');
+      const priced = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+      const stranger = new Wallet(seed);
+      world.settings = named(first);
+      world.deposit = { token: toUnits('3', 18), gas: 10n ** 18n, allowance: 0n };
+      const before = [world.quoteAsked.length, world.questions.length];
+      const no = { problem: { code: 'newContracts', contracts: `forwarderAddress ${first}` } };
+      for (const act of [...steps(stranger, bal), () => stranger.swap(usdt, pepe, priced.amount, priced.quote, bal.unspent, step)]) await expect(act()).rejects.toMatchObject(no);
+      expect([world.quoteAsked.length, world.questions.length, world.submitted.length, world.rawSent.length]).toEqual([...before, 0, 0]);
+      // Looking is not signing: the balance is there.
+      await expect(stranger.balances()).resolves.toMatchObject({ of: stranger.payAddress });
+      expect(explain(stranger.objection(await stranger.chain()), 'en')).toMatch(/contracts that this version of the app does not know/);
+
+      stranger.agree(`forwarderAddress ${first}`);
+      await expect(stranger.prepareSwap(usdt, pepe, toUnits('3', 18), bal)).resolves.toMatchObject({ amount: toUnits('3', 18) });
+      // One yes is enough for these, also after the app was opened anew. Others are a new question.
+      const again = new Wallet(seed);
+      expect(again.objection(await again.chain())).toBeUndefined();
+      world.settings = named(second);
+      const third = new Wallet(seed);
+      for (const act of steps(third, bal)) expect(contractsIn(await act().catch((e) => e))).toBe(`forwarderAddress ${second}`);
+      expect([new Trouble({ code: 'paused' }), new Error('no'), undefined].map(contractsIn)).toEqual([undefined, undefined, undefined]);
+
+      // A browser that keeps nothing asks again next time, and not at every step.
+      vi.stubGlobal('localStorage', undefined);
+      const forgetful = new Wallet(seed);
+      forgetful.agree(`forwarderAddress ${second}`);
+      expect(forgetful.objection(await forgetful.chain())).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+      vi.stubGlobal('fetch', standIn);
+    }
+  });
+
+  it('shows the balance and moves nothing while AnomaPay has switched the chain off, and looks again soon', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const wallet = new Wallet(newSeed());
+      const bal = await holding(wallet, usdt, '50');
+      world.settings = { configurations: [{ ...SNAPSHOT.configurations[0], enabled: false, tokens: [] }] };
+      await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
+      const look = () => wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+      await expect(look()).rejects.toMatchObject(refusal('paused'));
+      expect(explain(await look().catch((e) => e), 'ko')).toMatch(/닫아 두었습니다\. 돈은 그대로 있습니다/);
+      world.settings = SNAPSHOT;
+      await expect(look()).rejects.toMatchObject(refusal('paused'));
+      vi.setSystemTime(Date.now() + 61_000);
+      await expect(look()).resolves.toMatchObject({ amount: toUnits('3', 18) });
+      expect(world.settingsAsked).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('goes on with what it knew when AnomaPay answers nonsense, and has words for it when it knew nothing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const wallet = new Wallet(newSeed());
+      const first = await wallet.chain();
+      vi.setSystemTime(Date.now() + 3601_000);
+      world.settings = { configurations: [{ ...SNAPSHOT.configurations[0], tokens: [] }] };
+      expect(await wallet.chain()).toBe(first);
+      const lost = await new Wallet(newSeed()).chain().catch((e) => e);
+      expect([explain(lost, 'en'), explain(lost, 'ko')]).toEqual([expect.stringMatching(/something this app cannot use\. Your money is where it was/), expect.stringMatching(/쓸 수 없는 답/)]);
+      // A page that says "back soon" instead of an answer.
+      vi.stubGlobal('fetch', async () => new Response('<h1>Back soon</h1>', { status: 200 }));
+      expect(explain(await new Wallet(newSeed()).chain().catch((e) => e), 'en')).toMatch(/AnomaPay’s server has a problem right now/);
+    } finally {
+      vi.stubGlobal('fetch', standIn);
       vi.useRealTimers();
     }
   });

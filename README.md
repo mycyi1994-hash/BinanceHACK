@@ -117,8 +117,8 @@ And the phone app itself is watched. While the real screens are pressed through 
 2. **Put in a little USDT.** Send it to your own deposit address from an exchange or a wallet. The address
    stands on the phone alone, which works it out from its key; the chat never names one, so nobody can slip in
    another. The bot tells you when the money is there, and one tap moves it in. The first time only, that
-   address also needs about a cent of BNB for the network fee; whoever runs the bot can
-   [have it pay that](#host-it).
+   address also needs about a cent of BNB for the network fee. A bot that is
+   [set up for it](#host-it) offers to pay that.
 3. **Order in the chat, approve on the phone.** Type `buy 10 PEPE` or tap a button. The phone shows what you
    get, the fee, and what others will see. AnomaPay then needs about a minute for the proof that hides you.
    You can close the phone; the bot tells you when it is done.
@@ -156,6 +156,11 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
   permission (once in the address's life) and a Permit2 signature.
 - **Private swap:** quotes from the providers AnomaPay offers, signed on the phone, proved and submitted by
   AnomaPay, which also pays the gas.
+- **The fee before your yes, your signature after it:** AnomaPay names its fee only for a whole request. So the
+  phone shows it one that is signed with a key made up on the spot, and that nobody can carry out. Your own key
+  signs once, after you have approved, and for at most a tenth more than the fee you saw.
+- **Only contracts it knows:** AnomaPay's server says which contracts hold the money. The app has them written
+  down, and moves nothing through any others before you have said yes to them.
 - **One yes, one trade:** before the phone signs an order from the chat, it takes the order from the bot. Open
   on two devices, it is still traded once. If the bot does not answer, nothing is sent.
 - **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden).
@@ -190,6 +195,9 @@ What the project itself takes care not to give away:
 - The bot gets an account's see-only keys only after you were told or asked. A link that somebody made with
   their own Telegram sign-in gives their bot nothing when you open it in a browser.
 - The phone asks for all prices at once, never only for the coins you hold.
+- The bot asks a public node about the deposit addresses of everybody it looks after in one question, every half
+  minute, whoever is here. So the node learns the list of them, but not who comes to trade, or when. Your own
+  phone asks it about your address only while the account is empty or you are adding money.
 - It counts other people's records at moments that are the same for everybody, never at the time of your own
   deposit or trade.
 - It looks your own trade up in the public record only when you press a button for that. In a browser the
@@ -229,11 +237,12 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | More than 500 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 180 checks |
+| The code | More than 600 tests, no network needed |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 201 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
+| The fee for a request signed with a made-up key | The same. If AnomaPay turns out to want your account's signature for that, it gets it, as it does from the official app, and the last screen before your yes says so |
 
 ## Run it
 
@@ -296,9 +305,12 @@ Any host works that runs a Docker image all the time, gives it an https address 
 7. In `site/index.html`, change `<meta name="bot" content="no"` to `yes` and run `npm run site:build`. The
    web page then leads to the bot.
 
-Two settings are optional. `GAS_FUNDER_KEY` is the key of an ordinary address with a few dollars of BNB: it
-pays each new account's one permission, so nobody needs BNB to begin. It pays only for an address that already
-holds a deposit, once per address, and for at most three addresses per person. `AI_ORDERS=on`, together with an
+Two settings are optional. `GAS_FUNDER_KEY` is the key of an ordinary address with a few dollars of BNB. With it
+the bot offers to pay the one network fee of a new deposit address, so nobody needs BNB to begin. All these
+payments come from one address in the open, so anyone can list the deposit addresses it has helped. That is why it
+pays only for whoever has read this on the phone and pressed the button. It pays only an address that holds a
+deposit and has never sent anything, at most 0.0003 BNB for one, three a day for one person and 0.002 BNB a day in
+all, and tells you when it runs dry. `AI_ORDERS=on`, together with an
 `ANTHROPIC_API_KEY`, sends sentences the bot does not understand to Claude. Only that sentence and the public
 list of coins are sent. The bot says in its help that it does so, shows what Claude made of the sentence and asks
 whether that is right; the same limits and the same approval on the phone apply after that.
@@ -316,15 +328,16 @@ keeps the damaged one, and tells you.
 ```
 src/core/     the parts that need no Telegram and no server: used by the phone, the bot, the page and the tests
   account     keys from one seed, and what the server may be given
-  deposit, swap, transfer     build and sign, on the phone only
+  deposit, swap, transfer     build, on the phone only
+  request     what AnomaPay is shown before your yes, and the one signature after it
   anomapay    AnomaPay's public servers
   balance, history            read an account with the keys that only look
   sentence, orders            take a typed sentence apart, and turn it into an order or a question
   hiding, trail, crowd        how well a trade is hidden
   outside     reads a public record the way a stranger would
   rules, schedule, ledger     limits, alerts, scheduled buys, profit
-src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage;
-              main.ts starts it, and settings.ts lists all that can be set
+src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage,
+              the gas helper; main.ts starts it, and settings.ts lists all that can be set
 miniapp/      the phone app, inside Telegram or alone in a browser
 site/         the web page, with the bot's own code in it
 scripts/      prove-server, check-chain, the walks through the screens, the pictures, the film

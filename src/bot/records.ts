@@ -110,9 +110,6 @@ export interface UserRecord extends Money {
   syncedAt?: number;
   /** The amount waiting in the deposit address that the person was last told about. */
   waitingTold?: string;
-  /** The deposit address the gas helper last paid for, and how many it has paid for this person. */
-  gasSentFor?: string;
-  gasCount?: number;
   /** The newest trades, payments and deposits, whether still on their way or done. */
   going?: Going[];
 }
@@ -125,7 +122,7 @@ export interface Data {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, gasSentFor: undefined, going: undefined, waitForCrowd: undefined } satisfies Partial<UserRecord>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined } satisfies Partial<UserRecord>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;

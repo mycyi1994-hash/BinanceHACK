@@ -4,15 +4,28 @@
 /** An error without what could point at a person: addresses, transactions and Telegram numbers. */
 export const anonymous = (text: string): string => text.replace(/0x[0-9a-fA-F]{8,}/g, '0x…').replace(/\d{6,}/g, '…');
 
+interface Deeper {
+  code?: unknown;
+  status?: unknown;
+  cause?: Deeper;
+  error?: Deeper;
+}
+
 /**
- * What an error says. Why a connection was lost stands one level deeper: Node calls that `cause`,
- * the Telegram library `error`. Only its code is taken, because its text may hold the bot's token.
+ * What an error says, in one line. Those of viem go on for pages: the whole question, with every
+ * address it was about. Why a connection was lost stands deeper down: Node calls that `cause`, the
+ * Telegram library `error`. Only a code or a status is taken from there, because the text may hold
+ * the bot's token.
  */
 export function reasonOf(e: unknown): string {
   if (!(e instanceof Error)) return e === undefined ? '' : String(e);
-  const { cause, error } = e as { cause?: { code?: unknown }; error?: { code?: unknown } };
-  const code = (cause ?? error)?.code;
-  return typeof code === 'string' ? `${e.message} (${code})` : e.message;
+  const said = e.message.split('\n', 1)[0];
+  let x: Deeper | undefined = e as Deeper;
+  for (let depth = 0; x && depth < 6; depth++, x = x.cause ?? x.error) {
+    const why = typeof x.code === 'string' ? x.code : typeof x.status === 'number' ? String(x.status) : undefined;
+    if (why) return said.includes(why) ? said : `${said} (${why})`;
+  }
+  return said;
 }
 
 const HOUR_MS = 3600_000;

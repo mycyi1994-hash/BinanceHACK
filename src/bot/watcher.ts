@@ -1,14 +1,15 @@
 // The part of the bot that looks without being asked. With each account's see-only keys it reads
-// the hidden balance from the chain, and it reads the ordinary deposit address like anyone can.
+// the hidden balance from the chain, and it reads the ordinary deposit addresses like anyone can.
 // That is how the bot can say "money arrived" or "your order went through" on its own. It cannot
 // move money: the only keys it ever holds for an account are see-only.
-import type { Hex, PrivateKeyAccount } from 'viem';
+import type { Hex } from 'viem';
 import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { balancesOf, loadSettled } from '../core/balance.js';
-import { type DepositState, depositState, sendGas } from '../core/chain.js';
-import { type ChainSettings, cashToken, numberOf, toUnits } from '../core/config.js';
+import { balancesAt } from '../core/chain.js';
+import { type ChainSettings, cashToken, numberOf } from '../core/config.js';
 import type { Engine, Reply } from './engine.js';
+import { reasonOf } from './operator.js';
 import type { Records } from './records.js';
 import type { Sealer } from './store.js';
 
@@ -19,30 +20,28 @@ export interface WatcherOptions {
   chain: ChainSettings;
   indexer: AnomaPayIndexer;
   send: (userId: number, replies: Reply[]) => Promise<void>;
-  /** Reads the ordinary deposit address. Replaced in tests. */
-  readDeposit?: (owner: Hex, token: Hex) => Promise<DepositState>;
-  /** Optional: an ordinary funded address that pays each new account's one-time approval gas. */
-  gasFunder?: PrivateKeyAccount;
-  sendGas?: (from: PrivateKeyAccount, to: Hex, wei: bigint) => Promise<Hex>;
+  /** Reads the ordinary deposit addresses, all of them in one question. Replaced in tests. */
+  readDeposits?: typeof balancesAt;
   log?: (line: string) => void;
   /** Told when a message did not reach its chat. */
   onTrouble?: (what: string, error: unknown) => void;
   now?: () => number;
 }
 
-/** How many deposit addresses of one Telegram user the gas helper pays for, ever. */
-const MAX_GAS_GIFTS = 3;
 /** Accounts read at the same moment. */
 const AT_ONCE = 5;
 /** Whoever was here within this time has the account read in every round. */
 const LATELY_MS = 2 * 3600_000;
 /** Everybody else's is read in one round out of so many, each in its turn. */
 const QUIET_ROUNDS = 10;
+/** So far a public node may be behind. If it is further, the one before it named a time that has not come yet. */
+const LAG_MS = 10 * 60_000;
 
 export class Watcher {
   private running = new Map<number, Promise<boolean>>();
-  private gasQueue: Promise<unknown> = Promise.resolve();
-  private readDeposit: (owner: Hex, token: Hex) => Promise<DepositState>;
+  private readDeposits: typeof balancesAt;
+  /** The time on the chain at which the deposit addresses were last seen. */
+  private seenAt = 0;
   private log: (line: string) => void;
   private now: () => number;
   /** When each person last wrote, pressed or opened something. In memory only. */
@@ -52,7 +51,7 @@ export class Watcher {
   private planned = new Map<number, Array<ReturnType<typeof setTimeout>>>();
 
   constructor(private o: WatcherOptions) {
-    this.readDeposit = o.readDeposit ?? depositState;
+    this.readDeposits = o.readDeposits ?? balancesAt;
     this.log = o.log ?? (() => undefined);
     this.now = o.now ?? Date.now;
     this.startedAt = this.now();
@@ -130,40 +129,26 @@ export class Watcher {
     if (timers.length) this.planned.set(userId, timers);
   }
 
-  /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */
-  async checkDeposit(userId: number): Promise<{ gasSent: boolean }> {
-    const u = this.o.store.user(userId);
-    if (!u.account?.depositAddress) return { gasSent: false };
+  /**
+   * Looks at everybody's ordinary deposit address, and tells whoever has cash waiting there. All
+   * of them are read in the same moment and as often, whether their person is here or not:
+   * otherwise the public node could tell from the rhythm when somebody comes to trade. True: seen.
+   */
+  async lookAtDeposits(): Promise<boolean> {
+    const asked = this.o.store.users().flatMap(({ id, account, blocked }) => (account && !blocked ? [{ id, address: account.depositAddress as Hex }] : []));
+    if (!asked.length) return true;
     const token = cashToken(this.o.chain);
-    const address = u.account.depositAddress;
-    const state = await this.readDeposit(address as Hex, token.address as Hex);
-    // The account may have been replaced or taken out while we were reading the old one's address.
-    if (!this.o.store.has(userId) || this.o.store.user(userId).account?.depositAddress !== address) return { gasSent: false };
-    await this.say(userId, this.o.engine.onDepositWaiting(userId, numberOf(state.tokenBalance, token)));
-
-    // The deposit address must send one approval transaction in its life, and that needs a few
-    // cents' worth of BNB. If a gas helper is configured it sends that once per deposit address,
-    // only to an address that really holds a deposit, and for at most a few addresses per user,
-    // so it cannot be drained by empty or throwaway accounts.
-    const funder = this.o.gasFunder;
-    const needsGas = state.allowance < state.tokenBalance && state.gasBalance < state.approvalCost;
-    if (!funder || !needsGas || u.gasSentFor === address || (u.gasCount ?? 0) >= MAX_GAS_GIFTS || state.tokenBalance < toUnits('1', token.decimals)) return { gasSent: false };
-    const before = { gasSentFor: u.gasSentFor, gasCount: u.gasCount };
-    this.o.store.update(userId, (x) => {
-      x.gasSentFor = address;
-      x.gasCount = (x.gasCount ?? 0) + 1;
-    });
-    const send = this.o.sendGas ?? sendGas;
-    const job = this.gasQueue.then(() => send(funder, address as Hex, state.approvalCost * 2n));
-    this.gasQueue = job.catch(() => undefined);
-    try {
-      this.log(`approval gas sent: ${await job}`);
-      return { gasSent: true };
-    } catch (e) {
-      this.o.store.update(userId, (x) => Object.assign(x, before));
-      this.log(`approval gas failed: ${String(e)}`);
-      return { gasSent: false };
+    // A node that is behind still shows money that has moved on, and it would be told as new.
+    const isNews = (at: number) => at > this.seenAt || this.seenAt - at >= LAG_MS;
+    const found = await this.readDeposits(asked.map((a) => a.address), token.address as Hex, isNews).catch((e) => this.log(`${asked.length} deposit addresses not read: ${reasonOf(e)}`));
+    if (!found) return false;
+    this.seenAt = found.at;
+    for (const [i, { id, address }] of asked.entries()) {
+      // The account may have been replaced or taken out while its address was being read.
+      if (this.o.store.user(id).account?.depositAddress !== address) continue;
+      void this.say(id, this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
     }
+    return true;
   }
 
   /**
@@ -178,7 +163,6 @@ export class Watcher {
         accounts.splice(0, AT_ONCE).map(async (u) => {
           const read = await this.syncUser(u.id).catch((e) => (this.log(`sync failed: ${String(e)}`), false));
           count[read ? 'read' : 'unread'] += 1;
-          await this.checkDeposit(u.id).catch((e) => this.log(`deposit address not read: ${String(e)}`));
         }),
       );
     }

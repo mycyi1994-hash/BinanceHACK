@@ -199,7 +199,10 @@ export function underWay({ clock, countBuy, store }: Desk) {
     return news;
   }
 
-  return { hear, drop, announced, see, giveUp };
+  /** The phone is moving money in from the ordinary address, or was a moment ago. Until that stands on the chain, the money still lies there. */
+  const movingIn = (u: UserRecord): boolean => (u.going ?? []).some((g) => !g.paid && (['handed', 'going', 'unknown'].includes(g.state) || clock() - g.since < CLOCKS_MS));
+
+  return { hear, drop, announced, see, giveUp, movingIn };
 }
 
 export type UnderWay = ReturnType<typeof underWay>;
