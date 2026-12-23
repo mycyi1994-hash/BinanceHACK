@@ -82,8 +82,13 @@ describe('mini app server', () => {
   afterAll(() => void server.close());
 
   it('refuses callers that Telegram did not sign', async () => {
-    expect((await fetch(`${base}/api/me`)).status).toBe(401);
-    expect((await fetch(`${base}/api/me`, { headers: { 'x-telegram-init-data': signInitData({ id: 7 }, 'other:TOKEN') } })).status).toBe(401);
+    const no = async (headers = {}) => {
+      const res = await fetch(`${base}/api/me`, { headers });
+      return [res.status, ((await res.json()) as { error: string }).error];
+    };
+    expect(await no()).toEqual([401, 'malformed']);
+    // The phone closes for good when another bot opened it, so it has to hear which of these it is.
+    expect(await no({ 'x-telegram-init-data': signInitData({ id: 7 }, 'other:TOKEN') })).toEqual([401, 'bad-signature']);
     expect((await fetch(`${base}/api/me`, { headers: as(7) })).status).toBe(200);
   });
 
@@ -334,8 +339,8 @@ describe('mini app server', () => {
     expect(body).toMatchObject({ mode: 'live', lang: 'en', practising: false, hasAccount: true, rules: { maxPerTrade: 100 }, practice: null });
     expect(store.user(7).tz).toBe('Asia/Seoul');
     expect(JSON.stringify(body)).not.toContain(store.user(7).account!.sealedViewKeys);
-    // Someone the bot has never seen gets the language of their Telegram.
-    expect(await (await fetch(`${base}/api/me`, { headers: as(71, 'ko') })).json()).toMatchObject({ lang: 'ko', hasAccount: false, payAddress: null, practice: null });
+    // Of somebody it has never met it does not know the language: the phone goes on in the one it has.
+    expect(await (await fetch(`${base}/api/me`, { headers: as(71, 'ko') })).json()).toMatchObject({ lang: null, hasAccount: false, payAddress: null, practice: null });
   });
 
   it('changes language and limits for the caller only, and refuses limits that make no sense', async () => {
@@ -533,15 +538,19 @@ describe('mini app server', () => {
     }
   };
 
-  it('answers the host\'s "is it up" check without a signature, and says so when the bot no longer works', async () => {
-    const res = await fetch(`${base}/health`);
-    expect(res.status).toBe(200);
-    expect(await res.text()).toBe('ok');
-    let healthy = true;
-    await with_({ healthy: () => healthy }, async (at) => {
-      expect((await fetch(`${at}/health`)).status).toBe(200);
-      healthy = false;
-      expect((await fetch(`${at}/health`)).status).toBe(503);
+  it('tells the host whether it is well, and says no only when a new start would help', async () => {
+    const well = async (at: string) => {
+      const res = await fetch(`${at}/health`);
+      return [res.status, await res.text()];
+    };
+    expect(await well(base)).toEqual([200, 'ok']);
+    let health = { works: true, waitsFor: ['Telegram'] };
+    await with_({ health: () => health }, async (at) => {
+      expect(await well(at)).toEqual([200, 'ok, but waiting for Telegram']);
+      health = { works: true, waitsFor: ['Telegram', 'prices'] };
+      expect(await well(at)).toEqual([200, 'ok, but waiting for Telegram and prices']);
+      health = { works: false, waitsFor: [] };
+      expect(await well(at)).toEqual([503, 'standing still']);
     });
   });
 

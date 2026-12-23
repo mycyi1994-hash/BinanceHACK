@@ -6,7 +6,7 @@ import { type ViewKeys, viewKeysFit } from '../core/account.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
 import type { Leg } from '../core/outside.js';
-import type { Rules } from '../core/rules.js';
+import { isRule } from '../core/rules.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
 import type { Records, UserRecord } from './records.js';
@@ -19,8 +19,9 @@ export interface Question {
   body: Record<string, unknown>;
   /** The order it is about, from the path. */
   id: string;
-  /** The language of the person's Telegram. */
+  /** The language of the person's Telegram, and their phone's time zone. */
   languageTag?: string;
+  zone?: string;
   /** How long ago Telegram signed who this is, in milliseconds. */
   signedAgo: number;
 }
@@ -108,7 +109,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
 
   const describe = (u: UserRecord) => ({
     mode,
-    lang: u.lang ?? 'en',
+    lang: u.lang ?? null,
     practising: engine.practising(u),
     hasAccount: engine.hasAccount(u),
     payAddress: engine.hasAccount(u) ? u.account!.payAddress : null,
@@ -118,6 +119,12 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
   });
   const me = (userId: number): Answer => [200, describe(store.user(userId))];
 
+  /**
+   * What a person decides here is kept, so the bot knows them from then on. Merely looking leaves
+   * nothing behind: an app that is still open after they asked to be forgotten looks by itself.
+   */
+  const meet = ({ userId, languageTag, zone }: Question) => engine.see(userId, languageTag, zone);
+
   /** The same questions about an order, for the person it was made for. To anybody else it does not exist. */
   const aboutOrder = (answer: (q: Question, practice: boolean) => Answer | Promise<Answer>) => (q: Question) => {
     const order = store.order(q.id);
@@ -125,6 +132,9 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
   };
 
   const given = new Map<string, Promise<Answer>>();
+  store.whenLeaving((userId) => {
+    for (const name of given.keys()) if (name.startsWith(`${userId}:`)) given.delete(name);
+  });
   /**
    * For what must not be carried out twice: a phone that got no answer asks again under the same
    * name, and hears what became of it the first time.
@@ -146,9 +156,9 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
   const elsewhere = (q: Question): Answer | undefined => (engine.isWatched(q.userId, stringOf(q.body.of, 12)) ? undefined : [409, { error: 'other-account' }]);
 
   return {
-    'GET /api/me': ({ userId, languageTag }) => {
-      engine.see(userId, languageTag);
-      return me(userId);
+    'GET /api/me': (q) => {
+      if (store.has(q.userId)) meet(q);
+      return me(q.userId);
     },
 
     'GET /api/crowd': () => [200, { marks: engine.marks() }],
@@ -167,22 +177,27 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return found ? [200, found] : [404, { error: 'no-record' }];
     },
 
-    'POST /api/settings': ({ userId, body }) => {
+    'POST /api/settings': (q) => {
+      const { userId, body } = q;
+      const rules = Object.entries(objectOf(body.rules));
+      // All of them or none.
+      if (!rules.every(([rule, value]) => isRule(rule, value))) return [400, { error: 'bad-rule' }];
+      meet(q);
       if (body.lang === 'en' || body.lang === 'ko') engine.setLang(userId, body.lang);
-      for (const [rule, value] of Object.entries(objectOf(body.rules))) {
-        if (!engine.setRule(store.user(userId), rule as keyof Rules, value === null ? null : Number(value))) return [400, { error: 'bad-rule' }];
-      }
+      for (const [rule, value] of rules) engine.setRule(userId, rule, value as number | null);
       return me(userId);
     },
 
     // The phone brings the account that the person wants looked after. A different one than so far is
     // taken only when they chose that on the phone, after a warning there: the bot stops watching the
     // old account then (its money stays where its own key is).
-    'POST /api/account': ({ userId, body, signedAgo }) => {
+    'POST /api/account': (q) => {
+      const { userId, body, signedAgo } = q;
       if (mode === 'practice') return [409, { error: 'practice-only' }];
       const account = accountOf(body);
       if (!account) return [400, { error: 'invalid-account' }];
       if (signedAgo > FRESH_MS && !engine.isWatched(userId, tailOf(account.payAddress))) return [401, { error: 'expired' }];
+      meet(q);
       const taken = engine.onAccount(userId, account, { swap: body.replace === true, backedUp: body.backedUp === true });
       if ('known' in taken) return [200, { ok: true, known: true }];
       if ('other' in taken) return [409, { error: 'account-exists', payAddress: taken.other }];
@@ -227,11 +242,13 @@ export function phoneApi({ engine, store, mode, tell, onChanged, onGasAsked }: P
       return [200, { id: order.id }];
     },
 
-    'POST /api/practice': once(async ({ userId, body }) => {
+    'POST /api/practice': once(async (q) => {
+      const { userId, body } = q;
       const units = amountOf(body.amount) ?? 0;
       const symbol = stringOf(body.symbol, 40) ?? '';
       const { do: what, side } = body;
       if (what === 'on' || what === 'off' || what === 'top') {
+        if (what !== 'off') meet(q);
         engine.practice(userId, what);
         return me(userId);
       }

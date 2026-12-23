@@ -75,9 +75,12 @@ export function intentFromAnswer(chain: ChainSettings, a: Answer): Intent | null
   return typeof percent === 'number' && percent > 0 && percent <= 100 ? { kind: 'sell', token, fraction: percent / 100 } : null;
 }
 
-export function createUnderstand(chain: ChainSettings, client: Pick<Anthropic, 'beta'> = new Anthropic()): (text: string) => Promise<Intent | null> {
+/** `onTrouble`: told when Claude does not answer, or refuses these credentials. The person hears that the bot did not understand. */
+export function createUnderstand(chain: ChainSettings, onTrouble: (error: unknown) => void, client: Pick<Anthropic, 'beta' | 'models'> = new Anthropic()) {
   const system = instructions(chain);
-  return async (text) => {
+  /** Asked once at the start, and free: may this model be used with the credentials set here? */
+  const check = async (): Promise<void> => void (await client.models.retrieve(MODEL).catch(onTrouble));
+  const read = async (text: string): Promise<Intent | null> => {
     // An order is one short sentence. Anything long is not sent anywhere.
     if (text.length > 300) return null;
     try {
@@ -98,11 +101,9 @@ export function createUnderstand(chain: ChainSettings, client: Pick<Anthropic, '
       if (response.stop_reason !== 'end_turn' || !response.parsed_output) return null;
       return intentFromAnswer(chain, response.parsed_output as Answer);
     } catch (e) {
-      if (e instanceof Anthropic.AuthenticationError) console.error('understand: the Anthropic credentials were rejected');
-      else if (e instanceof Anthropic.RateLimitError) console.error('understand: rate limited');
-      else if (e instanceof Anthropic.APIError) console.error(`understand: API error ${e.status}`);
-      else console.error(`understand: ${e instanceof Error ? e.name : 'error'}`);
+      onTrouble(e);
       return null;
     }
   };
+  return { read, check };
 }

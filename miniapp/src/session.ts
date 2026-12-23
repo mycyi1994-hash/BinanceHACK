@@ -63,7 +63,7 @@ export async function askBot(): Promise<void> {
 export async function meet(ms = 4_000): Promise<void> {
   await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? ms : 0)]);
   const { me } = state;
-  if (me) speak(me.lang);
+  if (me?.lang) speak(me.lang);
   const left = memory.get(LEFT_KEY) !== null;
   if (left && me?.practising) tellLeft();
   if (!left && (me ? me.practising : memory.get(PRACTISING_KEY) !== null)) state.practice = practising();

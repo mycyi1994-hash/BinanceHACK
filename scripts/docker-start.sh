@@ -15,8 +15,9 @@ if [ "$(id -u)" = "0" ]; then
       ;;
   esac
   chown "$user" "$dir"
+  # A link is left alone: whoever could write here could have it point at any file of this machine.
   for kept in "$file" "$file".*; do
-    if [ -e "$kept" ]; then chown "$user" "$kept"; fi
+    if [ -f "$kept" ] && [ ! -L "$kept" ]; then chown -h "$user" "$kept"; fi
   done
   exec setpriv --reuid="$(id -u "$user")" --regid="$(id -g "$user")" --init-groups env HOME="/home/$user" "$@"
 fi

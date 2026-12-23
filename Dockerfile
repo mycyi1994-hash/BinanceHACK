@@ -19,9 +19,9 @@ COPY --from=build /app/scripts/docker-start.sh ./docker-start.sh
 # restarts and new versions. (No VOLUME line: some hosts refuse images that have one.)
 RUN mkdir -p /data && chown node:node /data
 EXPOSE 8787
-# "Are you well?" Not only whether the program runs, but whether Telegram and the prices still answer it.
+# "Are you well?" No only when the bot stands still and a new start would help, not when Telegram is away.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=4 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 8787) + '/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 # Starts as root only to hand a freshly mounted /data to the "node" user, then runs as that user.
 ENTRYPOINT ["sh", "/app/docker-start.sh"]
-CMD ["node", "--import", "tsx", "src/bot/main.ts"]
+CMD ["node", "--disable-warning=DEP0151", "--import", "tsx", "src/bot/main.ts"]

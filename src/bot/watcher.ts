@@ -56,11 +56,15 @@ export class Watcher {
     this.log = o.log ?? (() => undefined);
     this.now = o.now ?? Date.now;
     this.startedAt = this.now();
+    o.store.whenLeaving((userId) => {
+      this.lastHere.delete(userId);
+      this.plan(userId, []);
+    });
   }
 
   /** The person is here: their account is watched closely from now on. */
   here(userId: number): void {
-    this.lastHere.set(userId, this.now());
+    if (this.o.store.has(userId)) this.lastHere.set(userId, this.now());
   }
 
   /** The accounts to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
@@ -109,12 +113,21 @@ export class Watcher {
    * every 15 seconds or so until well past that.
    */
   soon(userId: number): void {
-    // The newest word replaces what was planned after an older one, so looks do not pile up.
+    this.here(userId);
+    this.plan(userId, this.o.store.awaits(userId) ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000]);
+  }
+
+  /** Reads after so many milliseconds each. The newest plan replaces the older one, so looks do not pile up. */
+  private plan(userId: number, at: number[]): void {
     for (const t of this.planned.get(userId) ?? []) clearTimeout(t);
-    const at = this.o.store.awaits(userId) ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
-    const timers = at.map((ms) => setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`)), ms));
-    for (const t of timers) t.unref();
-    this.planned.set(userId, timers);
+    this.planned.delete(userId);
+    const timers = at.map((ms, i) =>
+      setTimeout(() => {
+        if (i === at.length - 1) this.planned.delete(userId);
+        void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`));
+      }, ms).unref(),
+    );
+    if (timers.length) this.planned.set(userId, timers);
   }
 
   /** Looks at the ordinary deposit address: tells the user when cash is waiting there, and helps with gas. */

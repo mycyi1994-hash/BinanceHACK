@@ -60,6 +60,19 @@ describe('a server that never answers', () => {
     await expect(inTime(1000, async () => Promise.reject(new Error('no')))).rejects.toThrow('no');
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('is also called off when somebody else says so, before it began or while it runs, and leaves nobody listening', async () => {
+    const calledOff = (signal: AbortSignal) => new Promise<never>((_, no) => (signal.aborted ? no(new Error('off')) : signal.addEventListener('abort', () => no(new Error('off')))));
+    await expect(inTime(1000, calledOff, AbortSignal.abort())).rejects.toThrow('off');
+    const stop = new AbortController();
+    const [on, off] = [vi.spyOn(stop.signal, 'addEventListener'), vi.spyOn(stop.signal, 'removeEventListener')];
+    for (let i = 0; i < 3; i++) await inTime(1000, async () => i, stop.signal);
+    expect(off.mock.calls).toEqual(on.mock.calls);
+    expect(on).toHaveBeenCalledTimes(3);
+    const running = inTime(1000, calledOff, stop.signal);
+    stop.abort();
+    await expect(running).rejects.toThrow('off');
+  });
 });
 
 describe('prices', () => {

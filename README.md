@@ -179,7 +179,7 @@ And these see more than a stranger does:
 | Who | What they see | What they cannot do |
 |---|---|---|
 | **AnomaPay's servers** | Each trade, because they make the proof, and which trades belong to one account | Sign for you. They are not told a name |
-| **The bot's server** | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, your Telegram number and your deposit address. It writes them down only encrypted, but it holds the password too. See-only keys cannot be changed, so whoever copied them goes on seeing until you open a new account. The app inside Telegram comes from this server, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
+| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, your Telegram number and your deposit address. They are written down only encrypted, but the password lies on the same server. See-only keys cannot be changed, so whoever copied them goes on seeing until you open a new account. The app inside Telegram comes from this server, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
 | **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone shows the screens and stores your key, so you trust it the way you trust the phone |
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. Then nobody warns you
@@ -197,9 +197,12 @@ What the project itself takes care not to give away:
   node that is asked about your deposit address.
 - The pages may talk only to the servers they need, and the browser enforces it. There is no analytics, and
   no script or font from elsewhere, except Telegram's own script when the app runs inside Telegram.
-- The bot's log and its messages to the operator leave out addresses, transactions and Telegram numbers. Its
-  data file is encrypted as a whole: a stolen copy without the password `DATA_KEY` says nothing about anybody.
-- `/forget` makes the bot delete everything it knows about you. It asks once more first.
+- The bot's log and its messages to the operator leave out addresses, transactions and Telegram numbers. With
+  real money its data file is encrypted as a whole: a stolen copy without the password `DATA_KEY` says nothing
+  about anybody. (A bot that only offers practice also runs without a password. Its file then holds Telegram
+  numbers in the clear.)
+- `/forget` makes the bot delete everything it knows about you, after asking once: at once, and from the older
+  copies of its file next to it as well. Backups that the hosting company makes are out of its reach.
 
 Further limits:
 
@@ -209,7 +212,9 @@ Further limits:
 - **A bot that only looks like this one** can show you a copy of these screens and take what you type there.
   Look at the name above the chat, [@AnomaEASYbot](https://t.me/AnomaEASYbot), before you open an account or
   type your 24 words. The real screens close when another bot opens them.
-- **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage.
+- **There is no lock in the app.** Whoever holds your unlocked phone sees everything and can pay.
+- **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage. Any page
+  published at the same address, `mycyi1994-hash.github.io`, could read it, so nothing else may be published there.
 - **AnomaPay is closed in some countries**, among them the United States. Practice works everywhere.
 - AnomaPay's terms allow personal use by adults. This project charges nothing.
 
@@ -224,7 +229,7 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | More than 400 tests, no network needed |
+| The code | More than 500 tests, no network needed |
 | The phone app | Pressed through in a real browser: `npm run walk:money`, 180 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
@@ -275,16 +280,19 @@ Any host works that runs a Docker image all the time, gives it an https address 
 1. Sign in with GitHub: a trial account that Railway has not verified gets limited outgoing connections, and
    the bot has to reach Telegram. Then **New Project → GitHub repo**, and pick this repository. Railway
    builds the `Dockerfile`. The trial stops after 30 days or when its 5 dollars are spent.
-2. Under **Variables**, add `BOT_TOKEN`, `MODE` = `live`, `DATA_KEY` (any phrase of 20 characters or more,
-   made up by you and kept) and `PORT` = `8787`.
+2. Under **Variables**, add `BOT_TOKEN`, `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`: let a password manager
+   make one of 20 characters or more, and keep it there. Add `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` as well.
+   With it an old version may finish its last messages when a new one goes up; by itself Railway gives it no time
+   at all.
 3. Add a **Volume** with the mount path `/data`. What the bot knows about people lies there in one file,
    encrypted with `DATA_KEY`. Without the volume it is gone with every new version, and without the key nobody
    can read it, you neither.
 4. Under **Settings → Networking → Public Networking**, press **Generate Domain** (port `8787`).
 5. Deploy again, so that the server starts with its domain. The log should end with
-   `bot starting in live mode on bsc, phone screens at https://…`, and `/health` answers `ok`.
-6. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. From then on it
-   tells you when something breaks.
+   `bot starting in live mode on bsc, phone screens at https://…`, and `/health` answers `ok`. If something is
+   not set rightly, the log says what, in one line.
+6. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. It greets you there
+   at every start, and tells you when something breaks.
 7. In `site/index.html`, change `<meta name="bot" content="no"` to `yes` and run `npm run site:build`. The
    web page then leads to the bot.
 
@@ -296,7 +304,12 @@ list of coins are sent. The bot says in its help that it does so, shows what Cla
 whether that is right; the same limits and the same approval on the phone apply after that.
 
 The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
-talks to AnomaPay. Only one copy of the bot may run with one token.
+talks to AnomaPay.
+
+The bot sits out an outage of Telegram, of AnomaPay or of the price list, and goes on by itself. Only one copy may
+run with one token and one data file: a second one waits until the first has stopped, so a new version takes over
+with everything the old one knew. If the file is ever damaged, the bot goes on with the copy from its last start,
+keeps the damaged one, and tells you.
 
 ## Where things are
 
@@ -310,7 +323,8 @@ src/core/     the parts that need no Telegram and no server: used by the phone, 
   hiding, trail, crowd        how well a trade is hidden
   outside     reads a public record the way a stranger would
   rules, schedule, ledger     limits, alerts, scheduled buys, profit
-src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage
+src/bot/      the server: the conversation (engine), Telegram, the watcher, the API for the phone, storage;
+              main.ts starts it, and settings.ts lists all that can be set
 miniapp/      the phone app, inside Telegram or alone in a browser
 site/         the web page, with the bot's own code in it
 scripts/      prove-server, check-chain, the walks through the screens, the pictures, the film

@@ -11,7 +11,8 @@ import type { Wallet } from './wallet';
 /** What the bot knows about the person. Only inside Telegram. */
 export interface Me {
   mode: 'practice' | 'live';
-  lang: Lang;
+  /** Nothing as long as the bot does not know this person. */
+  lang: Lang | null;
   practising: boolean;
   hasAccount: boolean;
   payAddress: string | null;

@@ -1,0 +1,320 @@
+// What the bot keeps on its disk: that it is there again after a start, that nobody else can read it
+// or slip something in, and that it is gone, also from older copies, when a person wants that.
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Engine, type Reply } from '../src/bot/engine.js';
+import { Sealer, Store } from '../src/bot/store.js';
+import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
+import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { PracticePrices } from '../src/core/prices.js';
+import { initSdkNode } from '../src/core/sdk-node.js';
+
+const chain = chainOf(SNAPSHOT);
+const text = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
+const folders: string[] = [];
+const newFile = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'store-'));
+  folders.push(dir);
+  return join(dir, 'store.json');
+};
+/** Everything that lies next to the data file, and all that can be read in it. */
+const nextTo = (file: string) => readdirSync(dirname(file)).sort();
+const allOf = (file: string) => nextTo(file).map((f) => readFileSync(join(dirname(file), f), 'utf8')).join();
+const PHRASE = 'a phrase of twenty characters';
+const key = new Sealer(PHRASE);
+
+beforeAll(() => initSdkNode());
+afterEach(() => vi.useRealTimers());
+afterAll(() => folders.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+/** A file in which this person is known, in this language. */
+const saved = (file: string, sealer?: Sealer, id = 77001) => {
+  const store = new Store(file, sealer);
+  store.meet(id);
+  store.update(id, (u) => (u.lang = 'ko'));
+  store.flush();
+  return store;
+};
+
+describe('what lies on the disk', () => {
+  it('is there again after a start, and for this program only', () => {
+    const file = join(dirname(newFile()), 'deep', 'store.json');
+    saved(file);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    const again = new Store(file);
+    expect([again.user(77001).lang, again.notice]).toEqual(['ko', undefined]);
+  });
+
+  it('knows a person from the first moment, before anything else about them has changed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const file = newFile();
+    new Store(file).meet(77001);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(new Store(file).has(77001)).toBe(true);
+  });
+
+  it('does not keep the program running, and is not written twice for one change', () => {
+    const file = newFile();
+    const store = new Store(file);
+    const holding = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+    const before = holding();
+    store.meet(77001);
+    expect(holding()).toBe(before);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const other = new Store(newFile());
+    other.meet(77001);
+    expect(vi.getTimerCount()).toBe(1);
+    other.flush();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is encrypted as a whole once there is a key, also what was written without', () => {
+    const file = newFile();
+    saved(file);
+    expect(readFileSync(file, 'utf8')).toContain('77001');
+    new Store(file, key);
+    for (const f of [file, `${file}.bak`]) expect(Buffer.from(readFileSync(f, 'utf8'), 'base64').toString('latin1') + readFileSync(f, 'utf8')).not.toMatch(/77001|users/);
+    expect(new Store(file, new Sealer(PHRASE)).user(77001).lang).toBe('ko');
+  });
+
+  it.each([['with a key', key], ['without one', undefined]])('may have grown to twenty megabytes, %s', (_, sealer) => {
+    const file = newFile();
+    const store = saved(file, sealer);
+    store.update(77001, (u) => (u.trail = Array.from({ length: 200_000 }, (_, at) => ({ kind: 'trade' as const, at, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 } }))));
+    store.flush();
+    expect(statSync(file).size).toBeGreaterThan(20 * 2 ** 20);
+    const again = new Store(file, sealer);
+    expect([again.user(77001).trail!.length, again.notice]).toEqual([200_000, undefined]);
+  });
+
+  it('can be one from an earlier version, which knew less about a person', async () => {
+    const file = newFile();
+    const now = Date.UTC(2026, 11, 22, 3);
+    // As the first version wrote it: no language, no clock, no profit line, no past, no alerts.
+    const person = { id: 5, rules: { maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10 }, cash: 20, positions: [{ symbol: 'PEPE', amount: 1_000_000, cost: 12 }], spent: { day: '', amount: 0 } };
+    const account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: 'x', createdAt: 1 };
+    writeFileSync(file, JSON.stringify({ users: { 5: { ...person, account }, 6: person }, orders: { a: { id: 'a', userId: 5, side: 'buy', symbol: 'PEPE', sellAmount: '10', expected: '1', status: 'pending', createdAt: now, expiresAt: now + 60_000 } } }));
+    const store = new Store(file);
+    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+    engine.see(5, 'en');
+    for (const said of ['menu', 'balance', 'limits', 'alerts', 'plans', 'eye', 'deposit', 'withdraw', 'sell', 'buy 10 pepe', 'cancel', 'practice']) expect(text(await engine.onText(5, said)), said).not.toMatch(/undefined|NaN|null/);
+    expect(text(await engine.onText(5, 'limits'))).toContain('Tell me when a coin rises: +50%');
+    // PEPE is worth 9.4 now, which is more than ten percent below the 12 that were paid.
+    expect((await engine.tick()).map((w) => [w.userId, /is down/.test(w.reply.text)])).toEqual([[5, true]]);
+    expect(text(await engine.onText(6, 'balance'))).toContain('You have no account here yet');
+  });
+
+  it('is written a moment after a change, again every minute while the disk takes nothing, and whole once it does', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const file = newFile();
+    const store = saved(file);
+    const kept = () => JSON.parse(readFileSync(file, 'utf8')).users['77001'].lang;
+    store.update(77001, (u) => (u.lang = 'en'));
+    expect(kept()).toBe('ko');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(kept()).toBe('en');
+
+    const told: unknown[] = [];
+    store.onTrouble = (e) => void told.push(e);
+    rmSync(dirname(file), { recursive: true });
+    store.update(77001, (u) => (u.lang = 'ko'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(told).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(told).toHaveLength(3);
+    // Nobody changes anything any more, and still nothing is lost.
+    mkdirSync(dirname(file));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([kept(), told.length]).toEqual(['ko', 3]);
+  });
+
+  it('is written less often when writing takes long, so that the bot can answer in between', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let written = 0;
+    class Slow extends Sealer {
+      override seal(plain: string): string {
+        written += 1;
+        for (const end = performance.now() + 100; performance.now() < end; );
+        return super.seal(plain);
+      }
+    }
+    const store = saved(newFile(), new Slow(PHRASE));
+    written = 0;
+    for (let i = 0; i < 50; i++) {
+      store.update(77001, (u) => (u.cash = i));
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    // Five seconds: with a tenth of a second for each writing it is busy for no more than half of one.
+    expect(written).toBeGreaterThan(1);
+    expect(written).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('a file that cannot be read', () => {
+  const damage = (file: string) => {
+    const good = readFileSync(file, 'utf8');
+    const bad = good.startsWith('{') ? good.slice(0, 20) : `${good.slice(0, 80)}AAAA${good.slice(84)}`;
+    writeFileSync(file, bad);
+    return bad;
+  };
+
+  it.each([['with a key', key], ['without one', undefined]])('is put aside and never written over, and the bot goes on with the copy from the last start, %s', async (_, sealer) => {
+    const file = newFile();
+    saved(file, sealer);
+    new Store(file, sealer);
+    const [first, store] = [damage(file), new Store(file, sealer)];
+    expect(store.user(77001).lang).toBe('ko');
+    expect(store.notice).toMatch(/^store\.json cannot be read: .* went on with the copy from the last start, .* kept as store\.json\.damaged-/);
+    const second = damage(file);
+    // They are told apart by the time.
+    await new Promise((ok) => setTimeout(ok, 5));
+    new Store(file, sealer);
+    const aside = nextTo(file).filter((f) => f.includes('.damaged-'));
+    expect(aside).toHaveLength(2);
+    expect(aside.map((f) => readFileSync(join(dirname(file), f), 'utf8'))).toEqual([first, second]);
+  });
+
+  it('may also be gone while its copy is there', () => {
+    const file = newFile();
+    saved(file);
+    new Store(file);
+    rmSync(file);
+    const store = new Store(file);
+    expect(store.user(77001).lang).toBe('ko');
+    expect(store.notice).toBe('store.json is gone. I went on with the copy from the last start, so what people told me after that is lost.');
+    expect(nextTo(file)).toEqual(['store.json', 'store.json.bak']);
+  });
+
+  const other = new Sealer('another phrase, just as long');
+  class ShortOfMemory extends Sealer {
+    override open(): string {
+      throw new RangeError('Array buffer allocation failed');
+    }
+  }
+  const withAccount = JSON.stringify({ users: { 5: { id: 5, account: { payAddress: 'theirs', depositAddress: '0x', sealedViewKeys: '', createdAt: 1 } } }, orders: {} });
+  /** What lies there at the start, the key set at the start, and what the bot says. It must not begin with an empty memory, which would then be written over all this. */
+  it.each<[string, (file: string) => void, Sealer | undefined, RegExp]>([
+    ['the file and its copy are damaged', (f) => [f, `${f}.bak`].forEach(damage), undefined, /store\.json cannot be read: .* The copy .* does not help either: .* move both away to start with an empty memory/],
+    ['the file is gone and its copy damaged', (f) => (rmSync(f), damage(`${f}.bak`)), undefined, /store\.json is gone\. The copy .* does not help either/],
+    ['they were saved with another key', (f) => void new Store(f, key), other, /cannot be read: DATA_KEY does not open it\. .* Set the DATA_KEY they were saved with/],
+    ['they were saved with a key, and none is set', (f) => void new Store(f, key), undefined, /is encrypted, and DATA_KEY is missing/],
+    ['it is a file of something else', (f) => [f, `${f}.bak`].forEach((x) => writeFileSync(x, '{"name":"something else"}')), undefined, /it is not a file of this bot/],
+    ['a part of it is missing', (f) => (writeFileSync(f, '{"users":{}}'), writeFileSync(`${f}.bak`, '{"orders":{}}')), undefined, /it is not a file of this bot.*it is not a file of this bot/],
+    ['the machine cannot hold it', (f) => void new Store(f, key), new ShortOfMemory(PHRASE), /^Array buffer allocation failed$/],
+    ['the disk does not hand it out', (f) => (rmSync(f), mkdirSync(f)), undefined, /^Nothing can be kept in .*store\.json \(DATA_FILE\): EISDIR/],
+    // Somebody who can write here but does not know the key could have everybody's money sent to an address of theirs.
+    ['it holds accounts in the clear, although a key is set', (f) => writeFileSync(f, withAccount), key, /holds accounts and is not encrypted, although DATA_KEY is set/],
+    ['its copy holds accounts in the clear, although a key is set', (f) => (rmSync(f), writeFileSync(`${f}.bak`, withAccount)), key, /holds accounts and is not encrypted/],
+  ])('stops the start and stays as it is when %s', (_, before, sealer, said) => {
+    const file = newFile();
+    saved(file);
+    new Store(file);
+    before(file);
+    const state = () => nextTo(file).map((f) => [f, statSync(join(dirname(file), f)).isDirectory() || readFileSync(join(dirname(file), f), 'utf8')]);
+    const found = state();
+    expect(() => new Store(file, sealer)).toThrow(said);
+    expect(state()).toEqual(found);
+  });
+});
+
+describe('what a person wants gone', () => {
+  const HER = 77001;
+  const newAccount = () => {
+    const seed = newSeed();
+    return { payAddress: payAddressOf(keyringFromSeed(seed)), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyringFromSeed(seed)) };
+  };
+  /** A bot that has been running for a while: with an account, an order, a copy from its last start and a damaged file put aside. */
+  async function running() {
+    const file = newFile();
+    const open = () => {
+      const store = new Store(file);
+      return { store, engine: new Engine({ store, sealer: key, chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test' }) };
+    };
+    const first = open();
+    for (const id of [HER, 88002]) first.engine.see(id, 'en');
+    const account = newAccount();
+    first.engine.onAccount(HER, account);
+    first.store.update(HER, (u) => (u.cash = 100));
+    const [card] = await first.engine.onText(HER, 'buy 10 pepe');
+    const order = new URL(card.buttons![0][0].webApp!).searchParams.get('order')!;
+    first.store.flush();
+    copyFileSync(file, `${file}.damaged-2026-12-01`);
+    const { store, engine } = open();
+    for (const trace of [String(HER), order, account.payAddress, account.depositAddress]) expect(allOf(file).split(trace).length, trace).toBeGreaterThan(3);
+    return { file, store, engine, account, order };
+  }
+
+  it('is gone from the file and from every older copy at once', async () => {
+    const { file, engine, account, order } = await running();
+    const [ask] = await engine.onText(HER, '/forget');
+    expect(text(await engine.onButton(HER, ask.buttons![0][0].data!))).toContain('I know nothing about you any more');
+    for (const trace of [String(HER), order, account.payAddress, account.depositAddress]) expect(allOf(file)).not.toContain(trace);
+    expect(allOf(file)).toContain('88002');
+    expect(nextTo(file)).toEqual(['store.json', 'store.json.bak']);
+  });
+
+  it('is gone, and after that the copy is again the one from the last start', async () => {
+    const { file, store, engine } = await running();
+    await engine.onButton(HER, 'forget:yes');
+    store.meet(99003);
+    store.flush();
+    const copy = readFileSync(`${file}.bak`, 'utf8');
+    expect([copy.includes('88002'), copy.includes('99003'), readFileSync(file, 'utf8').includes('99003')]).toEqual([true, false, true]);
+  });
+
+  it('is of an account: all that was read or heard of it, and its orders. The rest stays, and so does everybody else’s', async () => {
+    const { store, engine } = await running();
+    engine.onAccount(88002, newAccount());
+    for (const id of [HER, 88002]) {
+      await engine.onStart(id, 'practice');
+      await engine.onText(id, 'buy 5 pepe');
+      store.update(id, (u) => {
+        u.practising = false;
+        const amount = { symbol: 'USDT', amount: 5 };
+        Object.assign(u, { cash: 40, positions: [{ symbol: 'PEPE', amount: 5, cost: 1 }], trail: [{ kind: 'in', at: 1, got: amount }], syncedAt: 1, waitingTold: '5.0000', gasSentFor: u.account!.depositAddress, gasCount: 1, going: [{ id: 'a', at: 1, state: 'done', since: 1, got: amount }], waitForCrowd: true });
+        u.alerts = [{ id: 'x', symbol: 'PEPE', above: true, price: 1, createdAt: 1 } as never];
+      });
+      await engine.onText(id, 'buy 10 pepe');
+    }
+    const [hers, his] = [HER, 88002].map((id) => structuredClone(store.user(id)));
+    const his2 = store.pending(88002).length;
+    expect(store.pending(HER).map((o) => o.practice === true).sort()).toEqual([false, false, true]);
+    expect(store.dropAccount(HER)).toBe(true);
+    const { account: _1, trail: _2, syncedAt: _3, waitingTold: _4, gasSentFor: _5, going: _6, waitForCrowd: _7, ...rest } = hers;
+    expect(JSON.parse(JSON.stringify(store.user(HER)))).toEqual(JSON.parse(JSON.stringify({ ...rest, cash: 0, positions: [] })));
+    expect(store.pending(HER).map((o) => o.practice)).toEqual([true]);
+    expect([store.user(88002), store.pending(88002).length]).toEqual([his, his2]);
+  });
+
+  it('so are the keys and addresses of an account that is no longer watched, or that gave way to another one', async () => {
+    const off = await running();
+    expect(text(off.engine.stopWatching(HER))).toContain('I deleted its see-only keys');
+    const swapped = await running();
+    const next = newAccount();
+    swapped.engine.onAccount(HER, next, { swap: true });
+    for (const { file, account, order } of [off, swapped]) {
+      for (const trace of [order, account.payAddress, account.depositAddress]) expect(allOf(file)).not.toContain(trace);
+      expect(allOf(file)).toContain(String(HER));
+    }
+    swapped.store.flush();
+    expect(new Store(swapped.file).user(HER).account?.payAddress).toBe(next.payAddress);
+  });
+
+  it('is not called gone while the disk does not take the change, and goes as soon as it does', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { file, store, engine, account } = await running();
+    store.onTrouble = () => undefined;
+    // The place where the new file is put together is taken.
+    mkdirSync(`${file}.tmp`);
+    expect(text(engine.stopWatching(HER))).toContain('an older copy still lies there. I try again every minute');
+    expect(text(await engine.onButton(HER, 'forget:yes'))).toMatch(/Forgotten, but not yet erased.*I try again every minute/s);
+    expect(store.has(HER)).toBe(false);
+    rmSync(`${file}.tmp`, { recursive: true });
+    expect(allOf(file)).toContain(account.payAddress);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(allOf(file)).not.toContain(account.payAddress);
+    expect(existsSync(`${file}.damaged-2026-12-01`)).toBe(false);
+  });
+});

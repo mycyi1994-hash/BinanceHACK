@@ -3,10 +3,10 @@
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
-import { type Rules, DEFAULT_RULES, RULE_CHOICES } from '../core/rules.js';
+import { type Rules, DEFAULT_RULES, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
-import { type UserRecord, leaveAccount } from './records.js';
+import type { UserRecord } from './records.js';
 import { type Reply, within } from './reply.js';
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
@@ -171,9 +171,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return { text: w.ruleAsk[rule], buttons: [choices.map((n) => choice(n, label(n))), [choice(null, money ? w.b.noLimit : w.b.off)], [{ text: w.b.back, data: 'rules' }]] };
   }
 
-  /** False when there is no such limit or the number makes no sense. */
-  function setRule(u: UserRecord, rule: keyof Rules, value: number | null): boolean {
-    if (!Object.hasOwn(RULE_CHOICES, rule) || (value !== null && !(value > 0 && value <= 1_000_000))) return false;
+  /** False when it cannot be set like this. */
+  function setRule(u: UserRecord, rule: string, value: number | null): boolean {
+    if (!isRule(rule, value)) return false;
     store.update(u.id, (x) => {
       x.rules[rule] = value;
       // A new line is a new wish: what was told about the old one says nothing about it.
@@ -195,20 +195,17 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** Takes out everything kept about this person. Their money is not touched: its key was never here. */
   function forget(u: UserRecord): Reply {
     const { forgotten } = words(u);
-    store.remove(u.id);
-    return { text: forgotten };
+    return { text: forgotten(store.remove(u.id)) };
   }
 
   /** The person switched the bot's watching off on the phone: the see-only keys and what was read with them go. */
   function stopWatching(u: UserRecord): Reply[] {
     if (!hasAccount(u)) return [];
-    store.dropOrders(u.id);
     store.update(u.id, (x) => {
-      leaveAccount(x);
       x.hadAccount = true;
       x.plans = x.plans?.filter((p) => p.practice);
     });
-    return [{ text: words(u).notWatching }];
+    return [{ text: words(u).notWatching(store.dropAccount(u.id)) }];
   }
 
   return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, secretSeen, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };

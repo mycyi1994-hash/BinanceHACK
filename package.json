@@ -9,7 +9,7 @@
     "node": ">=22.9"
   },
   "scripts": {
-    "bot": "node --env-file-if-exists=.env --import tsx src/bot/main.ts",
+    "bot": "node --disable-warning=DEP0151 --env-file-if-exists=.env --import tsx src/bot/main.ts",
     "miniapp:dev": "vite --config miniapp/vite.config.ts",
     "miniapp:build": "vite build --config miniapp/vite.config.ts",
     "preview:chat": "tsx --disable-warning=DEP0151 scripts/preview-chat.ts",

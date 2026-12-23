@@ -239,7 +239,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
         bookTag(u, o.practice === true) +
         (side === 'buy' ? w.bought(c, received, given) : w.sold(c, given, received)) +
         (o.practice ? w.cashLeft(u.practice!.cash) : o.elsewhere ? w.elsewhere(side) : o.onChain ? '' : w.soonInBalance) +
-        (o.elsewhere ? '' : w.record(line, o.practice === true, o.first === true)),
+        (o.elsewhere ? '' : w.record(line, o.practice === true, o.first === true)) +
+        (o.hash ? w.recordNote : ''),
       buttons: [
         [{ text: w.b.eye, data: `${BELOW}eye` }],
         ...(o.hash ? [[{ text: w.b.publicRecord, url: `https://bscscan.com/tx/${o.hash}` }]] : []),
@@ -252,9 +253,10 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
 
   /** A practice trade made on the phone's own trade screen. */
   async function practiceTrade(userId: number, side: 'buy' | 'sell', symbol: string, units: number): Promise<{ received: number } | { error: 'not-practising' | 'no-price' | 'not-enough' }> {
+    const px = tokenOf(symbol) && (await priceOf(symbol));
+    // Looked up after the wait: the person may have left practice, or been forgotten, by now.
     const u = store.user(userId);
     if (!u.practice || !practising(u) || !tokenOf(symbol)) return { error: 'not-practising' };
-    const px = await priceOf(symbol);
     if (px === undefined) return { error: 'no-price' };
     try {
       const { book, received } = tradePretend(u.practice, side, symbol, units, px, clock());
@@ -270,9 +272,9 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   }
 
   async function practiceSend(userId: number, symbol: string, units: number, open: boolean): Promise<{ ok: true } | { error: 'not-practising' | 'no-price' | 'not-enough' }> {
+    const px = symbol === CASH_SYMBOL ? 1 : tokenOf(symbol) && (await priceOf(symbol));
     const u = store.user(userId);
     if (!u.practice || !practising(u) || !(symbol === CASH_SYMBOL || tokenOf(symbol))) return { error: 'not-practising' };
-    const px = symbol === CASH_SYMBOL ? 1 : await priceOf(symbol);
     if (px === undefined) return { error: 'no-price' };
     try {
       const book = sendPretend(u.practice, symbol, units, open, clock(), px);
