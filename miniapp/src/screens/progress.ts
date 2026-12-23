@@ -1,5 +1,6 @@
 // What a money step looks like while it is on its way, and the two ways it can end that are not
 // success: it failed, or nobody knows yet.
+import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { givenOf, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
@@ -10,6 +11,7 @@ import { explain } from '../trouble';
 import { coin, disc, note, pill, remark, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat, toLog } from './message';
+import { over } from './order';
 import { receipt } from './receipt';
 
 /** Wherever the step stands: on its way, done, failed, or nobody knows. */
@@ -84,25 +86,25 @@ const pending: Screen = () => {
     return Boolean(end && !end.ok && end.pending);
   };
   if (!open()) return outcome();
-  const askNow = async () => {
-    if (state.wallet) await askAgain(state.wallet);
+  /** What is known so far. It may have arrived or not, and if it has, AnomaPay may be at it still. */
+  const known = () => {
+    const { accepted, heard } = job()!;
+    return !accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub;
   };
   message({
-    head: w.head, sub: w.sub, mark: ['wait', 'warn'],
+    head: w.head, sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
     more: `<div class="notices">${remark('alert', w.warn, 'warn')}</div><p class="sub">${w.then}</p>`,
     ways: [
       { id: 'ask', text: w.ask, go: async () => {
-        await askNow();
+        await askAgain();
         if (open()) toast(w.still, true);
       } },
       { ...toAccount(), kind: 'bare' }, toLog(),
     ],
     open: (page) => {
-      watch(page, () => {
-        if (!open()) outcome();
-      });
+      watch(page, () => (open() ? page.fill('known', known()) : outcome()));
       repeat(page, async () => {
-        await askNow();
+        await askAgain();
         return 20_000;
       });
     },
@@ -113,7 +115,11 @@ const pending: Screen = () => {
 const failed = (j: Job): Screen => () => {
   const w = t().failed;
   const { end, again, order } = j;
+  const error = end && !end.ok ? end.error : undefined;
+  // The bot did not give the order away, and will not.
+  const last = order && over(error);
+  if (last) return last();
   // An order that AnomaPay had and turned down is over for the chat too.
-  const retry = again && !(order && j.handed) ? [{ id: 'again', text: t().retry, go: () => turnInto(again) }] : [];
-  message({ head: w.head, sub: end && !end.ok ? explain(end.error, state.lang) : '', mark: ['x', 'bad'], ways: [...retry, { ...(order ? toChat() : toAccount()), kind: retry.length ? 'soft' : 'main' }, toLog()] })();
+  const retry = again && !(order && j.accepted) ? [{ id: 'again', text: t().retry, go: () => turnInto(again) }] : [];
+  message({ head: w.head, sub: explain(error, state.lang), mark: ['x', 'bad'], ways: [...retry, { ...(order ? toChat() : toAccount()), kind: retry.length ? 'soft' : 'main' }, toLog()] })();
 };

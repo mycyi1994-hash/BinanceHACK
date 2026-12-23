@@ -7,6 +7,7 @@ import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, toUnits } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
+import { tailOf } from '../../src/core/format';
 import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { inTime } from '../../src/core/patience';
@@ -38,7 +39,7 @@ type Seed = Uint8Array<ArrayBuffer>;
 export const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
 const seedOf = (text: string) => hexToBytes(text as Hex) as Seed;
 /** Enough to tell this phone's accounts apart, and no address. */
-const tail = (w: Wallet) => w.payAddress.slice(-12);
+const tail = (w: Wallet) => tailOf(w.payAddress);
 const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 // ---------- the person ----------
@@ -155,7 +156,7 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
   state.missing = undefined;
   state.wallet = wallet;
   letGo();
-  resume(wallet);
+  resume();
   return wallet;
 }
 

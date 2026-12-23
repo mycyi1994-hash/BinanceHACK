@@ -45,7 +45,7 @@ async function bodyOf(req: IncomingMessage, limit = 16_384): Promise<Record<stri
   throw new BadRequest();
 }
 
-const ORDER_PATH = /^\/api\/order\/([A-Za-z0-9_-]{6,32})(\/result|\/approve)?$/;
+const ORDER_PATH = /^\/api\/order\/([A-Za-z0-9_-]{6,32})(\/take|\/back|\/result|\/approve)?$/;
 
 export function createMiniAppServer(o: ServerOptions) {
   const file = fileServer(o.staticDir);

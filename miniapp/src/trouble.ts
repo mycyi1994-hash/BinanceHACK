@@ -43,7 +43,7 @@ const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) 
 
 /** Any failure as one sentence (HTML). */
 export function explain(e: unknown, lang: Lang): string {
-  const t = PHONE[lang].trouble;
+  const { trouble: t, pending } = PHONE[lang];
   if (e instanceof Trouble) {
     const p = e.problem;
     switch (p.code) {
@@ -57,7 +57,7 @@ export function explain(e: unknown, lang: Lang): string {
       default: return t[p.code];
     }
   }
-  if (e instanceof PendingError) return t.pending;
+  if (e instanceof PendingError) return `${e.requestId ? pending.sub : pending.cut} ${pending.warn}`;
   if (e instanceof InsufficientResourcesError) return t.short;
   if (e instanceof FeeRose) return t.feeRose;
   if (e instanceof FeeUnsettled) return t.feeMoves;

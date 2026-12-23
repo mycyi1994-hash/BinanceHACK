@@ -11,6 +11,7 @@ import { balancesOf, loadAccount } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
 import { type ChainSettings, type TokenInfo, NETWORK, chainOf, exactUnits, fromUnits } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
+import { tailOf } from '../../src/core/format';
 import { costsOf } from '../../src/core/history';
 import { mostPieces, reachOf } from '../../src/core/pieces';
 import { FeeRose, bestQuote, settleFee, swapRequestBuilder } from '../../src/core/swap';
@@ -76,7 +77,7 @@ export class Wallet implements Purse {
     this.keyring = keyringFromSeed(seed);
     this.depositAccount = depositAccountFromSeed(seed);
     this.payAddress = payAddressOf(this.keyring);
-    const mine = this.payAddress.slice(-12);
+    const mine = tailOf(this.payAddress);
     this.spent = new Recent(`spent-v1-${mine}`, 10 * 60_000);
     this.coming = new Recent(`coming-v1-${mine}`, 3 * 60_000);
   }
@@ -120,7 +121,7 @@ export class Wallet implements Purse {
   async balances(): Promise<Balances> {
     const chain = await this.chain();
     const v = viewKeysOf(this.keyring);
-    const { unspent, steps } = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain);
+    const { unspent, steps, records } = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain);
     const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling } = this.usable(unspent);
@@ -132,7 +133,8 @@ export class Wallet implements Purse {
     };
     const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
     // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
-    return { bySymbol, unspent: usable, listed: new Set(unspent.map(recordId)), synced: here ? here.synced : bySymbol.size > 0, settling, past: steps, costs };
+    const synced = here ? here.synced : bySymbol.size > 0;
+    return { of: this.payAddress, bySymbol, unspent: usable, own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])), synced, settling, past: steps, costs };
   }
 
   /**
@@ -175,22 +177,26 @@ export class Wallet implements Purse {
 
   private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}, fee?: number): Promise<Done> {
     step('sending', 0);
+    const request = this.signed(parameters, fee);
+    await options.handing?.(request);
+    // Set aside before it is handed over, and not only once AnomaPay has answered: the app may be
+    // closed in between. They come back when AnomaPay says that nothing became of the request, and
+    // after a while without any word from it.
+    this.spent.add(request.used);
     // Asked alongside, like the official app does: how long AnomaPay expects to need right now.
     const expected = this.backend.estimateDuration(chain.chain, parameters).catch(() => USUAL_SECONDS);
-    const request = this.signed(parameters, fee);
-    options.handing?.(request);
     const taken = await this.backend.submit(chain.chain, parameters).catch((e: unknown) => {
       // A plain no from AnomaPay: nothing happened. With anything else (a broken line, a server that
       // fell over while it was working on it) the request may have arrived all the same.
-      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) {
+        this.spent.drop(request.used);
+        throw e;
+      }
       log(`no clear answer to the request, so it may be on its way (${String(e)})`);
       return undefined;
     });
-    // Like in the official app, the records are set aside from here on, and come back only when
-    // AnomaPay itself says the transaction failed.
-    this.spent.add(request.used);
     const requestId = taken?.requestId;
-    if (!requestId) throw new PendingError('(no answer)');
+    if (!requestId) throw new PendingError('');
     log(`request accepted: ${requestId}`);
     const at = Date.now();
     options.accepted?.(requestId);
@@ -213,7 +219,10 @@ export class Wallet implements Purse {
       result = await this.backend.waitFor(requestId, patience, this.patience.pause, (stage) => {
         log(`request ${requestId}: ${stage} after ${seconds()} s`);
         const known = WORKING.find((s) => s === stage);
-        if (known) step(known);
+        if (!known) return;
+        // As long as AnomaPay is at it, these records are tied up, however long that takes.
+        this.spent.add(used);
+        step(known);
       });
     } catch (e) {
       log(`request ${requestId}: outcome not known (${String(e)})`);

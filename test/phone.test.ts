@@ -206,9 +206,13 @@ describe('the account on this phone', () => {
     const a = await app.newAccount();
     let end!: (e: unknown) => void;
     const paid = { symbol: 'USDT', amount: 10 };
-    app.job.start({ what: { kind: 'buy', paid, got: { symbol: 'PEPE', amount: 1 } }, practice: false, account: a.payAddress }, (_step, { handing }) => (handing!({ used: ['u'], made: ['m'] }), new Promise((_, not) => (end = not))));
+    app.job.start({ what: { kind: 'buy', paid, got: { symbol: 'PEPE', amount: 1 } }, practice: false, account: a.payAddress }, async (_step, { handing }) => {
+      await handing!({ used: ['u'], made: ['m'] });
+      return new Promise((_, not) => (end = not));
+    });
+    await vi.waitFor(() => expect(end).toBeDefined());
     for (const change of [() => app.secondAccount(), () => app.openWallet(a.seed), () => app.removeAccount(a)]) await expect(change()).rejects.toEqual(problem('busy'));
-    end(new app.PendingError('(no answer)'));
+    end(new app.PendingError(''));
     await vi.waitFor(() => expect(app.job.job()?.end).toMatchObject({ pending: true }));
     // Nobody knows yet how it ended. That is a matter of the first account, not of the second.
     await app.secondAccount();
@@ -349,7 +353,7 @@ describe('what the bot answers', () => {
 });
 
 describe('the balance on the screen', () => {
-  const empty: Balances = { bySymbol: new Map(), unspent: [], listed: new Set(), synced: true, settling: false, past: [], costs: new Map() };
+  const empty: Balances = { bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
   /** An account whose readings the test decides. */
   function played(app: Awaited<ReturnType<typeof open>>, cash = 0) {
     const wallet = {

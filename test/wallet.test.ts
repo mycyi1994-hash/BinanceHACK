@@ -149,7 +149,7 @@ async function owned(wallet: Wallet, token: TokenInfo, amount: string): Promise<
 /** An account that has this much, in so many equal pieces. */
 async function holding(wallet: Wallet, token: TokenInfo, amount: string, pieces = 1): Promise<Balances> {
   const unspent = await Promise.all(Array.from({ length: pieces }, () => owned(wallet, token, String(Number(amount) / pieces))));
-  return { bySymbol: new Map([[token.symbol, toUnits(amount, token.decimals)]]), unspent, listed: new Set(), synced: true, settling: false, past: [], costs: new Map() };
+  return { bySymbol: new Map([[token.symbol, toUnits(amount, token.decimals)]]), unspent, of: wallet.payAddress, own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
 }
 /** What a refusal is about, without its wording. */
 const refusal = (code: string) => ({ problem: { code } });
@@ -279,9 +279,9 @@ describe('the phone wallet against stand-in servers', () => {
     world.outcome = { status: 'pending' };
     const e = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step).catch((x) => x);
     expect(e).toBeInstanceOf(PendingError);
-    expect(explain(e, 'ko')).toContain('지금 다시 하지 마세요');
+    expect(explain(e, 'ko')).toContain('지금 같은 것을 다시 하지 마세요');
     expect(explain(e, 'ko')).not.toContain('실패');
-    expect(explain(e, 'en')).toContain('Do not try again now');
+    expect(explain(e, 'en')).toMatch(/Your request is with AnomaPay.*do not do the same thing again now/);
     expect(explain(e, 'en')).not.toContain('fail');
     // The same money must not be offered for a second try while the first may still go through.
     expect(wallet.usable(bal.unspent)).toEqual({ usable: [], settling: true });
@@ -300,7 +300,7 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.submitted).toEqual([]);
 
     let signed: Signed | undefined;
-    const done = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, { handing: (r) => (signed = r) });
+    const done = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, { handing: async (r) => void (signed = r) });
     expect(done).toEqual({ txHash: '0xfeed', fee: 0.05 });
     expect(world.submitted).toHaveLength(1);
     const sent = world.submitted[0];
@@ -450,7 +450,7 @@ describe('the phone wallet against stand-in servers', () => {
     const all = await wallet.prepareSend(usdt, 'all', friend, next);
     expect(all).toEqual({ amount: toUnits('49.95', 18), fee: toUnits('0.05', 18), rest: 0n });
     let handed: Signed | undefined;
-    await wallet.sendOut(usdt, all.amount, friend, next.unspent, step, { shownFee: all.fee, handing: (r) => (handed = r) });
+    await wallet.sendOut(usdt, all.amount, friend, next.unspent, step, { shownFee: all.fee, handing: async (r) => void (handed = r) });
     expect(quantities(created(world.submitted[1])).filter((q) => q > 0n)).toEqual([toUnits('0.05', 18), toUnits('49.95', 18)]);
     // Nothing comes back, so there is nothing to wait for.
     expect(handed!.made).toEqual([]);
@@ -489,9 +489,22 @@ describe('the phone wallet against stand-in servers', () => {
       world.submit = how;
       const e = await again.swap(usdt, pepe, p.amount, p.quote, theirs.unspent, step, { shownFee: p.fee }).catch((x) => x);
       expect(e).toBeInstanceOf(PendingError);
+      // Whether AnomaPay has it is not known, and so not claimed.
+      expect(explain(e, 'en')).toMatch(/It may have reached AnomaPay or not\. .*do not do the same thing again now/);
       expect(again.usable(theirs.unspent)).toEqual({ usable: [], settling: true });
     }
     expect(taken).toBe(0);
+  });
+
+  it('hands nothing over when that is not allowed after all, and the money stays free', async () => {
+    const wallet = new Wallet(newSeed());
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    const accepted = vi.fn();
+    const no = wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, { shownFee: p.fee, accepted, handing: async () => Promise.reject(new Error('taken')) });
+    await expect(no).rejects.toThrow('taken');
+    expect([world.submitted, accepted.mock.calls]).toEqual([[], []]);
+    expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false });
   });
 
   it('names a request before handing it over, so that another opening of the app can find out how it ended', async () => {
@@ -506,8 +519,9 @@ describe('the phone wallet against stand-in servers', () => {
       let handed: Signed | undefined;
       const e = await wallet
         .swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, {
-          handing: (r) => {
+          handing: async (r) => {
             // Written down while AnomaPay knows nothing of it yet: afterwards could be too late.
+            await new Promise((ok) => setTimeout(ok, 5));
             expect(world.submitted).toEqual([]);
             handed = r;
           },

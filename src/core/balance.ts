@@ -18,7 +18,7 @@ import { AuthorityVerifyingKey, Digest, NullifierKey } from '@anomaorg/arm-bindi
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from './anomapay.js';
 import { type ChainSettings, SNAPSHOT, exactUnits } from './config.js';
-import { type OwnRecord, historyOf, momentOf } from './history.js';
+import { type Moment, type OwnRecord, historyOf, momentOf } from './history.js';
 import type { Step } from './trail.js';
 
 export interface ReadKeys {
@@ -76,10 +76,18 @@ export async function recordsOf(indexer: AnomaPayIndexer, keys: ReadKeys): Promi
   }
 }
 
+/** The transaction that made a record, and the one that used it up, as far as the indexer names them. */
+export interface Trace {
+  made?: Moment;
+  spent?: Moment;
+}
+
 /** What an account holds on one network now, and everything it did to get there (oldest first). */
 export interface Account {
   unspent: AppResource[];
   steps: Step[];
+  /** Every record that is or ever was the account's. */
+  records: Array<Trace & Pick<AppResource, 'nonce' | 'randSeed'>>;
 }
 
 /** Opens the account's records and works out which are unspent. `all` lets a caller pass records it already fetched. */
@@ -89,26 +97,25 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chai
   const found = attachNullifiers(pickNonEphemeralResources(opened).filter(genuine(chain, keys.payAddress)), new NullifierKey(hexToBytes(keys.nullifierKey)));
   // The same record listed twice is still there only once.
   const mine = [...new Map(found.map((r) => [bare(r.nullifierHex), r])).values()];
-  if (mine.length === 0) return { unspent: [], steps: [] };
+  if (mine.length === 0) return { unspent: [], steps: [], records: [] };
 
   const spent = new Map((await indexer.spent(mine.map((r) => r.nullifierHex))).flatMap((c) => c.nullifiers.map((n) => [bare(n.tag), n] as const)));
   const past: OwnRecord[] = [];
+  const traces: Account['records'] = [];
   for (const r of mine) {
-    const token = tokenAt(chain, r.erc20TokenAddress);
-    if (!token || !r.transactionHash) continue;
     const gone = spent.get(bare(r.nullifierHex));
-    past.push({
-      symbol: token.symbol,
-      amount: Number(exactUnits(BigInt(r.encoded.quantity), token.decimals)),
-      made: momentOf(r.transactionHash, r.transactionTimestamp),
-      spent: gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp ?? 0) : undefined,
-    });
+    const made = r.transactionHash ? momentOf(r.transactionHash, r.transactionTimestamp) : undefined;
+    const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp ?? 0) : undefined;
+    traces.push({ nonce: r.encoded.nonce, randSeed: r.encoded.randSeed, made, spent: used });
+    const token = tokenAt(chain, r.erc20TokenAddress);
+    if (token && made) past.push({ symbol: token.symbol, amount: Number(exactUnits(BigInt(r.encoded.quantity), token.decimals)), made, spent: used });
   }
   return {
     unspent: mine
       .filter((r) => !spent.has(bare(r.nullifierHex)))
       .map((r) => ({ ...r.encoded, chainId: r.chainId, network: chain.chain, erc20TokenAddress: r.erc20TokenAddress, forwarder: r.forwarder })),
     steps: historyOf(past),
+    records: traces,
   };
 }
 

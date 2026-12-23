@@ -8,7 +8,7 @@ import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, fro
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { type Book, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
-import { ask } from './bot';
+import { ask, insist, newName, saidNo } from './bot';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
 import type { Me } from './state';
@@ -23,8 +23,28 @@ export interface Books {
   send(symbol: string, amount: number, price: number, open: boolean): Promise<void>;
 }
 
+/** What the bot was asked to book without ever answering, by the name under which it was asked. */
+const unanswered = new Map<string, string>();
+/**
+ * Asks under a name, so that it is booked once even if the answer got lost and this phone has to
+ * ask again. The name stays until there is an answer: the person may try the same once more long after.
+ */
+async function booked<T>(path: string, what: object = {}): Promise<T> {
+  const asked = JSON.stringify([path, what]);
+  const id = unanswered.get(asked) ?? newName();
+  unanswered.set(asked, id);
+  try {
+    const answer = await insist<T>(path, { ...what, id }, 16_000);
+    unanswered.delete(asked);
+    return answer;
+  } catch (e) {
+    if (saidNo(e)) unanswered.delete(asked);
+    throw e;
+  }
+}
+
 export class ServerBooks implements Books {
-  private act = (what: object) => ask<Me & { received?: number }>('/api/practice', what);
+  private act = (what: object) => booked<Me & { received?: number }>('/api/practice', what);
 
   async read(): Promise<Book> {
     const { practice } = await ask<Me>('/api/me');
@@ -103,7 +123,7 @@ export class PracticeWallet implements Purse {
     return {
       bySymbol: new Map(held.map((p) => [p.symbol, unitsOf(p.amount, this.token(this.settings, p.symbol))])),
       unspent: [],
-      listed: new Set(),
+      own: new Map(),
       synced: true,
       settling: false,
       past: book.trail ?? [],
@@ -167,7 +187,7 @@ export class PracticeWallet implements Purse {
 
   /** An order from the chat: the bot books it and tells the result there. */
   approve(orderId: string, step: Step, options: SendOptions = {}): Promise<Done> {
-    return this.play(step, options, async () => (await ask<{ received?: number }>(`/api/order/${encodeURIComponent(orderId)}/approve`, {})).received);
+    return this.play(step, options, async () => (await booked<{ received?: number }>(`/api/order/${encodeURIComponent(orderId)}/approve`)).received);
   }
 
   async prepareSend(token: TokenInfo, wanted: Wanted, _to: Destination, bal: Balances): Promise<Priced> {

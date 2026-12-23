@@ -8,7 +8,8 @@ import { createBot, setProfile } from '../src/bot/telegram.js';
 import { newSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { PracticePrices } from '../src/core/prices.js';
+import { phoneOf } from './played-phone.js';
 
 const BOT = { id: 99, is_bot: true as const, first_name: 'bot', username: 'test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false, allows_users_to_create_topics: false };
 let updateId = 1;
@@ -325,11 +326,12 @@ describe('what the bot sends on its own', () => {
     await hear(text('buy 10 pepe'));
     const id = new URL(buttons()[0].web_app.url).searchParams.get('order')!;
     const card = store.order(id)!.messageId;
-    await send(5, engine.onOrder(5, id, { state: 'going' }));
+    const phone = phoneOf(engine, store, 5);
+    await send(5, phone.send(id));
     expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: card } });
     expect(calls.at(-1)!.payload.text).toContain('on its way');
     // The result is news, so it comes as a message of its own and makes the phone ring.
-    await send(5, engine.onOrder(5, id, { state: 'done', got: { symbol: 'PEPE', amount: 10 / PRACTICE_PRICES.PEPE } }));
+    await send(5, phone.say(id, { state: 'done' }));
     expect(calls.at(-1)!.method).toBe('sendMessage');
     expect(calls.at(-1)!.payload.text).toContain('You bought');
   });

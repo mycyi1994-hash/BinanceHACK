@@ -287,7 +287,7 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toContain('You have no account here yet');
     expect(find(r, 'pretend money').data).toBe('practice:on');
     expect(find(r, 'real account').webApp).toBe('https://example.test/?screen=create');
-    expect(store.openOrders(1)).toEqual([]);
+    expect(store.pending(1)).toEqual([]);
     // Reading along is free: the list and the help need no account.
     expect(said(await engine.onText(1, 'stocks'))).toContain('Tesla');
     expect(said(await engine.onText(1, 'help'))).toContain('not made by Anoma');
@@ -415,7 +415,7 @@ describe('scheduled buys', () => {
     expect(missed.map((m) => m.reply.text).join()).toMatch(/A scheduled buy was missed[^]*5 USDT of BNB, every day at 09:00[^]*I could not ask you on/);
     // There is nothing to approve in it.
     expect(missed[0].reply.buttons!.flat().map((b) => b.data)).toEqual(['plans']);
-    expect(store.openOrders(1)).toEqual([]);
+    expect(store.pending(1)).toEqual([]);
     expect(await round(engine)).toEqual([]);
     tick(17 * 3600_000);
     expect(await round(engine)).toHaveLength(1);

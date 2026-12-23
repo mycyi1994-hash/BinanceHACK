@@ -35,10 +35,11 @@ export interface Order {
   /** What the preview promised, in the other token. Informational only. */
   expected: string;
   /**
-   * `sent`: the phone signed it and AnomaPay took it; AnomaPay needs about a minute to finish.
-   * `unknown`: AnomaPay took it but the phone could not learn the outcome; the chain will tell.
+   * `handed`: one phone has been given it and is handing it over at this moment. `sent`: AnomaPay
+   * took it, and needs about a minute to finish. `unknown`: the phone could not learn how it
+   * ended; the chain will tell.
    */
-  status: 'pending' | 'sent' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
+  status: 'pending' | 'handed' | 'sent' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
   createdAt: number;
   expiresAt: number;
   /** Pretend money: never signed, never sent anywhere. */
@@ -49,15 +50,16 @@ export interface Order {
 }
 
 /**
- * `going`: AnomaPay has it. `unknown`: the phone could not learn how it ended. `lost`: it did not
- * show up in time, and the person was told so. `done` and `failed`: the phone says so. `seen`: the
- * chain has shown it, and nothing changes that any more.
+ * `handed`: the phone is handing it over, and nobody knows yet whether it arrives. `going`:
+ * AnomaPay has it. `unknown`: the phone could not learn how it ended. `lost`: it did not show up
+ * in time, and the person was told so. `done` and `failed`: the phone says so. `seen`: the chain
+ * has shown it, and that is the last word on it.
  */
-export type Stand = 'going' | 'unknown' | 'lost' | 'done' | 'failed' | 'seen';
+export type Stand = 'handed' | 'going' | 'unknown' | 'lost' | 'done' | 'failed' | 'seen';
 
 /** A real trade, payment or deposit that the bot has heard of. See under-way.ts. */
 export interface Going {
-  /** The order's id, or the phone's own name for a step that was made there. */
+  /** The phone's own name for it. An order has one, too: it says which device's try this is. */
   id: string;
   /** Set when it was ordered in the chat. */
   order?: string;
@@ -78,6 +80,8 @@ export interface Going {
   hash?: string;
   /** Nobody announced it: the chain showed it, and the phone may still tell whose it was. */
   unasked?: boolean;
+  /** The chat has been told that it did not show up in time. */
+  missed?: boolean;
 }
 
 /** Cash, holdings, what was bought today, and the steps so far. A person has one of these for real and one for practice. */
@@ -202,17 +206,12 @@ export class Records {
 
   /** Whether something of this person's is on its way that the chain has not shown yet. */
   awaits(userId: number): boolean {
-    return this.has(userId) && (this.user(userId).going ?? []).some((g) => g.state === 'going' || g.state === 'unknown');
+    return this.has(userId) && (this.user(userId).going ?? []).some((g) => g.state === 'handed' || g.state === 'going' || g.state === 'unknown');
   }
 
   /** Orders that nobody has decided on, as far as the bot knows. Oldest first. */
   pending(userId: number): Order[] {
     return Object.values(this.data.orders).filter((o) => o.userId === userId && o.status === 'pending');
-  }
-
-  /** Those of them that are about real money. */
-  openOrders(userId: number): Order[] {
-    return this.pending(userId).filter((o) => !o.practice);
   }
 
   /** Forgets every real order: the account they were made for is no longer looked at. */

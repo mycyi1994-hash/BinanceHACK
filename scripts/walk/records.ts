@@ -7,7 +7,7 @@
 import { type AppResource, TransferBuilder, calculateLabelRef, decodePayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
 import { toChainConfig } from '../../src/core/account.js';
-import { balancesOf } from '../../src/core/balance.js';
+import { type Account, balancesOf } from '../../src/core/balance.js';
 import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits } from '../../src/core/config.js';
 import { type Moment, type OwnRecord, historyOf } from '../../src/core/history.js';
 import { initSdkNode } from '../../src/core/sdk-node.js';
@@ -60,6 +60,8 @@ const ready = () =>
 export class HiddenRecords {
   private kept: Kept[] = [];
   private known = new Set<string>();
+  /** What finished requests have used up. The chain knows that at once, the indexer only later. */
+  private used = new Set<string>();
   private unlisted: Array<{ request: Request; moment: Moment }> = [];
   /** While true, the indexer has not yet read what was finished in the meantime. */
   behind = false;
@@ -68,7 +70,7 @@ export class HiddenRecords {
   constructor(private holds: Array<[symbol: string, amount: string]>, private before: Step[]) {}
 
   /** What a reading with the see-only keys gives. */
-  async account(payAddress: string): Promise<{ unspent: AppResource[]; steps: Step[] }> {
+  async account(payAddress: string): Promise<Account> {
     const { builder } = await ready();
     const receiver = decodePayAddress(payAddress);
     const owner = base64(receiver.nullifierKeyCommitment);
@@ -82,7 +84,11 @@ export class HiddenRecords {
     }
     if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) await this.settle(request, moment);
     const mine = this.kept.filter((r) => r.owner === owner);
-    return { unspent: mine.filter((r) => !r.spent).map((r) => r.resource), steps: [...this.before, ...historyOf(mine).filter((s) => s.hash !== START)] };
+    return {
+      unspent: mine.filter((r) => !r.spent).map((r) => r.resource),
+      steps: [...this.before, ...historyOf(mine).filter((s) => s.hash !== START)],
+      records: mine.map(({ resource: { nonce, randSeed }, made, spent }) => ({ nonce, randSeed, made, spent })),
+    };
   }
 
   /** The same reading in the form the bot takes it (see src/bot/watcher.ts). */
@@ -107,7 +113,7 @@ export class HiddenRecords {
       const name = nameOf(r.nonce, r.rand_seed);
       const there = this.kept.find((k) => k.name === name);
       if (!there) return 'a record is used that does not exist';
-      if (there.spent) return 'a record is used that was spent before';
+      if (this.used.has(name)) return 'a record is used that was spent before';
       if (inUse.has(name)) return 'a record is used that is in another request already';
     }
     return undefined;
@@ -116,6 +122,7 @@ export class HiddenRecords {
   /** The request has gone through. Returns how much it took out of the ordinary deposit address. */
   finish(request: Request, at: number): bigint {
     this.unlisted.push({ request, moment: { hash: request.hash, at } });
+    for (const r of lasting(sideOf(request.body, 'consumed'))) this.used.add(nameOf(r.nonce, r.rand_seed));
     return request.body.resources.reduce((sum: bigint, r: any) => (r.consumed?.witnessData?.TokenTransferEphemeralWrap ? sum + BigInt(r.consumed.resource.quantity) : sum), 0n);
   }
 

@@ -56,6 +56,9 @@ export function percent(n: number): string {
   return s === '0' ? '0%' : `${n > 0 ? '+' : '−'}${s}%`;
 }
 
+/** The end of an account's address: enough to tell one person's accounts apart. */
+export const tailOf = (address: string): string => address.slice(-12);
+
 export function shortAddress(a: string): string {
   return a.length > 16 ? `${a.slice(0, 6)}…${a.slice(-6)}` : a;
 }

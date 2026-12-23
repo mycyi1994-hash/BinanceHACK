@@ -19,7 +19,7 @@ const MAX_ALERTS = 20;
 const FAR = 20;
 const MAX_PLANS = 10;
 
-export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
+export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
   const { bookTag, clock, coin, hasAccount, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, store, tokenOf, toMenu, words, zone } = desk;
 
   /** A message to this person. They may have asked to be forgotten while it was on its way. */
@@ -55,12 +55,13 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
         say(priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
       }
       for (const plan of due(u)) {
-        const next = (x: UserRecord) => {
+        const next = (asked: boolean) => (x: UserRecord) => {
           const p = x.plans?.find((q) => q.id === plan.id);
-          if (p) p.nextAt = nextDue(p, zone(x), now);
+          if (p) Object.assign(p, { nextAt: nextDue(p, zone(x), now) }, asked && { askedAt: now });
         };
-        if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next);
-        else say(now - plan.nextAt > PLAN_TOO_LATE_MS ? planMissed(u, plan) : planDue(u, plan, prices[plan.symbol]), next);
+        if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
+        else if (now - plan.nextAt > PLAN_TOO_LATE_MS) say(planMissed(u, plan), next(false));
+        else say(planDue(u, plan, prices[plan.symbol]), next(true));
       }
     }
     return out;
@@ -246,11 +247,35 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     };
   }
 
-  async function offerPlan(u: UserRecord, id: string | undefined): Promise<Offer> {
-    const plan = (u.plans ?? []).find((p) => p.id === id);
+  /**
+   * The button under the question was pressed, maybe not for the first time. One question stands
+   * for one purchase: an order that came of it and still waits for a yes is shown again, and none
+   * is made any more once it went out. Whoever wants more of it orders that in the ordinary way.
+   */
+  async function answerPlan(u: UserRecord, id: string): Promise<Offer> {
+    const w = words(u);
+    const plan = u.plans?.find((p) => p.id === id);
     const token = tokenOf(plan?.symbol);
-    if (!plan || !token || !(plan.practice ? u.practice : hasAccount(u))) return { reply: { text: words(u).oldButton } };
-    return makeBuy(u, token, plan.amount, plan.practice === true);
+    if (!plan || !token || !(plan.practice ? u.practice : hasAccount(u))) return { reply: { text: w.oldButton } };
+    const made = plan.order === undefined ? undefined : store.order(plan.order);
+    if (made && made.createdAt >= (plan.askedAt ?? 0)) {
+      if (made.status === 'pending' && clock() <= made.expiresAt) return { order: made, reply: buyCard(u, made) };
+      if (isOnItsWay(made)) return { reply: { text: w.planGoing, buttons: [toMenu(u)] } };
+      const more = { text: w.b.onceMore, data: `buy:a:${plan.symbol}:${plan.amount}:${markOf(plan.practice === true)}` };
+      if (made.status === 'filled') return { reply: { text: bookTag(u, plan.practice === true) + w.planDone(dateText(made.createdAt, zone(u), lang(u))), buttons: [[more], toMenu(u)] } };
+    }
+    const offer = await makeBuy(u, token, plan.amount, plan.practice === true);
+    if (offer.order) store.update(u.id, () => (plan.order = offer.order!.id));
+    return offer;
+  }
+
+  /** Pressed twice in a row, or on two devices: both get the same order. */
+  const answering = new Map<string, Promise<Offer>>();
+  function offerPlan(u: UserRecord, id = ''): Promise<Offer> {
+    const name = `${u.id}:${id}`;
+    const offer = answering.get(name) ?? answerPlan(u, id).finally(() => answering.delete(name));
+    answering.set(name, offer);
+    return offer;
   }
 
   return { tick, moments, alerts, pickAlertLine, setAlert, instead, plans, planNext, offerPlan };

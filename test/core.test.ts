@@ -190,6 +190,21 @@ describe('following a request on AnomaPay', () => {
     expect(asked.every((a) => a === 'GET /transactions/r1')).toBe(true);
   });
 
+  it('says what AnomaPay said last when the outcome cannot be learned in time', async () => {
+    const { AnomaPayBackend, NOT_KNOWN } = await import('../src/core/anomapay.js');
+    const last = async (...all: unknown[]) => {
+      const { fetchFn } = answers([...all, ...Array(200).fill(all.at(-1))]);
+      return new AnomaPayBackend('https://stand-in.test', fetchFn).waitFor('r1', 60, 5).catch((e) => [e.name, e.last]);
+    };
+    expect(await last({ status: 'pending' }, { status: 'proofGeneration' })).toEqual(['PendingError', 'proofGeneration']);
+    // It is at it still, or it has never heard of the request: that is not the same.
+    expect(await last({ status: 'pending' }, 404)).toEqual(['PendingError', NOT_KNOWN]);
+    expect(await last(404, { status: 'pending' })).toEqual(['PendingError', 'pending']);
+    // No answer in between changes nothing about the last one there was.
+    expect(await last({ status: 'pending' }, 503)).toEqual(['PendingError', 'pending']);
+    expect(await last(503)).toEqual(['PendingError', undefined]);
+  });
+
   it('asks AnomaPay how long a request should take, with the same body it would send', async () => {
     const { AnomaPayBackend } = await import('../src/core/anomapay.js');
     const { asked, fetchFn } = answers([{ estimatedTotalSeconds: 42.4 }, { somethingElse: true }, 500]);

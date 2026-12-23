@@ -1,19 +1,22 @@
 // A money step on its way. It goes on whether or not anybody is looking: once AnomaPay has taken
 // the request, the person may leave the screen or close the app. What is needed to find out later
 // how it ended is written down the moment the request is handed over.
-import { PendingError } from '../../src/core/anomapay';
+import { NOT_KNOWN, PendingError } from '../../src/core/anomapay';
+import type { Trace } from '../../src/core/balance';
+import { tailOf } from '../../src/core/format';
+import type { Moment } from '../../src/core/history';
 import type { Leg } from '../../src/core/outside';
 import type { Destination } from '../../src/core/transfer';
-import { afterwards, reportSent, saidOf } from './closing';
+import { newName } from './bot';
+import { afterwards, claim, reportEnd, reportHanding, reportSent, saidOf } from './closing';
 import { log } from './log';
 import { memory } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
 import type { Balances, Done, SendOptions, Signed, Stage, Step } from './purse';
-import { t } from './state';
+import { state, t } from './state';
 import { buzz } from './telegram';
 import { Trouble, raw } from './trouble';
 import { icon } from './ui';
-import type { Wallet } from './wallet';
 
 /** What is being done, as plain data: it is written down, read again, and told to the bot. */
 export type What =
@@ -38,12 +41,14 @@ export interface Plan {
 }
 
 export interface Job extends Plan {
+  /** Its own name, by which the bot knows it at its start, at its end, and if it hears something twice. */
+  id: string;
   startedAt: number;
   stage: Stage;
   /** AnomaPay's estimate in seconds, and since when it counts. */
   expect: number;
   since: number;
-  /** Handed over. Before that, a failure has changed nothing anywhere. */
+  /** It has left this phone. Before that, a failure has changed nothing anywhere. */
   handed: boolean;
   /** AnomaPay has it: from here the phone is not needed. */
   accepted: boolean;
@@ -54,13 +59,18 @@ export interface Job extends Plan {
   told?: boolean;
   /** Found again after the app was closed in between. */
   resumed?: boolean;
+  /** What is written down of it. */
+  slip?: Slip;
+  /** As long as nobody knows how it ended: what AnomaPay said when it was asked the last time. */
+  heard?: string;
   end?: End;
 }
 
 // ---------- what is written down ----------
 
-/** One request that was handed over and whose outcome is not known yet. One per account. */
+/** One request that was handed over and whose outcome is not known yet. */
 interface Slip {
+  id: string;
   what: What;
   order?: string;
   fee?: number;
@@ -70,21 +80,53 @@ interface Slip {
   requestId?: string;
 }
 
-const slipName = (account: string) => `on-its-way-v1-${account.slice(-12)}`;
+const slipName = (account: string) => `on-its-way-v1-${tailOf(account)}`;
+/** For a browser that keeps nothing: then they are known for as long as the page is open. */
+const unkept = new Map<string, Slip[]>();
 
-function slipOf(account: string | undefined): Slip | undefined {
-  const s = account ? (memory.read(slipName(account)) as Partial<Slip> | null) : null;
+function slipsOf(account: string): Slip[] {
+  const kept = unkept.get(account) ?? memory.read(slipName(account));
   const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string');
-  return s && typeof s.at === 'number' && typeof s.what?.kind === 'string' && names(s.used) && names(s.made) ? (s as Slip) : undefined;
+  // An earlier version kept only one at a time, and that had no name.
+  return (Array.isArray(kept) ? kept : [kept]).flatMap((s: Partial<Slip> | null) =>
+    s && typeof s.at === 'number' && typeof s.what?.kind === 'string' && names(s.used) && names(s.made) ? [{ ...(s as Slip), id: typeof s.id === 'string' ? s.id : String(s.at) }] : [],
+  );
 }
 
-/** This long another tab may still be waiting for its answer, see `Wallet.patience`. */
+/** Puts the slip of this name in place of the one there is, or takes it away. All others stay: they belong to other steps. */
+function keep(account: string, id: string, slip?: Slip): void {
+  const all = [...slipsOf(account).filter((s) => s.id !== id), ...(slip ? [slip] : [])];
+  unkept.delete(account);
+  if (!all.length) memory.drop(slipName(account));
+  else if (!memory.write(slipName(account), all)) unkept.set(account, all);
+}
+
+const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
+
+/** This long another window may still be waiting for the outcome, see `Wallet.patience`. */
 const ELSEWHERE_MS = 6 * 60_000;
-/** A request that the chain still does not show after this long most likely never went out. */
-const GIVEN_UP_MS = 30 * 60_000;
+/** Steps that this window began or took up. */
+const here = new Set<string>();
+const elsewhere = (account: string) => slipsOf(account).some((s) => !here.has(s.id) && Date.now() - s.at < ELSEWHERE_MS);
+
+/**
+ * Only one window of this browser at a time prepares a step of this account and hands it over. The
+ * slip alone cannot see to that, because it is only written when the request is ready. Returns what
+ * ends the turn. A browser that has no locks, or keeps them from this page, has to do with the slip.
+ */
+const turnOf = (account: string): Promise<() => void> =>
+  new Promise((ok, not) => {
+    const { locks } = globalThis.navigator ?? {};
+    const ask = async () =>
+      locks?.request(`step-${tailOf(account)}`, { ifAvailable: true }, (lock) => (lock ? new Promise<void>((over) => ok(over)) : not(new Trouble({ code: 'busy' }))));
+    // Does nothing if the turn was given: that promise has had its answer by then.
+    const without = () => ok(() => undefined);
+    ask().then(without, without);
+  });
 
 // ---------- the one step ----------
 
+/** The one that is looked at. It was done with the account that is open now, or with pretend money. */
 let current: Job | undefined;
 export const job = () => current;
 /** Something is on its way. Until it has ended, the account stays the one it is. */
@@ -102,44 +144,60 @@ export const watch = (page: Page, fn: () => void) => void watchers.set(page, fn)
 const changed = () => watchers.forEach((fn, page) => (page.live ? fn() : watchers.delete(page)));
 
 const running = (j: Job | undefined) => Boolean(j && !j.end);
+/** It has ended as far as this window goes, but nobody knows how. */
+const open = (j: Job | undefined) => Boolean(j?.end && !j.end.ok && j.end.pending);
+/** Steps of this account whose outcome nobody knows, the newest first. One that is still on its way here is none of them. */
+export const unsettled = (account: string): What[] => newestFirst(slipsOf(account)).flatMap((s) => (running(current) && current!.id === s.id ? [] : [s.what]));
 
 /**
  * Starts a money step. Only one can be on its way at a time, in this window or another one: the
  * next one would be worked out with a balance that is about to change.
  */
 export function start(plan: Plan, run: (step: Step, options: SendOptions) => Promise<Done>): Job {
-  const other = slipOf(plan.account);
-  if (running(current) || (other && other.at !== current?.startedAt && Date.now() - other.at < ELSEWHERE_MS)) throw new Trouble({ code: 'busy' });
-  const now = Date.now();
-  const j: Job = { ...plan, stage: 'signing', startedAt: now, expect: 0, since: 0, handed: false, accepted: false };
+  const { account } = plan;
+  if (running(current) || (account && elsewhere(account))) throw new Trouble({ code: 'busy' });
+  const j: Job = { ...plan, id: newName(), stage: 'signing', startedAt: Date.now(), expect: 0, since: 0, handed: false, accepted: false };
   current = j;
   lock(true);
-  let slip: Slip | undefined;
-  const write = (part: Partial<Slip>) => {
-    if (!plan.account) return;
-    slip = { what: j.what, order: j.order, fee: j.fee, at: now, used: [], made: [], ...slip, ...part };
-    memory.write(slipName(plan.account), slip);
+  const work = async () => {
+    const over = account ? await turnOf(account) : () => undefined;
+    const accepted = (requestId: string) => {
+      if (j.slip) write(j, { ...j.slip, requestId });
+      j.accepted = true;
+      // From here on the slip tells other windows enough.
+      over();
+      lock(false);
+      changed();
+      // Closing the app in this very moment could cut off the message to the bot, and then
+      // nobody would tell the person how it ended.
+      void tellBot(j);
+    };
+    try {
+      return await run(stepsOf(j), { handing: (request) => handing(j, request), accepted });
+    } finally {
+      over();
+    }
   };
-  follow(
-    j,
-    run(stepsOf(j), {
-      handing: ({ used, made, fee }: Signed) => {
-        j.handed = true;
-        j.fee = fee ?? j.fee;
-        write({ used, made, fee: j.fee });
-      },
-      accepted: (requestId) => {
-        write({ requestId });
-        j.accepted = true;
-        lock(false);
-        changed();
-        // Closing the app in this very moment could cut off the message to the bot, and then
-        // nobody would tell the person how it ended.
-        void tellBot(j);
-      },
-    }),
-  );
+  follow(j, work());
   return j;
+}
+
+/** The request is ready. Whether it goes out is decided here, and from here on it can be found again. */
+async function handing(j: Job, { used, made, fee }: Signed): Promise<void> {
+  // Without locks, another window may have come this far since this step began.
+  if (j.account && elsewhere(j.account)) throw new Trouble({ code: 'busy' });
+  if (j.account && j.order) await claim(j);
+  j.handed = true;
+  j.fee = fee ?? j.fee;
+  if (!j.account) return;
+  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, at: j.startedAt, used, made });
+  if (!j.order) reportHanding(j);
+}
+
+function write(j: Job, slip: Slip): void {
+  j.slip = slip;
+  here.add(j.id);
+  keep(j.account!, j.id, slip);
 }
 
 async function tellBot(j: Job): Promise<void> {
@@ -167,26 +225,35 @@ function follow(j: Job, work: Promise<Done>): void {
         // How long it took is only known to somebody who was there all the time.
         finish(j, { ok: true, at, hash: txHash, seconds: j.resumed ? undefined : Math.max(1, Math.round((at - j.startedAt) / 1000)) });
       },
-      (error: unknown) => {
-        log(`failed: ${raw(error)}`);
-        finish(j, { ok: false, error, pending: error instanceof PendingError });
-      },
+      (error: unknown) => failed(j, error),
     )
     .finally(() => clearInterval(clock));
 }
 
-/** The server's answer and the chain itself may both tell how it ended. The first one counts. */
-function finish(j: Job, end: End): void {
-  if (j.end && (j.end.ok || !j.end.pending)) return;
+function failed(j: Job, error: unknown): void {
+  log(`failed: ${raw(error)}`);
+  const pending = error instanceof PendingError;
+  if (pending) j.heard = error.last;
+  finish(j, { ok: false, error, pending });
+}
+
+/**
+ * The server's answer and the account itself may both tell how it ended. The first one counts.
+ * `shown`: it was the account.
+ */
+function finish(j: Job, end: End, shown = false): void {
+  if (j.end && !open(j)) return;
   j.end = end;
-  if (j.account && (end.ok || !end.pending)) memory.drop(slipName(j.account));
+  if (j.slip && !open(j)) keep(j.account!, j.id);
+  afterwards(j, shown);
+  // An older one, whose outcome turned up while another one is looked at.
+  if (current !== j) return;
   lock(false);
-  afterwards(j);
   buzz(end.ok ? 'success' : 'error');
   changed();
   // A screen that shows this step has taken it from here. If there was none, say it in one line;
   // what did not end well stays on the home screen until it was looked at.
-  if (current === j && watchers.size === 0) {
+  if (watchers.size === 0) {
     toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : t().failed.head);
     if (end.ok) clearJob();
   }
@@ -194,61 +261,124 @@ function finish(j: Job, end: End): void {
 
 // ---------- after the app was closed, or nobody answered ----------
 
-/** Takes up a request of this account that was handed over before and whose outcome is still open. */
-export function resume(wallet: Wallet): void {
-  const slip = slipOf(wallet.payAddress);
-  if (!slip || current) return;
-  const { requestId } = slip;
-  const j: Job = {
-    what: slip.what, practice: false, order: slip.order, fee: slip.fee, account: wallet.payAddress,
-    stage: 'pending', startedAt: slip.at, expect: 0, since: 0, handed: true, accepted: Boolean(requestId), resumed: true,
-  };
+/** A step as it was written down. Until somebody says how it ended, nobody knows. */
+const jobOf = (slip: Slip, account: string): Job => ({
+  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, account, slip,
+  stage: 'pending', startedAt: slip.at, expect: 0, since: 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
+  end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
+});
+
+/**
+ * Takes up a request of the open account that was handed over before and whose outcome is still
+ * open: the newest one, or the one for this order. False when there is none to be shown: it has
+ * failed, or another one is on its way.
+ */
+export function resume(order?: string): boolean {
+  if (current && (order === undefined || current.order === order)) return running(current) || open(current);
+  const { wallet } = state;
+  if (!wallet || running(current)) return false;
+  const account = wallet.payAddress;
+  const slip = newestFirst(slipsOf(account)).find((s) => order === undefined || s.order === order);
+  if (!slip) return false;
+  const j = jobOf(slip, account);
   current = j;
+  here.add(j.id);
   log(`taking up a request from ${new Date(slip.at).toISOString()}`);
+  const { requestId } = slip;
   if (requestId) {
+    delete j.end;
     // The app may have been closed before the bot heard of it. Hearing it twice changes nothing.
     void tellBot(j);
     follow(j, wallet.outcome({ ...slip, requestId }, stepsOf(j)));
-  } else j.end = { ok: false, pending: true, error: new PendingError('(no answer)') };
+  } else {
+    // The same goes for this, unless another window is still waiting for the answer.
+    turnOf(account).then(
+      (over) => {
+        reportEnd(j);
+        over();
+      },
+      (e) => log(`not told: ${raw(e)}`),
+    );
+  }
   changed();
+  return true;
+}
+
+/** Another window may have handed it over, and had its answer since. */
+function renew(j: Job, slip: Slip): Slip {
+  j.slip = slip;
+  j.accepted ||= Boolean(slip.requestId);
+  return slip;
 }
 
 /** Asks anew about a step whose outcome is not known: AnomaPay, if it ever took the request, and then the account itself. */
-export async function askAgain(wallet: Wallet): Promise<void> {
+export async function askAgain(): Promise<void> {
+  const { wallet } = state;
+  if (!wallet) return;
   const j = current;
-  const slip = slipOf(wallet.payAddress);
-  if (slip?.requestId && j?.end && !j.end.ok && j.end.pending && slip.at === j.startedAt) {
-    await wallet.outcome({ ...slip, requestId: slip.requestId }, () => undefined, 0).then(
-      ({ txHash }) => finish(j, { ok: true, at: Date.now(), hash: txHash }),
-      (error: unknown) => {
-        if (!(error instanceof PendingError)) finish(j, { ok: false, pending: false, error });
-      },
-    );
+  if (j?.slip) {
+    const slip = renew(j, slipsOf(wallet.payAddress).find((s) => s.id === j.id) ?? j.slip);
+    const { requestId } = slip;
+    if (requestId) {
+      await wallet.outcome({ ...slip, requestId }, () => undefined, 0).then(
+        ({ txHash }) => finish(j, { ok: true, at: Date.now(), hash: txHash }),
+        (error: unknown) => {
+          if (error instanceof PendingError) j.heard = error.last;
+          else finish(j, { ok: false, pending: false, error });
+        },
+      );
+    }
   }
-  hear(wallet, await wallet.balances());
+  hear(await wallet.balances());
+  changed();
+}
+
+/** Looks for the outcome of every open step in what the account itself shows. */
+export function hear(bal: Balances): void {
+  const account = state.wallet?.payAddress;
+  // Another account may have been opened while this was read. It says nothing about the steps of this one.
+  if (!account || bal.of !== account) return;
+  resume();
+  const j = current?.slip ? current : undefined;
+  const slips = slipsOf(account);
+  const kept = slips.find((s) => s.id === j?.id);
+  if (j) {
+    if (kept) renew(j, kept);
+    judge(j, j.slip!, bal);
+  }
+  for (const s of slips) if (s !== kept) judge(jobOf(s, account), s, bal);
+  // Another window has seen how it ended, and told of it there.
+  if (j && open(j) && !kept) {
+    letGo();
+    changed();
+  }
+}
+
+/** A request that the chain still does not show after this long most likely never went out. */
+const GIVEN_UP_MS = 30 * 60_000;
+
+function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
+  const { went, by } = fateOf(slip, own);
+  if (went) return finish(j, { ok: true, at: by?.at ?? Date.now(), hash: by?.hash }, true);
+  if (!open(j) || !synced) return;
+  const longAgo = (at: number) => Date.now() - at > GIVEN_UP_MS;
+  // The indexer learns of new records and of used ones one after the other. By then it knows both.
+  if (by && longAgo(by.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: 'overtaken' }) });
+  // As long as AnomaPay has it, it can still go through, however long that takes.
+  else if ((!slip.requestId || j.heard === NOT_KNOWN) && longAgo(slip.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: 'vanished' }) });
 }
 
 /**
- * Looks for the outcome in what the account holds. The records that a request makes have names
- * that are known before it is sent: once one of them is there, it went through, whatever a
- * server says or does not say.
+ * What the account's records tell of a request. It uses some up and makes others, all in one
+ * transaction or not at all, and their names are known before it is sent. So one of the new ones
+ * proves that it went through, whatever a server says or does not say. And if one of the old ones
+ * was used up by another transaction, it never will. `by`: the transaction that settled it.
  */
-export function hear(wallet: Wallet, bal: Balances): void {
-  resume(wallet);
-  const j = current;
-  const slip = slipOf(wallet.payAddress);
-  if (!j || !slip || j.practice || j.account !== wallet.payAddress || slip.at !== j.startedAt) return;
-  const there = (id: string) => bal.listed.has(id);
-  // Without anything left over, nothing new is made for this account: then the old ones are gone.
-  const went = slip.made.length ? slip.made.some(there) : slip.used.length > 0 && bal.synced && !slip.used.some(there);
-  if (went) {
-    const found = bal.past.findLast((s) => {
-      const [give, get] = 'got' in slip.what ? [slip.what.paid, slip.what.got] : slip.what.kind === 'add' ? [undefined, slip.what.amount] : [slip.what.sent, undefined];
-      return s.at > slip.at - 120_000 && s.paid?.symbol === give?.symbol && s.got?.symbol === get?.symbol;
-    });
-    const at = Math.max(found?.at ?? Date.now(), slip.at);
-    finish(j, { ok: true, at, hash: found?.hash, seconds: found ? Math.max(1, Math.round((at - slip.at) / 1000)) : undefined });
-  } else if (j.end && !j.end.ok && j.end.pending && bal.synced && Date.now() - slip.at > GIVEN_UP_MS) {
-    finish(j, { ok: false, pending: false, error: new Trouble({ code: 'vanished' }) });
-  }
+function fateOf({ used, made }: Slip, own: ReadonlyMap<string, Trace>): { went: boolean; by?: Moment } {
+  const there = made.map((id) => own.get(id)).find((r) => r !== undefined);
+  if (there) return { went: true, by: there.made };
+  const by = used.map((id) => own.get(id)?.spent).find((m) => m !== undefined);
+  // Where everything was given away, nothing new is made for this account. Then it is the transaction that used up exactly these.
+  const same = by && [...own].every(([id, r]) => r.made?.hash !== by.hash && (r.spent?.hash === by.hash) === used.includes(id));
+  return { went: made.length === 0 && Boolean(same), by };
 }
