@@ -1,0 +1,138 @@
+// What the bot says by itself, and the care that it arrives. Telegram may not take a message for a
+// while, and people block a bot and come back. What has happened to somebody's money is told once.
+// So it is kept with the person until it stands in their chat, also over a restart. Alerts and
+// other things of the moment are worked out anew in every round until they have been told.
+import { zoneOf } from '../core/lang.js';
+import type { Records, Unsaid } from './records.js';
+import type { Reply, Word } from './reply.js';
+import { WORDS, dateText } from './texts.js';
+
+/**
+ * Brings one message into a chat. `first`: ahead of what others are told at the same moment.
+ * `wanted` is asked right before. False: it does not stand there, because the person has blocked
+ * the bot or it is not wanted any more. Rejects when Telegram did not take it.
+ */
+export type Announce = (userId: number, reply: Reply, first: boolean, wanted: () => boolean) => Promise<boolean>;
+
+/** After a message did not get through, nothing more is tried in that chat for so long, and after each further failure twice as long. */
+const PAUSE_MS = 25_000;
+const LONGEST_PAUSE_MS = 10 * 60_000;
+/** News that comes later than this says when it happened. An account that lies still is read every five minutes. */
+const LATE_MS = 10 * 60_000;
+/** What is kept for one person: the newest. */
+const KEPT = 20;
+
+export class Post {
+  /** The chats that a message did not get into: how often in a row, and when it is tried again. */
+  private failed = new Map<number, { times: number; until: number }>();
+  /** Whose news is being brought. */
+  private bringing = new Set<number>();
+  /** The words of the moment that are on their way. */
+  private saying = new Set<string>();
+  private jobs = new Set<Promise<void>>();
+
+  constructor(
+    private store: Records,
+    private announce: Announce,
+    /** Told when Telegram did not take a message. It is tried again. */
+    private onTrouble: (error: unknown) => void,
+    private now: () => number = Date.now,
+  ) {}
+
+  /** Something has happened. It is told once, and kept until it was. */
+  tell(userId: number, replies: Reply[]): void {
+    if (!replies.length) return;
+    const news = replies.map((reply): Unsaid => ({ at: reply.happened ?? this.now(), reply }));
+    this.store.update(userId, (x) => (x.unsaid = [...(x.unsaid ?? []), ...news].slice(-KEPT)));
+    this.bring(userId);
+  }
+
+  /** Something is so at this moment. If it cannot be said now, the next round says it, as it is then. */
+  say(words: Word[]): void {
+    for (const { userId, about, reply, told } of words) {
+      const name = `${userId} ${about}`;
+      if (this.saying.has(name) || this.rests(userId)) continue;
+      this.saying.add(name);
+      this.run(async () => {
+        try {
+          if (await this.hand(userId, reply, false, () => this.store.has(userId) && !this.store.user(userId).blocked)) told();
+        } finally {
+          this.saying.delete(name);
+        }
+      });
+    }
+  }
+
+  /** The person has just written or pressed something. So they can be reached. */
+  here(userId: number): void {
+    this.failed.delete(userId);
+    this.bring(userId);
+  }
+
+  /** Run on a timer: what did not get through is tried again. */
+  round(): void {
+    for (const u of this.store.users()) this.bring(u.id);
+  }
+
+  /** When everything that is on its way now has arrived, or has not. */
+  async idle(): Promise<void> {
+    await Promise.all(this.jobs);
+  }
+
+  /** Brings a person the news that waits for them, in the order in which it happened. */
+  private bring(userId: number): void {
+    if (this.bringing.has(userId)) return;
+    this.bringing.add(userId);
+    this.run(async () => {
+      try {
+        for (let one = this.next(userId); one; one = this.next(userId)) {
+          if (!(await this.hand(userId, this.dated(userId, one), true, () => this.next(userId) === one))) continue;
+          this.store.update(userId, (x) => {
+            const left = x.unsaid?.filter((news) => news !== one);
+            x.unsaid = left?.length ? left : undefined;
+          });
+        }
+      } finally {
+        this.bringing.delete(userId);
+      }
+    });
+  }
+
+  /** The news that is next for this person, if they can be reached. */
+  private next(userId: number): Unsaid | undefined {
+    const u = this.store.user(userId);
+    return u.blocked || this.rests(userId) ? undefined : u.unsaid?.[0];
+  }
+
+  private rests(userId: number): boolean {
+    return performance.now() < (this.failed.get(userId)?.until ?? 0);
+  }
+
+  private async hand(userId: number, reply: Reply, first: boolean, wanted: () => boolean): Promise<boolean> {
+    try {
+      const there = await this.announce(userId, reply, first, wanted);
+      this.failed.delete(userId);
+      return there;
+    } catch (e) {
+      // Several messages that fail at the same moment are one failure.
+      if (!this.rests(userId)) {
+        const times = (this.failed.get(userId)?.times ?? 0) + 1;
+        this.failed.set(userId, { times, until: performance.now() + Math.min(PAUSE_MS * 2 ** (times - 1), LONGEST_PAUSE_MS) });
+      }
+      this.onTrouble(e);
+      return false;
+    }
+  }
+
+  /** Read hours later, "bought" would sound like a moment ago. */
+  private dated(userId: number, { at, reply }: Unsaid): Reply {
+    if (this.now() - at < LATE_MS) return reply;
+    const { lang = 'en', tz = zoneOf(lang) } = this.store.user(userId);
+    return { ...reply, text: `${reply.text}\n\n${WORDS[lang].late(dateText(at, tz, lang))}` };
+  }
+
+  private run(job: () => Promise<void>): void {
+    const running: Promise<void> = job().finally(() => this.jobs.delete(running));
+    this.jobs.add(running);
+  }
+}

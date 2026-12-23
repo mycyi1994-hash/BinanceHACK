@@ -68,8 +68,8 @@ const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), 
 /** AnomaPay's reading server, played by a list: what it holds for this account. */
 const held: IndexedRecord[] = [];
 const indexer = { records: async () => [...held], spent: async () => [], syncStatus: async () => [{ chain_id: chain.chainId, synced: true }], addKeys: async () => undefined } as unknown as AnomaPayIndexer;
-const watcher = new Watcher({ store, sealer, engine, chain, indexer, send: async () => undefined });
-const web = createMiniAppServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, send: async () => undefined });
+const watcher = new Watcher({ store, sealer, engine, chain, indexer, post: { tell: () => undefined, say: () => undefined } });
+const web = createMiniAppServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, tell: () => undefined });
 await new Promise<void>((ok) => web.listen(0, '127.0.0.1', ok));
 
 /** Stands on the line between phone and server and writes down every byte the phone sends. */

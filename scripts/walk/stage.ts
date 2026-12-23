@@ -314,7 +314,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
   const apiServer = createMiniAppServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    send: async (to: number, replies: Reply[]) => post(to, replies), onChanged: () => undefined, payGas,
+    tell: post, onChanged: () => undefined, payGas,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);

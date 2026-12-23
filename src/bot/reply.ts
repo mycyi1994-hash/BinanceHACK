@@ -41,11 +41,15 @@ export interface Reply {
   wipe?: string;
   /** Earlier messages that belong to it, by the numbers they came with. */
   wipeAlso?: number[];
+  /** When it happened, if this tells of something that may be over for a while. */
+  happened?: number;
 }
 
 /** Something the bot says by itself, without having been asked. */
 export interface Word {
   userId: number;
+  /** What it is about, such as a certain alert: while it is on its way to a person, it is not said to them again. */
+  about: string;
   reply: Reply;
   /** To be called once the message has reached the chat. Until then the bot says it again next time. */
   told: () => void;

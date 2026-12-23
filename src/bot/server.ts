@@ -3,17 +3,14 @@
 // server knows which person is calling without any login of its own.
 import { type IncomingMessage, type RequestListener, type ServerResponse, createServer } from 'node:http';
 import { verifyInitData } from '../core/telegram-auth.js';
-import type { Reply } from './engine.js';
 import { fileServer } from './files.js';
 import { Limiter } from './limiter.js';
 import { type PhoneApiOptions, phoneApi } from './phone-api.js';
 
-export interface ServerOptions extends Omit<PhoneApiOptions, 'tell'> {
+export interface ServerOptions extends PhoneApiOptions {
   botToken: string;
   /** Folder with the built phone screens. */
   staticDir: string;
-  /** Sends the bot's replies into the person's chat. */
-  send: (userId: number, replies: Reply[]) => Promise<void>;
   /** Requests one person may make at once, and how fast they come back. */
   limiter?: Limiter;
   /** Told whenever a person's phone asks for something. */
@@ -93,14 +90,7 @@ export const startingUp = (staticDir: string): RequestListener => listener(async
 
 export function miniApp(o: ServerOptions): RequestListener {
   const limiter = o.limiter ?? new Limiter(60, 60_000);
-  const routes = phoneApi({
-    ...o,
-    // Whatever the phone asked for is done by now: a chat that cannot be reached must not make it
-    // look as if that had failed.
-    tell: (userId, replies) => {
-      if (replies.length) void o.send(userId, replies).catch((e) => o.onTrouble?.('A message could not be delivered', e));
-    },
-  });
+  const routes = phoneApi(o);
 
   const api: Api = async (req, res, path) => {
     const auth = verifyInitData(String(req.headers['x-telegram-init-data'] ?? ''), o.botToken);

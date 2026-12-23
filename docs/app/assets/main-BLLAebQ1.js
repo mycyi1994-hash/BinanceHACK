@@ -2255,7 +2255,7 @@ To hide better: wait a while after a deposit, trade round amounts, never sell or
 
 For this I asked a public server. It learned that somebody looked at this trade, not who. If you open the record yourself, BscScan sees your internet address.`,silent:"No public server has answered. Please try again in a moment."},waitCrowdSet:e=>`🔔 I will tell you once enough other people have used AnomaPay since your money went in.${e===void 0?"":` In the last 24 hours they added ${e} hidden records, and I wait for ${Ab}, so this can take a while.`} Then I wait up to half a day more, so that nobody can work out when I told you.`,goodMoment:e=>`👁️ <b>From here on, a trade is harder to connect with you</b>
 
-Since your money went in, other people have added at least ${e} hidden records to AnomaPay, ${Ic(e)}. There is no hurry: the longer you wait, the more there will be.`,stop:(e,t,n,r,i)=>`📉 <b>${se(e)} is down ${Qe(t).slice(1)} since you bought it</b>
+Since your money went in, other people have added at least ${e} hidden records to AnomaPay, ${Ic(e)}. There is no hurry: the longer you wait, the more there will be.`,late:e=>`<i>That was on ${e}. I could not tell you sooner.</i>`,stop:(e,t,n,r,i)=>`📉 <b>${se(e)} is down ${Qe(t).slice(1)} since you bought it</b>
 
 You paid ${J(n)}, now it is worth ${J(r)}. Your line is −${i}%.
 
@@ -2531,7 +2531,7 @@ ${t.join(`
 
 기록은 공개 서버에 물어서 받았습니다. 그 서버는 누군가 이 거래를 봤다는 것만 알고, 누구인지는 모릅니다. 직접 열어 보면 BscScan이 내 인터넷 주소를 알게 됩니다.`,silent:"답하는 공개 서버가 없습니다. 잠시 뒤 다시 눌러 주세요."},waitCrowdSet:e=>`🔔 돈이 들어간 뒤로 다른 사람들이 충분히 쓰면 알려 드리겠습니다.${e===void 0?"":` 최근 24시간에 늘어난 숨은 기록은 ${e}개이고 ${Ab}개를 기다리니, 시간이 좀 걸릴 수 있습니다.`} 언제 알렸는지 남이 계산해 낼 수 없도록, 그 뒤로 길게는 반나절을 더 기다립니다.`,goodMoment:e=>`👁️ <b>이제부터는 거래해도 나와 짝짓기가 더 어렵습니다</b>
 
-돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 적어도 ${e}개 남겼습니다. ${Ec(e)}입니다. 서두를 필요는 없습니다. 기다릴수록 더 많아집니다.`,stop:(e,t,n,r,i)=>`📉 <b>${se(e)}, 산 값보다 ${Qe(t).slice(1)} 내렸습니다</b>
+돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 적어도 ${e}개 남겼습니다. ${Ec(e)}입니다. 서두를 필요는 없습니다. 기다릴수록 더 많아집니다.`,late:e=>`<i>${e}에 있었던 일입니다. 이제야 알려 드립니다.</i>`,stop:(e,t,n,r,i)=>`📉 <b>${se(e)}, 산 값보다 ${Qe(t).slice(1)} 내렸습니다</b>
 
 산 값 ${J(n)}, 지금 ${J(r)}. 정해 둔 선은 −${i}%입니다.
 

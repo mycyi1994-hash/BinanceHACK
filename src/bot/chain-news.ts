@@ -9,7 +9,7 @@ import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.j
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
 import type { Going, Stand, UserRecord } from './records.js';
-import { BELOW, type Reply } from './reply.js';
+import { BELOW, type Reply, type Word } from './reply.js';
 import { CLOCKS_MS, type UnderWay, pastOf } from './under-way.js';
 
 /** The phone is about to say itself how its step ended, and shows it there. This long the chat waits for that. */
@@ -79,7 +79,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
       if (g && s.kind === 'in') store.update(u.id, (x) => (x.waitingTold = undefined));
       // The person knows already that this is done. Money coming in is always worth a word.
       if (from === 'done' && s.kind !== 'in') return [];
-      return [{ ...sayStep(u, s, g, first), ...cardOf(g, from) }];
+      return [{ ...sayStep(u, s, g, first), ...cardOf(g, from), happened: s.at }];
     });
   }
 
@@ -114,18 +114,25 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
   }
 
   /** Called with the amount of cash sitting in the ordinary deposit address. Speaks once per arrival. */
-  function onDepositWaiting(userId: number, waiting: number): Reply[] {
+  function onDepositWaiting(userId: number, waiting: number): Word[] {
     if (!store.has(userId)) return [];
     const u = store.user(userId);
     // While the phone is moving it in, it lies there for about a minute longer. That is no news.
     if (!hasAccount(u) || way.movingIn(u)) return [];
-    const told = waiting.toFixed(4);
-    if (u.waitingTold === told) return [];
-    store.update(userId, (x) => (x.waitingTold = told));
-    if (waiting < 0.01) return [];
+    const [there, address] = [waiting.toFixed(4), u.account!.depositAddress];
+    if (u.waitingTold === there) return [];
+    // The account may have been replaced before Telegram has taken the message.
+    const told = () =>
+      void store.update(userId, (x) => {
+        if (x.account?.depositAddress === address) x.waitingTold = there;
+      });
+    if (waiting < 0.01) {
+      told();
+      return [];
+    }
     const w = words(u);
     const webApp = screen('?screen=deposit');
-    return [{ text: w.waiting(waiting), buttons: webApp ? [[{ text: w.b.moveIn, webApp, style: 'success' }]] : undefined }];
+    return [{ userId, about: 'deposit', told, reply: { text: w.waiting(waiting), buttons: webApp ? [[{ text: w.b.moveIn, webApp, style: 'success' }]] : undefined } }];
   }
 
   return { onBalances, onDepositWaiting };

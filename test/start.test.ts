@@ -24,11 +24,13 @@ let calls: Array<{ method: string; body: any }>;
 let waiting: any[];
 /** Refusals that come before the next answer to this method. */
 let refusals: Record<string, Array<[status: number, description: string]>>;
+/** How long Telegram takes for a message. */
+let slow: number;
 let running: ChildProcess[];
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'start-'));
-  [calls, waiting, refusals, running] = [[], [], {}, []];
+  [calls, waiting, refusals, running, slow] = [[], [], {}, [], 0];
   telegram = createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
@@ -46,6 +48,7 @@ beforeEach(async () => {
       for (const end = Date.now() + (body.timeout ?? 0) * 1000; Date.now() < end && !mine.length && !res.destroyed; ) await new Promise((ok) => setTimeout(ok, 25));
       return say(200, { ok: true, result: mine });
     }
+    if (method === 'sendMessage') await new Promise((ok) => setTimeout(ok, slow));
     if (method === 'sendMessage') return say(200, { ok: true, result: { message_id: calls.length, date: 0, chat: { id: body.chat_id, type: 'private' }, text: body.text } });
     return say(200, { ok: true, result: true });
   });
@@ -74,9 +77,19 @@ const addressOf = async (bot: { out: string }) => {
   return `http://127.0.0.1:${/mini app server on :(\d+)/.exec(bot.out)![1]}`;
 };
 
+/** Runs this code before the bot's own. */
+const ahead = (code: string) => `--import=data:text/javascript,${encodeURIComponent(code)}`;
+/** Nothing that a test does reaches a price list or a public node. */
+const ALONE = ahead("const go = fetch; globalThis.fetch = (to, how) => (new URL(to.url ?? to).hostname === '127.0.0.1' ? go(to, how) : Promise.reject(new Error('no way out')))");
+/** What the bot does every half minute comes ten times a second. */
+const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 ? 100 : ms, ...more)');
+
 /** Starts the bot with these settings and nothing of this machine's own. */
-function start(settings: Record<string, string>) {
-  const env = { PATH: process.env.PATH!, PORT: '0', DATA_FILE: join(folder, 'store.json'), TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}`, ...settings };
+function start({ NODE_OPTIONS = '', ...settings }: Record<string, string>) {
+  const env = {
+    PATH: process.env.PATH!, PORT: '0', DATA_FILE: join(folder, 'store.json'), NODE_OPTIONS: `${ALONE} ${NODE_OPTIONS}`,
+    TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}`, ...settings,
+  };
   const run = spawn(process.execPath, ['--disable-warning=DEP0151', '--import', TSX, here('../src/bot/main.ts')], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
   running.push(run);
   const bot = { run, out: '', over: once(run, 'exit').then(([code]) => code as number | null) };
@@ -237,7 +250,7 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   it('knows people again after a restart also without a DATA_KEY, and goes on after a mishap that nobody caught', async () => {
     // It comes as soon as the bot is prepared for it. Before that nothing would hold it.
     const code = "const t = setInterval(() => process.listenerCount('unhandledRejection') && (clearInterval(t), Promise.reject(new Error('nobody caught this'))), 20)";
-    const mishap = { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(code)}` };
+    const mishap = { NODE_OPTIONS: ahead(code) };
     for (const [n, settings] of [mishap, {}].entries()) {
       const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '1', ...settings });
       if (n === 0) {
@@ -251,6 +264,71 @@ describe('a day in its life', { timeout: 30_000 }, () => {
       expect(await bot.over).toBe(0);
       expect(Object.keys(JSON.parse(readFileSync(join(folder, 'store.json'), 'utf8')).users)).toEqual(['42']);
     }
+  });
+
+  describe('what it has to say by itself', () => {
+    const DATA_KEY = 'a phrase of twenty characters';
+    const live = { BOT_TOKEN: TOKEN, DATA_KEY, MODE: 'live', MINIAPP_URL: 'https://bot.example' };
+    const file = () => join(folder, 'store.json');
+    const kept = () => new Store(file(), new Sealer(DATA_KEY)).user(42);
+    /** Somebody the bot looks after, from an earlier run. */
+    const known = (part: object) => {
+      const store = new Store(file(), new Sealer(DATA_KEY));
+      store.meet(42);
+      store.update(42, (u) => Object.assign(u, { lang: 'en' }, part));
+      store.flush();
+    };
+    const unwatch = async (at: string) => {
+      const ask = () => fetch(`${at}/api/unwatch`, { method: 'POST', headers: { 'x-telegram-init-data': signInitData({ id: 42 }, TOKEN) }, body: '{}' });
+      expect(await until(async () => (await ask()).status === 200)).toBe(true);
+    };
+    const account = { payAddress: 'p', depositAddress: `0x${'1'.repeat(40)}`, keys: 'k', createdAt: 0 };
+
+    it('comes later when Telegram did not take it, also after a restart', async () => {
+      known({ account });
+      refusals.sendMessage = [[502, 'Bad Gateway']];
+      const bot = start(live);
+      await unwatch(await addressOf(bot));
+      expect(await until(() => /could not be delivered yet/.test(bot.out)), bot.out).toBe(true);
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+      const [news, ...more] = kept().unsaid!;
+      expect([news.reply.text, more]).toEqual([expect.stringMatching(/no longer/i), []]);
+
+      calls.length = 0;
+      const next = start(live);
+      // Somebody who writes hears it at once.
+      write(42, 'menu', 'en');
+      expect(await until(() => heard(42).length === 2), next.out).toBe(true);
+      expect(heard(42)).toContain(news.reply.text);
+      next.run.kill('SIGTERM');
+      expect(await next.over).toBe(0);
+      expect(kept().unsaid).toBeUndefined();
+    });
+
+    it('comes without anybody asking for it, once', async () => {
+      const hour = 3600_000;
+      // The bot was off when somebody was to be asked about a scheduled buy.
+      known({ unsaid: [{ at: Date.now(), reply: { text: 'news' } }], practice: { cash: 100, positions: [], practising: true }, plans: [{ id: 'one', symbol: 'PEPE', amount: 10, every: 'day', hour: 9, minute: 0, nextAt: Date.now() - 7 * hour, practice: true }] });
+      const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY, NODE_OPTIONS: QUICK });
+      expect(await until(() => heard(42).length > 1), bot.out).toBe(true);
+      await new Promise((ok) => setTimeout(ok, 500));
+      expect([heard(42).length, heard(42).includes('news'), heard(42).some((said) => /missed[^]*PEPE/.test(said))]).toEqual([2, true, true]);
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+      expect([kept().unsaid, kept().plans![0].nextAt > Date.now()]).toEqual([undefined, true]);
+    });
+
+    it('is brought to its end before the bot stops, so that nobody hears it twice', async () => {
+      known({ account });
+      slow = 1000;
+      const bot = start(live);
+      await unwatch(await addressOf(bot));
+      expect(await until(() => heard(42).length)).toBe(true);
+      bot.run.kill('SIGTERM');
+      expect(await bot.over).toBe(0);
+      expect(kept().unsaid).toBeUndefined();
+    });
   });
 
   it('says so to whoever runs it when it had to go on with the copy of its data file', async () => {

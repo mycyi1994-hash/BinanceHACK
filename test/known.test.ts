@@ -222,7 +222,7 @@ describe('being forgotten', () => {
   it('ends the looks at the chain that were planned', async () => {
     vi.useFakeTimers();
     const { engine, store, sealer, forget } = setup();
-    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, send: async () => undefined });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: {} as never, post: {} as never });
     const looks: number[] = [];
     watcher.syncUser = async (id) => (looks.push(id), true);
     for (const id of [HER, 6]) {

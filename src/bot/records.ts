@@ -6,6 +6,7 @@ import type { Leg } from '../core/outside.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Plan, PriceAlert } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
+import type { Reply } from './reply.js';
 
 export interface Account {
   /** The AnomaPay address of the hidden account (public information). */
@@ -88,6 +89,13 @@ export interface Money {
   trail?: Step[];
 }
 
+/** News that does not stand in the person's chat yet. See post.ts. */
+export interface Unsaid {
+  /** When it happened. */
+  at: number;
+  reply: Reply;
+}
+
 /** For the real account: cash and holdings as the bot last saw them on the chain. */
 export interface UserRecord extends Money {
   id: number;
@@ -118,6 +126,8 @@ export interface UserRecord extends Money {
   waitingTold?: string;
   /** The newest trades, payments and deposits, whether still on their way or done. */
   going?: Going[];
+  /** What has happened and could not be told yet. Oldest first. */
+  unsaid?: Unsaid[];
 }
 
 export interface Data {
@@ -128,7 +138,7 @@ export interface Data {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined } satisfies Partial<UserRecord>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;

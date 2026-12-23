@@ -317,6 +317,7 @@ const en = {
   goodMoment: (others: number) => `👁️ <b>From here on, a trade is harder to connect with you</b>\n\nSince your money went in, other people have added at least ${others} hidden records to AnomaPay, ${stepsEn(others)}. There is no hurry: the longer you wait, the more there will be.`,
 
   // ---------- the bot speaks first ----------
+  late: (when: string) => `<i>That was on ${when}. I could not tell you sooner.</i>`,
   stop: (c: Coin, change: number, cost: number, value: number, line: number) =>
     `📉 <b>${title(c)} is down ${percent(change).slice(1)} since you bought it</b>\n\nYou paid ${USDT(cost)}, now it is worth ${USDT(value)}. Your line is −${line}%.\n\nSell? Nothing is sold until you approve.`,
   profit: (c: Coin, change: number, cost: number, value: number, line: number) =>
@@ -642,6 +643,7 @@ const ko: Words = {
     `🔔 돈이 들어간 뒤로 다른 사람들이 충분히 쓰면 알려 드리겠습니다.${day === undefined ? '' : ` 최근 24시간에 늘어난 숨은 기록은 ${day}개이고 ${GOOD_COMPANY}개를 기다리니, 시간이 좀 걸릴 수 있습니다.`} 언제 알렸는지 남이 계산해 낼 수 없도록, 그 뒤로 길게는 반나절을 더 기다립니다.`,
   goodMoment: (others) => `👁️ <b>이제부터는 거래해도 나와 짝짓기가 더 어렵습니다</b>\n\n돈이 들어온 뒤로 다른 사람들이 AnomaPay에 숨은 기록을 적어도 ${others}개 남겼습니다. ${stepsKo(others)}입니다. 서두를 필요는 없습니다. 기다릴수록 더 많아집니다.`,
 
+  late: (when) => `<i>${when}에 있었던 일입니다. 이제야 알려 드립니다.</i>`,
   stop: (c, change, cost, value, line) =>
     `📉 <b>${title(c)}, 산 값보다 ${percent(change).slice(1)} 내렸습니다</b>\n\n산 값 ${USDT(cost)}, 지금 ${USDT(value)}. 정해 둔 선은 −${line}%입니다.\n\n팔까요? 승인하기 전에는 아무것도 팔지 않습니다.`,
   profit: (c, change, cost, value, line) =>

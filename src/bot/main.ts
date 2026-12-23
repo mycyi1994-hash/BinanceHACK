@@ -12,10 +12,11 @@ import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
 import { claim } from './claim.js';
 import { clockTrouble } from './clock.js';
-import { Engine, type Word } from './engine.js';
+import { Engine } from './engine.js';
 import { GasHelper, overNodes } from './gas.js';
 import { listen } from './listen.js';
 import { Operator, anonymous, reasonOf } from './operator.js';
+import { Post } from './post.js';
 import { Pulse } from './pulse.js';
 import { renewal } from './renew.js';
 import { miniApp, startingUp } from './server.js';
@@ -93,7 +94,16 @@ const engine = new Engine({
   crowd,
   lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
 });
-const { bot, send, idle } = createBot(token, engine, store, { operator, miniAppUrl, apiRoot: telegramRoot, onHere: (userId) => watcher?.here(userId) });
+const { bot, announce, idle } = createBot(token, engine, store, {
+  operator,
+  miniAppUrl,
+  apiRoot: telegramRoot,
+  onHere: (userId) => {
+    watcher?.here(userId);
+    post.here(userId);
+  },
+});
+const post = new Post(store, announce, trouble('A message could not be delivered yet. It is tried again'));
 store.onTrouble = trouble('What the bot knows could not be saved');
 // One forgotten promise somewhere must not end the bot for everybody, and neither must a connection that could not be taken.
 process.on('unhandledRejection', trouble('Something went wrong inside the bot'));
@@ -101,7 +111,7 @@ web.on('error', trouble('The web server has trouble'));
 
 if (mode === 'live') {
   await initSdkNode();
-  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), send, log: (line) => console.log(anonymous(line)), onTrouble: (what, e) => operator.report(what, e) });
+  watcher = new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), post, log: (line) => console.log(anonymous(line)) });
 }
 
 /** Whom the bot depends on, and what waits while they do not answer. That Telegram is silent cannot be told in Telegram: the log says so. */
@@ -121,13 +131,10 @@ bot.api.config.use(async (ask, method, payload, signal) => {
   return said;
 });
 
-/** One message that cannot be delivered does not hold up the others, and it is said again in the next round. */
-const sayAll = async (words: Word[]): Promise<void> => void (await Promise.all(words.map(({ userId, reply, told }) => send(userId, [reply]).then(told, trouble('A message could not be delivered')))));
-
 // The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
 // buy is due. It never trades.
 pulse.every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
-  await sayAll(await engine.tick());
+  post.say(await engine.tick());
   if (!prices.troubledSince) pulse.answered(PRICES);
   for (const who of pulse.silent()) if (who !== TELEGRAM) operator.report(`No answer from ${who} for ten minutes`, WAITS[who]);
 });
@@ -136,8 +143,9 @@ pulse.every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async ()
 crowd.read().catch((e) => console.warn(`hidden records not counted yet: ${reasonOf(e)}`));
 pulse.every(TEN_MINUTES, 'Hidden records could not be counted', async () => {
   await crowd.read();
-  await sayAll(engine.moments());
+  post.say(engine.moments());
 });
+pulse.every(HALF_A_MINUTE, 'What waits for its chat could not be tried again', async () => post.round());
 pulse.every(HOUR, 'Old orders could not be taken out', async () => store.dropOldOrders(Date.now()));
 
 if (watcher) {
@@ -162,7 +170,7 @@ answer = miniApp({
   botToken: token,
   mode,
   staticDir: inBuild(''),
-  send,
+  tell: (userId, replies) => post.tell(userId, replies),
   onHere: (userId) => watcher?.here(userId),
   onTrouble: (what, e) => operator.report(what, e),
   onChanged: (userId) => watcher?.soon(userId),
@@ -202,7 +210,7 @@ finish = async () => {
   web.close();
   ending.abort();
   const patience = new Promise((ok) => setTimeout(ok, 8_000));
-  await Promise.race([listening.then(idle).catch(() => undefined), patience]);
+  await Promise.race([listening.then(idle).then(() => post.idle()).catch(() => undefined), patience]);
   return written();
 };
 
