@@ -16,10 +16,15 @@ const CSP = [
   "object-src 'none'",
 ].join('; ');
 
+const FIRST = '<meta charset="utf-8" />';
 const lockDown = (): Plugin => ({
   name: 'content-security-policy',
   apply: 'build',
-  transformIndexHtml: (html) => html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />`),
+  transformIndexHtml: (html) => {
+    // A build without its locks must not come out as if nothing were wrong.
+    if (!html.includes(FIRST)) throw new Error(`index.html has no ${FIRST} to put the locks behind`);
+    return html.replace(FIRST, `${FIRST}\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />`);
+  },
 });
 
 export default defineConfig({

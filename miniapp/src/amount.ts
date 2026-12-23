@@ -1,10 +1,12 @@
 // The big number with its own number pad: used for trading and for sending. It never guesses.
-// What a finger types is taken digit by digit; what is pasted is taken only if it is plainly a number.
-import { type TokenInfo, exactUnits, fromUnits, parseAmount } from '../../src/core/config';
+// What a finger types is taken digit by digit; what is pasted is taken only if it is plainly a
+// number. And what is shown is what is used.
+import { type TokenInfo, exactUnits, fromUnits, numberOf, parseAmount } from '../../src/core/config';
 import type { Page } from './nav';
+import type { Wanted } from './purse';
 import { state, t } from './state';
 import { buzz } from './telegram';
-import { icon } from './ui';
+import { icon, owned, pill } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -28,18 +30,34 @@ export class Amount {
     this.exact = undefined;
   }
 
-  key(k: string): void {
-    const { text } = this;
+  /**
+   * One key of the pad or the keyboard, in place of what stands between `from` and `to`. Returns
+   * where the cursor belongs afterwards.
+   */
+  key(k: string, from = this.text.length, to = from): number {
     // The first press after something that is no number only takes that away again.
-    if (this.odd && k === 'del') return void (this.odd = false);
+    if (this.odd && k === 'del') return (this.odd = false), this.text.length;
+    if (this.odd) [from, to] = [this.text.length, this.text.length];
     this.all = this.odd = false;
     this.exact = undefined;
-    if (k === 'del') this.text = text.slice(0, -1);
-    else if (text.length >= MAX_LENGTH) return;
-    else if (k === '.') this.text = text.includes('.') ? text : `${text || '0'}.`;
+    const [before, after] = [this.text.slice(0, from), this.text.slice(to)];
+    if (k === 'del') {
+      const start = from === to ? Math.max(0, from - 1) : from;
+      this.text = this.text.slice(0, start) + after;
+      return start;
+    }
+    let typed = k;
+    if (k === '.') {
+      if ((before + after).includes('.')) return from;
+      if (!before) typed = '0.';
+    }
+    // A leading zero gives way to the digit after it.
+    const start = before === '0' && k !== '.' && !after ? '' : before;
+    const next = start + typed + after;
     // No more decimals than the coin has.
-    else if ((text.split('.')[1]?.length ?? 0) >= Math.min(this.token.decimals, 8)) return;
-    else this.text = text === '0' ? k : text + k;
+    if (next.length > MAX_LENGTH || (next.split('.')[1]?.length ?? 0) > Math.min(this.token.decimals, 8)) return from;
+    this.text = next;
+    return (start + typed).length;
   }
 
   /** Puts an exact amount there, for example from "25%"; people see it rounded down. */
@@ -56,9 +74,10 @@ export class Amount {
     this.exact = undefined;
     if (raw.trim() === '') return this.clear();
     try {
-      const units = parseAmount(raw, this.token.decimals);
-      this.text = exactUnits(units, this.token.decimals).slice(0, MAX_LENGTH);
-      this.exact = units;
+      const text = exactUnits(parseAmount(raw, this.token.decimals), this.token.decimals);
+      // Too long to be shown in full. Decimals can be cut off; a number cannot lose its last digits.
+      if (text.split('.')[0].length > MAX_LENGTH) throw new Error('too long');
+      this.text = text.slice(0, MAX_LENGTH).replace(/\.$/, '');
       this.odd = false;
     } catch {
       this.odd = true;
@@ -81,16 +100,24 @@ const group = (text: string) => {
   const [whole, frac] = text.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac === undefined ? '' : `.${frac}`);
 };
+/** Where a place in the number as it is shown ("1,234") lies in the plain one ("1234"), and the way back. */
+export const toPlain = (grouped: string, at: number) => at - (grouped.slice(0, at).match(/,/g)?.length ?? 0);
+export const toShown = (plain: string, at: number) => {
+  const grouped = group(plain);
+  let i = 0;
+  while (i < grouped.length && toPlain(grouped, i) < at) i++;
+  return i;
+};
 
-/** `before` and `after`: small signs next to the number, "$" or the coin's name. */
-export const amountHtml = (name: string, before = '', after = '') =>
-  `<div class="big amount"><small>${before}</small><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span><small class="unit">${after}</small></div>`;
+/** `unit`: the coin's name, small and next to the number. */
+const amountHtml = (name: string, unit: string) =>
+  `<div class="big amount"><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span><small class="unit">${unit}</small></div>`;
 
-export const keypadHtml = () =>
+const keypadHtml = () =>
   `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${k === 'del' ? ` aria-label="${state.lang === 'ko' ? '지우기' : 'Delete'}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
 
 /** Connects the number, the pad and the keyboard. Returns a function that draws the number again. */
-export function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
+function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
   const input = page.el<HTMLInputElement>('amount');
   const twin = input.previousElementSibling as HTMLElement;
   const box = input.closest<HTMLElement>('.amount')!;
@@ -101,9 +128,10 @@ export function attachAmount(page: Page, a: Amount, changed: () => void): () => 
     const width = input.value.length + (box.querySelector('.unit')?.textContent?.length ?? 0) * 0.55;
     box.style.fontSize = `${Math.min(60, Math.max(24, 420 / Math.max(width, 1)))}px`;
   };
-  const press = (k: string) => {
-    a.key(k);
+  const press = (k: string, from?: number, to?: number) => {
+    const at = a.key(k, from, to);
     draw();
+    if (document.activeElement === input) input.setSelectionRange(toShown(a.text, at), toShown(a.text, at));
     changed();
   };
   page.root.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((b) =>
@@ -113,15 +141,16 @@ export function attachAmount(page: Page, a: Amount, changed: () => void): () => 
     }),
   );
   input.addEventListener('beforeinput', (e) => {
-    // Digits go the same way as on the pad. Everything else goes in as typed and is read as a
-    // whole: whoever types "1,5" must see that it was not taken, and never get 15.
+    // Digits go the same way as on the pad, but where the cursor is. Everything else goes in as
+    // typed and is read as a whole: whoever types "1,5" must see that it was not taken, and never get 15.
     if (a.odd) return;
+    const [from, to] = [input.selectionStart, input.selectionEnd].map((at) => toPlain(input.value, at ?? input.value.length));
     if (e.inputType === 'insertText' && e.data && /^[0-9.]$/.test(e.data)) {
       e.preventDefault();
-      press(e.data);
-    } else if (e.inputType === 'deleteContentBackward' && input.selectionStart === input.selectionEnd) {
+      press(e.data, from, to);
+    } else if (e.inputType === 'deleteContentBackward') {
       e.preventDefault();
-      press('del');
+      press('del', from, to);
     }
   });
   input.addEventListener('input', () => {
@@ -133,4 +162,66 @@ export function attachAmount(page: Page, a: Amount, changed: () => void): () => 
   return draw;
 }
 
-export const amountHint = (a: Amount, have: bigint): string => (a.odd ? t().trade.number : a.units > have ? t().trade.notEnough : '');
+// ---------- the number and everything around it ----------
+
+export interface Entry {
+  amount: Amount;
+  /** All there is of it. */
+  have: bigint;
+  /** Quick choices, by the number that stands on them: 25 may be 25 USDT or a quarter. */
+  quick: Array<{ n: number; text: string; units: bigint }>;
+  /** The line under the number, for the amount that is typed (0: none). */
+  about: (n: number) => string;
+}
+
+/** Shares of what somebody has. */
+export const sharesOf = (have: bigint): Entry['quick'] => [25, 50, 75, 100].map((n) => ({ n, text: n === 100 ? t().all : `${n}%`, units: (have * BigInt(n)) / 100n }));
+
+/** What was typed, for the wallet. Whoever types the very number they have means everything: the fee then comes out of it. */
+export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amount.units === have ? 'all' : amount.units);
+
+/**
+ * `name`: what is asked, for a screen reader. `pick`: the button that chooses the coin. `next`: the
+ * button that goes on. `nothing`: what stands there instead when there is nothing to give.
+ */
+export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: string; unit: string; pick: string; next: string; nothing: { text: string; act: string } }): string {
+  return `<div class="entry">${amountHtml(o.name, o.unit)}<p id="about" class="sub num">&nbsp;</p>${o.pick}</div>
+    <p id="hint" class="hint center" role="alert"></p>
+    <button id="have" class="link center num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>
+    <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
+    ${keypadHtml()}<div class="foot">${have ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
+}
+
+/** Brings it to life. Returns a function that works out the lines around the number again, for when a price has come in. */
+export function attachEntry(page: Page, e: Entry): () => void {
+  const { amount, have, quick } = e;
+  // "Everything" means what there is now, not what there was when it was pressed.
+  if (amount.all) amount.set(have, true);
+  const changed = () => {
+    const units = amount.odd ? 0n : amount.units;
+    page.fill('about', e.about(numberOf(units, amount.token)));
+    page.fill('hint', amount.odd ? t().trade.number : units > have ? t().trade.notEnough : '');
+    const next = page.has<HTMLButtonElement>('see');
+    if (next) next.disabled = units <= 0n || units > have;
+    for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {
+      const { units: worth } = quick.find((q) => String(q.n) === b.dataset.n)!;
+      b.disabled = worth > have || worth === 0n;
+      b.setAttribute('aria-pressed', String(units > 0n && units === worth));
+    }
+  };
+  const draw = attachAmount(page, amount, changed);
+  const put = (units: bigint) => {
+    amount.set(units, units === have);
+    buzz('pick');
+    draw();
+    changed();
+  };
+  changed();
+  page.on('have', () => put(have));
+  page.el('chips').addEventListener('click', (click) => {
+    const b = (click.target as HTMLElement).closest<HTMLElement>('[data-n]');
+    const found = quick.find((q) => String(q.n) === b?.dataset.n);
+    if (found) put(found.units);
+  });
+  return changed;
+}

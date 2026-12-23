@@ -10,6 +10,7 @@
 // estimateDuration is written from the official app's code and not yet seen answering.
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';
+import { inTime } from './patience.js';
 
 export const BACKEND_URL = 'https://pay.v2.prod.heliax.app';
 export const INDEXER_URL = 'https://galileo.v2.prod.heliax.app';
@@ -87,28 +88,36 @@ export function toWire(parameters: Parameters): unknown {
   };
 }
 
+/** How long an answer may take, in milliseconds. Working out a fee and taking in a signed request are the heavy ones. */
+const LIMIT = { usual: 20_000, fee: 30_000, submit: 45_000 };
+
 class Http {
   constructor(private base: string, private fetchFn: typeof fetch) {}
 
-  async get<T>(path: string, headers: Record<string, string> = {}): Promise<T> {
-    const res = await this.fetchFn(this.base + path, { method: 'GET', headers });
-    if (!res.ok) throw new ApiError(`GET ${path} failed: ${res.status}`, res.status, await res.json().catch(() => null));
-    return (await res.json()) as T;
+  get<T>(path: string, headers: Record<string, string> = {}): Promise<T> {
+    return inTime(LIMIT.usual, async (signal) => {
+      const res = await this.fetchFn(this.base + path, { method: 'GET', headers, signal });
+      if (!res.ok) throw new ApiError(`GET ${path} failed: ${res.status}`, res.status, await res.json().catch(() => null));
+      return (await res.json()) as T;
+    });
   }
 
-  async post<T>(path: string, body: unknown): Promise<T> {
-    const res = await this.fetchFn(this.base + path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body, bigintAsString),
+  post<T>(path: string, body: unknown, limit = LIMIT.usual): Promise<T> {
+    return inTime(limit, async (signal) => {
+      const res = await this.fetchFn(this.base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body, bigintAsString),
+        signal,
+      });
+      if (!res.ok) throw new ApiError(`POST ${path} failed: ${res.status}`, res.status, await res.json().catch(() => null));
+      const text = await res.text();
+      try {
+        return JSON.parse(text) as T;
+      } catch {
+        return text as T;
+      }
     });
-    if (!res.ok) throw new ApiError(`POST ${path} failed: ${res.status}`, res.status, await res.json().catch(() => null));
-    const text = await res.text();
-    try {
-      return JSON.parse(text) as T;
-    } catch {
-      return text as T;
-    }
   }
 }
 
@@ -135,18 +144,18 @@ export class AnomaPayBackend {
   }
 
   async estimateFee(network: string, feeToken: string, parameters: Parameters): Promise<bigint> {
-    const r = await this.http.post<{ baseFee: string; percentageFee: string }>(`/transactions/${network}/estimate-fee`, {
-      feeToken,
-      transaction: toWire(parameters),
-    });
+    const r = await this.http.post<{ baseFee: string; percentageFee: string }>(`/transactions/${network}/estimate-fee`, { feeToken, transaction: toWire(parameters) }, LIMIT.fee);
     const base = BigInt(r.baseFee);
     const pct = BigInt(r.percentageFee);
     return base > pct ? base : pct;
   }
 
-  /** Hands a signed request to AnomaPay, which proves it and puts it on the chain. */
-  submit(network: string, parameters: Parameters): Promise<{ requestId: string }> {
-    return this.http.post(`/transactions/${network}`, toWire(parameters));
+  /**
+   * Hands a signed request to AnomaPay, which proves it and puts it on the chain. Without an
+   * answer nobody knows whether it arrived: only a plain refusal means that nothing happened.
+   */
+  submit(network: string, parameters: Parameters): Promise<{ requestId?: string }> {
+    return this.http.post(`/transactions/${network}`, toWire(parameters), LIMIT.submit);
   }
 
   result(requestId: string): Promise<TransactionResult> {

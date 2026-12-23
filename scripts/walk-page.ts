@@ -39,6 +39,8 @@ async function arrive(p: any, at = HOME): Promise<void> {
   await p.goto(at);
   await p.locator('#log .keys').first().waitFor();
 }
+/** The way into the app. Once the bot is hosted, the way to the bot stands before it. */
+const wallet = (p: any) => p.locator('.ways a[href="./app/"]').first();
 const wide = (p: any): Promise<number> => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
 const acts: Record<string, () => Promise<void>> = {
@@ -70,11 +72,11 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('.keys .go').click();
     await p.locator('#slips .paper').nth(1).waitFor();
     const paper = await text(p, '#slips .paper:last-child');
-    check('a practice trade: a slip comes out with the trade and without the trader', /Paid 10 USDT Got 2,4\d\d,\d{3} PEPE Trader/.test(paper) && !/0x/.test(paper), paper);
+    check('a practice trade: a slip comes out with the trade and without the trader', /Paid 10 USDT Got 2,500,000 PEPE Trader/.test(paper) && !/0x/.test(paper), paper);
     await shot(p, 'traded');
     await until(async () => /practice trades you just made/.test(await text(p, '#whose')));
     const [naked, hidden] = [await text(p, '.answer.naked .paper'), await text(p, '.answer.hidden .paper')];
-    check('looked up: an ordinary bot would show this very trade, the balance and the result', /10 USDT → 2,4\d\d,\d{3} PEPE/.test(naked) && /90 USDT/.test(naked), naked);
+    check('looked up: an ordinary bot would show this very trade, the balance and the result', /10 USDT → 2,500,000 PEPE/.test(naked) && /89\.97 USDT/.test(naked), naked);
     check('looked up: here only that money went into AnomaPay', /100 USDT into AnomaPay/.test(hidden) && !/PEPE/.test(hidden) && (await p.locator('.answer.hidden .bar').count()) === 3, hidden);
 
     const before = await p.locator('#log .msg').count();
@@ -136,7 +138,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.reload();
     await p.locator('#log .keys').first().waitFor();
     check('the choice is kept', (await p.locator('html').getAttribute('lang')) === 'ko' && /거래는 보여도/.test(await text(p, 'h1')));
-    await p.locator('.ways .pill').first().click();
+    await wallet(p).click();
     await p.locator('#open').waitFor();
     check('the app next door opens in the same language', /계좌/.test(await text(p, '#app')), (await text(p, '#app')).slice(0, 90));
     const { p: q } = await visitor({ lang: 'ko', width: 390, height: 844 });
@@ -169,7 +171,7 @@ const acts: Record<string, () => Promise<void>> = {
   async 'the app next door'() {
     const { p, hosts } = await visitor({ lang: 'en', width: 390, height: 844 });
     await arrive(p);
-    await p.locator('.ways .pill').first().click();
+    await wallet(p).click();
     await p.locator('#open').click();
     await p.locator('.stampmark').waitFor();
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
@@ -181,8 +183,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('and one tap opens it', new URL(p.url()).pathname === `${PATH}app/`);
     // Where the app used to be: the page now stands there.
     await p.goto(`${HOME}?screen=deposit`);
-    await p.locator('.qr svg').waitFor();
-    check('an old link into the app still arrives', p.url() === `${HOME}app/?screen=deposit`, p.url());
+    await p.getByText('First, your 24 words').waitFor();
+    check('an old link into the app still arrives, and is done with once it was followed', p.url() === `${HOME}app/`, p.url());
     // Only the address matters here: there is no bot server behind a static page.
     await p.route(`${HOME}app/**`, (r: any) => r.fulfill({ contentType: 'text/html', body: 'the app' }));
     await p.goto('about:blank');

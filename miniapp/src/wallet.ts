@@ -1,60 +1,60 @@
-// Everything the phone does with money, in one place: read the hidden balance, deposit, trade,
+// Everything the phone does with real money, in one place: read the hidden balance, deposit, trade,
 // send out. The signing key is used here and nowhere else.
-//
-// Each step is written to a diagnostics log (never keys, never request bodies), so that when a
-// real-money step fails the exact server answer can be copied and looked at.
 //
 // Status: a deposit and a swap have gone through with real money. Selling and sending out
 // use the same steps and are covered by offline tests, but have not been run with real money yet.
-import { type AppResource, type Parameters, type UserKeyring, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
-import type { Hex, PrivateKeyAccount } from 'viem';
+import { type AppResource, type Parameters, type UserKeyring, getConsumedResources, getCreatedResources, getOwnedCreatedResources, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
+import { type Hex, type PrivateKeyAccount, keccak256, stringToHex } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
-import { type SwapQuote, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
+import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
 import { balancesOf, loadAccount } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
 import { type ChainSettings, type TokenInfo, NETWORK, chainOf, exactUnits, fromUnits } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
 import { costsOf } from '../../src/core/history';
-import { bestQuote, settleFee, swapRequestBuilder } from '../../src/core/swap';
-import { type Destination, transferRequestBuilder } from '../../src/core/transfer';
-import type { Balances, Done, Purse, SendOptions, Stage, Step } from './purse';
+import { mostPieces, reachOf } from '../../src/core/pieces';
+import { FeeRose, bestQuote, settleFee, swapRequestBuilder } from '../../src/core/swap';
+import { type Destination, isDeadEnd, transferRequestBuilder } from '../../src/core/transfer';
+import { log, loggedFetch } from './log';
+import { memory } from './memory';
+import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Signed, Stage, Step, Wanted } from './purse';
 import { Trouble } from './trouble';
-
-// ---------- diagnostics ----------
-
-const lines: string[] = [];
-export function log(text: string): void {
-  lines.push(`${new Date().toISOString().slice(11, 23)} ${text}`);
-  if (lines.length > 400) lines.shift();
-}
-export const diagnostics = () => lines.join('\n');
-
-/** fetch that records where it went and what came back. Request bodies and headers are never recorded. */
-const loggedFetch: typeof fetch = async (input, init) => {
-  const url = new URL(String(input instanceof Request ? input.url : input));
-  const where = `${init?.method ?? 'GET'} ${url.host}${url.pathname}`;
-  const started = performance.now();
-  try {
-    const res = await fetch(input, init);
-    const ms = Math.round(performance.now() - started);
-    if (res.ok) log(`${where} -> ${res.status} (${ms} ms)`);
-    else log(`${where} -> ${res.status} (${ms} ms) ${(await res.clone().text()).slice(0, 600)}`);
-    return res;
-  } catch (e) {
-    log(`${where} -> no answer: ${String(e)}`);
-    throw e;
-  }
-};
-
-// ---------- the wallet ----------
 
 /** The stages AnomaPay reports while it works on a request. */
 const WORKING = ['pending', 'validating', 'proofGeneration', 'broadcast'] as const satisfies readonly Stage[];
 /** The official app assumes this many seconds when AnomaPay gives no estimate. */
 const USUAL_SECONDS = 60;
+/** AnomaPay's settings (tokens, contracts, fee keys) are good for this long, then they are asked for again. */
+const SETTINGS_MS = 3600_000;
 
-/** What tells one record from another: its nonce and random seed are unique to it. */
-const recordId = (r: { nonce: string; randSeed: string }) => `${r.nonce}:${r.randSeed}`;
+/**
+ * A name for a record. Its nonce and random seed are unique to it, and they are its secret too, so
+ * the name is a one-way digest of them: it is written down on this phone.
+ */
+export const recordId = (r: { nonce: string; randSeed: string }) => keccak256(stringToHex(`${r.nonce}:${r.randSeed}`)).slice(2, 26);
+
+/** Names of records, each forgotten after a while. Kept in the browser, so that closing the app or a second tab changes nothing. */
+class Recent {
+  private own = new Map<string, number>();
+  constructor(private name: string, private ms: number) {}
+
+  all(): Set<string> {
+    return new Set(this.entries().map(([id]) => id));
+  }
+  add(ids: string[]): void {
+    for (const id of ids) this.own.set(id, Date.now());
+    memory.write(this.name, Object.fromEntries(this.entries()));
+  }
+  drop(ids: string[]): void {
+    if (!ids.length) return;
+    for (const id of ids) this.own.delete(id);
+    memory.write(this.name, Object.fromEntries(this.entries().filter(([id]) => !ids.includes(id))));
+  }
+  private entries(): Array<[string, number]> {
+    const kept = Object.entries((memory.read(this.name) ?? {}) as Record<string, unknown>);
+    return [...new Map([...kept, ...this.own])].filter((x): x is [string, number] => typeof x[1] === 'number' && Date.now() - x[1] < this.ms);
+  }
+}
 
 export class Wallet implements Purse {
   readonly practice = false;
@@ -63,10 +63,12 @@ export class Wallet implements Purse {
   readonly payAddress: string;
   private backend = new AnomaPayBackend(undefined, loggedFetch);
   private indexer = new AnomaPayIndexer(undefined, loggedFetch);
-  private chainPromise?: Promise<ChainSettings>;
+  private settings?: { at: number; chain: Promise<ChainSettings> };
   private registered = false;
-  /** Records this phone spent a moment ago, and when. */
-  private justSpent = new Map<string, number>();
+  /** Records this phone handed over a moment ago: the indexer still lists them for a while. */
+  private spent: Recent;
+  /** Records of finished transactions that belong to this account: the indexer does not list them yet. */
+  private coming: Recent;
   /** How long to keep asking AnomaPay how a transaction ended, and how often (milliseconds). */
   patience = { total: 300_000, pause: 2000 };
 
@@ -74,6 +76,9 @@ export class Wallet implements Purse {
     this.keyring = keyringFromSeed(seed);
     this.depositAccount = depositAccountFromSeed(seed);
     this.payAddress = payAddressOf(this.keyring);
+    const mine = this.payAddress.slice(-12);
+    this.spent = new Recent(`spent-v1-${mine}`, 10 * 60_000);
+    this.coming = new Recent(`coming-v1-${mine}`, 3 * 60_000);
   }
 
   /** What the bot server may know: the two addresses and the see-only keys. */
@@ -83,9 +88,16 @@ export class Wallet implements Purse {
 
   /** AnomaPay's current settings for BNB Chain: token list, contract addresses, fee keys. */
   chain(): Promise<ChainSettings> {
-    this.chainPromise ??= this.backend.settings().then((s) => chainOf(s, NETWORK));
-    this.chainPromise.catch(() => (this.chainPromise = undefined));
-    return this.chainPromise;
+    const old = this.settings;
+    if (old && Date.now() - old.at < SETTINGS_MS) return old.chain;
+    const chain: Promise<ChainSettings> = this.backend.settings().then((s) => chainOf(s, NETWORK)).catch((e) => {
+      // Not kept, so the next question asks again. They hardly ever change: older ones are better than none.
+      if (this.settings?.chain === chain) this.settings = undefined;
+      if (old) return old.chain;
+      throw e;
+    });
+    this.settings = { at: Date.now(), chain };
+    return chain;
   }
 
   token(chain: ChainSettings, symbol: string): TokenInfo {
@@ -108,7 +120,7 @@ export class Wallet implements Purse {
   async balances(): Promise<Balances> {
     const chain = await this.chain();
     const v = viewKeysOf(this.keyring);
-    const { unspent, steps } = await loadAccount(this.indexer, v, chain);
+    const { unspent, steps } = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain);
     const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling } = this.usable(unspent);
@@ -119,18 +131,31 @@ export class Wallet implements Purse {
       return Math.abs(have - p.amount) <= have * 1e-6;
     };
     const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
-    return { bySymbol, unspent: usable, synced: here ? here.synced : true, settling, past: steps, costs };
+    // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
+    return { bySymbol, unspent: usable, listed: new Set(unspent.map(recordId)), synced: here ? here.synced : bySymbol.size > 0, settling, past: steps, costs };
   }
 
   /**
-   * Leaves out records this phone has just spent. The indexer needs a few seconds to learn that,
-   * and until then still lists them; using one again would only get the request refused.
+   * Leaves out records this phone has just used up. The indexer needs a few seconds to learn of a
+   * transaction: until then it still lists the old records, and using one again would only get the
+   * request refused. `settling` also as long as the new ones are missing: money that is only
+   * changing places must not look as if it were gone.
    */
   usable(unspent: AppResource[]): { usable: AppResource[]; settling: boolean } {
-    const now = Date.now();
-    for (const [nonce, at] of this.justSpent) if (now - at > 10 * 60_000) this.justSpent.delete(nonce);
-    const usable = unspent.filter((r) => !this.justSpent.has(recordId(r)));
-    return { usable, settling: usable.length !== unspent.length };
+    const listed = new Set(unspent.map(recordId));
+    const spent = this.spent.all();
+    const usable = unspent.filter((r) => !spent.has(recordId(r)));
+    const coming = [...this.coming.all()];
+    const here = coming.filter((id) => listed.has(id));
+    this.coming.drop(here);
+    return { usable, settling: usable.length < unspent.length || here.length < coming.length };
+  }
+
+  /** The records of this token that a request may use. Looked at again: another tab may have used some of them since they were read. */
+  private still(token: TokenInfo, amount: bigint, unspent: AppResource[]): AppResource[] {
+    const [read, now] = [unspent, this.usable(unspent).usable].map((all) => getResourcesForToken(token.address as Hex, all));
+    if (now.length < read.length && reachOf(now, Infinity) <= amount) throw new Trouble({ code: 'tied' });
+    return now;
   }
 
   /** What is waiting in the ordinary deposit address. Public chain data, no AnomaPay involved. */
@@ -138,34 +163,55 @@ export class Wallet implements Purse {
     return depositState(this.depositAccount.address, token.address as Hex);
   }
 
-  private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}): Promise<Done> {
+  /** The records of a request that say later whether it went through: only real ones, not the helpers inside a trade. */
+  private signed(parameters: Parameters, fee?: number): Signed {
+    const own = this.keyring.encryptionKeyPair.publicKey;
+    return {
+      used: getConsumedResources(parameters).filter((r) => !r.resource.isEphemeral).map((r) => recordId(r.resource)),
+      made: getOwnedCreatedResources(getCreatedResources(parameters), own).filter((r) => BigInt(r.resource.quantity) > 0n).map((r) => recordId(r.resource)),
+      fee,
+    };
+  }
+
+  private async send(chain: ChainSettings, parameters: Parameters, step: Step, options: SendOptions = {}, fee?: number): Promise<Done> {
     step('sending', 0);
     // Asked alongside, like the official app does: how long AnomaPay expects to need right now.
     const expected = this.backend.estimateDuration(chain.chain, parameters).catch(() => USUAL_SECONDS);
-    // Like the official app, the records are set aside the moment AnomaPay accepts, and come back
-    // only if AnomaPay itself says the transaction failed.
-    const used = parameters.resources.flatMap((r) => ('consumed' in r ? [recordId(r.consumed.resource)] : []));
-    const setAside = () => used.forEach((id) => this.justSpent.set(id, Date.now()));
-    const { requestId } = await this.backend.submit(chain.chain, parameters).catch((e) => {
-      // AnomaPay said no: nothing happened. But when the connection breaks while the request is
-      // being handed over, it may have arrived all the same. Then the outcome is not known.
-      if (e instanceof ApiError && ![502, 504].includes(e.status)) throw e;
-      log(`no answer to the request, outcome not known (${String(e)})`);
-      setAside();
-      throw new PendingError('(no answer)');
+    const request = this.signed(parameters, fee);
+    options.handing?.(request);
+    const taken = await this.backend.submit(chain.chain, parameters).catch((e: unknown) => {
+      // A plain no from AnomaPay: nothing happened. With anything else (a broken line, a server that
+      // fell over while it was working on it) the request may have arrived all the same.
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408) throw e;
+      log(`no clear answer to the request, so it may be on its way (${String(e)})`);
+      return undefined;
     });
-    const sentAt = Date.now();
+    // Like in the official app, the records are set aside from here on, and come back only when
+    // AnomaPay itself says the transaction failed.
+    this.spent.add(request.used);
+    const requestId = taken?.requestId;
+    if (!requestId) throw new PendingError('(no answer)');
     log(`request accepted: ${requestId}`);
-    setAside();
+    const at = Date.now();
     options.accepted?.(requestId);
     // The estimate must not hold anything up: if it is not here within a second, the usual time is shown.
     const seconds = await Promise.race([expected, new Promise<number>((ok) => setTimeout(() => ok(USUAL_SECONDS), 1000))]);
     log(`request ${requestId}: AnomaPay expects about ${seconds} s`);
     step('pending', seconds);
-    let result;
+    return { ...(await this.outcome({ requestId, ...request, at }, step)), fee };
+  }
+
+  /**
+   * Waits until AnomaPay says how a request ended, for `patience` milliseconds at most. The app may
+   * have been closed in between: all that is needed is what was written down when the request was
+   * handed over.
+   */
+  async outcome({ requestId, used, made, at }: { requestId: string; used: string[]; made: string[]; at: number }, step: Step, patience = this.patience.total): Promise<Done> {
+    const seconds = () => Math.round((Date.now() - at) / 1000);
+    let result: TransactionResult;
     try {
-      result = await this.backend.waitFor(requestId, this.patience.total, this.patience.pause, (stage) => {
-        log(`request ${requestId}: ${stage} after ${Math.round((Date.now() - sentAt) / 1000)} s`);
+      result = await this.backend.waitFor(requestId, patience, this.patience.pause, (stage) => {
+        log(`request ${requestId}: ${stage} after ${seconds()} s`);
         const known = WORKING.find((s) => s === stage);
         if (known) step(known);
       });
@@ -173,12 +219,12 @@ export class Wallet implements Purse {
       log(`request ${requestId}: outcome not known (${String(e)})`);
       throw e;
     }
-    log(`request ${requestId}: finished after ${Math.round((Date.now() - sentAt) / 1000)} s`);
-    log(`request ${requestId}: ${result.status} ${result.transactionHash ?? ''} ${result.error ?? ''}`);
+    log(`request ${requestId}: ${result.status} after ${seconds()} s ${result.transactionHash ?? ''} ${result.error ?? ''}`);
     if (result.status !== 'completed') {
-      for (const id of used) this.justSpent.delete(id);
+      this.spent.drop(used);
       throw new Trouble({ code: 'failed', reason: result.error ?? '' });
     }
+    this.coming.add(made);
     return { txHash: result.transactionHash };
   }
 
@@ -199,7 +245,7 @@ export class Wallet implements Purse {
       step('allow-seen', 15);
       const asked = Date.now();
       let seen = false;
-      for (let i = 0; i < 30 && !(seen = !!(await this.backend.receipt(chain.chain, approval).catch(() => undefined))); i++) await new Promise((ok) => setTimeout(ok, 1000));
+      while (!(seen = Boolean(await this.backend.receipt(chain.chain, approval).catch(() => undefined))) && Date.now() - asked < 40_000) await new Promise((ok) => setTimeout(ok, 1000));
       log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round((Date.now() - asked) / 1000)} s`);
     }
     step('signing');
@@ -217,70 +263,91 @@ export class Wallet implements Purse {
     return best;
   }
 
-  /** Refuses an amount that is zero or more than there is. */
-  private enough(token: TokenInfo, amount: bigint, have: bigint): void {
-    if (amount <= 0n) throw new Trouble({ code: 'badAmount' });
-    if (amount > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: fromUnits(have, token.decimals, 6) });
-  }
-
   /**
    * Finds the amount and AnomaPay's fee (charged in the same token) that fit the balance together.
    * `look` prices a request for an amount with a given fee already in it.
    *
    * "All" uses up the balance to the last unit: what is sold or sent, plus the fee. So no crumbs
    * are left behind, and the request has one record less to prove (no change). Only when the fee
-   * keeps moving is a little room left instead.
+   * keeps moving is a little room left instead. `most`: how many records one request may use up. In
+   * an account of very many small ones "all" is as much as those can hold, and `rest` stays.
    */
-  private async fit<T extends { fee: bigint }>(token: TokenInfo, wanted: bigint | 'all', have: bigint, look: (amount: bigint, withFee: bigint) => Promise<T>): Promise<T & { amount: bigint }> {
-    const asked = wanted === 'all' ? have : wanted;
-    this.enough(token, asked, have);
+  private async fit<T extends { fee: bigint }>(token: TokenInfo, wanted: Wanted, bal: Balances, most: number, look: (amount: bigint, withFee: bigint) => Promise<T>): Promise<T & { amount: bigint; rest: bigint }> {
+    const have = bal.bySymbol.get(token.symbol) ?? 0n;
+    const reach = reachOf(getResourcesForToken(token.address as Hex, bal.unspent), most);
+    const room = reach < have ? reach : have;
+    const said = (units: bigint, digits = 6) => fromUnits(units, token.decimals, digits);
+    if (typeof wanted === 'object') {
+      if (wanted.amount + wanted.fee > room) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
+      // The amount that was approved stays, and so does the fee as long as AnomaPay accepts it.
+      const next = await look(wanted.amount, wanted.fee);
+      const [close, bearable] = [105n, 110n].map((pct) => next.fee * 100n <= wanted.fee * pct);
+      if (!close && !(bearable && wanted.amount + next.fee <= room)) throw new FeeRose(wanted.fee, next.fee);
+      return { ...next, fee: close ? wanted.fee : next.fee, amount: wanted.amount, rest: 0n };
+    }
+    const asked = wanted === 'all' ? room : wanted;
+    if (asked <= 0n) throw new Trouble({ code: 'badAmount' });
+    if (asked > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
+    if (asked > room) throw new Trouble({ code: 'manyPieces', most: `${said(room, 2)} ${token.symbol}` });
     const first = await look(asked, 0n);
-    if (asked + first.fee <= have) return { ...first, amount: asked };
-    if (wanted !== 'all') throw new Trouble({ code: 'feeShort', fee: `${fromUnits(first.fee, token.decimals, 6)} ${token.symbol}` });
+    if (asked + first.fee <= room) return { ...first, amount: asked, rest: 0n };
+    if (wanted !== 'all') {
+      if (asked + first.fee > have) throw new Trouble({ code: 'feeShort', fee: `${said(first.fee)} ${token.symbol}` });
+      throw new Trouble({ code: 'manyPieces', most: `${said(room > first.fee ? room - first.fee : 0n, 2)} ${token.symbol}` });
+    }
     const without = (fee: bigint) => {
-      if (fee >= have) throw new Trouble({ code: 'nothingLeft' });
-      return have - fee;
+      if (fee >= room) throw new Trouble({ code: 'nothingLeft' });
+      return room - fee;
     };
+    const rest = have - room;
     let fee = first.fee;
     for (let i = 0; i < 3; i++) {
       const amount = without(fee);
       const next = await look(amount, fee);
       // The same tolerance settleFee uses when the request is sent: within 5% of what is asked.
-      if (fee * 100n >= next.fee * 95n && fee * 100n <= next.fee * 105n) return { ...next, fee, amount };
+      if (fee * 100n >= next.fee * 95n && fee * 100n <= next.fee * 105n) return { ...next, fee, amount, rest };
       fee = next.fee;
     }
     const amount = without((fee * 110n) / 100n);
-    return { ...(await look(amount, 0n)), amount };
+    return { ...(await look(amount, 0n)), amount, rest };
   }
 
   /** Works out what a swap would be before anything is signed: the amount, the best price and the fee. */
-  async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: bigint | 'all', bal: Balances): Promise<{ sellAmount: bigint; quote: SwapQuote; fee: bigint }> {
+  async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap> {
     const chain = await this.chain();
     const resources = getResourcesForToken(sell.address as Hex, bal.unspent);
-    const { amount, quote, fee } = await this.fit(sell, wanted, bal.bySymbol.get(sell.symbol) ?? 0n, async (sellAmount, withFee) => {
+    return this.fit(sell, wanted, bal, mostPieces(chain, 'trade'), async (sellAmount, withFee) => {
       const quote = await this.quote(sell, buy, sellAmount);
+      const at = Date.now();
       const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
-      return { quote, fee: await this.backend.estimateFee(chain.chain, sell.address, build(withFee)) };
+      return { quote, at, fee: await this.backend.estimateFee(chain.chain, sell.address, build(withFee)) };
     });
-    return { sellAmount: amount, quote, fee };
   }
 
   /** Sells inside the hidden account. The account receives exactly quote.minBuyAmount of `buy`. */
   async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
     const chain = await this.chain();
     step('signing');
-    const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources: getResourcesForToken(sell.address as Hex, unspent), keyring: this.keyring });
-    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p), 6, options.feeHint ?? 0n);
+    const resources = this.still(sell, sellAmount, unspent);
+    const build = await swapRequestBuilder({ chain, sell, buy, sellAmount, quote, resources, keyring: this.keyring });
+    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, sell.address, p), { shown: options.shownFee });
     log(`swap fee: ${fee} (smallest unit of ${sell.symbol}), records: ${parameters.resources.length}`);
-    return this.send(chain, parameters, step, options);
+    return this.send(chain, parameters, step, options, Number(exactUnits(fee, sell.decimals)));
+  }
+
+  /** Refuses addresses that money must not go to: one's own, which only burns a fee, and those that never give it back. */
+  private fits(to: Destination, chain: ChainSettings): void {
+    const own = to.kind === 'anomapay' ? to.payAddress === this.payAddress : to.address.toLowerCase() === this.depositAccount.address.toLowerCase();
+    if (own) throw new Trouble({ code: 'ownAddress' });
+    if (to.kind === 'wallet' && isDeadEnd(to.address, chain)) throw new Trouble({ code: 'deadEnd' });
   }
 
   /** What a payment out of the hidden account would be: the amount that arrives and the fee on top, in the same token. */
-  async prepareSend(token: TokenInfo, wanted: bigint | 'all', to: Destination, bal: Balances): Promise<{ amount: bigint; fee: bigint }> {
-    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Trouble({ code: 'ownAddress' });
+  async prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances): Promise<Priced> {
     const chain = await this.chain();
+    this.fits(to, chain);
     const resources = getResourcesForToken(token.address as Hex, bal.unspent);
-    return this.fit(token, wanted, bal.bySymbol.get(token.symbol) ?? 0n, async (amount, withFee) => {
+    return this.fit(token, wanted, bal, mostPieces(chain, 'payment'), async (amount, withFee) => {
       const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
       return { fee: await this.backend.estimateFee(chain.chain, token.address, build(withFee)) };
     });
@@ -288,12 +355,13 @@ export class Wallet implements Purse {
 
   /** Sends out of the hidden account: to an AnomaPay address (stays hidden) or a wallet address (public). */
   async sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
-    if (to.kind === 'anomapay' && to.payAddress === this.payAddress) throw new Trouble({ code: 'ownAddress' });
     const chain = await this.chain();
+    this.fits(to, chain);
     step('signing');
-    const build = await transferRequestBuilder({ chain, token, amount, to, resources: getResourcesForToken(token.address as Hex, unspent), keyring: this.keyring });
-    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, token.address, p), 6, options.feeHint ?? 0n);
+    const resources = this.still(token, amount, unspent);
+    const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
+    const { parameters, fee } = await settleFee(build, (p) => this.backend.estimateFee(chain.chain, token.address, p), { shown: options.shownFee });
     log(`transfer fee: ${fee} (smallest unit of ${token.symbol}), records: ${parameters.resources.length}`);
-    return this.send(chain, parameters, step, options);
+    return this.send(chain, parameters, step, options, Number(exactUnits(fee, token.decimals)));
   }
 }

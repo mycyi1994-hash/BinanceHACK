@@ -11,6 +11,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { ROOT, newWorld, openStage } from '../walk/stage.js';
 import { Camera, DIR, LINES, type Part, PARTS as PLACE, TIMES, stopTheClocks } from './camera.js';
 import { PARTS, STORY } from './story.js';
@@ -64,7 +65,7 @@ async function work(number: number): Promise<void> {
   // tsx names functions with a helper that is not there in the window.
   await p.context().addInitScript('window.__name = (f) => f');
   await p.context().addInitScript(stopTheClocks, START);
-  await p.goto(stage.web.replace('walk.html', 'film.html'));
+  await p.goto(`${stage.web}film.html`);
   for (let i = 0; i < 400 && !(await p.evaluate(() => 'film' in window)); i++) await new Promise((r) => setTimeout(r, 50));
   await p.evaluate(async () => void (await Promise.all([400, 550, 600, 650, 700].map((w) => document.fonts.load(`${w} 20px "Wanted Sans"`)))));
 
@@ -103,7 +104,7 @@ async function shootAll(): Promise<void> {
   const shares = SHARES.map((s) => s.filter((part) => !only.length || only.includes(part))).filter((s) => s.length);
   const codes = await Promise.all(
     shares.map(async (parts, i) => {
-      const run = spawn(process.execPath, ['--import', 'tsx', new URL(import.meta.url).pathname, `--worker=${i}`, ...parts, ...(draft ? ['--draft'] : [])], { stdio: 'inherit' });
+      const run = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), `--worker=${i}`, ...parts, ...(draft ? ['--draft'] : [])], { stdio: 'inherit' });
       return (await once(run, 'close'))[0] as number;
     }),
   );

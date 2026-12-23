@@ -11,21 +11,26 @@ import { type Lang, langOf } from '../core/lang.js';
 import type { Rules } from '../core/rules.js';
 import { type Shelf } from '../core/coins.js';
 import { isZone, nextDue } from '../core/schedule.js';
+import type { Step } from '../core/trail.js';
 import { chainNews } from './chain-news.js';
 import { choosing } from './choosing.js';
 import { type Desk, type EngineOptions, openDesk } from './desk.js';
 import { type EyeData, eyeView } from './eye.js';
 import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
+import { phoneNews } from './phone-news.js';
 import type { UserRecord } from './records.js';
 import type { Reply, Word } from './reply.js';
 import { standing } from './standing.js';
+import { underWay } from './under-way.js';
 
-export { COMMON_AMOUNTS } from './choosing.js';
 export type { EngineOptions } from './desk.js';
 export type { EyeData } from './eye.js';
 export type { Ask } from './ordering.js';
+export type { OrderWord, StepWord } from './phone-news.js';
 export type { Button, Reply, Word } from './reply.js';
+
+type Phone = ReturnType<typeof phoneNews>;
 
 export class Engine {
   private readonly desk: Desk;
@@ -34,6 +39,7 @@ export class Engine {
   private readonly orders: Ordering;
   private readonly look: ReturnType<typeof eyeView>;
   private readonly standing: ReturnType<typeof standing>;
+  private readonly phone: ReturnType<typeof phoneNews>;
   private readonly chain: ReturnType<typeof chainNews>;
 
   constructor(o: EngineOptions) {
@@ -43,7 +49,9 @@ export class Engine {
     this.orders = ordering(this.desk);
     this.look = eyeView(this.desk);
     this.standing = standing(this.desk, this.orders, this.look.betterMoment);
-    this.chain = chainNews(this.desk, this.orders);
+    const way = underWay(this.desk);
+    this.phone = phoneNews(this.desk, this.orders, way);
+    this.chain = chainNews(this.desk, this.orders, way);
   }
 
   hasAccount = (u: UserRecord): boolean => this.desk.hasAccount(u);
@@ -109,16 +117,16 @@ export class Engine {
     const practice = this.desk.practising(u);
     switch (intent.kind) {
       case 'buy':
-        return [(await this.orders.makeBuy(u, intent.token, Number(intent.spend), 'user', practice)).reply];
+        return [(await this.orders.makeBuy(u, intent.token, Number(intent.spend), practice)).reply];
       case 'sell':
-        return [(await this.orders.makeSell(u, intent.token, intent.fraction, 'user', practice)).reply];
+        return [(await this.orders.makeSell(u, intent.token, intent.fraction, practice)).reply];
       case 'pick':
         if (intent.side === 'sell') return [intent.token ? await this.choose.pickShare(u, intent.token) : await this.choose.pickHolding(u)];
         return [intent.token ? await this.choose.pickAmount(u, intent.token) : this.choose.pickCoin(u, 'buy')];
       case 'alert':
         return [await this.standing.setAlert(u, intent.token, intent)];
       case 'plan':
-        return [this.standing.setPlan(u, intent.token, Number(intent.spend), intent)];
+        return [this.standing.setPlan(u, intent.token, Number(intent.spend), intent, practice)];
       case 'balance':
         return [await this.menus.balance(u)];
       case 'eye':
@@ -146,7 +154,7 @@ export class Engine {
 
   private async press(u: UserRecord, data: string): Promise<Reply> {
     const w = this.desk.words(u);
-    const [action, a, b, c, d] = data.split(':');
+    const [action, a, b, c, d, e] = data.split(':');
     switch (action) {
       case 'menu':
         return this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u);
@@ -163,9 +171,10 @@ export class Engine {
       default:
     }
     if (!this.desk.ready(u)) return this.menus.welcome(u, w.noAccount);
-    const practice = this.desk.practising(u);
     const token = this.desk.tokenOf(b);
-    const bookOf = (mark?: string): boolean => (mark === 'r' ? false : mark === 'p' ? true : practice);
+    // A button that leads to an order says which money it is about: pretend or real. It keeps to
+    // that, whatever the person has switched to since.
+    const bookOf = (mark?: string): boolean | undefined => (mark === 'p' && u.practice ? true : mark === 'r' && this.desk.hasAccount(u) ? false : undefined);
     switch (action) {
       case 'bal':
         return this.menus.balance(u);
@@ -183,15 +192,17 @@ export class Engine {
       case 'buy':
         if (!a) return this.choose.pickCoin(u, 'buy');
         if (a === 'c' && token) return this.choose.pickAmount(u, token);
-        // An order asked for again keeps to the book it was made in: pretend money or real.
-        if (a === 'a' && token && Number(c) > 0 && (bookOf(d) ? u.practice : this.desk.hasAccount(u))) return (await this.orders.makeBuy(u, token, Number(c), 'user', bookOf(d))).reply;
+        if (a === 'a' && token && Number(c) > 0) {
+          const practice = bookOf(d);
+          if (practice !== undefined) return (await this.orders.makeBuy(u, token, Number(c), practice)).reply;
+        }
         break;
       case 'sell':
         if (!a) return this.choose.pickHolding(u);
         if (a === 'c' && token) return this.choose.pickShare(u, token);
         if (a === 'f' && token && Number(c) > 0 && Number(c) <= 100) {
-          // The bot's own alerts name the book they are about: it may be the real one while practising.
-          if (bookOf(d) ? u.practice : this.desk.hasAccount(u)) return (await this.orders.makeSell(u, token, Number(c) / 100, d ? 'stop' : 'user', bookOf(d))).reply;
+          const practice = bookOf(d);
+          if (practice !== undefined) return (await this.orders.makeSell(u, token, Number(c) / 100, practice)).reply;
         }
         break;
       case 'keep': {
@@ -212,8 +223,14 @@ export class Engine {
         return this.standing.plans(u);
       case 'plan':
         if (a === 'c' && token) return this.standing.pickPlanAmount(u, token);
-        if (a === 'a' && token && Number(c) > 0) return this.standing.pickPlanEvery(u, token, Number(c));
-        if (a === 'e' && token && Number(c) > 0 && (d === 'day' || d === 'week' || d === 'month')) return this.standing.setPlan(u, token, Number(c), this.standing.firstTime(u, d));
+        if (a === 'a' && token && Number(c) > 0) {
+          const practice = bookOf(d);
+          if (practice !== undefined) return this.standing.pickPlanEvery(u, token, Number(c), practice);
+        }
+        if (a === 'e' && token && Number(c) > 0 && (d === 'day' || d === 'week' || d === 'month')) {
+          const practice = bookOf(e);
+          if (practice !== undefined) return this.standing.setPlan(u, token, Number(c), this.standing.firstTime(u, d), practice);
+        }
         if (a === 'go') return (await this.standing.offerPlan(u, b)).reply;
         if (a === 'skip') return { text: w.planSkipped };
         if (a === 'del') {
@@ -258,19 +275,21 @@ export class Engine {
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);
   approvePractice: Ordering['approvePractice'] = (userId, orderId) => this.orders.approvePractice(userId, orderId);
   practiceTrade: Ordering['practiceTrade'] = (userId, side, symbol, units) => this.orders.practiceTrade(userId, side, symbol, units);
-  practiceSend: Ordering['practiceSend'] = (userId, symbol, units, open, fee) => this.orders.practiceSend(userId, symbol, units, open, fee);
-  onAccountCreated: Ordering['onAccountCreated'] = (userId, account) => this.orders.onAccountCreated(userId, account);
-  onOrderSent: Ordering['onOrderSent'] = (userId, orderId) => this.orders.onOrderSent(userId, orderId);
-  onOrderResult: Ordering['onOrderResult'] = (userId, orderId, result) => this.orders.onOrderResult(userId, orderId, result);
-  onPhoneMoved: Ordering['onPhoneMoved'] = (userId, did) => this.orders.onPhoneMoved(userId, did);
+  practiceSend: Ordering['practiceSend'] = (userId, symbol, units, open) => this.orders.practiceSend(userId, symbol, units, open);
+  onAccount: Phone['onAccount'] = (userId, account, swap) => this.phone.onAccount(userId, account, swap);
+  onOrder: Phone['onOrder'] = (userId, orderId, word) => this.phone.onOrder(userId, orderId, word);
+  onStep: Phone['onStep'] = (userId, word) => this.phone.onStep(userId, word);
   eyeData = (userId: number): Promise<EyeData> => this.look.eyeData(userId);
 
   // ---------- what the chain shows, and what the bot says by itself ----------
 
-  onBalances = (userId: number, seen: Record<string, number>): Promise<Reply[]> => this.chain.onBalances(userId, seen);
+  /** `seen`: what the account holds, `steps`: everything it did to get there. Both as just read from the chain. */
+  onBalances = (userId: number, seen: Record<string, number>, steps: Step[]): Promise<Reply[]> => this.chain.onBalances(userId, seen, steps);
   onDepositWaiting = (userId: number, waiting: number): Reply[] => this.chain.onDepositWaiting(userId, waiting);
   /** Run on a timer. Returns what to say to whom, and what to call once it was said. It never trades. */
   tick = (): Promise<Word[]> => this.standing.tick();
+  /** The same for those who asked to hear of a better moment to trade. Counting takes a while, so it has a slower timer. */
+  moments = (): Promise<Word[]> => this.standing.moments();
 
   // ---------- for whoever runs the bot ----------
 

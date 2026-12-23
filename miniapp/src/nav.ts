@@ -1,9 +1,11 @@
 // Moving between screens. A screen is a function that draws itself; the ones to go back to are
 // kept in a list. In a browser the list follows the browser's own back button; inside Telegram,
 // Telegram's back arrow. One sheet at a time can lie on top, and going back closes it first.
-import { t } from './state';
-import { askBeforeClosing, inTelegram, showBack } from './telegram';
-import { esc, icon } from './ui';
+import { log } from './log';
+import { state, t } from './state';
+import { askBeforeClosing, buzz, inTelegram, showBack } from './telegram';
+import { explain, raw } from './trouble';
+import { type PillKind, esc, icon } from './ui';
 
 export type Screen = () => void | Promise<void>;
 
@@ -13,11 +15,16 @@ export interface Page {
   readonly live: boolean;
   el: <T extends HTMLElement = HTMLElement>(id: string) => T;
   /** Like `el`, for something that may not be there. */
-  has: (id: string) => HTMLElement | null;
-  /** Runs `fn` when that element is pressed. */
-  on: (id: string, fn: (e: MouseEvent) => void) => void;
-  /** The same for everything marked `data-do="name"`, also what is drawn later. `data-with` is handed over. */
-  acts: (handlers: Record<string, (value: string, button: HTMLElement) => void>) => void;
+  has: <T extends HTMLElement = HTMLElement>(id: string) => T | null;
+  /**
+   * Puts HTML into an element, unless that is what it holds already. So a screen can be worked out
+   * anew as often as it likes: what did not change is not touched under somebody's finger.
+   */
+  fill: (id: string, html: string) => void;
+  /** Runs `fn` when that element is pressed. If it takes a while, the element waits, and if it fails, the person hears why. */
+  on: (id: string, fn: (button: HTMLElement) => unknown) => void;
+  /** The same for buttons that may be drawn later or anew: found by `data-do="name"` or their id. `data-with` is handed over. */
+  acts: (handlers: Record<string, (value: string, button: HTMLElement) => unknown>) => void;
 }
 
 const app = () => document.getElementById('app')!;
@@ -28,8 +35,61 @@ let closeSheet: (() => void) | null = null;
 /** The browser is on its way back through its own list; until it has arrived, that list is left alone. */
 let travelling = false;
 
+// ---------- pressing ----------
+
+/** After a change the finger may still be on its way to what was there before: a second tap must not hit the new thing. */
+const SETTLE_MS = 300;
+function settle(root: HTMLElement): void {
+  root.style.pointerEvents = 'none';
+  setTimeout(() => (root.style.pointerEvents = ''), SETTLE_MS);
+}
+
+/** What a button does. It cannot be pressed again meanwhile, and a failure is said instead of swallowed. */
+export async function press(button: HTMLElement, work: () => unknown): Promise<void> {
+  if (button.ariaBusy === 'true') return;
+  try {
+    const going = work();
+    if (!(going instanceof Promise)) return;
+    button.ariaBusy = 'true';
+    await going;
+  } catch (e) {
+    log(`failed: ${raw(e)}`);
+    buzz('error');
+    toast(explain(e, state.lang), true);
+  } finally {
+    button.ariaBusy = null;
+  }
+}
+
+/** Longer than for a whole screen: here the button stays where it is and only means something else. */
+const RETHINK_MS = 500;
+
+/**
+ * A button that changes what it is for: "getting the price", "approve", "try again". Returns the
+ * function that does so. Without `act` it only says something. After every change it rests for a
+ * moment, so that a finger on its way to the old meaning does not hit the new one.
+ */
+export function changing(button: HTMLButtonElement): (text: string, kind: PillKind, act?: () => unknown) => void {
+  let now: (() => unknown) | undefined;
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  button.addEventListener('click', () => now && void press(button, now));
+  return (text, kind, act) => {
+    now = act;
+    button.textContent = text;
+    button.className = kind === 'main' ? 'pill' : `pill ${kind}`;
+    button.disabled = true;
+    clearTimeout(rest);
+    if (act) rest = setTimeout(() => (button.disabled = false), RETHINK_MS);
+  };
+}
+
+/** What finds a button again after it was drawn anew. */
+const markOf = (e: Element | null) =>
+  e instanceof HTMLElement ? (e.id ? `#${CSS.escape(e.id)}` : e.dataset.do ? `[data-do="${CSS.escape(e.dataset.do)}"]${e.dataset.with === undefined ? '' : `[data-with="${CSS.escape(e.dataset.with)}"]`}` : '') : '';
+
 function pageOf(root: HTMLElement): Page {
-  const has = (id: string) => root.querySelector<HTMLElement>(`#${id}`);
+  const has = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
+  const filled = new WeakMap<HTMLElement, string>();
   return {
     root,
     get live() {
@@ -37,17 +97,38 @@ function pageOf(root: HTMLElement): Page {
     },
     has,
     el: <T extends HTMLElement>(id: string) => {
-      const found = has(id);
+      const found = has<T>(id);
       if (!found) throw new Error(`#${id} is not on this screen`);
-      return found as T;
+      return found;
     },
-    on: (id, fn) => has(id)?.addEventListener('click', fn),
+    fill: (id, html) => {
+      const box = has(id);
+      if (!box || filled.get(box) === html) return;
+      filled.set(box, html);
+      const mark = box.contains(document.activeElement) ? markOf(document.activeElement) : '';
+      box.innerHTML = html;
+      if (mark) box.querySelector<HTMLElement>(mark)?.focus({ preventScroll: true });
+    },
+    on: (id, fn) => {
+      const button = has(id);
+      button?.addEventListener('click', () => void press(button, () => fn(button)));
+    },
     acts: (handlers) =>
       root.addEventListener('click', (e) => {
-        const button = (e.target as HTMLElement).closest<HTMLElement>('[data-do]');
-        if (button) handlers[button.dataset.do!]?.(button.dataset.with ?? '', button);
+        const button = (e.target as HTMLElement).closest<HTMLElement>('[data-do], button[id]');
+        const fn = button && handlers[button.dataset.do ?? button.id];
+        if (fn) void press(button, () => fn(button.dataset.with ?? '', button));
       }),
   };
+}
+
+// ---------- drawing ----------
+
+/** Someone who cannot see a change hears the title of what is new. */
+export function readOut(title: HTMLElement | null): void {
+  if (!title) return;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
 }
 
 /** Draws a screen in place of the present one. */
@@ -56,17 +137,15 @@ export function show(html: string, className = ''): Page {
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion}`;
   root.innerHTML = html;
+  if (motion !== 'none') {
+    settle(root);
+    window.scrollTo(0, 0);
+  }
   motion = 'none';
   app().replaceChildren(root);
-  window.scrollTo(0, 0);
   const page = pageOf(root);
   page.on('back', back);
-  // Someone who cannot see the change hears the new screen's title.
-  const title = root.querySelector<HTMLElement>('h1');
-  if (title) {
-    title.tabIndex = -1;
-    title.focus({ preventScroll: true });
-  }
+  readOut(root.querySelector<HTMLElement>('h1'));
   return page;
 }
 
@@ -74,7 +153,13 @@ export function show(html: string, className = ''): Page {
 export function repeat(page: Page, work: () => Promise<number>): void {
   const turn = async () => {
     if (!page.live) return;
-    setTimeout(turn, document.hidden ? 1000 : await work().catch(() => 15_000));
+    const next = document.hidden
+      ? 1000
+      : await work().catch((e) => {
+          log(`failed: ${raw(e)}`);
+          return 15_000;
+        });
+    setTimeout(turn, next);
   };
   void turn();
 }
@@ -96,11 +181,26 @@ function follow(): void {
   for (let depth = have + 1; depth <= want; depth++) history.pushState({ depth }, '');
 }
 
+/** What to show when a screen itself could not be drawn. Set once, when the app starts. */
+let broken: (e: unknown) => void = () => undefined;
+export const whenBroken = (fn: typeof broken) => void (broken = fn);
+
 function draw(how: typeof motion): void {
   motion = how;
   closeSheet?.();
   follow();
-  void stack.at(-1)!();
+  const screen = stack.at(-1)!;
+  const failed = (e: unknown) => {
+    log(`failed: ${raw(e)}`);
+    // Not when the person has gone on to another screen in the meantime.
+    if (stack.at(-1) === screen) broken(e);
+  };
+  try {
+    const going = screen();
+    if (going instanceof Promise) going.catch(failed);
+  } catch (e) {
+    failed(e);
+  }
 }
 
 export function go(screen: Screen): void {
@@ -129,6 +229,7 @@ export const redraw = () => draw('none');
 
 /** While money is being handed over, the screen cannot be left by accident. */
 export function lock(yes: boolean): void {
+  if (locked === yes) return;
   locked = yes;
   askBeforeClosing(yes);
   follow();
@@ -155,13 +256,14 @@ if (globalThis.window) {
 
 // ---------- the sheet ----------
 
-/** Something small on top of a screen. Closes by its cross, a tap beside it, Escape or going back. */
+/** Something small on top of a screen. Closes by its cross, a tap beside it, Escape or going back. `name` is plain text. */
 export function sheet(html: string, name: string): Page & { close: () => void } {
   closeSheet?.();
   const before = document.activeElement as HTMLElement | null;
   const root = document.createElement('div');
   root.className = 'over';
   root.innerHTML = `<div class="shade"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 22)}</button>${html}</div>`;
+  settle(root);
   document.body.append(root);
   app().inert = true;
   const close = () => {
@@ -189,19 +291,19 @@ export function sheet(html: string, name: string): Page & { close: () => void } 
 // ---------- the toast ----------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-/** One line at the bottom that goes away by itself. */
-export function toast(text: string): void {
-  let box = document.getElementById('toast');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'toast';
-    box.setAttribute('role', 'status');
-    document.body.append(box);
-  }
-  box.innerHTML = text;
+/** One line at the bottom that goes away by itself (HTML). `long`: a sentence, such as why something failed. */
+export function toast(html: string, long = false): void {
+  // In the page from the start, or a screen reader would not notice that something is said here.
+  const box = document.getElementById('toast');
+  if (!box) return;
+  box.innerHTML = html;
   box.classList.add('up');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove('up'), 3200);
+  toastTimer = setTimeout(() => {
+    box.classList.remove('up');
+    // Not before it has faded out.
+    toastTimer = setTimeout(() => (box.textContent = ''), 300);
+  }, long ? 7000 : 3200);
 }
 
 /** Copies a text and says so. Some in-app browsers refuse the clipboard: then the text is shown to be selected by hand. */

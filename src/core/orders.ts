@@ -174,7 +174,8 @@ export function parseIntent(chain: ChainSettings, raw: string): Intent {
     .replace(/(nasdaq|나스닥)\s*100/gi, '$1')
     // "페페10달러사줘" is three words written as one.
     .replace(/([가-힣])(?=\d)/g, '$1 ')
-    .replace(/(달러|불|어치|씩|usdt|%|퍼센트|프로)(?=(?:사|살|팔|매수|매도)(?!람|과))/gi, '$1 ');
+    .replace(/(달러|불|어치|씩|usdt|%|퍼센트|프로)(?=(?:사|살|팔|매수|매도)(?!람|과))/gi, '$1 ')
+    .replace(/다(?=팔)/g, ' 다 ');
   for (const said of [text, text.replace(POLITE, '').trim()]) for (const [re, kind] of SIMPLE) if (re.test(said)) return { kind };
 
   if (NOT.test(text)) return { kind: 'unknown', reason: 'unclear' };
@@ -211,12 +212,18 @@ export function parseIntent(chain: ChainSettings, raw: string): Intent {
   return share ? { kind: 'sell', token, fraction: share } : { kind: 'pick', side: 'sell', token };
 }
 
+/** "다" is the word "all" only where it stands by itself: "매도합니다" ends the same way and says nothing of how much. */
+const ALL = /(전부|전량|모두|(?:^|\s)다(?=\s|$)|\ball\b|everything)/i;
+const HALF = /(절반|(?:^|\s)반(?=\s|$|만|팔)|\bhalf\b)/i;
+
 /** How much of a holding is to be sold, from 0 to 1. Nothing when the sentence does not say it clearly. */
 function shareIn(text: string): number | undefined {
   const pct = /(\d+(?:\.\d+)?)\s*(%|퍼센트|프로|percent)/i.exec(text);
-  const part = pct ? Number(pct[1]) / 100 : /(절반|반만|반\s|반$|\bhalf\b)/i.test(text) ? 0.5 : /\bquarter\b/i.test(text) ? 0.25 : undefined;
+  const part = pct ? Number(pct[1]) / 100 : HALF.test(text) ? 0.5 : /\bquarter\b/i.test(text) ? 0.25 : undefined;
   if (HALF_NUMBER.test(text)) return undefined;
   if (EXCEPT.test(text)) return part !== undefined && part < 1 ? 1 - part : undefined;
   if (part !== undefined) return part > 0 && part <= 1 ? part : undefined;
-  return /(전부|전량|모두|다\s|다$|\ball\b|everything)/i.test(text) ? 1 : undefined;
+  // "10달러어치", "1000개": the bot sells shares of a holding, so with any other number it asks how much.
+  const counted = wordsOf(text).some((w) => /^[$+-]?\d/.test(w) && !/^0x/i.test(w));
+  return !counted && ALL.test(text) ? 1 : undefined;
 }

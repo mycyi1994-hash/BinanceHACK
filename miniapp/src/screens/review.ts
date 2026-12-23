@@ -1,110 +1,145 @@
 // The last look before money moves: AnomaPay's real price, the fee, and what others will see of
 // it. A trade from the trade screen and an order from the chat end here in the same way.
-import { PendingError } from '../../../src/core/anomapay';
-import { CASH_SYMBOL } from '../../../src/core/config';
-import { quoteIsFresh } from '../../../src/core/swap';
-import { start } from '../job';
-import { type OrderView, type Prepared, executeTrade, prepareOrder, prepareTrade } from '../live';
-import { type Screen, back, needsArrow, show, turnInto } from '../nav';
-import { writeNote } from '../notes';
+import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
+import { FeeRose, quoteIsFresh } from '../../../src/core/swap';
+import { api, problemOf } from '../bot';
+import { titleOf } from '../closing';
+import { job, start } from '../job';
+import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
+import { log } from '../log';
+import { type Screen, back, changing, needsArrow, restart, show, turnInto } from '../nav';
 import type { PracticeWallet } from '../practice';
-import type { Purse } from '../purse';
-import { balancesChanged, tellBot } from '../session';
-import { purse, state, t } from '../state';
-import { api, buzz, closeApp } from '../telegram';
-import { Trouble, explain } from '../trouble';
-import { bar, coin, label, leg, note, numberOf, paper, pill, plain, share, small, topRow, wait } from '../ui';
-import { log } from '../wallet';
-import { logSheet, message, progress } from './progress';
-import { receipt } from './receipt';
+import type { Wanted } from '../purse';
+import { marketSoon, purseFor } from '../session';
+import { state, t } from '../state';
+import { buzz } from '../telegram';
+import { Trouble, explain, raw } from '../trouble';
+import { bar, coin, esc, kindOfMoney, kv, label, leg, owned, paper, pill, remark, share, small, topRow, wait } from '../ui';
+import { home } from './home';
+import { logSheet, toChat } from './message';
+import { over } from './order';
+import { outcome } from './progress';
 
-type Ask = { side: 'buy' | 'sell'; symbol: string; wanted: bigint | 'all'; shown: number; order?: undefined; purse?: undefined } | { order: OrderView; purse: Purse };
+/** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
+export type Ask =
+  | { order?: undefined; side: 'buy' | 'sell'; symbol: string; wanted: Wanted; shown: number; practice: boolean }
+  /** `until`: by this phone's clock. `again`: opens the order anew. */
+  | { order: OrderView; until: number; again: Screen };
 
-/** A fee above this share of the trade gets a word of warning, and the amount from which it is small. */
-const HIGH = 0.05;
-const FINE = 0.03;
+/** A fee above this share of the trade gets a word of warning, and the share from which it is small. */
+const HIGH_FEE = 0.05;
+const FINE_FEE = 0.03;
+/** Worse than the market price by this share: a word of warning, and from the second one on a second yes. */
+const WORSE = 0.03;
+const MUCH_WORSE = 0.1;
+/** A new price may be this much worse than the one that was seen. */
+const SLIP = 0.005;
+
+/** An earlier step whose outcome nobody knows may still go through. This one would come on top of it. */
+export function openBefore(practice: boolean): string[] {
+  const j = job();
+  return !practice && j?.end && !j.end.ok && j.end.pending ? [remark('alert', t().review.unsure(titleOf(j.what)), 'warn')] : [];
+}
+/** More than one request can carry stays where it is. */
+export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest > 0n ? [remark('wait', t().review.rest(owned(numberOf(rest, token), token.symbol)))] : []);
+/** Why it did not work, and where more about it stands. */
+export const failure = (e: unknown): string => `${remark('alert', explain(e, state.lang), 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
+
+/** An order may have run out, or been cancelled in the chat, while this screen was open. */
+async function stillOpen(order: OrderView, until: number): Promise<void> {
+  if (Date.now() > until) throw new Trouble({ code: 'orderOld' });
+  // Pretend money is booked by the bot itself, which looks again anyway.
+  if (order.practice) return;
+  // A bot that gives no answer does not stand in the way: the yes is given here, on this phone.
+  const asked = api<OrderView & { error?: string; text?: string }>(`/api/order/${encodeURIComponent(order.id)}`).catch(() => undefined);
+  const now = await Promise.race([asked, new Promise<undefined>((ok) => setTimeout(ok, 4000))]);
+  if (now?.status === 200 && now.data.status !== 'pending') throw new Trouble({ code: 'orderClosed' });
+  if (now?.status === 404 || now?.status === 409) throw new Trouble(problemOf(now.status, now.data));
+}
 
 export const review = (ask: Ask): Screen => () => {
   const w = t().review;
-  const money = ask.purse ?? purse();
   const { order } = ask;
-  const side = ask.order?.side ?? (ask as { side: 'buy' | 'sell' }).side;
-  const symbol = ask.order?.symbol ?? (ask as { symbol: string }).symbol;
-  const name = label(coin(symbol));
-  const title = (given: number) => (side === 'buy' ? w.buy(name, leg(given, CASH_SYMBOL)) : w.sell(leg(given, symbol)));
-  const blank = (width: number) => wait(width);
-  const page = show(`${topRow({ back: needsArrow() })}
-    <h1 id="title">${title(order ? Number(order.sellAmount) : (ask as { shown: number }).shown)}</h1>
-    <div id="warn" class="notices"></div>
-    <dl class="rows" id="rows"></dl>
+  const { side, symbol, practice, shown } = ask.order ? { ...ask.order, practice: ask.order.practice === true, shown: Number(ask.order.sellAmount) } : ask;
+  const money = purseFor(practice)!;
+  const [give, get] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
+  const title = (given: number) => (side === 'buy' ? w.buy(label(coin(symbol)), leg(given, CASH_SYMBOL)) : w.sell(leg(given, symbol)));
+  const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}
+    <h1 id="title">${title(shown)}</h1>
+    <div id="warn" class="notices" aria-live="assertive"></div>
+    <div class="rows" id="rows" aria-live="polite"></div>
     <h2 class="part">${w.seen}</h2><div id="paper"></div>
     <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
-  const button = page.el<HTMLButtonElement>('approve');
-  const yes = side === 'buy' ? w.okBuy : w.okSell;
+  const button = changing(page.el('approve'));
+
   let p: Prepared | undefined;
-  let extra = '';
-  let failedOnce = false;
+  /** The coin's price in cash from another source, to hold AnomaPay's against. */
+  let market: number | undefined;
+  /** What was just said about a price that moved, or about a failure. */
+  let said = '';
+  /** The person has said that they want it even at a much worse price. */
+  let sure = false;
+
+  const gap = () => (p && market ? gapOf(p, market) : 0);
+
+  function warnings(d: Prepared): string[] {
+    const promised = Number(order?.expected ?? 0);
+    const less = promised > 0 ? 1 - d.received / promised : 0;
+    const price =
+      gap() >= MUCH_WORSE ? remark('alert', w.bigGap(share(gap())), 'bad')
+      : gap() >= WORSE ? remark('alert', w.gap(share(gap())), 'warn')
+      : less >= WORSE ? remark('alert', w.worse(share(less)), 'bad')
+      : !practice && !market ? remark('alert', w.noMarket)
+      : '';
+    const part = d.feeGiven / d.given;
+    const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
+    const fee = part > HIGH_FEE ? remark('alert', w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`), 'warn') : '';
+    return [...openBefore(practice), price, fee, ...staysBehind(d.rest, d.sell)];
+  }
 
   const draw = () => {
-    const sell = side === 'buy' ? CASH_SYMBOL : symbol;
-    const buy = side === 'buy' ? symbol : CASH_SYMBOL;
-    const given = p && numberOf(p.sellAmount, p.sell);
-    const fee = p && numberOf(p.fee, p.sell);
-    if (given) page.el('title').innerHTML = title(given);
-    const age = p ? Math.round((Date.now() - p.at) / 1000) : 0;
-    const by = p ? p.quote.provider.replace(/^./, (x) => x.toUpperCase()) : '';
-    const rows: Array<[string, string]> = [
-      [w.gets, p ? leg(p.received, buy) : blank(7)],
-      [w.pays, given ? leg(given, sell) : blank(4)],
-      [w.fee, given && fee !== undefined ? `${small(fee, sell)} · ${share(fee / given)}` : blank(6)],
-      [w.takes, w.minute],
-      [w.price, p ? (quoteIsFresh(p.quote, p.at) ? w.ago(age, by) : w.old) : blank(6)],
+    if (p) page.fill('title', title(p.given));
+    const rows = [
+      kv(w.gets, p ? leg(p.received, get) : wait(7)),
+      kv(w.pays, p ? leg(p.given, give) : wait(4)),
+      kv(w.fee, p ? `${small(p.feeGiven, give)} · ${share(p.feeGiven / p.given)}` : wait(6)),
+      kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)),
+      kv(w.takes, w.minute),
+      // The seconds are written by themselves, see `tick`, and nobody has to hear every one of them.
+      kv(w.price, `<span id="age" aria-live="off">${wait(6)}</span>`),
     ];
-    page.el('rows').innerHTML = rows.map(([k, v]) => `<div class="kv"><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    const seen = paper([[t().paper.paid, given ? leg(given, sell) : blank(4)], [t().paper.got, p ? leg(p.received, buy) : blank(7)], [t().paper.trader, bar(9)]], { small: true });
-    if (page.el('paper').dataset.html !== seen) {
-      page.el('paper').dataset.html = seen;
-      page.el('paper').innerHTML = seen;
-    }
-    const warnings: string[] = extra ? [extra] : [];
-    if (p && given && fee !== undefined && fee / given > HIGH) {
-      const feeInCash = side === 'buy' ? fee : (fee / given) * p.received;
-      warnings.push(note('alert', w.feeHigh(share(fee / given), `${Math.ceil(feeInCash / FINE)} USDT`), { kind: 'warn' }));
-    }
-    const promised = Number(order?.expected);
-    if (p && promised > 0 && p.received < promised * 0.97) warnings.push(note('alert', w.worse(share(1 - p.received / promised)), { kind: 'bad' }));
-    page.el('warn').innerHTML = warnings.join('');
+    page.fill('rows', !p && said ? '' : rows.join(''));
+    page.fill('paper', paper([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]], { small: true }));
+    page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
+    tick();
+  };
+  const tick = () => {
+    const age = page.has('age');
+    if (!p || !age) return;
+    const by = esc(p.quote.provider.replace(/^./, (x) => x.toUpperCase()));
+    age.innerHTML = quoteIsFresh(p.quote, p.at) ? w.ago(Math.round((Date.now() - p.at) / 1000), by) : w.old;
+  };
+  /** What the button is for now that there is a price. */
+  const ready = () => {
+    if (gap() < MUCH_WORSE || sure) return button(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
+    button(w.sure, 'soft', () => {
+      sure = true;
+      ready();
+    });
   };
 
-  const getPrice = async () => {
-    p = order ? await prepareOrder(money, order) : await prepareTrade(money, side, symbol, (ask as { wanted: bigint | 'all' }).wanted);
+  /** Takes in a price, and next to it what the coin costs elsewhere. */
+  const take = async (work: Promise<Prepared>): Promise<Prepared> => {
+    const elsewhere = practice ? undefined : money.chain().then((chain) => marketSoon(chain, [symbol], 4000)).then((m) => m[symbol]?.price, () => undefined);
+    const [d, now] = await Promise.all([work, elsewhere]);
+    market = now;
+    return (p = d);
   };
-  const ready = () => {
-    button.disabled = false;
-    button.textContent = yes;
-  };
-  const wrong = (e: unknown) => {
-    log(`failed: ${String(e)}`);
-    // Trying again does not help an order that is over.
-    if (e instanceof Trouble && (e.problem.code === 'orderOld' || e.problem.code === 'orderClosed')) return turnInto(message(t().order.old, explain(e, state.lang), t().receipt.toChat, closeApp));
-    failedOnce = true;
-    p = undefined;
-    extra = `${note('alert', explain(e, state.lang), { kind: 'bad' })}<button data-do="log" class="link">${t().failed.log}</button>`;
-    draw();
-    page.el('rows').innerHTML = '';
-    button.disabled = false;
-    button.textContent = t().retry;
-    button.classList.remove('go');
-  };
-  const load = async () => {
-    button.disabled = true;
-    button.classList.add('go');
-    button.textContent = w.getting;
-    extra = '';
-    failedOnce = false;
+  const load = async (): Promise<void> => {
+    button(w.getting, 'go');
     draw();
     try {
-      await getPrice();
+      await take(ask.order ? prepareOrder(money, ask.order) : prepareTrade(money, side, symbol, ask.wanted));
       if (!page.live) return;
       draw();
       ready();
@@ -112,86 +147,63 @@ export const review = (ask: Ask): Screen => () => {
       if (page.live) wrong(e);
     }
   };
+  const wrong = (e: unknown): void => {
+    log(`failed: ${raw(e)}`);
+    // Trying again does not help an order that is over.
+    const last = order && over(e);
+    if (last) return turnInto(last);
+    buzz('error');
+    p = undefined;
+    said = failure(e);
+    draw();
+    button(t().retry, 'main', () => {
+      said = '';
+      return load();
+    });
+  };
 
-  const approve = async () => {
-    button.disabled = true;
-    button.textContent = w.checking;
+  const approve = async (): Promise<void> => {
+    button(w.checking, 'go');
+    said = '';
     try {
-      if (order) {
-        // An order is meant to be approved right away. A screen left open for minutes is an old order.
-        if (Date.now() > order.expiresAt + 120_000) throw new Trouble({ code: 'orderOld' });
-        // It may have been cancelled in the chat while this screen was open.
-        const latest = await api<OrderView>(`/api/order/${encodeURIComponent(order.id)}`).catch(() => null);
-        if (latest?.status === 200 && latest.data.status !== 'pending') throw new Trouble({ code: 'orderClosed' });
-      }
+      if (ask.order) await stillOpen(ask.order, ask.until);
+      const seen = p!;
       // A price is only good for a short while. If the person took longer, get a new one first,
       // and go on only if it is about as good as the one they saw.
-      if (!quoteIsFresh(p!.quote, p!.at)) {
-        const before = p!.received;
-        await getPrice();
+      if (!quoteIsFresh(seen.quote, seen.at)) {
+        const d = await take(renew(money, seen));
         if (!page.live) return;
-        if (p!.received < before * 0.995) {
-          extra = note('alert', w.moved, { kind: 'warn' });
-          draw();
+        if (d.received < seen.received * (1 - SLIP) || (gap() >= MUCH_WORSE && !sure)) {
+          said = remark('alert', w.moved, 'warn');
           buzz('error');
+          draw();
           return ready();
         }
       }
-      if (page.live) begin(money, side, symbol, p!, order);
+      if (page.live) begin(p!);
     } catch (e) {
-      if (page.live) wrong(e);
+      if (!page.live) return;
+      if (!(e instanceof FeeRose)) return wrong(e);
+      said = remark('alert', explain(e, state.lang), 'warn');
+      p = undefined;
+      await load();
     }
   };
 
-  page.on('approve', () => void (failedOnce ? load() : approve()));
-  page.on('no', () => (order ? closeApp() : back()));
+  /** Signs, sends, and shows the way. From here on, going back leads home and not to the filled-in form. */
+  const begin = (d: Prepared) => {
+    start(
+      {
+        what: { kind: side, paid: { symbol: d.sell.symbol, amount: d.given }, got: { symbol: d.buy.symbol, amount: d.received } },
+        practice, order: order?.id, fee: d.feeGiven, account: practice ? undefined : state.wallet!.payAddress, again: ask.order ? ask.again : review(ask),
+      },
+      (step, options) => (practice && order ? (money as PracticeWallet).approve(order.id, step, options) : executeTrade(money, d, step, options)),
+    );
+    restart(home, outcome, 'forward');
+  };
+
+  page.on('no', () => (order ? toChat().go() : back()));
   page.acts({ log: logSheet });
-  const clock = setInterval(() => {
-    if (!page.live) return clearInterval(clock);
-    if (p && !button.disabled) draw();
-  }, 1000);
+  const clock = setInterval(() => (page.live ? tick() : clearInterval(clock)), 1000);
   void load();
 };
-
-/** Signs, sends, and shows the way. The trade goes on even if the screen is left after AnomaPay has it. */
-function begin(money: Purse, side: 'buy' | 'sell', symbol: string, p: Prepared, order?: OrderView): void {
-  const path = order && `/api/order/${encodeURIComponent(order.id)}/result`;
-  const report = (body: object) => (path ? api(path, body).catch(() => undefined) : undefined);
-  const paid = { symbol: p.sell.symbol, amount: numberOf(p.sellAmount, p.sell) };
-  const fee = small(numberOf(p.fee, p.sell), p.sell.symbol);
-  start({
-    kind: side,
-    practice: money.practice,
-    fromChat: !!order,
-    title: () => (side === 'buy' ? t().progress.buying : t().progress.selling)(label(coin(symbol))),
-    run: async (step, options) => {
-      // The bot is told as soon as AnomaPay has it and watches the chain from there, so this
-      // screen is no longer needed for the trade to finish.
-      const accepted = (id: string) => {
-        options.accepted?.(id);
-        if (money.practice) return;
-        void (order ? report({ sent: true }) : tellBot({ moved: true }));
-      };
-      if (money.practice && order) return (money as PracticeWallet).approve(order.id, step, { accepted });
-      return executeTrade(money, p, step, { accepted });
-    },
-    finish: (done, seconds) => {
-      balancesChanged();
-      const got = { symbol: p.buy.symbol, amount: done.received ?? p.received };
-      const at = Date.now();
-      if (!money.practice) {
-        writeNote(done.txHash, { kind: 'trade', at, fee, seconds, paid: paid.amount });
-        void (order ? report({ ok: true, received: got.amount, txHash: done.txHash }) : tellBot({ moved: true, trade: { paid, got, hash: done.txHash } }));
-      }
-      return { said: (side === 'buy' ? t().records.bought : t().records.sold)(label(coin(symbol))), screen: receipt({ kind: 'trade', side, paid, got, fee, seconds, hash: done.txHash, practice: money.practice, fromChat: !!order, at }) };
-    },
-    fail: (error, pending) => {
-      balancesChanged();
-      if (money.practice) return;
-      // "Not known yet" is told apart from "failed": the trade may still go through.
-      if (order) void report({ ok: false, pending: error instanceof PendingError, error: plain(explain(error, state.lang)) });
-      else if (pending) void tellBot({ moved: true });
-    },
-  });
-  turnInto(progress);
-}

@@ -17,10 +17,12 @@ for (const [from, to] of built) {
 // Without a bot there is no Telegram either: the app loads nothing from it here, and may not.
 const app = new URL('app/index.html', docs);
 let html = readFileSync(app, 'utf8');
-for (const theirs of ['<script src="https://telegram.org/js/telegram-web-app.js"></script>', ' https://telegram.org']) {
-  if (!html.includes(theirs)) throw new Error(`Not found in the built app, so it could not be taken out: ${theirs}`);
-  html = html.replace(theirs, '');
+for (const theirs of [/ *<!-- Telegram's own script\.[^]*?-->\n/, / *<meta name="telegram-script"[^>]*>\n/, ' https://telegram.org']) {
+  const without = html.replace(theirs, '');
+  if (without === html) throw new Error(`Not found in the built app, so it could not be taken out: ${theirs}`);
+  html = without;
 }
+if (html.includes('telegram.org')) throw new Error('The built app still names telegram.org');
 writeFileSync(app, html);
 // Tells GitHub Pages to serve the files as they are.
 writeFileSync(new URL('.nojekyll', docs), '');

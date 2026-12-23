@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader } from '../src/core/crowd.js';
+import { CrowdReader, marksBetween } from '../src/core/crowd.js';
 import { howHidden } from '../src/core/hiding.js';
 import { readRecord } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
@@ -52,9 +52,38 @@ describe('counting the company', () => {
     await reader.read();
     asked.length = 0;
     const n = await reader.between(t0 - 5 * HOUR - 123_456, t0 - HOUR - 77_777);
-    expect(n).toBeGreaterThanOrEqual(31);
+    // 32 were added in all. Counted are those between the full ten minutes that lie inside: never more than there were.
+    expect(n).toBe(30);
     const moments = asked.map((b) => t0 - (head - b) * 450);
     for (const m of moments) expect(Math.abs(m / 600_000 - Math.round(m / 600_000)) * 600_000).toBeLessThan(1000);
+  });
+  it('does not count a time that is too short, and does not ask about it either', async () => {
+    const reader = new CrowdReader(chain.protocolAdapterAddress, fetchFn, ['http://node'], () => t0);
+    asked.length = 0;
+    await expect(reader.between(t0 - HOUR + 60_000, t0 - HOUR + 500_000)).rejects.toThrow('too short');
+    expect(asked).toEqual([]);
+    expect(marksBetween(t0 + 1, t0 + 1_199_999)).toBeUndefined();
+    expect(marksBetween(t0, t0 + 600_000)).toEqual({ from: t0, to: t0 + 600_000 });
+  });
+  it('finds the right moment further back, where the chain ran at another pace', async () => {
+    // Up to a day ago one block came every 450 ms, before that one every 900 ms.
+    const day = 86_400_000;
+    const turn = head - day / 450;
+    const time = (block: number) => (block >= turn ? t0 - (head - block) * 450 : t0 - day - (turn - block) * 900);
+    const looked: number[] = [];
+    const slow = (async (_url: string, init: { body: string }) => {
+      const { method, params } = JSON.parse(init.body) as { method: string; params: unknown[] };
+      const block = method === 'eth_call' ? Number(params[1]) : Number(params[0]);
+      if (method === 'eth_call') looked.push(block);
+      const result = method === 'eth_blockNumber' ? `0x${head.toString(16)}` : method === 'eth_call' ? `0x${Math.floor(block / 1000).toString(16)}` : { timestamp: `0x${Math.round(time(block) / 1000).toString(16)}` };
+      return new Response(JSON.stringify({ result }));
+    }) as unknown as typeof fetch;
+    const reader = new CrowdReader(chain.protocolAdapterAddress, slow, ['http://node'], () => t0);
+    await reader.read();
+    looked.length = 0;
+    await reader.between(t0 - 1.5 * day, t0 - 1.25 * day);
+    // By the pace of the last day alone it would be half a day off.
+    expect(looked.map((b) => Math.round((time(b) - t0) / MIN))).toEqual([-1.5 * 1440, -1.25 * 1440]);
   });
   it('moves on to the next node when one fails', async () => {
     let calls = 0;

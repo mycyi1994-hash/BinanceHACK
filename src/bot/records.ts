@@ -2,6 +2,7 @@
 // file (see store.ts); the project's web page runs the whole bot on this alone, inside the browser.
 // Fields added after the first version are optional, so an older file still loads.
 import type { Lang } from '../core/lang.js';
+import type { Leg } from '../core/outside.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Plan, PriceAlert } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
@@ -38,17 +39,45 @@ export interface Order {
    * `unknown`: AnomaPay took it but the phone could not learn the outcome; the chain will tell.
    */
   status: 'pending' | 'sent' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
-  /** `stop`: the bot spoke first, at a stop or profit line. `plan`: a scheduled buy. */
-  reason: 'user' | 'stop' | 'plan';
   createdAt: number;
   expiresAt: number;
   /** Pretend money: never signed, never sent anywhere. */
   practice?: boolean;
   /** The chat message that shows this order, so it can be replaced once the order is on its way. */
   messageId?: number;
-  /** When the phone said AnomaPay took the order. */
-  sentAt?: number;
   txHash?: string;
+}
+
+/**
+ * `going`: AnomaPay has it. `unknown`: the phone could not learn how it ended. `lost`: it did not
+ * show up in time, and the person was told so. `done` and `failed`: the phone says so. `seen`: the
+ * chain has shown it, and nothing changes that any more.
+ */
+export type Stand = 'going' | 'unknown' | 'lost' | 'done' | 'failed' | 'seen';
+
+/** A real trade, payment or deposit that the bot has heard of. See under-way.ts. */
+export interface Going {
+  /** The order's id, or the phone's own name for a step that was made there. */
+  id: string;
+  /** Set when it was ordered in the chat. */
+  order?: string;
+  /** When it began. */
+  at: number;
+  state: Stand;
+  /** Since when it is in this state. */
+  since: number;
+  /** Without the fee. Nothing for a deposit. */
+  paid?: Leg;
+  /** Nothing for a payment. */
+  got?: Leg;
+  /** What leaves the account in all, the fee included. The chain's own record is recognised by it. */
+  leaves?: number;
+  /** A payment to an ordinary address, which a stranger can see. */
+  open?: boolean;
+  /** The transaction on BNB Chain. */
+  hash?: string;
+  /** Nobody announced it: the chain showed it, and the phone may still tell whose it was. */
+  unasked?: boolean;
 }
 
 /** Cash, holdings, what was bought today, and the steps so far. A person has one of these for real and one for practice. */
@@ -86,8 +115,8 @@ export interface UserRecord extends Money {
   /** The deposit address the gas helper last paid for, and how many it has paid for this person. */
   gasSentFor?: string;
   gasCount?: number;
-  /** When this person's phone last traded or sent money out. Cash arriving right after is proceeds or change, not a deposit. */
-  movedAt?: number;
+  /** The newest trades, payments and deposits, whether still on their way or done. */
+  going?: Going[];
 }
 
 export interface Data {
@@ -105,9 +134,12 @@ export function leaveAccount(u: UserRecord): void {
   u.trail = undefined;
   u.syncedAt = undefined;
   u.waitingTold = undefined;
-  u.movedAt = undefined;
+  u.going = undefined;
   u.waitForCrowd = undefined;
 }
+
+/** Orders kept per person. */
+const KEPT_ORDERS = 50;
 
 export class Records {
   protected data: Data = { users: {}, orders: {} };
@@ -147,40 +179,40 @@ export class Records {
     return Object.values(this.data.users);
   }
 
+  /** Keeps an order. Of each person only the newest ones are kept, and none for longer than a week: older ones are of no use to anyone. */
   putOrder(order: Order): void {
     this.data.orders[order.id] = order;
-    this.forgetOld(order.createdAt);
+    const mine = Object.values(this.data.orders).filter((o) => o.userId === order.userId).sort((a, b) => b.createdAt - a.createdAt);
+    mine.forEach((o, i) => {
+      if (i >= KEPT_ORDERS || order.createdAt - o.createdAt > 7 * 86_400_000) delete this.data.orders[o.id];
+    });
     this.save();
-  }
-
-  /** Orders that ended more than a week ago are of no use to anyone. */
-  private forgetOld(now: number): void {
-    const all = Object.values(this.data.orders);
-    if (all.length < 500) return;
-    for (const o of all) if (now - o.createdAt > 7 * 86_400_000 && o.status !== 'sent' && o.status !== 'unknown') delete this.data.orders[o.id];
   }
 
   order(id: string): Order | undefined {
     return Object.hasOwn(this.data.orders, id) ? this.data.orders[id] : undefined;
   }
 
-  count(what: 'trades' | 'practiceTrades'): void {
-    this.data.counts = { ...this.data.counts, [what]: this.counted(what) + 1 };
+  count(what: 'trades' | 'practiceTrades', more = 1): void {
+    this.data.counts = { ...this.data.counts, [what]: this.counted(what) + more };
   }
   counted(what: 'trades' | 'practiceTrades'): number {
     return this.data.counts?.[what] ?? 0;
   }
 
-  /** Orders AnomaPay has taken whose outcome the bot has not seen yet, oldest first. */
-  awaited(userId: number): Order[] {
-    return Object.values(this.data.orders)
-      .filter((o) => o.userId === userId && (o.status === 'sent' || o.status === 'unknown'))
-      .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0));
+  /** Whether something of this person's is on its way that the chain has not shown yet. */
+  awaits(userId: number): boolean {
+    return this.has(userId) && (this.user(userId).going ?? []).some((g) => g.state === 'going' || g.state === 'unknown');
   }
 
-  /** Closes every real order that is still open: the account it was made for is no longer looked at. */
-  closeOrders(userId: number): void {
-    for (const o of Object.values(this.data.orders)) if (o.userId === userId && !o.practice && (o.status === 'pending' || o.status === 'sent' || o.status === 'unknown')) o.status = 'cancelled';
+  /** Real orders that nobody has decided on, as far as the bot knows. Oldest first. */
+  openOrders(userId: number): Order[] {
+    return Object.values(this.data.orders).filter((o) => o.userId === userId && !o.practice && o.status === 'pending');
+  }
+
+  /** Forgets every real order: the account they were made for is no longer looked at. */
+  dropOrders(userId: number): void {
+    for (const o of Object.values(this.data.orders)) if (o.userId === userId && !o.practice) delete this.data.orders[o.id];
     this.save();
   }
 

@@ -2,9 +2,9 @@
 import type { Lang } from '../../src/core/lang';
 import type { Book } from '../../src/core/practice';
 import type { Rules } from '../../src/core/rules';
+import type { Kept } from './keys';
 import type { PracticeWallet } from './practice';
 import type { Purse } from './purse';
-import type { Kept } from './telegram';
 import { PHONE, type PhoneWords } from './texts';
 import type { Wallet } from './wallet';
 
@@ -19,12 +19,21 @@ export interface Me {
   practice: Book | null;
 }
 
+/**
+ * Why no account is open although this phone may hold one. `asleep`: an earlier installation left
+ * its key, and Telegram can bring it back. `silent`: the place for keys does not answer.
+ * `notLoaded`: the key is there, but the calculating part of the app is not.
+ */
+export type Missing = 'asleep' | 'silent' | 'notLoaded';
+
 export const state = {
   lang: 'en' as Lang,
+  /** Empty in an ordinary browser, and as long as the bot does not answer. */
   me: null as Me | null,
   /** The real account on this phone. */
   wallet: null as Wallet | null,
   kept: 'browser' as Kept,
+  missing: undefined as Missing | undefined,
   /** Set while the person is trying things with pretend money. */
   practice: null as PracticeWallet | null,
 };

@@ -2,19 +2,18 @@
 import { type Shelf, coinLabel, shelfOf } from '../core/coins.js';
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash } from '../core/format.js';
+import { ROUND_AMOUNTS } from '../core/hiding.js';
 import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
 import { type Reply, rowsOf } from './reply.js';
 
 /** First page of the coin list. */
 const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
-/** Amounts many people use: a trade of 10 says less about you than one of 13.37. */
-export const COMMON_AMOUNTS = [5, 10, 25, 50];
 
 type Purpose = 'buy' | 'alert' | 'plan';
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, spentToday, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, spentToday, tokenOf, toMenu, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
@@ -50,7 +49,7 @@ export function choosing(desk: Desk) {
     const practice = practising(u);
     const room = roomFor(u, practice);
     const fits = (list: number[]) => list.filter((n) => n <= room);
-    const amounts = fits(COMMON_AMOUNTS).length ? fits(COMMON_AMOUNTS) : fits([1, 2, 3]);
+    const amounts = fits(ROUND_AMOUNTS).length ? fits(ROUND_AMOUNTS) : fits([1, 2, 3]);
     // With money there but no room, it is the person's own limit for today that is used up.
     const m = money(u, practice);
     const { maxPerDay } = u.rules;
@@ -59,7 +58,7 @@ export function choosing(desk: Desk) {
     return {
       text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(coin(u, token.symbol), maxPerDay, spentToday(u, m)) : w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), m.cash)),
       buttons: [
-        amounts.length ? amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${n}` })) : [more],
+        amounts.length ? amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${n}:${markOf(practice)}` })) : [more],
         [{ text: w.b.back, data: 'pick:buy' }, { text: w.b.alertMe, data: `alert:c:${token.symbol}` }],
       ],
     };
@@ -89,7 +88,7 @@ export function choosing(desk: Desk) {
     return {
       text: bookTag(u, practice) + w.pickShare(c, held.amount, px === undefined ? undefined : held.amount * px),
       buttons: [
-        [25, 50].map((n) => ({ text: `${n}%`, data: `sell:f:${token.symbol}:${n}` })).concat({ text: w.b.all, data: `sell:f:${token.symbol}:100` }),
+        [25, 50, 100].map((n) => ({ text: n === 100 ? w.b.all : `${n}%`, data: `sell:f:${token.symbol}:${n}:${markOf(practice)}` })),
         [{ text: w.b.back, data: 'sell' }],
       ],
     };

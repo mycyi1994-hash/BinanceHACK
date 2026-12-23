@@ -8,7 +8,6 @@ import {
   type SupportedChainConfig,
   createUserKeyringFromIkm,
   getPayAddressFromKeyring,
-  getUserPublicKeysFromKeyring,
   isValidPayAddress,
 } from '@anomaorg/anoma-app-sdk';
 import { hkdf } from '@noble/hashes/hkdf';
@@ -30,14 +29,17 @@ export function keyringFromSeed(seed: Uint8Array<ArrayBuffer>): UserKeyring {
   return createUserKeyringFromIkm(seed, `${SALT}/account`);
 }
 
+/** The key of the deposit address. Any other wallet can take it in, to fetch what this app cannot move. */
+export function depositKeyFromSeed(seed: Uint8Array<ArrayBuffer>): Hex {
+  if (seed.length !== 32) throw new Error('Seed must be 32 bytes');
+  return bytesToHex(hkdf(sha256, seed, `${SALT}/deposit`, '', 32));
+}
+
 /**
  * An ordinary BNB Chain address, made from the same seed, that money is sent to before it moves
- * into the hidden account. Its key also never leaves the phone.
+ * into the hidden account. Its key never leaves the phone by itself.
  */
-export function depositAccountFromSeed(seed: Uint8Array<ArrayBuffer>): PrivateKeyAccount {
-  if (seed.length !== 32) throw new Error('Seed must be 32 bytes');
-  return privateKeyToAccount(bytesToHex(hkdf(sha256, seed, `${SALT}/deposit`, '', 32)));
-}
+export const depositAccountFromSeed = (seed: Uint8Array<ArrayBuffer>): PrivateKeyAccount => privateKeyToAccount(depositKeyFromSeed(seed));
 
 /** The address other people (and the bot) use for this account. Safe to share. */
 export function payAddressOf(keyring: UserKeyring): string {
@@ -94,5 +96,3 @@ export function toChainConfig(chain: ChainSettings): SupportedChainConfig {
     },
   };
 }
-
-export { getUserPublicKeysFromKeyring };

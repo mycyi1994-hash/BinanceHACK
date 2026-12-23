@@ -1,0 +1,47 @@
+// A screen that says one thing and offers what to do about it: an order that is gone, a step that
+// failed, a phone without the key. And the log, for when something has to be looked into.
+import { diagnostics } from '../log';
+import { type Page, type Screen, copyText, needsArrow, restart, sheet, show } from '../nav';
+import { t } from '../state';
+import { closeApp, inTelegram } from '../telegram';
+import { type Icon, type PillKind, esc, icon, pill, topRow } from '../ui';
+import { home } from './home';
+
+export interface Way {
+  id: string;
+  text: string;
+  kind?: PillKind;
+  go: () => unknown;
+}
+
+export interface Message {
+  head: string;
+  /** HTML, one paragraph. */
+  sub: string;
+  mark?: [Icon, 'warn' | 'bad'];
+  /** More HTML below the text. */
+  more?: string;
+  /** What the person can do now, the most likely first. */
+  ways: Way[];
+  /** Called with the drawn screen, for one that changes while it is open. */
+  open?: (page: Page) => void;
+}
+
+export const message = (m: Message): Screen => () => {
+  const page = show(`${topRow({ back: needsArrow() })}${m.mark ? `<span class="stampmark ${m.mark[1]}mark">${icon(m.mark[0], 28, 2.4)}</span>` : ''}
+    <h1>${m.head}</h1><p class="sub">${m.sub}</p>${m.more ?? ''}
+    <div class="foot">${m.ways.map((x, i) => pill(x.id, x.text, x.kind ?? (i === 0 ? 'main' : 'bare'))).join('')}</div>`, 'saying');
+  for (const x of m.ways) page.on(x.id, x.go);
+  m.open?.(page);
+};
+
+/** Out of something that began in the chat: back there. In a browser there is no chat behind the page. */
+export const toChat = (): Way => (inTelegram ? { id: 'chat', text: t().receipt.toChat, go: closeApp } : toAccount());
+export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: () => restart(home) });
+export const toLog = (): Way => ({ id: 'log', text: t().failed.log, kind: 'bare', go: logSheet });
+
+export function logSheet(): void {
+  const w = t().settings;
+  const s = sheet(`<h2>${w.log}</h2><p class="said">${w.logSub}</p><pre class="log">${esc(diagnostics() || w.logEmpty)}</pre><div class="foot">${pill('copylog', t().copy)}</div>`, w.log);
+  s.on('copylog', () => copyText(diagnostics()));
+}

@@ -1,81 +1,152 @@
 // Everything that is set once and then left alone.
+import { depositKeyFromSeed } from '../../../src/core/account';
 import { shortAddress } from '../../../src/core/format';
-import type { Rules } from '../../../src/core/rules';
-import { type Screen, copyText, go, needsArrow, redraw, sheet, show } from '../nav';
-import { setLang, setRule, wordsChecked } from '../session';
+import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
+import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { botWatches, openWallet, otherAccounts, otherWatched, removeAccount, setLang, setRule, unlinkBot, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { buzz, openLink } from '../telegram';
+import { buzz, inTelegram, openLink } from '../telegram';
 import { esc, icon, pill, segments, topRow } from '../ui';
+import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
-import { leavePractice, startPractice } from './home';
-import { logSheet } from './progress';
-import { welcome } from './welcome';
+import { home, leavePractice, toPractice } from './home';
+import { logSheet } from './message';
+import { askToWatch, chooseAccount } from './watching';
+import { opened, welcome } from './welcome';
 
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
 
-const row = (act: string, title: string, sub = '', value = '') => `<button class="row" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${value ? `<span class="value num">${value}</span>` : ''}${icon('chev', 18)}</button>`;
+const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string } = {}) =>
+  `<button class="row" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
+const list = (rows: string[]) => `<div class="list">${rows.join('')}</div>`;
 
-/** The same choices the chat offers. */
-const CHOICES: Array<[keyof Rules, Array<number | null>]> = [
-  ['maxPerTrade', [30, 50, 100, 300, null]],
-  ['maxPerDay', [100, 300, 500, 1000, null]],
-  ['stopLossPct', [5, 10, 20, 30, null]],
-  ['takeProfitPct', [20, 50, 100, 200, null]],
-];
 function ruleText(rule: keyof Rules, value: number | null | undefined): string {
   const w = t().settings;
   if (value === null || value === undefined) return rule.startsWith('max') ? w.none : w.off;
   return rule === 'stopLossPct' ? `−${value}%` : rule === 'takeProfitPct' ? `+${value}%` : `${value} USDT`;
 }
+const nameOf = (rule: keyof Rules): string => {
+  const w = t().settings;
+  return { maxPerTrade: w.perBuy, maxPerDay: w.perDay, stopLossPct: w.fall, takeProfitPct: w.rise }[rule];
+};
+const RULES = Object.keys(RULE_CHOICES) as Array<keyof Rules>;
 
 export function settings(): void {
   const w = t().settings;
   const { me, wallet, practice } = state;
-  const names: Record<keyof Rules, string> = { maxPerTrade: w.perBuy, maxPerDay: w.perDay, stopLossPct: w.fall, takeProfitPct: w.rise };
+  // A bot that was started for practice only has nothing to do with real money.
+  const real = me?.mode !== 'practice';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-    <div class="list" style="margin-top:14px">
+    <div class="list first">
       <div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>
-      ${wallet ? row('words', w.words, '', wordsChecked() ? w.checked : w.unchecked) : ''}
-      ${row('practice', w.practice, '', practice ? w.practiceOn : w.practiceOff)}
-      ${wallet ? '' : row('open', w.open)}
+      ${wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked }) : ''}
+      ${real ? row('practice', w.practice, { value: practice ? w.on : w.off }) : ''}
+      ${real && !wallet ? row('open', w.open) : ''}
     </div>
-    ${me ? `<h2 class="part">${w.limits}</h2><p class="said">${w.limitsNote}</p><div class="list">${CHOICES.map(([rule]) => row('rule', names[rule], '', ruleText(rule, me.rules[rule])).replace('data-do="rule"', `data-do="rule" data-with="${rule}"`)).join('')}</div>` : ''}
-    ${wallet ? `<h2 class="part">${w.accountHead}</h2><div class="list">${row('account', w.account, w.accountSub, shortAddress(wallet.payAddress))}${row('address', w.address, w.addressSub, shortAddress(wallet.depositAccount.address))}${row('restore', w.restore)}${row('log', w.log)}</div>` : ''}
+    ${me ? `<h2 class="part">${w.limits}</h2><p class="said">${w.limitsNote}</p><div id="rules"></div>` : ''}
+    ${wallet ? `<h2 class="part">${w.accountHead}</h2>${list([
+      row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
+      row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
+      ...(inTelegram && real && me ? [row('watch', w.watch, { sub: w.watchSub, value: botWatches() ? w.on : w.off })] : []),
+      row('restore', w.restore),
+      row('rescue', w.rescue, { sub: w.rescueSub }),
+      row('remove', w.remove),
+    ])}<div id="others"></div>` : ''}
     <h2 class="part">${w.aboutHead}</h2><p class="said">${t().unofficial}</p>
-    <button class="link" data-do="source" style="margin-top:8px">${w.source} ${icon('out', 15)}</button><div style="height:32px"></div>`);
-  const showAddress = (title: string, sub: string, address: string) => {
-    const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long" style="margin:14px 0">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
-    s.on('copy', () => void copyText(address));
-  };
-  page.el('lang').addEventListener('click', async (e) => {
-    const to = (e.target as HTMLElement).closest<HTMLElement>('[data-at]')?.dataset.at;
+    ${list([row('log', w.log, { sub: w.logSub }), `<button class="row" data-do="source"><span><b>${w.source}</b></span>${icon('out', 18)}</button>`])}<div class="foot"></div>`);
+
+  const drawRules = () => page.fill('rules', list(RULES.map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, state.me?.rules[rule]), with: rule }))));
+  drawRules();
+  let others: Wallet[] = [];
+  if (wallet) {
+    void otherAccounts().then((found) => {
+      others = found;
+      if (found.length) page.fill('others', `<h2 class="part">${w.others}</h2><p class="said">${w.othersSub}</p>${list(found.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })))}`);
+    }, () => undefined);
+  }
+
+  page.el('lang').addEventListener('click', (e) => {
+    const to = (e.target as HTMLElement).closest<HTMLElement>('button[data-at]')?.dataset.at;
     const lang = to === '1' ? 'ko' : 'en';
-    if (to === undefined || (e.target as HTMLElement).id === 'lang' || lang === state.lang) return;
+    if (to === undefined || lang === state.lang) return;
     buzz('tap');
-    await setLang(lang);
+    setLang(lang);
     redraw();
   });
   page.acts({
     words: () => go(words()),
-    practice: () => void (practice ? leavePractice() : startPractice()),
+    practice: () => (practice ? leavePractice() : toPractice(page)),
     open: () => go(welcomeAgain),
-    rule: (rule) => {
-      const found = CHOICES.find(([r]) => r === rule)!;
-      const s = sheet(`<h2>${names[found[0]]}</h2><div class="picks">${found[1].map((v) => `<button class="chip num" data-do="set" data-with="${v ?? ''}" aria-pressed="${(me!.rules[found[0]] ?? null) === v}">${ruleText(found[0], v)}</button>`).join('')}</div>`, names[found[0]]);
-      s.acts({
-        set: async (value) => {
-          buzz('pick');
-          await setRule(found[0], value === '' ? null : Number(value));
-          s.close();
-          redraw();
-        },
-      });
-    },
-    account: () => showAddress(w.account, w.accountSub, wallet!.payAddress),
-    address: () => showAddress(w.address, w.addressSub, wallet!.depositAccount.address),
-    restore: () => go(restore),
+    rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
+    account: () => addressSheet(w.account, w.accountSub, wallet!.payAddress),
+    address: () => addressSheet(w.address, w.addressSub, wallet!.depositAccount.address),
+    watch: () => (botWatches() ? unwatchSheet() : go(otherWatched() ? chooseAccount() : askToWatch())),
+    restore: () => go(restore()),
+    rescue: () => rescueSheet(wallet!),
+    remove: removeSheet,
+    other: (i) => otherSheet(others[Number(i)]),
     log: logSheet,
     source: () => openLink(SOURCE),
+  });
+}
+
+function ruleSheet(rule: keyof Rules, changed: () => void): void {
+  const now = state.me?.rules[rule] ?? null;
+  const chip = (v: number | null) => `<button class="chip num" data-do="set" data-with="${v ?? ''}" aria-pressed="${v === now}">${ruleText(rule, v)}</button>`;
+  const s = sheet(`<h2>${nameOf(rule)}</h2><div class="picks">${[...RULE_CHOICES[rule], null].map(chip).join('')}</div>`, nameOf(rule));
+  s.acts({
+    set: async (value) => {
+      await setRule(rule, value === '' ? null : Number(value));
+      buzz('pick');
+      s.close();
+      changed();
+    },
+  });
+}
+
+/** A text that must be copied without a mistake. */
+function addressSheet(title: string, sub: string, address: string): void {
+  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
+  s.on('copy', () => copyText(address));
+}
+
+function unwatchSheet(): void {
+  const w = t().settings;
+  const s = sheet(`<h2>${w.watch}</h2><p class="sub">${w.watchOffText}</p><div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watch);
+  s.on('unwatch', async () => {
+    await unlinkBot();
+    s.close();
+    redraw();
+  });
+}
+
+function rescueSheet(wallet: Wallet): void {
+  const w = t().settings;
+  const s = sheet(`<h2>${w.rescue}</h2><p class="sub">${w.rescueText}</p><div class="foot">${pill('showkey', w.rescueShow, 'soft')}</div>`, w.rescue);
+  // The key is worked out only when somebody asks to see it.
+  s.on('showkey', () => addressSheet(w.rescue, w.rescueSub, depositKeyFromSeed(wallet.seed)));
+}
+
+function removeSheet(): void {
+  const w = t().settings;
+  const safe = wordsChecked();
+  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}</p><div class="foot">${safe ? pill('forget', w.removeDo) : pill('check', w.removeWords)}</div>`, w.remove);
+  s.on('forget', async () => {
+    await removeAccount();
+    restart(home);
+  });
+  s.on('check', () => {
+    s.close();
+    go(words());
+  });
+}
+
+function otherSheet(other: Wallet): void {
+  const w = t().settings;
+  const s = sheet(`<h2>${w.openThis}</h2><p class="long">${esc(other.payAddress)}</p><p class="sub">${w.othersSub}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
+  s.on('openthis', async () => {
+    await openWallet(other.seed);
+    opened('woken');
   });
 }
 

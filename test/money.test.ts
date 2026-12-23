@@ -10,7 +10,7 @@ import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
-import { parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
+import { isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -94,6 +94,13 @@ describe('sending out of the hidden account', () => {
     expect(parseDestination('0x55d3')).toBeNull();
     expect(parseDestination(pay.slice(0, -2))).toBeNull();
     expect(parseDestination('hello')).toBeNull();
+  });
+
+  it('knows the addresses that never give money back', () => {
+    for (const lost of ['0x0000000000000000000000000000000000000000', '0x000000000000000000000000000000000000dEaD', PERMIT2, usdt.address, usdt.address.toLowerCase(), chain.forwarderAddress, chain.genericCallForwarderAddress, chain.protocolAdapterAddress]) {
+      expect(isDeadEnd(lost, chain), lost).toBe(true);
+    }
+    expect(isDeadEnd('0x1111111111111111111111111111111111111111', chain)).toBe(false);
   });
 
   it('builds a withdrawal of 20 USDT to a wallet: 20 leaves, the fee is paid, the rest comes back', async () => {

@@ -15,11 +15,12 @@ import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { plain } from '../src/core/format.js';
+import { PRACTICE_FEE } from '../src/core/practice.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { type Position, DEFAULT_RULES, recovered } from '../src/core/rules.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
-import { settledBy, shareOut } from '../src/core/settle.js';
 import { signInitData } from '../src/core/telegram-auth.js';
+import { PlayedAccount } from './played-account.js';
 
 const chain = chainOf(SNAPSHOT);
 const text = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
@@ -42,12 +43,19 @@ function setup(extra: Partial<EngineOptions> = {}) {
     const keyring = keyringFromSeed(seed);
     return { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) };
   };
+  /** The accounts as the chain has them. */
+  const played = new Map<number, PlayedAccount>();
+  /** The bot reads this person's account. */
+  const look = (id: number) => engine.onBalances(id, ...played.get(id)!.look());
   /** A person with a real account and this much in it. */
-  const person = async (id: number, seen: Record<string, number>) => {
+  const person = async (id: number, holds: Record<string, number>) => {
     engine.see(id, 'en');
-    engine.onAccountCreated(id, newAccount());
-    await engine.onBalances(id, seen);
-    return store.user(id);
+    engine.onAccount(id, newAccount());
+    const account = new PlayedAccount(() => now);
+    for (const [symbol, amount] of Object.entries(holds)) account.receive(symbol, amount);
+    played.set(id, account);
+    await look(id);
+    return account;
   };
   const order = async (id: number, said: string) => {
     const [card] = await engine.onText(id, said);
@@ -55,7 +63,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
     if (!url) throw new Error(card.text);
     return new URL(url).searchParams.get('order')!;
   };
-  return { engine, store, sealer, prices, newAccount, person, order, wait: (ms: number) => (now += ms), at: () => now };
+  return { engine, store, sealer, prices, newAccount, person, look, order, wait: (ms: number) => (now += ms), at: () => now };
 }
 
 beforeAll(() => initSdkNode());
@@ -124,7 +132,7 @@ describe('the web server', () => {
     await person(7, { USDT: 100 });
     const id = await order(7, 'buy 10 pepe');
     changed.length = 0;
-    const res = await fetch(`http://127.0.0.1:${port}/api/order/${id}/result`, { method: 'POST', headers: { 'x-telegram-init-data': signInitData({ id: 7 }, BOT_TOKEN) }, body: JSON.stringify({ sent: true }) });
+    const res = await fetch(`http://127.0.0.1:${port}/api/order/${id}/result`, { method: 'POST', headers: { 'x-telegram-init-data': signInitData({ id: 7 }, BOT_TOKEN) }, body: JSON.stringify({ state: 'going' }) });
     expect(res.status).toBe(200);
     expect(store.order(id)!.status).toBe('sent');
     expect(changed).toEqual([7]);
@@ -135,11 +143,13 @@ describe('the web server', () => {
     const headers = { 'x-telegram-init-data': signInitData({ id: 8 }, BOT_TOKEN) };
     await person(8, { USDT: 100, PEPE: 5 });
     const id = await order(8, 'buy 10 pepe');
-    engine.onOrderSent(8, id);
+    engine.onOrder(8, id, { state: 'going' });
     const me = await (await fetch(`http://127.0.0.1:${port}/api/unwatch`, { method: 'POST', headers, body: '{}' })).json();
-    expect(me).toMatchObject({ hasAccount: false, payAddress: null, trail: [], costs: {} });
-    expect(store.user(8).account).toBeUndefined();
-    expect(store.awaited(8)).toEqual([]);
+    expect(me).toMatchObject({ hasAccount: false, payAddress: null });
+    expect(store.user(8)).toMatchObject({ cash: 0, positions: [] });
+    expect([store.user(8).account, store.user(8).trail, store.user(8).going]).toEqual([undefined, undefined, undefined]);
+    expect(store.awaits(8)).toBe(false);
+    expect(store.order(id)).toBeUndefined();
   });
 });
 
@@ -157,8 +167,8 @@ describe('orders', () => {
     await person(1, { USDT: 500 });
     store.update(1, (u) => (u.rules.maxPerDay = 100));
     const [first, second] = [await order(1, 'buy 60 pepe'), await order(1, 'buy 60 tesla')];
-    expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: 60_000 });
-    engine.onOrderSent(1, first);
+    expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: 180_000 });
+    engine.onOrder(1, first, { state: 'going' });
     const opened = engine.openOrder(1, second) as { refused: Reply };
     expect(opened.refused.text).toContain('You set a limit of 100 USDT per day. You have spent 60 USDT today');
     expect(store.order(second)!.status).toBe('cancelled');
@@ -170,8 +180,8 @@ describe('orders', () => {
     await person(1, { USDT: 100 });
     const id = await order(1, 'buy 10 pepe');
     wait(45_000);
-    expect(engine.openOrder(1, id)).toMatchObject({ left: 15_000 });
-    wait(45_000);
+    expect(engine.openOrder(1, id)).toMatchObject({ left: 135_000 });
+    wait(3 * 60_000);
     expect(engine.openOrder(1, id)).toMatchObject({ left: 0 });
   });
 
@@ -183,7 +193,8 @@ describe('orders', () => {
     const approve = card.buttons![0][0].data!;
     const both = await Promise.all([engine.onButton(1, approve), engine.onButton(1, approve)]);
     expect(both.map(text).filter((t) => t.includes('You bought'))).toHaveLength(1);
-    expect(store.user(1).practice).toMatchObject({ cash: 90, spent: { amount: 10 } });
+    expect(store.user(1).practice!.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
+    expect(store.user(1).practice!.spent.amount).toBe(10);
   });
 
   it('asks again with the same kind of money the expired order was made with', async () => {
@@ -191,12 +202,44 @@ describe('orders', () => {
     await person(1, { USDT: 100 });
     const [card] = await engine.onText(1, 'buy 10 pepe');
     await engine.onStart(1, 'practice');
-    wait(61_000);
+    wait(3 * 60_000 + 1);
     const [late] = await engine.onButton(1, card.buttons![1][0].data!);
-    expect(late.text).toContain('60 seconds are over');
+    expect(late.text).toContain('The 3 minutes are over');
     const [again] = await engine.onButton(1, late.buttons![0][0].data!);
     expect(again.text).not.toContain('Practice');
     expect(store.order(again.card!)!.practice).toBeUndefined();
+  });
+
+  it('asks again for the same share of a holding, however much it is by now', async () => {
+    const { engine, store, person, look, wait } = setup({ miniAppUrl: undefined });
+    const account = await person(1, { USDT: 100, PEPE: 3_000_000 });
+    const [card] = await engine.onText(1, 'sell 30% pepe');
+    expect(Number(store.order(card.card!)!.sellAmount)).toBeCloseTo(900_000, 0);
+    wait(3 * 60_000 + 1);
+    const [late] = await engine.onButton(1, card.buttons![1][0].data!);
+    expect(late.buttons![0][0].data).toBe('sell:f:PEPE:30:r');
+    account.receive('PEPE', 1_000_000);
+    await look(1);
+    const [again] = await engine.onButton(1, late.buttons![0][0].data!);
+    expect(Number(store.order(again.card!)!.sellAmount)).toBeCloseTo(1_200_000, 0);
+  });
+
+  it('keeps the newest fifty orders of a person, and none for longer than a week', async () => {
+    const { store, person, order, wait } = setup();
+    await person(1, { USDT: 100 });
+    await person(2, { USDT: 100 });
+    const theirs = await order(2, 'buy 5 pepe');
+    const first = await order(1, 'buy 5 pepe');
+    for (let i = 0; i < 50; i++) {
+      wait(1000);
+      await order(1, 'buy 5 pepe');
+    }
+    expect(store.order(first)).toBeUndefined();
+    expect(store.openOrders(1)).toHaveLength(50);
+    expect(store.order(theirs)).toBeDefined();
+    wait(8 * 86_400_000);
+    const newest = await order(1, 'buy 5 pepe');
+    expect(store.openOrders(1).map((o) => o.id)).toEqual([newest]);
   });
 
   it('does not offer "add money" when it is the day’s own limit that is used up', async () => {
@@ -214,74 +257,72 @@ describe('orders', () => {
 });
 
 describe('two orders at once', () => {
-  const w = (units: number) => ({ units });
-  it('finds the orders whose amounts come nearest to what moved', () => {
-    const [a, b, c] = [w(100), w(100), w(10)];
-    expect(settledBy([a], 104)).toEqual([a]);
-    expect(settledBy([a], 40)).toEqual([]);
-    expect(settledBy([a, b], 101)).toEqual([a]);
-    expect(settledBy([a, b], 190)).toEqual([a, b]);
-    expect(settledBy([c, a], 101)).toEqual([a]);
-    expect(shareOut([a, b], 190)).toMatchObject([{ got: 95 }, { got: 95 }]);
-    // Far more than they explain: something else came too, and it is not theirs.
-    expect(shareOut([c], 200)).toMatchObject([{ got: 10 }]);
-  });
-
-  it('does not count one change of the balance for both', async () => {
-    const { engine, store, prices, person, order } = setup();
+  it('does not count one trade on the chain for both', async () => {
+    const { engine, store, prices, person, look, order, wait } = setup();
     prices.set('PEPE', 0.00001);
-    await person(1, { USDT: 500 });
+    const account = await person(1, { USDT: 500 });
     const [a, b] = [await order(1, 'buy 50 pepe'), await order(1, 'buy 50 pepe')];
-    engine.onOrderSent(1, a);
-    engine.onOrderSent(1, b);
-    const each = 5_000_000;
-    const news = await engine.onBalances(1, { USDT: 450, PEPE: each });
+    engine.onOrder(1, a, { state: 'going', leaves: 50.05 });
+    engine.onOrder(1, b, { state: 'going', leaves: 50.05 });
+    wait(50_000);
+    account.trade(['USDT', 50], ['PEPE', 5_000_000], 0.05);
+    const news = await look(1);
     expect(news).toHaveLength(1);
     expect(news[0].text).toContain('You bought 5,000,000 PEPE');
     expect([a, b].map((id) => store.order(id)!.status).sort()).toEqual(['filled', 'sent']);
-    const rest = await engine.onBalances(1, { USDT: 400, PEPE: each * 2 });
+    account.trade(['USDT', 50], ['PEPE', 4_900_000], 0.05);
+    const rest = await look(1);
     expect(rest).toHaveLength(1);
-    expect(rest[0].text).toContain('You bought 5,000,000 PEPE');
-    expect(store.awaited(1)).toEqual([]);
+    expect(rest[0].text).toContain('You bought 4,900,000 PEPE');
+    expect(store.awaits(1)).toBe(false);
     expect(store.user(1).trail!.filter((s) => s.kind === 'trade')).toHaveLength(2);
+    expect(store.user(1).spent.amount).toBe(100);
+    expect(engine.totals().trades).toBe(2);
   });
 
-  it('tells a buy and a sell apart that finish together', async () => {
-    const { engine, prices, person, order } = setup();
-    prices.set('PEPE', 0.00001);
-    await person(1, { USDT: 100, TSLAB: 1 });
+  it('tells a buy and a sell apart that show up in the same reading', async () => {
+    const { engine, person, look, order, wait } = setup();
+    const account = await person(1, { USDT: 100, TSLAB: 1 });
     const [buy, sell] = [await order(1, 'buy 20 pepe'), await order(1, 'sell all tesla')];
-    engine.onOrderSent(1, buy);
-    engine.onOrderSent(1, sell);
-    const got = PRACTICE_PRICES.TSLAB;
-    const news = text(await engine.onBalances(1, { USDT: 100 - 20 + got, PEPE: 2_000_000 }));
+    engine.onOrder(1, buy, { state: 'going' });
+    engine.onOrder(1, sell, { state: 'going' });
+    wait(50_000);
+    account.trade(['TSLAB', 1], ['USDT', PRACTICE_PRICES.TSLAB]);
+    account.trade(['USDT', 20], ['PEPE', 2_000_000], 0.05);
+    const news = text(await look(1));
     expect(news).toContain('You bought 2,000,000 PEPE</b> for 20 USDT');
-    expect(news).toContain(`You sold 1 TSLAB</b> for ${got} USDT`);
+    expect(news).toContain(`You sold 1 TSLAB</b> for ${PRACTICE_PRICES.TSLAB} USDT`);
   });
 
-  it('closes what the old account was waiting for when the account is changed', async () => {
+  it('forgets what the old account was waiting for when the account is changed', async () => {
     const { engine, store, person, order, newAccount, wait } = setup();
     await person(1, { USDT: 100, PEPE: 3_000_000 });
-    const id = await order(1, 'sell all pepe');
-    engine.onOrderSent(1, id);
-    engine.onAccountCreated(1, newAccount());
-    expect(store.awaited(1)).toEqual([]);
-    // The new account is empty: that is not "you sold", and later not "your order did not show up".
-    expect(await engine.onBalances(1, { USDT: 0 })).toEqual([]);
+    const [open, id] = [await order(1, 'buy 5 pepe'), await order(1, 'sell all pepe')];
+    engine.onOrder(1, id, { state: 'going' });
+    const old = store.user(1).account!.payAddress;
+    expect(engine.onAccount(1, newAccount())).toEqual({ other: old });
+    expect(store.awaits(1)).toBe(true);
+    expect(engine.onAccount(1, newAccount(), true)).toMatchObject({ say: [{ text: expect.stringContaining('was changed') }] });
+    expect(store.awaits(1)).toBe(false);
+    // An order that was made for the old account cannot be approved with the new one.
+    expect([store.order(open), store.order(id), engine.openOrder(1, open)]).toEqual([undefined, undefined, undefined]);
+    // The new account is empty: that is not "you sold", and later not "nothing of it on the chain".
+    expect(await engine.onBalances(1, {}, [])).toEqual([]);
     wait(11 * 60_000);
-    expect(await engine.onBalances(1, { USDT: 0 })).toEqual([]);
+    expect(await engine.onBalances(1, {}, [])).toEqual([]);
   });
 
   it('closes an order quietly when the chain had shown the trade before the phone could say "sent"', async () => {
-    const { engine, store, person, order, wait } = setup();
-    await person(1, { USDT: 100 });
+    const { engine, store, person, look, order, wait } = setup();
+    const account = await person(1, { USDT: 100 });
     const id = await order(1, 'buy 10 pepe');
     wait(50_000);
-    expect(text(await engine.onBalances(1, { USDT: 90, PEPE: 1_000_000 }))).toContain('You bought 1,000,000 PEPE');
-    expect(engine.onOrderSent(1, id)).toEqual([]);
+    account.trade(['USDT', 10], ['PEPE', 1_000_000], 0.05);
+    expect(text(await look(1))).toContain('You bought 1,000,000 PEPE');
+    expect(engine.onOrder(1, id, { state: 'going' })).toEqual([]);
     expect(store.order(id)!.status).toBe('filled');
     wait(11 * 60_000);
-    expect(await engine.onBalances(1, { USDT: 90, PEPE: 1_000_000 })).toEqual([]);
+    expect(await look(1)).toEqual([]);
   });
 });
 

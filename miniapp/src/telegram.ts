@@ -1,15 +1,22 @@
 // The parts of Telegram's mini app interface this app uses, each with an answer for an ordinary
 // browser, where none of it exists. https://core.telegram.org/bots/webapps
-type Callback<T> = (error: string | null, value?: T) => void;
+import { byTelegram } from './opened';
 
-interface TelegramStorage {
-  setItem(key: string, value: string, callback?: Callback<boolean>): void;
+type Callback<T> = (error: string | null, value?: T, canRestore?: boolean) => void;
+
+/** Read from Telegram's own script. A client that knows nothing of it never calls back. */
+export interface TelegramStorage {
+  setItem(key: string, value: string, callback: Callback<boolean>): void;
+  /** `canRestore`: an earlier installation left something here, see `restoreItem`. */
   getItem(key: string, callback: Callback<string | null>): void;
+  removeItem(key: string, callback: Callback<boolean>): void;
+  /** Asks the person whether it may come back. Only the secure storage has it. */
+  restoreItem?(key: string, callback: Callback<string | null>): void;
 }
 
 interface TelegramWebApp {
   initData: string;
-  initDataUnsafe?: { user?: { language_code?: string } };
+  initDataUnsafe?: { user?: { id?: number; first_name?: string; username?: string; language_code?: string } };
   colorScheme?: 'light' | 'dark';
   isVersionAtLeast(version: string): boolean;
   ready(): void;
@@ -38,6 +45,14 @@ declare global {
 export const tg = globalThis.window?.Telegram?.WebApp;
 /** False when the page is opened in an ordinary browser: there is no bot behind it, and nothing is sent to one. */
 export const inTelegram = Boolean(tg?.initData);
+/** Telegram opened the page, but its script did not come. The key may lie in Telegram's storage, out of reach. */
+export const cutOff = byTelegram && !inTelegram;
+
+/** Whose Telegram this is: the number that never changes, and a name to show. */
+export const telegramUser = (): { id: string; name: string } | undefined => {
+  const user = inTelegram ? tg?.initDataUnsafe?.user : undefined;
+  return user?.id ? { id: String(user.id), name: user.username ? `@${user.username}` : (user.first_name ?? '') } : undefined;
+};
 
 /** Runs something only where Telegram knows it: older apps refuse newer calls. */
 function since(version: string, run: (app: TelegramWebApp) => void): void {
@@ -96,65 +111,11 @@ export function openLink(url: string): void {
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-// ---------- keeping the key ----------
-
-export type Kept = 'secure' | 'device' | 'browser';
-
-const call = <T>(run: (cb: Callback<T>) => void) =>
-  new Promise<T | undefined>((resolve, reject) => {
-    try {
-      run((error, value) => (error ? reject(new Error(error)) : resolve(value)));
-    } catch (e) {
-      reject(e);
-    }
-  });
-
-function stores(): Array<[Kept, TelegramStorage]> {
+/** The places Telegram offers for keeping something on this phone, the better one first. Older apps have none. */
+export function telegramStores(): Array<['secure' | 'device', TelegramStorage]> {
   if (!inTelegram || !tg?.isVersionAtLeast('9.0')) return [];
-  const out: Array<[Kept, TelegramStorage]> = [];
+  const out: Array<['secure' | 'device', TelegramStorage]> = [];
   if (tg.SecureStorage) out.push(['secure', tg.SecureStorage]);
   if (tg.DeviceStorage) out.push(['device', tg.DeviceStorage]);
   return out;
-}
-
-/** Keeps a secret on this device: the phone's secure storage first, then plainer storage. */
-export async function keep(key: string, value: string): Promise<Kept> {
-  for (const [kind, store] of stores()) {
-    try {
-      if (await call<boolean>((cb) => store.setItem(key, value, cb))) return kind;
-    } catch {
-      // Not available on this Telegram app (for example on a desktop): try the next one.
-    }
-  }
-  localStorage.setItem(key, value);
-  return 'browser';
-}
-
-export async function recall(key: string): Promise<{ value: string; kept: Kept } | null> {
-  for (const [kind, store] of stores()) {
-    try {
-      const value = await call<string | null>((cb) => store.getItem(key, cb));
-      if (value) return { value, kept: kind };
-    } catch {
-      // Try the next one.
-    }
-  }
-  const value = localStorage.getItem(key);
-  return value ? { value, kept: 'browser' } : null;
-}
-
-// ---------- the bot server ----------
-
-export async function api<T>(path: string, body?: unknown): Promise<{ status: number; data: T }> {
-  const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: {
-      'x-telegram-init-data': tg?.initData ?? '',
-      // So that "every day at nine" and the dates in the chat are the person's own.
-      'x-time-zone': Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: res.status, data: (await res.json().catch(() => ({}))) as T };
 }

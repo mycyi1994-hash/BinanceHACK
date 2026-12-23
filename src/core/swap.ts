@@ -6,6 +6,7 @@
 // Status: a swap made this way has gone through with real money.
 import {
   type AppResource,
+  InsufficientResourcesError,
   type Parameters,
   type TokenRegistry,
   type UserKeyring,
@@ -18,6 +19,7 @@ import type { Hex } from 'viem';
 import { toChainConfig } from './account.js';
 import type { SwapQuote } from './anomapay.js';
 import type { ChainSettings, TokenInfo } from './config.js';
+import { TooManyPieces, choosePieces, mostPieces } from './pieces.js';
 
 export interface SwapPlan {
   chain: ChainSettings;
@@ -31,11 +33,10 @@ export interface SwapPlan {
   keyring: UserKeyring;
 }
 
-/** Picks the quote that gives the most, ignoring quotes that carry no transaction. */
+/** Picks the quote that gives the most. One without a transaction or without a plain amount above zero is no offer. */
 export function bestQuote(quotes: SwapQuote[]): SwapQuote | undefined {
-  return quotes
-    .filter((q) => q.tx && !q.error)
-    .sort((a, b) => (BigInt(b.minBuyAmount) > BigInt(a.minBuyAmount) ? 1 : -1))[0];
+  const offers = quotes.filter((q) => q.tx && !q.error && /^0*[1-9]\d*$/.test(q.minBuyAmount));
+  return offers.reduce<SwapQuote | undefined>((best, q) => (best && BigInt(best.minBuyAmount) >= BigInt(q.minBuyAmount) ? best : q), undefined);
 }
 
 /** When a quote stops being valid, in milliseconds since 1970, if the provider says. Providers answer in seconds or milliseconds. */
@@ -77,10 +78,11 @@ export async function swapRequestBuilder(plan: SwapPlan): Promise<(fee: bigint) 
     approvalTarget: quote.approvalTarget as Hex | undefined,
   });
   const resolver = new SwapResolver(await TransferBuilder.init(chain.transferLogicVerifyingKey), keyring, toChainConfig(chain));
+  const most = mostPieces(chain, 'trade');
   return (fee) =>
     new PayloadBuilder(
       resolver.resolve({
-        senderResources: resources,
+        senderResources: choosePieces(resources, sellAmount + fee, most),
         tokenA: registry(sell, chain.chain),
         tokenB: registry(buy, chain.chain),
         swapAmount: sellAmount,
@@ -93,26 +95,51 @@ export async function swapRequestBuilder(plan: SwapPlan): Promise<(fee: bigint) 
       .build();
 }
 
+/** AnomaPay now asks for clearly more than the person was shown. Nothing was signed away. */
+export class FeeRose extends Error {
+  constructor(readonly shown: bigint, readonly asked: bigint) {
+    super(`The fee rose from ${shown} to ${asked}`);
+    this.name = 'FeeRose';
+  }
+}
+
+/** The fee kept moving for as long as was tried. Nothing was sent. */
+export class FeeUnsettled extends Error {
+  constructor() {
+    super('Fee did not settle');
+    this.name = 'FeeUnsettled';
+  }
+}
+
+/** The fee that was shown is a ceiling, but for this share: it moves a little from minute to minute. */
+const LEEWAY = 10n;
+
 /**
  * The official app's fee loop: stop once the fee used is within 5% of what the server asks.
- * `startFee`: a fee the server named a moment ago for the same request (for example when the
- * price was shown). Starting from it usually saves one round trip before sending.
+ * `shown`: the fee the person saw and said yes to. Starting from it usually saves one round trip,
+ * and a request that would cost more than a tenth above it is not made: that is asked again.
  */
 export async function settleFee(
   build: (fee: bigint) => Parameters,
   estimate: (parameters: Parameters) => Promise<bigint>,
-  maxRounds = 6,
-  startFee = 0n,
+  { shown, rounds = 6 }: { shown?: bigint; rounds?: number } = {},
 ): Promise<{ parameters: Parameters; fee: bigint }> {
-  let fee = startFee;
+  let fee = shown ?? 0n;
   let parameters = build(fee);
-  for (let i = 0; i < maxRounds; i++) {
+  for (let i = 0; i < rounds; i++) {
     const asked = await estimate(parameters);
     // A starting fee that turns out clearly too high is not paid: build again with what is asked.
-    const startedTooHigh = i === 0 && startFee > 0n && fee * 100n > asked * 105n;
+    const startedTooHigh = i === 0 && fee > 0n && fee * 100n > asked * 105n;
     if (fee * 100n >= asked * 95n && !startedTooHigh) return { parameters, fee };
+    if (shown !== undefined && asked > shown + shown / LEEWAY) throw new FeeRose(shown, asked);
     fee = asked;
-    parameters = build(fee);
+    try {
+      parameters = build(fee);
+    } catch (e) {
+      // "All" was worked out with the fee that was shown, to the last unit. With even a slightly higher one it no longer fits.
+      if (shown !== undefined && (e instanceof InsufficientResourcesError || e instanceof TooManyPieces)) throw new FeeRose(shown, asked);
+      throw e;
+    }
   }
-  throw new Error('Fee did not settle');
+  throw new FeeUnsettled();
 }

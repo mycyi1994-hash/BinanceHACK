@@ -174,6 +174,14 @@ describe('sentences that are easy to misread', () => {
     expect(share('sell 0% pepe')).toBe('pick');
     expect(share('sell 150% pepe')).toBe('pick');
   });
+  it('never takes the ending of a polite Korean sentence for the word "all"', () => {
+    for (const text of ['페페 매도합니다', '페페 조금만 매도합니다', '페페 10달러어치 매도합니다', '페페 1000개 매도합니다', '페페 1000개 다 팔아', '페페 $10 전부 매도', '페페 일반 매도', 'sell 100 pepe, all of it']) {
+      expect(parseIntent(chain, text), text).toMatchObject({ kind: 'pick', side: 'sell', token: { symbol: 'PEPE' } });
+    }
+    for (const text of ['페페 다 팔아', '페페 다팔아줘', '페페 다 매도합니다', '페페 전량 매도합니다', 'usd1 전부 팔아', '0x25d887ce7a35172c62febfd67a1856f20faebb00 전부 팔아']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'sell', fraction: 1 });
+    expect(parseIntent(chain, '페페 반 팔아')).toMatchObject({ kind: 'sell', fraction: 0.5 });
+    expect(parseIntent(chain, '페페 30% 매도합니다')).toMatchObject({ kind: 'sell', fraction: 0.3 });
+  });
   it('asks again instead of taking the first digit of "2,5"', () => {
     for (const text of ['매일 2,5달러 페페', 'buy 2,5 bnb every day at 9', 'alert bnb above 1,5', '비앤비 1,5 넘으면 알려줘', 'buy 2,5 pepe']) expect(parseIntent(chain, text), text).toEqual({ kind: 'unknown', reason: 'no-amount' });
     expect(parseIntent(chain, 'buy 1,000 pepe')).toMatchObject({ kind: 'buy', spend: '1000' });

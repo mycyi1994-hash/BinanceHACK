@@ -1,88 +1,80 @@
 // The closing screen of a money step: what you got, and right below it, the page of the public
 // record that everybody else gets, once as it is and once as an ordinary bot would have left it.
-import { CASH_SYMBOL } from '../../../src/core/config';
 import { shortAddress } from '../../../src/core/format';
-import type { Leg } from '../../../src/core/outside';
-import type { Destination } from '../../../src/core/transfer';
+import { feeOf } from '../closing';
+import type { Job } from '../job';
 import { type Screen, go, restart, show } from '../nav';
 import { t } from '../state';
-import { buzz, closeApp, openLink } from '../telegram';
-import { bar, coin, icon, label, leg, paper, pill, segments, stamp } from '../ui';
-import { EXAMPLE_ADDRESS, ownAddress } from './eye';
+import { buzz, openLink } from '../telegram';
+import { bar, coin, figure, icon, label, leg, paper, pill, segments, stamp, topRow } from '../ui';
+import { addressOf } from './eye';
 import { home } from './home';
+import { toChat } from './message';
 import { recordUrl } from './records';
 import { trade } from './trade';
 
-interface Common {
-  at: number;
-  seconds: number;
-  hash?: string;
-  practice: boolean;
-  fee?: string;
-  fromChat?: boolean;
-}
-export type Receipt =
-  | (Common & { kind: 'trade'; side: 'buy' | 'sell'; paid: Leg; got: Leg })
-  | (Common & { kind: 'added'; amount: Leg })
-  | (Common & { kind: 'sent'; amount: Leg; to: Destination });
-
 const open = (text: string) => `<span class="open">${text}</span>`;
 
-function headline(r: Receipt): string {
-  const w = t().receipt;
-  if (r.kind === 'added') return w.added(leg(r.amount.amount, r.amount.symbol).split(' ')[0]);
-  if (r.kind === 'sent') return w.sent(leg(r.amount.amount, r.amount.symbol));
-  const c = r.side === 'buy' ? r.got : r.paid;
-  return (r.side === 'buy' ? w.bought : w.sold)(label(coin(c.symbol)), leg(c.amount, c.symbol).split(' ')[0]);
+function headline({ what: w }: Job): string {
+  const r = t().receipt;
+  if (w.kind === 'add') return r.added(figure(w.amount.amount, w.amount.symbol));
+  if (w.kind === 'send') return r.sent(leg(w.sent.amount, w.sent.symbol));
+  const c = w.kind === 'buy' ? w.got : w.paid;
+  return (w.kind === 'buy' ? r.bought : r.sold)(label(coin(c.symbol)), figure(c.amount, c.symbol));
 }
 
 /** The public page. `ordinary`: how it would look with an ordinary bot. */
-function publicPage(r: Receipt, ordinary: boolean): string {
+function publicPage(j: Job, at: number, ordinary: boolean): string {
+  const { what: w, practice } = j;
   const p = t().paper;
-  const right = stamp(r.at);
-  const own = `${open(shortAddress(r.practice ? EXAMPLE_ADDRESS : ownAddress()))}${r.practice ? `<small class="ex">${t().eye.example}</small>` : ''}`;
-  if (r.kind === 'trade') {
-    return paper([[p.paid, leg(r.paid.amount, r.paid.symbol)], [p.got, leg(r.got.amount, r.got.symbol)], ...(ordinary ? [] : [[p.sentBy, 'AnomaPay'] as [string, string]]), [p.trader, ordinary ? own : bar(9)]], { right });
+  const o = { right: stamp(at) };
+  const own = () => `${open(shortAddress(addressOf(practice)))}${practice ? `<small class="ex">${t().eye.example}</small>` : ''}`;
+  if (w.kind === 'add') return paper([[p.from, own()], [p.to, 'AnomaPay'], [p.amount, leg(w.amount.amount, w.amount.symbol)]], o);
+  if (w.kind === 'send') {
+    const amount = leg(w.sent.amount, w.sent.symbol);
+    return paper(w.to.kind === 'wallet' ? [[p.from, bar(8)], [p.to, open(shortAddress(w.to.address))], [p.amount, amount]] : [[p.from, bar(8)], [p.to, bar(7)], [p.amount, bar(4.6)]], o);
   }
-  if (r.kind === 'added') return paper([[p.from, own], [p.to, 'AnomaPay'], [p.amount, leg(r.amount.amount, r.amount.symbol)]], { right });
-  if (r.to.kind === 'wallet') return paper([[p.from, bar(8)], [p.to, open(shortAddress(r.to.address))], [p.amount, leg(r.amount.amount, r.amount.symbol)]], { right });
-  return paper([[p.from, bar(8)], [p.to, bar(7)], [p.amount, bar(4.6)]], { right });
+  const rows: Array<[string, string]> = [[p.paid, leg(w.paid.amount, w.paid.symbol)], [p.got, leg(w.got.amount, w.got.symbol)]];
+  return paper([...rows, ...(ordinary ? [] : [[p.sentBy, 'AnomaPay'] as [string, string]]), [p.trader, ordinary ? own() : bar(9)]], o);
 }
 
-export const receipt = (r: Receipt): Screen => () => {
-  const w = t().receipt;
-  const facts = [
-    r.kind === 'trade' ? leg((r.side === 'buy' ? r.paid : r.got).amount, CASH_SYMBOL) : '',
-    r.fee ? w.fee(r.fee) : '',
-    r.practice ? t().practice : w.took(r.seconds),
-  ].filter(Boolean);
-  const said = (ordinary: boolean) =>
-    r.practice && r.kind === 'trade' && !ordinary ? w.practice : r.kind === 'added' ? w.addedNote : r.kind === 'sent' ? (r.to.kind === 'wallet' ? w.openNoteSent : w.hiddenSent) : ordinary ? w.ordinaryNote : w.hereNote;
-  const last = r.fromChat
-    ? pill('done', w.toChat)
-    : r.kind === 'added'
-      ? pill('buy', w.buyFirst) + pill('done', t().done, 'bare')
-      : pill('done', t().done);
-  const page = show(`<div style="height:34px"></div><span class="stampmark">${icon('check', 28, 3)}</span>
-    <h1 style="margin-top:18px">${headline(r)}</h1><p class="sub num">${facts.join(' · ')}</p>
-    <h2 class="part">${w.everyone}</h2>
-    ${r.kind === 'trade' ? segments('compare', [w.here, w.ordinary], 0, 'wide') : ''}
-    <div id="page" class="draw" style="margin:14px 0 12px">${publicPage(r, false)}</div>
-    <p id="said" class="said">${said(false)}</p>
-    ${r.hash && !r.practice ? `<button id="open" class="link" style="margin-top:10px">${w.open} ${icon('out', 15)}</button><p class="said">${w.openNote}</p>` : ''}
+function textUnder({ what: w, practice }: Job, ordinary: boolean): string {
+  const r = t().receipt;
+  if (w.kind === 'add') return r.addedNote;
+  const says = w.kind === 'send' ? (w.to.kind === 'wallet' ? r.openNoteSent : r.hiddenSent) : ordinary ? r.ordinaryNote : r.hereNote;
+  return practice ? `${says} ${r.practice}` : says;
+}
+
+export const receipt = (j: Job): Screen => () => {
+  const r = t().receipt;
+  const { what: w, practice, end } = j;
+  const { at, seconds, hash } = end?.ok ? end : { at: Date.now(), seconds: undefined, hash: undefined };
+  const isTrade = 'paid' in w;
+  const cash = isTrade ? (w.kind === 'buy' ? w.paid : w.got) : undefined;
+  const fee = feeOf(j);
+  const facts = [cash ? leg(cash.amount, cash.symbol) : '', fee ? r.fee(fee) : '', practice ? t().review.kinds.practice : seconds ? r.took(seconds) : ''].filter(Boolean);
+  const last = j.order ? pill('chat', toChat().text) : w.kind === 'add' ? pill('buy', r.buyFirst) + pill('done', t().done, 'bare') : pill('done', t().done);
+  const page = show(`${topRow()}<span class="stampmark">${icon('check', 28, 3)}</span>
+    <h1>${headline(j)}</h1><p class="sub num">${facts.join(' · ')}</p>
+    <h2 class="part">${r.everyone}</h2>
+    ${isTrade ? segments('compare', [r.here, r.ordinary], 0, 'wide') : ''}
+    <div id="page" class="draw" style="margin:14px 0 12px">${publicPage(j, at, false)}</div>
+    <p id="said" class="said" aria-live="polite">${textUnder(j, false)}</p>
+    ${hash && !practice ? `<button id="open" class="link">${r.open} ${icon('out', 15)}</button><p class="said">${r.openNote}</p>` : ''}
     <div class="foot">${last}</div>`);
-  page.root.querySelectorAll<HTMLElement>('#compare button').forEach((b) =>
+  page.root.querySelectorAll<HTMLElement>('#compare button').forEach((b, _, all) =>
     b.addEventListener('click', () => {
       const ordinary = b.dataset.at === '1';
       buzz('tap');
       page.el('compare').dataset.at = b.dataset.at;
-      page.root.querySelectorAll('#compare button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-      page.el('page').innerHTML = publicPage(r, ordinary);
-      page.el('said').innerHTML = said(ordinary);
+      all.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      page.el('page').innerHTML = publicPage(j, at, ordinary);
+      page.el('said').innerHTML = textUnder(j, ordinary);
     }),
   );
-  page.on('open', () => openLink(recordUrl(r.hash!)));
-  page.on('done', () => (r.fromChat ? closeApp() : restart(home)));
+  page.on('open', () => openLink(recordUrl(hash!)));
+  page.on('chat', () => toChat().go());
+  page.on('done', () => restart(home));
   page.on('buy', () => {
     restart(home);
     go(trade('buy'));

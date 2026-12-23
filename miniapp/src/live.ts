@@ -1,9 +1,8 @@
 // A trade before it is signed: the exact amounts, AnomaPay's real price and the fee. The trade
 // screen and an order from the chat both end up here, with real or with pretend money.
-import { CASH_SYMBOL, exactUnits, fromUnits, toUnits } from '../../src/core/config';
 import type { SwapQuote } from '../../src/core/anomapay';
-import type { TokenInfo } from '../../src/core/config';
-import type { Balances, Done, Purse, SendOptions, Step } from './purse';
+import { type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, toUnits } from '../../src/core/config';
+import type { Balances, Done, Purse, SendOptions, Step, Wanted } from './purse';
 import { Trouble } from './trouble';
 
 export interface OrderView {
@@ -13,7 +12,8 @@ export interface OrderView {
   sellAmount: string;
   expected: string;
   status: string;
-  expiresAt: number;
+  /** How long it may still be approved (milliseconds), counted from the bot's answer: this phone's clock may be wrong. */
+  left: number;
   practice?: boolean;
 }
 
@@ -22,16 +22,18 @@ export interface Prepared {
   buy: TokenInfo;
   sellAmount: bigint;
   quote: SwapQuote;
-  /** In the token that is sold. */
+  /** On top of `sellAmount`, in the token that is sold. */
   fee: bigint;
+  /** What stays behind when "all" is more than one request can carry. */
+  rest: bigint;
   balances: Balances;
-  /** What the account will receive, as a plain number for the chat. */
+  /** The same as plain numbers: what goes to the market, what AnomaPay keeps, and what the account will receive. */
+  given: number;
+  feeGiven: number;
   received: number;
   /** When this price came in. */
   at: number;
 }
-
-const numberOf = (units: bigint, token: TokenInfo) => Number(exactUnits(units, token.decimals));
 
 /** The two tokens of a trade of `symbol` against cash. */
 async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promise<{ sell: TokenInfo; buy: TokenInfo }> {
@@ -42,11 +44,11 @@ async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promi
 }
 
 /** Works out a trade with the price of now. Nothing is signed yet. `wanted` is in the token that is sold. */
-export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: bigint | 'all', balances?: Balances): Promise<Prepared> {
+export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: Wanted, balances?: Balances): Promise<Prepared> {
   const { sell, buy } = await pairOf(purse, side, symbol);
   const bal = balances ?? (await purse.balances());
-  const { sellAmount, quote, fee } = await purse.prepareSwap(sell, buy, wanted, bal);
-  return { sell, buy, sellAmount, quote, fee, balances: bal, received: numberOf(BigInt(quote.minBuyAmount), buy), at: Date.now() };
+  const { amount, quote, fee, rest, at } = await purse.prepareSwap(sell, buy, wanted, bal);
+  return { sell, buy, sellAmount: amount, quote, fee, rest, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
 }
 
 /** The same for an order from the chat, which works with rounded numbers. */
@@ -65,8 +67,21 @@ export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prep
   return prepareTrade(purse, order.side, order.symbol, all ? 'all' : asked, balances);
 }
 
+/** What the person has seen and said yes to, at a new price: the same amount, and about the same fee. */
+export const renew = (purse: Purse, p: Prepared): Promise<Prepared> =>
+  prepareTrade(purse, p.sell.symbol === CASH_SYMBOL ? 'buy' : 'sell', p.sell.symbol === CASH_SYMBOL ? p.buy.symbol : p.sell.symbol, { amount: p.sellAmount, fee: p.fee });
+
+/**
+ * How much worse a trade is than the market price, as a share: 0.02 means 2% less comes back.
+ * `price`: of the coin, in cash, from a source that has nothing to do with AnomaPay's quote.
+ */
+export function gapOf(p: Prepared, price: number): number {
+  const fair = p.sell.symbol === CASH_SYMBOL ? p.given / price : p.given * price;
+  return 1 - p.received / fair;
+}
+
 /** Signs and sends. `options.accepted` is called once AnomaPay has taken it; the rest happens on AnomaPay's side. */
 export async function executeTrade(purse: Purse, p: Prepared, step: Step, options: SendOptions = {}): Promise<Done & { received: number }> {
-  const done = await purse.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { feeHint: p.fee, ...options });
-  return { received: done.received ?? p.received, txHash: done.txHash };
+  const done = await purse.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { shownFee: p.fee, ...options });
+  return { ...done, received: done.received ?? p.received };
 }

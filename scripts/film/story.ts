@@ -137,11 +137,10 @@ const deposit: Play = async (c) => {
 const write: Play = async (c) => {
   await c.skip(20);
   await c.until('#buy');
-  c.world.deposit.token = 0n;
-  await c.film('account', { holds: [['USDT', '100']], past: [{ kind: 'in', at: c.story, got: { symbol: 'USDT', amount: 100 }, hash: `0x${'1'.repeat(64)}`, seen: true }] });
+  await c.stage.look(ID, c.world);
   await c.cue('write');
   await c.slide(false);
-  for (const r of await c.stage.engine.onBalances(ID, { USDT: 100 })) await c.film('bot', r);
+  await hear(c);
   await c.run(0.45);
   const line = c.say('write');
   await c.look(1.32, 195, 520, 1080, 460, 0.6);
@@ -198,14 +197,6 @@ const done: Play = async (c) => {
   // The cut is on the way from one screen to the next, not on the empty moment between them.
   for (const ms of [0, 70]) await c.film('step', ms, ms);
   await c.cue('done');
-  await c.film('account', {
-    holds: [['USDT', '89.95'], ['PEPE', '2475000']],
-    costs: [['PEPE', 10]],
-    past: [
-      { kind: 'in', at: c.story - 4 * 60_000, got: { symbol: 'USDT', amount: 100 }, hash: `0x${'1'.repeat(64)}`, seen: true },
-      { kind: 'trade', at: c.story, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_475_000 }, hash: `0x${'ab'.repeat(32)}`, seen: true },
-    ],
-  });
   await c.run(0.35);
   const line = c.say('done');
   await line.to('this', 0.3);

@@ -1,9 +1,15 @@
-// What can go wrong with money, as codes. The wallet throws them; the screens turn them into one
-// sentence a person can act on. The raw detail always stays in the diagnostics log.
+// What can go wrong, as codes. The app's own code throws them, and the screens turn them into one
+// sentence a person can act on. The raw detail goes to the diagnostics log and never to a screen:
+// a sentence like "execution reverted: STF" helps nobody.
 import { InsufficientResourcesError } from '@anomaorg/anoma-app-sdk';
-import { ApiError, PendingError } from '../../src/core/anomapay';
+import { BaseError, InsufficientFundsError } from 'viem';
 import { esc } from '../../src/bot/texts';
+import { ApiError, PendingError } from '../../src/core/anomapay';
+import { ApprovalFailed } from '../../src/core/chain';
 import type { Lang } from '../../src/core/lang';
+import { NoAnswer } from '../../src/core/patience';
+import { TooManyPieces } from '../../src/core/pieces';
+import { FeeRose, FeeUnsettled } from '../../src/core/swap';
 import { PHONE, type PhoneWords } from './texts';
 
 type Simple = { [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']];
@@ -14,7 +20,13 @@ export type Problem =
   | { code: 'failed'; reason: string }
   | { code: 'notEnough'; coin: string; have: string }
   | { code: 'feeShort'; fee: string }
-  | { code: 'orderOutdated'; coin: string; have: string; wanted: string };
+  /** `most`: what one request can carry at most, for people: "1,200 PEPE". */
+  | { code: 'manyPieces'; most?: string }
+  | { code: 'orderOutdated'; coin: string; have: string; wanted: string }
+  /** The bot said no and why, in the person's language. */
+  | { code: 'refused'; text: string }
+  /** `status` is for the log only. */
+  | { code: 'botDown'; status: number };
 
 export class Trouble extends Error {
   constructor(readonly problem: Problem) {
@@ -22,6 +34,11 @@ export class Trouble extends Error {
     this.name = 'Trouble';
   }
 }
+
+export const isTrouble = (e: unknown, ...codes: Array<Problem['code']>): e is Trouble => e instanceof Trouble && codes.includes(e.problem.code);
+
+/** An error of this kind anywhere in the row of errors that led to this one. */
+const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) => x instanceof kind) !== null;
 
 /** Any failure as one sentence (HTML). */
 export function explain(e: unknown, lang: Lang): string {
@@ -33,20 +50,27 @@ export function explain(e: unknown, lang: Lang): string {
       case 'failed': return t.failed(esc(p.reason));
       case 'notEnough': return t.notEnough(esc(p.coin), p.have);
       case 'feeShort': return t.feeShort(esc(p.fee));
+      case 'manyPieces': return t.manyPieces(esc(p.most ?? ''));
       case 'orderOutdated': return t.orderOutdated(esc(p.coin), p.have, p.wanted);
+      case 'refused': return esc(p.text).replace(/\n+/g, '<br>');
       default: return t[p.code];
     }
   }
   if (e instanceof PendingError) return t.pending;
   if (e instanceof InsufficientResourcesError) return t.short;
-  if (e instanceof ApiError) {
-    if (e.regionBlocked) return t.region;
-    return t.server(e.status, typeof e.body === 'object' && e.body ? esc(JSON.stringify(e.body).slice(0, 200)) : '');
-  }
-  // Chain-library errors carry a short summary next to a very long message.
-  const short = (e as { shortMessage?: unknown } | null)?.shortMessage;
-  const message = typeof short === 'string' ? short : e instanceof Error ? e.message : String(e);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(message)) return t.offline;
+  if (e instanceof FeeRose) return t.feeRose;
+  if (e instanceof FeeUnsettled) return t.feeMoves;
+  if (e instanceof TooManyPieces) return t.manyPieces('');
+  if (e instanceof ApprovalFailed) return t.approvalFailed;
+  if (e instanceof ApiError) return e.regionBlocked ? t.region : t.server(e.status);
+  if (e instanceof NoAnswer) return t.slow;
+  if (e instanceof BaseError) return within(e, InsufficientFundsError) ? t.noGas : t.chain;
+  const message = e instanceof Error ? e.message : String(e);
+  // Every browser has its own words for "the question did not get through".
+  if (/Failed to fetch|NetworkError|Load failed|network connection was lost|fetch failed/i.test(message)) return t.offline;
   if (/^Not a plain number/.test(message)) return t.number;
-  return esc(message);
+  return t.other;
 }
+
+/** The same failure for the log: what kind it is and what it said, without what the person typed. */
+export const raw = (e: unknown): string => (e instanceof Error ? `${e.name}: ${(e as { shortMessage?: string }).shortMessage ?? e.message}` : String(e)).slice(0, 400);

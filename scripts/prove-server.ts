@@ -131,8 +131,9 @@ store.flush();
 const order = Object.values((JSON.parse(readFileSync(file, 'utf8')) as { orders: Record<string, { id: string; status: string }> }).orders)[0];
 const approve = await api(`/api/order/${order.id}/approve`, {});
 check('An order is typed in the chat. The server cannot approve it: it answers "signed-on-the-phone"', approve.status === 409 && approve.data.error === 'signed-on-the-phone' && store.order(order.id)?.status === 'pending');
-await api(`/api/order/${order.id}/result`, { sent: true });
-await api(`/api/order/${order.id}/result`, { ok: true, received: 2_300_000, txHash: bytesToHex(random()) });
+const trade = { paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_300_000 }, leaves: 10.05 };
+await api(`/api/order/${order.id}/result`, { ...trade, state: 'going' });
+await api(`/api/order/${order.id}/result`, { ...trade, state: 'done', hash: bytesToHex(random()) });
 check('The phone signs the order itself and only reports how it went', store.order(order.id)?.status === 'filled');
 
 // ---------- 2 ----------
@@ -142,7 +143,7 @@ wire.close();
 web.close();
 const saved = store.user(USER).account!;
 const viewKeys = JSON.parse(new Sealer(DATA_KEY).open(saved.sealedViewKeys)) as { [K in keyof ViewKeys]: Hex };
-const { unspent } = await loadAccount(indexer, viewKeys, chain);
+const { unspent } = await loadAccount(indexer, { ...viewKeys, payAddress: saved.payAddress }, chain);
 
 /** Every text and every run of bytes that can be reached from these objects. */
 function everythingIn(...roots: unknown[]): string[] {

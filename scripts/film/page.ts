@@ -308,8 +308,6 @@ const film = {
       f.src = address;
     });
   },
-  /** Something that the account holds, or did, is different from now on. */
-  account: (change: Record<string, unknown>) => void Object.assign((window as any).__walk, change),
   scrollApp(selector: string, top: number, ms: number) {
     const w = frame()!.contentWindow!;
     scroll(w, find(selector, true)!.getBoundingClientRect().top + w.scrollY - top, ms);

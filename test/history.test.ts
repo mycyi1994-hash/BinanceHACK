@@ -4,7 +4,7 @@ import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from 
 import { NullifierKey } from '@anomaorg/arm-bindings';
 import { type Hex, hexToBytes } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { keyringFromSeed, newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
+import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import type { AnomaPayIndexer } from '../src/core/anomapay.js';
 import { balancesOf, loadAccount } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
@@ -29,10 +29,10 @@ describe('the past of an account, from its own records', () => {
       record('USDT', 19.9, 4), // change of the payment
     ]);
     expect(steps).toEqual([
-      { kind: 'in', at: at(1), got: { symbol: 'USDT', amount: 50 }, paid: undefined, hash: tx(1).hash, seen: true },
-      { kind: 'trade', at: at(2), paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash, seen: true },
-      { kind: 'trade', at: at(3), paid: { symbol: 'PEPE', amount: 2_300_000 }, got: { symbol: 'USDT', amount: 11 }, hash: tx(3).hash, seen: true },
-      { kind: 'out', at: at(4), paid: { symbol: 'USDT', amount: expect.closeTo(20.05, 9) }, got: undefined, hash: tx(4).hash, seen: true },
+      { kind: 'in', at: at(1), got: { symbol: 'USDT', amount: 50 }, paid: undefined, hash: tx(1).hash },
+      { kind: 'trade', at: at(2), paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash },
+      { kind: 'trade', at: at(3), paid: { symbol: 'PEPE', amount: 2_300_000 }, got: { symbol: 'USDT', amount: 11 }, hash: tx(3).hash },
+      { kind: 'out', at: at(4), paid: { symbol: 'USDT', amount: expect.closeTo(20.05, 9) }, got: undefined, hash: tx(4).hash },
     ]);
   });
 
@@ -81,7 +81,7 @@ describe('reading an account with its see-only keys', () => {
       },
     } as unknown as AnomaPayIndexer;
 
-    const { unspent, steps } = await loadAccount(indexer, viewKeysOf(keyring), chain);
+    const { unspent, steps } = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain);
     expect(asked).toHaveLength(3);
     expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([['USDT', toUnits('39.95', 18)], ['PEPE', toUnits('2300000', pepe.decimals)]]));
     expect(steps).toMatchObject([
@@ -89,5 +89,33 @@ describe('reading an account with its see-only keys', () => {
       { kind: 'trade', at: at(2), got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash },
     ]);
     expect(steps[1].paid!.amount).toBeCloseTo(10.05, 9);
+  });
+
+  it('counts only its own real money: not a record that merely opens with its key', async () => {
+    const [me, stranger] = [keyringFromSeed(newSeed()), keyringFromSeed(newSeed())];
+    const cfg = toChainConfig(chain);
+    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const usdt = cashToken(chain);
+    const mine = getUserPublicKeysFromKeyring(me);
+    const elsewhere = '0x9999999999999999999999999999999999999999' as Hex;
+    const make = (amount: string, o: { to?: typeof mine; forwarder?: Hex; claims?: Hex; token?: Hex } = {}) => {
+      const token = usdt.address as Hex;
+      const resource = builder.client.createTransferResource({ forwarderAddress: o.forwarder ?? cfg.forwarderAddress, quantity: toUnits(amount, 18), receiverPublicKeys: o.to ?? mine, token: o.token ?? token });
+      return { resource, encoded: resource.encode(), forwarder: o.claims ?? o.forwarder ?? cfg.forwarderAddress, erc20TokenAddress: token, transactionHash: tx(1).hash.slice(2), transactionTimestamp: at(1) / 1000, chainId: 56 };
+    };
+    const real = make('10');
+    opened.records = [
+      real,
+      real, // the same one, listed twice
+      make('500', { to: { ...mine, authorityPublicKey: getUserPublicKeysFromKeyring(stranger).authorityPublicKey } }), // somebody else could spend it
+      make('1000000', { forwarder: elsewhere }), // held by a contract that is not AnomaPay's
+      make('1000000', { forwarder: elsewhere, claims: cfg.forwarderAddress }), // the same, and lying about it
+      make('1000000', { token: elsewhere }), // another token that calls itself USDT
+      { ...make('700'), encoded: { ...make('700').encoded, logicRef: btoa('x'.repeat(32)) } }, // made by another program
+    ];
+    const indexer = { records: async () => [], spent: async () => [] } as unknown as AnomaPayIndexer;
+    const { unspent, steps } = await loadAccount(indexer, { ...viewKeysOf(me), payAddress: payAddressOf(me) }, chain);
+    expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([['USDT', toUnits('10', 18)]]));
+    expect(steps).toHaveLength(1);
   });
 });

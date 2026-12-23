@@ -38,8 +38,6 @@ const real = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Runs in the window before anything else: clocks and timers that move only when `__turn` is called. */
 export const stopTheClocks = (start: number) => {
   const above = window.parent as any;
-  // The app in the phone reads what its account holds from here, so that it can change in between.
-  if (above !== window && above.__walk) (window as any).__walk = above.__walk;
   let now: number = above !== window && above.__now ? above.__now() : start;
   const begun = now;
   let last = 0;
