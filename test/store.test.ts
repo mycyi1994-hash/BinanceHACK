@@ -26,8 +26,17 @@ const PHRASE = 'a phrase of twenty characters';
 const key = new Sealer(PHRASE);
 
 beforeAll(() => initSdkNode());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 afterAll(() => folders.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+/** The bot writes less often to a slow disk. How slow this machine's is must not decide a test, so the test says how long writing takes. */
+const writingTakes = (ms: number) => {
+  let clock = 0;
+  vi.spyOn(performance, 'now').mockImplementation(() => (clock += ms));
+};
 
 /** A file in which this person is known, in this language. */
 const saved = (file: string, sealer?: Sealer, id = 77001) => {
@@ -49,6 +58,7 @@ describe('what lies on the disk', () => {
 
   it('knows a person from the first moment, before anything else about them has changed', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    writingTakes(5);
     const file = newFile();
     new Store(file).meet(77001);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -112,6 +122,7 @@ describe('what lies on the disk', () => {
 
   it('is written a moment after a change, again every minute while the disk takes nothing, and whole once it does', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    writingTakes(5);
     const file = newFile();
     const store = saved(file);
     const kept = () => JSON.parse(readFileSync(file, 'utf8')).users['77001'].lang;
@@ -136,23 +147,18 @@ describe('what lies on the disk', () => {
 
   it('is written less often when writing takes long, so that the bot can answer in between', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    let written = 0;
-    class Slow extends Sealer {
-      override seal(plain: string): string {
-        written += 1;
-        for (const end = performance.now() + 100; performance.now() < end; );
-        return super.seal(plain);
-      }
-    }
-    const store = saved(newFile(), new Slow(PHRASE));
-    written = 0;
+    writingTakes(100);
+    const sealer = new Sealer(PHRASE);
+    const written = vi.spyOn(sealer, 'seal');
+    const store = saved(newFile(), sealer);
+    written.mockClear();
     for (let i = 0; i < 50; i++) {
       store.update(77001, (u) => (u.cash = i));
       await vi.advanceTimersByTimeAsync(100);
     }
     // Five seconds: with a tenth of a second for each writing it is busy for no more than half of one.
-    expect(written).toBeGreaterThan(1);
-    expect(written).toBeLessThanOrEqual(5);
+    expect(written.mock.calls.length).toBeGreaterThan(1);
+    expect(written.mock.calls.length).toBeLessThanOrEqual(5);
   });
 });
 
