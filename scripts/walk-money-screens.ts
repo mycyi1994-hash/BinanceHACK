@@ -56,6 +56,8 @@ const home = async (p: any) => {
 const total = async (p: any): Promise<string> => (await p.locator('#total').innerText()).trim();
 /** Waits until the home screen shows this sum. It keeps reading by itself. */
 const shows = (p: any, sum: string) => until(async () => (await total(p)) === sum, 20_000);
+/** Waits until the home screen says of nothing any more that it is still being written down. */
+const settled = (p: any) => until(async () => !/적히는 중|결과를 기다리는 중/.test(await text(p)), 20_000);
 /** From the home screen to the price: which side, which coin, which keys of the number pad. */
 async function price(p: any, side: 'buy' | 'sell', coin: string, keys: string): Promise<void> {
   await p.locator(`[data-do=${side}]`).click();
@@ -214,10 +216,13 @@ const acts: Record<string, () => Promise<void>> = {
     check('receipt: the same trade by an ordinary bot shows the address', /거래한 사람 0x[0-9a-fA-F]{4}/.test(await text(p, '#page')), await text(p, '#page'));
     await p.locator('#done').click();
     await home(p);
+    const at = await text(p);
+    check('home right after the trade: never the old sum without a word', /적히는 중/.test(at), at.slice(0, 140));
+    const aside = await until(async () => (await total(p)) !== '$54.00', 20_000);
     const settling = await text(p);
-    check('home after the trade: the spent piece is set aside and the screen says so', /적히는 중/.test(settling) && !/\$54\.00/.test(settling), settling.slice(0, 140));
+    check('home after the trade: the spent piece is set aside and the screen says so', aside && /적히는 중/.test(settling), settling.slice(0, 140));
     world.records.behind = false;
-    check('home catches up by itself once the trade is written down', (await shows(p, '$53.91')) && !/적히는 중/.test(await text(p)), await total(p));
+    check('home catches up by itself once the trade is written down', (await shows(p, '$53.91')) && (await settled(p)), await total(p));
 
     // A price that has nearly run out: approve fetches a new one by itself. Same price: goes through.
     world.expiryIn = 5;
@@ -289,8 +294,9 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(q, 'pending');
     await q.locator('#home').click();
     await home(q);
+    const known = await shows(q, '$24.00');
     const left = await text(q);
-    check('no answer: the money in that request is set aside', /\$24\.00/.test(left) && /적히는 중/.test(left) && /결과를 기다리는 중/.test(left), left.slice(0, 120));
+    check('no answer: the money in that request is set aside', known && /적히는 중/.test(left) && /결과를 기다리는 중/.test(left), left.slice(0, 120));
     await price(q, 'buy', 'PEPE', '5');
     check('no answer: the next deal says that the last one may still go through', /어떻게 끝났는지 아직 모릅니다/.test(await text(q, '#warn')), await text(q, '#warn'));
     await q.locator('#back').click();
@@ -300,7 +306,7 @@ const acts: Record<string, () => Promise<void>> = {
     goThrough(lost);
     lost.submitted[0].end = undefined;
     check('no answer: the account itself shows that it went through', await until(async () => /끝났습니다: PEPE 삼/.test(await q.locator('#toast').innerText()), 20_000));
-    check('no answer: then the numbers are right again and nothing is open any more', (await shows(q, '$53.70')) && !/결과를 기다리는 중|적히는 중/.test(await text(q)), (await text(q)).slice(0, 140));
+    check('no answer: then the numbers are right again and nothing is open any more', (await shows(q, '$53.70')) && (await settled(q)), (await text(q)).slice(0, 140));
 
     // A country AnomaPay does not serve: heard before any money is sent, and practice still works.
     const blocked = newOne({ blocked: true });

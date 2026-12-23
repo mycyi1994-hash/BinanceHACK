@@ -201,7 +201,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
 | The code | 248 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 117 and 42 checks |
+| The phone app and the web page | Pressed through in a real browser: 118 and 42 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
