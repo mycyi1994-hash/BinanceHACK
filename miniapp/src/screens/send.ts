@@ -9,11 +9,11 @@ import { start } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, back, changing, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
 import type { Balances, Priced, Wanted } from '../purse';
-import { type Look, countedFor, lastLook, purseFor } from '../session';
+import { type Look, countedFor, lastLook, otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { raw } from '../trouble';
-import { bar, blank, coin, disc, esc, figure, fit, group, grouped, icon, kindOfMoney, kv, label, leg, open, owned, paper, pill, remark, side, small, token as tokenOf, topRow, wait } from '../ui';
+import { bar, blank, coin, disc, esc, figure, fit, group, grouped, icon, kindOfMoney, kv, label, leg, open, owned, paperToBe, pill, remark, side, small, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { foretell, foretelling } from './eye';
 import { home } from './home';
@@ -22,12 +22,15 @@ import { logSheet } from './message';
 import { outcome } from './progress';
 import { failure, goOn, handedEarly, mostOf, openBefore, staysBehind, wayOut } from './review';
 
+/** `mine`: another account on this phone. */
+type To = Destination & { mine?: boolean };
+
 /** What the public record will show of a payment. */
 function seen(to: Destination, amount?: string): string {
   const p = t().paper;
   const rows: Array<[string, string]> =
     to.kind === 'wallet' ? [[p.from, bar(8)], [p.to, open(shortAddress(to.address))], [p.amount, amount ?? '…']] : [[p.from, bar(8)], [p.to, bar(7)], [p.amount, bar(4.6)]];
-  return paper(rows, { plain: true });
+  return paperToBe(rows);
 }
 
 /** Why money must not go there: the account's own addresses, and those that never give it back. */
@@ -40,14 +43,18 @@ function refusal(to: Destination): string {
 
 export function send(): Screen {
   let typed = '';
+  let mine: string[] = [];
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
       <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea><button id="paste" class="chip">${w.paste}</button></div>
-      <div id="kind" aria-live="polite"></div>
+      <div id="mine" class="state"></div><div id="kind" aria-live="polite"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
     const field = page.el<HTMLTextAreaElement>('to');
-    let to: Destination | null = null;
+    let to: To | null = null;
+    // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
+    const offered = () =>
+      mine.length ? group(mine.map((x) => `<button class="row" data-do="mine" data-with="${esc(x)}"><span><b>${w.mine}</b><small class="num">${shortAddress(x)}</small></span>${icon('chev', 18)}</button>`)) : '';
     /** `finished`: the person has gone on from the field, so what stands there is meant to be a whole address. */
     const read = (finished = false) => {
       typed = field.value;
@@ -55,6 +62,8 @@ export function send(): Screen {
       const text = typed.trim();
       const no = to ? refusal(to) : text && (finished || text.length >= 42) ? w.bad : '';
       if (no) to = null;
+      if (to?.kind === 'anomapay' && mine.includes(to.payAddress)) to = { ...to, mine: true };
+      page.fill('mine', text ? '' : offered());
       const about = to && `${remark(to.kind === 'wallet' ? 'eye' : 'lock', to.kind === 'wallet' ? w.open : w.hidden)}${seen(to)}${to.kind === 'wallet' ? remark('alert', w.notBack, 'warn') : ''}`;
       page.fill('kind', no ? `<p class="hint">${no}</p>` : about ? `<div class="stack near">${about}</div>` : '');
       page.el<HTMLButtonElement>('next').disabled = !to;
@@ -70,11 +79,24 @@ export function send(): Screen {
       read(true);
     });
     page.on('next', () => to && go(howMuch(to)));
+    page.acts({
+      mine: (address) => {
+        field.value = address;
+        read();
+        if (to) go(howMuch(to));
+      },
+    });
     read();
+    if (!state.practice) {
+      void otherAccounts().then(({ wallets }) => {
+        mine = wallets.map((x) => x.payAddress);
+        if (page.live) read();
+      }, () => undefined);
+    }
   };
 }
 
-function howMuch(to: Destination): Screen {
+function howMuch(to: To): Screen {
   let symbol = CASH_SYMBOL;
   let typed: Amount | undefined;
   // Who it goes to stays in sight while the amount is typed.
@@ -125,7 +147,7 @@ function howMuch(to: Destination): Screen {
 }
 
 /** The last look. Sending cannot be undone, so the whole address stands there. */
-const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number, practice: boolean): Screen => () => {
+const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice: boolean): Screen => () => {
   const w = t().out;
   const r = t().review;
   const { symbol } = token;
@@ -134,7 +156,7 @@ const check = (to: Destination, token: TokenInfo, wanted: Wanted, shown: number,
   const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}<h1>${w.review(label(c))}</h1>
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
-      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : w.account}</p>${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</div>
+      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account}</p>${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</div>
       ${remark('alert', w.final, 'warn')}
       <div id="rows" aria-live="polite"></div></div>
     <h2 class="part">${r.seen}</h2><div id="paper">${seen(to, leg(shown, symbol))}</div>

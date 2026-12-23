@@ -429,10 +429,10 @@ describe('what the bot answers', () => {
 describe('the balance on the screen', () => {
   const empty: Balances = { bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
   /** An account whose readings the test decides. */
-  function played(app: Awaited<ReturnType<typeof open>>, cash = 0) {
+  function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0) {
     const wallet = {
       chain: vi.fn(async () => chain),
-      balances: vi.fn(async (): Promise<Balances> => ({ ...empty, bySymbol: new Map(cash ? [['USDT', toUnits(String(cash), 18)]] : []) })),
+      balances: vi.fn(async (): Promise<Balances> => ({ ...empty, bySymbol: new Map([...(cash ? [['USDT', toUnits(String(cash), 18)] as const] : []), ...(pepe ? [['PEPE', toUnits(String(pepe), 18)] as const] : [])]) })),
       token: () => usdt,
       waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
     };
@@ -470,6 +470,30 @@ describe('the balance on the screen', () => {
     expect(app.lastLook()).toBeUndefined();
     await first;
     expect(app.lastLook()?.picture.total).toBe(5);
+  });
+
+  it('asks for the same prices whether there are coins, only money or nothing at all in it', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      if (String(input).includes('dexscreener')) asked.push(String(input));
+      return json([]);
+    });
+    const seen: string[] = [];
+    for (const [cash, pepe] of [[0, 0], [10, 0], [10, 1000]]) {
+      const app = await open();
+      played(app, cash, pepe);
+      asked.length = 0;
+      await app.look();
+      await vi.waitFor(() => expect(asked.length).toBeGreaterThan(1));
+      seen.push(asked.join(' '));
+    }
+    expect(new Set(seen).size).toBe(1);
+    // Nobody waits for prices that nothing on the screen needs.
+    vi.stubGlobal('fetch', () => new Promise(() => undefined));
+    const app = await open();
+    played(app, 10);
+    const soon = await Promise.race([app.look(), new Promise<undefined>((ok) => setTimeout(ok, 700))]);
+    expect(soon?.picture.total).toBe(10);
   });
 
   it('is not asked for at the deposit address without a reason, because whoever answers learns of the interest', async () => {

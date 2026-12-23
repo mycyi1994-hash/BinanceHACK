@@ -6,8 +6,9 @@ import { WORDS } from '../../src/bot/texts';
 import { type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import type { Crowd } from '../../src/core/crowd';
-import { tradesIn } from '../../src/core/hiding';
+import { stepsIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
+import { PRACTICE_FEE } from '../../src/core/practice';
 import { type Step, type Verdict, follow } from '../../src/core/trail';
 import { message } from './message';
 import { SITE } from './texts';
@@ -160,7 +161,7 @@ const look = (lang: Lang): string => {
 const WAITS = [1, 10, 60, 360, 1440, 4320, 10080];
 const DEPOSIT = 100;
 /** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
-const AMOUNTS = [10, DEPOSIT - 0.055];
+const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
 /** The hidden records on BNB Chain as counted on 2026-12-22, for when no public node answers. */
 const COUNTED: Crowd = { total: 11_659, day: 18, week: 280 };
 
@@ -171,9 +172,9 @@ export const othersIn = (minutes: number, c: Crowd): number => Math.round(minute
 const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
-/** The crowd as coins of black glass, laid out like a sunflower's seeds: one for each trade, or for `each` of them. Yours is the lime one. */
-function crowd(trades: number, each: number, label: string): string {
-  const n = Math.ceil(trades / each) + 1;
+/** The crowd as coins of black glass, laid out like a sunflower's seeds: one for each step others made, or for `each` of them. Yours is the lime one. */
+function crowd(made: number, each: number, label: string): string {
+  const n = Math.ceil(made / each) + 1;
   const step = Math.min(19, 92 / Math.sqrt(n));
   const you = Math.floor(n * 0.42);
   const coins = Array.from({ length: n }, (_, i) => {
@@ -195,23 +196,35 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
   const v: Verdict = { about: 'trade', ...follow([came, trade], trade, () => others) };
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
-  const trades = tradesIn(others);
-  const each = Math.max(1, Math.ceil(trades / 900));
-  const text = w.dots(many(others), trades, each);
+  const made = stepsIn(others);
+  const each = Math.max(1, Math.ceil(made / 900));
+  const text = w.dots(many(others), made, each);
   return {
     say: `<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><div class="meter" data-level="${v.level}"><i></i><i></i><i></i></div><p>${bot.why(v, true)}</p>`,
     dots: text,
-    crowd: crowd(trades, each, text),
+    crowd: crowd(made, each, text),
     counted: (counted ? w.counted : w.older)(many(c.total), many(c.day), many(c.week)),
     waited: w.waits[wait],
   };
 }
+/**
+ * Everything that can stand in a place whose text changes with the slider. It lies there unseen, so
+ * that the place is always as high as its longest text: the slider moves by itself, and nothing
+ * below may jump.
+ */
+const unseen = (texts: string[], tag = 'div') => [...new Set(texts)].map((x) => `<${tag}>${x}</${tag}>`).join('');
+export function rooms(lang: Lang, counted?: Crowd): { verdict: string; dots: string } {
+  const all = WAITS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, counted)));
+  return { verdict: unseen(all.map((h) => h.say)), dots: unseen(all.map((h) => h.dots)) };
+}
+const place = (id: string, now: string, room: string) => `<div class="place"><div id="${id}">${now}</div><div class="room" id="${id}-room" aria-hidden="true">${room}</div></div>`;
 /** Where the slider stands when the page opens: one day. */
 export const START_WAIT = 4;
 
 const hide = (lang: Lang): string => {
   const w = SITE[lang].hide;
   const h = hiding(lang, START_WAIT, 0);
+  const room = rooms(lang);
   return `
 <section class="hide" id="hidden">
   <div class="wrap split">
@@ -219,11 +232,11 @@ const hide = (lang: Lang): string => {
       <h2>${w.head}</h2>
       <p class="lead">${w.sub}</p>
       <div class="panel">
-        <label for="wait">${w.put} <b id="waited">${h.waited}</b> ${w.later}</label>
+        <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
         <input type="range" id="wait" min="0" max="${WAITS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
         <div class="ends small sub"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
         <div class="line-of"><span class="sub">${w.amount}</span><div class="seg" id="size" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
-        <div class="verdict"><p class="sub">${w.ask}</p><div id="verdict">${h.say}</div></div>
+        <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}</div>
       </div>
       <p class="small sub">${w.rule}</p>
     </div>
@@ -231,7 +244,7 @@ const hide = (lang: Lang): string => {
       ${eyes(lang, 'crowdeyes')}
       <div class="crowd-dots" id="crowd">${h.crowd}</div>
       <p class="which" id="which" aria-hidden="true">${w.find}</p>
-      <p class="sub" id="dots">${h.dots}</p>
+      <div class="sub">${place('dots', h.dots, room.dots)}</div>
       <p class="small sub num" id="counted">${h.counted}</p>
     </div>
   </div>
@@ -280,7 +293,7 @@ const first = (lang: Lang): string => {
   // Three of the bot's own messages, at three times of a day. The numbers are examples.
   const said: Array<[time: string, text: string]> = [
     ['03:12', bot.stop(coin('PEPE', lang), -11.4, 10, 8.86, 10)],
-    ['09:00', bot.planDue(coin('WBNB', lang), 5, bot.when({ every: 'day', hour: 9, minute: 0 }), 871.2)],
+    ['09:14', bot.planDue(coin('WBNB', lang), 5, bot.when({ every: 'day', hour: 9, minute: 0 }), 871.2)],
     ['14:26', bot.alertHit(coin('TSLAB', lang), 440, 440.6, 4.6)],
   ];
   const shelves: Array<[Shelf, string]> = [['meme', w.memes], ['stock', w.stocks], ['coin', w.coins]];

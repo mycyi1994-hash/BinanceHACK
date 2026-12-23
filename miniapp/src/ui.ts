@@ -22,6 +22,9 @@ export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i
 export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean; naked?: boolean } = {}) =>
   `<div class="paper${o.naked ? ' naked' : ''}">${o.plain ? '' : `<div class="cap"><span>${o.left ?? t().paper.cap}</span><span class="num">${o.right ?? t().paper.anyone}</span></div>`}${rows.map(([k, v]) => kv(k, v)).join('')}</div>`;
 
+/** The same page before the step is made. The time is in the open as well, and it is what gives people away most often. */
+export const paperToBe = (rows: Array<[label: string, value: string]>) => paper([[t().paper.time, t().paper.soon], ...rows], { plain: true });
+
 export type PillKind = 'main' | 'go' | 'soft' | 'bare' | 'alarm';
 /** `go` is lime and kept for the one button that moves money. `alarm` is red and takes something away. */
 export const pill = (id: string, text: string, kind: PillKind = 'main', disabled = false) =>

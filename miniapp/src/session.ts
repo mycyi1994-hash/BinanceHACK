@@ -340,7 +340,9 @@ export function look(maxAge = 0): Promise<Look> {
   const read = async (): Promise<Look> => {
     const chain = await p.chain();
     const bal = await p.balances();
-    const market = await marketSoon(chain, [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL));
+    const coins = [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL);
+    // Asked for in any case, or the price source could tell when somebody holds a coin and when not. Only nobody waits for it then.
+    const market = await (coins.length ? marketSoon(chain, coins) : (void marketOf(chain, [CASH_SYMBOL]), {}));
     return { chain, bal, picture: pictureOf(chain, bal, market) };
   };
   const entry: NonNullable<typeof last> = { purse: p, at: Date.now(), look: read(), known: last?.purse === p ? last.known : undefined };

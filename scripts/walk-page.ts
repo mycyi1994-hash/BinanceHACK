@@ -299,8 +299,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('all of the deposit gives it away, however long the wait', (await level()) === 'easy' && /as much as came in/.test(await text(p, '#verdict')), await text(p, '#verdict'));
     await p.locator('#crowdeyes [data-at="1"]').click();
     check('seen by others, the own dot is one of many', (await p.locator('.hide.others').count()) === 1 && (await p.locator('#which').getAttribute('aria-hidden')) === 'false');
-    // Four records are one trade: 18 a day are 126 in a week, and those are 32 trades. One more dot is the own one.
-    check('the dots are trades, not records', /about 126 hidden records in that time, as many as 32 trades do\. Each dot is one trade/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 33, await text(p, '#dots'));
+    // What others do leaves about two records each time: 18 a day are 126 in a week, and those are 63 steps. One more dot is the own one.
+    check('the dots are what others did, not their records', /about 126 hidden records in that time, with some 63 deposits, payments and trades\. Each dot is one of them/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 64, await text(p, '#dots'));
   },
 
   async 'the app next door'() {
@@ -357,11 +357,28 @@ const acts: Record<string, () => Promise<void>> = {
           if ((await wide(p)) > 0) bad.push(`${lang} ${width}: ${await wide(p)} px too wide`);
           bad.push(...(await measure(p)).map((x) => `${lang} ${width}: ${x}`));
           const slip = await p.locator('#slips .paper').evaluate((e: Element) => e.getBoundingClientRect().bottom - innerHeight);
+          // "Everyone sees / the trade. / Not who made it.", and one line less in Korean. No word is left over.
+          const lines = await p.locator('h1').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+          if (lines > (lang === 'ko' ? 2 : 3)) bad.push(`${lang} ${width}: the headline takes ${lines} lines`);
+          const heights: number[] = await p.evaluate(() => {
+            const wait = document.querySelector<HTMLInputElement>('#wait')!;
+            const seen = new Set<number>();
+            for (const size of document.querySelectorAll<HTMLButtonElement>('#size button')) {
+              size.click();
+              for (let at = 0; at <= Number(wait.max); at++) {
+                wait.value = String(at);
+                wait.dispatchEvent(new Event('input'));
+                seen.add(Math.round(document.querySelector('#hidden')!.getBoundingClientRect().height));
+              }
+            }
+            return [...seen];
+          });
+          if (heights.length > 1) bad.push(`${lang} ${width}: what stands below the slider jumps, ${heights.join(' ')}`);
           if (width > 960 && slip > 0) bad.push(`${lang} ${width}×${height}: the slip of paper is ${Math.round(slip)} px below the first screen`);
         }
       }),
     );
-    check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
+    check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, nothing jumps while the slider moves, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
   },
 };
 

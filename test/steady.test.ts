@@ -18,6 +18,7 @@ import { plain, tailOf } from '../src/core/format.js';
 import { PRACTICE_FEE } from '../src/core/practice.js';
 import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { type Position, DEFAULT_RULES, recovered } from '../src/core/rules.js';
+import { asksAt } from '../src/core/schedule.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
 import { PlayedAccount } from './played-account.js';
@@ -825,7 +826,7 @@ describe('what the bot says by itself', () => {
     })();
     await engine.onText(1, 'buy 5 bnb every day at 9');
     const ask = async () => {
-      wait(store.user(1).plans![0].nextAt - at());
+      wait(asksAt(store.user(1).plans![0]) - at());
       const [word] = await engine.tick();
       word.told();
       return new URL(word.reply.buttons![0][0].webApp!).searchParams.get('plan')!;
@@ -868,7 +869,7 @@ describe('what the bot says by itself', () => {
     account.trade(...phone.trade(last));
     await engine.onBalances(1, ...account.look());
     // The bot was off when the next one was due. Nobody was asked again, so the old question stays answered.
-    wait(store.user(1).plans![0].nextAt - at() + 7 * 3600_000);
+    wait(asksAt(store.user(1).plans![0]) - at() + 7 * 3600_000);
     const [missed] = await engine.tick();
     missed.told();
     expect(missed.reply.text).toContain('A scheduled buy was missed');
@@ -885,7 +886,7 @@ describe('what the bot says by itself', () => {
     await person(1, { USDT: 100 });
     await engine.onText(1, 'buy 5 bnb every day at 9');
     const first = store.user(1).plans![0].nextAt;
-    wait(first - at());
+    wait(asksAt(store.user(1).plans![0]) - at());
     expect(await engine.tick()).toHaveLength(1);
     const [word] = await engine.tick();
     word.told();

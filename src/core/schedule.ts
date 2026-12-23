@@ -19,8 +19,10 @@ export interface Plan extends PlanTime {
   symbol: string;
   /** Cash per buy. */
   amount: number;
-  /** When the bot asks next. */
+  /** The next time the person's clock shows that hour. */
   nextAt: number;
+  /** So much later the bot asks: another moment each time, within SPREAD_MS. */
+  late?: number;
   /** When it asked last, and the order that came of that. */
   askedAt?: number;
   order?: string;
@@ -38,6 +40,13 @@ export interface PriceAlert {
   /** The price at which it was reached. Set until the person has been told, even if the price turns again before that. */
   hit?: number;
 }
+
+/**
+ * A buy that comes at the same minute day after day is easy to recognise in the public record, and
+ * all of them belong to one person then. So the bot asks some time within the hour that was named.
+ */
+export const SPREAD_MS = 3600_000;
+export const asksAt = (p: Plan): number => p.nextAt + (p.late ?? 0);
 
 interface Clock {
   year: number;

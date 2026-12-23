@@ -7,7 +7,7 @@ import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat, still } from './chat';
-import { type Bot, type Seen, START_WAIT, answers, chain, film, hiding, page, slip } from './page';
+import { type Bot, type Seen, START_WAIT, answers, chain, film, hiding, page, rooms, slip } from './page';
 import { SITE } from './texts';
 
 const root = document.documentElement;
@@ -171,6 +171,11 @@ function measure(): void {
   el('counted').textContent = h.counted;
 }
 
+/** The page is drawn with the numbers of an earlier day. With those of today its texts are a little longer or shorter. */
+function makeRoom(): void {
+  for (const [id, texts] of Object.entries(rooms(lang, count))) el(`${id}-room`).innerHTML = texts;
+}
+
 // ---------- drawing the page ----------
 
 /** The bars of a part further down are drawn as soon as its first edge shows. */
@@ -261,6 +266,7 @@ function begin(): void {
     el('which').setAttribute('aria-hidden', String(at !== '1'));
   });
   measure();
+  makeRoom();
   walkSlider();
 
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
@@ -294,6 +300,7 @@ if (location.hash === '#film') showFilm(false);
 async function countOthers(): Promise<void> {
   count = crowdOf(await crowd.read());
   measure();
+  makeRoom();
 }
 /** Does it again and again while somebody is looking. What fails is tried again the next time. */
 const every = (ms: number, job: () => Promise<unknown>) => setInterval(() => void (document.hidden || job().catch(() => undefined)), ms);

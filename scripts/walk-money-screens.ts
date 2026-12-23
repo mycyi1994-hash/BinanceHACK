@@ -142,7 +142,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#open').waitFor();
     check('welcome: shows the public record with the trader covered, and says it is unofficial', /거래한 사람/.test(await text(p)) && /만든 것이 아닙니다/.test(await text(p)));
     await p.locator('#lang').click();
-    await p.getByText('No one sees you.').waitFor();
+    await p.getByText('Not who made it.').waitFor();
     check('language: one tap changes every word to English', /Open an account/.test(await text(p)) && !/[가-힣]/.test((await text(p)).replace('한국어', '')), (await text(p)).slice(0, 120));
     await p.locator('#lang').click();
     await p.locator('#open').click();
@@ -224,7 +224,7 @@ const acts: Record<string, () => Promise<void>> = {
     await price(p, 'buy', 'PEPE', '3');
     const card = await text(p);
     check('buy: every number before approving', /진짜 돈/.test(card) && /받는 것 742,500 PEPE/.test(card) && /내는 것 3 USDT/.test(card) && /수수료 0\.05 USDT · 1\.7%/.test(card) && /나가는 돈 3\.05 USDT/.test(card) && /1분쯤/.test(card), card.slice(0, 190));
-    check('buy: shows what others will see before the yes', /남에게는 이렇게 보입니다 낸 것 3 USDT 받은 것 742,500 PEPE 거래한 사람/.test(card) && !/0x/.test(card));
+    check('buy: shows what others will see before the yes, and that the time is in it', /남에게는 이렇게 보입니다 시각 승인한 직후 낸 것 3 USDT 받은 것 742,500 PEPE 거래한 사람/.test(card) && !/0x/.test(card));
     await shot(p, 'review');
     // Changing the amount throws the price away: approve does not exist until a new price is there.
     await p.goBack();
@@ -595,7 +595,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('send: the balance is right afterwards', await shows(p, '$33.95'), await total(p));
     await p.locator('[data-do=send]').click();
     await to.fill(theirs);
-    check('send: an AnomaPay account is said to stay hidden', /다른 사람은 볼 수 없습니다/.test(await text(p, '#kind')) && !/쓰지 마세요/.test(await text(p, '#kind')), await text(p, '#kind'));
+    check('send: an AnomaPay account is said to stay hidden from strangers, but not from AnomaPay', /남은 볼 수 없습니다\. AnomaPay는 봅니다/.test(await text(p, '#kind')) && !/쓰지 마세요/.test(await text(p, '#kind')), await text(p, '#kind'));
     await p.locator('#next').click();
     await p.locator('[data-key="5"]').click();
     await p.locator('#see').click();
@@ -605,7 +605,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('send: the other person has the money', await shows(other, '$59.00'), await total(other));
     await other.locator('[data-do=records]').click();
     await other.locator('#list .coin').first().waitFor();
-    check('send: and finds it in their records', /들어옴 .*\+5 USDT/.test(await text(other, '#list')), (await text(other, '#list')).slice(0, 80));
+    check('send: and finds it in their records, which only their phone can make', /들어옴 .*\+5 USDT/.test(await text(other, '#list')) && /이 폰이 내 열쇠로 직접 되살린/.test(await text(other)) && !/봇도/.test(await text(other)), (await text(other, '#list')).slice(0, 80));
   },
 
   async 'the first money in'() {
@@ -627,7 +627,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('deposit: arrived money is noticed by itself; without gas it asks for a little BNB and offers no button', /3 USDT가 도착했습니다/.test(await text(p)) && /BNB가 아주 조금/.test(await text(p, '#state')) && (await p.locator('#move').count()) === 0, await text(p, '#state'));
     world.deposit.gas = 10n ** 15n;
     await p.locator('#move').waitFor();
-    check('deposit: before moving it in, shows what others will see', /남에게는 이렇게 보입니다 보낸 주소 0x/.test(await text(p, '#state')));
+    check('deposit: before moving it in, shows what others will see', /남에게는 이렇게 보입니다 시각 승인한 직후 보낸 주소 0x/.test(await text(p, '#state')));
     await shot(p, 'deposit-move');
     await p.locator('#move').click();
     await p.locator('#buy').waitFor({ timeout: 60_000 });
@@ -741,7 +741,7 @@ const acts: Record<string, () => Promise<void>> = {
     await patient.locator('.level').waitFor();
     check('others see: a day between the two makes it harder, and few others are named as the reason', (await patient.locator('.level').getAttribute('data-level')) === 'possible' && /18/.test(await text(patient, '#eye')), await text(patient, '.level'));
     check('others see: how many hidden records there are, from the chain', /11,659/.test(await text(p, '.crowd')), await text(p, '.crowd'));
-    check('others see: without the bot, only AnomaPay and the public servers see more than a stranger', /남보다 더 보는 곳 AnomaPay .*BNB Chain 공개 서버/.test(hidden) && !/봇 서버|텔레그램/.test(hidden));
+    check('others see: without the bot, only AnomaPay and the public servers see more than a stranger', /남보다 더 보는 곳 AnomaPay .* 공개 서버 /.test(hidden) && !/봇 서버|텔레그램/.test(hidden));
     await shot(p, 'others');
     const paper = await text(p, '.paper.naked');
     check('an ordinary bot: address, balance, coins and trades in the open', /내 주소 0x/.test(paper) && /\$54\.00/.test(paper) && /PEPE/.test(paper) && /1건/.test(paper), paper);
@@ -985,6 +985,10 @@ const acts: Record<string, () => Promise<void>> = {
     check('practice: a payment is said to be practice too', /연습이라/.test(await text(p, '#said')) && /누구나 볼 수 있습니다/.test(await text(p, '#said')), await text(p, '#said'));
     await p.locator('#done').click();
     check('practice: sending everything leaves nothing behind', await shows(p, '$0.00'), await total(p));
+    await p.locator('[data-do=records]').first().click();
+    await p.locator('[data-do=record]').first().waitFor();
+    const list = await text(p);
+    check('practice: the records are not said to come from a key, there is none', /기록 .*(연습|가짜)/.test(list) && !/열쇠/.test(list), list.slice(0, 160));
   },
 
   async 'orders from the chat'() {
@@ -1298,6 +1302,31 @@ const acts: Record<string, () => Promise<void>> = {
     await home(p);
     check('another account: opened again, it is the same as before, and after a yes the bot watches it', (await accountOf(p)) === first && store.user(ID).account!.payAddress === first);
 
+    // The money goes over. Nobody has to copy an address for that, or could take the public one by mistake.
+    await p.locator('[data-do=send]').click();
+    await p.locator('[data-do=mine]').waitFor();
+    const offered = await text(p, '#mine');
+    check('two accounts: the other one is offered as the place to send to, by itself', (await p.locator('[data-do=mine]').count()) === 1 && /이 폰의 내 다른 계좌/.test(offered) && offered.includes(second.slice(-4)), offered);
+    await shot(p, 'send-mine');
+    await p.locator('#to').fill('0x1');
+    check('two accounts: and is out of the way as soon as an address is typed', (await p.locator('[data-do=mine]').count()) === 0);
+    await p.locator('#to').fill('');
+    await p.locator('[data-do=mine]').click();
+    await p.locator('[data-key="5"]').click();
+    await p.locator('#see').click();
+    await p.locator('#go:not([disabled])').waitFor();
+    const before = await text(p);
+    check('two accounts: the last look says that it goes to my own account, with the whole address', /이 폰의 내 다른 계좌/.test(before) && before.replace(/\s/g, '').includes(second), before.slice(0, 120));
+    await p.locator('#go').click();
+    await p.getByText('보냈습니다').first().waitFor();
+    await p.locator('#done').click();
+    await home(p);
+    await p.locator('[data-do=records]').click();
+    await p.locator('#list .coin').first().waitFor();
+    check('two accounts: the list of records says that the bot can make it as well, because it watches this one', /봇도 보기 전용 열쇠로 같은 목록/.test(await text(p)), (await text(p)).slice(0, 160));
+    await goBack(p);
+    await home(p);
+
     // One of the two is taken off the phone. The other one is not out of sight then: it opens.
     await p.locator('[data-do=settings]').click();
     await p.locator('[data-do=remove]').click();
@@ -1313,7 +1342,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('two accounts: when one is taken off the phone, the other one opens', /다른 계좌를 열었습니다/.test(await text(p)), (await text(p)).slice(0, 90));
     await p.locator('#no').click();
     await home(p);
-    check('two accounts: and it is the right one, and after a no the bot watches what it watched before', (await accountOf(p)) === second && store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p, '#notices')));
+    check('two accounts: and it is the right one, and after a no the bot watches what it watched before', (await accountOf(p)) === second && (await shows(p, '$59.00')) && store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p, '#notices')));
     await p.locator('[data-do=settings]').click();
     await p.locator('[data-do=remove]').waitFor();
     await pause(500);
