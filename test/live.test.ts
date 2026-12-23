@@ -1,5 +1,5 @@
-// Live mode, as far as it can be run without real money: the bot's bookkeeping from chain
-// balances, the watcher with see-only keys, and the optional sentence helper.
+// Live mode, as far as it can be run without real money: what the bot makes of the phone's words
+// and of the chain, the watcher with see-only keys, and the optional sentence helper.
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -11,13 +11,14 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKey
 import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import type { DepositState } from '../src/core/chain.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
-import { reconcile } from '../src/core/ledger.js';
+import { holdingsOf } from '../src/core/ledger.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { PlayedAccount } from './played-account.js';
 
-/** One round of the bot's timer, with every message delivered. */
+/** One round of the bot's timers, with every message delivered. */
 const round = async (engine: Engine) => {
-  const words = await engine.tick();
+  const words = [...(await engine.tick()), ...(await engine.moments())];
   for (const w of words) w.told();
   return words;
 };
@@ -27,54 +28,54 @@ const PEPE = findToken(chain, 'PEPE')!;
 const text = (replies: Reply[]) => replies.map((r) => r.text).join('\n---\n');
 const orderIn = (replies: Reply[]) => new URL(replies[0].buttons![0][0].webApp!).searchParams.get('order')!;
 
-describe('bookkeeping from what the chain shows', () => {
+describe('what each holding cost, from what the chain shows', () => {
   const price = (table: Record<string, number>) => (s: string) => table[s];
 
-  it('a first deposit is cash that came in', () => {
-    expect(reconcile({ cash: 0, positions: [] }, { USDT: 100 }, 'USDT', price({}))).toEqual({ cash: 100, positions: [], cashIn: 100 });
+  it('a buy costs what left the account, fee included', () => {
+    const his = new PlayedAccount();
+    his.receive('USDT', 100);
+    his.trade(['USDT', 30], ['PEPE', 3_000_000], 0.05);
+    const [seen, steps] = his.look();
+    expect(seen.USDT).toBeCloseTo(69.95, 9);
+    const [pepe, ...more] = holdingsOf([], seen, steps, price({}));
+    expect(more).toEqual([]);
+    expect(pepe).toMatchObject({ symbol: 'PEPE', amount: 3_000_000, alerted: false, cheered: false });
+    expect(pepe.cost).toBeCloseTo(30.05, 9);
   });
 
-  it('cash down and a token up is a buy at the cash that left, fee included', () => {
-    const r = reconcile({ cash: 100, positions: [] }, { USDT: 69.95, PEPE: 3_000_000 }, 'USDT', price({ PEPE: 0.00001 }));
-    expect(r.cash).toBe(69.95);
-    expect(r.cashIn).toBe(0);
-    expect(r.positions).toHaveLength(1);
-    expect(r.positions[0]).toMatchObject({ symbol: 'PEPE', amount: 3_000_000, alerted: false });
-    expect(r.positions[0].cost).toBeCloseTo(30.05, 9);
+  it('a sale takes its share of the cost along, and does not arm a line again that was told already', () => {
+    let at = Date.UTC(2026, 11, 22);
+    const her = new PlayedAccount(() => (at += 60_000));
+    her.receive('USDT', 100);
+    her.trade(['USDT', 30], ['PEPE', 3_000_000]);
+    const before = holdingsOf([], ...her.look(), price({})).map((p) => ({ ...p, alerted: true }));
+    her.trade(['PEPE', 1_500_000], ['USDT', 16]);
+    expect(holdingsOf(before, ...her.look(), price({}))).toEqual([{ symbol: 'PEPE', amount: 1_500_000, cost: 15, alerted: true, cheered: false }]);
+    // Bought more: whoever sets a line wants to hear of the larger holding too.
+    her.trade(['USDT', 10], ['PEPE', 1_000_000]);
+    expect(holdingsOf(before, ...her.look(), price({}))[0]).toMatchObject({ cost: 25, alerted: true });
+    expect(holdingsOf(holdingsOf(before, { PEPE: 1_500_000 }, [], price({})), ...her.look(), price({}))[0]).toMatchObject({ amount: 2_500_000, alerted: false });
+    her.trade(['PEPE', 2_500_000], ['USDT', 30]);
+    expect(holdingsOf(before, ...her.look(), price({}))).toEqual([]);
   });
 
-  it('a token down and cash up is a sell: its share of the cost leaves, and no "deposit" is announced', () => {
-    const before = { cash: 70, positions: [{ symbol: 'PEPE', amount: 3_000_000, cost: 30, alerted: true }] };
-    const half = reconcile(before, { USDT: 86, PEPE: 1_500_000 }, 'USDT', price({}));
-    expect(half).toMatchObject({ cash: 86, cashIn: 0, positions: [{ symbol: 'PEPE', amount: 1_500_000, cost: 15, alerted: true }] });
-    const all = reconcile(before, { USDT: 101 }, 'USDT', price({}));
-    expect(all).toEqual({ cash: 101, positions: [], cashIn: 0 });
+  it('a coin somebody sent counts with what it was worth when it came, and with 0 where nobody can say', () => {
+    const his = new PlayedAccount();
+    his.receive('PEPE', 1_000_000);
+    const worth = holdingsOf([], ...his.look(), price({ PEPE: 0.00001 }));
+    expect(worth[0].cost).toBeCloseTo(10, 9);
+    // The price of a later moment does not change that.
+    expect(holdingsOf(worth, ...his.look(), price({ PEPE: 0.00005 }))).toEqual(worth);
+    expect(holdingsOf([], ...his.look(), price({}))[0].cost).toBe(0);
   });
 
-  it('a token that simply arrived is valued at the market, and unknown prices leave the cost open', () => {
-    const gift = reconcile({ cash: 10, positions: [] }, { USDT: 10, PEPE: 1_000_000 }, 'USDT', price({ PEPE: 0.00001 }));
-    expect(gift.positions[0].cost).toBeCloseTo(10, 9);
-    const unknown = reconcile({ cash: 10, positions: [] }, { USDT: 10, PEPE: 1_000_000 }, 'USDT', price({}));
-    expect(unknown.positions[0].cost).toBe(0);
-  });
-
-  it('does not book a withdrawal as the price of an unrelated arrival', () => {
-    const r = reconcile({ cash: 500, positions: [] }, { USDT: 0, PEPE: 1_000_000 }, 'USDT', price({ PEPE: 0.00001 }));
-    expect(r.positions[0].cost).toBeCloseTo(10, 9);
-  });
-
-  it('cash that shows up together with a bought token is change coming back, not a deposit', () => {
-    // The indexer can show a spent record as gone before it shows what the trade gave back.
-    const gap = reconcile({ cash: 50, positions: [] }, {}, 'USDT', price({}));
-    expect(gap).toEqual({ cash: 0, positions: [], cashIn: 0 });
-    const settled = reconcile(gap, { USDT: 46.95, PEPE: 300_000 }, 'USDT', price({ PEPE: 0.00001 }));
-    expect(settled.cashIn).toBe(0);
-    expect(settled.positions[0].cost).toBeCloseTo(3, 9);
-  });
-
-  it('nothing changed means nothing changes', () => {
-    const before = { cash: 70, positions: [{ symbol: 'PEPE', amount: 3_000_000, cost: 30, alerted: true }] };
-    expect(reconcile(before, { USDT: 70, PEPE: 3_000_000 }, 'USDT', price({}))).toEqual({ ...before, cashIn: 0 });
+  it('knows the cost of an account that was opened again elsewhere, without having seen it before', () => {
+    const DAY = 86_400_000;
+    const her = new PlayedAccount();
+    her.receive('USDT', 200, Date.now() - 9 * DAY);
+    her.trade(['USDT', 50], ['PEPE', 5_000_000], 0.05, Date.now() - 8 * DAY);
+    her.trade(['PEPE', 2_500_000], ['USDT', 40], 0, Date.now() - 2 * DAY);
+    expect(holdingsOf([], ...her.look(), price({ PEPE: 1 }))[0].cost).toBeCloseTo(25.025, 9);
   });
 });
 
@@ -87,15 +88,31 @@ function liveEngine(extra: Partial<ConstructorParameters<typeof Engine>[0]> = {}
   const seed = newSeed();
   const keyring = keyringFromSeed(seed);
   const account = { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) };
-  return { store, sealer, prices, engine, account, keyring, tick: (ms: number) => (now += ms) };
+  /** The account as the chain has it, and one reading of it by the bot. */
+  const played = new PlayedAccount(() => now);
+  const look = () => engine.onBalances(7, ...played.look());
+  /** Opens the account in the chat of person 7 and puts money in. */
+  const open = async (...holds: Array<[symbol: string, amount: number]>) => {
+    engine.onAccount(7, account);
+    for (const [symbol, amount] of holds) played.receive(symbol, amount);
+    return look();
+  };
+  return { store, sealer, prices, engine, account, keyring, played, look, open, tick: (ms: number) => (now += ms) };
 }
+
+/** A buy order as the chat offers it, and the amount of PEPE the preview promised. */
+const offerBuy = async (engine: Engine, store: Store) => {
+  const offer = await engine.onText(7, 'buy 30 pepe');
+  const id = orderIn(offer);
+  return { offer, id, expected: Number(store.order(id)!.expected) };
+};
 
 describe('the conversation in live mode', () => {
   beforeAll(() => initSdkNode());
 
-  it('walks from deposit to stop alert on chain balances alone', async () => {
-    const { store, prices, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
+  it('walks from deposit to stop alert on what the chain shows', async () => {
+    const { store, prices, engine, account, played, look, tick } = liveEngine();
+    expect(engine.onAccount(7, account)).toMatchObject({ say: [{ text: expect.stringContaining('Step 2.') }] });
 
     // Nothing was read yet: the bot says so instead of showing zero as if it were a fact.
     expect(text(await engine.onText(7, 'balance'))).toContain('not been able to read your balance yet');
@@ -113,26 +130,30 @@ describe('the conversation in live mode', () => {
     expect(engine.onDepositWaiting(7, 100)).toEqual([]);
 
     // The chain shows it in the hidden account.
-    expect(text(await engine.onBalances(7, { USDT: 100 }))).toMatch(/100 USDT is in your hidden account[^]*Step 3 of 3/);
+    played.receive('USDT', 100);
+    expect(text(await look())).toMatch(/100 USDT is in your hidden account[^]*Step 3 of 3/);
     expect(store.user(7).trail).toMatchObject([{ kind: 'in', got: { symbol: 'USDT', amount: 100 } }]);
     expect(engine.onDepositWaiting(7, 0)).toEqual([]);
-    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(await look()).toEqual([]);
 
     // An order: approval opens the phone. The phone's report is announced but moves no balance.
+    tick(60_000);
     const id = orderIn(await engine.onText(7, 'buy 30 pepe'));
-    const hash = `0x${'ab'.repeat(32)}`;
-    const report = engine.onOrderResult(7, id, { ok: true, received: 3_000_000, txHash: hash });
+    const hash = played.trade(['USDT', 30], ['PEPE', 3_000_000], 0.05);
+    const report = engine.onOrder(7, id, { state: 'done', got: { symbol: 'PEPE', amount: 3_000_000 }, hash });
     expect(text(report)).toContain('You bought 3,000,000 PEPE');
     expect(text(report)).toMatch(/This is all everyone else sees:\n<blockquote>Paid {2}30 USDT\nGot {2}3,000,000 PEPE\nTrader {2}█+/);
     expect(report[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);
+    expect(report[0].replaces).toBe(id);
     expect(store.user(7)).toMatchObject({ cash: 100, positions: [] });
 
     // The chain shows the trade: now the balance and the cost (fee included) are booked.
-    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 })).toEqual([]);
-    expect(store.user(7).cash).toBe(69.95);
+    expect(await look()).toEqual([]);
+    expect(store.user(7).cash).toBeCloseTo(69.95, 9);
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
     // It was known from the phone's report, so the chain showing it is not a second trade.
     expect(store.user(7).trail).toHaveLength(2);
+    expect(engine.totals().trades).toBe(1);
     expect(text(await engine.onText(7, 'balance'))).toMatch(/PEPE {2}3,000,000 PEPE/);
 
     // The price falls past the stop line: the bot speaks first, once.
@@ -146,215 +167,182 @@ describe('the conversation in live mode', () => {
     const button = new URL(alerts[0].reply.buttons![0][0].webApp!).searchParams;
     expect(Object.fromEntries(button)).toEqual({ sell: 'PEPE', share: '100' });
     const { order } = await engine.offer(7, { sell: 'PEPE', share: 100 });
-    engine.onOrderSent(7, order!.id);
-    const sold = text(await engine.onBalances(7, { USDT: 93.9 }));
-    expect(sold).toContain('You sold 3,000,000 PEPE');
+    expect(order).toMatchObject({ side: 'sell', sellAmount: '3000000' });
+    // Everything is sold, so AnomaPay's fee comes out of the amount itself, and the phone says so.
+    const sale = { paid: { symbol: 'PEPE', amount: 2_994_000 }, got: { symbol: 'USDT', amount: 23.9 }, leaves: 3_000_000 };
+    expect(text(engine.onOrder(7, order!.id, { state: 'going', ...sale }))).toContain('is on its way');
+    tick(60_000);
+    played.trade(['PEPE', 2_994_000], ['USDT', 23.9], 6_000);
+    const sold = text(await look());
+    expect(sold).toContain('You sold 2,994,000 PEPE</b> for 23.9 USDT');
     // Money that came back from a sale is not a "deposit".
     expect(sold).not.toContain('is in your hidden account');
-    expect(store.user(7)).toMatchObject({ cash: 93.9, positions: [] });
+    expect(store.user(7).cash).toBeCloseTo(93.85, 9);
+    expect(store.user(7).positions).toEqual([]);
   });
 
-  it('tells of a trade made on the phone even if its screen was closed, and counts it against the daily limit', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
-    // No order from the chat and no word from the phone: only the chain knows.
-    const seen = text(await engine.onBalances(7, { USDT: 89.97, PEPE: 1_063_000 }));
-    expect(seen).toContain('You bought 1,063,000 PEPE');
-    expect(seen).toContain('for 10.03 USDT');
-    expect(store.user(7).spent.amount).toBeCloseTo(10.03, 9);
-    expect(store.user(7).trail).toMatchObject([{ kind: 'in' }, { kind: 'trade', seen: true }]);
-    // The phone's word afterwards only adds which transaction it was.
-    const hash = `0x${'cd'.repeat(32)}`;
-    engine.onPhoneMoved(7, { trade: { paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 }, hash } });
-    expect(store.user(7).trail).toHaveLength(2);
-    expect(store.user(7).trail![1].hash).toBe(hash);
-    expect(store.user(7).spent.amount).toBeCloseTo(10.03, 9);
-    expect(engine.totals().trades).toBe(1);
-    // A gift that arrives while a payment leaves is not a trade: the sums do not match the market.
-    expect(await engine.onBalances(7, { USDT: 88, PEPE: 90_000_000 })).toEqual([]);
-    expect(store.user(7).trail).toHaveLength(2);
-  });
-
-  it('does not call sale proceeds a deposit, even when the chain shows them late', async () => {
-    const { store, engine, account, tick } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 10, PEPE: 1_000_000 });
-    // The phone sold on its own trade screen and said so; the token is seen gone first, the cash later.
-    engine.onPhoneMoved(7);
-    expect(await engine.onBalances(7, { USDT: 10 })).toEqual([]);
-    tick(40_000);
-    expect(await engine.onBalances(7, { USDT: 19 })).toEqual([]);
-    expect(store.user(7).cash).toBe(19);
-    // Long after, new cash is a deposit again.
-    tick(10 * 60_000);
-    expect(text(await engine.onBalances(7, { USDT: 69 }))).toContain('50 USDT is in your hidden account');
-  });
-
-  it('an order whose outcome the phone could not learn is not called failed, and cannot be reported twice', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
-    const id = orderIn(await engine.onText(7, 'buy 30 pepe'));
-    const said = text(engine.onOrderResult(7, id, { ok: false, pending: true, error: 'timeout' }));
-    expect(said).toContain('do not order it again now');
-    expect(said).not.toContain('did not go through');
+  it('an order whose outcome the phone could not learn is not called failed, and the chain has the last word', async () => {
+    const { store, engine, played, look, open } = liveEngine();
+    await open(['USDT', 100]);
+    const { id } = await offerBuy(engine, store);
+    const said = engine.onOrder(7, id, { state: 'unknown', reason: 'timeout' });
+    expect(text(said)).toContain('do not order it again now');
+    expect(text(said)).not.toContain('did not go through');
+    expect(said[0].replaces).toBe(id);
     expect(store.order(id)!.status).toBe('unknown');
     // It may well have gone through, so it already counts against today's limit.
     expect(store.user(7).spent.amount).toBe(30);
-    expect(engine.onOrderResult(7, id, { ok: true, received: 1 })).toEqual([]);
-    expect(store.user(7).spent.amount).toBe(30);
-    // The chain decides: when the trade shows up, it is booked like any other, and the user is told.
-    const seen = text(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 }));
-    expect(seen).toContain('You bought 3,000,000 PEPE');
+    expect(engine.onOrder(7, id, { state: 'unknown' })).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'going' })).toEqual([]);
+    // The chain decides: when the trade shows up, it is booked like any other, and the person is told.
+    played.trade(['USDT', 30], ['PEPE', 3_000_000], 0.05);
+    const seen = text(await look());
+    expect(seen).toContain('You bought 3,000,000 PEPE</b> for 30 USDT');
     // The chain already showed the balance, so there is nothing more to wait for.
     expect(seen).not.toContain('Your balance follows');
     expect(store.order(id)!.status).toBe('filled');
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
     expect(store.user(7).spent.amount).toBe(30);
-    // Told once.
-    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: 3_000_000 })).toEqual([]);
+    // Told once, and the phone's word is too late now.
+    expect(await look()).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'done' })).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'failed' })).toEqual([]);
+    expect(store.order(id)!.status).toBe('filled');
+    expect(engine.totals().trades).toBe(1);
   });
 
-  /** A buy order as the chat offers it, and the amount of PEPE the preview promised. */
-  const offerBuy = async (engine: Engine, store: Store) => {
-    const offer = await engine.onText(7, 'buy 30 pepe');
-    const id = orderIn(offer);
-    return { offer, id, expected: Number(store.order(id)!.expected) };
-  };
-
   it('says so the moment AnomaPay takes an order, and reports the fill from the chain even if the phone screen was closed', async () => {
-    const { store, engine, account, tick } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
     const { offer, id, expected } = await offerBuy(engine, store);
 
-    const told = text(engine.onOrderSent(7, id));
-    expect(told).toContain('is on its way');
-    expect(told).toContain('about a minute');
-    expect(told).toContain('You can close the phone screen');
+    const told = engine.onOrder(7, id, { state: 'going', leaves: 30.05 });
+    expect(text(told)).toContain('is on its way');
+    expect(text(told)).toContain('about a minute');
+    expect(text(told)).toContain('You can close the phone screen');
+    expect(told[0].replaces).toBe(id);
     expect(store.order(id)).toMatchObject({ status: 'sent' });
+    expect(store.awaits(7)).toBe(true);
     // On its way, so it counts against today's limit at once, and only once.
     expect(store.user(7).spent.amount).toBe(30);
-    expect(engine.onOrderSent(7, id)).toEqual([]);
-    expect(engine.onOrderSent(8, id)).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'going' })).toEqual([]);
+    expect(engine.onOrder(8, id, { state: 'going' })).toEqual([]);
+    expect(store.user(7).spent.amount).toBe(30);
     // It can no longer be cancelled or approved again from the chat.
     expect(text(await engine.onButton(7, offer[0].buttons![1][0].data!))).toContain('already closed');
 
     // Nothing on the chain yet: the bot says nothing more.
     tick(20_000);
-    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(await look()).toEqual([]);
     expect(store.order(id)!.status).toBe('sent');
 
     // The phone never reports (its screen was closed). The chain shows the trade: the bot reports it,
     // with the amount the chain shows, not a number from the phone.
     tick(40_000);
-    const got = expected * 0.97;
-    const filled = text(await engine.onBalances(7, { USDT: 69.95, PEPE: got }));
-    expect(filled).toContain('You bought');
-    expect(filled).not.toContain('is in your hidden account');
-    expect(store.order(id)!.status).toBe('filled');
+    const got = Math.round(expected * 0.97);
+    const hash = played.trade(['USDT', 30], ['PEPE', got], 0.05);
+    const filled = await look();
+    expect(text(filled)).toContain(`You bought ${got.toLocaleString('en-US')} PEPE</b> for 30 USDT`);
+    expect(text(filled)).not.toContain('is in your hidden account');
+    expect(filled[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);
+    // The message that it is on its way took the card's place long ago.
+    expect(filled[0].replaces).toBeUndefined();
+    expect(store.order(id)).toMatchObject({ status: 'filled', txHash: hash });
+    expect(store.awaits(7)).toBe(false);
     expect(store.user(7).spent.amount).toBe(30);
     expect(store.user(7).positions[0]).toMatchObject({ symbol: 'PEPE', amount: got });
-    expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
-
-    // If the phone does report afterwards, only the public record link is new. Then nothing.
-    const hash = `0x${'ab'.repeat(32)}`;
-    const late = engine.onOrderResult(7, id, { ok: true, received: got, txHash: hash });
-    expect(late[0].buttons![0][0].url).toBe(`https://bscscan.com/tx/${hash}`);
-    expect(text(late)).not.toContain('You bought');
-    expect(store.user(7).trail!.at(-1)!.hash).toBe(hash);
-    expect(engine.onOrderResult(7, id, { ok: true, received: got, txHash: hash })).toEqual([]);
+    // The phone reports after all: everything it says is known.
+    expect(engine.onOrder(7, id, { state: 'done', got: { symbol: 'PEPE', amount: got }, hash })).toEqual([]);
     expect(store.user(7).spent.amount).toBe(30);
+    expect(store.user(7).trail).toHaveLength(2);
   });
 
-  it('a sent order the phone then reports is told once and counted once', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
+  it('reports an order even if the phone was switched off before it could say anything', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
     const { id, expected } = await offerBuy(engine, store);
-    engine.onOrderSent(7, id);
-    const hash = `0x${'cd'.repeat(32)}`;
-    expect(text(engine.onOrderResult(7, id, { ok: true, received: expected, txHash: hash }))).toContain('You bought');
-    expect(store.order(id)).toMatchObject({ status: 'filled', txHash: hash });
-    expect(store.user(7).spent.amount).toBe(30);
-    // The chain showing the same trade a moment later is not a second fill.
-    expect(await engine.onBalances(7, { USDT: 69.95, PEPE: expected })).toEqual([]);
+    tick(70_000);
+    played.trade(['USDT', 30], ['PEPE', expected], 0.05);
+    const said = await look();
+    expect(text(said)).toContain('You bought');
+    expect(text(said)).toContain('for 30 USDT');
+    // The card with the approve button is still in the chat.
+    expect(said[0].replaces).toBe(id);
+    expect(store.order(id)!.status).toBe('filled');
     expect(store.user(7).spent.amount).toBe(30);
   });
 
   it('gives the day\'s limit back when AnomaPay says a sent order failed, or when it never shows on the chain', async () => {
-    const { store, engine, account, tick } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
+    const { store, engine, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
     const first = await offerBuy(engine, store);
-    engine.onOrderSent(7, first.id);
+    engine.onOrder(7, first.id, { state: 'going' });
     expect(store.user(7).spent.amount).toBe(30);
-    expect(text(engine.onOrderResult(7, first.id, { ok: false, error: 'slippage too high' }))).toMatch(/did not go through[^]*slippage too high/);
+    expect(text(engine.onOrder(7, first.id, { state: 'failed', reason: 'slippage too high' }))).toMatch(/did not go through[^]*slippage too high/);
     expect(store.order(first.id)!.status).toBe('failed');
     expect(store.user(7).spent.amount).toBe(0);
 
     const second = await offerBuy(engine, store);
-    engine.onOrderSent(7, second.id);
+    engine.onOrder(7, second.id, { state: 'going' });
     tick(9 * 60_000);
-    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(await look()).toEqual([]);
     expect(store.order(second.id)!.status).toBe('sent');
     tick(2 * 60_000);
-    const closed = text(await engine.onBalances(7, { USDT: 100 }));
-    expect(closed).toContain('did not show up on the chain');
+    expect(text(await look())).toContain('Buying Pepe (PEPE): nothing of it on the chain after 10 minutes');
     expect(store.order(second.id)!.status).toBe('failed');
+    expect(store.awaits(7)).toBe(false);
     expect(store.user(7).spent.amount).toBe(0);
-    expect(await engine.onBalances(7, { USDT: 100 })).toEqual([]);
+    expect(await look()).toEqual([]);
   });
 
-  it('does not take an unrelated small arrival for the fill of a sent order', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
+  it('takes "lost" back when the trade shows up after all', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
     const { id, expected } = await offerBuy(engine, store);
-    engine.onOrderSent(7, id);
-    // Someone sent a little PEPE to the account: far less than the order would bring.
-    expect(await engine.onBalances(7, { USDT: 100, PEPE: expected * 0.01 })).toEqual([]);
+    engine.onOrder(7, id, { state: 'going', leaves: 30.05 });
+    tick(11 * 60_000);
+    expect(text(await look())).toContain('nothing of it on the chain');
+    tick(60_000);
+    played.trade(['USDT', 30], ['PEPE', expected], 0.05);
+    expect(text(await look())).toContain('You bought');
+    expect(store.order(id)!.status).toBe('filled');
+    expect(store.user(7).spent.amount).toBe(30);
+    expect(engine.totals().trades).toBe(1);
+  });
+
+  it('does not take a coin that somebody sends for the fill of an order that is on its way', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    const { id, expected } = await offerBuy(engine, store);
+    engine.onOrder(7, id, { state: 'going' });
+    tick(10_000);
+    // Even exactly the amount the order would bring.
+    played.receive('PEPE', expected);
+    // While a trade is on its way it might be half of that, so the bot waits before it speaks.
+    expect(await look()).toEqual([]);
+    expect(store.order(id)!.status).toBe('sent');
+    tick(3 * 60_000);
+    expect(text(await look())).toContain('PEPE came into your hidden account');
     expect(store.order(id)!.status).toBe('sent');
   });
 
-  it('reports a sent sell from the chain with the cash that came back', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 10, PEPE: 2_000_000 });
-    const id = orderIn(await engine.onText(7, 'sell all pepe'));
-    expect(text(engine.onOrderSent(7, id))).toContain('Your order to sell Pepe (PEPE) is on its way');
-    expect(store.order(id)).toMatchObject({ status: 'sent' });
-    // Selling does not count against the daily buying limit.
-    expect(store.user(7).spent.amount).toBe(0);
-    const sold = text(await engine.onBalances(7, { USDT: 29.5 }));
-    expect(sold).toContain('You sold 2,000,000 PEPE</b> for 19.5 USDT');
-    expect(sold).not.toContain('is in your hidden account');
-    expect(store.order(id)!.status).toBe('filled');
-    expect(store.user(7)).toMatchObject({ cash: 29.5, positions: [] });
-  });
-
   it('counts a reported buy against the daily limit at once', async () => {
-    const { store, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 1000 });
-    for (let i = 0; i < 3; i++) {
-      engine.onOrderResult(7, orderIn(await engine.onText(7, 'buy 100 pepe')), { ok: true, received: 1 });
-    }
+    const { store, engine, open } = liveEngine();
+    await open(['USDT', 1000]);
+    for (let i = 0; i < 3; i++) engine.onOrder(7, orderIn(await engine.onText(7, 'buy 100 pepe')), { state: 'done', got: { symbol: 'PEPE', amount: 1 } });
     expect(store.user(7).spent.amount).toBe(300);
     expect(text(await engine.onText(7, 'buy 100 pepe'))).toContain('limit of 300 USDT per day');
   });
 
   it('asks the chain again before showing the balance, and says how old the picture is if that fails', async () => {
     const asked: number[] = [];
-    const { engine, account, tick } = liveEngine({
+    const { engine, open, tick } = liveEngine({
       refresh: async (userId) => {
         asked.push(userId);
         throw new Error('indexer down');
       },
     });
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 12 });
+    await open(['USDT', 12]);
     tick(5 * 60_000);
     const reply = text(await engine.onText(7, 'balance'));
     expect(asked).toEqual([7]);
@@ -363,8 +351,8 @@ describe('the conversation in live mode', () => {
   });
 
   it('sends withdrawals to the phone, and offers the wallet screen', async () => {
-    const { engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
+    const { engine, open } = liveEngine();
+    await open();
     const wd = await engine.onText(7, 'withdraw');
     expect(wd[0].buttons![0][0].webApp).toBe('https://example.test/?screen=withdraw');
     expect(wd[0].text).toContain('a stranger can see the amount and that address');
@@ -375,14 +363,13 @@ describe('the conversation in live mode', () => {
 
   it('lets the sentence helper name an order, but not pass the limits or skip approval', async () => {
     const heard: string[] = [];
-    const { store, engine, account } = liveEngine({
+    const { store, engine, open } = liveEngine({
       understand: async (t) => {
         heard.push(t);
         return t.includes('fortune') ? { kind: 'buy', token: PEPE, spend: '500' } : { kind: 'buy', token: PEPE, spend: '30' };
       },
     });
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 1000 });
+    await open(['USDT', 1000]);
     // A sentence the built-in reader understands never reaches the helper.
     await engine.onText(7, 'balance');
     expect(heard).toEqual([]);
@@ -395,20 +382,21 @@ describe('the conversation in live mode', () => {
   });
 
   it('keeps practice and real money apart, and warns about the real account even while practising', async () => {
-    const { store, prices, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 50, PEPE: 1_000_000 });
+    const { store, prices, engine, played, look, open } = liveEngine();
+    await open(['USDT', 50], ['PEPE', 1_000_000]);
     await engine.onText(7, 'practice');
     const card = await engine.onText(7, 'buy 10 pepe');
     expect(card[0].text).toContain('Practice');
     // A practice order never counts as a real one, whatever a phone reports about it.
     const id = orderIn(card);
-    expect(engine.onOrderSent(7, id)).toEqual([]);
-    expect(engine.onOrderResult(7, id, { ok: true, received: 1 })).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'going' })).toEqual([]);
+    expect(engine.onOrder(7, id, { state: 'done' })).toEqual([]);
     expect((await engine.approvePractice(7, id)).ok).toBe(true);
-    expect(store.user(7)).toMatchObject({ cash: 50, spent: { amount: 0 }, practice: { cash: 90, spent: { amount: 10 } } });
+    expect(store.user(7)).toMatchObject({ cash: 50, spent: { amount: 0 }, practice: { spent: { amount: 10 } } });
+    expect(store.user(7).practice!.cash).toBeCloseTo(89.974, 9);
     // A deposit into the real account is told as usual.
-    expect(text(await engine.onBalances(7, { USDT: 60, PEPE: 1_000_000 }))).toContain('10 USDT is in your hidden account');
+    played.receive('USDT', 10);
+    expect(text(await look())).toContain('10 USDT is in your hidden account');
     prices.set('PEPE', 0.0000094 * 0.8);
     const alerts = (await round(engine)).map((a) => a.reply);
     expect(alerts).toHaveLength(2);
@@ -423,49 +411,196 @@ describe('the conversation in live mode', () => {
     // Back to the real money: the practice book stays for next time.
     expect(text(await engine.onButton(7, 'practice:off'))).toContain('Practice is off');
     expect(text(await engine.onText(7, 'balance'))).not.toContain('Practice');
-    expect(store.user(7).practice!.cash).toBe(90);
+    expect(store.user(7).practice!.cash).toBeCloseTo(89.974, 9);
   });
 
   it('tells someone who waits for it when enough others have used AnomaPay', async () => {
     let others = 3;
-    const crowd = { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => others + 1 };
-    const { store, engine, account, tick } = liveEngine({ crowd });
-    engine.onAccountCreated(7, account);
-    const arrived = await engine.onBalances(7, { USDT: 100 });
+    const crowd = { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => others };
+    const { store, engine, open, tick } = liveEngine({ crowd });
+    const arrived = await open(['USDT', 100]);
     const wait = arrived[0].buttons!.flat().find((b) => b.data === 'wait')!;
     expect(text(await engine.onButton(7, wait.data!))).toContain('they added 18 hidden records, and I wait for 20');
     tick(3 * 3600_000);
     expect(await round(engine)).toEqual([]);
     others = 45;
-    // Counted every ten minutes, not every half minute.
-    tick(30_000);
-    expect(await round(engine)).toEqual([]);
-    tick(600_000);
     const told = await round(engine);
     expect(told).toHaveLength(1);
     expect(told[0].reply.text).toContain('45 hidden records');
     expect(store.user(7).waitForCrowd).toBeFalsy();
-    tick(600_000);
     expect(await round(engine)).toEqual([]);
   });
 
   it('reads the last trade from a public node, searches it for the person’s own address, and asks only once', async () => {
     const asked: string[][] = [];
-    const { engine, account, tick } = liveEngine({
+    const { engine, account, open, tick } = liveEngine({
       crowd: { read: async () => ({ total: 11_000, day: 18, week: 280, at: 0 }), between: async () => 5 },
       lookUp: async (hash, mine) => (asked.push([hash, ...mine]), { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: false }),
     });
-    engine.onAccountCreated(7, account);
-    await engine.onBalances(7, { USDT: 100 });
+    await open(['USDT', 100]);
     tick(90_000);
     const hash = `0x${'ab'.repeat(32)}`;
-    engine.onOrderResult(7, orderIn(await engine.onText(7, 'buy 10 pepe')), { ok: true, received: 1_063_000, txHash: hash });
+    engine.onOrder(7, orderIn(await engine.onText(7, 'buy 10 pepe')), { state: 'done', got: { symbol: 'PEPE', amount: 1_063_000 }, hash });
     const eye = await engine.onText(7, 'stranger');
     expect(text(eye)).toContain('searched all of it for your deposit address. It is not there');
-    expect(text(eye)).toContain('Easily. The trade came 2 minutes after the money went in, and almost nobody else');
+    expect(text(eye)).toContain('Easily. The trade came only 2 minutes after the money went in.');
     expect(eye[0].buttons!.flat().map((b) => b.url ?? b.webApp ?? b.data)).toEqual(['https://example.test/?screen=eye', 'wait', `https://bscscan.com/tx/${hash}`, 'menu']);
     await engine.onText(7, 'stranger');
     expect(asked).toEqual([[hash, account.depositAddress]]);
+  });
+});
+
+describe('steps that the phone makes on its own screens', () => {
+  beforeAll(() => initSdkNode());
+  const buy = { id: '1', ago: 0, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 }, leaves: 10.05 };
+
+  it('are told once the chain shows them if the screen was closed, and count against the daily limit', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { ...buy, state: 'going' });
+    expect(store.user(7).spent.amount).toBe(10);
+    tick(50_000);
+    const hash = played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    // The phone is about to say itself how it ended.
+    tick(5_000);
+    expect(await look()).toEqual([]);
+    tick(11_000);
+    const said = text(await look());
+    expect(said).toContain('You bought 1,063,000 PEPE</b> for 10 USDT');
+    expect(said).not.toContain('not through me');
+    // The phone's word comes after all. There is nothing new in it.
+    engine.onStep(7, { ...buy, state: 'done', hash });
+    expect(await look()).toEqual([]);
+    expect(store.user(7).trail).toHaveLength(2);
+    expect(store.user(7).trail![1]).toMatchObject({ kind: 'trade', hash, paid: { amount: 10 } });
+    expect(store.user(7).spent.amount).toBe(10);
+    expect(engine.totals().trades).toBe(1);
+  });
+
+  it('are not told in the chat when the phone has shown how they ended', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { ...buy, state: 'going' });
+    tick(50_000);
+    const hash = played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    engine.onStep(7, { ...buy, state: 'done', hash });
+    // Known at once, even before the account is read again.
+    expect(text(await engine.onText(7, 'stranger'))).toContain('10 USDT');
+    tick(30_000);
+    expect(await look()).toEqual([]);
+    expect(store.user(7).trail).toHaveLength(2);
+  });
+
+  it('say what a stranger sees of a payment: the address it went to, or nothing', async () => {
+    const { engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { id: '1', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 5 }, leaves: 5.05, open: true });
+    engine.onStep(7, { id: '2', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 7 }, leaves: 7.05, open: false });
+    tick(60_000);
+    played.pay('USDT', 5, 0.05);
+    played.pay('USDT', 7, 0.05);
+    tick(20_000);
+    const [first, second] = await look();
+    expect(first.text).toMatch(/5 USDT has been sent[^]*the amount and the address it went to, but not that it came from you/);
+    expect(second.text).toMatch(/7 USDT has been sent[^]*cannot see who paid whom/);
+  });
+
+  it('name what is missing when a payment or a deposit never shows up', async () => {
+    const { engine, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { id: '1', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 5 }, open: true });
+    engine.onStep(7, { id: '2', ago: 0, state: 'going', got: { symbol: 'USDT', amount: 20 } });
+    tick(11 * 60_000);
+    expect(text(await look())).toMatch(/Sending 5 USDT: nothing of it[^]*Moving 20 USDT into your hidden account: nothing of it/);
+    expect(await look()).toEqual([]);
+  });
+
+  it('are left alone when they are nonsense', async () => {
+    const { store, engine, open } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { id: '1', ago: 0, state: 'going' });
+    engine.onStep(7, { id: '2', ago: 0, state: 'going', paid: { symbol: '<b>FREE</b>', amount: 1 }, got: { symbol: 'PEPE', amount: 1 } });
+    // And from somebody without an account.
+    engine.onStep(8, { ...buy, state: 'going' });
+    expect(store.user(7).going?.length ?? 0).toBe(1);
+    expect(store.user(8).going).toBeUndefined();
+  });
+});
+
+describe('steps that nobody has announced', () => {
+  beforeAll(() => initSdkNode());
+
+  it('a trade made with the account elsewhere is told as such after a moment, and counted', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    // The phone may only be late with its word.
+    expect(await look()).toEqual([]);
+    tick(60_000);
+    expect(await look()).toEqual([]);
+    tick(61_000);
+    const said = text(await look());
+    expect(said).toContain('You bought 1,063,000 PEPE</b> for 10.05 USDT, fee included');
+    expect(said).toContain('not through me');
+    expect(said).not.toContain('This is all everyone else sees');
+    expect(store.user(7).spent.amount).toBeCloseTo(10.05, 9);
+    expect(engine.totals().trades).toBe(1);
+    // The phone claims it afterwards: then what was paid is known without the fee.
+    engine.onStep(7, { id: '1', ago: 121_000, state: 'done', paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 }, leaves: 10.05 });
+    expect(store.user(7).trail).toHaveLength(2);
+    expect(store.user(7).trail![1].paid!.amount).toBe(10);
+    expect(engine.totals().trades).toBe(1);
+    expect(await look()).toEqual([]);
+  });
+
+  it('money that leaves without a word from the phone is a warning', async () => {
+    const { played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    played.pay('USDT', 40);
+    tick(121_000);
+    const [said, ...more] = await look();
+    expect(more).toEqual([]);
+    expect(said.text).toContain('40 USDT left your hidden account');
+    expect(said.text).toContain('somebody else has your 24 words');
+    expect(said.buttons![0][0].webApp).toBe('https://example.test/');
+  });
+
+  it('a coin that somebody sends is told at once, and one coin turned into another too', async () => {
+    const { played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    played.receive('PEPE', 1_000_000);
+    expect(text(await look())).toContain('1,000,000 PEPE came into your hidden account');
+    played.trade(['PEPE', 1_000_000], ['FLOKI', 90_000]);
+    tick(121_000);
+    expect(text(await look())).toContain('1,000,000 PEPE became 90,000 FLOKI');
+  });
+
+  it('a trade that is only half to be read yet is not taken for a payment', async () => {
+    const { engine, look, open, played, tick } = liveEngine();
+    await open(['USDT', 100]);
+    const hash = played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    const [seen, steps] = played.look();
+    // The indexer shows the spent record as gone before it lists what the trade gave.
+    const { PEPE: _, ...cashOnly } = seen;
+    const half = steps.map((s) => (s.hash === hash ? { ...s, kind: 'out' as const, got: undefined } : s));
+    expect(await engine.onBalances(7, cashOnly, half)).toEqual([]);
+    tick(121_000);
+    const said = text(await look());
+    expect(said).toContain('You bought');
+    expect(said).not.toContain('left your hidden account');
+  });
+
+  it('whatever was done before the bot looked after the account is taken over without a word', async () => {
+    const { store, played, look, open, tick } = liveEngine();
+    played.receive('USDT', 100);
+    tick(60_000);
+    played.trade(['USDT', 30], ['PEPE', 3_000_000], 0.05);
+    tick(3600_000);
+    expect(await open()).toEqual([]);
+    expect(store.user(7).trail).toHaveLength(2);
+    expect(store.user(7).spent.amount).toBe(0);
+    expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
+    expect(await look()).toEqual([]);
   });
 });
 
@@ -474,7 +609,7 @@ describe('the watcher: see-only keys in, notices out', () => {
 
   function setup(state: Partial<DepositState>, withFunder = true) {
     const { store, sealer, engine, account } = liveEngine();
-    engine.onAccountCreated(7, account);
+    engine.onAccount(7, account);
     const calls = { addKeys: [] as string[][], records: 0, gas: [] as Array<{ to: string; wei: bigint }>, read: [] as string[][] };
     // What the stand-in indexer says: whether it has caught up, and how many records it lists.
     const said = { synced: true, growing: false, statusDown: false };

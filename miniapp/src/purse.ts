@@ -7,22 +7,41 @@ import type { Step as Past } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 
 /** What is happening right now. The ones from `pending` on are AnomaPay's own words for its stages. */
-export type Stage = 'checking' | 'allowing' | 'allow-seen' | 'signing' | 'fee' | 'sending' | 'pending' | 'validating' | 'proofGeneration' | 'broadcast';
+export type Stage = 'checking' | 'allowing' | 'allow-seen' | 'signing' | 'sending' | 'pending' | 'validating' | 'proofGeneration' | 'broadcast';
 
 /** `expectSeconds`: from this moment the screen counts the seconds and shows this estimate next to them. */
 export type Step = (stage: Stage, expectSeconds?: number) => void;
 
+/** What this phone has to know of a signed request to find out later how it ended: the records it uses up and the ones it makes for this account. */
+export interface Signed {
+  used: string[];
+  made: string[];
+  /** What AnomaPay is paid, in the token that is given. */
+  fee?: number;
+}
+
+/**
+ * How much is to be given: an exact amount in the token's smallest unit, everything there is, or
+ * what the person said yes to a while ago and that now only needs a new price.
+ */
+export type Wanted = bigint | 'all' | { amount: bigint; fee: bigint };
+
 /** What a caller may want to hear while a request is on its way. */
 export interface SendOptions {
+  /** Signed, and handed over right after this returns. */
+  handing?: (request: Signed) => void;
   /** AnomaPay has taken the request. From here the phone is no longer needed for it to finish. */
   accepted?: (requestId: string) => void;
-  /** The fee named when the numbers were shown; starting from it saves one round trip. */
-  feeHint?: bigint;
+  /** The fee the person saw and said yes to. Clearly more than this is not paid without asking again. */
+  shownFee?: bigint;
 }
 
 export interface Balances {
   bySymbol: Map<string, bigint>;
+  /** The records that can be used now. */
   unspent: AppResource[];
+  /** The names of all unspent records, also of those that are being used up right now. */
+  listed: ReadonlySet<string>;
   /** False while AnomaPay's indexer is still catching up for this account. */
   synced: boolean;
   /** True while a transaction this phone just made is not yet in what the indexer shows. */
@@ -33,8 +52,24 @@ export interface Balances {
   costs: Map<string, number>;
 }
 
+/** An amount and AnomaPay's fee on top of it, both in the same token and in its smallest unit. */
+export interface Priced {
+  amount: bigint;
+  fee: bigint;
+  /** What stays behind when "all" is more than one request can carry. */
+  rest: bigint;
+}
+
+export interface PricedSwap extends Priced {
+  quote: SwapQuote;
+  /** When the quote came in (milliseconds). It is only good for seconds. */
+  at: number;
+}
+
 export interface Done {
   txHash?: string;
+  /** What AnomaPay was really paid, in the token that was given. */
+  fee?: number;
   /** Practice only: what came back, at the price of that moment. A real trade brings what the quote said. */
   received?: number;
 }
@@ -44,9 +79,8 @@ export interface Purse {
   chain(): Promise<ChainSettings>;
   token(chain: ChainSettings, symbol: string): TokenInfo;
   balances(): Promise<Balances>;
-  /** The fee is in the token that is sold. */
-  prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: bigint | 'all', bal: Balances): Promise<{ sellAmount: bigint; quote: SwapQuote; fee: bigint }>;
+  prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap>;
   swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step, options?: SendOptions): Promise<Done>;
-  prepareSend(token: TokenInfo, wanted: bigint | 'all', to: Destination, bal: Balances): Promise<{ amount: bigint; fee: bigint }>;
+  prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances): Promise<Priced>;
   sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Step, options?: SendOptions): Promise<Done>;
 }

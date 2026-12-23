@@ -1,6 +1,8 @@
 // How many hidden records AnomaPay holds on BNB Chain, now and before. AnomaPay's contract counts
 // them in the open, so anyone can read this without a key, and reading it says nothing about you:
 // the question is the same for everybody. More records means more company to hide in.
+import { inTime } from './patience.js';
+
 type Fetch = typeof fetch;
 
 /** Public nodes that also answer for past blocks and accept questions from a web page. */
@@ -18,6 +20,14 @@ export interface Crowd {
   at: number;
 }
 
+/** Counts are only asked for at full ten minutes, so the node that answers cannot tell which moment somebody was interested in. */
+const MARK = 600_000;
+/** The full ten minutes that lie between two moments, or nothing if there are none. */
+export function marksBetween(from: number, to: number): { from: number; to: number } | undefined {
+  const [a, b] = [Math.ceil(from / MARK) * MARK, Math.floor(to / MARK) * MARK];
+  return a < b ? { from: a, to: b } : undefined;
+}
+
 export class CrowdReader {
   private last?: { crowd: Crowd; head: number; headAt: number; msPerBlock: number };
 
@@ -32,17 +42,15 @@ export class CrowdReader {
   private async ask<T>(method: string, params: unknown[]): Promise<T> {
     let failure: unknown;
     for (const node of this.nodes) {
-      const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), 8_000);
       try {
-        const res = await this.fetchFn(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: stop.signal });
-        const answer = (await res.json()) as { result?: T; error?: { message?: string } };
+        const answer = await inTime(8_000, async (signal) => {
+          const res = await this.fetchFn(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal });
+          return (await res.json()) as { result?: T; error?: { message?: string } };
+        });
         if (answer.result !== undefined && answer.result !== null) return answer.result;
-        failure = new Error(answer.error?.message ?? `no answer (${res.status})`);
+        failure = new Error(answer.error?.message ?? 'no answer');
       } catch (e) {
         failure = e;
-      } finally {
-        clearTimeout(timer);
       }
     }
     throw failure;
@@ -65,15 +73,33 @@ export class CrowdReader {
   }
 
   /**
-   * Records added between two moments. The moments are widened to full ten minutes first, so the
-   * node that answers cannot tell which exact block somebody was interested in.
+   * Records added in the full ten minutes that lie between two moments. That is never more than
+   * there really were: whoever reads it must not feel better hidden than they are.
    */
   async between(from: number, to: number): Promise<number> {
+    const marks = marksBetween(from, to);
+    if (!marks) throw new Error('too short a time to count');
     await this.read();
-    const { head, headAt, msPerBlock } = this.last!;
-    const step = 600_000;
-    const block = (t: number) => Math.min(head, head - Math.round((headAt - t) / msPerBlock));
-    const [a, b] = await Promise.all([this.countAt(block(Math.floor(from / step) * step)), this.countAt(block(Math.ceil(to / step) * step))]);
+    const [a, b] = await Promise.all([marks.from, marks.to].map(async (t) => this.countAt(await this.blockAt(t))));
     return Math.max(0, b - a);
+  }
+
+  /** The block that was the newest one at a moment, to within a minute. */
+  private async blockAt(t: number): Promise<number> {
+    const { head, headAt, msPerBlock } = this.last!;
+    const from = (block: number, at: number, pace: number) => Math.min(head, block + Math.round((t - at) / pace));
+    let block = from(head, headAt, msPerBlock);
+    // The pace was measured over the last day. Further back the chain may have had another one, so
+    // the time of the block found is looked up, and the pace in between says how far it still is.
+    if (headAt - t < 86_400_000) return block;
+    let [before, beforeAt] = [head, headAt];
+    for (let i = 0; i < 4; i++) {
+      const at = await this.timeOf(block);
+      if (Math.abs(at - t) < 60_000 || block === before) break;
+      const pace = (beforeAt - at) / (before - block);
+      [before, beforeAt] = [block, at];
+      block = from(block, at, pace);
+    }
+    return block;
   }
 }

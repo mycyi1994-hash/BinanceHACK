@@ -15,7 +15,7 @@ let now = Date.UTC(2026, 11, 22, 3);
 const prices = new PracticePrices();
 const crowd = { read: async () => ({ total: 11_659, day: 18, week: 280, at: now }), between: async () => 6 };
 const store = new Records();
-const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
+const engine = new Engine({ store, sealer: { seal: (s) => s, fits: () => true }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 
 const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const show = (replies: Reply[]) => {

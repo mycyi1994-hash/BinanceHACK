@@ -14,6 +14,9 @@ export interface Rules {
 
 export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLossPct: 10, takeProfitPct: 50 };
 
+/** What the chat and the phone offer to choose from. "No limit" and "off" come on top. */
+export const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
+
 export type RuleCheck = { ok: true } | { ok: false; rule: 'maxPerTrade' | 'maxPerDay' | 'balance'; limit: number; wanted: number };
 
 export function checkBuy(rules: Rules, spend: number, spentToday: number, cashBalance: number): RuleCheck {

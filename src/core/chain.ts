@@ -34,12 +34,20 @@ export async function depositState(owner: Hex, token: Hex): Promise<DepositState
   return { tokenBalance, gasBalance, allowance, approvalCost: (80_000n * gasPrice * 3n) / 2n };
 }
 
+/** The chain took the approval and turned it down. Nothing moved but its fee. */
+export class ApprovalFailed extends Error {
+  constructor() {
+    super('Approval transaction failed');
+    this.name = 'ApprovalFailed';
+  }
+}
+
 /** The one transaction the deposit address ever sends: let Permit2 move this token. Returns its hash once mined. */
 export async function approvePermit2(account: PrivateKeyAccount, token: Hex): Promise<Hex> {
   const wallet = createWalletClient({ account, chain: bsc, transport: transport() });
   const hash = await wallet.writeContract({ address: token, abi: erc20Abi, functionName: 'approve', args: [PERMIT2, maxUint256] });
   const receipt = await publicClient().waitForTransactionReceipt({ hash, timeout: 60_000 });
-  if (receipt.status !== 'success') throw new Error('Approval transaction failed');
+  if (receipt.status !== 'success') throw new ApprovalFailed();
   return hash;
 }
 

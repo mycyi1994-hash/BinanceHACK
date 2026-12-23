@@ -4,60 +4,57 @@
 // does not open.
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, exactUnits, fromUnits, toUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, fromUnits, numberOf, toUnits } from '../../src/core/config';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
-import { type Book, PRACTICE_FEE, newBook, practiceQuote, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
+import { type Book, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
-import type { Balances, Done, Purse, SendOptions, Stage, Step } from './purse';
-import { api } from './telegram';
+import { ask } from './bot';
+import { memory } from './memory';
+import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
 import { Trouble } from './trouble';
 
-/** Where a practice account is kept. */
+/** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
 export interface Books {
   read(): Promise<Book>;
   top(): Promise<void>;
-  /** Returns what came back. `price` is the one just shown; the bot looks it up again itself. */
+  /** Returns what came back. `price`: of the coin, as just shown; the bot looks it up again itself. */
   trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number): Promise<number>;
-  send(symbol: string, amount: number, fee: number, open: boolean): Promise<void>;
+  send(symbol: string, amount: number, price: number, open: boolean): Promise<void>;
 }
 
 export class ServerBooks implements Books {
-  private async ask(body: object): Promise<{ practice: Book | null; received?: number }> {
-    const { status, data } = await api<{ practice: Book | null; received?: number; error?: string }>('/api/practice', body);
-    if (status === 200) return data;
-    throw new Trouble({ code: data.error === 'no-price' ? 'noQuote' : data.error === 'not-enough' ? 'short' : 'practiceOver' });
-  }
+  private act = (what: object) => ask<{ practice: Book | null; received?: number }>('/api/practice', what);
+
   async read(): Promise<Book> {
-    const { data } = await api<{ practice?: Book | null }>('/api/me');
-    if (!data.practice) throw new Trouble({ code: 'practiceOver' });
-    return data.practice;
+    const { practice } = await ask<{ practice?: Book | null }>('/api/me');
+    if (!practice) throw new Trouble({ code: 'practiceOver' });
+    return practice;
   }
   async top() {
-    await this.ask({ do: 'top' });
+    await this.act({ do: 'top' });
   }
   async trade(side: 'buy' | 'sell', symbol: string, amount: number) {
-    return (await this.ask({ do: 'trade', side, symbol, amount })).received ?? 0;
+    return (await this.act({ do: 'trade', side, symbol, amount })).received ?? 0;
   }
-  async send(symbol: string, amount: number, fee: number, open: boolean) {
-    await this.ask({ do: 'send', symbol, amount, fee, open });
+  async send(symbol: string, amount: number, _price: number, open: boolean) {
+    await this.act({ do: 'send', symbol, amount, open });
   }
 }
 
 const BOOK_KEY = 'practice-v1';
 
 export class BrowserBooks implements Books {
+  /** For a browser that keeps nothing: then practice lasts as long as the page is open. */
+  private here?: Book;
+
   async read(): Promise<Book> {
-    try {
-      const book = JSON.parse(localStorage.getItem(BOOK_KEY) ?? '') as Book;
-      if (typeof book.cash === 'number' && Array.isArray(book.positions)) return book;
-    } catch {
-      // Nothing there yet, or not readable: start anew.
-    }
+    const book = (memory.read(BOOK_KEY) ?? this.here) as Book | null | undefined;
+    if (book && Number.isFinite(book.cash) && Array.isArray(book.positions)) return book;
     return this.write(newBook(Date.now()));
   }
   private write(book: Book): Book {
-    localStorage.setItem(BOOK_KEY, JSON.stringify(book));
-    return book;
+    memory.write(BOOK_KEY, book);
+    return (this.here = book);
   }
   async top() {
     this.write(topUp(await this.read(), Date.now()));
@@ -67,15 +64,14 @@ export class BrowserBooks implements Books {
     this.write(book);
     return received;
   }
-  async send(symbol: string, amount: number, fee: number, open: boolean) {
-    this.write(practiceSend(await this.read(), symbol, amount, open, Date.now(), fee));
+  async send(symbol: string, amount: number, price: number, open: boolean) {
+    this.write(practiceSend(await this.read(), symbol, amount, open, Date.now(), price));
   }
 }
 
 /** The steps of a real trade, much shortened: the screen says so. */
 const SHOW: Array<[Stage, number]> = [['signing', 450], ['sending', 550], ['proofGeneration', 1700], ['broadcast', 900]];
 
-const numberOf = (units: bigint, token: TokenInfo) => Number(exactUnits(units, token.decimals));
 /** Rounded down, so that "all" is never a hair more than there is. */
 const unitsOf = (n: number, token: TokenInfo) => toUnits(Math.max(0, n * (1 - 1e-12)).toFixed(Math.min(token.decimals, 12)), token.decimals);
 
@@ -106,6 +102,7 @@ export class PracticeWallet implements Purse {
     return {
       bySymbol: new Map(held.map((p) => [p.symbol, unitsOf(p.amount, this.token(this.settings, p.symbol))])),
       unspent: [],
+      listed: new Set(),
       synced: true,
       settling: false,
       past: book.trail ?? [],
@@ -120,26 +117,29 @@ export class PracticeWallet implements Purse {
     return price;
   }
 
-  /** The practice fee in the token that is given, in its smallest unit. */
-  private feeIn(token: TokenInfo, price: number): bigint {
-    return unitsOf(PRACTICE_FEE / price, token);
-  }
-
-  private amountOf(token: TokenInfo, wanted: bigint | 'all', bal: Balances): { have: bigint; amount: bigint } {
+  /** Amount and fee that fit the balance together, by the same rules as in the real account (wallet.ts). */
+  private fit(token: TokenInfo, wanted: Wanted, bal: Balances, price: number): Priced {
     const have = bal.bySymbol.get(token.symbol) ?? 0n;
-    const amount = wanted === 'all' ? have : wanted;
-    if (amount <= 0n) throw new Trouble({ code: 'badAmount' });
-    if (amount > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: fromUnits(have, token.decimals, 6) });
-    return { have, amount };
+    const fee = unitsOf(practiceFee(price), token);
+    const said = (units: bigint) => fromUnits(units, token.decimals, 6);
+    const asked = typeof wanted === 'object' ? wanted.amount : wanted === 'all' ? have : wanted;
+    if (asked <= 0n) throw new Trouble({ code: 'badAmount' });
+    if (asked > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
+    if (asked + fee <= have) return { amount: asked, fee, rest: 0n };
+    // Said yes to with a fee that was a hair smaller: the hair comes out of the amount.
+    if (typeof wanted === 'bigint') throw new Trouble({ code: 'feeShort', fee: `${said(fee)} ${token.symbol}` });
+    if (fee >= have) throw new Trouble({ code: 'nothingLeft' });
+    return { amount: have - fee, fee, rest: 0n };
   }
 
-  async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: bigint | 'all', bal: Balances): Promise<{ sellAmount: bigint; quote: SwapQuote; fee: bigint }> {
-    const { amount } = this.amountOf(sell, wanted, bal);
+  async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap> {
     const buying = sell.symbol === CASH_SYMBOL;
     const price = await this.priceOf(buying ? buy : sell);
-    const received = unitsOf(practiceQuote(buying ? 'buy' : 'sell', numberOf(amount, sell), price), buy);
+    const fitted = this.fit(sell, wanted, bal, buying ? 1 : price);
+    const given = numberOf(fitted.amount, sell);
+    const received = unitsOf(buying ? given / price : given * price, buy);
     if (received <= 0n) throw new Trouble({ code: 'nothingLeft' });
-    return { sellAmount: amount, quote: { provider: 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, fee: this.feeIn(sell, buying ? 1 : price) };
+    return { ...fitted, quote: { provider: 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, at: Date.now() };
   }
 
   /** Plays the steps; `work` is done at the moment a real request would be handed over. */
@@ -161,31 +161,22 @@ export class PracticeWallet implements Purse {
     const given = numberOf(sellAmount, sell);
     const got = numberOf(BigInt(quote.minBuyAmount), buy);
     // The price behind the quote that was just shown.
-    const price = buying ? Math.max(0, given - PRACTICE_FEE) / got : (got + PRACTICE_FEE) / given;
-    return this.play(step, options, () => this.books.trade(buying ? 'buy' : 'sell', buying ? buy.symbol : sell.symbol, given, price));
+    return this.play(step, options, () => this.books.trade(buying ? 'buy' : 'sell', buying ? buy.symbol : sell.symbol, given, buying ? given / got : got / given));
   }
 
   /** An order from the chat: the bot books it and tells the result there. */
   approve(orderId: string, step: Step, options: SendOptions = {}): Promise<Done> {
-    return this.play(step, options, async () => {
-      const { status, data } = await api<{ received?: number }>(`/api/order/${encodeURIComponent(orderId)}/approve`, {});
-      if (status !== 200) throw new Trouble({ code: 'orderClosed' });
-      return data.received;
-    });
+    return this.play(step, options, async () => (await ask<{ received?: number }>(`/api/order/${encodeURIComponent(orderId)}/approve`, {})).received);
   }
 
-  async prepareSend(token: TokenInfo, wanted: bigint | 'all', _to: Destination, bal: Balances): Promise<{ amount: bigint; fee: bigint }> {
-    const { have, amount } = this.amountOf(token, wanted, bal);
-    const fee = this.feeIn(token, await this.priceOf(token));
-    if (amount + fee <= have) return { amount, fee };
-    if (wanted !== 'all') throw new Trouble({ code: 'feeShort', fee: `${fromUnits(fee, token.decimals, 6)} ${token.symbol}` });
-    if (fee >= have) throw new Trouble({ code: 'nothingLeft' });
-    return { amount: have - fee, fee };
+  async prepareSend(token: TokenInfo, wanted: Wanted, _to: Destination, bal: Balances): Promise<Priced> {
+    return this.fit(token, wanted, bal, await this.priceOf(token));
   }
 
   async sendOut(token: TokenInfo, amount: bigint, to: Destination, _unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
+    const price = await this.priceOf(token);
     return this.play(step, options, async () => {
-      await this.books.send(token.symbol, numberOf(amount, token), numberOf(options.feeHint ?? 0n, token), to.kind === 'wallet');
+      await this.books.send(token.symbol, numberOf(amount, token), price, to.kind === 'wallet');
       return undefined;
     });
   }

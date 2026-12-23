@@ -2,6 +2,7 @@
 // Used by the bot server for balances and stop alerts. The price an order really gets always
 // comes from AnomaPay's own quote on the phone, never from here.
 import type { ChainSettings, TokenInfo } from './config.js';
+import { inTime } from './patience.js';
 import type { PriceSource } from './prices.js';
 
 interface Pair {
@@ -21,6 +22,8 @@ export class DexScreenerPrices implements PriceSource {
   private cache = new Map<string, Market & { at: number }>();
   /** When the whole list was last read without a gap. */
   private readAt = -Infinity;
+  /** Since when that does not succeed, if it does not. */
+  troubledSince?: number;
   private reading?: Promise<void>;
 
   constructor(
@@ -53,15 +56,22 @@ export class DexScreenerPrices implements PriceSource {
   private async readAll(): Promise<void> {
     // The endpoint takes at most 30 addresses per call.
     const calls = Array.from({ length: Math.ceil(this.chain.tokens.length / 30) }, (_, i) => this.chain.tokens.slice(i * 30, i * 30 + 30));
-    const came = await Promise.all(calls.map((tokens) => this.read(tokens)));
-    if (came.every(Boolean)) this.readAt = this.now();
+    // One part that does not come must not cost the others, nor the prices read a minute ago.
+    const came = await Promise.all(calls.map((tokens) => this.read(tokens).catch(() => false)));
+    if (came.every(Boolean)) {
+      this.readAt = this.now();
+      this.troubledSince = undefined;
+    } else this.troubledSince ??= this.now();
   }
 
   private async read(tokens: TokenInfo[]): Promise<boolean> {
-    const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`);
-    if (!res.ok) return false;
+    const pairs = await inTime(8_000, async (signal) => {
+      const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`, { signal });
+      return res.ok ? ((await res.json()) as Pair[]) : undefined;
+    });
+    if (!pairs) return false;
     const best = new Map<string, Market & { liquidity: number }>();
-    for (const p of (await res.json()) as Pair[]) {
+    for (const p of pairs) {
       const address = p.baseToken.address.toLowerCase();
       const price = Number(p.priceUsd);
       const liquidity = p.liquidity?.usd ?? 0;

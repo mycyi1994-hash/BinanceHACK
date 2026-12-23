@@ -1,7 +1,8 @@
 // Starts the bot: Telegram on one side, the conversation engine on the other.
 //   BOT_TOKEN          the token @BotFather gives (required)
 //   MODE               practice (default: pretend money only) or live (real accounts, and pretend
-//                      money for whoever wants to try first). Prices are real in both.
+//                      money for whoever wants to try first). Prices are real in both. Any other word
+//                      stops the start.
 //   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens).
 //                      On Railway it may be left out: the generated domain is used.
 //   PORT               port of the mini app server (default 8787)
@@ -26,7 +27,7 @@ import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
 import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
-import { Engine } from './engine.js';
+import { Engine, type Word } from './engine.js';
 import { Operator, anonymous } from './operator.js';
 import { createMiniAppServer } from './server.js';
 import { Sealer, Store } from './store.js';
@@ -40,7 +41,12 @@ if (!token) {
   console.error('BOT_TOKEN is missing. Create a bot with @BotFather in Telegram and set its token.');
   process.exit(1);
 }
-const mode = env.MODE === 'live' ? 'live' : 'practice';
+const mode = env.MODE?.trim().toLowerCase() || 'practice';
+if (mode !== 'live' && mode !== 'practice') {
+  // A slip of the finger must not leave people with pretend money who think it is real, or the other way round.
+  console.error(`MODE is "${env.MODE}". It has to be "live" or "practice".`);
+  process.exit(1);
+}
 // Railway names the service's public domain itself (without the https:// in front).
 const miniAppUrl = (env.MINIAPP_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : '')).replace(/\/+$/, '') || undefined;
 if (mode === 'live' && (!env.DATA_KEY || !miniAppUrl)) {
@@ -75,11 +81,12 @@ const freshSettings = async (): Promise<Settings | undefined> => {
 const chain = chainOf((mode === 'live' && (await freshSettings())) || SNAPSHOT, NETWORK);
 
 let watcher: Watcher | undefined;
+const prices = new DexScreenerPrices(chain);
 const engine = new Engine({
   store,
   sealer,
   chain,
-  prices: new DexScreenerPrices(chain),
+  prices,
   mode,
   miniAppUrl,
   refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
@@ -104,10 +111,12 @@ if (mode === 'live') {
     send,
     gasFunder: env.GAS_FUNDER_KEY ? privateKeyToAccount(env.GAS_FUNDER_KEY as `0x${string}`) : undefined,
     log: (line) => console.log(anonymous(line)),
+    onTrouble: (what, e) => operator.report(what, e),
   });
 }
 
 const HALF_A_MINUTE = 30_000;
+const TEN_MINUTES = 10 * 60_000;
 const timers: Array<ReturnType<typeof setInterval>> = [];
 /** Does `job` again and again, never twice at the same moment, and tells the operator when it breaks. */
 function every(ms: number, what: string, job: () => Promise<void>): void {
@@ -122,12 +131,26 @@ function every(ms: number, what: string, job: () => Promise<void>): void {
   );
 }
 
-// The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
-// buy is due. It never trades. One message that cannot be delivered does not hold up the others,
-// and it is said again in the next round.
-every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
-  await Promise.all((await engine.tick()).map(({ userId, reply, told }) => send(userId, [reply]).then(told, (e) => operator.report('A message could not be delivered', e))));
+/** One message that cannot be delivered does not hold up the others, and it is said again in the next round. */
+const sayAll = async (words: Word[]): Promise<void> =>
+  void (await Promise.all(words.map(({ userId, reply, told }) => send(userId, [reply]).then(told, (e) => operator.report('A message could not be delivered', e)))));
+
+/** Signs of life: when Telegram last answered, and when a round over prices and schedules was last finished. */
+const life = { telegram: Date.now(), round: Date.now() };
+bot.api.config.use(async (ask, method, payload, signal) => {
+  const answer = await ask(method, payload, signal);
+  if (answer.ok) life.telegram = Date.now();
+  return answer;
 });
+
+// The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
+// buy is due. It never trades.
+every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
+  await sayAll(await engine.tick());
+  life.round = Date.now();
+  if (prices.troubledSince && Date.now() - prices.troubledSince > TEN_MINUTES) operator.report('No prices for ten minutes', 'The price list (DexScreener) does not answer in full. Alerts, stop lines and orders wait for it.');
+});
+every(TEN_MINUTES, 'Better moments to trade could not be counted', async () => sayAll(await engine.moments()));
 
 if (watcher) {
   const eyes = watcher;
@@ -136,7 +159,7 @@ if (watcher) {
     const { read, unread } = await eyes.tick();
     if (read > 0 || unread === 0) lastRead = Date.now();
     // One missed round is normal: the reading server may be catching up with the chain.
-    else if (Date.now() - lastRead > 10 * 60_000) operator.report('No account could be read for ten minutes', "AnomaPay's reading server did not answer for any of them.");
+    else if (Date.now() - lastRead > TEN_MINUTES) operator.report('No account could be read for ten minutes', "AnomaPay's reading server did not answer for any of them.");
   });
 }
 
@@ -148,7 +171,7 @@ if (mode === 'live') {
   });
 }
 
-const port = Number(env.PORT ?? 8787);
+const port = Number(env.PORT || 8787);
 const server = createMiniAppServer({
   engine,
   store,
@@ -158,8 +181,9 @@ const server = createMiniAppServer({
   send,
   onHere: (userId) => watcher?.here(userId),
   onTrouble: (what, e) => operator.report(what, e),
-  onChanged: (userId, awaiting) => watcher?.soon(userId, awaiting),
+  onChanged: (userId) => watcher?.soon(userId),
   onGasAsked: async (userId) => (await watcher?.checkDeposit(userId))?.gasSent ?? false,
+  healthy: () => Date.now() - Math.min(life.telegram, life.round) < TEN_MINUTES,
 }).listen(port, () => {
   console.log(`mini app server on :${(server.address() as AddressInfo).port}`);
 });
@@ -191,6 +215,8 @@ for (let tries = 0; !stopping; tries++) {
     await bot.start();
     break;
   } catch (e) {
+    // Told to stop while it was waiting for Telegram: `stop` above finishes the work and ends the process.
+    if (stopping) break;
     // 409: the old copy is still listening. It is on its way out, so wait for it.
     if (codeOf(e) === 409 && tries < 20) {
       console.warn('Another copy of this bot is still running. Waiting for it to stop.');

@@ -73,7 +73,7 @@ export class Chat {
     /** Called after every answer. `trade` is set when the visitor has just traded. */
     private changed: (trade?: Step) => void,
   ) {
-    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s }, chain, prices: this.prices, mode: 'practice', crowd });
+    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s, fits: () => true }, chain, prices: this.prices, mode: 'practice', crowd });
     this.engine.see(ME, lang);
     this.engine.setZone(ME, Intl.DateTimeFormat().resolvedOptions().timeZone);
     at.log.replaceChildren();

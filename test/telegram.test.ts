@@ -264,11 +264,11 @@ describe('what the bot sends on its own', () => {
     await hear(text('buy 10 pepe'));
     const id = new URL(buttons()[0].web_app.url).searchParams.get('order')!;
     const card = store.order(id)!.messageId;
-    await send(5, engine.onOrderSent(5, id));
+    await send(5, engine.onOrder(5, id, { state: 'going' }));
     expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: card } });
     expect(calls.at(-1)!.payload.text).toContain('on its way');
     // The result is news, so it comes as a message of its own and makes the phone ring.
-    await send(5, engine.onOrderResult(5, id, { ok: true, received: 10 / PRACTICE_PRICES.PEPE }));
+    await send(5, engine.onOrder(5, id, { state: 'done', got: { symbol: 'PEPE', amount: 10 / PRACTICE_PRICES.PEPE } }));
     expect(calls.at(-1)!.method).toBe('sendMessage');
     expect(calls.at(-1)!.payload.text).toContain('You bought');
   });

@@ -30,14 +30,14 @@ const DAY = 86_400_000;
 const now = Date.now();
 const hash = (n: number) => `0x${String(n).padStart(64, '0')}` as const;
 const past: Step[] = [
-  { kind: 'in', at: now - 3 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1), seen: true },
-  { kind: 'trade', at: now - 2 * DAY, paid: { symbol: 'USDT', amount: 3.75 }, got: { symbol: 'PEPE', amount: 1_000_000 }, hash: hash(2), seen: true },
-  { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.05 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3), seen: true },
+  { kind: 'in', at: now - 3 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
+  { kind: 'trade', at: now - 2 * DAY, paid: { symbol: 'USDT', amount: 3.75 }, got: { symbol: 'PEPE', amount: 1_000_000 }, hash: hash(2) },
+  { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.05 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
 ];
 
 /** Goes through the app once and hands back a picture of each screen that is shown somewhere. */
 async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | 'approve' | 'others', Buffer>> {
-  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, costs: [['PEPE', 3.75], ['TSLAB', 5.05]] });
+  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past });
   const p = await stage.phone(world, { lang, scale: 2 });
   const shot = async () => (await p.waitForTimeout(700), p.screenshot());
   await p.goto(stage.web);

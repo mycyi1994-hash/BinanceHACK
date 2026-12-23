@@ -49,8 +49,8 @@ in October 2026. Both promised to pay it back.
 Privacy is hard to believe in, because it cannot be seen. Here one switch shows your account the way
 everybody else gets it: black bars for the address, the balance, the coins and the trades, next to what an
 ordinary bot would have given away. Below that stands what a stranger **can** still find, and who sees more
-than a stranger. After every trade the bot looks up the public record of it, searches it for your address
-and shows you both.
+than a stranger. Ask about your last trade, and its public record is fetched and searched for your address:
+you see what was read, and whether you are in it.
 
 ### 2. It says how well you are hidden, and how to hide better
 
@@ -200,8 +200,8 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
-| The code | 172 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 74 and 42 checks |
+| The code | 248 tests, no network needed |
+| The phone app and the web page | Pressed through in a real browser: 117 and 42 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 

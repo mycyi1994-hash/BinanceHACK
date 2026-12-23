@@ -3,13 +3,11 @@
 import { CASH_SYMBOL } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import { newBook, topUp } from '../core/practice.js';
-import { type Rules, DEFAULT_RULES } from '../core/rules.js';
+import { type Rules, DEFAULT_RULES, RULE_CHOICES } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
 import { type UserRecord, leaveAccount } from './records.js';
 import { type Reply, within } from './reply.js';
-
-const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   const { bookTag, clock, coin, hasAccount, lang, mode, money, o, practising, pricesOf, ready, screen, store, toMenu, words } = desk;
@@ -132,7 +130,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function withdraw(u: UserRecord): Reply {
     const w = words(u);
     const practice = practising(u);
-    const webApp = screen('?screen=withdraw');
+    const webApp = screen(`?screen=withdraw${practice ? '&practice=1' : ''}`);
     return { text: bookTag(u, practice) + (practice ? w.withdrawPractice : w.withdraw), buttons: [...(webApp ? [[{ text: w.b.openSend, webApp }]] : []), toMenu(u)] };
   }
 
@@ -186,7 +184,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** The person switched the bot's watching off on the phone: the see-only keys and what was read with them go. */
   function stopWatching(u: UserRecord): Reply[] {
     if (!hasAccount(u)) return [];
-    store.closeOrders(u.id);
+    store.dropOrders(u.id);
     store.update(u.id, (x) => {
       leaveAccount(x);
       x.plans = x.plans?.filter((p) => p.practice);

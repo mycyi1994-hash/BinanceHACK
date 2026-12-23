@@ -14,8 +14,8 @@ import { WORDS, type Words } from './texts.js';
 
 export interface EngineOptions {
   store: Records;
-  /** Encrypts the see-only keys before they are kept. */
-  sealer: { seal(plain: string): string };
+  /** Encrypts the see-only keys before they are kept. `fits`: whether it can open what was kept. */
+  sealer: { seal(plain: string): string; fits(sealed: string): boolean };
   chain: ChainSettings;
   prices: PriceSource;
   /** practice: pretend money only. live: real accounts too; their orders are signed on the phone. */
@@ -45,12 +45,15 @@ export function openDesk(o: EngineOptions) {
   const tokenOf = (symbol: string | undefined): TokenInfo | undefined => tradableTokens(chain).find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
   const screen = (query: string): string | undefined => (miniAppUrl ? `${miniAppUrl}/${query}` : undefined);
 
-  const hasAccount = (u: UserRecord): boolean => Boolean(u.account?.payAddress);
+  /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
+  const hasAccount = (u: UserRecord): boolean => mode === 'live' && Boolean(u.account?.payAddress);
   const practising = (u: UserRecord): boolean => Boolean(u.practice) && (u.practising === true || mode === 'practice');
   const ready = (u: UserRecord): boolean => practising(u) || hasAccount(u);
   /** The person's cash, holdings and past steps: the pretend ones or the real ones. */
   const money = (u: UserRecord, practice: boolean): Money => (practice ? u.practice! : u);
   const bookTag = (u: UserRecord, practice: boolean): string => (practice ? words(u).practiceTag : '');
+  /** Which money a button is about. It stays with the button, whatever the person switches to later. */
+  const markOf = (practice: boolean): 'p' | 'r' => (practice ? 'p' : 'r');
   /** Prices in cash. A coin whose price is not to be had is left out. */
   const pricesOf = async (symbols: string[]): Promise<Record<string, number>> => (symbols.length ? prices.prices(symbols).catch(() => ({})) : {});
   const priceOf = async (symbol: string): Promise<number | undefined> => (await pricesOf([symbol]))[symbol];
@@ -60,12 +63,13 @@ export function openDesk(o: EngineOptions) {
     return m.spent.day === dayIn(zone(u), clock()) ? m.spent.amount : 0;
   }
 
-  /** Adds a buy to (or takes it back from) what was spent today. Sells do not count. */
-  function countBuy(u: UserRecord, m: Money, spend: number): void {
-    m.spent = { day: dayIn(zone(u), clock()), amount: Math.max(0, spentToday(u, m) + spend) };
+  /** Adds a buy made at `at` to what was spent today, or takes one back. Another day's buy changes nothing. Sells do not count. */
+  function countBuy(u: UserRecord, m: Money, spend: number, at = clock()): void {
+    const today = dayIn(zone(u), clock());
+    if (dayIn(zone(u), at) === today) m.spent = { day: today, amount: Math.max(0, spentToday(u, m) + spend) };
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, toMenu, spentToday, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, spentToday, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

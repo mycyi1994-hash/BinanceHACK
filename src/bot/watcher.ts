@@ -6,7 +6,7 @@ import type { Hex, PrivateKeyAccount } from 'viem';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { balancesOf, loadSettled } from '../core/balance.js';
 import { type DepositState, depositState, sendGas } from '../core/chain.js';
-import { type ChainSettings, cashToken, exactUnits, toUnits } from '../core/config.js';
+import { type ChainSettings, cashToken, numberOf, toUnits } from '../core/config.js';
 import type { Engine, Reply } from './engine.js';
 import type { Records, ViewKeys } from './records.js';
 import type { Sealer } from './store.js';
@@ -24,6 +24,8 @@ export interface WatcherOptions {
   gasFunder?: PrivateKeyAccount;
   sendGas?: (from: PrivateKeyAccount, to: Hex, wei: bigint) => Promise<Hex>;
   log?: (line: string) => void;
+  /** Told when a message did not reach its chat. */
+  onTrouble?: (what: string, error: unknown) => void;
   now?: () => number;
 }
 
@@ -63,11 +65,11 @@ export class Watcher {
   /** The accounts to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
   private accounts() {
     const turn = this.round++ % QUIET_ROUNDS;
-    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt) < LATELY_MS || this.o.store.awaited(id).length > 0;
+    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt) < LATELY_MS || this.o.store.awaits(id);
     return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked && (close(u.id) || u.id % QUIET_ROUNDS === turn));
   }
 
-  /** Reads one hidden account from the chain and tells the user if money arrived. False: no settled picture was to be had. */
+  /** Reads one hidden account from the chain and tells its person what is new in it. False: no settled picture was to be had. */
   syncUser(userId: number): Promise<boolean> {
     // One read per account at a time: a second request joins the one already running.
     let run = this.running.get(userId);
@@ -83,29 +85,33 @@ export class Watcher {
     if (!account?.sealedViewKeys) return false;
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
-    const read = { discoveryPublicKey: keys.discoveryPublicKey as Hex, discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex };
+    const read = { discoveryPublicKey: keys.discoveryPublicKey as Hex, discoveryPrivateKey: keys.discoveryPrivateKey as Hex, encryptionPrivateKey: keys.encryptionPrivateKey as Hex, nullifierKey: keys.nullifierKey as Hex, payAddress: account.payAddress };
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
-    const unspent = await loadSettled(this.o.indexer, read, this.o.chain);
-    if (!unspent) return false;
+    const found = await loadSettled(this.o.indexer, read, this.o.chain);
+    if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
     if (!this.o.store.has(userId) || this.o.store.user(userId).account?.payAddress !== account.payAddress) return false;
-    const units = balancesOf(unspent, this.o.chain);
     const seen: Record<string, number> = {};
-    for (const [symbol, amount] of units) seen[symbol] = Number(exactUnits(amount, this.o.chain.tokens.find((t) => t.symbol === symbol)!.decimals));
-    await this.o.send(userId, await this.o.engine.onBalances(userId, seen));
+    for (const [symbol, units] of balancesOf(found.unspent, this.o.chain)) seen[symbol] = numberOf(units, this.o.chain.tokens.find((t) => t.symbol === symbol)!);
+    await this.say(userId, await this.o.engine.onBalances(userId, seen, found.steps));
     return true;
   }
 
+  /** The account has been read either way: a chat that cannot be reached does not count as a failed reading. */
+  private say(userId: number, replies: Reply[]): Promise<void> {
+    return this.o.send(userId, replies).catch((e) => this.o.onTrouble?.('A message could not be delivered', e));
+  }
+
   /**
-   * Reads again a few times after the phone says something changed; the chain needs a moment.
-   * `awaiting`: an order was just sent. AnomaPay needs about a minute for it, so the account is
-   * read every 15 seconds or so until well past that.
+   * Reads again a few times after the phone says something changed; the chain needs a moment. For
+   * a step that is still on its way AnomaPay needs about a minute, so then the account is read
+   * every 15 seconds or so until well past that.
    */
-  soon(userId: number, awaiting = false): void {
+  soon(userId: number): void {
     // The newest word replaces what was planned after an older one, so looks do not pile up.
     for (const t of this.planned.get(userId) ?? []) clearTimeout(t);
-    const at = awaiting || this.o.store.awaited(userId).length ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
+    const at = this.o.store.awaits(userId) ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000];
     const timers = at.map((ms) => setTimeout(() => void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`)), ms));
     for (const t of timers) t.unref();
     this.planned.set(userId, timers);
@@ -117,7 +123,7 @@ export class Watcher {
     if (!u.account?.depositAddress) return { gasSent: false };
     const token = cashToken(this.o.chain);
     const state = await this.readDeposit(u.account.depositAddress as Hex, token.address as Hex);
-    await this.o.send(userId, this.o.engine.onDepositWaiting(userId, Number(exactUnits(state.tokenBalance, token.decimals))));
+    await this.say(userId, this.o.engine.onDepositWaiting(userId, numberOf(state.tokenBalance, token)));
 
     // The deposit address must send one approval transaction in its life, and that needs a few
     // cents' worth of BNB. If a gas helper is configured it sends that once per deposit address,

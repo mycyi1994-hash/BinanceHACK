@@ -69,6 +69,10 @@ const en = {
     '✅ <b>Step 1 of 3 done: your account is open</b>\n\n' +
     'The key that moves money is on this phone and nowhere else. I hold see-only keys: I can read your balance to warn you in time, but I can never spend it.\n\n' +
     '<b>Step 2.</b> Write down your 24 words, then put in a little USDT.',
+  accountChanged:
+    '🔄 <b>The account behind this chat was changed</b>\n\n' +
+    'From now on I look after the account that was just chosen on your phone, and the deposit address has changed with it. The old account and its money are still there: its 24 words open it.\n\n' +
+    'If this was not you, somebody else is using your Telegram. Do not deposit anything, and look at the list of devices in Telegram’s settings.',
   languageSet: 'English from now on.',
 
   // ---------- menu and help ----------
@@ -115,16 +119,16 @@ const en = {
 
   // ---------- orders ----------
   buyCard: (c: Coin, spend: number, expected: number, px: number, onPhone: boolean) =>
-    `<b>Buy ${title(c)} with ${USDT(spend)}</b>\n\n${c.emoji} about ${some(expected, c)}\nPrice ${price(px)} USDT\n\nNothing is bought until you approve${onPhone ? ' on your phone' : ''}. This offer ends in 60 seconds.`,
+    `<b>Buy ${title(c)} with ${USDT(spend)}</b>\n\n${c.emoji} about ${some(expected, c)}\nPrice ${price(px)} USDT\n\nNothing is bought until you approve${onPhone ? ' on your phone' : ''}. You have 3 minutes, and the price is looked up again at that moment.`,
   sellCard: (c: Coin, units: number, share: number, expected: number, change: number | undefined, onPhone: boolean) =>
-    `<b>Sell ${some(units, c)}</b>${share >= 1 ? ' (all of it)' : ` (${Math.round(share * 100)}% of it)`}\n\n💵 about ${USDT(expected)}${change === undefined ? '' : `\nThat is ${percent(change)} against what you paid`}\n\nNothing is sold until you approve${onPhone ? ' on your phone' : ''}. This offer ends in 60 seconds.`,
+    `<b>Sell ${some(units, c)}</b>${share >= 1 ? ' (all of it)' : ` (${Math.round(share * 100)}% of it)`}\n\n💵 about ${USDT(expected)}${change === undefined ? '' : `\nThat is ${percent(change)} against what you paid`}\n\nNothing is sold until you approve${onPhone ? ' on your phone' : ''}. You have 3 minutes, and the price is looked up again at that moment.`,
   noPrice: (c: Coin) => `I could not get a price for ${title(c)} just now. Please try again in a moment.`,
   refusedMoney: (have: number, want: number) => `You have ${USDT(have)} to spend, and this order needs ${USDT(want)}. No order was made.`,
   refusedTrade: (limit: number, want: number) => `You set a limit of ${USDT(limit)} per buy, and this order is ${USDT(want)}. No order was made.`,
   refusedDay: (limit: number, spent: number, total: number) => `You set a limit of ${USDT(limit)} per day. You have spent ${USDT(spent)} today, and this order would make it ${USDT(total)}. No order was made.`,
   orderGone: 'I cannot find that order.',
   orderClosed: 'That order is already closed.',
-  orderExpired: 'The 60 seconds are over and the price may have moved. Ask for a new one.',
+  orderExpired: 'The 3 minutes are over and the price may have moved. Ask for a new one.',
   orderChanged: 'Your balance or your limits changed after I showed this order, so it was not made.',
   approveOnPhone: 'Real orders are approved on your phone: press the button under the order.',
   cancelled: 'Cancelled. Nothing was traded.',
@@ -133,21 +137,35 @@ const en = {
   unknownOutcome: (c: Coin) =>
     `⏳ <b>AnomaPay took your ${title(c)} order, but I cannot see how it ended yet</b>\n\nPlease do not order it again now, or it may happen twice. I will tell you here as soon as it shows on the chain.`,
   failed: (reason: string) => `⚠️ <b>The order did not go through</b>\n\n${esc(reason)}\n\nSend <code>balance</code> in a moment to see what the chain says you have.`,
-  vanished: (c: Coin) => `⚠️ <b>Your ${title(c)} order did not show up on the chain within 10 minutes</b>\n\nI treat it as not done and closed it. Send <code>balance</code> to see what the chain says you have.`,
+  step: {
+    buying: (c: Coin) => `Buying ${title(c)}`,
+    selling: (c: Coin) => `Selling ${title(c)}`,
+    sending: (what: string) => `Sending ${esc(what)}`,
+    adding: (what: string) => `Moving ${esc(what)} into your hidden account`,
+  },
+  lost: (step: string, minutes: number) =>
+    `⚠️ <b>${step}: nothing of it on the chain after ${minutes} minutes</b>\n\nI treat it as not done and have stopped waiting. Send <code>balance</code> to see what the chain says you have.`,
   bought: (c: Coin, got: number, paid: number) => `✅ <b>You bought ${some(got, c)}</b> for ${USDT(paid)}`,
   sold: (c: Coin, units: number, got: number) => `✅ <b>You sold ${some(units, c)}</b> for ${USDT(got)}`,
   cashLeft: (money: number) => `\nYou have ${USDT(money)} left`,
   soonInBalance: '\nYour balance follows as soon as the chain shows it, usually within a minute.',
+  elsewhere: (side: 'buy' | 'sell') =>
+    `${side === 'buy' ? ', fee included' : '. The fee is part of what you gave'}.\n\nThis was done with your account but not through me, for example on another device.`,
   record: (r: RecordLine, practice: boolean, first: boolean) =>
     `\n\n👁️ ${practice ? 'In a real trade, this is all everyone else would see' : 'This is all everyone else sees'}:\n<blockquote>Paid  ${esc(r.paid)}\nGot  ${esc(r.got)}\nTrader  ${BAR}</blockquote>` +
     (first ? '\nWith an ordinary trading bot, your wallet address would stand where the black bar is.' : ''),
-  linkLater: 'Here is the public record of your last trade. It shows what was traded and when. It does not say who.',
+  swapped: (paid: string, got: string) => `🔁 <b>${esc(paid)} became ${esc(got)}</b>\n\nThis was done with your account but not through me, for example on another device.`,
 
   // ---------- money in and out ----------
   arrived: (n: number, total: number, first: boolean) =>
     `💵 <b>${USDT(n)} is in your hidden account</b>\n\nYou can use ${USDT(total)}.` +
     (first ? '\n\n<b>Step 3 of 3.</b> Make a first small trade, for example <code>buy 5 PEPE</code>.' : '') +
     '\n\n👁️ A stranger can see that this money came in, but not what you do with it. If you trade right away, the two are easy to connect. Later, when others have traded too, it is harder.',
+  arrivedCoin: (what: string) => `📥 <b>${esc(what)} came into your hidden account</b>\n\nTo tell you about gain and loss, I count it as bought at the price of this moment.`,
+  sentOut: (what: string, open: boolean) =>
+    `✅ <b>${esc(what)} has been sent</b>\n\n👁️ ${open ? 'A stranger can see the amount and the address it went to, but not that it came from you.' : 'A stranger cannot see who paid whom.'}`,
+  leftUnasked: (what: string) =>
+    `⚠️ <b>${esc(what)} left your hidden account</b>\n\nYour phone did not tell me about it. If you sent it yourself, all is well. If not, somebody else has your 24 words: open a new account in the wallet’s settings and send the rest there at once.`,
   waiting: (n: number) =>
     `📥 <b>${USDT(n)} has arrived at your deposit address</b>\n\nIt is still at an ordinary address that everyone can see. One tap moves it into your hidden account. Only your phone can sign that.`,
   deposit: (address: string) =>
@@ -234,6 +252,7 @@ const en = {
   planSet: (line: string, next: string, zone: string) => `🗓️ I will ask you, and only ask:\n${line}\n\nFirst time: ${next} (${esc(zone)}). Every buy still needs your approval.`,
   planDue: (c: Coin, n: number, when: string, px: number | undefined) =>
     `🗓️ <b>Time for your scheduled buy</b>\n\n${c.emoji} ${USDT(n)} of ${title(c)}, ${when}${px === undefined ? '' : `\nPrice now ${price(px)} USDT`}\n\nNothing is bought until you approve.`,
+  planMissed: (line: string, when: string) => `🗓️ <b>A scheduled buy was missed</b>\n\n${line}\n\nI could not ask you on ${when}. I will ask again next time.`,
   planSkipped: 'Skipped. I will ask again next time.',
   planStopped: 'Stopped. I will not ask for this one again.',
   tooManyPlans: 'I keep up to 10 scheduled buys. Please stop one first.',
@@ -313,6 +332,10 @@ const ko: Words = {
     '✅ <b>3단계 중 1단계 끝: 계좌가 생겼습니다</b>\n\n' +
     '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 잔고를 보고 제때 알려 드릴 수는 있어도, 돈을 쓸 수는 없습니다.\n\n' +
     '<b>2단계.</b> 24개 단어를 적어 두고, USDT를 조금 넣어 보세요.',
+  accountChanged:
+    '🔄 <b>이 대화에 연결된 계좌가 바뀌었습니다</b>\n\n' +
+    '이제부터 방금 폰에서 고른 계좌를 지켜봅니다. 입금 주소도 함께 바뀌었습니다. 전에 쓰던 계좌와 그 돈은 그대로 있고, 그 계좌의 24개 단어로 다시 열 수 있습니다.\n\n' +
+    '직접 바꾼 것이 아니라면 다른 사람이 내 텔레그램을 쓰고 있는 것입니다. 아무것도 입금하지 말고, 텔레그램 설정에서 기기 목록을 확인하세요.',
   languageSet: '이제부터 한국어로 말하겠습니다.',
 
   menu: '<b>무엇을 할까요?</b>\n\n버튼을 누르거나, 이렇게 보내세요.\n<code>페페 10달러 사</code>\n<code>페페 절반 팔아</code>\n<code>비앤비 1000 넘으면 알려줘</code>\n<code>매일 9시 비앤비 5달러 사줘</code>',
@@ -355,16 +378,16 @@ const ko: Words = {
   notHeld: (c) => `${title(c)}: 가지고 있지 않습니다.`,
 
   buyCard: (c, spend, expected, px, onPhone) =>
-    `<b>${USDT(spend)}로 ${title(c)} 사기</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '폰에서 ' : ''}승인해야 삽니다. 이 가격은 60초 동안만 유효합니다.`,
+    `<b>${USDT(spend)}로 ${title(c)} 사기</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '폰에서 ' : ''}승인해야 삽니다. 3분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   sellCard: (c, units, share, expected, change, onPhone) =>
-    `<b>${some(units, c)} 팔기</b>${share >= 1 ? ' (전부)' : ` (가진 것의 ${Math.round(share * 100)}%)`}\n\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '폰에서 ' : ''}승인해야 팝니다. 이 가격은 60초 동안만 유효합니다.`,
+    `<b>${some(units, c)} 팔기</b>${share >= 1 ? ' (전부)' : ` (가진 것의 ${Math.round(share * 100)}%)`}\n\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '폰에서 ' : ''}승인해야 팝니다. 3분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   noPrice: (c) => `${title(c)} 가격을 지금 가져오지 못했습니다. 잠시 뒤 다시 해 주세요.`,
   refusedMoney: (have, want) => `쓸 수 있는 돈은 ${USDT(have)}인데 이 주문은 ${USDT(want)}입니다. 주문을 넣지 않았습니다.`,
   refusedTrade: (limit, want) => `한 번에 ${USDT(limit)}까지만 사도록 정해 두셨는데 이 주문은 ${USDT(want)}입니다. 주문을 넣지 않았습니다.`,
   refusedDay: (limit, spent, total) => `하루에 ${USDT(limit)}까지만 사도록 정해 두셨습니다. 오늘 이미 ${USDT(spent)}를 썼고, 이 주문까지 하면 ${USDT(total)}가 됩니다. 주문을 넣지 않았습니다.`,
   orderGone: '그 주문을 찾지 못했습니다.',
   orderClosed: '이미 끝난 주문입니다.',
-  orderExpired: '60초가 지나 가격이 바뀌었을 수 있습니다. 새 가격을 받으세요.',
+  orderExpired: '3분이 지나 가격이 바뀌었을 수 있습니다. 새 가격을 받으세요.',
   orderChanged: '주문을 보여 드린 뒤에 잔고나 한도가 바뀌어서 이 주문은 넣지 않았습니다.',
   approveOnPhone: '진짜 주문은 폰에서 승인합니다. 주문 아래 버튼을 눌러 주세요.',
   cancelled: '취소했습니다. 아무것도 거래하지 않았습니다.',
@@ -373,20 +396,32 @@ const ko: Words = {
   unknownOutcome: (c) =>
     `⏳ <b>AnomaPay가 ${title(c)} 주문을 받았는데, 어떻게 끝났는지 아직 안 보입니다</b>\n\n지금 다시 주문하지 마세요. 같은 거래가 두 번 될 수 있습니다. 체인에 나타나는 대로 여기로 알려 드립니다.`,
   failed: (reason) => `⚠️ <b>주문이 끝까지 가지 못했습니다</b>\n\n${esc(reason)}\n\n잠시 뒤 <code>잔고</code>라고 보내면 체인에 실제로 있는 값을 보여 드립니다.`,
-  vanished: (c) => `⚠️ <b>${title(c)} 주문이 10분이 지나도 체인에 나타나지 않았습니다</b>\n\n거래되지 않은 것으로 보고 닫았습니다. <code>잔고</code>라고 보내면 체인에 실제로 있는 값을 보여 드립니다.`,
+  step: {
+    buying: (c) => `${title(c)} 사기`,
+    selling: (c) => `${title(c)} 팔기`,
+    sending: (what) => `${esc(what)} 보내기`,
+    adding: (what) => `숨은 계좌로 ${esc(what)} 옮기기`,
+  },
+  lost: (step, minutes) =>
+    `⚠️ <b>${step}: ${minutes}분이 지나도 체인에 나타나지 않았습니다</b>\n\n되지 않은 것으로 보고 더 기다리지 않습니다. <code>잔고</code>라고 보내면 체인에 실제로 있는 값을 보여 드립니다.`,
   bought: (c, got, paid) => `✅ <b>${some(got, c)} 샀습니다</b>\n쓴 돈 ${USDT(paid)}`,
   sold: (c, units, got) => `✅ <b>${some(units, c)} 팔았습니다</b>\n받은 돈 ${USDT(got)}`,
   cashLeft: (money) => `, 남은 돈 ${USDT(money)}`,
   soonInBalance: '\n잔고에는 체인에서 확인되는 대로 반영됩니다. 보통 1분 안입니다.',
+  elsewhere: (side) => `${side === 'buy' ? ' (수수료 포함)' : '\n판 양에는 수수료가 들어 있습니다.'}\n\n이 봇을 거치지 않고 내 계좌로 한 거래입니다. 예를 들면 다른 기기에서 한 것입니다.`,
   record: (r, practice, first) =>
     `\n\n👁️ ${practice ? '진짜 거래였다면 남들에게는 이것만 보입니다' : '남들에게는 이것만 보입니다'}\n<blockquote>낸 것  ${esc(r.paid)}\n받은 것  ${esc(r.got)}\n거래한 사람  ${BAR}</blockquote>` +
     (first ? '\n보통 거래 봇이었다면 검은 줄 자리에 내 지갑 주소가 적혔을 것입니다.' : ''),
-  linkLater: '방금 거래의 공개 기록입니다. 무엇을 언제 거래했는지는 나오지만, 누가 했는지는 나오지 않습니다.',
+  swapped: (paid, got) => `🔁 <b>${esc(paid)} → ${esc(got)}</b>\n\n이 봇을 거치지 않고 내 계좌에서 바꾼 것입니다. 예를 들면 다른 기기에서 한 것입니다.`,
 
   arrived: (n, total, first) =>
     `💵 <b>숨은 계좌에 ${USDT(n)}가 들어왔습니다</b>\n\n쓸 수 있는 돈은 ${USDT(total)}입니다.` +
     (first ? '\n\n<b>3단계 중 3단계.</b> 작은 거래를 한 번 해 보세요. 예: <code>페페 5달러 사</code>' : '') +
     '\n\n👁️ 이 돈이 들어온 것은 남도 볼 수 있지만, 이 돈으로 무엇을 하는지는 못 봅니다. 다만 지금 바로 거래하면 둘을 짝짓기 쉽습니다. 남들도 거래한 뒤라면 어려워집니다.',
+  arrivedCoin: (what) => `📥 <b>숨은 계좌에 들어왔습니다: ${esc(what)}</b>\n\n손익을 알려 드릴 때는 지금 가격에 산 것으로 셉니다.`,
+  sentOut: (what, open) => `✅ <b>${esc(what)} 보냈습니다</b>\n\n👁️ ${open ? '금액과 받은 주소는 남에게 보이지만, 누가 보냈는지는 보이지 않습니다.' : '누가 누구에게 보냈는지 남에게 보이지 않습니다.'}`,
+  leftUnasked: (what) =>
+    `⚠️ <b>숨은 계좌에서 나갔습니다: ${esc(what)}</b>\n\n폰에서 알려 온 적이 없는 돈입니다. 직접 보냈다면 괜찮습니다. 아니라면 다른 사람이 내 24개 단어를 가지고 있는 것입니다. 지갑 설정에서 새 계좌를 만들고 남은 돈을 바로 그리로 보내세요.`,
   waiting: (n) =>
     `📥 <b>입금 주소에 ${USDT(n)}가 도착했습니다</b>\n\n아직은 누구나 볼 수 있는 보통 주소에 있습니다. 한 번만 더 누르면 숨은 계좌로 옮겨집니다. 이 서명은 폰에서만 할 수 있습니다.`,
   deposit: (address) =>
@@ -470,6 +505,7 @@ const ko: Words = {
   planSet: (line, next, zone) => `🗓️ 때가 되면 물어보겠습니다. 물어보기만 합니다.\n${line}\n\n첫 번째: ${next} (${esc(zone)}). 살 때마다 승인이 필요합니다.`,
   planDue: (c, n, when, px) =>
     `🗓️ <b>예약한 매수 시간입니다</b>\n\n${c.emoji} ${title(c)} ${USDT(n)}어치, ${when}${px === undefined ? '' : `\n지금 가격 ${price(px)} USDT`}\n\n승인하기 전에는 아무것도 사지 않습니다.`,
+  planMissed: (line, when) => `🗓️ <b>예약한 매수를 놓쳤습니다</b>\n\n${line}\n\n${when}에 물어봤어야 하는데 그러지 못했습니다. 다음 때에 다시 물어보겠습니다.`,
   planSkipped: '이번은 건너뜁니다. 다음 때에 다시 물어보겠습니다.',
   planStopped: '끝냈습니다. 이 예약은 다시 묻지 않습니다.',
   tooManyPlans: '예약은 10개까지 걸 수 있습니다. 먼저 하나를 끝내 주세요.',

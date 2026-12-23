@@ -129,20 +129,21 @@ describe('trying it with pretend money', () => {
     expect(r[0]).toMatchObject({ edit: true, card: expect.any(String) });
     expect(store.user(1).practice!.cash).toBe(100); // nothing happens before approval
     r = await press(r, 'Approve');
-    const coins = (25 - PRACTICE_FEE) / PRACTICE_PRICES.PEPE;
+    // As with AnomaPay the fee comes on top: 25 USDT are turned into coins, a little more is paid.
+    const coins = 25 / PRACTICE_PRICES.PEPE;
     expect(said(r)).toContain('You bought');
-    expect(said(r)).toContain('You have 75 USDT left');
+    expect(said(r)).toContain('You have 74.97 USDT left');
     // The same trade as everyone else sees it: what was paid, what came back, and a bar for the name.
     expect(said(r)).toMatch(/Paid {2}25 USDT\nGot {2}[\d,]+ PEPE\nTrader {2}█+/);
     expect(said(r)).toContain('your wallet address would stand where the black bar is');
-    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'PEPE', amount: coins, cost: 25 });
+    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'PEPE', amount: coins, cost: 25 + PRACTICE_FEE });
     // The real account knows nothing of it.
     expect(store.user(1)).toMatchObject({ cash: 0, positions: [] });
 
     r = await engine.onText(1, 'balance');
     expect(said(r)).toContain('Practice');
     expect(said(r)).toContain('only you see this');
-    expect(said(r)).toMatch(/🐸 PEPE {2}2,6\d\d,\d\d\d PEPE, 24\.97 USDT, −0\.1%/);
+    expect(said(r)).toMatch(/🐸 PEPE {2}2,6\d\d,\d\d\d PEPE, 25 USDT, −0\.1%/);
 
     expect(await round(engine)).toEqual([]);
     prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
@@ -159,7 +160,7 @@ describe('trying it with pretend money', () => {
     // Only the first trade explains the bar.
     expect(said(r)).not.toContain('would stand where the black bar is');
     expect(store.user(1).practice!.positions).toEqual([]);
-    expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * PRACTICE_PRICES.PEPE * 0.88 - PRACTICE_FEE, 9);
+    expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * PRACTICE_PRICES.PEPE * 0.88 - 2 * PRACTICE_FEE, 9);
   });
 
   it('works the same in Korean, typed', async () => {
@@ -207,20 +208,22 @@ describe('trying it with pretend money', () => {
     expect(said(await press(first, 'Approve'))).toContain('already closed');
 
     r = await engine.onText(1, 'buy 20 pepe');
-    tick(61_000);
+    tick(2 * 60_000 + 50_000);
+    expect(store.order(r[0].card!)!.status).toBe('pending');
+    tick(11_000);
     r = await press(r, 'Approve');
-    expect(said(r)).toContain('60 seconds are over');
-    expect(money()).toBe(170);
+    expect(said(r)).toContain('The 3 minutes are over');
+    expect(money()).toBeCloseTo(170 - PRACTICE_FEE, 9);
     // "Ask for a new price" makes a fresh order for the same amount.
     expect(said(await press(r, 'Ask for a new price'))).toContain('Buy Pepe (PEPE) with 20 USDT');
 
     r = await engine.onText(1, 'buy 20 pepe');
     expect(said(await press(r, 'Cancel'))).toContain('Nothing was traded');
-    expect(money()).toBe(170);
+    expect(money()).toBeCloseTo(170 - PRACTICE_FEE, 9);
 
     await engine.onButton(1, 'set:maxPerDay:off');
     await engine.onButton(1, 'set:maxPerTrade:off');
-    expect(said(await engine.onText(1, 'buy 500 pepe'))).toContain('You have 170 USDT to spend');
+    expect(said(await engine.onText(1, 'buy 500 pepe'))).toContain('You have 169.97 USDT to spend');
   });
 
   it('counts the daily limit by the person’s own day', async () => {
@@ -254,7 +257,7 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toContain('You have no account here yet');
     expect(find(r, 'pretend money').data).toBe('practice:on');
     expect(find(r, 'real account').webApp).toBe('https://example.test/?screen=create');
-    expect(store.awaited(1)).toEqual([]);
+    expect(store.openOrders(1)).toEqual([]);
     // Reading along is free: the list and the help need no account.
     expect(said(await engine.onText(1, 'stocks'))).toContain('Tesla');
     expect(said(await engine.onText(1, 'help'))).toContain('not made by Anoma');
@@ -273,15 +276,17 @@ describe('trying it with pretend money', () => {
     let book = newBook(1);
     expect(book).toMatchObject({ cash: 100, positions: [], trail: [{ kind: 'in' }] });
     const bought = practiceTrade(book, 'buy', 'PEPE', 10, 0.00001, 2);
-    expect(bought.received).toBeCloseTo((10 - PRACTICE_FEE) / 0.00001, 6);
+    expect(bought.received).toBeCloseTo(10 / 0.00001, 6);
+    expect(bought.book.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
     book = bought.book;
     expect(() => practiceTrade(book, 'buy', 'PEPE', 91, 0.00001, 3)).toThrow('not-enough');
     expect(() => practiceTrade(book, 'sell', 'TSLAB', 1, 400, 3)).toThrow('not-enough');
-    const half = practiceSend(book, 'PEPE', bought.received / 2, true, 4);
-    expect(half.positions[0].amount).toBeCloseTo(bought.received / 2, 6);
+    const half = practiceSend(book, 'PEPE', bought.received / 2, true, 4, 0.00001);
+    expect(half.positions[0].amount).toBeCloseTo(bought.received / 2 - PRACTICE_FEE / 0.00001, 6);
     expect(half.trail!.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'PEPE' } });
-    // Sent to another hidden account, there is nothing a stranger could find.
-    expect(practiceSend(book, 'USDT', 5, false, 4).trail).toEqual(book.trail);
+    // Sent to another hidden account, there is nothing a stranger could find, and the step says so.
+    expect(practiceSend(book, 'USDT', 5, false, 4).trail!.at(-1)).toMatchObject({ kind: 'out', open: false });
+    expect(half.trail!.at(-1)!.open).toBe(true);
     expect(() => practiceSend(book, 'USDT', 1000, true, 4)).toThrow('not-enough');
     // The list of steps does not grow without end.
     let trail = book.trail;
@@ -347,7 +352,7 @@ describe('scheduled buys', () => {
     r = await press([due[0].reply], '사기');
     expect(said(r)).toContain('가격 900 USDT');
     r = await press(r, '승인');
-    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 });
+    expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 + PRACTICE_FEE });
 
     tick(86_400_000);
     const next = await round(engine);
@@ -371,11 +376,16 @@ describe('scheduled buys', () => {
     expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 29, 0));
   });
 
-  it('skip a turn that was missed by hours, and keep to the per-buy limit', async () => {
-    const { engine, practising, tick } = setup();
+  it('say so when a turn was missed by hours instead of asking then, and keep to the per-buy limit', async () => {
+    const { engine, store, practising, tick } = setup();
     await practising();
     await engine.onText(1, 'buy 5 bnb every day at 9');
     tick(6 * 3600_000 + 7 * 3600_000); // the bot was off from before nine until sixteen
+    const missed = await round(engine);
+    expect(missed.map((m) => m.reply.text).join()).toMatch(/A scheduled buy was missed[^]*5 USDT of BNB, every day at 09:00[^]*I could not ask you on/);
+    // There is nothing to approve in it.
+    expect(missed[0].reply.buttons!.flat().map((b) => b.data)).toEqual(['plans']);
+    expect(store.openOrders(1)).toEqual([]);
     expect(await round(engine)).toEqual([]);
     tick(17 * 3600_000);
     expect(await round(engine)).toHaveLength(1);
@@ -395,11 +405,15 @@ describe('the stranger’s view', () => {
     expect(said(r)).toContain('If you traded right now');
     tick(3 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    // Too short a time to count anybody without giving away which trade is meant.
+    expect(said(await engine.onText(1, 'what others see'))).toContain('Easily. The trade came only 3 minutes after the money went in.');
+    tick(22 * 60_000);
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     r = await engine.onText(1, 'what others see');
     expect(said(r)).toMatch(/an address put 100 USDT into AnomaPay/);
     expect(said(r)).toMatch(/someone swapped 10 USDT for 1,06\d,\d\d\d PEPE\. No name\./);
-    // Six new records in between, five of them this account's own.
-    expect(said(r)).toContain('Easily. The trade came 3 minutes after the money went in, and almost nobody else used AnomaPay in between.');
+    // Six new records in between, four of them from this account's own first trade.
+    expect(said(r)).toContain('Easily. The trade came 25 minutes after the money went in, and almost nobody else used AnomaPay in between.');
     expect(said(r)).toContain('To hide better');
     expect(said(r)).toContain('11,659, 18 of them from the last 24 hours');
     expect(said(r)).toContain('rule of thumb, not a proof');
@@ -411,7 +425,8 @@ describe('the stranger’s view', () => {
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남의 눈'));
-    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 395개 남겼고');
+    // Four of the 400 are the trade's own.
+    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 396개 남겼고');
     expect(r).not.toContain('더 잘 숨으려면');
 
     const broken = setup({ crowd: { read: async () => Promise.reject(new Error('down')), between: async () => Promise.reject(new Error('down')) } });

@@ -8,9 +8,19 @@ export function seedToWords(seed: Uint8Array): string {
   return entropyToMnemonic(seed, wordlist);
 }
 
+/** The words in a typed text. Numbers, commas and line breaks between them do not matter: many people number their paper. */
+export const wordsIn = (text: string): string[] => text.toLowerCase().split(/[\s\d.,;:()-]+/).filter(Boolean);
+
+/** The first word that is in no list, with its place (from 1). */
+export function oddWord(words: string[]): { place: number; word: string } | undefined {
+  const at = words.findIndex((x) => !wordlist.includes(x));
+  return at < 0 ? undefined : { place: at + 1, word: words[at] };
+}
+
 /** Returns the seed, or null when the words are not a valid 24-word backup. */
-export function wordsToSeed(words: string): Uint8Array<ArrayBuffer> | null {
-  const clean = words.trim().toLowerCase().split(/\s+/).join(' ');
-  if (clean.split(' ').length !== 24 || !validateMnemonic(clean, wordlist)) return null;
+export function wordsToSeed(text: string): Uint8Array<ArrayBuffer> | null {
+  const words = wordsIn(text);
+  const clean = words.join(' ');
+  if (words.length !== 24 || !validateMnemonic(clean, wordlist)) return null;
   return new Uint8Array(mnemonicToEntropy(clean, wordlist)) as Uint8Array<ArrayBuffer>;
 }

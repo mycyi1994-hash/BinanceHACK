@@ -25,15 +25,15 @@ export const check = (label: string, ok: boolean, detail = '') => {
 /** Runs all acts side by side, prints the result and ends the program: 1 if anything failed. */
 export async function perform(acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, extra: () => string = () => ''): Promise<never> {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+  const chosen = Object.entries(acts).filter(([name]) => !only || name.includes(only));
+  if (!chosen.length) check(`an act with "${only}" in its name`, false, Object.keys(acts).join(', '));
   await Promise.all(
-    Object.entries(acts)
-      .filter(([name]) => !only || name.includes(only))
-      .map(([name, act]) =>
-        act().catch((e) => {
-          failed++;
-          console.log(`FAIL ${name} stopped: ${String(e).slice(0, 600)}`);
-        }),
-      ),
+    chosen.map(([name, act]) =>
+      act().catch((e) => {
+        failed++;
+        console.log(`FAIL ${name} stopped: ${String(e).slice(0, 600)}`);
+      }),
+    ),
   );
   const errors = worlds.flatMap((w) => w.errors);
   console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${extra()} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`);

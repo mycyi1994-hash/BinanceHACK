@@ -1,8 +1,9 @@
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
-import { createMiniAppServer } from '../src/bot/server.js';
+import { type ServerOptions, createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
@@ -20,24 +21,26 @@ describe('mini app server', () => {
   const crowd = { read: async () => ({ total: 11_659, day: 18, week: 280, at: Date.now() }), between: async () => 5 };
   const engine = new Engine({ store, sealer, chain: chainOf(SNAPSHOT), prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd });
   const changed: number[] = [];
-  const awaited: number[] = [];
   const gasAsked: number[] = [];
-  const server = createMiniAppServer({
+  const trouble: string[] = [];
+  const options: ServerOptions = {
     engine,
     store,
     botToken: BOT_TOKEN,
     mode: 'live',
-    staticDir: new URL('../miniapp', import.meta.url).pathname,
+    staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
     send: async (userId, replies) => void (replies.length && sent.push({ userId, replies })),
-    onChanged: (userId, awaiting) => void (changed.push(userId), awaiting && awaited.push(userId)),
+    onChanged: (userId) => void changed.push(userId),
+    onTrouble: (what) => void trouble.push(what),
     onGasAsked: async (userId) => {
       gasAsked.push(userId);
       return true;
     },
     limiter: new Limiter(40, 3_600_000),
-  });
+  };
+  const server = createMiniAppServer(options);
   let base = '';
-  const as = (userId: number, language_code = 'en') => ({ 'x-telegram-init-data': signInitData({ id: userId, language_code }, BOT_TOKEN), 'content-type': 'application/json' });
+  const as = (userId: number, language_code = 'en', signedAt = Date.now()) => ({ 'x-telegram-init-data': signInitData({ id: userId, language_code }, BOT_TOKEN, Math.floor(signedAt / 1000)), 'content-type': 'application/json' });
   const call = async (userId: number, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fetch(`${base}/api/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { ...as(userId), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: (await res.json()) as any };
@@ -121,13 +124,13 @@ describe('mini app server', () => {
     const seen = await (await fetch(`${base}/api/order/${id}`, { headers: as(7) })).json();
     expect(seen).toMatchObject({ side: 'buy', symbol: 'PEPE', sellAmount: '30', status: 'pending' });
 
-    const done = { ok: true, received: 3_000_000, txHash: '0xabc' };
+    const done = { state: 'done', got: { symbol: 'PEPE', amount: 3_000_000 }, hash: `0x${'AB'.repeat(32)}` };
     expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(9), body: JSON.stringify(done) })).status).toBe(404);
     changed.length = 0;
     const chats = sent.length;
     expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify(done) })).status).toBe(200);
-    expect(sent.at(-1)!.replies[0].text).toContain('You bought');
-    expect(store.order(id)!.status).toBe('filled');
+    expect(sent.at(-1)!.replies[0].text).toContain('You bought 3,000,000 PEPE');
+    expect(store.order(id)).toMatchObject({ status: 'filled', txHash: `0x${'ab'.repeat(32)}` });
     // A phone cannot change the balance the bot shows: that is read from the chain, which is asked right away.
     expect(store.user(7)).toMatchObject({ cash: 100, positions: [] });
     expect(changed).toEqual([7]);
@@ -143,7 +146,7 @@ describe('mini app server', () => {
     const offer = await engine.onText(7, 'buy 20 pepe');
     const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
     changed.length = 0;
-    const res = await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: false, pending: true, error: 'no answer in time' }) });
+    const res = await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ state: 'unknown', reason: 'no answer in time' }) });
     expect(res.status).toBe(200);
     expect(store.order(id)!.status).toBe('unknown');
     expect(sent.at(-1)!.replies[0].text).toContain('do not order it again');
@@ -152,38 +155,50 @@ describe('mini app server', () => {
     // A plain failure is still a failure.
     const again = await engine.onText(7, 'buy 20 pepe');
     const id2 = new URL(again[0].buttons![0][0].webApp!).searchParams.get('order')!;
-    await fetch(`${base}/api/order/${id2}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: false, error: 'slippage' }) });
+    await fetch(`${base}/api/order/${id2}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ state: 'failed', reason: '<b>slippage</b>' }) });
     expect(store.order(id2)!.status).toBe('failed');
+    // Said in the phone's words, but as plain text.
+    expect(sent.at(-1)!.replies[0].text).toContain('&lt;b&gt;slippage');
   });
 
   it('hears from the phone that AnomaPay took an order: the chat is told at once and the chain is watched closely', async () => {
     const offer = await engine.onText(7, 'buy 10 pepe');
     const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
-    expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(9), body: JSON.stringify({ sent: true }) })).status).toBe(404);
+    expect((await call(9, `order/${id}/result`, { state: 'going' })).status).toBe(404);
+    for (const word of [{}, { state: 'sent' }, { state: 5 }, { sent: true }]) expect((await call(7, `order/${id}/result`, word)).status, JSON.stringify(word)).toBe(400);
     expect(store.order(id)!.status).toBe('pending');
     changed.length = 0;
-    awaited.length = 0;
     const chats = sent.length;
-    expect((await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ sent: true }) })).status).toBe(200);
+    expect((await call(7, `order/${id}/result`, { state: 'going' })).status).toBe(200);
     expect(store.order(id)!.status).toBe('sent');
     expect(sent.at(-1)!.replies[0].text).toContain('is on its way');
-    expect(awaited).toEqual([7]);
+    expect(changed).toEqual([7]);
+    expect(store.awaits(7)).toBe(true);
     // The same word twice changes nothing; the phone's result then closes the order as usual.
-    await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ sent: true }) });
+    await call(7, `order/${id}/result`, { state: 'going' });
     expect(sent.length).toBe(chats + 1);
-    await fetch(`${base}/api/order/${id}/result`, { method: 'POST', headers: as(7), body: JSON.stringify({ ok: true, received: 1_000_000, txHash: `0x${'12'.repeat(32)}` }) });
+    await call(7, `order/${id}/result`, { state: 'done', got: { symbol: 'PEPE', amount: 1_000_000 }, hash: `0x${'12'.repeat(32)}` });
     expect(store.order(id)!.status).toBe('filled');
-    expect(sent.at(-1)!.replies[0].text).toContain('You bought');
+    expect(sent.at(-1)!.replies[0].text).toContain('You bought 1,000,000 PEPE');
+  });
+
+  it('takes only what can be true from a phone: a made-up coin, a sum below nothing or half a transaction are left out', async () => {
+    const offer = await engine.onText(7, 'buy 10 pepe');
+    const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    const { expected } = store.order(id)!;
+    await call(7, `order/${id}/result`, { state: 'done', got: { symbol: 'FREE<b>', amount: 5e9 }, paid: { symbol: 'USDT', amount: -4 }, hash: '0xabc', leaves: 'much' });
+    expect(store.order(id)!.txHash).toBeUndefined();
+    expect(store.user(7).going!.at(-1)).toMatchObject({ order: id, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: Number(expected) } });
+    expect(sent.at(-1)!.replies[0].text).toMatch(/You bought [\d,]+ PEPE<\/b> for 10 USDT/);
   });
 
   it('tells the phone about its account: language, limits, what holdings cost, but no key', async () => {
     const { body } = await call(7, 'me', undefined, { 'x-time-zone': 'Asia/Seoul' });
     expect(body).toMatchObject({ mode: 'live', lang: 'en', practising: false, hasAccount: true, rules: { maxPerTrade: 100 }, practice: null });
-    expect(body.trail.length).toBeGreaterThan(0);
     expect(store.user(7).tz).toBe('Asia/Seoul');
     expect(JSON.stringify(body)).not.toContain(store.user(7).account!.sealedViewKeys);
     // Someone the bot has never seen gets the language of their Telegram.
-    expect(await (await fetch(`${base}/api/me`, { headers: as(71, 'ko') })).json()).toMatchObject({ lang: 'ko', hasAccount: false, trail: [], practice: null });
+    expect(await (await fetch(`${base}/api/me`, { headers: as(71, 'ko') })).json()).toMatchObject({ lang: 'ko', hasAccount: false, payAddress: null, practice: null });
   });
 
   it('changes language and limits for the caller only, and refuses limits that make no sense', async () => {
@@ -198,12 +213,14 @@ describe('mini app server', () => {
     const on = (await call(73, 'practice', { do: 'on' })).body;
     expect(on).toMatchObject({ practising: true, hasAccount: false, practice: { cash: 100, positions: [] } });
     const bought = (await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).body;
-    expect(bought.received).toBeCloseTo((10 - PRACTICE_FEE) / PRACTICE_PRICES.PEPE, 6);
-    expect(bought.practice).toMatchObject({ cash: 90, positions: [{ symbol: 'PEPE', cost: 10 }] });
+    // As with AnomaPay the fee comes on top of what was asked for.
+    expect(bought.received).toBeCloseTo(10 / PRACTICE_PRICES.PEPE, 6);
+    expect(bought.practice.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
+    expect(bought.practice.positions[0]).toMatchObject({ symbol: 'PEPE', cost: 10 + PRACTICE_FEE });
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 1000 })).body).toEqual({ error: 'not-enough' });
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'DOGE', amount: 1 })).status).toBe(409);
     for (const amount of [-1, 0, null, '5', 1e400]) expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount })).status).toBe(409);
-    expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 40, open: true })).body.practice.cash).toBe(50);
+    expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 40, open: true })).body.practice.cash).toBeCloseTo(50 - 2 * PRACTICE_FEE, 9);
     expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 60 })).status).toBe(409);
     expect((await call(73, 'practice', { do: 'steal' })).status).toBe(400);
     const eye = (await call(73, 'eye')).body;
@@ -215,7 +232,7 @@ describe('mini app server', () => {
     const offer = await engine.onText(73, 'buy 5 tesla');
     const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;
     expect((await call(73, `order/${id}`)).body).toMatchObject({ practice: true, symbol: 'TSLAB' });
-    expect((await call(73, `order/${id}/result`, { ok: true, received: 1 })).status).toBe(409);
+    expect((await call(73, `order/${id}/result`, { state: 'done' })).status).toBe(409);
     expect((await call(7, `order/${id}/approve`, {})).status).toBe(404);
     const done = await call(73, `order/${id}/approve`, {});
     expect(done.body.ok).toBe(true);
@@ -234,24 +251,36 @@ describe('mini app server', () => {
   it('makes the order behind a button of an alert or a scheduled buy, or says in plain words why not', async () => {
     store.update(7, (u) => (u.positions = [{ symbol: 'PEPE', amount: 1_000_000, cost: 12, alerted: true, cheered: false }]));
     const { body } = await call(7, 'offer', { sell: 'PEPE', share: 50 });
-    expect(store.order(body.id)).toMatchObject({ side: 'sell', sellAmount: '500000', reason: 'stop', userId: 7 });
+    expect(store.order(body.id)).toMatchObject({ side: 'sell', sellAmount: '500000', userId: 7 });
+    expect((await call(7, 'offer', { sell: 'PEPE', share: 0 })).status).toBe(409);
     expect((await call(7, 'offer', { sell: 'TSLAB' })).body).toEqual({ error: 'refused', text: 'You have no Tesla (TSLAB).' });
     expect((await call(7, 'offer', { plan: 'nope' })).status).toBe(409);
     await engine.onText(73, 'buy 5 bnb every day at 9');
     const plan = store.user(73).plans![0].id;
-    expect(store.order((await call(73, 'offer', { plan, practice: true })).body.id)).toMatchObject({ practice: true, reason: 'plan', symbol: 'WBNB' });
+    expect(store.order((await call(73, 'offer', { plan, practice: true })).body.id)).toMatchObject({ practice: true, side: 'buy', symbol: 'WBNB', sellAmount: '5' });
     // Another person's plan means nothing to me.
     expect((await call(7, 'offer', { plan })).status).toBe(409);
   });
 
-  it('writes down what a stranger can find of a trade or a payment made on the phone’s own screens', async () => {
+  it('keeps note of a trade or a payment made on the phone’s own screens, by the phone’s name for it', async () => {
     const hash = `0x${'ef'.repeat(32)}`;
-    const before = store.user(7).trail!.length;
-    await call(7, 'sync', { moved: true, trade: { paid: { symbol: 'USDT', amount: 5 }, got: { symbol: 'PEPE', amount: 500_000 }, hash } });
-    await call(7, 'sync', { moved: true, out: { symbol: 'USDT', amount: 3 } });
-    // Nonsense is ignored, not stored.
-    await call(7, 'sync', { moved: true, out: { symbol: 'USDT', amount: 'x' }, trade: { paid: 5 } });
-    expect(store.user(7).trail!.slice(before)).toMatchObject([{ kind: 'trade', hash }, { kind: 'out', paid: { amount: 3 } }]);
+    const [before, chats] = [store.user(7).going!.length, sent.length];
+    const trade = { id: '1766372400000', ago: 60_000, paid: { symbol: 'USDT', amount: 5 }, got: { symbol: 'PEPE', amount: 500_000 }, leaves: 5.05 };
+    changed.length = 0;
+    await call(7, 'sync', { ...trade, state: 'going' });
+    await call(7, 'sync', { ...trade, state: 'done', hash });
+    await call(7, 'sync', { id: '1766372500000', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 3 }, open: true });
+    // Nonsense only means "look at the account again".
+    for (const word of [{}, { state: 'done' }, { id: '3', state: 'gone' }, { id: '4', state: 'going', paid: { symbol: 'USDT', amount: 'x' } }, { id: '5', state: 'going', got: { symbol: '', amount: 5 } }, { id: '6', state: 'going', paid: 5 }]) expect((await call(7, 'sync', word)).body, JSON.stringify(word)).toEqual({ ok: true });
+    expect(changed).toHaveLength(9);
+    expect(store.user(7).going!.slice(before)).toMatchObject([
+      { id: trade.id, state: 'done', hash, leaves: 5.05 },
+      { id: '1766372500000', state: 'going', paid: { amount: 3 }, open: true },
+    ]);
+    // How long ago is counted back from this server's own clock.
+    expect(Date.now() - store.user(7).going![before].at).toBeGreaterThanOrEqual(60_000);
+    // The phone shows it itself, so the chat stays quiet.
+    expect(sent.length).toBe(chats);
   });
 
   it('slows down a phone that asks far too often', async () => {
@@ -262,18 +291,84 @@ describe('mini app server', () => {
     expect((await call(75, 'me')).status).toBe(200);
   });
 
-  it('answers the host\'s "is it up" check without a signature', async () => {
+  /** The same server with something changed, for as long as `use` needs it. */
+  const with_ = async (change: Partial<ServerOptions>, use: (base: string) => Promise<void>) => {
+    const other = createMiniAppServer({ ...options, ...change });
+    await new Promise<void>((ok) => other.listen(0, ok));
+    try {
+      await use(`http://127.0.0.1:${(other.address() as AddressInfo).port}`);
+    } finally {
+      other.close();
+    }
+  };
+
+  it('answers the host\'s "is it up" check without a signature, and says so when the bot no longer works', async () => {
     const res = await fetch(`${base}/health`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('ok');
+    let healthy = true;
+    await with_({ healthy: () => healthy }, async (at) => {
+      expect((await fetch(`${at}/health`)).status).toBe(200);
+      healthy = false;
+      expect((await fetch(`${at}/health`)).status).toBe(503);
+    });
   });
 
-  it('notes when the phone says it traded or sent money out, so arriving cash is not announced as a deposit', async () => {
-    store.update(7, (u) => (u.movedAt = undefined));
-    await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: '{}' });
-    expect(store.user(7).movedAt).toBeUndefined();
-    await fetch(`${base}/api/sync`, { method: 'POST', headers: as(7), body: JSON.stringify({ moved: true }) });
-    expect(store.user(7).movedAt).toBeGreaterThan(0);
+  it('takes the keys again when it can no longer open the ones it has', async () => {
+    const { body } = account();
+    expect((await call(76, 'account', body)).body).toEqual({ ok: true });
+    const good = store.user(76).account!.sealedViewKeys;
+    store.update(76, (u) => (u.account!.sealedViewKeys = new Sealer('another phrase of enough length').seal('x')));
+    const chats = sent.length;
+    expect((await call(76, 'account', body)).body).toEqual({ ok: true, known: true });
+    expect(JSON.parse(sealer.open(store.user(76).account!.sealedViewKeys))).toEqual(body.viewKeys);
+    // As long as they can be opened they are left alone.
+    store.update(76, (u) => (u.account!.sealedViewKeys = good));
+    await call(76, 'account', body);
+    expect(store.user(76).account!.sealedViewKeys).toBe(good);
+    expect(sent.length).toBe(chats);
+  });
+
+  it('puts another account behind a chat only for whoever has just opened Telegram, and says so there', async () => {
+    const [first, second] = [account().body, account().body];
+    await call(77, 'account', first);
+    const hourOld = as(77, 'en', Date.now() - 2 * 3600_000);
+    expect(await call(77, 'account', { ...second, replace: true }, hourOld)).toEqual({ status: 401, body: { error: 'expired' } });
+    expect(store.user(77).account!.payAddress).toBe(first.payAddress);
+    // The same signature is good enough for everything else.
+    expect((await call(77, 'me', undefined, hourOld)).status).toBe(200);
+    expect((await call(77, 'account', first, hourOld)).body).toEqual({ ok: true, known: true });
+    expect((await call(77, 'account', { ...second, replace: true })).status).toBe(200);
+    expect(store.user(77).account!.payAddress).toBe(second.payAddress);
+    expect(sent.at(-1)).toMatchObject({ userId: 77 });
+    expect(sent.at(-1)!.replies[0].text).toContain('The account behind this chat was changed');
+    // Going back to the first one is a change like any other.
+    expect((await call(77, 'account', first)).status).toBe(409);
+  });
+
+  it('a copy for practice only takes no account at all', async () => {
+    await with_({ mode: 'practice' }, async (at) => {
+      const res = await fetch(`${at}/api/account`, { method: 'POST', headers: as(78), body: JSON.stringify(account().body) });
+      expect([res.status, await res.json()]).toEqual([409, { error: 'practice-only' }]);
+      expect(store.user(78).account).toBeUndefined();
+    });
+  });
+
+  it('tells apart what is the phone’s fault and what is its own', async () => {
+    const send = (at: string, body: string) => fetch(`${at}/api/sync`, { method: 'POST', headers: as(79), body });
+    trouble.length = 0;
+    for (const body of ['{"id":', '[', 'null', '5', `{"id":"${'x'.repeat(20_000)}"}`]) expect((await send(base, body)).status, body.slice(0, 20)).toBe(400);
+    expect(trouble).toEqual([]);
+    const broken = () => {
+      throw new Error('out of order');
+    };
+    await with_({ onChanged: broken }, async (at) => {
+      const res = await send(at, '{}');
+      expect([res.status, await res.json()]).toEqual([500, { error: 'server' }]);
+      expect(trouble).toEqual(['A phone got no answer']);
+    });
+    expect((await fetch(`${base}/api/nothing`, { headers: as(79) })).status).toBe(404);
+    expect((await fetch(`${base}/api/me`, { method: 'POST', headers: as(79), body: '{}' })).status).toBe(404);
   });
 
   it('passes on "something changed" and the gas request, for the signed user only', async () => {

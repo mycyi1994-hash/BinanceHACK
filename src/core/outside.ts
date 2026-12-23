@@ -3,6 +3,7 @@
 // person asking: does any address of mine appear anywhere in this record?
 import type { ChainSettings } from './config.js';
 import { exactUnits } from './config.js';
+import { inTime } from './patience.js';
 
 type Fetch = typeof fetch;
 
@@ -91,18 +92,13 @@ export function readRecord(tx: Tx, receipt: Receipt, at: number, chain: ChainSet
 export async function fetchRecord(hash: string, chain: ChainSettings, mine: string[] = [], fetchFn: Fetch = (i, o) => fetch(i, o), nodes = RECORD_NODES): Promise<PublicRecord> {
   let failure: unknown = new Error('no node answered');
   for (const node of nodes) {
-    const ask = async <T>(method: string, params: unknown[]): Promise<T> => {
-      const stop = new AbortController();
-      const timer = setTimeout(() => stop.abort(), 8_000);
-      try {
-        const res = await fetchFn(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: stop.signal });
+    const ask = <T>(method: string, params: unknown[]): Promise<T> =>
+      inTime(8_000, async (signal) => {
+        const res = await fetchFn(node, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal });
         const answer = (await res.json()) as { result?: T | null; error?: { message?: string } };
         if (!answer.result) throw new Error(answer.error?.message ?? 'not found');
         return answer.result;
-      } finally {
-        clearTimeout(timer);
-      }
-    };
+      });
     try {
       const [tx, receipt] = await Promise.all([ask<Tx>('eth_getTransactionByHash', [hash]), ask<Receipt>('eth_getTransactionReceipt', [hash])]);
       const block = await ask<{ timestamp: string }>('eth_getBlockByNumber', [receipt.blockNumber, false]);

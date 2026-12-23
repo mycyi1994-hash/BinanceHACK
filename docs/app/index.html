@@ -9,16 +9,26 @@
     <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
     <title>AnomaEASY</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%23ffe11c'/%3E%3Cpath d='M15 22l34-1 .4 13.4L15.4 35.4z' fill='%23131417'/%3E%3C/svg%3E" />
-    
-    <script type="module" crossorigin src="./assets/index-DMu0cr1B.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/utils-CV4PQoMQ.js">
-    <link rel="modulepreload" crossorigin href="./assets/withTimeout-CtWtO5rf.js">
-    <link rel="modulepreload" crossorigin href="./assets/secp256k1-DbwR4vRR.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-scObZQ7i.css">
+    <style>
+      /* Before anything is loaded: the right colour, a sign of life, and after a while a word on what to do. */
+      html { background: #fff; color: #131417; font: 500 16px/1.5 system-ui, sans-serif }
+      @media (prefers-color-scheme: dark) { html { background: #131417; color: #f4f4f2 } }
+      .splash { display: grid; place-content: center; justify-items: center; gap: 20px; min-height: 100vh; padding: 24px; text-align: center }
+      .splash p { max-width: 300px; margin: 0; opacity: 0; animation: late .3s 12s forwards }
+      .splash.stuck p { animation: none; opacity: 1 }
+      @keyframes late { to { opacity: 1 } }
+    </style>
+    <script type="module" crossorigin src="./assets/index-aJRTNcTW.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/preload-helper-Ct5FWWRu.js">
+    <link rel="modulepreload" crossorigin href="./assets/opened-cqZ-WJ5C.js">
   </head>
   <body>
     <main id="app">
-      <div class="splash" aria-hidden="true"><svg viewBox="0 0 64 64" width="72" height="72"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c" /><path class="mark" d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417" /></svg></div>
+      <div class="splash"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c" /><path class="mark" d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417" /></svg>
+        <p lang="en">This takes longer than usual. Check your connection, then close this screen and open it again.</p>
+        <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요.</p>
+      </div>
     </main>
+    <div id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

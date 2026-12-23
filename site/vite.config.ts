@@ -18,6 +18,13 @@ const CSP = [
   "object-src 'none'",
 ].join('; ');
 
+/** Puts something in the place of a mark. Without that mark there is no build: a page must not come out with no text, or without its locks. */
+const put = (html: string, mark: string, instead: string): string => {
+  if (!html.includes(mark)) throw new Error(`index.html has no ${mark}`);
+  return html.replace(mark, () => instead);
+};
+const FIRST = '<meta charset="utf-8" />';
+
 /** Writes the English page and its description into the file. */
 const write = (): Plugin => {
   let built = false;
@@ -28,13 +35,17 @@ const write = (): Plugin => {
       order: 'post',
       handler: (html) => {
         const { title, about } = SITE.en;
-        const bot = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html)!;
+        const bot = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html);
+        if (!bot) throw new Error('index.html does not say whether the bot is there');
         const tag = (name: string, content: string, key = 'property') => `<meta ${key}="${name}" content="${content}" />`;
-        return html
-          .replace('<!--about-->', [tag('description', about, 'name'), tag('og:type', 'website'), tag('og:url', HOME), tag('og:title', title), tag('og:description', about), tag('og:image', `${HOME}og.png`), tag('twitter:card', 'summary_large_image', 'name')].join('\n    '))
-          .replace('<!--forward-->', '<script src="./forward.js"></script>')
-          .replace('<!--page-->', page('en', { on: bot[1] === 'yes', link: bot[2] }))
-          .replace('<meta charset="utf-8" />', built ? `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />` : '<meta charset="utf-8" />');
+        const locks = built ? `\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />` : '';
+        const marks: Array<[mark: string, instead: string]> = [
+          ['<!--about-->', [tag('description', about, 'name'), tag('og:type', 'website'), tag('og:url', HOME), tag('og:title', title), tag('og:description', about), tag('og:image', `${HOME}og.png`), tag('twitter:card', 'summary_large_image', 'name')].join('\n    ')],
+          ['<!--forward-->', '<script src="./forward.js"></script>'],
+          ['<!--page-->', page('en', { on: bot[1] === 'yes', link: bot[2] })],
+          [FIRST, FIRST + locks],
+        ];
+        return marks.reduce((done, [mark, instead]) => put(done, mark, instead), html);
       },
     },
   };

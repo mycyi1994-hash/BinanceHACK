@@ -32,6 +32,7 @@ export interface ChainSettings {
   genericCallForwarderAddress: string;
   genericCallLogicVerifyingKey: string;
   tokens: TokenInfo[];
+  settings?: { maxResources?: number };
 }
 
 export interface Settings {
@@ -43,7 +44,7 @@ export const NETWORK = 'bsc';
 /** The token every order is priced and paid in. */
 export const CASH_SYMBOL = 'USDT';
 
-/** Settings saved on 2026-12-22. For tests and practice mode only. */
+/** Settings saved on 2026-12-22: for tests, for practice, and for the bot while AnomaPay does not hand out newer ones. A phone never trades real money on them. */
 export const SNAPSHOT = snapshot as unknown as Settings;
 
 export function chainOf(settings: Settings, network: string = NETWORK): ChainSettings {
@@ -119,9 +120,18 @@ export function fromUnits(units: bigint, decimals: number, maxFraction = 4): str
   return `${neg ? '-' : ''}${whole.toLocaleString('en-US')}${frac ? `.${frac}` : ''}`;
 }
 
+/** The same rounded up, for "send at least this much". */
+export function atLeast(units: bigint, decimals: number, maxFraction: number): string {
+  const step = 10n ** BigInt(Math.max(0, decimals - maxFraction));
+  return fromUnits(((units + step - 1n) / step) * step, decimals, maxFraction);
+}
+
 /** The exact decimal string of an amount, with no rounding and no thousands separators. */
 export function exactUnits(units: bigint, decimals: number): string {
   const base = 10n ** BigInt(decimals);
   const frac = (units % base).toString().padStart(decimals, '0').replace(/0+$/, '');
   return `${units / base}${frac ? `.${frac}` : ''}`;
 }
+
+/** An amount as an ordinary number, for showing and comparing. Money is moved with the exact units only. */
+export const numberOf = (units: bigint, token: Pick<TokenInfo, 'decimals'>): number => Number(exactUnits(units, token.decimals));

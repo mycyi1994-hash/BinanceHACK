@@ -1,103 +1,275 @@
-// The app's dealings with the account behind it: the bot's picture of the person, the balance,
-// prices, practice on and off, and telling the bot what the phone did.
-import { bytesToHex } from 'viem';
-import { type ChainSettings, CASH_SYMBOL } from '../../src/core/config';
+// The app's dealings with the account behind it: which key lies on this phone, the balance and
+// its prices, practice on and off, and what the bot knows of all this. The account works without
+// the bot, so nothing here waits for the bot longer than it has to.
+import { initSdk } from '@anomaorg/anoma-app-sdk';
+import { type Hex, bytesToHex, hexToBytes } from 'viem';
+import { newSeed } from '../../src/core/account';
+import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
+import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import { CrowdReader } from '../../src/core/crowd';
 import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
-import type { Leg } from '../../src/core/outside';
+import { inTime } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
+import { api, ask } from './bot';
 import { type Picture, pictureOf } from './holdings';
+import { underWay } from './job';
+import { forget, keep, others, recall, wake } from './keys';
+import { log, loggedFetch } from './log';
+import { memory } from './memory';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
 import { type Me, purse, state } from './state';
-import { api, inTelegram, keep, languageTag } from './telegram';
-import { Wallet, log } from './wallet';
+import { inTelegram, languageTag, telegramUser } from './telegram';
+import { Trouble, raw } from './trouble';
+import { Wallet } from './wallet';
 
 export const SEED_KEY = 'seed-v1';
 const LANG_KEY = 'lang-v1';
 const PRACTISING_KEY = 'practising-v1';
+/** Practice was left while the bot did not answer: it is told the next time. */
+const LEFT_KEY = 'left-practice-v1';
 const CHECKED_KEY = 'words-checked-v1';
+const LINKED_KEY = 'linked-v1';
+const EXPECTING_KEY = 'expecting-v1';
+
+type Seed = Uint8Array<ArrayBuffer>;
+export const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
+const seedOf = (text: string) => hexToBytes(text as Hex) as Seed;
+/** Enough to tell this phone's accounts apart, and no address. */
+const tail = (w: Wallet) => w.payAddress.slice(-12);
+const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 // ---------- the person ----------
 
-function takeMe(me: Me): void {
-  state.me = me;
-  state.lang = me.lang;
-  document.documentElement.lang = me.lang;
-}
-
-/** Inside Telegram: asks the bot who this is. In a browser: what this browser remembers. */
-export async function meet(): Promise<void> {
-  state.lang = langOf(localStorage.getItem(LANG_KEY) ?? languageTag());
-  document.documentElement.lang = state.lang;
-  if (inTelegram) {
-    const { status, data } = await api<Me>('/api/me').catch(() => ({ status: 0, data: {} as Me }));
-    if (status === 200) takeMe(data);
-    if (state.me?.practising) state.practice = new PracticeWallet(new ServerBooks());
-  } else if (localStorage.getItem(PRACTISING_KEY)) state.practice = new PracticeWallet(new BrowserBooks());
-}
-
-export async function setLang(lang: Lang): Promise<void> {
+function speak(lang: Lang): void {
   state.lang = lang;
   document.documentElement.lang = lang;
-  localStorage.setItem(LANG_KEY, lang);
-  if (inTelegram) await api('/api/settings', { lang }).catch(() => undefined);
+}
+
+/** The language chosen here before, or the one this device is set to. */
+export const ownLang = () => speak(langOf(memory.get(LANG_KEY) ?? languageTag()));
+
+const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new BrowserBooks(), sourcesOf(chainOf(SNAPSHOT)).prices);
+
+/** Asks the bot who this is. Without an answer everything stays as it was. */
+export async function askBot(): Promise<void> {
+  if (inTelegram) state.me = await ask<Me>('/api/me');
+}
+
+/** At the opening: what this phone remembers, and inside Telegram what the bot says, if it answers soon. */
+export async function meet(ms = 4_000): Promise<void> {
+  await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? ms : 0)]);
+  const { me } = state;
+  if (me) speak(me.lang);
+  const left = memory.get(LEFT_KEY) !== null;
+  if (left && me?.practising) tellLeft();
+  if (!left && (me ? me.practising : memory.get(PRACTISING_KEY) !== null)) state.practice = practising();
+}
+
+/** The money that a deal is made with. The deal itself says which; it may not be the one on the screen now. */
+export const purseFor = (practice: boolean): Purse | null => (practice ? (state.practice ?? practising()) : state.wallet);
+
+export function setLang(lang: Lang): void {
+  speak(lang);
+  memory.set(LANG_KEY, lang);
+  // The chat follows. The screen does not wait for it.
+  if (inTelegram) void ask('/api/settings', { lang }).catch((e) => log(`bot: ${raw(e)}`));
 }
 
 export async function setRule(rule: keyof Rules, value: number | null): Promise<void> {
-  const { status, data } = await api<Me>('/api/settings', { rules: { [rule]: value } });
-  if (status === 200) takeMe(data);
+  state.me = await ask<Me>('/api/settings', { rules: { [rule]: value } });
 }
 
-export async function setPractice(on: boolean): Promise<void> {
-  if (inTelegram) {
-    const { status, data } = await api<Me>('/api/practice', { do: on ? 'on' : 'off' });
-    if (status !== 200) throw new Error(`HTTP ${status}`);
-    takeMe(data);
-    state.practice = on ? new PracticeWallet(new ServerBooks()) : null;
-  } else {
-    if (on) localStorage.setItem(PRACTISING_KEY, '1');
-    else localStorage.removeItem(PRACTISING_KEY);
-    state.practice = on ? new PracticeWallet(new BrowserBooks()) : null;
-  }
+export async function startPractising(): Promise<void> {
+  if (inTelegram) state.me = await ask<Me>('/api/practice', { do: 'on' });
+  memory.set(PRACTISING_KEY, '1');
+  memory.drop(LEFT_KEY);
+  state.practice = practising();
+}
+
+function tellLeft(): void {
+  ask<Me>('/api/practice', { do: 'off' }).then(
+    (me) => {
+      state.me = me;
+      memory.drop(LEFT_KEY);
+    },
+    (e) => log(`bot: ${raw(e)}`),
+  );
+}
+
+/** Real money must be in reach also while the bot is not, so this happens at once. */
+export function stopPractising(): void {
+  if (!state.practice) return;
+  state.practice = null;
+  memory.drop(PRACTISING_KEY);
+  if (!inTelegram) return;
+  memory.set(LEFT_KEY, '1');
+  tellLeft();
 }
 
 // ---------- the account on this phone ----------
 
-/** Keeps the key on this phone and opens the account it belongs to. */
-export async function openWallet(seed: Uint8Array<ArrayBuffer>): Promise<Wallet> {
+let toolkit: Promise<unknown> | undefined;
+/** Loads the calculating part of AnomaPay's toolkit. Without it there are no keys and no accounts, only practice. */
+function loadToolkit(): Promise<unknown> {
+  toolkit ??= inTime(30_000, () => Promise.resolve(initSdk())).catch((e) => {
+    toolkit = undefined;
+    log(`toolkit: ${raw(e)}`);
+    throw new Trouble({ code: 'notLoaded' });
+  });
+  return toolkit;
+}
+
+/** Looks for this phone's key and opens its account. When it does not find one, `state.missing` says why. */
+export async function findAccount(): Promise<void> {
+  // Practice works without it, so a failure only matters if there is an account at all.
+  const loaded = loadToolkit().then(() => true, () => false);
+  const found = await recall(SEED_KEY, isSeed);
+  state.missing = found.value ? undefined : found.asleep ? 'asleep' : found.silent.length ? 'silent' : undefined;
+  if (!found.value) return;
+  if (!(await loaded)) {
+    state.missing = 'notLoaded';
+    return;
+  }
+  state.kept = found.kept!;
+  state.wallet = new Wallet(seedOf(found.value));
+}
+
+/** A step on its way belongs to the account it was made with, so until it has ended there is no changing over. */
+function settled(): void {
+  if (state.wallet && underWay()) throw new Trouble({ code: 'busy' });
+}
+
+/** Keeps a key on this phone and opens its account. Another key that lies there is put aside, not overwritten. */
+export async function openWallet(seed: Seed): Promise<Wallet> {
+  settled();
+  await loadToolkit();
   const wallet = new Wallet(seed);
-  state.kept = await keep(SEED_KEY, bytesToHex(seed));
-  state.wallet = wallet;
-  return wallet;
+  const kept = await keep(SEED_KEY, bytesToHex(seed)).catch((e) => {
+    log(`key not kept: ${raw(e)}`);
+    throw new Trouble({ code: inTelegram ? 'keySilent' : 'noStorage' });
+  });
+  state.kept = kept;
+  state.missing = undefined;
+  return (state.wallet = wallet);
 }
 
 /**
- * Tells the bot which account this phone holds (its two addresses and see-only keys). When the bot
- * already watches another one, its address comes back and nothing is replaced: the person chooses.
+ * Opens a new account, or the one that turns out to lie here already: a second press or another
+ * window may have been faster, and its key must not make way for a fresh one.
  */
-export async function linkBot(replace = false): Promise<string | undefined> {
-  if (!inTelegram || !state.wallet || (!replace && state.me?.payAddress === state.wallet.payAddress)) return undefined;
-  const { status, data } = await api<{ payAddress?: string }>('/api/account', { ...state.wallet.forServer(), replace }).catch(() => ({ status: 0, data: {} as { payAddress?: string } }));
-  if (status === 409) return data.payAddress ?? '';
-  if (status !== 200) log(`bot did not take the account: HTTP ${status}`);
-  return undefined;
+export async function newAccount(): Promise<Wallet> {
+  const { value } = await recall(SEED_KEY, isSeed);
+  return openWallet(value ? seedOf(value) : newSeed());
 }
 
-/**
- * Set while somebody was shown the deposit address and no money was moved in yet. Only then does
- * the home screen ask a public node about that address: whoever answers learns that this phone
- * cares about it, so it is not asked for nothing.
- */
-const EXPECTING_KEY = 'expecting-v1';
-export const expectMoney = (yes: boolean) => (yes ? localStorage.setItem(EXPECTING_KEY, String(Date.now())) : localStorage.removeItem(EXPECTING_KEY));
-export const expectingMoney = () => Date.now() - Number(localStorage.getItem(EXPECTING_KEY) ?? 0) < 3 * 86_400_000;
+/** Lets Telegram bring back the key of an earlier installation. False when it does not. */
+export async function wakeAccount(): Promise<boolean> {
+  const found = await wake(SEED_KEY, isSeed);
+  if (found) await openWallet(seedOf(found.value));
+  return Boolean(found);
+}
+
+/** The accounts whose keys were put aside on this phone. */
+export async function otherAccounts(): Promise<Wallet[]> {
+  await loadToolkit();
+  return (await others(SEED_KEY, state.wallet ? bytesToHex(state.wallet.seed) : '', isSeed)).map((x) => new Wallet(seedOf(x)));
+}
+
+/** Takes the account's key off this phone, and everything that was noted about it here. */
+export async function removeAccount(): Promise<void> {
+  settled();
+  const { wallet } = state;
+  await forget(SEED_KEY).catch((e) => {
+    log(`key not removed: ${raw(e)}`);
+    throw new Trouble({ code: 'keySilent' });
+  });
+  for (const name of [CHECKED_KEY, LINKED_KEY, EXPECTING_KEY, 'notes-v1', ...(wallet ? ['spent-v1', 'coming-v1', 'on-its-way-v1'].map((n) => `${n}-${tail(wallet)}`) : [])]) memory.drop(name);
+  state.wallet = null;
+}
 
 /** Whether the 24 words of this very account were checked. Says nothing about the words. */
-const mark = (w: Wallet) => w.payAddress.slice(-12);
-export const wordsChecked = () => !!state.wallet && localStorage.getItem(CHECKED_KEY) === mark(state.wallet);
-export const setWordsChecked = () => state.wallet && localStorage.setItem(CHECKED_KEY, mark(state.wallet));
+export const wordsChecked = () => !!state.wallet && memory.get(CHECKED_KEY) === tail(state.wallet);
+export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, tail(state.wallet));
+
+// ---------- what the bot may watch ----------
+
+/** Whom this phone gave the see-only keys to. `done`: the bot took them. `off`: the person does not want it. */
+interface Linked {
+  user: string;
+  account: string;
+  done: boolean;
+  off?: boolean;
+}
+const linked = () => memory.read(LINKED_KEY) as Linked | null;
+const noteLink = (done: boolean, off = false) => state.wallet && memory.write(LINKED_KEY, { user: telegramUser()?.id ?? '', account: tail(state.wallet), done, off } satisfies Linked);
+const ours = (l: Linked | null) => l?.user === telegramUser()?.id && l?.account === (state.wallet && tail(state.wallet));
+
+/**
+ * Whether the bot watches this very account for this very person. In a browser anybody can make a
+ * link that opens this page in their own name. So the bot's word is not enough there: this phone
+ * must have given the keys to that person itself.
+ */
+export function botWatches(): boolean {
+  const { me, wallet } = state;
+  if (!inTelegram || !wallet || me?.payAddress !== wallet.payAddress) return false;
+  return linked() ? ours(linked()) : state.kept !== 'browser';
+}
+
+/** The account the bot watches, if it is another one than the one on this phone. */
+export function otherWatched(): string | undefined {
+  const { me, wallet } = state;
+  return me?.hasAccount && me.payAddress && wallet && me.payAddress !== wallet.payAddress ? me.payAddress : undefined;
+}
+
+/** `other`: the bot watches another account already, see `otherWatched`. */
+export type Link = 'none' | 'linked' | 'failed' | 'other';
+
+/**
+ * Gives the bot what it needs to watch this account: its two addresses and the see-only keys.
+ * Whoever this Telegram belongs to can read the balance from then on, so it is only called when
+ * the person has just opened the account here or has said yes to it. When the bot already watches
+ * another account, nothing is replaced unless `replace` says so.
+ */
+export async function linkBot(replace = false): Promise<Link> {
+  const { wallet, me } = state;
+  if (!inTelegram || !wallet || me?.mode === 'practice') return 'none';
+  const answer = await api<{ payAddress?: string }>('/api/account', { ...wallet.forServer(), replace }).catch((e) => log(`bot: ${raw(e)}`));
+  if (answer?.status === 409 && answer.data.payAddress) {
+    if (me) state.me = { ...me, hasAccount: true, payAddress: answer.data.payAddress };
+    return 'other';
+  }
+  const done = answer?.status === 200;
+  if (answer && !done) log(`bot did not take the account: HTTP ${answer.status}`);
+  noteLink(done);
+  if (done && me) state.me = { ...me, hasAccount: true, payAddress: wallet.payAddress };
+  return done ? 'linked' : 'failed';
+}
+
+export async function unlinkBot(): Promise<void> {
+  state.me = await ask<Me>('/api/unwatch', {});
+  noteLink(true, true);
+}
+export const leaveUnlinked = () => noteLink(true, true);
+
+/** The bot could watch this account and does not: worth a word on the home screen, unless the person wants it so. */
+export const notWatched = () => inTelegram && !!state.wallet && !!state.me && state.me.mode !== 'practice' && !botWatches() && !(ours(linked()) && linked()?.off);
+
+/** A link that was wanted when the account was opened, and that only failed, is made up for. Any other needs a yes. */
+export async function catchUpLink(): Promise<void> {
+  const l = linked();
+  if (state.me && !state.me.hasAccount && l && ours(l) && !l.done) await linkBot();
+}
+
+// ---------- where AnomaPay opens ----------
+
+/**
+ * Whether AnomaPay turns this place away. Better to hear that before sending money than after.
+ * No answer within `ms` counts as no.
+ */
+export const turnedAway = (ms = 4_000): Promise<boolean> =>
+  Promise.race([new AnomaPayBackend(undefined, loggedFetch).settings().then(() => false, (e: unknown) => e instanceof ApiError && e.regionBlocked), pause(ms).then(() => false)]);
 
 // ---------- balance and prices ----------
 
@@ -107,8 +279,11 @@ export function sourcesOf(chain: ChainSettings) {
   if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain.protocolAdapterAddress) }));
   return found;
 }
+
 /** Prices are a help, not a condition: without them the screens show amounts only. */
 export const marketOf = (chain: ChainSettings, symbols: string[]): Promise<Record<string, Market>> => sourcesOf(chain).prices.market(symbols).catch(() => ({}));
+/** The same for somebody who does not want to wait: what is there after `ms`. The rest is there the next time. */
+export const marketSoon = (chain: ChainSettings, symbols: string[], ms = 1500): Promise<Record<string, Market>> => Promise.race([marketOf(chain, symbols), pause(ms).then(() => ({}))]);
 
 export interface Look {
   chain: ChainSettings;
@@ -125,7 +300,7 @@ export function look(maxAge = 0): Promise<Look> {
   const read = async (): Promise<Look> => {
     const chain = await p.chain();
     const bal = await p.balances();
-    const market = await marketOf(chain, [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL));
+    const market = await marketSoon(chain, [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL));
     return { chain, bal, picture: pictureOf(chain, bal, market) };
   };
   const entry: NonNullable<typeof last> = { purse: p, at: Date.now(), look: read(), known: last?.purse === p ? last.known : undefined };
@@ -133,17 +308,40 @@ export function look(maxAge = 0): Promise<Look> {
   entry.look.then((l) => (entry.known = l)).catch(() => (entry.at = 0));
   return entry.look;
 }
-/** Something was traded, sent or put in: the next look reads anew. */
-export const balancesChanged = () => void (last && (last.at = 0));
-/** The last balance that was read, to draw at once while a new one is on its way. */
+/** Something was traded, sent or put in: the next look reads anew. Until then the last one is behind, and says so. */
+export function balancesChanged(): void {
+  if (!last) return;
+  last.at = 0;
+  const { known, purse: p } = last;
+  if (known && !p.practice) last.known = { ...known, bal: { ...known.bal, settling: true } };
+}
+/** The newest balance that was read, to draw at once while another one is on its way. */
 export const lastLook = (): Look | undefined => (last?.purse === purse() ? last.known : undefined);
 
-// ---------- telling the bot ----------
+// ---------- money at the ordinary deposit address ----------
 
 /**
- * The hidden balance changed, so the bot looks again. `moved`: money was traded or sent, not put
- * in. `trade` and `out`: what a stranger can find of it, for the stranger's view in the chat.
+ * Set while somebody was shown the deposit address and no money was moved in yet. Only then, or
+ * when the account is empty, does the home screen ask a public node about that address: whoever
+ * answers learns that this phone cares about it, so it is not asked for nothing.
  */
-export async function tellBot(did: { moved: boolean; trade?: { paid: Leg; got: Leg; hash?: string }; out?: Leg }): Promise<void> {
-  if (inTelegram && !state.practice) await api('/api/sync', did).catch(() => undefined);
+export const expectMoney = (yes: boolean) => void (yes ? memory.set(EXPECTING_KEY, String(Date.now())) : memory.drop(EXPECTING_KEY));
+const expectingMoney = () => Date.now() - Number(memory.get(EXPECTING_KEY) ?? 0) < 3 * 86_400_000;
+
+/** Less than a cent is not worth a word: moving it would cost more. */
+export const DUST = 10n ** 16n;
+
+/** What was last seen there, for each account by itself. */
+const arrivals = new WeakMap<Wallet, { asked: number; units: bigint }>();
+export const arrived = (): bigint => (state.wallet && arrivals.get(state.wallet)?.units) ?? 0n;
+/** The deposit screen moved the money itself. */
+export const moneyMovedIn = () => void (state.wallet && arrivals.set(state.wallet, { asked: Date.now(), units: 0n }));
+
+export async function lookForMoney({ chain, picture }: Look): Promise<void> {
+  const { wallet, practice } = state;
+  if (practice || !wallet || (picture.holdings.length > 0 && !expectingMoney())) return;
+  if (Date.now() - (arrivals.get(wallet)?.asked ?? 0) < 60_000) return;
+  arrivals.set(wallet, { asked: Date.now(), units: arrivals.get(wallet)?.units ?? 0n });
+  const { tokenBalance } = await wallet.waiting(wallet.token(chain, CASH_SYMBOL));
+  arrivals.set(wallet, { asked: Date.now(), units: tokenBalance < DUST ? 0n : tokenBalance });
 }

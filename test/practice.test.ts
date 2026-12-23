@@ -31,7 +31,7 @@ describe('the practice account in a browser', () => {
     const w = purse();
     expect((await w.balances()).bySymbol.get(CASH_SYMBOL)).toBeGreaterThan(toUnits('99.999999', 18));
     const p = await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18));
-    expect(p.received).toBeCloseTo((10 - PRACTICE_FEE) / 0.000005, 3);
+    expect(p.received).toBeCloseTo(10 / 0.000005, 3);
     expect(p.fee).toBeLessThanOrEqual(toUnits(String(PRACTICE_FEE), 18));
     // The price moves between looking and approving: what was shown is what is given, as with a real quote.
     market.price = 0.00001;
@@ -44,7 +44,8 @@ describe('the practice account in a browser', () => {
     // Another visit to the page finds the same account.
     const again = await purse().balances();
     expect(again.past.map((s) => s.kind)).toEqual(['in', 'trade']);
-    expect(again.costs.get('PEPE')).toBeCloseTo(10, 9);
+    expect(again.costs.get('PEPE')).toBeCloseTo(10 + PRACTICE_FEE, 9);
+    expect(Number(again.bySymbol.get('USDT')) / 1e18).toBeCloseTo(90 - PRACTICE_FEE, 9);
     expect(again.synced && !again.settling).toBe(true);
   });
 
@@ -63,7 +64,9 @@ describe('the practice account in a browser', () => {
     await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('100.5', 18))).rejects.toMatchObject({ problem: { code: 'notEnough' } });
     await expect(prepareTrade(w, 'buy', 'PEPE', 0n)).rejects.toMatchObject({ problem: { code: 'badAmount' } });
     await expect(prepareTrade(w, 'sell', 'PEPE', 'all')).rejects.toMatchObject({ problem: { code: 'badAmount' } });
-    await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('0.01', 18))).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
+    // The fee comes on top, as with AnomaPay: exactly what there is does not leave enough for it.
+    const have = (await w.balances()).bySymbol.get('USDT')!;
+    await expect(prepareTrade(w, 'buy', 'PEPE', have)).rejects.toMatchObject({ problem: { code: 'feeShort' } });
     market.price = 0;
     await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18))).rejects.toMatchObject({ problem: { code: 'noQuote' } });
   });
@@ -73,25 +76,30 @@ describe('the practice account in a browser', () => {
     const usdt = w.token(await w.chain(), CASH_SYMBOL);
     const p = await w.prepareSend(usdt, toUnits('20', 18), open, await w.balances());
     expect(p.amount).toBe(toUnits('20', 18));
-    await w.sendOut(usdt, p.amount, open, [], step, { feeHint: p.fee });
+    await w.sendOut(usdt, p.amount, open, [], step, { shownFee: p.fee });
     const after = await w.balances();
     expect(Number(after.bySymbol.get('USDT')) / 1e18).toBeCloseTo(80 - PRACTICE_FEE, 9);
     expect(after.past.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'USDT', amount: 20 } });
 
+    expect(after.past.at(-1)!.open).toBe(true);
+
     const hidden = { kind: 'anomapay' as const, payAddress: 'x' };
     const rest = await w.prepareSend(usdt, 'all', hidden, after);
-    await w.sendOut(usdt, rest.amount, hidden, [], step, { feeHint: rest.fee });
+    await w.sendOut(usdt, rest.amount, hidden, [], step, { shownFee: rest.fee });
     const end = await w.balances();
     expect([...end.bySymbol]).toEqual([]);
-    expect(end.past).toHaveLength(after.past.length);
+    // The account's own list has it. The stranger's view leaves it out by this mark.
+    expect(end.past.at(-1)).toMatchObject({ kind: 'out', open: false });
   });
 
   it('takes a chat order with its rounded "everything"', async () => {
     const w = purse();
     await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18)), step);
     const have = Number((await w.balances()).bySymbol.get('PEPE')) / 1e18;
-    const order = { id: 'o', side: 'sell' as const, symbol: 'PEPE', sellAmount: have.toFixed(2), expected: '9.9', status: 'pending', expiresAt: 0 };
-    expect((await prepareOrder(w, order)).sellAmount).toBe((await w.balances()).bySymbol.get('PEPE'));
+    const order = { id: 'o', side: 'sell' as const, symbol: 'PEPE', sellAmount: have.toFixed(2), expected: '9.9', status: 'pending', left: 60_000 };
+    // Everything means that nothing is left over: the fee is taken out of it.
+    const all = await prepareOrder(w, order);
+    expect(all.sellAmount + all.fee).toBe((await w.balances()).bySymbol.get('PEPE'));
     await expect(prepareOrder(w, { ...order, sellAmount: String(have * 2) })).rejects.toMatchObject({ problem: { code: 'orderOutdated' } });
   });
 });
@@ -122,7 +130,10 @@ describe('the practice account inside Telegram', () => {
     answer = [200, { ok: true, received: 5 }];
     expect(await purse(books as never).approve('order-1', step)).toEqual({ received: 5 });
     expect(asked.at(-1)).toEqual(['/api/order/order-1/approve', {}]);
+    // The bot says why not, in its own words. Without a word it is the bot that has a problem.
+    answer = [409, { error: 'refused', text: 'That order is already closed.' }];
+    await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'refused', text: 'That order is already closed.' } });
     answer = [409, { error: 'refused' }];
-    await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'orderClosed' } });
+    await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'botDown' } });
   });
 });

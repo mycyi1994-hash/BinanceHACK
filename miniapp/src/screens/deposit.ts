@@ -1,128 +1,140 @@
 // Adding money. USDT first arrives at an ordinary address of this account, in the open; one tap
 // moves it into the hidden account. Whoever already uses AnomaPay can send it in hidden at once.
 import { renderSVG } from 'uqr';
-import { CASH_SYMBOL, fromUnits } from '../../../src/core/config';
+import type { DepositState } from '../../../src/core/chain';
+import { type TokenInfo, CASH_SYMBOL, atLeast, fromUnits, numberOf } from '../../../src/core/config';
 import { shortAddress } from '../../../src/core/format';
-import { start } from '../job';
-import { back, copyText, needsArrow, repeat, show, toast, turnInto } from '../nav';
-import { writeNote } from '../notes';
-import { balancesChanged, expectMoney, tellBot } from '../session';
+import { ask } from '../bot';
+import { job, start, underWay } from '../job';
+import { log } from '../log';
+import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, toast, turnInto } from '../nav';
+import { DUST, balancesChanged, botWatches, expectMoney, lastLook, turnedAway, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { api, buzz, inTelegram } from '../telegram';
-import { explain } from '../trouble';
-import { grouped, icon, kv, leg, note, paper, pill, topRow } from '../ui';
-import { log } from '../wallet';
-import { moneyMovedIn } from './home';
-import { progress } from './progress';
-import { receipt } from './receipt';
+import { buzz } from '../telegram';
+import { explain, raw } from '../trouble';
+import { grouped, icon, kv, note, paper, pill, remark, topRow, wait } from '../ui';
+import { words } from './backup';
+import { home, toPractice } from './home';
+import { message } from './message';
+import { outcome } from './progress';
+
+/** The bot can pay the one small network fee, but not every few seconds. */
+const ASK_FOR_GAS_MS = 90_000;
+
+export async function deposit(): Promise<void> {
+  if (state.practice) return pretend();
+  if (underWay() && job()?.what.kind === 'add') return turnInto(outcome);
+  // Where the key can get lost with a browser's storage, there must be another way back to the money.
+  if (state.kept === 'browser' && !wordsChecked()) return gate();
+  // The balance was read a moment ago, so AnomaPay opens here.
+  if (lastLook()) return where();
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${t().deposit.head}</h1><p>${wait(14)}</p>`);
+  const away = await turnedAway();
+  if (page.live) (away ? blocked : where)();
+}
 
 function pretend(): void {
   const w = t().deposit;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.practice}</p><div class="foot">${pill('more', w.more)}</div>`);
   page.on('more', async () => {
-    page.el<HTMLButtonElement>('more').disabled = true;
     await state.practice!.books.top();
     balancesChanged();
     buzz('success');
-    toast(`${icon('check', 18, 3)} +100 USDT`);
-    back();
+    toast(`${icon('plus', 18, 3)} 100 USDT`);
+    if (page.live) back();
   });
 }
 
-export function deposit(): void {
-  if (state.practice) return pretend();
+const gate: Screen = () => {
+  const w = t().deposit;
+  message({ head: w.gate, sub: w.gateSub, ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
+};
+
+const blocked: Screen = () => {
+  const w = t().deposit;
+  message({
+    head: w.blocked, sub: w.blockedSub, mark: ['alert', 'warn'],
+    ways: [{ id: 'anyway', text: w.showAnyway, kind: 'bare', go: () => turnInto(where) }],
+    open: (page) => {
+      page.root.querySelector('.foot')!.insertAdjacentHTML('afterbegin', pill('try', t().welcome.tryIt));
+      page.on('try', () => toPractice(page));
+    },
+  })();
+};
+
+/** The address, and what has arrived there. */
+const where: Screen = () => {
   const w = t().deposit;
   const wallet = state.wallet!;
-  const address = wallet.depositAccount.address;
+  const { address } = wallet.depositAccount;
   const page = show(`${topRow({ back: needsArrow() })}
     <h1 id="head">${w.head}</h1><p id="sub" class="sub">${w.how}</p>
-    <div id="where" style="margin-top:20px">
+    <div id="where" class="where">
       <div class="qr" role="img" aria-label="${address}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
-      <p class="center" style="margin:16px 0 14px">${grouped(address)}</p>
+      <p class="center">${grouped(address)}</p>
       ${pill('copy', w.copy)}
-      <p class="said center" style="margin-top:12px">${w.only}</p>
+      <p class="said center">${w.only}</p>
     </div>
-    <div id="state" style="margin-top:18px"></div>
-    <div id="second"><hr class="rule" style="margin:22px 0 18px"><h2>${w.second}</h2><p class="said" style="margin:4px 0 12px">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div>
+    <div id="state" class="state" aria-live="polite"></div>
+    <div id="second"><hr class="rule"><h2>${w.second}</h2><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div>
     <div class="foot" id="foot"></div>`);
-  page.on('copy', () => void copyText(address));
-  page.on('copyaccount', () => void copyText(wallet.payAddress));
+  page.on('copy', () => copyText(address));
+  page.on('copyaccount', () => copyText(wallet.payAddress));
+  let move: (() => void) | undefined;
+  page.acts({ move: () => move?.() });
   expectMoney(true);
 
-  let gasAsked = false;
-  let gasComing = false;
-  let shown = '';
-  repeat(page, async () => {
-    let html: string;
-    let ready: (() => void) | undefined;
-    let arrived = '';
-    try {
-      const chain = await wallet.chain();
-      const token = wallet.token(chain, CASH_SYMBOL);
-      const s = await wallet.waiting(token);
-      if (s.tokenBalance === 0n) html = `<p class="looking said center"><i></i>${w.nothing}</p>`;
-      else {
-        arrived = fromUnits(s.tokenBalance, token.decimals, 2);
-        const permission = s.allowance < s.tokenBalance;
-        if (permission && s.gasBalance < s.approvalCost) {
-          // The one step on the chain that the ordinary address has to pay for itself. The bot can
-          // cover it; without one, a very small amount of BNB has to be sent there.
-          if (inTelegram && !gasAsked) {
-            gasAsked = true;
-            gasComing = (await api<{ ok?: boolean }>('/api/gas', {}).catch(() => null))?.data.ok === true;
-          }
-          html = note('wait', gasComing ? w.gasSent : w.gas(fromUnits(s.approvalCost * 2n, 18, 6)), { kind: 'warn' });
-        } else {
-          // The same three questions as before every other step that moves money: what, how long, and who sees it.
-          const [r, p] = [t().review, t().paper];
-          html = `<div class="rows">${kv(p.amount, `${arrived} USDT`)}${kv(r.fee, w.free)}${kv(r.takes, r.minute)}</div>
-            <h2 class="part">${r.seen}</h2>${paper([[p.from, `<span class="open">${shortAddress(address)}</span>`], [p.to, 'AnomaPay'], [p.amount, `${arrived} USDT`]], { small: true })}<p class="said" style="margin-top:12px">${w.moveNote}</p>`;
-          ready = () => moveIn(s.tokenBalance, permission);
-        }
-      }
-    } catch (e) {
-      log(`failed: ${String(e)}`);
-      html = note('alert', explain(e, state.lang), { kind: 'bad' });
+  const gas = { asked: 0, coming: false };
+  /** A coin is moved out of an ordinary address only with its permission, and giving that costs a fee once. The bot can cover it. */
+  const feeNote = async (s: DepositState): Promise<string> => {
+    if (botWatches() && Date.now() - gas.asked > ASK_FOR_GAS_MS) {
+      gas.asked = Date.now();
+      gas.coming = await ask<{ ok?: boolean }>('/api/gas', {}).then((x) => x.ok === true, (e) => (log(`bot: ${raw(e)}`), false));
     }
-    if (!page.live) return 0;
-    const key = `${arrived}|${!!ready}|${html}`;
-    if (key !== shown) {
-      if (arrived && !shown.startsWith(arrived)) buzz('success');
-      shown = key;
-      page.el('state').innerHTML = html;
-      page.el('head').textContent = arrived ? w.arrived(arrived) : w.head;
-      page.el('sub').innerHTML = arrived ? w.still : w.how;
-      // Once the money is here, the address is only needed again if BNB has to follow.
-      page.el('where').classList.toggle('gone', !!ready);
-      page.el('second').classList.toggle('gone', !!arrived);
-      page.el('foot').innerHTML = ready ? pill('move', w.move, 'go') : '';
-      page.on('move', () => ready!());
+    return remark('wait', gas.coming ? w.gasSent : w.gas(atLeast(s.approvalCost * 2n, 18, 6)), 'warn');
+  };
+  /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
+  const lastWord = (sum: string): string => {
+    const [r, p] = [t().review, t().paper];
+    const rows = kv(p.amount, sum) + kv(r.fee, w.free) + kv(r.takes, r.minute);
+    return `<div class="rows">${rows}</div><h2 class="part">${r.seen}</h2>${paper([[p.from, `<span class="open">${shortAddress(address)}</span>`], [p.to, 'AnomaPay'], [p.amount, sum]], { small: true })}<p class="said">${w.moveNote}</p>`;
+  };
+
+  let before = '';
+  const draw = (arrived: string, html: string) => {
+    if (arrived && arrived !== before) buzz('success');
+    before = arrived;
+    page.fill('state', html);
+    page.fill('head', arrived ? w.arrived(arrived) : w.head);
+    page.fill('sub', arrived ? w.still : w.how);
+    // Once the money is here, the address is only needed again if BNB has to follow.
+    page.el('where').classList.toggle('gone', !!move);
+    page.el('second').classList.toggle('gone', !!arrived);
+    page.fill('foot', move ? pill('move', w.move, 'go') : '');
+  };
+  repeat(page, async () => {
+    try {
+      const token = wallet.token(await wallet.chain(), CASH_SYMBOL);
+      const s = await wallet.waiting(token);
+      const there = s.tokenBalance >= DUST;
+      const arrived = there ? fromUnits(s.tokenBalance, token.decimals, 2) : '';
+      const permission = s.allowance < s.tokenBalance;
+      const short = there && permission && s.gasBalance < s.approvalCost;
+      const html = !there ? `<p class="looking said center"><i></i>${w.nothing}</p>` : short ? await feeNote(s) : lastWord(`${arrived} ${CASH_SYMBOL}`);
+      if (!page.live) return 0;
+      move = there && !short ? () => moveIn(token, s.tokenBalance, permission) : undefined;
+      draw(arrived, html);
+    } catch (e) {
+      log(`failed: ${raw(e)}`);
+      // What was there a moment ago is still there: only the look at it failed.
+      if (page.live && !move) draw(before, note('alert', t().home.noData, { sub: explain(e, state.lang), kind: 'bad' }));
     }
     return 7000;
   });
-}
+};
 
-function moveIn(units: bigint, permission: boolean): void {
+function moveIn(token: TokenInfo, units: bigint, permission: boolean): void {
   const wallet = state.wallet!;
-  start({
-    kind: 'add',
-    practice: false,
-    permission,
-    title: () => t().progress.adding,
-    run: async (step, options) => wallet.deposit(wallet.token(await wallet.chain(), CASH_SYMBOL), units, step, options),
-    finish: (done, seconds) => {
-      const at = Date.now();
-      balancesChanged();
-      expectMoney(false);
-      moneyMovedIn();
-      writeNote(done.txHash, { kind: 'deposit', at, seconds });
-      void tellBot({ moved: false });
-      const amount = { symbol: CASH_SYMBOL, amount: Number(fromUnits(units, 18, 6).replace(/,/g, '')) };
-      return { said: `+${leg(amount.amount, CASH_SYMBOL)}`, screen: receipt({ kind: 'added', amount, seconds, hash: done.txHash, practice: false, at }) };
-    },
-    fail: (_, pending) => {
-      if (pending) void tellBot({ moved: false });
-    },
-  });
-  turnInto(progress);
+  start({ what: { kind: 'add', amount: { symbol: token.symbol, amount: numberOf(units, token) }, permission }, practice: false, account: wallet.payAddress, again: deposit }, (step, options) => wallet.deposit(token, units, step, options));
+  restart(home, outcome, 'forward');
 }

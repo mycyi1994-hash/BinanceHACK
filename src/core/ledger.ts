@@ -1,65 +1,27 @@
-// Keeps the bot's picture of an account in step with what the chain shows.
-// Amounts always come from the chain (read with the see-only keys). What the chain cannot tell
-// is what a holding cost, so that is worked out from how the balances moved between two looks:
-// cash went down while a token went up = a buy at that cash price, and so on.
+// What an account holds and what that cost. The amounts are the chain's, read with the see-only
+// keys. The costs are replayed from the account's own past, as long as that adds up to what is there.
+import { CASH_SYMBOL } from './config.js';
+import { costsOf } from './history.js';
 import type { Position } from './rules.js';
+import type { Step } from './trail.js';
 
-export interface Ledger {
-  cash: number;
-  positions: Position[];
-}
+const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-6;
 
-export interface Reconciled extends Ledger {
-  /** Cash that arrived while no holding changed: a deposit or a payment from someone. 0 if none. */
-  cashIn: number;
-}
-
-const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-9;
-
-export function reconcile(prev: Ledger, seen: Record<string, number>, cashSymbol: string, priceOf: (symbol: string) => number | undefined): Reconciled {
-  const cash = seen[cashSymbol] ?? 0;
-  const cashDelta = cash - prev.cash;
-  const symbols = new Set([...prev.positions.map((p) => p.symbol), ...Object.keys(seen)]);
-  symbols.delete(cashSymbol);
-
-  const positions: Position[] = [];
-  const grown: Array<{ position: Position; delta: number }> = [];
-  let anySold = false;
-  for (const symbol of symbols) {
-    const old = prev.positions.find((p) => p.symbol === symbol);
+/**
+ * `prev`: the picture before this one. It knows which lines were told already. Coins that somebody
+ * sent have no cost of their own: they count with what they were worth when they came. Where even
+ * that is not known the cost is 0, and then nothing is said about gain or loss.
+ */
+export function holdingsOf(prev: Position[], seen: Record<string, number>, steps: Step[], priceOf: (symbol: string) => number | undefined): Position[] {
+  const replayed = new Map(costsOf(steps).map((p) => [p.symbol, p]));
+  return Object.entries(seen).flatMap(([symbol, amount]): Position[] => {
+    if (symbol === CASH_SYMBOL || !(amount > 0)) return [];
+    const old = prev.find((p) => p.symbol === symbol);
+    const known = replayed.get(symbol);
     const before = old?.amount ?? 0;
-    const now = seen[symbol] ?? 0;
-    if (now <= 0) {
-      anySold ||= before > 0;
-    } else if (old && same(now, before)) {
-      positions.push({ ...old, amount: now });
-    } else if (old && now < before) {
-      // Part of it left: the same share of its cost leaves with it.
-      anySold = true;
-      positions.push({ ...old, amount: now, cost: old.cost * (now / before) });
-    } else {
-      // More than before: a new buy re-arms both alerts.
-      const position: Position = { symbol, amount: now, cost: old?.cost ?? 0, alerted: false, cheered: false };
-      positions.push(position);
-      grown.push({ position, delta: now - before });
-    }
-  }
-
-  const spent = cashDelta < 0 ? -cashDelta : 0;
-  const values = grown.map((g) => {
-    const price = priceOf(g.position.symbol);
-    return price === undefined ? undefined : g.delta * price;
+    const grew = amount > before && !same(amount, before);
+    const guessed = grew ? (old?.cost ?? 0) + (amount - before) * (priceOf(symbol) ?? 0) : (old?.cost ?? 0) * Math.min(1, amount / before);
+    // More than before: a new buy arms both lines again.
+    return [{ symbol, amount, cost: known && same(known.amount, amount) ? known.cost : guessed, alerted: !grew && old?.alerted === true, cheered: !grew && old?.cheered === true }];
   });
-  const total = values.reduce<number>((sum, v) => sum + (v ?? 0), 0);
-  grown.forEach((g, i) => {
-    const value = values[i];
-    // Normally the cash that left is the cost. When that is far from the market value (a withdrawal
-    // and a gift in the same minute, say), or no cash left at all, the market value is used.
-    const share = grown.length === 1 ? spent : total > 0 && value !== undefined ? spent * (value / total) : spent / grown.length;
-    const plausible = value === undefined || (share <= value * 2 && share >= value / 2);
-    g.position.cost += spent > 0 && plausible ? share : (value ?? 0);
-  });
-
-  // Cash that rises together with a holding is change coming back from a trade, not a deposit.
-  return { cash, positions, cashIn: cashDelta > 0.005 && !anySold && grown.length === 0 ? cashDelta : 0 };
 }

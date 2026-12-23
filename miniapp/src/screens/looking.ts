@@ -1,0 +1,44 @@
+// For screens that need the balance: a placeholder until it is there, the reason when it cannot be
+// read, and the screen drawn anew when something comes in or goes out while it is open.
+import { log } from '../log';
+import { type Page, repeat, show } from '../nav';
+import { type Look, lastLook, look } from '../session';
+import { state, t } from '../state';
+import { explain, raw } from '../trouble';
+import { note, pill, wait } from '../ui';
+
+const same = (a: Look, b: Look) =>
+  a.bal.past.length === b.bal.past.length && a.bal.bySymbol.size === b.bal.bySymbol.size && [...a.bal.bySymbol].every(([symbol, units]) => b.bal.bySymbol.get(symbol) === units);
+
+/** Money that was just put in shows up a few seconds later, and a trade from the chat can end at any time. */
+function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {
+  repeat(page, async () => {
+    const l = await look(shown.bal.settling ? 3_000 : 60_000);
+    if (page.live && !same(l, shown)) keepUp(draw(l), l, draw);
+    return l.bal.settling ? 4_000 : 30_000;
+  });
+}
+
+/**
+ * `top`: what stands above the balance and needs none of it. `draw` draws the whole screen and
+ * keeps by itself what was typed or chosen. `attached` gets the placeholder, for what can be
+ * pressed in it already.
+ */
+export function withLook(top: () => string, draw: (l: Look) => Page, attached?: (page: Page) => void): void {
+  const known = lastLook();
+  if (known) return keepUp(draw(known), known, draw);
+  const page = show(`${top()}<div id="wait" class="waiting" aria-live="polite">${wait(9)}</div>`);
+  const read = async () => {
+    page.fill('wait', wait(9));
+    try {
+      const l = await look(60_000);
+      if (page.live) keepUp(draw(l), l, draw);
+    } catch (e) {
+      log(`failed: ${raw(e)}`);
+      page.fill('wait', note('alert', t().home.noData, { sub: explain(e, state.lang), kind: 'bad' }) + pill('again', t().retry, 'soft'));
+    }
+  };
+  page.acts({ again: read });
+  attached?.(page);
+  void read();
+}

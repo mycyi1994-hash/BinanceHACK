@@ -10,6 +10,9 @@ export const RECORDS_PER_TRADE = 4;
 /** From this many records by other people in between, the bot calls it a good moment. */
 export const GOOD_COMPANY = 20;
 
+/** Amounts that many people use: a trade of 10 says less about you than one of 13.37. */
+export const ROUND_AMOUNTS = [5, 10, 25, 50];
+
 export type Level = 'easy' | 'possible' | 'hard';
 
 export interface Hiding {

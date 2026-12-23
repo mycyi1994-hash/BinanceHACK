@@ -9,6 +9,9 @@ const commas = (s: string) => {
 /** A number as a person would type it, for a machine to read back: no commas, and never like 5e-7. */
 export const plain = (n: number): string => n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 18 });
 
+/** Cuts off instead of rounding. The hair on top is for sums such as 0.1 + 0.2, which computers get slightly wrong. */
+const down = (n: number, decimals: number) => Math.floor(n * 10 ** decimals * (1 + 1e-12)) / 10 ** decimals;
+
 /** Cash amounts: at most two decimals. */
 export function cash(n: number): string {
   return commas(trim(n.toFixed(2)));
@@ -27,13 +30,25 @@ export function amount(n: number): string {
   return price(n);
 }
 
+/** Decimals that leave a small number four meaningful digits. */
+const decimalsOf = (n: number) => Math.min(18, Math.max(2, 3 - Math.floor(Math.log10(n))));
+
 /** Prices: four meaningful digits, never in exponent form. */
 export function price(n: number): string {
   if (n <= 0 || !Number.isFinite(n)) return '0';
   if (n >= 1000) return commas(trim(n.toFixed(2)));
-  const decimals = Math.min(18, Math.max(2, 3 - Math.floor(Math.log10(n))));
-  return commas(trim(n.toFixed(decimals)));
+  return commas(trim(n.toFixed(decimalsOf(n))));
 }
+
+/**
+ * What somebody has, in the same style but never rounded up: a person who types the number that
+ * is shown must not hear that it is more than there is.
+ */
+export const held = {
+  cash: (n: number): string => cash(down(n, 2)),
+  amount: (n: number): string => amount(n >= 1000 || !(n > 0) ? n : down(n, n >= 1 ? 4 : decimalsOf(n))),
+  dollars: (n: number): string => dollars(n >= 0.01 ? down(n, 2) : n),
+};
 
 /** A change in percent, with its sign. */
 export function percent(n: number): string {

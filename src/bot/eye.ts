@@ -10,11 +10,12 @@ import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
 import { type Reply, within } from './reply.js';
 import { dateText } from './texts.js';
+import { pastOf } from './under-way.js';
 
 /** What the phone and the chat show in the stranger's view. */
 export interface EyeData {
   practice: boolean;
-  /** Newest first. */
+  /** What stands in the open, newest first. A payment to another AnomaPay account does not. */
   steps: Step[];
   crowd?: Crowd;
   verdict?: Verdict;
@@ -23,9 +24,7 @@ export interface EyeData {
 }
 
 export function eyeView(desk: Desk) {
-  const { bookTag, clock, coin, lang, money, o, practising, ready, screen, store, toMenu, words, zone } = desk;
-  /** When the crowd was last counted for someone who waits for a better moment. */
-  const crowdAskedAt = new Map<number, number>();
+  const { bookTag, clock, coin, hasAccount, lang, o, practising, screen, store, toMenu, words, zone } = desk;
   /** Public records already read, by transaction. They never change. */
   const records = new Map<string, PublicRecord>();
 
@@ -33,7 +32,7 @@ export function eyeView(desk: Desk) {
   async function eyeData(userId: number): Promise<EyeData> {
     const u = store.user(userId);
     const practice = practising(u);
-    const trail = ready(u) ? (money(u, practice).trail ?? []) : [];
+    const trail = practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : [];
     const hash = practice ? undefined : lastTrade(trail)?.hash;
     const [crowd, verdict, record] = await Promise.all([
       within(7_000, o.crowd?.read()),
@@ -41,7 +40,7 @@ export function eyeView(desk: Desk) {
       hash ? within(7_000, recordOf(hash, u)) : undefined,
     ]);
     // A slow counter must not cost the verdict: without the count, time and amount still tell something.
-    return { practice, steps: [...trail].reverse(), crowd, verdict: verdict ?? (await assess(trail, clock())), record: record && hash ? { ...record, hash } : undefined };
+    return { practice, steps: trail.filter((s) => s.open !== false).reverse(), crowd, verdict: verdict ?? (await assess(trail, clock())), record: record && hash ? { ...record, hash } : undefined };
   }
 
   async function recordOf(hash: string, u: UserRecord): Promise<PublicRecord | undefined> {
@@ -89,17 +88,13 @@ export function eyeView(desk: Desk) {
     return { text: words(u).waitCrowdSet(crowd?.day), buttons: [toMenu(u)] };
   }
 
-  /** For someone who asked to be told: have enough others used AnomaPay since their money came in? Counted every ten minutes. */
+  /** For someone who asked to be told: have enough others used AnomaPay since their money came in, and would a trade still be easy to connect with it? */
   async function betterMoment(u: UserRecord): Promise<{ reply: Reply; told: (x: UserRecord) => void } | undefined> {
-    const now = clock();
-    if (!u.waitForCrowd || !o.crowd || now - (crowdAskedAt.get(u.id) ?? 0) < 600_000) return undefined;
-    crowdAskedAt.set(u.id, now);
-    const verdict = await within(7_000, assess(u.trail ?? [], now, (a, b) => o.crowd!.between(a, b), true));
-    const others = verdict?.hiding.others;
-    if (others === undefined || others < GOOD_COMPANY) return undefined;
+    const hiding = o.crowd && (await within(7_000, assess(pastOf(u), clock(), (a, b) => o.crowd!.between(a, b), true)))?.hiding;
+    if (!hiding?.others || hiding.others < GOOD_COMPANY || hiding.level === 'easy') return undefined;
     const w = words(u);
     return {
-      reply: { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.seeEye, data: 'eye' }]] },
+      reply: { text: w.goodMoment(hiding.others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.seeEye, data: 'eye' }]] },
       told: (x) => (x.waitForCrowd = undefined),
     };
   }
