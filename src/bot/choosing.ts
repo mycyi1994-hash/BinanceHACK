@@ -3,6 +3,7 @@ import { type Shelf, coinLabel, shelfOf } from '../core/coins.js';
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash } from '../core/format.js';
 import { ROUND_AMOUNTS } from '../core/hiding.js';
+import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/orders.js';
 import type { PlanTime } from '../core/schedule.js';
 import type { Desk } from './desk.js';
@@ -31,8 +32,9 @@ export function choosing(desk: Desk) {
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
-    const shelf = (s: Shelf) => shelfOf(chain, s, lang(u)).map((c) => `${c.emoji} ${coinLabel(c).replace(/&/g, '&amp;')}`).join('  ');
-    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: ready(u) ? [[{ text: b.buy, data: 'buy', style: 'success' }, { text: b.menu, data: 'menu' }]] : [toMenu(u)] };
+    // No line may end between a coin's picture and its name.
+    const shelf = (s: Shelf) => shelfOf(chain, s, lang(u)).map((c) => `${c.emoji}\u00a0${esc(coinLabel(c)).replaceAll(' ', '\u00a0')}`).join('  ');
+    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: ready(u) ? [[{ text: b.buy, data: 'buy', style: 'primary' }, { text: b.menu, data: 'menu' }]] : [toMenu(u)] };
   }
 
   /** What is already known of the wish, such as "for 10 USDT", goes into every button and is not asked again. */
@@ -49,7 +51,7 @@ export function choosing(desk: Desk) {
       text: bookTag(u, practising(u)) + (purpose === 'buy' ? w.pickCoin(spend === undefined ? undefined : Number(spend)) : purpose === 'alert' ? w.pickAlertCoin : w.pickPlanCoin),
       buttons: [
         ...rowsOf(coins.map((c) => ({ text: `${c.emoji} ${coinLabel(c)}`, data: choice(c.symbol) })), 2),
-        shelves.map(([s, text]) => ({ text: s === shelf ? `• ${text}` : text, data: same(s) })),
+        shelves.map(([s, text]) => ({ text: s === shelf ? `✓ ${text}` : text, data: same(s) })),
         [inShelf ? { text: w.b.back, data: same('') } : { text: w.b.menu, data: purpose === 'buy' ? 'menu' : `${purpose}s` }],
       ],
       asks: { purpose, ...(spend && { spend }), ...(time && { time }) },
@@ -89,7 +91,7 @@ export function choosing(desk: Desk) {
     const w = words(u);
     const practice = practising(u);
     const { positions } = money(u, practice);
-    if (positions.length === 0) return { text: bookTag(u, practice) + w.nothingToSell, buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.menu, data: 'menu' }]] };
+    if (positions.length === 0) return { text: bookTag(u, practice) + w.nothingToSell, buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.menu, data: 'menu' }]] };
     const prices = await pricesOf(positions.map((p) => p.symbol));
     const value = (p: { symbol: string; amount: number }) => (prices[p.symbol] ?? 0) * p.amount;
     const rows = [...positions].sort((x, y) => value(y) - value(x)).map((p) => {
@@ -129,7 +131,7 @@ export function choosing(desk: Desk) {
       : [w.planLine(c, Number(wish.spend), w.when(wish.time)), planButton(c.symbol, wish.spend, wish.time, markOf(practice))];
     return {
       text: bookTag(u, practice) + w.unsure(what) + (odd.length ? w.oddWords(odd) : '') + (byClaude ? w.readByClaude : ''),
-      buttons: [[{ text: w.b.yes, data, style: 'success' }, { text: w.b.no, data: 'drop' }]],
+      buttons: [[{ text: w.b.yes, data, style: 'primary' }, { text: w.b.no, data: 'drop' }]],
     };
   }
 

@@ -8,7 +8,7 @@ import { limitBroken } from '../core/rules.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
-import type { Reply } from './reply.js';
+import { BELOW, type Reply } from './reply.js';
 
 /** What the phone may ask an order for when a button of the bot's own message opened it. */
 export interface Ask {
@@ -45,7 +45,7 @@ export function ordering(desk: Desk) {
     const { cash } = money(u, practice);
     if (!over && spend <= cash) return undefined;
     const more = practice ? { text: w.b.topUp, data: 'practice:top' } : { text: w.b.add, data: 'dep' };
-    return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more]] };
+    return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more], toMenu(u)] };
   }
 
   /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. */
@@ -53,11 +53,11 @@ export function ordering(desk: Desk) {
     const w = words(u);
     const c = coin(u, token.symbol);
     const tag = bookTag(u, practice);
-    if (!(spend > 0)) return { reply: { text: w.noAmount } };
+    if (!(spend > 0)) return { reply: { text: w.noAmount, buttons: [toMenu(u)] } };
     const refusal = refusedBuy(u, spend, practice);
     if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const px = await priceOf(token.symbol);
-    if (px === undefined) return { reply: { text: tag + w.noPrice(c) } };
+    if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice }) }], toMenu(u)] } };
     const expected = spend / px;
     const order = newOrder(u.id, 'buy', token.symbol, spend, expected, practice);
     return { order, reply: orderCard(u, order, w.buyCard(c, spend, expected, px, Boolean(miniAppUrl))) };
@@ -68,10 +68,10 @@ export function ordering(desk: Desk) {
     const c = coin(u, token.symbol);
     const tag = bookTag(u, practice);
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
-    if (!held || held.amount <= 0) return { reply: { text: tag + w.notHeld(c) } };
+    if (!held || held.amount <= 0) return { reply: { text: tag + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] } };
     const px = await priceOf(token.symbol);
-    if (px === undefined) return { reply: { text: tag + w.noPrice(c) } };
     const units = held.amount * fraction;
+    if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'sell', symbol: token.symbol, sellAmount: String(units), practice }) }], toMenu(u)] } };
     const expected = units * px;
     const cost = held.cost * fraction;
     const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice);
@@ -97,7 +97,7 @@ export function ordering(desk: Desk) {
   }
 
   /** The button that asks for the same order at a new price: the same money, and of a holding the same share. */
-  function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = false }: Order): string {
+  function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = false }: Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>): string {
     if (side === 'buy') return `buy:a:${symbol}:${sellAmount}:${markOf(practice)}`;
     const have = (practice ? u.practice : u)?.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
     return `sell:f:${symbol}:${Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4))}:${markOf(practice)}`;
@@ -107,11 +107,11 @@ export function ordering(desk: Desk) {
   function pendingOrder(u: UserRecord, orderId: string | undefined): Order | Reply {
     const w = words(u);
     const order = orderId ? store.order(orderId) : undefined;
-    if (!order || order.userId !== u.id) return { text: w.orderGone };
-    if (order.status !== 'pending') return { text: w.orderClosed };
+    if (!order || order.userId !== u.id) return { text: w.orderGone, buttons: [toMenu(u)] };
+    if (order.status !== 'pending') return { text: w.orderClosed, buttons: [toMenu(u)] };
     if (clock() > order.expiresAt) {
       store.updateOrder(order.id, (o) => (o.status = 'expired'));
-      return { text: w.orderExpired, buttons: [[{ text: w.b.again, data: sameAgain(u, order) }]] };
+      return { text: w.orderExpired, buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], toMenu(u)] };
     }
     return order;
   }
@@ -148,7 +148,8 @@ export function ordering(desk: Desk) {
     const order = pendingOrder(u, orderId);
     if ('text' in order) return { ok: false, reply: order };
     if (!order.practice || !u.practice) return { ok: false, reply: { text: w.approveOnPhone } };
-    if (px === undefined) return { ok: false, reply: { text: w.noPrice(coin(u, order.symbol)) } };
+    // It can still be approved, so its buttons stay.
+    if (px === undefined) return { ok: false, reply: orderCard(u, order, w.noPrice(coin(u, order.symbol))) };
     const given = Number(order.sellAmount);
     try {
       if (order.side === 'buy' && limitBroken(u.rules, given, spentToday(u, u.practice))) throw new Error('changed');
@@ -163,7 +164,7 @@ export function ordering(desk: Desk) {
       return { ok: true, received, reply: done(u, order.side, order.symbol, paid, received, { practice: true, first }) };
     } catch {
       store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
-      return { ok: false, reply: { text: bookTag(u, true) + w.orderChanged } };
+      return { ok: false, reply: { text: bookTag(u, true) + w.orderChanged, buttons: [toMenu(u)] } };
     }
   }
 
@@ -209,9 +210,9 @@ export function ordering(desk: Desk) {
         (o.practice ? w.cashLeft(u.practice!.cash) : o.elsewhere ? w.elsewhere(side) : o.onChain ? '' : w.soonInBalance) +
         (o.elsewhere ? '' : w.record(line, o.practice === true, o.first === true)),
       buttons: [
-        [{ text: w.b.seeEye, data: 'eye' }],
+        [{ text: w.b.eye, data: `${BELOW}eye` }],
         ...(o.hash ? [[{ text: w.b.publicRecord, url: `https://bscscan.com/tx/${o.hash}` }]] : []),
-        [{ text: w.b.menu, data: 'menu' }],
+        [{ text: w.b.menu, data: `${BELOW}menu` }],
       ],
     };
   }
@@ -261,7 +262,7 @@ export function ordering(desk: Desk) {
     return makeSell(u, token, share / 100, practice);
   }
 
-  return { overLimit, makeBuy, makeSell, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, makeSell, sameAgain, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

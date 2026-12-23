@@ -1,5 +1,5 @@
 // The Telegram side: turns chat updates into engine calls and engine replies into messages.
-import { Bot, GrammyError, InlineKeyboard } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard, InputFile } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
 import type { Lang } from '../core/lang.js';
 import type { Button, Engine, Reply } from './engine.js';
@@ -81,7 +81,12 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     if (at > Date.now()) await wait(at - Date.now());
   };
 
-  const look = (r: Reply) => ({ parse_mode: 'HTML' as const, reply_markup: keyboardOf(r), link_preview_options: { is_disabled: true } });
+  const look = (r: Reply) => ({
+    parse_mode: 'HTML' as const,
+    reply_markup: keyboardOf(r),
+    // A picture goes along as a large link preview: unlike a photo, such a message can still take the place of any other.
+    link_preview_options: r.picture ? { url: r.picture, prefer_large_media: true, show_above_text: true } : { is_disabled: true },
+  });
 
   /** Shows one reply. `over`: the message it takes the place of, if that is still possible. */
   const show = async (chatId: number, r: Reply, over?: number): Promise<void> => {
@@ -186,9 +191,10 @@ const walletButton = (lang: Lang, miniAppUrl: string) => ({ type: 'web_app' as c
 /**
  * What people read before they press Start, the command list, and the button next to the message
  * box, in both languages. Set one after another: sent at the same moment, Telegram kept the
- * texts but lost the list.
+ * texts but lost the list. `picture`: a JPG file for a bot that has no picture yet. One that
+ * whoever runs the bot has chosen stays.
  */
-export async function setProfile(bot: Pick<Bot, 'api'>, miniAppUrl?: string): Promise<void> {
+export async function setProfile(bot: Pick<Bot, 'api'>, miniAppUrl?: string, picture?: string): Promise<void> {
   for (const [lang, language_code] of [['en', undefined], ['ko', 'ko']] as const) {
     const { short, about, commands } = WORDS[lang].profile;
     await bot.api.setMyCommands(Object.entries(commands).map(([command, description]) => ({ command, description })), { language_code });
@@ -196,4 +202,7 @@ export async function setProfile(bot: Pick<Bot, 'api'>, miniAppUrl?: string): Pr
     await bot.api.setMyDescription(about, { language_code });
   }
   if (miniAppUrl) await bot.api.setChatMenuButton({ menu_button: walletButton('en', miniAppUrl) });
+  if (!picture) return;
+  const { id } = await bot.api.getMe();
+  if ((await bot.api.getUserProfilePhotos(id, { limit: 1 })).total_count === 0) await bot.api.setMyProfilePhoto({ type: 'static', photo: new InputFile(picture) });
 }

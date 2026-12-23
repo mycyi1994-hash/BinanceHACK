@@ -1,6 +1,12 @@
 // What the bot says: a text, with buttons under it. No chat app is named here.
 import type { Question } from '../core/orders.js';
 
+/**
+ * Put before a button's `data`: the answer then comes below the message the button is on, instead of
+ * taking its place. For messages that tell what has happened to the money: they stay to be read again.
+ */
+export const BELOW = '+';
+
 export interface Button {
   text: string;
   /** Sent back to the bot when pressed. */
@@ -11,13 +17,19 @@ export interface Button {
   url?: string;
   /** Puts this text on the phone's clipboard. */
   copy?: string;
-  /** green, red or blue, in chat apps that know button colours. */
+  /**
+   * At most one coloured button under a message, and one meaning for each colour: green moves money
+   * or leads to its approval, blue is the one next step, red deletes. A question with several good
+   * answers has none, so that the bot pushes nobody.
+   */
   style?: 'success' | 'danger' | 'primary';
 }
 
 export interface Reply {
   /** Telegram HTML. */
   text: string;
+  /** Address of a picture that is shown above the text. */
+  picture?: string;
   buttons?: Button[][];
   /** Take the place of the message whose button was pressed, instead of adding another one. */
   edit?: boolean;

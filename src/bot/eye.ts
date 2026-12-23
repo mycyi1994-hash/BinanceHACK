@@ -28,14 +28,17 @@ export function eyeView(desk: Desk) {
   /** Public records already read, by transaction. They never change. */
   const records = new Map<string, PublicRecord>();
 
-  /** What the public record gives away about this person, and how easily it could be put together. */
-  async function eyeData(userId: number): Promise<EyeData> {
+  /**
+   * What the public record gives away about this person, and how easily it could be put together.
+   * `counted`: with the number of all hidden records, which only the phone shows.
+   */
+  async function eyeData(userId: number, counted = true): Promise<EyeData> {
     const u = store.user(userId);
     const practice = practising(u);
     const trail = practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : [];
     const hash = practice ? undefined : lastTrade(trail)?.hash;
     const [crowd, verdict, record] = await Promise.all([
-      within(7_000, o.crowd?.read()),
+      counted ? within(7_000, o.crowd?.read()) : undefined,
       within(7_000, assess(trail, clock(), o.crowd ? (a, b) => o.crowd!.between(a, b) : undefined)),
       hash ? within(7_000, recordOf(hash, u)) : undefined,
     ]);
@@ -59,7 +62,7 @@ export function eyeView(desk: Desk) {
   async function eye(u: UserRecord): Promise<Reply> {
     const w = words(u);
     const e = w.eye;
-    const d = await eyeData(u.id);
+    const d = await eyeData(u.id, false);
     const leg = (l?: Leg) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coin(u, l.symbol).short}` : '?');
     const when = (at: number) => dateText(at, zone(u), lang(u));
     const line = (s: Step) => (s.kind === 'in' ? e.in(when(s.at), leg(s.got)) : s.kind === 'out' ? e.out(when(s.at), leg(s.paid)) : e.trade(when(s.at), { paid: leg(s.paid), got: leg(s.got) }));
@@ -72,7 +75,7 @@ export function eyeView(desk: Desk) {
         bookTag(u, d.practice) + e.head +
         (steps ? (d.practice ? e.practice : e.canFind) + steps : e.nothing) +
         (d.record ? e.checked(d.record.mineFound) : '') +
-        verdict + (d.crowd ? e.crowd(d.crowd.total, d.crowd.day) : '') + (d.verdict ? e.rule : ''),
+        verdict + (d.verdict ? e.rule : ''),
       buttons: [
         ...(phone ? [[{ text: w.b.eyeOnPhone, webApp: phone }]] : []),
         ...(waiting ? [[{ text: w.b.waitCrowd, data: 'wait' }]] : []),
@@ -94,7 +97,7 @@ export function eyeView(desk: Desk) {
     if (!hiding?.others || hiding.others < GOOD_COMPANY || hiding.level === 'easy') return undefined;
     const w = words(u);
     return {
-      reply: { text: w.goodMoment(hiding.others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'success' }, { text: w.b.seeEye, data: 'eye' }]] },
+      reply: { text: w.goodMoment(hiding.others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.eye, data: 'eye' }]] },
       told: (x) => (x.waitForCrowd = undefined),
     };
   }
