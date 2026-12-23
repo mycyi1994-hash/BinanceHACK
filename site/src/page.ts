@@ -5,7 +5,7 @@ import { barOf, esc, icon, kv } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
 import { type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { SNAPSHOT, chainOf } from '../../src/core/config';
-import { howHidden } from '../../src/core/hiding';
+import { howHidden, tradesIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { message } from './message';
 import { SITE } from './texts';
@@ -71,7 +71,7 @@ const hero = (lang: Lang, bot: Bot): string => {
       <nav>${(['seen', 'how', 'limits'] as const).map((k) => `<a href="#${k}">${w.nav[k]}</a>`).join('')}</nav>
     </div>
     <div class="say-it">
-      <h1>${w.hero.one}<br>${before}<span class="mine secret" id="secret">${struck}</span>${after}</h1>
+      <h1>${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}</h1>
       <p class="lead">${w.hero.sub}</p>
       <div class="ways">${ways(lang, bot)}</div>
       ${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}
@@ -88,8 +88,8 @@ const hero = (lang: Lang, bot: Bot): string => {
     </div>
     ${eyes(lang, 'eyes')}
     <section class="chat" id="try" aria-label="${w.chat.label}">
-      <div class="chat-top">${mark(38)}<span><b>AnomaEASY</b><small id="prices">${w.chat.live}</small></span><button type="button" class="round" id="again" aria-label="${w.chat.again}" title="${w.chat.again}">${icon('again', 20)}</button></div>
-      <div class="log" id="log" role="log" aria-live="polite"></div>
+      <div class="chat-top">${mark(38)}<span><b>AnomaEASY</b><small id="prices">${w.chat.prices.none}</small></span><button type="button" class="round" id="again" aria-label="${w.chat.again}" title="${w.chat.again}">${icon('again', 20)}</button></div>
+      <div class="log" id="log" role="log" aria-live="polite"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 대화창은 자바스크립트를 켜야 움직입니다.</p></noscript></div>
       <div class="chips" id="chips"></div>
       <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20, 2.4)}</button></form>
     </section>
@@ -167,10 +167,9 @@ const COUNTED: Count = { total: 11_659, day: 18, week: 280 };
 /** About how many records other people add in that time, going by the last day and the last week. */
 export const othersIn = (minutes: number, c: Count): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
 
-/** The crowd as dots, laid out like a sunflower's seeds. Yours is the yellow one. */
-function crowd(others: number, label: string): string {
-  const each = Math.max(1, Math.ceil(others / 900));
-  const n = Math.ceil(others / each) + 1;
+/** The crowd as dots, laid out like a sunflower's seeds: a dot for each trade, or for `each` of them. Yours is the yellow one. */
+function crowd(trades: number, each: number, label: string): string {
+  const n = Math.ceil(trades / each) + 1;
   const step = Math.min(12, 94 / Math.sqrt(n));
   const you = Math.floor(n * 0.42);
   const dots = Array.from({ length: n }, (_, i) => {
@@ -190,11 +189,13 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Count):
   const h = howHidden({ at, cash: AMOUNTS[size] }, [{ at: 0, amount: DEPOSIT }], others);
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
-  const text = w.dots(many(others), Math.max(1, Math.ceil(others / 900)));
+  const trades = tradesIn(others);
+  const each = Math.max(1, Math.ceil(trades / 900));
+  const text = w.dots(many(others), trades, each);
   return {
     say: `<p class="level" data-level="${h.level}">${bot.level[h.level].trim()}</p><div class="meter" data-level="${h.level}"><i></i><i></i><i></i></div><p>${bot.why(h, 'trade')}</p>`,
     dots: text,
-    crowd: crowd(others, text),
+    crowd: crowd(trades, each, text),
     counted: (counted ? w.counted : w.older)(many(c.total), many(c.day), many(c.week)),
     waited: w.waits[wait],
   };
@@ -216,7 +217,7 @@ const hide = (lang: Lang): string => {
         <input type="range" id="wait" min="0" max="${WAITS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
         <div class="ends small sub"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
         <div class="line-of"><span class="sub">${w.amount}</span><div class="seg" id="size" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
-        <div class="verdict"><p class="sub">${w.ask}</p><div id="verdict" aria-live="polite">${h.say}</div></div>
+        <div class="verdict"><p class="sub">${w.ask}</p><div id="verdict">${h.say}</div></div>
       </div>
       <p class="small sub">${w.rule}</p>
     </div>

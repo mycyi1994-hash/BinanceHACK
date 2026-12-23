@@ -29,7 +29,9 @@ const en = {
   },
 
   chat: {
-    label: 'Try the bot', bot: 'bot', live: 'live prices, pretend money', made: 'example prices, pretend money',
+    label: 'Try the bot',
+    prices: { none: 'pretend money', live: 'live prices, pretend money', made: 'example prices, pretend money' },
+    madeUp: 'The price source does not answer right now, so this page uses example prices.',
     again: 'Start over', placeholder: 'Type to the bot', send: 'Send', typing: 'The bot is typing', failed: 'Something went wrong here. Please try that again.',
     first: ['buy 10 PEPE', 'buy 25 Tesla', 'alert BNB +5%'],
     traded: ['stranger', 'balance'],
@@ -60,7 +62,11 @@ const en = {
     waits: ['1 minute', '10 minutes', '1 hour', '6 hours', '1 day', '3 days', '1 week'],
     wait: 'How long you wait', amount: 'How much you trade',
     ask: 'Could a stranger tell that it was me?',
-    dots: (n: string, each: number) => (n === '0' ? 'Nobody else leaves a hidden record in that time.' : n === '1' ? 'Other people leave about one hidden record in that time.' : `Other people leave about ${n} hidden records in that time. ${each > 1 ? `Each dot stands for ${each}.` : 'Each dot is one of them.'}`),
+    /** `trades`: as many trades leave that many records. `each`: so many of them stand behind one dot. */
+    dots: (records: string, trades: number, each: number) =>
+      records === '0' ? 'Nobody else leaves a hidden record in that time.'
+      : trades === 0 ? 'Other people leave about one hidden record in that time. A single trade leaves four.'
+      : `Other people leave about ${records} hidden records in that time, as many as ${trades === 1 ? 'one trade does' : `${trades} trades do`}. Each dot is ${each > 1 ? `${each} trades` : 'one trade'}.`,
     find: 'Which one is you?',
     counted: (total: string, day: string, week: string) => `Counted on BNB Chain just now: ${total} hidden records, ${day} from the last 24 hours, ${week} from the last 7 days.`,
     older: (total: string, day: string, week: string) => `Counted on BNB Chain on December 22, 2026: ${total} hidden records, ${day} from 24 hours, ${week} from 7 days.`,
@@ -166,7 +172,9 @@ const ko: SiteWords = {
   },
 
   chat: {
-    label: '봇 써 보기', bot: '봇', live: '진짜 가격, 가짜 돈', made: '예시 가격, 가짜 돈',
+    label: '봇 써 보기',
+    prices: { none: '가짜 돈', live: '진짜 가격, 가짜 돈', made: '예시 가격, 가짜 돈' },
+    madeUp: '지금 가격을 받아 오지 못해서, 이 페이지는 예시 가격을 씁니다.',
     again: '처음부터', placeholder: '봇에게 보내기', send: '보내기', typing: '봇이 쓰는 중', failed: '여기서 문제가 생겼습니다. 다시 한 번 해 주세요.',
     first: ['페페 10달러 사', '테슬라 25달러 사', '비앤비 5% 오르면 알려줘'],
     traded: ['남의 눈', '잔고'],
@@ -197,7 +205,10 @@ const ko: SiteWords = {
     waits: ['1분', '10분', '1시간', '6시간', '하루', '3일', '일주일'],
     wait: '기다리는 시간', amount: '거래하는 금액',
     ask: '남이 나라는 것을 알 수 있을까요?',
-    dots: (n, each) => (n === '0' ? '그사이 숨은 기록을 남기는 다른 사람이 없습니다.' : `그사이 다른 사람들이 숨은 기록을 ${n}개쯤 남깁니다. 점 하나가 ${each > 1 ? `${each}개` : '기록 하나'}입니다.`),
+    dots: (records, trades, each) =>
+      records === '0' ? '그사이 숨은 기록을 남기는 다른 사람이 없습니다.'
+      : trades === 0 ? '그사이 다른 사람들이 숨은 기록을 1개쯤 남깁니다. 거래는 한 건에 4개를 남깁니다.'
+      : `그사이 다른 사람들이 숨은 기록을 ${records}개쯤 남깁니다. 거래 ${trades}건쯤입니다. 점 하나가 거래 ${each > 1 ? `${each}건` : '한 건'}입니다.`,
     find: '어느 것이 나일까요?',
     counted: (total, day, week) => `방금 BNB Chain에서 센 숫자입니다. 숨은 기록 ${total}개, 그중 최근 24시간 ${day}개, 최근 7일 ${week}개.`,
     older: (total, day, week) => `2026년 12월 22일에 BNB Chain에서 센 숫자입니다. 숨은 기록 ${total}개, 그중 24시간 ${day}개, 7일 ${week}개.`,

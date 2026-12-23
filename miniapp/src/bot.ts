@@ -28,7 +28,7 @@ export function api<T>(path: string, body?: unknown): Promise<{ status: number; 
 }
 
 /** What the bot answers with when it does not do as asked. `text`: its reason, in the person's language. */
-interface No {
+export interface No {
   error?: string;
   text?: string;
 }

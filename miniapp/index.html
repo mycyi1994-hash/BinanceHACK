@@ -18,12 +18,14 @@
       .splash.stuck p { animation: none; opacity: 1 }
       @keyframes late { to { opacity: 1 } }
     </style>
+    <noscript><style>.splash p { display: none } .splash noscript p { display: block; animation: none; opacity: 1 }</style></noscript>
   </head>
   <body>
     <main id="app">
       <div class="splash"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c" /><path class="mark" d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417" /></svg>
         <p lang="en">This takes longer than usual. Check your connection, then close this screen and open it again.</p>
         <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요.</p>
+        <noscript><p lang="en">This wallet makes its keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 지갑은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>
       </div>
     </main>
     <div id="toast" role="status" aria-live="polite"></div>

@@ -426,7 +426,7 @@ describe('the stranger’s view', () => {
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남의 눈'));
     // Four of the 400 are the trade's own.
-    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 396개 남겼고');
+    expect(r).toContain('어렵습니다. 그사이 다른 사람들이 숨은 기록을 396개 남겼습니다. 거래 99건쯤이고,');
     expect(r).not.toContain('더 잘 숨으려면');
 
     const broken = setup({ crowd: { read: async () => Promise.reject(new Error('down')), between: async () => Promise.reject(new Error('down')) } });

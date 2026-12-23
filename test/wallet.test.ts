@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { type OrderView, executeTrade, prepareOrder, prepareTrade, renew } from '../miniapp/src/live.js';
 import { diagnostics, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
-import { Trouble, explain } from '../miniapp/src/trouble.js';
+import { Trouble, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet, recordId } from '../miniapp/src/wallet.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
@@ -678,9 +678,11 @@ describe('the phone wallet against stand-in servers', () => {
     const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
     const failed = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step).catch((x) => x);
     expect(failed).toBeInstanceOf(Trouble);
-    // AnomaPay's own words stay in the sentence, and what they contain cannot become page code.
-    expect(explain(failed, 'en')).toBe('AnomaPay says the transaction failed: proof rejected. Your money is where it was.');
-    expect(explain(new Trouble({ code: 'failed', reason: '<img src=x>' }), 'ko')).toContain('&#60;img src=x&#62;');
+    // AnomaPay's own words are for engineers: they stand in the log, not on the screen.
+    expect(explain(failed, 'en')).toBe('AnomaPay says that this did not go through. Your money is where it was.');
+    expect(raw(failed)).toBe('Trouble: failed proof rejected');
+    // The one reason somebody can do something about is said.
+    expect(explain(new Trouble({ code: 'failed', reason: 'Slippage too high' }), 'en')).toContain('price moved too far');
 
     world.settingsStatus = 451;
     const blocked = await new Wallet(newSeed()).chain().catch((e) => e);

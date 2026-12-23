@@ -9,6 +9,7 @@
 // money and no real AnomaPay transaction is involved.
 // Needs Playwright with a Chromium browser on this machine (npm i -D playwright; npx playwright install chromium).
 import { parseTransaction } from 'viem';
+import { depositAccountFromSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { check, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
@@ -275,7 +276,7 @@ const acts: Record<string, () => Promise<void>> = {
     await price(p, 'buy', 'PEPE', '3');
     await p.locator('#approve').click();
     await p.getByText('끝까지 가지 못했습니다').waitFor();
-    check('failed: the reason, and that the money is still there', /slippage too high/.test(await text(p)) && /돈은 그대로 있습니다/.test(await text(p)), await text(p));
+    check('failed: the reason in plain words, and that the money is still there', /가격이 너무 많이 움직여/.test(await text(p)) && /돈은 그대로 있습니다/.test(await text(p)) && !/slippage/.test(await text(p)), await text(p));
     await shot(p, 'failed');
     world.outcome = 'completed';
     await p.locator('#again').click();
@@ -327,6 +328,76 @@ const acts: Record<string, () => Promise<void>> = {
     await r.locator('#try').click();
     await r.locator('.ribbon').waitFor();
     check('refused region: practice opens', /돈은 가짜, 가격은 진짜/.test(await text(r)));
+  },
+
+  async 'a high fee and a bad price'() {
+    const world = newOne();
+    const p = await stage.phone(world);
+    await open(p);
+    await home(p);
+    await price(p, 'buy', 'PEPE', '0.5');
+    const warned = await text(p, '#warn');
+    check('a small trade: it says that the fee eats a tenth of it, and from what amount on it does not', /수수료가 거래 금액의 10%입니다\. 2 USDT쯤부터는 3% 아래/.test(warned), warned);
+    await p.locator('#back').click();
+    await p.locator('#back').click();
+    await home(p);
+
+    // The other side offers a fifth less than the coin costs elsewhere.
+    world.rate = 0.8;
+    await price(p, 'buy', 'PEPE', '5');
+    const dear = await text(p, '#warn');
+    check('a bad price: said in red, and the first press does not trade', /시장 가격보다 21% 적게 받습니다/.test(dear) && (await text(p, '#approve')) === '그래도 계속하기', `${dear} [${await text(p, '#approve')}]`);
+    await p.locator('#approve').click();
+    await p.locator('#approve.go:not([disabled])').waitFor();
+    check('a bad price: nothing has gone out before the second yes', world.submitted.length === 0);
+    await p.locator('#approve').click();
+    await p.locator('#compare').waitFor();
+    check('a bad price: whoever wants it all the same gets it', world.submitted.length === 1 && /990,000개를 샀습니다/.test(await text(p)), (await text(p)).slice(0, 100));
+    await p.locator('#done').click();
+    await home(p);
+    await settled(p);
+
+    // Nothing to compare with: it does not pretend that all is well.
+    const alone = await stage.phone(newOne({ down: true }));
+    await open(alone);
+    await home(alone);
+    await price(alone, 'buy', 'PEPE', '5');
+    check('no market price to compare with: it says so', /견줄 시장 가격이 없습니다/.test(await text(alone, '#warn')), await text(alone, '#warn'));
+  },
+
+  async 'looking up the own last trade'() {
+    const [came, bought] = usual();
+    const [one, two] = ['0x' + 'a1'.repeat(32), '0x' + 'b2'.repeat(32)] as Array<`0x${string}`>;
+    const world = newOne({ past: [{ ...came, hash: one }, { ...bought, hash: two }] });
+    const p = await stage.phone(world);
+    await open(p);
+    const others = async () => {
+      await home(p);
+      await p.locator('#eyes [data-at="1"]').click();
+      await p.locator('#lookup').waitFor();
+    };
+    await others();
+    const askedFor = () => world.requests.filter((r) => /eth_getTransactionByHash/.test(r));
+    await pause(1500);
+    check('looking up: this phone does not ask for its own trade by itself, and says what a node would learn', askedFor().length === 0 && /그 서버는 어떤 기록을 봤는지 알게 됩니다/.test(await text(p, '#eye')));
+    await p.locator('#lookup').click();
+    const answered = (words: RegExp) => until(async () => words.test(await text(p, '#eye')));
+    check('looking up: the record of the last trade is read, and the own address is not in it', (await answered(/통째로 읽고 내 입금 주소를 찾아봤습니다\. 없습니다/)) && askedFor().every((r) => r.includes(two)), `${askedFor().length} asked`);
+    // Now the address does stand in it. A search that never finds anything would prove nothing.
+    const [key] = world.keys;
+    world.written = `0x1234${depositAccountFromSeed(Uint8Array.from(Buffer.from(key.slice(2), 'hex'))).address.slice(2).toLowerCase()}5678`;
+    await visit(p);
+    await others();
+    await p.locator('#lookup').click();
+    check('looking up: when the address is in the record, it says so', await answered(/내 입금 주소가 들어 있습니다/));
+    world.down = true;
+    await visit(p);
+    await others();
+    await p.locator('#lookup').click();
+    check('looking up: no node answers, and one can try again', (await answered(/답하는 공개 서버가 없습니다/)) && (await p.locator('#lookup').isEnabled()));
+    Object.assign(world, { down: false, written: '0x' });
+    await p.locator('#lookup').click();
+    check('looking up: the second try answers', await answered(/찾아봤습니다\. 없습니다/));
   },
 
   async 'closing the app in the middle'() {
@@ -644,7 +715,8 @@ const acts: Record<string, () => Promise<void>> = {
   },
 
   async 'how many taps the first trade takes'() {
-    // Every press counts, in the chat and on the phone. Buttons only: typing "buy 10 PEPE" saves two or three.
+    // Every press counts, in the chat and on the phone, and so does every word that is typed there.
+    // Typing "buy 10 PEPE" instead of pressing its buttons would save two or three.
     let taps = 0;
     const lap = () => { const n = taps; taps = 0; return n; };
     /** Presses a button of the bot's last answer: the chat's next answer, or the phone screen it opens. */
@@ -825,12 +897,13 @@ const acts: Record<string, () => Promise<void>> = {
   },
 };
 
-await perform(acts, worlds, stage.close, () => {
+await perform('walk:money', acts, worlds, stage.close, (all) => {
   const kept = worlds.flatMap((w) => [...w.keys].map((key) => ({ key, sent: w.requests })));
   const told = kept.filter(({ key, sent }) => seeOnlyOf(key).every((x) => sent.some((r) => r.includes(x))));
   const leaks = kept.flatMap(({ key, sent }) => Object.entries(secretsOf(key)).filter(([, forms]) => forms.some((form) => sent.some((r) => r.includes(form)))).map(([name]) => name));
-  const all = worlds.reduce((n, w) => n + w.requests.length, 0);
-  check('no request of any phone, to whomever, held its key, its signing keys or its words', kept.length > 0 && leaks.length === 0, leaks.join(', ') || `${all} requests of ${kept.length} accounts searched`);
-  check('and the search does find what was sent: the see-only keys that the bot is given', told.length > 0, `${told.length} accounts`);
+  const looked = worlds.reduce((n, w) => n + w.requests.length, 0);
+  check('no request of any phone, to whomever, held its key, its signing keys or its words', (kept.length > 0 || !all) && leaks.length === 0, leaks.join(', ') || `${looked} requests of ${kept.length} accounts searched`);
+  // Not every act has a bot in it.
+  if (all) check('and the search does find what was sent: the see-only keys that the bot is given', told.length > 0, `${told.length} accounts`);
   return ` | requests handed to the stand-in: ${worlds.reduce((n, w) => n + w.submitted.length, 0)}`;
 });

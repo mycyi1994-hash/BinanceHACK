@@ -8,7 +8,7 @@ import { ask } from '../bot';
 import { job, start, underWay } from '../job';
 import { log } from '../log';
 import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, toast, turnInto } from '../nav';
-import { DUST, balancesChanged, botWatches, expectMoney, lastLook, turnedAway, wordsChecked } from '../session';
+import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { explain, raw } from '../trouble';
@@ -116,7 +116,7 @@ const where: Screen = () => {
     try {
       const token = wallet.token(await wallet.chain(), CASH_SYMBOL);
       const s = await wallet.waiting(token);
-      const there = s.tokenBalance >= DUST;
+      const there = !isDust(s.tokenBalance, token);
       const arrived = there ? fromUnits(s.tokenBalance, token.decimals, 2) : '';
       const permission = s.allowance < s.tokenBalance;
       const short = there && permission && s.gasBalance < s.approvalCost;

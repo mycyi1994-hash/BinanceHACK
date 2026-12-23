@@ -3,7 +3,7 @@
 // real app. Nothing here moves by itself: camera.ts turns the time forward one frame at a time.
 import '../../site/src/style.css';
 import './film.css';
-import { barOf, esc, icon, kv } from '../../miniapp/src/marks';
+import { esc, icon, kv } from '../../miniapp/src/marks';
 import type { Reply } from '../../src/bot/engine';
 import { WORDS } from '../../src/bot/texts';
 import { coinOf } from '../../src/core/coins';

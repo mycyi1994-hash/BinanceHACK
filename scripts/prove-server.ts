@@ -39,14 +39,16 @@ import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
+import { inReadme } from './walk/report.js';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const random = () => crypto.getRandomValues(new Uint8Array(32));
 const same = (a: Uint8Array, b: Uint8Array) => Buffer.from(a).equals(Buffer.from(b));
 
-let failed = 0;
+let [made, failed] = [0, 0];
 const part = (n: number, title: string) => console.log(`\n${n}. ${title}`);
 const check = (what: string, ok: boolean) => {
+  made++;
   if (!ok) failed++;
   console.log(`   ${ok ? 'ok  ' : 'FAIL'} ${what}`);
 };
@@ -59,6 +61,7 @@ const chain = chainOf(SNAPSHOT);
 const network = toChainConfig(chain);
 const usdt = cashToken(chain);
 const folder = mkdtempSync(join(tmpdir(), 'prove-server-'));
+process.on('exit', () => rmSync(folder, { recursive: true, force: true }));
 
 // ---------- the bot's server, as src/bot/main.ts starts it ----------
 
@@ -164,7 +167,6 @@ store.flush();
 const onDisk = readFileSync(file, 'utf8');
 const readable = new Sealer(DATA_KEY).open(onDisk);
 const loot = [wasSent, onDisk, readable, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
-rmSync(folder, { recursive: true });
 note(`They get every byte the phone ever sent (${wasSent.length}), all that the server remembers,`);
 note('its data file, its passwords, and all that those passwords open.');
 
@@ -263,6 +265,7 @@ check('The same attempt on what the phone keeps succeeds at once (so the attempt
 
 // ---------- the end ----------
 
+if (inReadme('prove:server') !== made) check(`The README gives the right number of checks: there ${inReadme('prove:server')}, here ${made}`, false);
 console.log(failed ? `\n${failed} check(s) FAILED: something the server has can move money, or this run is broken.` : '\nThe server can look. It cannot pay.');
 console.log(`
 What this does not show

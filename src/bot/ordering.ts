@@ -8,7 +8,7 @@ import { limitBroken } from '../core/rules.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
-import type { Button, Reply } from './reply.js';
+import type { Reply } from './reply.js';
 
 /** What the phone may ask an order for when a button of the bot's own message opened it. */
 export interface Ask {

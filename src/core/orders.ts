@@ -5,7 +5,7 @@
 import type { Shelf } from './coins.js';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL } from './config.js';
 import type { PlanTime } from './schedule.js';
-import { type Part, type Sign, reader } from './sentence.js';
+import { type Part, reader } from './sentence.js';
 
 /** What can be ordered in one sentence. */
 export type Wish =

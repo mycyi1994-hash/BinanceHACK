@@ -166,7 +166,7 @@ describe('a money step that goes wrong', () => {
     await s.accept();
     await s.not(new app.Trouble({ code: 'failed', reason: 'slippage <b>' }));
     expect(words()).toEqual(['going', 'failed']);
-    expect(seen.bot[1].body.reason).toMatch(/실패했다고 알려 왔습니다: slippage/);
+    expect(seen.bot[1].body.reason).toBe('가는 동안 가격이 너무 많이 움직여 AnomaPay가 처리하지 않았습니다. 돈은 그대로 있습니다.');
     expect(slip()).toBeNull();
   });
 

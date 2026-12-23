@@ -12,11 +12,12 @@ import { TooManyPieces } from '../../src/core/pieces';
 import { FeeRose, FeeUnsettled } from '../../src/core/swap';
 import { PHONE, type PhoneWords } from './texts';
 
-type Simple = { [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']];
+type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice'>;
 
 export type Problem =
   | { code: Simple }
   | { code: 'listed'; coin: string }
+  /** `reason`: AnomaPay's own words, for the log. */
   | { code: 'failed'; reason: string }
   | { code: 'notEnough'; coin: string; have: string }
   | { code: 'feeShort'; fee: string }
@@ -47,7 +48,7 @@ export function explain(e: unknown, lang: Lang): string {
     const p = e.problem;
     switch (p.code) {
       case 'listed': return t.listed(esc(p.coin));
-      case 'failed': return t.failed(esc(p.reason));
+      case 'failed': return /slippage|expired|deadline/i.test(p.reason) ? t.failedPrice : t.failed;
       case 'notEnough': return t.notEnough(esc(p.coin), p.have);
       case 'feeShort': return t.feeShort(esc(p.fee));
       case 'manyPieces': return t.manyPieces(esc(p.most ?? ''));
