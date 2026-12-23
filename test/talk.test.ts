@@ -271,6 +271,8 @@ describe('the secret of an account, typed into the chat', () => {
     const heard: string[] = [];
     const { store, say, press } = await talk({ understand: async (t) => (heard.push(t), null) });
     await press('buy:c:PEPE');
+    const kept = () => JSON.stringify((store as unknown as { data: unknown }).data);
+    const before = kept();
     const list = words.split(' ');
     const forms = [words, words.toUpperCase(), list.map((w, i) => `${i + 1}. ${w}`).join('\n'), `my words: ${words}`, list.slice(0, 12).join(', '), key, key.slice(2), `key ${key}`];
     for (const text of forms) {
@@ -279,9 +281,8 @@ describe('the secret of an account, typed into the chat', () => {
       expect(reply.wipe, text.slice(0, 20)).toContain('Please delete your message now');
     }
     expect(heard).toEqual([]);
-    const kept = JSON.stringify((store as unknown as { data: unknown }).data);
-    expect(kept).not.toContain(list[5]);
-    expect(kept).not.toContain(key.slice(2));
+    // Not one letter of it, and nothing else either: what is kept is the same as before.
+    expect(kept()).toBe(before);
   });
 
   it('is recognised before somebody has an account too', async () => {
