@@ -11,9 +11,22 @@ export function seedToWords(seed: Uint8Array): string {
 /** The words in a typed text. Numbers, commas and line breaks between them do not matter: many people number their paper. */
 export const wordsIn = (text: string): string[] => text.toLowerCase().split(/[\s\d.,;:()-]+/).filter(Boolean);
 
+const KNOWN = new Set(wordlist);
+
+/**
+ * What a text gives away: the words that open an account, or its key. The key looks like a
+ * transaction number; in a link it is one. Nothing the bot is asked in earnest consists of such words only.
+ */
+export function secretIn(text: string): 'words' | 'key' | undefined {
+  if (/(?<![\w/])(?:0x)?[\da-f]{64}(?![\da-z])/i.test(text)) return 'key';
+  const words = wordsIn(text);
+  const known = words.filter((w) => KNOWN.has(w)).length;
+  return (words.length >= 8 && known === words.length) || (words.length >= 12 && known >= words.length * 0.8) ? 'words' : undefined;
+}
+
 /** The first word that is in no list, with its place (from 1). */
 export function oddWord(words: string[]): { place: number; word: string } | undefined {
-  const at = words.findIndex((x) => !wordlist.includes(x));
+  const at = words.findIndex((x) => !KNOWN.has(x));
   return at < 0 ? undefined : { place: at + 1, word: words[at] };
 }
 

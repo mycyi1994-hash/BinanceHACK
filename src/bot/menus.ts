@@ -2,6 +2,7 @@
 // and the person's own limits.
 import { CASH_SYMBOL } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
+import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
 import { type Rules, DEFAULT_RULES, RULE_CHOICES } from '../core/rules.js';
 import type { choosing } from './choosing.js';
@@ -40,9 +41,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       x.practice ??= { ...newBook(clock()), spent: { day: '', amount: 0 } };
     });
     const { b, practiceOn } = words(u);
-    const list = pickCoin(fresh, 'buy');
+    const list = pickCoin(fresh, { purpose: 'buy' });
     const leave = mode === 'live' && hasAccount(u) ? [{ text: b.practiceOff, data: 'practice:off' }] : [];
-    return { text: practiceOn(fresh.practice!.cash), buttons: [...list.buttons!.slice(0, -1), [{ text: b.menu, data: 'menu' }, ...leave]] };
+    return { ...list, text: practiceOn(fresh.practice!.cash), buttons: [...list.buttons!.slice(0, -1), [{ text: b.menu, data: 'menu' }, ...leave]] };
   }
 
   function leavePractice(u: UserRecord): Reply {
@@ -76,10 +77,17 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   }
 
   function help(u: UserRecord): Reply {
-    return { text: words(u).help, buttons: [toMenu(u)] };
+    const w = words(u);
+    return { text: w.help + (o.understand ? w.helpClaude : ''), buttons: [toMenu(u)] };
   }
 
-  function unknown(u: UserRecord, reason: string, word?: string): Reply {
+  /** Somebody typed the words or the key of an account into the chat. */
+  function secretSeen(u: UserRecord, what: 'words' | 'key'): Reply {
+    const { secret } = words(u);
+    return { text: secret(what, true), wipe: secret(what, false) };
+  }
+
+  function unknown(u: UserRecord, reason: Reason, word?: string): Reply {
     const w = words(u);
     const list = [{ text: w.b.tradeList, data: 'tokens' }];
     switch (reason) {
@@ -91,7 +99,15 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
         return { text: w.cashToken, buttons: [list] };
       case 'no-amount':
         return { text: w.noAmount };
-      default:
+      case 'one-at-a-time':
+        return { text: w.oneAtATime };
+      case 'only-usdt':
+        return { text: w.onlyUsdt };
+      case 'time':
+        return { text: w.onlyTimes, buttons: [[{ text: w.b.newPlan, data: 'pick:plan' }]] };
+      case 'alone':
+        return { text: w.alone, buttons: [[{ text: w.b.newAlert, data: 'pick:alert' }, { text: w.b.newPlan, data: 'pick:plan' }]] };
+      case 'unclear':
         return { text: w.unclear, buttons: [toMenu(u)] };
     }
   }
@@ -192,5 +208,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return [{ text: words(u).notWatching }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, secretSeen, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
 }

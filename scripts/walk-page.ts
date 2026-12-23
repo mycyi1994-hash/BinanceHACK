@@ -94,6 +94,20 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#line').fill('buy 5 dollars of bnb');
     await p.locator('#line').press('Enter');
     check('typed words are understood', await until(async () => /BNB/.test(await text(p, '#log .msg:last-child')) && (await p.locator('#log .msg:last-child .go').count()) === 1), (await text(p, '#log .msg:last-child')).slice(0, 110));
+    const type = async (words: string) => {
+      await p.locator('#line').fill(words);
+      await p.locator('#line').press('Enter');
+    };
+    const last = () => text(p, '#log .msg:last-child');
+    const card = p.locator('#log .msg', { has: p.locator('.go') }).last();
+    const id = await card.getAttribute('data-id');
+    await type('cancel');
+    check('typed "cancel": the order is closed, on its own card too', await until(async () => /Cancelled/.test(await last()) && /Cancelled/.test(await text(p, `#log .msg[data-id="${id}"]`))), await last());
+    await type('buy 10 pepe pronto');
+    check('a word it does not know: it asks, and makes no order', await until(async () => /Did I read that right\?/.test(await last())) && (await p.locator('#log .msg:last-child .go').count()) === 0, await last());
+    const secret = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
+    await type(secret);
+    check('an account\'s secret words are taken out of the chat at once', await until(async () => /I deleted your message/.test(await last())) && !(await text(p, '#log')).includes('abandon'), (await last()).slice(0, 90));
     await p.locator('#again').click();
     check('start over: a new chat and the example again', await until(async () => (await p.locator('#slips .paper').count()) === 0 && /This is an example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1));
   },

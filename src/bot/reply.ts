@@ -1,4 +1,5 @@
 // What the bot says: a text, with buttons under it. No chat app is named here.
+import type { Question } from '../core/orders.js';
 
 export interface Button {
   text: string;
@@ -24,6 +25,10 @@ export interface Reply {
   card?: string;
   /** Take the place of the message that shows that order. */
   replaces?: string;
+  /** What this message asks. The next thing typed may be the answer. */
+  asks?: Question;
+  /** The message this answers gives a secret away: take it out of the chat first. If that fails, say this instead. */
+  wipe?: string;
 }
 
 /** Something the bot says by itself, without having been asked. */

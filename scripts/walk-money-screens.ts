@@ -607,7 +607,7 @@ const acts: Record<string, () => Promise<void>> = {
     const o4 = await order('페페 2달러어치 사');
     await visit(t, o4.open);
     await t.locator('#approve:not([disabled])').waitFor();
-    await engine.onButton(ID, `no:${o4.id}`);
+    await engine.onText(ID, '취소');
     const m = world.submitted.length;
     await t.locator('#approve').click();
     const over = async () => /취소했거나 이미 끝난 주문/.test(await text(t));
@@ -720,6 +720,32 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#use').click();
     await home(p);
     check('the old phone: one yes, and the bot watches its account again', store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p)));
+  },
+
+  async 'two accounts on one phone'() {
+    // Somebody may have seen the 24 words: a new account, and the money of the old one moved over.
+    const ID = 6262;
+    const p = await stage.phone(newOne());
+    await open(p, `${web}?screen=create${signedIn(ID)}`);
+    const first = await accountOf(p);
+    await until(() => store.user(ID).account?.payAddress === first);
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=second]').click();
+    check('another account: the words of the present one are asked for first, but nobody is forced', /24개 단어부터 확인/.test(await text(p, '.sheet')) && (await p.locator('.sheet #second').count()) === 1, await text(p, '.sheet'));
+    await p.locator('.sheet #second').click();
+    await p.locator('.stampmark').waitFor();
+    await p.locator('#home').click();
+    await home(p);
+    const second = await accountOf(p);
+    check('another account: a new one is open, and the bot watches it', second !== first && (await until(() => store.user(ID).account!.payAddress === second)), `${first.slice(0, 10)} → ${second.slice(0, 10)}`);
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=other]').click();
+    check('another account: the first one still lies on this phone', (await text(p, '.sheet')).includes(first), (await text(p, '.sheet')).slice(0, 90));
+    await p.locator('#openthis').click();
+    await p.locator('.stampmark').waitFor();
+    await p.locator('#home').click();
+    await home(p);
+    check('another account: opened again, it is the same as before', (await accountOf(p)) === first);
   },
 
   async 'the key in Telegram\'s own storage'() {

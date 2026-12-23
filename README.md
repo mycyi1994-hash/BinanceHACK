@@ -126,6 +126,10 @@ buy 20 Tesla             stranger                 buy 5 BNB every day at 9
 페페 10달러 사             절반 팔아                  테슬라 5% 오르면 알려줘
 ```
 
+It never guesses. An order is made only when every word was understood; otherwise the bot says what it read and
+asks. `buy BNB at 800` becomes an alert, because the bot does not trade by itself. `cancel` closes whatever still
+waits for your yes. And if you type your 24 words into the chat by mistake, it deletes the message at once.
+
 Everyone can **practise first**, inside the same bot: real prices, pretend money, nothing on the chain. The
 phone app also works [on its own in any browser](https://mycyi1994-hash.github.io/BinanceHACK/app/), without
 the bot and without Telegram.
@@ -200,8 +204,8 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 13 checks, offline |
-| The code | 248 tests, no network needed |
-| The phone app and the web page | Pressed through in a real browser: 118 and 42 checks |
+| The code | 288 tests, no network needed |
+| The phone app and the web page | Pressed through in a real browser: 122 and 45 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 
@@ -264,8 +268,9 @@ Any host works that runs a Docker image all the time, gives it an https address 
 Two settings are optional. `GAS_FUNDER_KEY` is the key of an ordinary address with a few dollars of BNB: it
 pays each new account's one permission, so nobody needs BNB to begin. It pays only for an address that already
 holds a deposit, once per address, and for at most three addresses per person. `AI_ORDERS=on` sends sentences
-the bot does not understand to Claude, which names the order. Only that sentence and the public list of coins
-are sent, and the same limits and the same yellow button apply.
+the bot does not understand to Claude. Only that sentence and the public list of coins are sent. The bot says in
+its help that it does so, shows what Claude made of the sentence and asks whether that is right; the same limits
+and the same yellow button apply after that.
 
 The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
 talks to AnomaPay. Only one copy of the bot may run with one token.
@@ -278,7 +283,7 @@ src/core/     the parts that need no Telegram and no server: used by the phone, 
   deposit, swap, transfer     build and sign, on the phone only
   anomapay    AnomaPay's public servers
   balance, history            read an account with the keys that only look
-  orders      turns a sentence into an order, or into a question
+  sentence, orders            take a typed sentence apart, and turn it into an order or a question
   hiding, trail, crowd        how well a trade is hidden
   outside     reads a public record the way a stranger would
   rules, schedule, ledger     limits, alerts, scheduled buys, profit

@@ -205,9 +205,14 @@ export class Records {
     return this.has(userId) && (this.user(userId).going ?? []).some((g) => g.state === 'going' || g.state === 'unknown');
   }
 
-  /** Real orders that nobody has decided on, as far as the bot knows. Oldest first. */
+  /** Orders that nobody has decided on, as far as the bot knows. Oldest first. */
+  pending(userId: number): Order[] {
+    return Object.values(this.data.orders).filter((o) => o.userId === userId && o.status === 'pending');
+  }
+
+  /** Those of them that are about real money. */
   openOrders(userId: number): Order[] {
-    return Object.values(this.data.orders).filter((o) => o.userId === userId && !o.practice && o.status === 'pending');
+    return this.pending(userId).filter((o) => !o.practice);
   }
 
   /** Forgets every real order: the account they were made for is no longer looked at. */

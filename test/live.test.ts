@@ -373,12 +373,16 @@ describe('the conversation in live mode', () => {
     // A sentence the built-in reader understands never reaches the helper.
     await engine.onText(7, 'balance');
     expect(heard).toEqual([]);
-    const offer = await engine.onText(7, 'put thirty bucks into the frog thing');
+    const read = await engine.onText(7, 'put thirty bucks into the frog thing');
     expect(heard).toHaveLength(1);
+    // Read by somebody else, so the person says yes to it before there is an order at all.
+    expect(read[0].text).toContain('Did I read that right?');
+    const offer = await engine.onButton(7, read[0].buttons![0][0].data!);
     expect(offer[0].text).toContain('Buy Pepe (PEPE) with 30 USDT');
     expect(offer[0].buttons![0][0].webApp).toMatch(/\?order=/);
     expect(store.user(7).cash).toBe(1000);
-    expect(text(await engine.onText(7, 'a fortune into the frog thing please'))).toContain('limit of 100 USDT per buy');
+    const [fortune] = await engine.onText(7, 'a fortune into the frog thing please');
+    expect(text(await engine.onButton(7, fortune.buttons![0][0].data!))).toContain('limit of 100 USDT per buy');
   });
 
   it('keeps practice and real money apart, and warns about the real account even while practising', async () => {

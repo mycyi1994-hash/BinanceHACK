@@ -6,16 +6,18 @@
 // - The person's own limits are checked before an order is even offered.
 // - Pretend money and real money never mix. Each person has one book for each, every order says
 //   which one it belongs to, and every message about pretend money says so.
-import { type Intent, parseIntent } from '../core/orders.js';
+import { secretIn } from '../core/backup.js';
+import { type Intent, type Question, parseIntent } from '../core/orders.js';
 import { type Lang, langOf } from '../core/lang.js';
 import type { Rules } from '../core/rules.js';
 import { type Shelf } from '../core/coins.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 import { chainNews } from './chain-news.js';
-import { choosing } from './choosing.js';
+import { choosing, timeOf } from './choosing.js';
 import { type Desk, type EngineOptions, openDesk } from './desk.js';
 import { type EyeData, eyeView } from './eye.js';
+import { Limiter } from './limiter.js';
 import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
 import { phoneNews } from './phone-news.js';
@@ -32,6 +34,10 @@ export type { Button, Reply, Word } from './reply.js';
 
 type Phone = ReturnType<typeof phoneNews>;
 
+/** A question the bot asked waits this long for a typed answer. */
+const QUESTION_MS = 10 * 60_000;
+const DAY_MS = 86_400_000;
+
 export class Engine {
   private readonly desk: Desk;
   private readonly choose: ReturnType<typeof choosing>;
@@ -41,9 +47,14 @@ export class Engine {
   private readonly standing: ReturnType<typeof standing>;
   private readonly phone: ReturnType<typeof phoneNews>;
   private readonly chain: ReturnType<typeof chainNews>;
+  /** What each person was asked last, and about which money: "15" then answers "How much?". */
+  private readonly asked = new Map<number, { question: Question; at: number; practice: boolean }>();
+  /** Claude reads a sentence only when the built-in reader could not, and only so often: per person, and for everybody together. */
+  private readonly helper: { one: Limiter; all: Limiter };
 
   constructor(o: EngineOptions) {
     this.desk = openDesk(o);
+    this.helper = { one: new Limiter(15, DAY_MS, this.desk.clock), all: new Limiter(500, DAY_MS, this.desk.clock) };
     this.choose = choosing(this.desk);
     this.menus = menus(this.desk, this.choose);
     this.orders = ordering(this.desk);
@@ -86,21 +97,58 @@ export class Engine {
   /** `payload` comes from a link such as t.me/bot?start=practice. */
   async onStart(userId: number, payload = ''): Promise<Reply[]> {
     const u = this.desk.store.user(userId);
-    if (payload === 'practice' && !this.desk.practising(u)) return [this.menus.startPractice(u)];
-    return [this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u)];
+    return this.asking(u, [payload === 'practice' && !this.desk.practising(u) ? this.menus.startPractice(u) : this.home(u)]);
   }
 
   async onText(userId: number, text: string): Promise<Reply[]> {
     const u = this.desk.store.user(userId);
-    const w = this.desk.words(u);
-    let intent = parseIntent(this.desk.chain, text);
-    if (intent.kind === 'unknown' && this.desk.o.understand && this.desk.ready(u)) {
-      // The helper only names what was asked. The order still goes through the same limits and approval.
-      intent = (await this.desk.o.understand(text).catch(() => null)) ?? intent;
+    // Before anything else sees the text.
+    const secret = secretIn(text);
+    if (secret) return this.asking(u, [this.menus.secretSeen(u, secret)]);
+    const intent = parseIntent(this.desk.chain, text, this.questionTo(u));
+    return this.asking(u, (await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)));
+  }
+
+  private home = (u: UserRecord): Reply => (this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u));
+
+  /** Notes what the last of these messages asks, for the next thing the person types. */
+  private asking(u: UserRecord, replies: Reply[]): Reply[] {
+    const question = replies.at(-1)?.asks;
+    this.asked.delete(u.id);
+    if (question) this.asked.set(u.id, { question, at: this.desk.clock(), practice: this.desk.practising(u) });
+    // The oldest stand first.
+    for (const [id, { at }] of this.asked) {
+      if (this.desk.clock() - at <= QUESTION_MS) break;
+      this.asked.delete(id);
     }
+    return replies;
+  }
+
+  private questionTo(u: UserRecord): Question | undefined {
+    const open = this.asked.get(u.id);
+    return open && this.desk.clock() - open.at <= QUESTION_MS && open.practice === this.desk.practising(u) ? open.question : undefined;
+  }
+
+  /**
+   * The built-in reader did not understand, and whoever runs this bot has switched the helper on.
+   * It only names what was asked. An order it has read is shown to the person first, as a question.
+   */
+  private async askHelper(u: UserRecord, text: string, { kind, ...read }: Intent): Promise<Reply[] | undefined> {
+    const { understand } = this.desk.o;
+    const lost = kind === 'unknown' && 'reason' in read && (read.reason === 'unclear' || read.reason === 'no-token');
+    if (!lost || !understand || !this.desk.ready(u) || !this.helper.one.take(u.id) || !this.helper.all.take('all')) return undefined;
+    const intent = await understand(text).catch(() => null);
+    if (!intent) return undefined;
+    return intent.kind === 'buy' || intent.kind === 'sell' ? [this.choose.confirm(u, intent, [], true)] : this.answer(u, text, intent);
+  }
+
+  private async answer(u: UserRecord, text: string, intent: Intent): Promise<Reply[]> {
+    const w = this.desk.words(u);
     switch (intent.kind) {
       case 'menu':
-        return this.onStart(userId);
+        return [this.home(u)];
+      case 'thanks':
+        return [{ text: w.thanks }];
       case 'help':
         return [this.menus.help(u)];
       case 'tokens':
@@ -114,19 +162,25 @@ export class Engine {
       default:
     }
     if (!this.desk.ready(u)) return [this.menus.welcome(u, w.noAccount)];
-    const practice = this.desk.practising(u);
     switch (intent.kind) {
       case 'buy':
-        return [(await this.orders.makeBuy(u, intent.token, Number(intent.spend), practice)).reply];
       case 'sell':
-        return [(await this.orders.makeSell(u, intent.token, intent.fraction, practice)).reply];
-      case 'pick':
-        if (intent.side === 'sell') return [intent.token ? await this.choose.pickShare(u, intent.token) : await this.choose.pickHolding(u)];
-        return [intent.token ? await this.choose.pickAmount(u, intent.token) : this.choose.pickCoin(u, 'buy')];
-      case 'alert':
-        return [await this.standing.setAlert(u, intent.token, intent)];
       case 'plan':
-        return [this.standing.setPlan(u, intent.token, Number(intent.spend), intent, practice)];
+        return [await this.next(u, { ...intent, purpose: intent.kind })];
+      case 'pick':
+        return [await this.next(u, intent)];
+      case 'unsure':
+        return [this.choose.confirm(u, intent.guess, intent.odd)];
+      case 'alert':
+        return [await this.standing.setAlert(u, intent)];
+      case 'when': {
+        const reply = await this.standing.instead(u, intent);
+        return ['guess' in reply ? this.choose.confirm(u, reply.guess, intent.odd ?? []) : reply];
+      }
+      case 'cancel':
+        return this.orders.cancelOpen(u, intent.token?.symbol);
+      case 'leave':
+        return [this.desk.practising(u) && this.desk.mode === 'live' ? this.menus.leavePractice(u) : this.menus.menu(u)];
       case 'balance':
         return [await this.menus.balance(u)];
       case 'eye':
@@ -146,10 +200,32 @@ export class Engine {
     }
   }
 
+  /** Asks for whatever is still missing of a wish. When nothing is, the wish is carried out: an order is shown, a scheduled buy is set. */
+  private async next(u: UserRecord, wish: Question, practice = this.desk.practising(u)): Promise<Reply> {
+    const { purpose, token, spend, fraction } = wish;
+    switch (purpose) {
+      case 'buy':
+        if (!token) return this.choose.pickCoin(u, { ...wish, purpose });
+        return spend ? (await this.orders.makeBuy(u, token, Number(spend), practice)).reply : this.choose.pickAmount(u, token);
+      case 'sell': {
+        const held = this.desk.money(u, practice).positions;
+        // "Sell half": with one coin there, no need to ask which.
+        const what = token ?? (fraction && held.length === 1 ? this.desk.tokenOf(held[0].symbol) : undefined);
+        if (!what) return this.choose.pickHolding(u, fraction);
+        return fraction ? (await this.orders.makeSell(u, what, fraction, practice)).reply : this.choose.pickShare(u, what);
+      }
+      case 'alert':
+        return token ? this.standing.pickAlertLine(u, token) : this.choose.pickCoin(u, { ...wish, purpose });
+      case 'plan':
+        return token ? this.standing.planNext(u, token, spend, wish.time, practice) : this.choose.pickCoin(u, { ...wish, purpose });
+    }
+  }
+
   /** A pressed button. The answer takes the place of the message the button was on. */
   async onButton(userId: number, data: string): Promise<Reply[]> {
-    const reply = await this.press(this.desk.store.user(userId), data);
-    return [{ ...reply, edit: true }];
+    const u = this.desk.store.user(userId);
+    const reply = await this.press(u, data);
+    return this.asking(u, [{ ...reply, edit: true }]);
   }
 
   private async press(u: UserRecord, data: string): Promise<Reply> {
@@ -172,6 +248,7 @@ export class Engine {
     }
     if (!this.desk.ready(u)) return this.menus.welcome(u, w.noAccount);
     const token = this.desk.tokenOf(b);
+    const more = Number(c) > 0 ? c : undefined;
     // A button that leads to an order says which money it is about: pretend or real. It keeps to
     // that, whatever the person has switched to since.
     const bookOf = (mark?: string): boolean | undefined => (mark === 'p' && u.practice ? true : mark === 'r' && this.desk.hasAccount(u) ? false : undefined);
@@ -187,24 +264,22 @@ export class Engine {
       case 'wd':
         return this.menus.withdraw(u);
       case 'pick':
-        if (a === 'buy' || a === 'alert' || a === 'plan') return this.choose.pickCoin(u, a, b as Shelf | undefined);
+        if (a === 'buy' || a === 'alert' || a === 'plan') return this.choose.pickCoin(u, { purpose: a, shelf: b as Shelf | undefined, spend: more, time: timeOf(d) });
         break;
-      case 'buy':
-        if (!a) return this.choose.pickCoin(u, 'buy');
-        if (a === 'c' && token) return this.choose.pickAmount(u, token);
-        if (a === 'a' && token && Number(c) > 0) {
-          const practice = bookOf(d);
-          if (practice !== undefined) return (await this.orders.makeBuy(u, token, Number(c), practice)).reply;
-        }
+      case 'buy': {
+        const practice = bookOf(d);
+        if (!a || (a === 'c' && token)) return this.next(u, { purpose: 'buy', token });
+        if (a === 'a' && token && more && practice !== undefined) return this.next(u, { purpose: 'buy', token, spend: more }, practice);
         break;
-      case 'sell':
-        if (!a) return this.choose.pickHolding(u);
-        if (a === 'c' && token) return this.choose.pickShare(u, token);
-        if (a === 'f' && token && Number(c) > 0 && Number(c) <= 100) {
-          const practice = bookOf(d);
-          if (practice !== undefined) return (await this.orders.makeSell(u, token, Number(c) / 100, practice)).reply;
-        }
+      }
+      case 'sell': {
+        const practice = bookOf(d);
+        if (!a || (a === 'c' && token)) return this.next(u, { purpose: 'sell', token });
+        if (a === 'f' && token && Number(more) <= 100 && practice !== undefined) return this.next(u, { purpose: 'sell', token, fraction: Number(more) / 100 }, practice);
         break;
+      }
+      case 'drop':
+        return { text: w.cancelled, buttons: [[{ text: w.b.menu, data: 'menu' }]] };
       case 'keep': {
         const kept = this.desk.tokenOf(a);
         return kept ? { text: w.kept(this.desk.coin(u, kept.symbol)) } : { text: w.oldButton };
@@ -212,8 +287,9 @@ export class Engine {
       case 'alerts':
         return this.standing.alerts(u);
       case 'alert':
-        if (a === 'c' && token) return this.standing.pickAlertLine(u, token);
-        if (a === 'p' && token && Number(c)) return this.standing.setAlert(u, token, { pct: Math.abs(Number(c)), when: Number(c) > 0 ? 'above' : 'below' });
+        if (a === 'c' && token) return this.next(u, { purpose: 'alert', token });
+        if (a === 'p' && token && Number(c)) return this.standing.setAlert(u, { token, pct: Math.abs(Number(c)), when: Number(c) > 0 ? 'above' : 'below' });
+        if (a === 'x' && token && more) return this.standing.setAlert(u, { token, price: Number(more) }, true);
         if (a === 'del') {
           this.desk.store.update(u.id, (x) => (x.alerts = x.alerts?.filter((q) => q.id !== b)));
           return this.standing.alerts(u);
@@ -222,14 +298,9 @@ export class Engine {
       case 'plans':
         return this.standing.plans(u);
       case 'plan':
-        if (a === 'c' && token) return this.standing.pickPlanAmount(u, token);
-        if (a === 'a' && token && Number(c) > 0) {
-          const practice = bookOf(d);
-          if (practice !== undefined) return this.standing.pickPlanEvery(u, token, Number(c), practice);
-        }
-        if (a === 'e' && token && Number(c) > 0 && (d === 'day' || d === 'week' || d === 'month')) {
+        if (a === 's' && token) {
           const practice = bookOf(e);
-          if (practice !== undefined) return this.standing.setPlan(u, token, Number(c), this.standing.firstTime(u, d), practice);
+          if (practice !== undefined) return this.next(u, { purpose: 'plan', token, spend: more, time: timeOf(d) }, practice);
         }
         if (a === 'go') return (await this.standing.offerPlan(u, b)).reply;
         if (a === 'skip') return { text: w.planSkipped };

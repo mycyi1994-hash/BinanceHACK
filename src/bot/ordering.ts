@@ -49,7 +49,7 @@ export function ordering(desk: Desk) {
     const tag = bookTag(u, practice);
     if (!(spend > 0)) return { reply: { text: w.noAmount } };
     const refusal = refusedBuy(u, spend, practice);
-    if (refusal) return { reply: refusal };
+    if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { reply: { text: tag + w.noPrice(c) } };
     const expected = spend / px;
@@ -168,6 +168,21 @@ export function ordering(desk: Desk) {
     return { text: bookTag(u, order.practice === true) + words(u).cancelled, buttons: [toMenu(u)] };
   }
 
+  /** "Cancel", typed: every order that still waits for a yes, or only those for this coin. */
+  function cancelOpen(u: UserRecord, symbol?: string): Reply[] {
+    const w = words(u);
+    const open = store.pending(u.id).filter((o) => clock() <= o.expiresAt && (!symbol || o.symbol === symbol));
+    if (open.length) {
+      // The card of each order says so too: its buttons must not look as if they still worked.
+      const cards = open.flatMap((o) => {
+        const { text } = cancel(u, o.id);
+        return o.messageId === undefined ? [] : [{ text, replaces: o.id }];
+      });
+      return [...cards, { text: w.cancelled, buttons: [toMenu(u)] }];
+    }
+    return [{ text: store.awaits(u.id) ? w.tooLate : w.nothingOpen, buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.plans, data: 'plans' }], toMenu(u)] }];
+  }
+
   /**
    * "You bought …", followed by the same trade as everybody else sees it.
    * `onChain`: the bot itself saw the trade in the account, so the balance already includes it.
@@ -240,7 +255,7 @@ export function ordering(desk: Desk) {
     return makeSell(u, token, share / 100, practice);
   }
 
-  return { makeBuy, makeSell, openOrder, approvePractice, cancel, done, offerSale, practiceTrade, practiceSend };
+  return { makeBuy, makeSell, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

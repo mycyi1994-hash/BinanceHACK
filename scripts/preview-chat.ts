@@ -20,6 +20,7 @@ const engine = new Engine({ store, sealer: { seal: (s) => s, fits: () => true },
 const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const show = (replies: Reply[]) => {
   for (const r of replies) {
+    if (r.wipe) console.log(`\n${' '.repeat(40)}(the message above is deleted)`);
     console.log(`\n🤖 ${plain(r.text).split('\n').join('\n   ')}`);
     for (const row of r.buttons ?? []) console.log(`   ${row.map((b) => `[ ${b.text} ]`).join(' ')}`);
   }
@@ -65,6 +66,15 @@ await type(say('alert BNB above 1000', '비앤비 1000 넘으면 알려줘'));
 await type(say('buy 5 BNB every day at 9', '매일 9시에 비앤비 5달러 사'));
 now = store.user(ME).plans![0].nextAt;
 await listen();
+scene(say('It asks when it is not sure, and never guesses', '모르면 짐작하지 않고 되묻기'));
+await type(say('buy 10 pepe pronto', '페페 10달러 빨랑 사줘'));
+await press('drop');
+await type(say('buy', '사줘'));
+await type(say('tesla', '테슬라'));
+await type('15');
+await type(say('cancel', '취소'));
+await type(say('buy bnb at 800', '비앤비 800달러에 사줘'));
+await type('abandon ability able about above absent absorb abstract absurd abuse access accident');
 scene(say('My limits', '내 한도'));
 await type(say('buy 150 tesla', '테슬라 150달러 사'));
 await type(say('limits', '한도'));

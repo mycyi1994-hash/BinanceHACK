@@ -30,7 +30,7 @@ const en = {
 
   chat: {
     label: 'Try the bot', bot: 'bot', live: 'live prices, pretend money', made: 'example prices, pretend money',
-    again: 'Start over', placeholder: 'Type to the bot', send: 'Send', typing: 'The bot is typing',
+    again: 'Start over', placeholder: 'Type to the bot', send: 'Send', typing: 'The bot is typing', failed: 'Something went wrong here. Please try that again.',
     first: ['buy 10 PEPE', 'buy 25 Tesla', 'alert BNB +5%'],
     traded: ['stranger', 'balance'],
     fallen: ['stranger', 'buy 5 BNB every day at 9', 'limits'],
@@ -167,7 +167,7 @@ const ko: SiteWords = {
 
   chat: {
     label: '봇 써 보기', bot: '봇', live: '진짜 가격, 가짜 돈', made: '예시 가격, 가짜 돈',
-    again: '처음부터', placeholder: '봇에게 보내기', send: '보내기', typing: '봇이 쓰는 중',
+    again: '처음부터', placeholder: '봇에게 보내기', send: '보내기', typing: '봇이 쓰는 중', failed: '여기서 문제가 생겼습니다. 다시 한 번 해 주세요.',
     first: ['페페 10달러 사', '테슬라 25달러 사', '비앤비 5% 오르면 알려줘'],
     traded: ['남의 눈', '잔고'],
     fallen: ['남의 눈', '매일 9시 비앤비 5달러 사줘', '한도'],

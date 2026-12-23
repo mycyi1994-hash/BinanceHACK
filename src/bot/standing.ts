@@ -4,6 +4,8 @@ import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { type LineHit, lineHits, recovered } from '../core/rules.js';
 import { type Every, type Plan, type PlanTime, type PriceAlert, alertsReached, dayIn, nextDue } from '../core/schedule.js';
 import { ROUND_AMOUNTS } from '../core/hiding.js';
+import type { Line, Wish } from '../core/orders.js';
+import { planButton } from './choosing.js';
 import type { Desk } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
 import { type UserRecord, newShortId } from './records.js';
@@ -13,6 +15,8 @@ import { dateText } from './texts.js';
 /** A scheduled buy that is later than this waits for its next turn. The bot was off, or had been blocked in the chat. */
 const PLAN_TOO_LATE_MS = 6 * 3600_000;
 const MAX_ALERTS = 20;
+/** A price this many times above or below the one of now is more likely a slip than a wish. */
+const FAR = 20;
 const MAX_PLANS = 10;
 
 export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: UserRecord) => Promise<{ reply: Reply; told: (x: UserRecord) => void } | undefined>) {
@@ -100,34 +104,59 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     const c = coin(u, token.symbol);
     if (px === undefined) return { text: w.noPrice(c), buttons: [toMenu(u)] };
     const chip = (n: number): Button => ({ text: `${n > 0 ? '+' : '−'}${Math.abs(n)}%`, data: `alert:p:${token.symbol}:${n}` });
-    return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]] };
+    return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]], asks: { purpose: 'alert', token } };
   }
 
-  async function setAlert(u: UserRecord, token: TokenInfo, ask: { price?: number; pct?: number; when?: 'above' | 'below' }): Promise<Reply> {
+  /** The price to wait for. "Up 10 dollars" is a distance, unless 10 dollars is about what the coin costs: then it is the price. */
+  function targetOf({ price, pct, when, move }: Omit<Line, 'token'>, px: number): number {
+    const way = when === 'below' ? -1 : 1;
+    if (price === undefined) return px * (1 + (way * pct!) / 100);
+    return move && price < px / 2 ? px + way * price : price;
+  }
+
+  const isFar = (target: number, px: number) => target > px * FAR || target < px / FAR;
+
+  /** `sure`: the person has confirmed a price that is far away. */
+  async function setAlert(u: UserRecord, ask: Line, sure = false): Promise<Reply> {
     const w = words(u);
+    const { token } = ask;
     const c = coin(u, token.symbol);
     if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts, buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { text: w.noPrice(c) };
-    const target = ask.price ?? px * (1 + ((ask.when === 'below' ? -1 : 1) * ask.pct!) / 100);
+    const target = targetOf(ask, px);
     if (!(target > 0)) return { text: w.noAmount };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
-    if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px) };
+    if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
+    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'success' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]] };
     // Pressed twice, or asked for again: one is enough. "Up 10%" is not quite the same price a second later.
     const slack = ask.price === undefined ? 5e-3 : 1e-9;
     const kept = u.alerts?.find((a) => a.symbol === token.symbol && a.when === when && Math.abs(a.price / target - 1) < slack);
     const alert: PriceAlert = kept ?? { id: newShortId(), symbol: token.symbol, when, price: target, from: px, setAt: clock() };
     if (!kept) store.update(u.id, (x) => (x.alerts = [...(x.alerts ?? []), alert]));
-    return { text: w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100), buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.menu, data: 'menu' }]] };
+    return {
+      text: w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (ask.odd ? w.oddWords(ask.odd) : ''),
+      buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.menu, data: 'menu' }]],
+    };
+  }
+
+  /** "Buy BNB when it is at 800": the bot sets the alert, and says that it goes no further. */
+  async function instead(u: UserRecord, ask: Line & { side: 'buy' | 'sell' }): Promise<Reply | { guess: Wish }> {
+    const px = await priceOf(ask.token.symbol);
+    // "Buy PEPE at 10 USDT": nobody waits for a million times the price. They mean the amount.
+    if (ask.side === 'buy' && px !== undefined && ask.price !== undefined && !ask.when && isFar(ask.price, px)) return { guess: { kind: 'buy', token: ask.token, spend: String(ask.price) } };
+    const set = await setAlert(u, ask);
+    return { ...set, text: `${words(u).notAlone}\n\n${set.text}` };
+  }
+
+  function tradeButtons(u: UserRecord, symbol: string): Button[][] {
+    const { b } = words(u);
+    const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === symbol));
+    return [[{ text: b.buy, data: `buy:c:${symbol}`, style: 'success' }, ...(held ? [{ text: b.sell, data: `sell:c:${symbol}`, style: 'danger' as const }] : [])]];
   }
 
   function priceReached(u: UserRecord, alert: PriceAlert, now: number): Reply {
-    const w = words(u);
-    const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === alert.symbol));
-    return {
-      text: w.alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100),
-      buttons: [[{ text: w.b.buy, data: `buy:c:${alert.symbol}`, style: 'success' }, ...(held ? [{ text: w.b.sell, data: `sell:c:${alert.symbol}`, style: 'danger' as const }] : [])]],
-    };
+    return { text: words(u).alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100), buttons: tradeButtons(u, alert.symbol) };
   }
 
   // ---------- scheduled buys ----------
@@ -141,11 +170,19 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     };
   }
 
-  function pickPlanAmount(u: UserRecord, token: TokenInfo): Reply {
+  /** Asks for whatever a scheduled buy still lacks, or sets it. */
+  function planNext(u: UserRecord, token: TokenInfo, spend: string | undefined, time: PlanTime | undefined, practice: boolean): Reply {
+    return !spend ? pickPlanAmount(u, token, time, practice) : !time ? pickPlanEvery(u, token, spend, practice) : setPlan(u, token, Number(spend), time, practice);
+  }
+
+  function pickPlanAmount(u: UserRecord, token: TokenInfo, time: PlanTime | undefined, practice: boolean): Reply {
     const w = words(u);
     const amounts = ROUND_AMOUNTS.filter((n) => n <= (u.rules.maxPerTrade ?? Infinity));
-    const practice = practising(u);
-    return { text: bookTag(u, practice) + w.pickPlanAmount(coin(u, token.symbol)), buttons: [amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `plan:a:${token.symbol}:${n}:${markOf(practice)}` })), [{ text: w.b.back, data: 'pick:plan' }]] };
+    return {
+      text: bookTag(u, practice) + w.pickPlanAmount(coin(u, token.symbol)),
+      buttons: [amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: planButton(token.symbol, n, time, markOf(practice)) })), [{ text: w.b.back, data: 'pick:plan' }]],
+      asks: { purpose: 'plan', token, ...(time && { time }) },
+    };
   }
 
   /** The three choices all start at nine in the morning; weekly and monthly ones on today's day. */
@@ -154,10 +191,17 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     return { every, hour: 9, minute: 0, ...(every === 'week' ? { weekday: today.getUTCDay() } : every === 'month' ? { monthday: Math.min(28, today.getUTCDate()) } : {}) };
   }
 
-  function pickPlanEvery(u: UserRecord, token: TokenInfo, spend: number, practice: boolean): Reply {
+  function pickPlanEvery(u: UserRecord, token: TokenInfo, spend: string, practice: boolean): Reply {
     const w = words(u);
-    const choice = (every: Every): Button[] => [{ text: w.when(firstTime(u, every)), data: `plan:e:${token.symbol}:${spend}:${every}:${markOf(practice)}` }];
-    return { text: bookTag(u, practice) + w.pickPlanEvery(coin(u, token.symbol), spend), buttons: [choice('day'), choice('week'), choice('month'), [{ text: w.b.back, data: `plan:c:${token.symbol}` }]] };
+    const choice = (every: Every): Button[] => {
+      const time = firstTime(u, every);
+      return [{ text: w.when(time), data: planButton(token.symbol, spend, time, markOf(practice)) }];
+    };
+    return {
+      text: bookTag(u, practice) + w.pickPlanEvery(coin(u, token.symbol), Number(spend)),
+      buttons: [choice('day'), choice('week'), choice('month'), [{ text: w.b.back, data: planButton(token.symbol, undefined, undefined, markOf(practice)) }]],
+      asks: { purpose: 'plan', token, spend },
+    };
   }
 
   function setPlan(u: UserRecord, token: TokenInfo, spend: number, time: PlanTime, practice: boolean): Reply {
@@ -207,5 +251,5 @@ export function standing(desk: Desk, { makeBuy }: Ordering, betterMoment: (u: Us
     return makeBuy(u, token, plan.amount, plan.practice === true);
   }
 
-  return { tick, moments, alerts, pickAlertLine, setAlert, plans, pickPlanAmount, pickPlanEvery, firstTime, setPlan, offerPlan };
+  return { tick, moments, alerts, pickAlertLine, setAlert, instead, plans, planNext, offerPlan };
 }

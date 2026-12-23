@@ -1,0 +1,391 @@
+// Takes a typed sentence apart, in English or in Korean. Every word either has a meaning here or
+// ends up as `odd`. orders.ts makes an order only of a sentence without odd words, so a word the bot
+// does not know is never passed over in silence, whatever it was meant to say.
+import { type ChainSettings, type TokenInfo, findToken } from './config.js';
+import type { Every } from './schedule.js';
+
+/** What a word stands for when it is no amount, no coin and no time. */
+export type Sign =
+  | 'buy' | 'sell' | 'swap' | 'alert' | 'price' | 'deposit' | 'withdraw' | 'line'
+  /** Regularly, without saying how often. */
+  | 'plan'
+  | 'not' | 'off' | 'if'
+  // `up` and `down` are moves, `above` and `below` are levels, `hit` is a level from either side.
+  | 'up' | 'down' | 'above' | 'below' | 'hit' | 'to' | 'by' | 'at' | 'limit'
+  | 'all' | 'except'
+  /** A number of coins, or money that is not dollars. Orders are in USDT. */
+  | 'count' | 'foreign'
+  /** Once, some other day. And a rhythm other than every day, week or month. */
+  | 'later' | 'oddtime'
+  | 'memes' | 'stocks';
+
+type Half = 'am' | 'pm' | 'morning' | 'noon' | 'afternoon' | 'evening' | 'night' | 'midnight' | 'dawn' | 'day';
+
+export type Part =
+  | { is: Sign; text: string }
+  | { is: 'odd'; text: string }
+  | { is: 'coin'; token: TokenInfo }
+  /** `cash` names its unit ("10 USDT", "$10"), `number` does not. */
+  | { is: 'cash' | 'number' | 'percent'; n: string; sign: '' | '+' | '-' }
+  /** Half, a third: the share of a whole. */
+  | { is: 'part'; n: number }
+  | { is: 'every'; every: Every }
+  | { is: 'time'; hour: number; minute: number }
+  | { is: 'weekday' | 'monthday'; n: number };
+
+/** What the first pass leaves for the second to put together. */
+type Raw = Part | { is: 'clock'; hour: number; minute: number } | { is: 'half'; half: Half };
+
+// ---------- the words ----------
+
+const list = (words: string) => words.split(/\s+/);
+const table = <T>(rows: Array<[T, string]>) => new Map(rows.flatMap(([what, words]) => list(words).map((w): [string, T] => [w, what])));
+
+const ENGLISH = table<Sign | 'filler'>([
+  ['buy', 'buy buying get getting grab purchase ape invest spend put throw'],
+  ['sell', 'sell selling dump unload liquidate close exit'],
+  ['swap', 'swap convert exchange trade turn switch'],
+  ['alert', 'alert alerts notify ping remind watch warn inform'],
+  ['price', 'price prices quote'],
+  ['deposit', 'deposit'],
+  ['withdraw', 'withdraw send transfer'],
+  ['plan', 'schedule scheduled recurring regularly regular auto automatic automatically dca'],
+  ['not', 'dont cannot not never'],
+  ['off', 'cancel stop delete remove undo abort clear off nevermind'],
+  ['if', 'if when once whenever after until till unless'],
+  ['up', 'up rise rises rising gain gains climb climbs jump jumps pump pumps increase increases'],
+  ['down', 'down drop drops dropping fall falls falling lose loses crash crashes dips dumps decrease decreases'],
+  ['above', 'above over exceed exceeds higher'],
+  ['below', 'below under beneath lower'],
+  ['hit', 'hit hits reach reaches reached touch touches gets becomes equals'],
+  ['limit', 'limit'],
+  ['to', 'to'],
+  ['by', 'by'],
+  ['at', 'at'],
+  ['all', 'all everything entire whole'],
+  ['except', 'but except keep keeping leave leaving'],
+  ['foreign', 'won krw eur euro euros gbp pound pounds jpy yen cny yuan € £ ¥ ₩'],
+  ['later', 'tomorrow tonight later soon next'],
+  ['oddtime', 'hour hours minute minutes day days week weeks month months year years weekday weekdays weekend weekends biweekly hourly yearly twice every each last'],
+  ['memes', 'meme memes memecoin memecoins'],
+  ['stocks', 'stock stocks equity equities'],
+  [
+    'filler',
+    `of for worth with into in my mine me the a an please pls plz on some and i i'd i'll i'm i've im want wanna would like can could may will do or you u we us our let's lets go goes going gonna
+     ahead just now right away today immediately asap quickly quick fast hey hi hello yo ok okay yes yeah yep sure thanks thank thx bot sir this that it its it's is be are amount order
+     place make do give gimme from using use via coin coins token tokens share shares usd usdt dollar dollars buck bucks $ current currently market holding holdings position have has hold own got more
+     another again only exactly about around extra back value then rest bag bags stack balance wallet account funds money am`,
+  ],
+]);
+
+// Letters that stand alone, such as those of a typed laugh, come out of the tidying as U+11xx.
+/** Endings that turn a Korean noun into "do it": 매수해줘, 매도합니다, 취소할게요. */
+const DO = '(?:해|해요|해줘|해줘요|해줘라|해주세요|해주십시오|해주라|해줄래|해줄래요|해주실래요|해주시겠어요|해라|하자|하고|하기|하라고|할게|할게요|할께|할래|할래요|할까|할까요|합니다|하겠습니다|하려고|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|좀|요)?';
+/** Endings that ask for it as a favour: 사줘, 팔아주세요. */
+const GIVE = '(?:줘|줘요|줘라|주세요|주십시오|주라|주라고|줄래|줄래요|주실래요|주시겠어요|줄게|줄게요|주실|주면|주시면|주고|줄)';
+/** What may stand behind a Korean noun without changing what is meant. */
+const PARTICLE = /(?:으로|이랑|에서|까지|부터|을|를|은|는|이|가|도|만|로|의|에|랑|하고|과|와|나|요)$/u;
+
+const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
+  [['buy'], new RegExp(`^(?:사(?:${GIVE}|자|자고|라|라고|봐|봐요|보자|볼게|볼래|볼까|요|죠|고|기|게|다|다줘|면|두자|둬|놔)?|살(?:래|래요|게|게요|께|께요|까|까요|거야|거예요|겁니다)?|삽니다|산다|사겠습니다|(?:매수|구매|구입)${DO}|담아${GIVE}?|담자|담을래)$`)],
+  [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|(?:매도|처분|청산|현금화)${DO}|던져|던지자)$`)],
+  [['swap'], new RegExp(`^(?:바꿔${GIVE}?|바꾸(?:자|고|기)|바꿀(?:래|게|까)요?|(?:환전|교환|스왑)${DO})$`)],
+  [['alert'], new RegExp(`^(?:알려(?:${GIVE}|라|요)?|(?:알림|알람)(?:을|이|도)?${DO}|울려${GIVE}?|말해${GIVE}?|얘기해${GIVE}?|연락${DO})$`)],
+  [['price'], /^(?:가격|가격은|가격이|가격을|시세|시세는|시세가|시세를|얼마|얼마야|얼마예요|얼마에요|얼마인가요|얼마임|얼마니|얼마지|얼마죠|얼마나)$/],
+  [['deposit'], new RegExp(`^(?:입금|충전)${DO}$`)],
+  [['withdraw'], new RegExp(`^(?:(?:출금|인출|송금|전송)${DO}|보내(?:${GIVE}|기|자|고)?)$`)],
+  [['line'], new RegExp(`^(?:(?:손절|익절|손절매|스탑로스)(?:선|가)?(?:을|를)?${DO})$`)],
+  [['plan'], new RegExp(`^(?:정기|정기적으로|자동|자동으로|꾸준히|예약${DO})$`)],
+  [['off'], new RegExp(`^(?:(?:취소|중지|중단|해제|삭제)${DO}|그만(?:해|둬|두자|하자|할래)?|지워${GIVE}?|지우(?:기|자)|꺼${GIVE}?|끄(?:기|자|고)|없애${GIVE}?|멈춰${GIVE}?|됐어|됐어요|관둬|관두자)$`)],
+  // "사지 마", "안 사". Not 말고 or 아니: "그거 말고 페페 사줘" does ask for PEPE.
+  [['not'], new RegExp(`^(?:안|안(?:돼|되|될|사|살|팔)[가-힣]*|\u1102+|못|싫(?:어|어요|다|은데|은데요|습니다)|마|마라|마요|마세요|말자|말래|말아${GIVE}?|않(?:아|을래|을게|고)|(?:사|팔)지(?:마|마라|마요|마세요|말고|말자|말아|않아|않을래)?)$`)],
+  [['up', 'if'], /^(?:오르면|오르거든|오를때|올라가면|올라오면|올랐을때|상승하면|상승시|뛰면)$/],
+  [['up'], /^(?:오르|오를|오르거나|올라|올라갈|올라가거나|상승|상승할|급등)$/],
+  [['above', 'if'], /^(?:넘으면|넘어가면|넘어서면|넘기면|넘을때|이상이면|이상되면|이상일때|초과하면|초과면|돌파하면|돌파시|뚫으면|뚫리면)$/],
+  [['above'], /^(?:이상|이상으로|초과|위|위로|돌파|넘을|넘어|넘게|넘어갈)$/],
+  [['down', 'if'], /^(?:내리면|내리거든|내릴때|내려가면|내려오면|떨어지면|떨어질때|떨어졌을때|하락하면|하락시|빠지면)$/],
+  [['down'], /^(?:내리|내릴|내리거나|내려|내려갈|떨어|떨어질|떨어져|떨어지거나|하락|하락할|급락)$/],
+  [['below', 'if'], /^(?:이하면|이하이면|이하로가면|이하일때|미만이면|미만일때|밑돌면|깨지면|깨면)$/],
+  [['below'], /^(?:이하|이하로|미만|미만으로|아래|아래로|밑|밑으로)$/],
+  [['hit', 'if'], /^(?:되면|되거든|될때|됐을때|가면|오면|닿으면|도달하면|도달시|찍으면|찍을때|이면|일때|뜨면)$/],
+  [['hit'], /^(?:될|도달|도달할|찍을)$/],
+  [['limit'], /^(?:지정가|지정가로)$/],
+  [['if'], /^(?:만약|만약에|만일|때|때에|때마다|경우|경우에)$/],
+  [['all'], /^(?:전부|전부다|다|전량|모두|모두다|몽땅|싹|싹다|전체|죄다)(?:를|을|요)?$/],
+  [['except'], /^(?:남기고|남겨|남겨두고|남겨놓고|빼고|제외|제외하고|제외한|놔두고)$/],
+  [['foreign'], /^(?:원|원어치|만원|만원어치|천원|유로|엔|위안|파운드)$/],
+  [['later'], /^(?:내일|모레|글피|이따|이따가|나중|나중에|다음|다음주|다음주에|다음달|다음달에|다음에|곧)$/],
+  [['oddtime'], /^(?:매시간|매시|격주|격일|격월|매년|평일|평일에|주말|주말에|마다|말일|월말|월초|시간|하루|일주일)$/],
+  [['memes'], /^(?:밈|밈코인|밈코인을|밈코인도)$/],
+  [['stocks'], /^(?:주식|주식을|주식도)$/],
+  [
+    'filler',
+    /^(?:어치(?:만|를|씩)?|씩|치|좀|조금|조금만|약간|살짝|코인|코인을|토큰|종목|지금|바로|당장|그냥|일단|오늘|제발|빨리|얼른|어서|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|해|해줘|해줘요|해주세요|해줄래|해줄래요|해라|하자|할게|할게요|할래|할래요|합니다|하고|하기|하는|싶어|싶다|싶어요|싶은데|싶은데요|싶습니다|줘|줘요|주세요|줄래|줄래요|주라|주실래요|내|제|내가|제가|나|나는|저|저는|나의|저의|네|넵|예|응|어|음|야|봇|봇아|저기|저기요|혹시|한번|한번만|한|번|만큼|정도|정도만|쯤|가진|가지고|가지고있는|있는|보유|보유한|보유중인|갖고|거|것|걸|그거|이거|걸로|으로|로|을|를|은|는|이|가|도|만|의|에|에서|주문|주문해|주문해줘|주문할게|넣어줘|거래|거래해줘|시장가|시장가로|현재가|현재가로|현재|안녕|안녕하세요|고마워|감사|감사합니다|고고|돈|불|설정|설정해|설정해줘|맞춰|맞춰줘|걸어|걸어줘|켜|켜줘|가격에|시세로|그리고|나머지|나머지는|남은|산|샀던|모은|들고|들고있는|이제|그럼|그러면|자|아|오|와|님|봇님|수|있나요|있어요|있어|있을까요|있니|있을까|좋겠다|좋겠어|좋겠어요|좋겠습니다|고맙겠습니다|감사하겠습니다|다시|또|다른|다른거|아무|아무거나|뭐|뭐든|돼|돼요|되나요|될까요|받아|받아요|나와|나와요|[\u110f\u1112\u1172\u116e\u110b\u1100]+)$/,
+  ],
+];
+
+const HALVES = table<Half>([
+  ['am', '§am 오전 오전에'],
+  ['pm', '§pm 오후 오후에'],
+  ['morning', 'morning mornings 아침 아침에 아침마다'],
+  ['noon', 'noon midday 정오 정오에 점심 점심에'],
+  ['afternoon', 'afternoon afternoons'],
+  ['evening', 'evening evenings 저녁 저녁에 저녁마다'],
+  ['night', 'night nights 밤 밤에 밤마다'],
+  ['midnight', 'midnight 자정 자정에'],
+  ['dawn', '새벽 새벽에'],
+  ['day', '낮 낮에'],
+]);
+
+const WEEKDAYS: Array<[RegExp, number]> = [
+  [/^(?:sun|sundays?|일요일.*|일욜)$/, 0], [/^(?:mon|mondays?|월요일.*|월욜)$/, 1], [/^(?:tues?|tuesdays?|화요일.*|화욜)$/, 2], [/^(?:wed|wednesdays?|수요일.*|수욜)$/, 3],
+  [/^(?:thu|thurs?|thursdays?|목요일.*|목욜)$/, 4], [/^(?:fri|fridays?|금요일.*|금욜)$/, 5], [/^(?:sat|saturdays?|토요일.*|토욜)$/, 6],
+];
+
+// ---------- putting the text in order ----------
+
+const DAY_EN = '(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*';
+/** Phrases of several words become one mark. "§" cannot come from the person: it is taken out first. */
+const PHRASES: Array<[RegExp, string]> = [
+  // Pairs as exchanges write them: PEPE/USDT. And "$5/day".
+  [/([a-z]{2,})\/usdt?\b/g, '$1'],
+  [/(\d) ?\/ ?(day|week|month)\b/g, '$1 §$2 '],
+  // A number and its unit are one word.
+  [/\$ (?=\d)/g, '$'],
+  [/(\d) (?=(?:달러|달라|딸라|불|usdt|usd|dollars?|bucks?|테더|%|퍼센트|프로|percent|pct|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|위안|파운드|shares?|coins?|tokens?|pieces?|units?)(?![a-z\d]))/g, '$1'],
+  [/(\d) (?=\$(?![\p{L}\d]))/gu, '$1'],
+  [/(\d) (?=(?:개|주|원)(?=\s|어치|씩|만|을|를|으로|$))/g, '$1'],
+  [/(\d) (?=(?:만|천|백)\s?(?:원|달러|불))/g, '$1'],
+  // The number in an index's name is no amount, unless it has a unit of its own.
+  [/(s&p|\bsp|에스앤피) ?500(?=\s|[를을은는이가도]|$)/g, 's&p'],
+  [/(nasdaq|나스닥) ?100(?=\s|[를을은는이가도]|$)/g, '$1'],
+  // "페페10달러사줘" is three words written as one.
+  [/([가-힣])(?=[+-]?\$?\d)/g, '$1 '],
+  [/(\d) ?분의 ?(\d)/g, '$2/$1'],
+  [/\bstop[ -]?loss(?:es)?\b|\btake[ -]?profits?\b/g, ' §line '],
+  [/\bget rid of\b|\bcash out\b/g, ' sell '],
+  [/\b(?:to|into|for|in) cash\b/g, ' to usdt '],
+  [/현금으로/g, ' usdt로 '],
+  // "Buy it once" is no condition.
+  [/\bonce(?= *$)/g, ' '],
+  [/\bbuy the dip\b/g, ' buy '],
+  [/\b(?:let me know|tell me|message me|text me)\b/g, ' alert '],
+  [/\b(?:alert|notify|ping|remind|warn) me\b/g, ' alert '],
+  [/\bnever ?mind\b/g, ' nevermind '],
+  [/\bas soon as\b/g, ' once '],
+  [/\bhow (?:much|many)\b/g, ' price '],
+  [/\b(?:do|does|did|can|could|should|would|will) not\b/g, " don't "],
+  // "10% of all my PEPE" is a tenth, not everything.
+  [/\bof all\b/g, ' of '],
+  [/올인|풀매수|몰빵/g, ' 사 전부 '],
+  // What time. A "§t" is done with and not looked at again.
+  [/(?<![\d:])(\d{1,2}):(\d{2})(?: ?([ap]m)(?![a-z]))?(?:에)?(?![a-z\d])/g, ' §t$1:$2 §$3 '],
+  [/\bhalf past (\d{1,2})(?: ?([ap]m)\b)?/g, ' §t$1:30 §$2 '],
+  [/(?<![\d:])(\d{1,2}) ?o'?clock(?: ?([ap]m)\b)?/g, ' §t$1:00 §$2 '],
+  [/(?<![\d:])(\d{1,2}) ?([ap]m)(?![a-z])/g, ' §t$1:00 §$2 '],
+  [/(?<![\d:])(\d{1,2}) ?시 ?(\d{1,2}) ?분(?: ?(?:정도|쯤))?(?:에는|에|마다)?/g, ' §t$1:$2 '],
+  [/(?<![\d:])(\d{1,2}) ?시 ?반(?: ?쯤)?(?:에는|에|마다)?(?=\s|$)/g, ' §t$1:30 '],
+  // Not the 시 of 시간, 시장가 or 시세.
+  [/(?<![\d:])(\d{1,2}) ?시(?: ?(?:정각|쯤))?(?:에는|에|마다)?(?=\s|$)/g, ' §t$1:00 '],
+  [/(?<!§)\b([ap]m) (?=§t)/g, ' §$1 '],
+  // How often.
+  [/\bonce (?=(?:a|per|every) (?:day|week|month)\b)/g, ' '],
+  [/\b(?:every|each|a|per) ?day\b|\beveryday\b|\bdaily\b/g, ' §day '],
+  [/\b(?:every|each) (?=(?:morning|evening|night)s?\b)/g, ' §day '],
+  [/\b(?:every|each) weekdays?\b|\b(?:every|each) weekends?\b/g, ' §odd '],
+  [/\b(?:every|each|a|per) week\b|\bweekly\b/g, ' §week '],
+  [/\b(?:every|each|a|per) month\b|\bmonthly\b/g, ' §month '],
+  [new RegExp(`\\b(?:every|each) (?=${DAY_EN}\\b)`, 'g'), ' §week '],
+  [/\b(?:on )?((?:sun|mon|tues|wednes|thurs|fri|satur)days)\b/g, ' §week $1 '],
+  [/\b(?:\d+ times|\d+x|every other|every (?:\d+|two|three|few|second))\b/g, ' §odd '],
+  [/하루(?= ?(?:한|1) ?번| ?\$?\d)/g, ' §day '],
+  // "25일에" is a date, "2일에 한 번" is a rhythm.
+  [/(?:(?:\d+|한|두|세|네|몇) ?(?:시간|분|초)|(?:[2-9]|\d{2,}|두|세|네|다섯|몇) ?(?:일|주일?|달|개월|년)) ?(?:마다|간격|에(?= ?(?:한|1) ?번))|(?:이틀|사흘|나흘|열흘|보름)(?:마다|에)?/g, ' §odd '],
+  [/(?:1 ?주일?|일주일|주)마다|(?:1 ?주일?|일주일|한 ?주)에/g, ' §week '],
+  [/1 ?일마다/g, ' §day '],
+  [/(?:매일\s?){2}|매일(?:마다|에)?|날마다|하루마다|하루에/g, ' §day '],
+  [/매주 ?[월화수목금토일]{2,}(?:에|마다)?(?=\s|$)/g, ' §odd '],
+  [/매주 ([월화수목금토일])(?=\s|$)/g, ' §week $1요일 '],
+  [/매주(?:에)?/g, ' §week '],
+  [/매달(?:마다|에)?|매월(?:마다|에)?|(?:1 ?)?(?:달|개월)마다|(?:한|1) ?(?:달|개월)(?:마다|에)/g, ' §month '],
+  [/([월화수목금토일]요일)마다/g, ' §week $1 '],
+  [/(?<!\d)(?:한|1) ?번(?:씩|만)?(?=\s|$)/g, ' '],
+  [/(?:두|세|네|\d+) ?번(?:씩|만)?(?=\s|$)|(?:주|월|일|하루에?) ?\d+ ?회/g, ' §odd '],
+];
+
+/** Lower case, one space between words, and nothing left that is neither a letter, a number nor a sign with a meaning. */
+function tidy(raw: string): { text: string; broken: boolean } {
+  const plain = raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[’‘`´]/g, "'")
+    .replace(/[−–—]/g, '-')
+    .replace(/\u2044/g, '/')
+    // "/buy 10 pepe", "/balance@AnomaEASYbot"
+    .replace(/^\s*\/(\w+)(?:@\w+)?/, '$1')
+    // "1,000" is one thousand. Any other comma inside a number is unclear.
+    .replace(/(?<![\d.,])([1-9]\d{0,2}(?:,\d{3})+)(?![\d,])/g, (n) => n.replace(/,/g, ''));
+  const broken = /\d,\d/.test(plain);
+  const text = plain
+    .replace(/\b([ap])\s?\.\s?m\b\.?/g, '$1m')
+    .replace(/(?<![\p{L}\d])\.(?=\d)/gu, '0.')
+    // A name such as @AnomaEASYbot. "@ 18" is the word "at".
+    .replace(/@[a-z]\w*/g, ' ')
+    .replace(/@/g, ' at ')
+    .replace(/[^\p{L}\p{N}\s$%&'+\-.:/€£¥₩]/gu, ' ')
+    .replace(/(?<=\p{L})-(?=\$?\d)/gu, ' -')
+    // These say something only inside a number, or in front of one.
+    .replace(/(?<!\d)[.:]|[.:](?!\d)|\/(?![\p{L}\d])|(?<![\p{L}\d])\/|[+-](?!\$?\d)|(?<=\d)-/gu, ' ');
+  const oneSpace = (t: string) => t.replace(/\s+/g, ' ');
+  return { text: oneSpace(PHRASES.reduce((t, [from, to]) => oneSpace(t.replace(from, to)), oneSpace(` ${text} `))).trim(), broken };
+}
+
+// ---------- one word ----------
+
+const UNITS: Array<['cash' | 'percent' | 'count' | 'foreign', string]> = [
+  ['cash', '달러|달라|딸라|불|usdt|usd|dollars?|bucks?|테더|\\$'],
+  ['percent', '%|퍼센트|퍼|프로|percent|pct'],
+  ['foreign', '(?:만|천|백)*원|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|엔|위안|파운드|€|£|¥|₩'],
+  ['count', '개|주|k|m|shares?|coins?|tokens?|pieces?|units?|만(?:달러|불)?|천(?:달러|불)?|백(?:달러|불)?'],
+];
+const NUMBER = new RegExp(`^([+-]?)([$€£¥₩]?)([+-]?)(\\d+(?:\\.\\d+)?)(?:${UNITS.map(([, u]) => `(${u})`).join('|')})?(?:어치|치|짜리|정도|쯤|가량|만큼|씩|만)*(로|으로|까지|에|이|가|을|를|은|는|의)?만?(?:이?요|예요|이에요)?$`, 'u');
+
+function numberIn(w: string): Raw[] | undefined {
+  const m = NUMBER.exec(w);
+  if (!m) return undefined;
+  const [, before, money, inside, n, cash, percent, foreign, count, ending] = m;
+  const sign = (before || inside) as '' | '+' | '-';
+  if (foreign || /[€£¥₩]/.test(money)) return [{ is: 'foreign', text: w }];
+  if (count) return [{ is: 'count', text: w }];
+  // "800달러로", "1000이 되면": a level, not a distance. "800달러에 사줘" names a price as "at 800" does.
+  const to: Raw[] = ending === '에' ? [{ is: 'at', text: ending }] : ending && /^(?:로|으로|까지|이|가)$/.test(ending) ? [{ is: 'to', text: ending }] : [];
+  return [{ is: percent ? 'percent' : cash || money ? 'cash' : 'number', n, sign }, ...to];
+}
+
+const HANGUL = /[가-힣]/;
+
+/** Reads sentences about the coins of one network. */
+export function reader(chain: ChainSettings) {
+  function coinIn(w: string): Part | undefined {
+    const bare = w.replace(/^[$#](?=\D)/, '');
+    const root = bare.replace(PARTICLE, '');
+    for (const name of [w, bare, root, root.replace(/(?:코인|토큰|주식)$/u, '')]) {
+      const token = name ? findToken(chain, name) : undefined;
+      if (token) return { is: 'coin', token };
+    }
+    return undefined;
+  }
+
+  /** What this word means, or nothing when it is not known. */
+  function meaning(w: string): Raw[] | undefined {
+    if (w === '§day' || w === '§week' || w === '§month') return [{ is: 'every', every: w.slice(1) as Every }];
+    if (w === '§') return [];
+    if (w === '§odd') return [{ is: 'oddtime', text: '' }];
+    if (w === '§line') return [{ is: 'line', text: '' }];
+    const clock = /^§t(\d+):(\d+)$/.exec(w);
+    if (clock) return [{ is: 'clock', hour: Number(clock[1]), minute: Number(clock[2]) }];
+    const coin = coinIn(w);
+    if (coin) return [coin];
+    const number = numberIn(w);
+    if (number) return number;
+    const fraction = /^(\d)\/(\d)(?:만|씩|을|를)?$/.exec(w);
+    if (fraction && Number(fraction[1]) > 0 && Number(fraction[1]) < Number(fraction[2])) return [{ is: 'part', n: Number(fraction[1]) / Number(fraction[2]) }];
+    if (/^(?:half|절반|반절|반)(?:만|을|은|정도|만요|이요|요)?$/.test(w)) return [{ is: 'part', n: 0.5 }];
+    if (w === 'quarter') return [{ is: 'part', n: 0.25 }];
+    if (w === 'third') return [{ is: 'part', n: 1 / 3 }];
+    const day = /^(\d{1,2})(?:st|nd|rd|th|일|일에|일날)$/.exec(w);
+    if (day) return [{ is: 'monthday', n: Number(day[1]) }];
+    const weekday = WEEKDAYS.find(([re]) => re.test(w));
+    if (weekday) return [{ is: 'weekday', n: weekday[1] }];
+    const half = HALVES.get(w);
+    if (half) return [{ is: 'half', half }];
+    if (/^[a-z]+n't$/.test(w)) return [{ is: 'not', text: w }];
+    const english = ENGLISH.get(w);
+    if (english) return english === 'filler' ? [] : [{ is: english, text: w }];
+    const korean = KOREAN.find(([, re]) => re.test(w));
+    if (korean) return korean[0] === 'filler' ? [] : korean[0].map((is) => ({ is, text: w }));
+    return undefined;
+  }
+
+  /** "페페전부팔아줘", "10pepe": known words written as one. */
+  function apart(w: string): Raw[] | undefined {
+    const glued = /^(\$?\d+(?:\.\d+)?)([a-z$][a-z\d$&]*)$/.exec(w) ?? /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(w);
+    if (glued && !HANGUL.test(w)) {
+      const both = [meaning(glued[1]), meaning(glued[2])];
+      return both.every((p) => p?.some((x) => x.is === 'coin' || x.is === 'number' || x.is === 'cash')) ? both.flatMap((p) => p!) : undefined;
+    }
+    if (!HANGUL.test(w) || w.length > 24) return undefined;
+    for (let i = w.length - 1; i > 0; i--) {
+      const [left, right] = [w.slice(0, i), w.slice(i)];
+      // A single syllable is part of too many other words. These few may stand at the front, and 사 at the end.
+      if (left.length === 1 && !'다좀반금'.includes(left)) continue;
+      const first = meaning(left);
+      if (!first) continue;
+      const last = right.length > 1 || (right === '사' && first.some((p) => p.is === 'coin' || p.is === 'cash')) ? meaning(right) : undefined;
+      const rest = last ?? apart(right);
+      if (rest) return [...first, ...rest];
+    }
+    return undefined;
+  }
+
+  /** `broken`: a comma stands inside a number where it says nothing clear, as in "2,5". */
+  return (raw: string): { parts: Part[]; broken: boolean } => {
+    const { text, broken } = tidy(raw);
+    const words = text.split(' ').filter(Boolean);
+    const found: Raw[] = [];
+    for (let i = 0; i < words.length; ) {
+      // Names of several words first: "baby doge", "베이비 도지".
+      const wide = [3, 2].map((n) => ({ n, name: words.slice(i, i + n) })).filter(({ n, name }) => name.length === n && !name.some((x) => /^[§\d]/.test(x)))
+        .map(({ n, name }) => ({ n, coin: coinIn(name.join(' ')) ?? coinIn(name.join('')) })).find(({ coin }) => coin);
+      if (wide) {
+        found.push(wide.coin!);
+        i += wide.n;
+        continue;
+      }
+      const w = words[i++];
+      found.push(...(meaning(w) ?? apart(w) ?? [{ is: 'odd' as const, text: w }]));
+    }
+    return { parts: withTimes(found), broken };
+  };
+}
+
+// ---------- the time of day ----------
+
+/** The hour on a clock of 24, or nothing when the two do not fit together. */
+function hourOf(hour: number, half: Half | undefined): number | undefined {
+  if (hour === 24 && !half) return 0;
+  if (hour > 23) return undefined;
+  switch (half) {
+    case undefined: return hour;
+    case 'am': case 'dawn': return hour > 12 ? undefined : hour % 12;
+    case 'morning': return hour > 12 ? undefined : hour;
+    case 'pm': case 'afternoon': return hour < 12 ? hour + 12 : hour;
+    // Eleven at noon is still before twelve.
+    case 'noon': case 'day': return hour < 10 ? hour + 12 : hour;
+    case 'evening': return hour === 12 ? undefined : hour < 12 ? hour + 12 : hour;
+    // Ten at night is 22, twelve is midnight, one is an hour later.
+    case 'night': return hour === 12 ? 0 : hour >= 6 && hour < 12 ? hour + 12 : hour;
+    case 'midnight': return hour === 12 || hour === 0 ? 0 : undefined;
+  }
+}
+/** When only the part of the day was named. */
+const USUAL: Partial<Record<Half, number>> = { morning: 9, noon: 12, evening: 19, night: 21, midnight: 0 };
+
+const said = (p: Raw | undefined) => (p?.is === 'at' ? p.text : undefined);
+
+/** Puts "오후" and "3시", "9" and "in the evening" together. */
+function withTimes(found: Raw[]): Part[] {
+  const every = found.some((p) => p.is === 'every');
+  // "every day at 9": only next to a rhythm is a bare number behind "at" an hour.
+  const parts = found.map((p, i): Raw => (every && p.is === 'number' && (found[i - 1]?.is === 'at' || said(found[i + 1]) === '에') ? { is: 'clock', hour: Number(p.n), minute: 0 } : p));
+  const clocks = parts.filter((p) => p.is === 'clock');
+  const halves = [...new Set(parts.flatMap((p) => (p.is === 'half' ? [p.half] : [])))];
+  const rest = parts.filter((p): p is Part => p.is !== 'clock' && p.is !== 'half');
+  if (!clocks.length && !halves.length) return rest;
+  const [clock] = clocks;
+  const usual = halves[0] && USUAL[halves[0]];
+  const hour = clock ? hourOf(clock.hour, halves[0]) : usual;
+  const minute = clock?.minute ?? 0;
+  if (clocks.length > 1 || halves.length > 1 || hour === undefined || minute > 59) return [...rest, { is: 'oddtime', text: '' }];
+  return [...rest, { is: 'time', hour, minute }];
+}
