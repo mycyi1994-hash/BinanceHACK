@@ -76,11 +76,15 @@ export interface Going {
   missed?: boolean;
 }
 
-/** Cash, holdings, what was bought today, and the steps so far. A person has one of these for real and one for practice. */
+/** Cash, holdings and the steps so far. A person has one of these for real and one for practice. */
 export interface Money {
   cash: number;
   positions: Position[];
-  spent: { day: string; amount: number };
+  /**
+   * What was spent on buys lately: one sum for each quarter of an hour (`at`: when it began). The
+   * person's day may begin somewhere else tomorrow, but it begins on a quarter of an hour everywhere.
+   */
+  spent: Array<{ at: number; amount: number }>;
   trail?: Step[];
 }
 
@@ -163,7 +167,7 @@ export class Records {
   /** What is known about a person. Of a stranger that is an empty record, and it is not kept. */
   user(id: number): UserRecord {
     if (this.has(id)) return this.data.users[String(id)];
-    return { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: { day: '', amount: 0 } };
+    return { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] };
   }
 
   /** Changes what is known about a person. Of a stranger, nothing is kept. */

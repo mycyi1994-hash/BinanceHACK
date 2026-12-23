@@ -12,6 +12,7 @@ import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/c
 import { holdingsOf } from '../src/core/ledger.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { bought } from './bought.js';
 import { counter } from './counted.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf } from './played-phone.js';
@@ -200,7 +201,7 @@ describe('the conversation in live mode', () => {
     expect(said[0].replaces).toBe(id);
     expect(store.order(id)!.status).toBe('unknown');
     // It may well have gone through, so it already counts against today's limit.
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     expect(phone.say(id, { state: 'unknown' })).toEqual([]);
     expect(phone.say(id, { state: 'going' })).toEqual([]);
     // The chain decides: when the trade shows up, it is booked like any other, and the person is told.
@@ -211,7 +212,7 @@ describe('the conversation in live mode', () => {
     expect(seen).not.toContain('Your balance follows');
     expect(store.order(id)!.status).toBe('filled');
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     // Told once, and the phone's word is too late now.
     expect(await look()).toEqual([]);
     expect(phone.say(id, { state: 'done' })).toEqual([]);
@@ -235,10 +236,10 @@ describe('the conversation in live mode', () => {
     expect(store.order(id)).toMatchObject({ status: 'sent' });
     expect(store.awaits(7)).toBe(true);
     // On its way, so it counts against today's limit at once, and only once.
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     expect(phone.say(id, { state: 'going' })).toEqual([]);
     expect(phoneOf(engine, store, 8).say(id, { state: 'going' })).toEqual([]);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     // It can no longer be cancelled or approved again from the chat.
     for (const button of [`no:${id}`, `ok:${id}`, `less:${id}`]) expect(text(await engine.onButton(7, button)), button).toContain('already on its way and cannot be stopped');
 
@@ -258,11 +259,11 @@ describe('the conversation in live mode', () => {
     expect(filled[0].replaces).toBeUndefined();
     expect(store.order(id)).toMatchObject({ status: 'filled', txHash: hash });
     expect(store.awaits(7)).toBe(false);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     expect(store.user(7).positions[0]).toMatchObject({ symbol: 'PEPE', amount: got });
     // The phone reports after all: everything it says is known.
     expect(phone.say(id, { state: 'done', hash })).toEqual([]);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     expect(store.user(7).trail).toHaveLength(2);
   });
 
@@ -280,7 +281,7 @@ describe('the conversation in live mode', () => {
     // The card with the approve button is still in the chat.
     expect(said[0].replaces).toBe(id);
     expect(store.order(id)!.status).toBe('filled');
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
   });
 
   it('gives the day\'s limit back when AnomaPay says a sent order failed, or when it never shows on the chain', async () => {
@@ -288,13 +289,13 @@ describe('the conversation in live mode', () => {
     await open(['USDT', 100]);
     const first = await offerBuy(engine, store);
     phone.send(first.id);
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     const failed = phone.say(first.id, { state: 'failed', reason: 'slippage too high' });
     expect(text(failed)).toMatch(/did not go through[^]*slippage too high/);
     // The next step is one tap away: the same order again, or a look at what is really there.
     expect(failed[0].buttons!.flat().map((b) => b.data)).toEqual(['buy:a:PEPE:30:r', 'bal', 'menu']);
     expect(store.order(first.id)!.status).toBe('failed');
-    expect(store.user(7).spent.amount).toBe(0);
+    expect(bought(store.user(7))).toBe(0);
 
     const second = await offerBuy(engine, store);
     phone.send(second.id);
@@ -305,7 +306,7 @@ describe('the conversation in live mode', () => {
     expect(text(await look())).toContain('Buying Pepe (PEPE): nothing of it on the chain after 10 minutes');
     expect(store.order(second.id)!.status).toBe('failed');
     expect(store.awaits(7)).toBe(false);
-    expect(store.user(7).spent.amount).toBe(0);
+    expect(bought(store.user(7))).toBe(0);
     expect(await look()).toEqual([]);
   });
 
@@ -320,7 +321,7 @@ describe('the conversation in live mode', () => {
     played.trade(...phone.trade(id));
     expect(text(await look())).toContain('You bought');
     expect(store.order(id)!.status).toBe('filled');
-    expect(store.user(7).spent.amount).toBe(30);
+    expect(bought(store.user(7))).toBe(30);
     expect(engine.totals().trades).toBe(1);
   });
 
@@ -351,7 +352,7 @@ describe('the conversation in live mode', () => {
     }
     // What an ordinary bot would have shown is worth a line the first time only.
     expect(said.map((s) => s.includes('With an ordinary trading bot'))).toEqual([true, false, false]);
-    expect(store.user(7).spent.amount).toBe(300);
+    expect(bought(store.user(7))).toBe(300);
     expect(text(await engine.onText(7, 'buy 100 pepe'))).toContain('limit of 300 USDT per day');
   });
 
@@ -424,7 +425,7 @@ describe('the conversation in live mode', () => {
     expect(phone.say(id, { state: 'going' })).toEqual([]);
     expect(phone.say(id, { state: 'done' })).toEqual([]);
     expect((await engine.approvePractice(7, id)).ok).toBe(true);
-    expect(store.user(7)).toMatchObject({ cash: 50, spent: { amount: 0 }, practice: { spent: { amount: 10 } } });
+    expect(store.user(7)).toMatchObject({ cash: 50, spent: [], practice: { spent: [{ amount: 10 }] } });
     expect(store.user(7).practice!.cash).toBeCloseTo(89.974, 9);
     // A deposit into the real account is told as usual.
     played.receive('USDT', 10);
@@ -600,7 +601,7 @@ describe('steps that the phone makes on its own screens', () => {
     const { store, engine, played, look, open, tick } = liveEngine();
     await open(['USDT', 100]);
     engine.onStep(7, { ...buy, state: 'going' });
-    expect(store.user(7).spent.amount).toBe(10);
+    expect(bought(store.user(7))).toBe(10);
     tick(50_000);
     const hash = played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
     // The phone is about to say itself how it ended.
@@ -615,7 +616,7 @@ describe('steps that the phone makes on its own screens', () => {
     expect(await look()).toEqual([]);
     expect(store.user(7).trail).toHaveLength(2);
     expect(store.user(7).trail![1]).toMatchObject({ kind: 'trade', hash, paid: { amount: 10 } });
-    expect(store.user(7).spent.amount).toBe(10);
+    expect(bought(store.user(7))).toBe(10);
     expect(engine.totals().trades).toBe(1);
   });
 
@@ -685,7 +686,7 @@ describe('steps that nobody has announced', () => {
     expect(said).toContain('You bought 1,063,000 PEPE</b> for 10.05 USDT, fee included');
     expect(said).toContain('not through me');
     expect(said).not.toContain('The public record shows this');
-    expect(store.user(7).spent.amount).toBeCloseTo(10.05, 9);
+    expect(bought(store.user(7))).toBeCloseTo(10.05, 9);
     expect(engine.totals().trades).toBe(1);
     // The phone claims it afterwards: then what was paid is known without the fee.
     engine.onStep(7, { id: '1', ago: 121_000, state: 'done', paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000 }, leaves: 10.05 });
@@ -740,7 +741,7 @@ describe('steps that nobody has announced', () => {
     tick(3600_000);
     expect(await open()).toEqual([]);
     expect(store.user(7).trail).toHaveLength(2);
-    expect(store.user(7).spent.amount).toBe(0);
+    expect(bought(store.user(7))).toBe(0);
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
     expect(await look()).toEqual([]);
   });

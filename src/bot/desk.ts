@@ -7,7 +7,7 @@ import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
 import type { PublicRecord } from '../core/outside.js';
 import type { PriceSource } from '../core/prices.js';
-import { dayIn } from '../core/schedule.js';
+import { dayBegan } from '../core/schedule.js';
 import type { Money, Records, UserRecord } from './records.js';
 import type { Button } from './reply.js';
 import { WORDS, type Words } from './texts.js';
@@ -34,6 +34,10 @@ export interface EngineOptions {
   /** Between 0 and 1, like Math.random. */
   random?: () => number;
 }
+
+const QUARTER_MS = 15 * 60_000;
+/** Longer than any day, in whatever time zone. */
+const TWO_DAYS_MS = 2 * 86_400_000;
 
 export function openDesk(o: EngineOptions) {
   const { store, sealer, chain, prices, mode } = o;
@@ -68,14 +72,18 @@ export function openDesk(o: EngineOptions) {
   const toDeposit = (u: UserRecord): Button => ({ text: words(u).b.add, webApp: screen('?screen=deposit') });
   const toSend = (u: UserRecord): Button => ({ text: words(u).b.out, webApp: screen('?screen=withdraw') });
 
+  /** What was spent on buys since midnight, where the person is now. */
   function spentToday(u: UserRecord, m: Money): number {
-    return m.spent.day === dayIn(zone(u), clock()) ? m.spent.amount : 0;
+    const midnight = dayBegan(zone(u), clock());
+    return m.spent.reduce((sum, s) => (s.at >= midnight ? sum + s.amount : sum), 0);
   }
 
-  /** Adds a buy made at `at` to what was spent today, or takes one back. Another day's buy changes nothing. Sells do not count. */
-  function countBuy(u: UserRecord, m: Money, spend: number, at = clock()): void {
-    const today = dayIn(zone(u), clock());
-    if (dayIn(zone(u), at) === today) m.spent = { day: today, amount: Math.max(0, spentToday(u, m) + spend) };
+  /** Notes a buy made at `at`, or takes one back. Sells do not count. */
+  function countBuy(m: Money, spend: number, at = clock()): void {
+    const quarter = at - (at % QUARTER_MS);
+    const amount = (m.spent.find((s) => s.at === quarter)?.amount ?? 0) + spend;
+    const others = m.spent.filter((s) => s.at !== quarter && clock() - s.at < TWO_DAYS_MS);
+    m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
   return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, toDeposit, toSend, spentToday, countBuy };

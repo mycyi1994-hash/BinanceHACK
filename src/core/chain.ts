@@ -83,7 +83,7 @@ export async function balancesAt(owners: Hex[], token: Hex, isNews: (at: number)
 /** Waits until a transaction stands on the chain, for a minute at most. A question that fails is asked again. */
 export async function mined(hash: Hex): Promise<'success' | 'reverted'> {
   const client = publicClient();
-  for (const end = Date.now() + 60_000; Date.now() < end; await new Promise((ok) => setTimeout(ok, 1000))) {
+  for (const end = performance.now() + 60_000; performance.now() < end; await new Promise((ok) => setTimeout(ok, 1000))) {
     const receipt = await client.getTransactionReceipt({ hash }).catch(() => undefined);
     if (receipt) return receipt.status;
   }

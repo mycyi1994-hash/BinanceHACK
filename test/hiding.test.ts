@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { ROUND_AMOUNTS, amountTie, asTyped, isRound, nearlyAll, restTie, timeTie } from '../src/core/hiding.js';
 import { readRecord } from '../src/core/outside.js';
-import { alertsReached, clockIn, dayIn, isZone, nextDue } from '../src/core/schedule.js';
+import { alertsReached, clockIn, dayBegan, dayIn, isZone, nextDue } from '../src/core/schedule.js';
 import { type Step, missingIn, recent } from '../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -191,6 +191,19 @@ describe('when a reminder is due', () => {
     expect(clockIn('UTC', at('2026-12-22T00:05:00Z'))).toMatchObject({ hour: 0, minute: 5, weekday: 2 });
     expect(isZone('Asia/Seoul')).toBe(true);
     expect(isZone('Mars/Olympus')).toBe(false);
+  });
+  it('knows when that day began, also on the days clocks change, and always on a quarter of an hour', () => {
+    const began = (zone: string, now: string) => new Date(dayBegan(zone, at(now))).toISOString().slice(0, 16);
+    expect(began('Asia/Seoul', '2026-12-22T16:00:00Z')).toBe('2026-12-22T15:00');
+    expect(began('Asia/Seoul', '2026-12-22T14:59:59Z')).toBe('2026-12-21T15:00');
+    expect(began('Asia/Seoul', '2026-12-22T15:00:00Z')).toBe('2026-12-22T15:00');
+    expect(began('Asia/Kathmandu', '2026-12-22T03:00:00Z')).toBe('2026-12-21T18:15');
+    // The long day in October and the short one in March, seen from their evenings.
+    expect(began('Europe/Berlin', '2026-10-25T22:00:00Z')).toBe('2026-10-24T22:00');
+    expect(began('Europe/Berlin', '2026-03-29T20:00:00Z')).toBe('2026-03-28T23:00');
+    // In Cairo this day has no midnight: it begins at one o'clock.
+    expect(began('Africa/Cairo', '2026-04-24T09:00:00Z')).toBe('2026-04-23T22:00');
+    for (const zone of Intl.supportedValuesOf('timeZone')) expect(dayBegan(zone, at('2026-12-22T16:00:00Z')) % 900_000, zone).toBe(0);
   });
   it('tells which price alerts have been reached', () => {
     const alert = (when: 'above' | 'below', price: number) => ({ id: when, symbol: 'PEPE', when, price, from: 5, setAt: 0 });

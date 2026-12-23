@@ -105,6 +105,8 @@ export interface CrowdReaderOptions {
   fetchFn?: Fetch;
   nodes?: typeof NODES;
   now?: () => number;
+  /** Hears the time of the chain's newest block (milliseconds) whenever a node has just named it. */
+  onTime?: (at: number) => void;
 }
 
 export class CrowdReader {
@@ -124,14 +126,20 @@ export class CrowdReader {
     this.now = o.now ?? Date.now;
   }
 
+  /** The last count, if it was made less than `ms` ago. A clock that was set back must not keep it alive, so both directions count. */
+  private within(ms: number): Mark[] | undefined {
+    return this.last && Math.abs(this.now() - this.last.at) < ms ? this.last.marks : undefined;
+  }
+
   /** What was counted last, if that is not too long ago. Asks nobody. */
   get marks(): Mark[] | undefined {
-    return this.last && this.now() - this.last.at < USABLE ? this.last.marks : undefined;
+    return this.within(USABLE);
   }
 
   /** The counts, oldest first. The last one is of the newest block, at most ten minutes ago. */
   async read(): Promise<Mark[]> {
-    if (this.last && this.now() - this.last.at < FRESH) return this.last.marks;
+    const fresh = this.within(FRESH);
+    if (fresh) return fresh;
     this.asking ??= this.count().finally(() => (this.asking = undefined));
     try {
       return await this.asking;
@@ -143,7 +151,7 @@ export class CrowdReader {
 
   /** The same without asking any node: what `first` says, or what was counted last. */
   async quietly(): Promise<Mark[] | undefined> {
-    return this.last && this.now() - this.last.at < FRESH ? this.last.marks : ((await this.handed()) ?? this.marks);
+    return this.within(FRESH) ?? (await this.handed()) ?? this.marks;
   }
 
   private async handed(): Promise<Mark[] | undefined> {
@@ -161,6 +169,7 @@ export class CrowdReader {
     this.of = this.chain.protocolAdapterAddress;
     const [{ block: head, mark: newest }] = await this.ask(['latest']);
     if (!newest) throw new Error('there is no such contract');
+    this.o.onTime?.(newest.at);
     const blocks = blocksAt(head);
     const missing = blocks.filter((b) => !this.known.has(b));
     const known = new Map([...this.known, ...(await this.ask(missing)).map(({ block, mark }) => [block, mark] as const)]);

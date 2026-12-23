@@ -5,6 +5,7 @@ import type { DepositState } from '../../../src/core/chain';
 import { type TokenInfo, CASH_SYMBOL, atLeast, fromUnits, numberOf } from '../../../src/core/config';
 import { shortAddress } from '../../../src/core/format';
 import { ask } from '../bot';
+import { ago, now } from '../clock';
 import { job, start, underWay } from '../job';
 import { log } from '../log';
 import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, toast, turnInto } from '../nav';
@@ -98,7 +99,7 @@ const where: Screen = () => {
   let fee: 'open' | 'own' | 'refused' | { paidAt: number } = 'open';
   const feeNote = (s: DepositState): string => {
     if (fee === 'open' && !(botWatches() && state.me?.paysGas)) fee = 'own';
-    if (typeof fee === 'object' && Date.now() - fee.paidAt > BOT_PAYS_MS) fee = 'refused';
+    if (typeof fee === 'object' && ago(fee.paidAt) > BOT_PAYS_MS) fee = 'refused';
     if (fee === 'open') return remark('wait', w.gasOffer, 'warn');
     if (typeof fee === 'object') return remark('wait', w.gasSent, 'warn');
     return remark('wait', `${fee === 'refused' ? `${w.gasNot} ` : ''}${w.gas(atLeast(s.approvalCost * 2n, 18, 6))}`, 'warn');
@@ -110,11 +111,11 @@ const where: Screen = () => {
     own: () => ((fee = 'own'), again()),
     bot: async () => {
       const ok = await ask<{ ok?: boolean }>('/api/gas', {}).then((x) => x.ok === true, (e) => (log(`bot: ${raw(e)}`), false));
-      fee = ok ? { paidAt: Date.now() } : 'refused';
+      fee = ok ? { paidAt: now() } : 'refused';
       await again();
     },
   });
-  expectMoney(true);
+  expectMoney(wallet.payAddress);
   /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
   const lastWord = (sum: string): string => {
     const [r, p] = [t().review, t().paper];

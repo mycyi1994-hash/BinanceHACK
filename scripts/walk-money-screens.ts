@@ -22,6 +22,7 @@ import { COARSE, type World, chain, goThrough, newWorld, openStage } from './wal
 const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
 const { web, engine, store, sent, signedIn } = stage;
 const said = (id: number) => sent.filter((m) => m.to === id).map((m) => m.text);
+const bought = (u: { spent: Array<{ amount: number }> }) => u.spent.reduce((sum, s) => sum + s.amount, 0);
 /** From here on `said` begins anew for this person. Others are talking with the bot at the same time. */
 const turnPage = (id: number) => void sent.splice(0, sent.length, ...sent.filter((m) => m.to !== id));
 /** One line of what the bot said, for the report. */
@@ -313,7 +314,7 @@ const acts: Record<string, () => Promise<void>> = {
     await price(p, 'buy', 'PEPE', '3');
     await p.locator('#approve').click();
     await p.getByText('끝까지 가지 못했습니다').waitFor();
-    check('failed: the reason in plain words, and that the money is still there', /가격이 너무 많이 움직여/.test(await text(p)) && /돈은 그대로 있습니다/.test(await text(p)) && !/slippage/.test(await text(p)), await text(p));
+    check('failed: the reason in plain words, and that the money is still there', /그 가격으로 거래할 수 없어서/.test(await text(p)) && /돈은 그대로 있습니다/.test(await text(p)) && !/slippage/.test(await text(p)), await text(p));
     await shot(p, 'failed');
     world.outcome = 'completed';
     await p.locator('#again').click();
@@ -654,6 +655,96 @@ const acts: Record<string, () => Promise<void>> = {
     check('deposit: a later one sends no second permission', world.rawSent.length === 1 && world.submitted.length === 2);
     await p.locator('#done').click();
     check('deposit: both are there', await shows(p, '$8.00'), await total(p));
+
+    // One more, and home while AnomaPay is at work on it: what is being moved in is not announced as something still to be moved.
+    world.deposit.token = usdt(7);
+    world.outcome = 'pending';
+    await visit(p, `${web}?screen=deposit`);
+    await p.locator('#move').click();
+    await until(() => world.submitted.length === 3);
+    // Home asks a node about the address then. Its answer comes when everything is over, and tells of the time before.
+    let answer!: () => void;
+    const late = new Promise<void>((ok) => (answer = ok));
+    let asked = 0;
+    await p.route(/^https:\/\/bsc-(rpc|dataseed)/, async (r: any) => (/"eth_call"/.test(r.request().postData() ?? '') && !asked++ ? await late : undefined, r.fallback()));
+    await p.locator('#home').click();
+    await p.locator('[data-do=job]').waitFor();
+    await until(() => asked > 0);
+    const began = Date.now();
+    const meanwhile = await text(p, '#notices');
+    world.outcome = 'completed';
+    await shows(p, '$15.00');
+    world.deposit.token = usdt(7);
+    const held = Date.now() - began;
+    answer();
+    await pause(1500);
+    world.deposit.token = 0n;
+    const after = await text(p, '#notices');
+    check('deposit: home does not say that something has arrived while it is moved in, nor afterwards because of a late answer', held < 5000 && /옮기는 중/.test(meanwhile) && !/도착했습니다/.test(meanwhile + after), `${meanwhile} | ${after} | answer after ${held} ms`);
+
+    // Whoever has looked at the address is told at home when money comes. This account is not empty, so nobody asks a node about it otherwise.
+    await visit(p, `${web}?screen=deposit`);
+    await p.locator('.qr svg').waitFor();
+    world.deposit.token = usdt(9);
+    await visit(p, web);
+    const come = await until(async () => /9 USDT가 도착했습니다/.test(await text(p, '#notices')));
+    check('deposit: home says that money has come, once somebody has looked at the address', come, await text(p, '#notices'));
+    world.outcome = 'pending';
+    await p.locator('#notices [data-do=deposit]').click();
+    await p.locator('#move').click();
+    await until(() => world.submitted.length === 4);
+    await p.locator('#home').click();
+    await p.locator('[data-do=job]').waitFor();
+    const under = await text(p, '#notices');
+    check('deposit: and no longer calls for the next step while that very step is under way', /옮기는 중/.test(under) && !/도착했습니다/.test(under), under);
+    world.outcome = 'completed';
+    await shows(p, '$24.00');
+  },
+
+  async 'a phone whose clock is wrong'() {
+    // The permission to take a deposit is good for half an hour, that for a trade for a minute. AnomaPay's stand-in looks at the true time.
+    const time = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }).format(new Date());
+    for (const [hours, which, id] of [[-3, 'three hours behind', 8484], [5, 'five hours ahead', 8585]] as const) {
+      const world = newOne({ holds: [] });
+      const p = await stage.phone(world, { clock: hours * 3600_000 });
+      await open(p);
+      await p.locator('[data-do=deposit]').click();
+      await p.locator('#words').click();
+      await proveWords(p);
+      world.deposit = { token: usdt(20), gas: 0n, allowance: usdt(1000) };
+      await p.locator('#add').click();
+      await p.locator('#move').click();
+      await p.locator('#buy').waitFor({ timeout: 60_000 });
+      check(`a clock ${which}: money can be moved in`, world.submitted.length === 1 && /20 USDT가 숨은 계좌에 들어갔습니다/.test(await text(p)), (await text(p)).slice(0, 90));
+      await p.locator('#done').click();
+      await shows(p, '$20.00');
+      await settled(p);
+      await price(p, 'buy', 'PEPE', '5');
+      const [age, tells] = [await text(p, '#age'), await text(p, '#tell')];
+      await p.locator('#approve').click();
+      await p.locator('#compare').waitFor({ timeout: 60_000 });
+      check(`a clock ${which}: a price that just came is new, and the trade goes through with it`, / [0-4]초 전/.test(age) && world.submitted.length === 2 && world.asked.quotes === 1 && /PEPE/.test(await text(p)), `${age} | ${world.asked.quotes} prices asked`);
+      const around = [time()];
+      await p.locator('#done').click();
+      await home(p);
+      await p.locator('[data-do=records]').click();
+      await p.locator('[data-do=record]').first().waitFor();
+      around.push(time(), new Date(Date.now() - 60_000).toLocaleTimeString('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit' }));
+      const row = await text(p);
+      // On the phone that is behind, it may still be yesterday.
+      check(`a clock ${which}: day and time of a record are the true ones`, (/오늘/.test(row) || around.includes('00:00')) && around.some((x) => row.includes(x)), `${row.slice(40, 130)} | ${around.join(' ')}`);
+      check(`a clock ${which}: how soon this trade comes after the deposit is judged by the true time`, /돈이 들어간 지 겨우 1분 됐습니다/.test(tells), tells);
+
+      // An order from the chat is good for three minutes, and the phone counts them.
+      const chat = newOne();
+      const t = await stage.phone(chat, { clock: hours * 3600_000 });
+      await open(t, `${web}?screen=create${signedIn(id)}`);
+      await stage.look(id, chat);
+      await visit(t, (await ordered(id, '페페 3달러어치 사')).open);
+      await t.locator('#approve:not([disabled])').click();
+      await t.locator('#compare').waitFor({ timeout: 60_000 });
+      check(`a clock ${which}: an order from the chat can be approved in the time the bot gives it`, chat.submitted.length === 1 && (await until(() => bought(store.user(id)) === 3)), (await text(t)).slice(0, 90));
+    }
   },
 
   async 'who pays the one fee of a deposit address'() {
@@ -695,8 +786,10 @@ const acts: Record<string, () => Promise<void>> = {
     await waiting.p.locator('#bot').click();
     await until(async () => /봇이 대신 냈습니다/.test(await text(waiting.p, '#state')));
     await waiting.p.evaluate(() => {
-      const now = Date.now;
+      // A minute goes by, on both of the page's clocks.
+      const [now, run] = [Date.now, performance.now.bind(performance)];
       Date.now = () => now() + 60_000;
+      performance.now = () => run() + 60_000;
     });
     check('fee: what the bot has paid never arrives, so after a minute the own way is offered', await until(async () => /지금은 봇이 낼 수 없습니다\. 처음 한 번만/.test(await text(waiting.p, '#state')) && waiting.p.locator('.qr svg').isVisible(), 8000), await text(waiting.p, '#state'));
     // A bot without a gas helper offers nothing it cannot do, and neither does one that does not know the account.
@@ -1029,9 +1122,9 @@ const acts: Record<string, () => Promise<void>> = {
     const record = `bscscan.com/tx/${world.submitted[0].hash}`;
     check('order done: the chat is told once more, with the public record, and the order is closed', store.order(o1.id)?.status === 'filled' && said(ID).length === 2 && sent.some((m) => m.links.some((x) => x.includes(record))), flat(said(ID)).slice(0, 200));
     check('order done: the way back leads to the chat', /채팅으로 돌아가기/.test(await text(t)));
-    check('the bot\'s balance did not move on the phone\'s word, and the buy counts once against today\'s limit', store.user(ID).cash === 50 && store.user(ID).spent.amount === 3, `cash ${store.user(ID).cash}, spent today ${store.user(ID).spent.amount}`);
+    check('the bot\'s balance did not move on the phone\'s word, and the buy counts once against today\'s limit', store.user(ID).cash === 50 && bought(store.user(ID)) === 3, `cash ${store.user(ID).cash}, spent today ${bought(store.user(ID))}`);
     const again = await stage.look(ID, world);
-    check('order done: the chain shows it, the balance follows, and nothing is told twice', again.length === 0 && store.user(ID).cash === 46.95 && store.user(ID).spent.amount === 3, `cash ${store.user(ID).cash} ${flat(again)}`);
+    check('order done: the chain shows it, the balance follows, and nothing is told twice', again.length === 0 && store.user(ID).cash === 46.95 && bought(store.user(ID)) === 3, `cash ${store.user(ID).cash} ${flat(again)}`);
 
     // With a stranger's eyes. What there is to ask about it, the bot asks.
     await visit(t, at('screen=eye'));
@@ -1057,7 +1150,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('closed screen: the bot itself reports the trade once the chain shows it', store.order(oc.id)?.status === 'filled' && news.length === 1 && /샀습니다/.test(news[0]), flat(news).slice(0, 140));
     await visit(t, at(''));
     await home(t);
-    check('closed screen: opened again, the phone finds out too, and the chat hears nothing twice', (await until(async () => !/사는 중/.test(await text(t)))) && said(ID).length === 2 && store.user(ID).spent.amount === 5, `${said(ID).length} messages, spent today ${store.user(ID).spent.amount}`);
+    check('closed screen: opened again, the phone finds out too, and the chat hears nothing twice', (await until(async () => !/사는 중/.test(await text(t)))) && said(ID).length === 2 && bought(store.user(ID)) === 5, `${said(ID).length} messages, spent today ${bought(store.user(ID))}`);
 
     // The chat's picture is out of date: it thinks there are 6,000,000 PEPE, the account has 2,237,500.
     store.update(ID, (u: any) => (u.positions = [{ symbol: 'PEPE', amount: 6_000_000, cost: 24 }]));
@@ -1127,7 +1220,7 @@ const acts: Record<string, () => Promise<void>> = {
     });
     check('approved on two devices at the same moment: one of them trades, the other one says that it is approved already', ended && world.submitted.length === 1, (await screens()).map((x) => x.slice(0, 80)).join(' | '));
     await until(() => said(ID).length === chats + 2);
-    check('approved on two devices: the chat hears of one order, and of nothing that failed', /주문을 보냈습니다/.test(last(2)[0]) && /샀습니다/.test(last(1)[0]) && said(ID).length === chats + 2 && store.user(ID).spent.amount === 3, flat(last(2)).slice(0, 160));
+    check('approved on two devices: the chat hears of one order, and of nothing that failed', /주문을 보냈습니다/.test(last(2)[0]) && /샀습니다/.test(last(1)[0]) && said(ID).length === chats + 2 && bought(store.user(ID)) === 3, flat(last(2)).slice(0, 160));
     // The browser notes the bot's no by itself. One was wanted, and only one.
     const noted = world.errors.findIndex((e) => / 409 /.test(e));
     if (noted >= 0) world.errors.splice(noted, 1);
@@ -1145,7 +1238,7 @@ const acts: Record<string, () => Promise<void>> = {
     await phone.getByRole('button', { name: '다시 하기' }).click();
     await phone.getByRole('button', { name: '승인하고 구매' }).click();
     await phone.locator('#compare').waitFor();
-    check('the bot is back: the same order is approved after all, once', world.submitted.length === 2 && (await until(() => store.order(o2.id)?.status === 'filled')) && store.user(ID).spent.amount === 7, `order ${store.order(o2.id)?.status}, spent today ${store.user(ID).spent.amount}`);
+    check('the bot is back: the same order is approved after all, once', world.submitted.length === 2 && (await until(() => store.order(o2.id)?.status === 'filled')) && bought(store.user(ID)) === 7, `order ${store.order(o2.id)?.status}, spent today ${bought(store.user(ID))}`);
 
     // The app is closed in the second in which the order is handed in: AnomaPay has it, and the phone never heard so.
     const o3 = await ordered(ID, '페페 5달러어치 사');
@@ -1164,7 +1257,7 @@ const acts: Record<string, () => Promise<void>> = {
     await phone.locator('#ask').click();
     await phone.locator('#compare').waitFor();
     check('closed while it was handed in: the account itself shows how it ended, and the chat hears it', (await until(() => store.order(o3.id)?.status === 'filled')) && world.submitted.length === 3 && /샀습니다/.test(last(1)[0]), `${(await text(phone)).slice(0, 60)} | ${flat(last(1)).slice(0, 80)}`);
-    check('three orders, three purchases: nothing is told twice', (await stage.look(ID, world)).length === 0 && store.user(ID).spent.amount === 12 && store.user(ID).cash === 37.85, `cash ${store.user(ID).cash}, spent today ${store.user(ID).spent.amount}`);
+    check('three orders, three purchases: nothing is told twice', (await stage.look(ID, world)).length === 0 && bought(store.user(ID)) === 12 && store.user(ID).cash === 37.85, `cash ${store.user(ID).cash}, spent today ${bought(store.user(ID))}`);
   },
 
   async 'practice inside Telegram'() {
@@ -1184,6 +1277,25 @@ const acts: Record<string, () => Promise<void>> = {
     await t.locator('#compare').waitFor({ timeout: 40_000 });
     check('telegram practice: an order from the chat is approved on the phone like a real one', /You bought/.test(await text(t)) && /practice/i.test(await text(t)) && world.submitted.length === 0, (await text(t)).slice(0, 140));
     check('telegram practice: the chat has the same balance', Math.abs((store.user(ID).practice?.cash ?? 0) - 95) < 0.2, `cash ${store.user(ID).practice?.cash}`);
+
+    // Somebody with real money asks for the practice, the bot takes its time, and the person goes home before it has answered.
+    const [LATE, real] = [9090, newOne()];
+    const p = await stage.phone(real);
+    await open(p, `${web}?screen=create${signedIn(LATE)}`);
+    await home(p);
+    let answer!: () => void;
+    const slow = new Promise<void>((ok) => (answer = ok));
+    await p.route('**/api/practice', async (r: any) => (await slow, r.fallback()));
+    await p.locator('[data-do=settings]').click();
+    await p.locator('[data-do=practice]').click();
+    await goBack(p);
+    await home(p);
+    const before = await total(p);
+    answer();
+    const told = () => real.requests.filter((r) => r.includes('/api/practice'));
+    const back = await until(() => told().length === 2 && store.user(LATE).practising === false);
+    await pause(3500);
+    check('telegram practice: a yes that comes after the person has gone home brings no pretend money onto the screen for real money', back && before === '$54.00' && (await total(p)) === before && (await p.locator('.ribbon').count()) === 0, `${before} | ${await total(p)} | ${told().length} requests | practising ${store.user(LATE).practising}`);
   },
 
   async 'how many taps the first trade takes'() {

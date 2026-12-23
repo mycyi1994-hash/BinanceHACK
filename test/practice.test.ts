@@ -1,6 +1,7 @@
 // The phone's practice account: the same screens' worth of money logic as the real one, with
 // pretend money and real prices.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkClock } from '../miniapp/src/clock.js';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
 import { CASH_SYMBOL, toUnits } from '../src/core/config.js';
@@ -91,6 +92,32 @@ describe('the practice account in a browser', () => {
     expect([...end.bySymbol]).toEqual([]);
     // The account's own list has it. The stranger's view leaves it out by this mark.
     expect(end.past.at(-1)).toMatchObject({ kind: 'out', open: false });
+  });
+
+  it('writes down the true time of each step, also on a phone whose clock is hours off', async () => {
+    const real = Date.now;
+    vi.stubGlobal('location', { pathname: '/app/' });
+    vi.stubGlobal('fetch', async () => new Response(null, { headers: { date: new Date(real()).toUTCString() } }));
+    try {
+      for (const hours of [-3, 5]) {
+        kept.clear();
+        vi.spyOn(Date, 'now').mockImplementation(() => real() + hours * 3600_000);
+        await checkClock();
+        const w = purse();
+        const p = await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18));
+        await executeTrade(w, p, step);
+        await w.sendOut(w.token(await w.chain(), CASH_SYMBOL), toUnits('20', 18), open, [], step, { shownFee: 0n });
+        const { past } = await w.balances();
+        const minutesAgo = [p.at, ...past.map((s) => s.at)].map((at) => Math.abs(Math.round((real() - at) / 60_000)));
+        // The pretend money was put in a week ago, as if it had always been there.
+        expect(minutesAgo, `${hours} hours`).toEqual([0, 7 * 24 * 60, 0, 0]);
+        await new BrowserBooks().top();
+        expect(Math.abs((await w.balances()).past.at(-1)!.at - real()), `${hours} hours`).toBeLessThan(10_000);
+      }
+    } finally {
+      vi.restoreAllMocks();
+      await checkClock();
+    }
   });
 
   it('takes a chat order with its rounded "everything"', async () => {

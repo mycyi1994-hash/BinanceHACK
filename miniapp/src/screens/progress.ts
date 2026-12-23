@@ -1,6 +1,7 @@
 // What a money step looks like while it is on its way, and the two ways it can end that are not
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
+import { ago } from '../clock';
 import { givenOf, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
@@ -66,9 +67,9 @@ function onItsWay(j: Job): void {
   };
   const draw = () => {
     if (j.end) return outcome();
-    const counted = j.since ? (Date.now() - j.since) / 1000 : 0;
+    const counted = j.since ? ago(j.since) / 1000 : 0;
     const pace = j.since ? ` · ${counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect)}` : '';
-    page.fill('clock', j.practice ? w.short : `${w.clock(Math.round((Date.now() - j.startedAt) / 1000))}${pace}`);
+    page.fill('clock', j.practice ? w.short : `${w.clock(Math.round(ago(j.startedAt) / 1000))}${pace}`);
     page.el('fill').style.setProperty('--full', String(fullness(counted, j.since ? j.expect : 0)));
     page.fill('rows', steps(rowsOf(j)));
     page.fill('foot', below());

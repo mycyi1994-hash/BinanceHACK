@@ -61,14 +61,14 @@ async function another(lang: 'en' | 'ko' = 'en') {
   // Named here and not above: every window needs its own.
   vi.doMock('../miniapp/src/session.js', async (original) => ({
     ...(await original<object>()),
-    balancesChanged: () => void seen.after.push('balance read anew'), expectMoney: (yes: boolean) => void seen.after.push(`money expected: ${yes}`), moneyMovedIn: () => void seen.after.push('money moved in'),
+    balancesChanged: () => void seen.after.push('balance read anew'), moneyMovedIn: (account: string) => void seen.after.push(`money moved into ${account.slice(-12)}`),
   }));
-  const [job, closing, { state }, { PendingError, NOT_KNOWN }, { Trouble }] = await Promise.all([
+  const [job, closing, { state }, { PendingError, NOT_KNOWN }, { Trouble, explain }] = await Promise.all([
     import('../miniapp/src/job.js'), import('../miniapp/src/closing.js'), import('../miniapp/src/state.js'), import('../src/core/anomapay.js'), import('../miniapp/src/trouble.js'),
   ]);
   const wallet = { payAddress: ME, outcome: vi.fn<Wallet['outcome']>(), balances: vi.fn<Wallet['balances']>() };
   Object.assign(state, { lang, wallet, kept: 'secure', me: { mode: 'live', lang, practising: false, hasAccount: true, payAddress: ME, rules: DEFAULT_RULES, practice: null } });
-  return { ...job, ...closing, state, wallet: wallet as typeof wallet & Wallet, PendingError, NOT_KNOWN, Trouble };
+  return { ...job, ...closing, state, wallet: wallet as typeof wallet & Wallet, PendingError, NOT_KNOWN, Trouble, explain };
 }
 type App = Awaited<ReturnType<typeof another>>;
 /** The app as it is after it was opened. Doing this again is closing and opening it: only the browser's memory stays. */
@@ -221,8 +221,8 @@ describe('a money step that goes well', () => {
     for (const [what, how, after] of [
       [buy, 'done', ['balance read anew']],
       [buy, 'shown', []],
-      [add, 'done', ['balance read anew', 'money expected: false', 'money moved in']],
-      [add, 'shown', ['money expected: false', 'money moved in']],
+      [add, 'done', ['balance read anew', 'money moved into my-account-1']],
+      [add, 'shown', ['money moved into my-account-1']],
       [add, 'failed', ['balance read anew']],
       [{ ...add, amount: { symbol: 'PEPE', amount: 5 } }, 'done', ['balance read anew']],
     ] as Array<[Plan['what'], string, string[]]>) {
@@ -300,8 +300,40 @@ describe('a money step that goes wrong', () => {
     await s.accept();
     await s.not(new app.Trouble({ code: 'failed', reason: 'slippage <b>' }));
     expect(words()).toEqual(['handed', 'going', 'failed']);
-    expect(bot.heard[2].body.reason).toBe('가는 동안 가격이 너무 많이 움직여 AnomaPay가 처리하지 않았습니다. 돈은 그대로 있습니다.');
+    expect(bot.heard[2].body.reason).toBe('AnomaPay가 처리하려 했을 때는 그 가격으로 거래할 수 없어서 처리하지 않았습니다. 돈은 그대로 있습니다.');
     expect(slips()).toEqual([]);
+  });
+
+  it('is explained by what was done when its time had run out, also when that is only found out later', async () => {
+    const amount = { symbol: 'USDT', amount: 5 };
+    for (const [what, sentence] of [
+      [buy, 'the price no longer held, so it was not carried out. Your money is where it was.'],
+      [{ kind: 'add', amount }, 'The permission for this had run out before AnomaPay got to it. Your money is still at your deposit address.'],
+      [{ kind: 'send', sent: amount, to: { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' } }, 'AnomaPay says that this did not go through. Your money is where it was.'],
+    ] as Array<[Plan['what'], string]>) {
+      for (const how of ['at once', 'asked again', 'opened again']) {
+        kept.clear();
+        const app = await open();
+        const s = await handmade(app, { what });
+        await s.handOver();
+        await s.accept();
+        const no = () => new app.Trouble({ code: 'failed', reason: 'Deadline expired' });
+        let end = app;
+        if (how === 'at once') await s.not(no());
+        else {
+          await s.not(new app.PendingError('req-1'));
+          if (how === 'opened again') end = await open();
+          end.wallet.outcome.mockRejectedValue(new end.Trouble({ code: 'failed', reason: 'Deadline expired' }));
+          end.wallet.balances.mockResolvedValue(balance());
+          if (how === 'opened again') end.resume();
+          else await end.askAgain();
+          await settled();
+        }
+        const { end: ended } = end.job()!;
+        expect(ended, how).toMatchObject({ ok: false, pending: false });
+        expect(end.explain((ended as { error: unknown }).error, 'en'), `${what.kind} ${how}`).toContain(sentence);
+      }
+    }
   });
 
   it('and whose outcome nobody knows stays written down, and is never called failed', async () => {
@@ -774,6 +806,33 @@ describe('after the app was closed in between', () => {
     expect(slips()).toEqual([]);
     // Not finding it proves nothing, so the bot goes on looking.
     expect(words()).toEqual(['unknown']);
+  });
+
+  it('was written down by a clock that was hours ahead: no new step waits for that, and nobody gives it up too early', async () => {
+    const HOURS = 5 * 60 * MINUTE;
+    const before = async (accepted: boolean) => {
+      kept.clear();
+      vi.setSystemTime(NOW + HOURS);
+      const app = await left(accepted);
+      vi.setSystemTime(NOW + MINUTE);
+      return app;
+    };
+    // Another window's step of a moment ago would keep a new one waiting for some minutes.
+    const next = await handmade(await before(false), {}, 'b');
+    expect([next.began(), next.job.end]).toEqual([true, undefined]);
+
+    const app = await before(false);
+    app.resume();
+    await settled();
+    app.hear(balance());
+    expect(app.job()).toMatchObject({ end: { pending: true } });
+
+    // The bot hears of a time that has passed, not of one that is still to come.
+    const known = await before(true);
+    known.wallet.outcome.mockResolvedValue({ txHash: '0xfeed' });
+    known.resume();
+    await settled();
+    expect(bot.heard.at(-1)!.body).toMatchObject({ state: 'done', ago: HOURS - MINUTE });
   });
 
   it('does not give up as long as AnomaPay says that it is at it', async () => {

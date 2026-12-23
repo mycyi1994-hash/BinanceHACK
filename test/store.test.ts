@@ -93,7 +93,7 @@ describe('what lies on the disk', () => {
     const file = newFile();
     const now = Date.UTC(2026, 11, 22, 3);
     // As the first version wrote it: no language, no clock, no profit line, no past, no alerts.
-    const person = { id: 5, rules: { maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10 }, cash: 20, positions: [{ symbol: 'PEPE', amount: 1_000_000, cost: 12 }], spent: { day: '', amount: 0 } };
+    const person = { id: 5, rules: { maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10 }, cash: 20, positions: [{ symbol: 'PEPE', amount: 1_000_000, cost: 12 }], spent: { day: '2026-12-22', amount: 290 }, practice: { cash: 80, positions: [], spent: { day: '2026-12-22', amount: 20 } } };
     const account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: 'x', createdAt: 1 };
     writeFileSync(file, JSON.stringify({ users: { 5: { ...person, account }, 6: person }, orders: { a: { id: 'a', userId: 5, side: 'buy', symbol: 'PEPE', sellAmount: '10', expected: '1', status: 'pending', createdAt: now, expiresAt: now + 60_000 } } }));
     const store = new Store(file);
@@ -106,6 +106,8 @@ describe('what lies on the disk', () => {
     expect(text(await engine.onText(6, 'balance'))).toContain('You have no account here yet');
     // What the limits say is what holds. A line that is new since then counts for this person too.
     expect(store.user(5).rules).toEqual({ maxPerTrade: 50, maxPerDay: 300, stopLossPct: 10, takeProfitPct: 50 });
+    // What was bought today was kept as one sum. It is a list now, for real money and for practice.
+    expect([store.user(5).spent, store.user(5).practice!.spent]).toEqual([[], []]);
   });
 
   it('is written a moment after a change, again every minute while the disk takes nothing, and whole once it does', async () => {

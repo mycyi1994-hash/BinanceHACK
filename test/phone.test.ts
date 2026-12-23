@@ -24,6 +24,7 @@ vi.mock('../miniapp/src/telegram.js', () => ({
 vi.mock('../miniapp/src/nav.js', () => ({ lock: () => undefined, toast: () => undefined }));
 
 type Asked = { path: string; method: string; headers: Record<string, string>; body: any };
+type Answer = [status: number, data: unknown] | 'silence' | 'down';
 const chain = chainOf(SNAPSHOT);
 const usdt = findToken(chain, 'USDT')!;
 const rules: Me['rules'] = { maxPerTrade: 100, maxPerDay: 300, takeProfitPct: null, stopLossPct: null };
@@ -31,7 +32,7 @@ const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practisi
 
 let kept: Map<string, string>;
 let page: { lang?: string };
-const bot = { asked: [] as Asked[], answer: ((_q) => [200, me()]) as (q: Asked) => [number, unknown] | 'silence' | 'down' };
+const bot = { asked: [] as Asked[], answer: ((_q) => [200, me()]) as (q: Asked) => Answer | Promise<Answer> };
 /** What AnomaPay's settings answer with: how it is found out whether it opens here. */
 let anomaPay: number | 'silence';
 
@@ -42,7 +43,7 @@ async function served(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (!url.startsWith('/api/')) return anomaPay === 'silence' ? never() : json(anomaPay === 200 ? SNAPSHOT : { message: 'service not available in your region' }, anomaPay);
   const q: Asked = { path: url, method: init?.method ?? 'GET', headers: init?.headers as Record<string, string>, body: init?.body ? JSON.parse(String(init.body)) : undefined };
   bot.asked.push(q);
-  const answer = bot.answer(q);
+  const answer = await bot.answer(q);
   if (answer === 'silence') return never();
   if (answer === 'down') throw new TypeError('Failed to fetch');
   return json(answer[1], answer[0]);
@@ -57,6 +58,12 @@ async function open() {
   return { ...session, state, job, Trouble, talk, PendingError };
 }
 const paths = () => bot.asked.map((q) => q.path);
+/** From here on the bot answers when the test says so, and in the order that it wants. */
+function held() {
+  const open: Array<{ q: Asked; say: (...answer: [number, unknown]) => void }> = [];
+  bot.answer = (q) => new Promise((ok) => open.push({ q, say: (...answer) => ok(answer) }));
+  return open;
+}
 const problem = (code: string) => expect.objectContaining({ problem: expect.objectContaining({ code }) });
 
 beforeAll(() => initSdkNode());
@@ -166,6 +173,78 @@ describe('opening the app', () => {
     await vi.waitFor(() => expect(again.state.me?.practising).toBe(false));
     expect(kept.has('left-practice-v1')).toBe(false);
   });
+
+  it('does not change to pretend money when the person has gone on before the bot said yes, and has the bot change back', async () => {
+    const app = await open();
+    await app.meet();
+    const answers = held();
+    let there = true;
+    const wish = app.startPractising(() => there);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    there = false;
+    answers[0].say(200, me({ practising: true }));
+    expect(await wish).toBe(false);
+    expect([app.state.practice, kept.has('practising-v1')]).toEqual([null, false]);
+    await vi.waitFor(() => expect(answers.map((a) => a.q.body)).toEqual([{ do: 'on' }, { do: 'off' }]));
+    // Closed before the bot has heard: then it is told the next time.
+    expect(kept.has('left-practice-v1')).toBe(true);
+    answers[1].say(200, me());
+    await vi.waitFor(() => expect([kept.has('left-practice-v1'), app.state.me?.practising]).toEqual([false, false]));
+  });
+
+  it('keeps the practice that was asked for last, even if the yes to an earlier wish comes after it', async () => {
+    const app = await open();
+    await app.meet();
+    const answers = held();
+    const given = app.startPractising(() => false);
+    const meant = app.startPractising(() => true);
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1].say(200, me({ practising: true }));
+    expect(await meant).toBe(true);
+    answers[0].say(200, me({ practising: true }));
+    expect(await given).toBe(false);
+    expect(app.state.practice).not.toBeNull();
+    expect(answers).toHaveLength(2);
+    expect(kept.has('left-practice-v1')).toBe(false);
+  });
+
+  it('takes what the bot says about the person in the order of the questions, not of the answers', async () => {
+    const app = await open();
+    await app.meet();
+    const wallet = await app.newAccount();
+    const answers = held();
+    const limit = (n: number) => me({ rules: { ...rules, maxPerTrade: n } });
+    const now = () => [app.state.me?.rules.maxPerTrade, app.state.me?.hasAccount];
+    const [first, second, third] = [app.askBot(), app.setRule('maxPerTrade', 50), app.linkBot()];
+    await vi.waitFor(() => expect(answers).toHaveLength(3));
+    answers[1].say(200, limit(50));
+    await second;
+    expect(now()).toEqual([50, false]);
+    // Asked before the limit was changed, answered after it.
+    answers[0].say(200, limit(100));
+    await first;
+    expect(now()).toEqual([50, false]);
+    answers[2].say(200, { ok: true });
+    await third;
+    expect(now()).toEqual([50, true]);
+    // An answer that never comes, or comes broken, holds up none of those behind it.
+    const [lost, next] = [app.askBot().catch((e) => e), app.askBot()];
+    await vi.waitFor(() => expect(answers).toHaveLength(5));
+    answers[4].say(200, me({ hasAccount: true, payAddress: wallet.payAddress }));
+    await next;
+    answers[3].say(502, '<html>');
+    expect(await lost).toEqual(problem('botDown'));
+    expect(now()).toEqual([100, true]);
+    // The bot took this account, and looks after another one by the time of the next question.
+    const [linked, later] = [app.linkBot(), app.askBot()];
+    await vi.waitFor(() => expect(answers).toHaveLength(7));
+    const about = (path: string) => answers.slice(5).find((a) => a.q.path === path)!;
+    about('/api/me').say(200, me({ hasAccount: true, payAddress: 'another' }));
+    await later;
+    about('/api/account').say(200, { ok: true });
+    await linked;
+    expect(app.state.me?.payAddress).toBe('another');
+  });
 });
 
 describe('the account on this phone', () => {
@@ -218,11 +297,14 @@ describe('the account on this phone', () => {
     expect((await rest()).map((w) => w.payAddress)).toEqual([b.payAddress]);
     // Taking one off the phone leaves the other alone, and takes along what was noted about it.
     const [tail, others] = [a, b].map((w) => w.payAddress.slice(-12));
+    for (const w of [a, b]) app.expectMoney(w.payAddress);
+    for (const name of ['spent', 'coming', 'on-its-way']) kept.set(`${name}-v1-${tail}`, '{}');
     kept.set('notes-v1', JSON.stringify({ one: { kind: 'trade', at: 1, of: tail }, two: { kind: 'trade', at: 2, of: others }, old: { kind: 'trade', at: 0 } }));
     await app.removeAccount(a);
     expect(app.state.wallet).toBeNull();
     expect([...kept].filter(([name, value]) => `${name}${value}`.includes(tail))).toEqual([]);
     expect(Object.keys(JSON.parse(kept.get('notes-v1')!))).toEqual(['two']);
+    expect(kept.has(`expecting-v1-${others}`)).toBe(true);
     const [left] = await rest();
     await app.openWallet(left.seed);
     expect(app.state.wallet!.payAddress).toBe(b.payAddress);
@@ -452,8 +534,9 @@ describe('what the bot answers', () => {
 describe('the balance on the screen', () => {
   const empty: Balances = { bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
   /** An account whose readings the test decides. */
-  function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0) {
+  function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0, payAddress = 'a-hidden-account') {
     const wallet = {
+      payAddress,
       chain: vi.fn(async () => chain),
       balances: vi.fn(async (): Promise<Balances> => ({ ...empty, bySymbol: new Map([...(cash ? [['USDT', toUnits(String(cash), 18)] as const] : []), ...(pepe ? [['PEPE', toUnits(String(pepe), 18)] as const] : [])]) })),
       token: () => usdt,
@@ -487,6 +570,10 @@ describe('the balance on the screen', () => {
     expect(app.lastLook()?.picture.total).toBe(10);
     await app.look(3000);
     expect(wallet.balances).toHaveBeenCalledTimes(4);
+    // A clock that is put back does not keep it new for hours.
+    vi.setSystemTime(Date.now() - 3 * 3600_000);
+    await app.look(3000);
+    expect(wallet.balances).toHaveBeenCalledTimes(5);
     // Another account starts from nothing, also while its first reading is on its way.
     played(app, 5);
     const first = app.look(3000);
@@ -525,16 +612,18 @@ describe('the balance on the screen', () => {
     const rich = played(app, 10);
     await app.lookForMoney(await app.look());
     expect(rich.waiting).not.toHaveBeenCalled();
-    app.expectMoney(true);
+    const { payAddress } = app.state.wallet!;
+    app.expectMoney(payAddress);
     rich.waiting.mockResolvedValue({ tokenBalance: toUnits('25', 18), gasBalance: 0n, allowance: 0n, approvalCost: 0n });
     await app.lookForMoney(await app.look());
     expect(app.arrived()).toBe(toUnits('25', 18));
     // At most once a minute.
     await app.lookForMoney(await app.look());
     expect(rich.waiting).toHaveBeenCalledTimes(1);
-    app.moneyMovedIn();
+    app.moneyMovedIn(payAddress);
     expect(app.arrived()).toBe(0n);
-    // Crumbs are not worth a word.
+    // The deposit screen was looked at once more. Crumbs are not worth a word.
+    app.expectMoney(payAddress);
     await vi.advanceTimersByTimeAsync(61_000);
     rich.waiting.mockResolvedValue({ tokenBalance: 10n ** 15n, gasBalance: 0n, allowance: 0n, approvalCost: 0n });
     await app.lookForMoney(await app.look());
@@ -543,9 +632,80 @@ describe('the balance on the screen', () => {
     await app.lookForMoney(await app.look());
     expect(rich.waiting).toHaveBeenCalledTimes(2);
     // An empty account is waiting for money by itself.
-    const poor = played(app);
+    const poor = played(app, 0, 0, 'another-account');
     await app.lookForMoney(await app.look());
     expect(poor.waiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('is looked at again soon after a clock was put right, and not for longer than three days because of a wrong one', async () => {
+    const TODAY = 1_800_000_000_000;
+    vi.useFakeTimers({ now: TODAY + 400 * 86_400_000 });
+    const app = await open();
+    const wallet = played(app, 10);
+    app.expectMoney(wallet.payAddress);
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() - 3600_000);
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).toHaveBeenCalledTimes(2);
+    // It was written down more than a year ahead. That is no reason to ask about the address for a year.
+    vi.setSystemTime(TODAY);
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).toHaveBeenCalledTimes(2);
+  });
+
+  describe('and the money at the deposit address', () => {
+    const there = (n: string) => ({ tokenBalance: toUnits(n, 18), gasBalance: 0n, allowance: 0n, approvalCost: 0n });
+    beforeEach(() => void vi.useFakeTimers({ now: 1_800_000_000_000 }));
+
+    it('is not said to be there any more once it was moved in, also when a node answers late', async () => {
+      const app = await open();
+      const wallet = played(app, 10);
+      app.expectMoney(wallet.payAddress);
+      let answer!: (x: ReturnType<typeof there>) => void;
+      wallet.waiting.mockReturnValueOnce(new Promise((ok) => (answer = ok)));
+      const asked = app.lookForMoney(await app.look());
+      app.moneyMovedIn(wallet.payAddress);
+      // It looked before the money was moved.
+      answer(there('50'));
+      await asked;
+      expect(app.arrived()).toBe(0n);
+      // Nor does anybody ask again: nothing is expected now.
+      await vi.advanceTimersByTimeAsync(61_000);
+      await app.lookForMoney(await app.look());
+      expect([wallet.waiting.mock.calls.length, app.arrived()]).toEqual([1, 0n]);
+    });
+
+    it('is not said to be there any more once another window has moved it in', async () => {
+      const app = await open();
+      const wallet = played(app, 10);
+      app.expectMoney(wallet.payAddress);
+      wallet.waiting.mockResolvedValue(there('50'));
+      await app.lookForMoney(await app.look());
+      expect(app.arrived()).toBe(toUnits('50', 18));
+      const other = await open();
+      other.moneyMovedIn(wallet.payAddress);
+      await app.lookForMoney(await app.look());
+      expect(app.arrived()).toBe(0n);
+    });
+
+    it('is a matter of each account by itself: nobody is asked about one because of another', async () => {
+      const app = await open();
+      const [one, two] = [played(app, 10, 0, 'account-one'), played(app, 10, 0, 'account-two')];
+      app.expectMoney(one.payAddress);
+      await app.lookForMoney(await app.look());
+      expect(two.waiting).not.toHaveBeenCalled();
+      app.state.wallet = one as unknown as Wallet;
+      one.waiting.mockResolvedValue(there('50'));
+      await app.lookForMoney(await app.look());
+      expect(app.arrived()).toBe(toUnits('50', 18));
+      app.state.wallet = two as unknown as Wallet;
+      expect(app.arrived()).toBe(0n);
+      // Money that went into the second one says nothing about the first.
+      app.moneyMovedIn(two.payAddress);
+      app.state.wallet = one as unknown as Wallet;
+      expect(app.arrived()).toBe(toUnits('50', 18));
+    });
   });
 
   it('learns before money is sent whether AnomaPay opens here, and does not take silence for a no', async () => {

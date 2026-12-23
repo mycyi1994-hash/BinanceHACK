@@ -3,6 +3,7 @@ import { ApiError } from '../../../src/core/anomapay';
 import { coinLabel } from '../../../src/core/coins';
 import { CASH_SYMBOL, fromUnits } from '../../../src/core/config';
 import { dollars, held, percent, price } from '../../../src/core/format';
+import { ago } from '../clock';
 import { saidOf, titleOf } from '../closing';
 import type { Holding } from '../holdings';
 import { clearJob, hear, job, watch } from '../job';
@@ -81,7 +82,9 @@ function noticesOf(error: unknown): string[] {
   else if (error) out.push(note('alert', w.noData, { sub: explain(error, state.lang), kind: 'bad', act: 'again' }));
   if (state.practice) return out;
   if (lastLook()?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
-  if (arrived() > 0n) out.push(note('down', w.waiting(fromUnits(arrived(), 18, 2)), { sub: w.waitingSub, kind: 'warn', act: 'deposit' }));
+  // While it is being moved in, it still lies there. That is no news then.
+  const moving = j?.what.kind === 'add' && (!j.end || (!j.end.ok && j.end.pending));
+  if (arrived() > 0n && !moving) out.push(note('down', w.waiting(fromUnits(arrived(), 18, 2)), { sub: w.waitingSub, kind: 'warn', act: 'deposit' }));
   if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub, act: 'words' }));
   if (unwatchedNote()) out.push(unwatchedNote());
   if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
@@ -150,7 +153,7 @@ export function home(): void {
   const tick = () => {
     const j = job();
     const clock = page.has('clock');
-    if (j && clock) clock.textContent = t().progress.clock(Math.round((Date.now() - j.startedAt) / 1000));
+    if (j && clock) clock.textContent = t().progress.clock(Math.round(ago(j.startedAt) / 1000));
   };
 
   const study = () => {
@@ -247,9 +250,9 @@ export function home(): void {
 
 /** Into practice, unless the person has gone somewhere else while the bot was answering. */
 export async function toPractice(from: Page): Promise<void> {
-  await startPractising();
+  if (!(await startPractising(() => from.live))) return;
   others = false;
-  if (from.live) restart(home, undefined, 'forward');
+  restart(home, undefined, 'forward');
 }
 export function leavePractice(): void {
   stopPractising();

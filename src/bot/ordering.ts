@@ -190,7 +190,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
       store.count('practiceTrades');
       store.update(u.id, (x) => {
         x.practice = book;
-        if (order.side === 'buy') countBuy(x, x.practice, given);
+        if (order.side === 'buy') countBuy(x.practice, given);
       });
       return { ok: true, received, reply: done(u, order.side, order.symbol, paid, received, { practice: true, first }) };
     } catch {
@@ -263,7 +263,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
       store.count('practiceTrades');
       store.update(userId, (x) => {
         x.practice = book;
-        if (side === 'buy') countBuy(x, x.practice, units);
+        if (side === 'buy') countBuy(x.practice, units);
       });
       return { received };
     } catch {

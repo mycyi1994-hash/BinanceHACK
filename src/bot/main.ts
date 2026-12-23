@@ -11,6 +11,7 @@ import { DexScreenerPrices } from '../core/market.js';
 import { fetchRecord } from '../core/outside.js';
 import { initSdkNode } from '../core/sdk-node.js';
 import { claim } from './claim.js';
+import { clockTrouble } from './clock.js';
 import { Engine, type Word } from './engine.js';
 import { GasHelper, overNodes } from './gas.js';
 import { listen } from './listen.js';
@@ -71,7 +72,12 @@ const chain = { ...chainOf(SNAPSHOT, NETWORK) };
 
 let watcher: Watcher | undefined;
 const prices = new DexScreenerPrices(chain);
-const crowd = new CrowdReader(chain);
+const crowd = new CrowdReader(chain, {
+  onTime: (block) => {
+    const wrong = clockTrouble(block, Date.now());
+    if (wrong) operator.report('The clock of this server is wrong', wrong);
+  },
+});
 const operator: Operator = new Operator(operatorChatId, (chatId, text) => bot.api.sendMessage(chatId, text));
 const trouble = (what: string) => (e: unknown) => operator.report(what, e);
 const helper = aiOrders ? createUnderstand(chain, trouble('Claude, the helper for sentences, does not answer')) : undefined;

@@ -248,7 +248,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 600 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 207 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 221 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
@@ -333,7 +333,8 @@ talks to AnomaPay.
 The bot sits out an outage of Telegram, of AnomaPay or of the price list, and goes on by itself. Only one copy may
 run with one token and one data file: a second one waits until the first has stopped, so a new version takes over
 with everything the old one knew. If the file is ever damaged, the bot goes on with the copy from its last start,
-keeps the damaged one, and tells you.
+keeps the damaged one, and tells you. The phones go by the server's clock when their own is wrong, so you also
+hear of it when the server's clock does not agree with the chain's.
 
 ## Where things are
 

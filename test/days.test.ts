@@ -14,6 +14,7 @@ import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { cash, amount as shown } from '../src/core/format.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 
 const SECOND = 1000;
@@ -336,7 +337,7 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
     if (d.kind === 'buy') fault(Boolean(s.withFee) !== (d.heard === undefined), `${d.id} is remembered as ${s.withFee ? 'not ' : ''}the person's own, and the bot ${d.heard === undefined ? 'never heard of it' : 'heard of it'}`);
   }
   const spent = booked.reduce((sum, s) => sum + (s.kind === 'trade' ? s.paid!.amount : 0), 0);
-  fault(!near(u.spent.amount, spent), `${u.spent.amount} USDT are booked as spent, it was ${spent}`);
+  fault(!near(bought(u), spent), `${bought(u)} USDT are booked as spent, it was ${spent}`);
   fault(store.counted('trades') !== buys.length, `${store.counted('trades')} trades are counted, there were ${buys.length}`);
   const open = (u.going ?? []).filter((g) => ['handed', 'going', 'unknown', 'done'].includes(g.state));
   fault(open.length > 0, `still waits for ${open.map((g) => `${g.id} (${g.state})`).join(', ')}`);
