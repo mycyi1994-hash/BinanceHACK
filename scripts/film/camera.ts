@@ -5,7 +5,7 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { ROOT, type Stage, type World } from '../walk/stage.js';
-import type { Film } from './page.js';
+import type { Film, Ground } from './page.js';
 
 export const DIR = `${ROOT}/film`;
 /** Where the parts are kept. A draft has its own place: a quick look must not cost six minutes of filming. */
@@ -257,9 +257,9 @@ export class Camera {
     await this.until(ready);
   }
   slide = (up: boolean) => this.film('toggle', '#mini', 'shown', up);
-  /** A stroke of the marker in the colour of what comes next. */
-  async wipe(on: 'night' | 'white' | 'mine'): Promise<void> {
+  /** A wall of glass passes, and behind it is the ground of the next scene. */
+  async wipe(on: Ground): Promise<void> {
     await this.film('wipe', on);
-    await this.run(0.42);
+    await this.run(0.48);
   }
 }

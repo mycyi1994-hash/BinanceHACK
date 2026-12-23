@@ -12,7 +12,8 @@ const built = [
 for (const old of ['assets/', 'shots/', 'app/']) rmSync(new URL(old, docs), { recursive: true, force: true });
 for (const [from, to] of built) {
   mkdirSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true });
+  // The .jpg pictures are for Telegram, and only the bot's own server is asked for them.
+  cpSync(from, to, { recursive: true, filter: (file) => !file.endsWith('.jpg') });
 }
 // Without a bot there is no Telegram either: the app loads nothing from it here, and may not.
 const app = new URL('app/index.html', docs);

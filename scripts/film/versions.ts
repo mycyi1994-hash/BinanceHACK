@@ -2,6 +2,7 @@
 // copies for X. Films start there without a sound, so the words stand under the picture.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { esc, logo } from '../../miniapp/src/marks.js';
 import { ROOT, openBrowser } from '../walk/stage.js';
 import { DIR, type Line, TIMES } from './camera.js';
 
@@ -92,7 +93,7 @@ const PICTURE = 608;
 const WHAT = { en: 'Private trading in Telegram', ko: '누군지 드러나지 않는 거래 봇' };
 
 export async function square(said: Said[]): Promise<void> {
-  const font = readFileSync(`${ROOT}/miniapp/src/fonts/wanted-sans.woff2`).toString('base64');
+  const font = (name: string, file: string) => `@font-face { font-family: '${name}'; src: url(data:font/woff2;base64,${readFileSync(`${ROOT}/miniapp/src/fonts/${file}.woff2`).toString('base64')}); font-weight: 400 900; }`;
   const browser = await openBrowser();
   const page = await browser.window({ width: 1080, height: 1080, lang: 'en' });
   for (const lang of LANGS) {
@@ -100,14 +101,17 @@ export async function square(said: Said[]): Promise<void> {
     rmSync(work, { recursive: true, force: true });
     mkdirSync(work);
     await page.setContent(`<!doctype html><html lang="${lang}"><meta charset="utf-8"><style>
-      @font-face { font-family: W; src: url(data:font/woff2;base64,${font}); font-weight: 400 700; }
+      ${font('Nata Sans', 'nata-sans')}
+      ${font('Wanted Sans', 'wanted-sans')}
       * { margin: 0; box-sizing: border-box; }
-      body { width: 1080px; height: 1080px; background: #131417; color: #f4f4f1; font-family: W; word-break: keep-all; }
-      header { height: ${HEAD}px; padding: 0 60px; display: flex; align-items: center; gap: 13px; font-size: 31px; letter-spacing: -.03em; font-weight: 700; }
-      header span { margin-left: auto; font-size: 25px; letter-spacing: -.015em; font-weight: 500; color: #a3a7ae; }
-      p { position: absolute; left: 0; top: ${HEAD + PICTURE}px; width: 1080px; height: ${1080 - HEAD - PICTURE}px; padding: 54px 60px 0; font-size: 60px; line-height: 1.17; letter-spacing: -.035em; font-weight: 650; text-wrap: balance; }
-    </style><header><svg viewBox="0 0 64 64" width="44" height="44"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#ffe11c"/><path d="M15 22l34-1 .4 13.4L15.4 35.4z" fill="#131417"/></svg>AnomaEASY<span>${WHAT[lang]}</span></header><p></p>`);
-    await page.evaluate(() => Promise.all([500, 650, 700].map((w) => document.fonts.load(`${w} 40px W`, 'a가'))));
+      body { width: 1080px; height: 1080px; background: #000; color: #f7f1f1; font-family: 'Nata Sans', 'Wanted Sans'; word-break: keep-all; }
+      header { height: ${HEAD}px; padding: 0 60px; display: flex; align-items: center; gap: 13px; font-size: 32px; letter-spacing: -.045em; font-weight: 900; }
+      header span { margin-left: auto; font-size: 24px; letter-spacing: -.015em; font-weight: 600; color: #bdb4b5; }
+      p { position: absolute; left: 0; top: ${HEAD + PICTURE}px; width: 1080px; height: ${1080 - HEAD - PICTURE}px; padding: 58px 60px 0; font-size: 57px; line-height: 1.14; letter-spacing: -.032em; font-weight: 800; text-wrap: balance; }
+      /* The light on the edge of the glass, as between the two sides of the web page. */
+      p::before { content: ''; position: absolute; inset: 0 0 auto; height: 7px; background: linear-gradient(90deg, transparent 6%, #63dcffb0 13%, #c4fc50b0 17%, #ffd76ab0 21%, #ff7f6ab0 26%, transparent 34% 58%, #ff7ad0b0 66%, #8c7bffb0 73%, #59c8ffb0 80%, transparent 90%), #1c1c20; }
+    </style><header>${logo(46)}AnomaEASY<span>${WHAT[lang]}</span></header><p></p>`);
+    await page.evaluate(() => Promise.all([600, 800, 900].flatMap((w) => ['a', '가'].map((c) => document.fonts.load(`${w} 40px 'Nata Sans', 'Wanted Sans'`, c)))));
     await page.screenshot({ path: `${work}/back.png` });
 
     // One picture after the other, each for as long as it is to be seen.
@@ -116,7 +120,8 @@ export async function square(said: Said[]): Promise<void> {
     const show = async (text: string, until: number) => {
       if (until - at < 0.02) return;
       const name = `${String(list.length).padStart(3, '0')}.png`;
-      await page.evaluate((t: string) => void (document.querySelector('p')!.textContent = t), text);
+      // A name of two words stays on one line, together with the ending that Korean hangs on it.
+      await page.evaluate((t: string) => void (document.querySelector('p')!.innerHTML = t), esc(text).replace(/BNB Chain[^ ]*/g, '<span style="white-space:nowrap">$&</span>'));
       await page.locator('p').screenshot({ path: `${work}/${name}` });
       list.push(`file '${name}'\nduration ${(until - at).toFixed(3)}`);
       at = until;

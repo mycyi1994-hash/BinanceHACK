@@ -112,6 +112,7 @@ async function lookUp(): Promise<void> {
   };
   el('answers').innerHTML = answers(lang, seen);
   el('whose').textContent = SITE[lang].look.yours;
+  drawLater();
 }
 
 // ---------- the film ----------
@@ -172,16 +173,16 @@ function measure(): void {
 
 // ---------- drawing the page ----------
 
-/** Bars of a part further down are drawn when it comes into view. */
-const inView = new IntersectionObserver(
-  (all) => {
-    for (const e of all) if (e.isIntersecting) {
-      e.target.classList.replace('later', 'draw');
-      inView.unobserve(e.target);
-    }
-  },
-  { rootMargin: '0px 0px -18% 0px' },
-);
+/** The bars of a part further down are drawn as soon as its first edge shows. */
+const inView = new IntersectionObserver((all) => {
+  for (const e of all) if (e.isIntersecting) {
+    e.target.classList.add('draw');
+    inView.unobserve(e.target);
+  }
+});
+function drawLater(): void {
+  for (const part of document.querySelectorAll('.answer.hidden, .who tr:last-child')) inView.observe(part);
+}
 
 /** Is there a wallet of the app in this browser? Only whether, never what. */
 function hasWallet(): boolean {
@@ -195,6 +196,13 @@ function hasWallet(): boolean {
 function begin(): void {
   el('have').classList.toggle('gone', !hasWallet());
   setTimeout(() => document.querySelector('h1')?.classList.add('struck'), 1100);
+
+  // In a narrow window the links open from a button, right below it.
+  const links = el('links');
+  el('menu').onclick = () => links.style.setProperty('--y', `${el('menu').getBoundingClientRect().bottom + 6}px`);
+  links.onclick = () => {
+    if ('popover' in links && links.matches(':popover-open')) links.hidePopover();
+  };
 
   onSwitch('eyes', (at) => shut(at === '1'));
   for (const way of document.querySelectorAll<HTMLAnchorElement>('a.film'))
@@ -211,6 +219,7 @@ function begin(): void {
     el('outcap').textContent = SITE[lang].hero.out;
     el('answers').innerHTML = answers(lang);
     el('whose').textContent = SITE[lang].look.example;
+    drawLater();
     looked++;
     chat.stop();
     newChat();
@@ -260,10 +269,7 @@ function begin(): void {
       el('try').scrollIntoView({ block: 'center' });
       void chat.pick(b.dataset.coin!);
     };
-  for (const part of document.querySelectorAll('.answers, .who table')) {
-    part.classList.add('later');
-    inView.observe(part);
-  }
+  drawLater();
   newChat(chat);
 }
 
