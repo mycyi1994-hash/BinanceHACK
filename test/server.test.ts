@@ -267,6 +267,39 @@ describe('mini app server', () => {
     expect((await call(82, 'record', {})).status).toBe(404);
   });
 
+  it('tells somebody later when it is a better moment, and drops the order that was open on the phone', async () => {
+    const mine = async (text: string) => new URL((await engine.onText(83, text))[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    expect(await call(83, 'wait', {})).toEqual({ status: 409, body: { error: 'no-account' } });
+    await call(83, 'account', account().body);
+    store.update(83, (u) => (u.cash = 100));
+    expect((await call(83, 'me')).body.waiting).toBe(false);
+    const theirs = new URL((await engine.onText(7, 'buy 10 pepe'))[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    const order = await mine('buy 10 pepe');
+    expect((await call(83, 'wait', { order })).body.waiting).toBe(true);
+    expect(store.order(order)!.status).toBe('cancelled');
+    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, text: expect.stringContaining('I will tell you once enough other people') }] });
+    // An order of somebody else, one that is on its way or none at all: only the wish itself counts.
+    const going = await mine('buy 10 pepe');
+    await call(83, `order/${going}/result`, { state: 'going' });
+    for (const other of [theirs, going, 'none', 5, undefined]) {
+      expect((await call(83, 'wait', { order: other })).body.waiting).toBe(true);
+      expect(sent.at(-1)!.replies[0].replaces).toBeUndefined();
+    }
+    expect([store.order(theirs)!.status, store.order(going)!.status]).toEqual(['pending', 'sent']);
+  });
+
+  it('sells not quite all of it in place of an order that waits, and the chat shows the new one', async () => {
+    store.update(83, (u) => (u.positions = [{ symbol: 'PEPE', amount: 1_083_127, cost: 12, alerted: false, cheered: false }]));
+    const order = new URL((await engine.onText(83, 'sell all my pepe'))[0].buttons![0][0].webApp!).searchParams.get('order')!;
+    expect((await call(7, 'offer', { less: order })).status).toBe(409);
+    expect(store.order(order)!.status).toBe('pending');
+    const { body } = await call(83, 'offer', { less: order });
+    expect(store.order(body.id)).toMatchObject({ status: 'pending', side: 'sell', sellAmount: '1000000' });
+    expect(store.order(order)!.status).toBe('cancelled');
+    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, card: body.id }] });
+    expect((await call(83, 'offer', { less: order })).body).toEqual({ error: 'refused', text: 'That order is already closed.' });
+  });
+
   it('approves a practice order from the phone and changes the chat’s message, but never a real one', async () => {
     const offer = await engine.onText(73, 'buy 5 tesla');
     const id = new URL(offer[0].buttons![0][0].webApp!).searchParams.get('order')!;

@@ -32,7 +32,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
     const w = words(u);
     if (s.kind === 'in') {
       if (s.got!.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, s.got!)), buttons: [menuBelow(u)] };
-      return { text: w.arrived(s.got!.amount, u.cash, first), buttons: [[{ text: w.b.buy, data: `${BELOW}buy`, style: 'primary' }], [{ text: w.b.waitCrowd, data: `${BELOW}wait` }]] };
+      return { text: w.arrived(s.got!.amount, u.cash, first), buttons: [[{ text: w.b.waitCrowd, data: `${BELOW}wait`, style: 'primary' }], [{ text: w.b.buy, data: `${BELOW}buy` }]] };
     }
     const wallet = screen('');
     if (s.kind === 'out') {

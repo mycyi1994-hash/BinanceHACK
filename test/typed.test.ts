@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { wishOf } from '../miniapp/src/links.js';
 import { finishedWordsIn, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
-import { SNAPSHOT, atLeast, chainOf, findToken, parseAmount, toUnits } from '../src/core/config.js';
+import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
 import { held } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
 
@@ -55,17 +55,27 @@ describe('an amount', () => {
   it('that a button puts there is shown rounded down and used exactly', () => {
     const a = new Amount(usdt);
     const have = 123456789012345678901n; // 123.456789012345678901
-    const [quarter, , , all] = sharesOf(have);
-    a.set(quarter.units);
-    expect([a.text, a.units]).toEqual(['30.8641', have / 4n]);
+    a.set(have);
+    expect([a.text, a.units]).toEqual(['123.4567', have]);
     // From the next key on it is what stands there.
     a.key('del');
-    expect(a.units).toBe(units('30.864'));
-    a.set(all.units, true);
+    expect(a.units).toBe(units('123.456'));
+    a.set(have, true);
     expect(wantedOf({ amount: a, have, quick: [], about: () => '' })).toBe('all');
     // So small that four decimals would show nothing.
     a.set(units('0.0000123456'));
     expect([a.text, a.units]).toEqual(['0.0000123456', units('0.0000123456')]);
+  });
+
+  it('is a number that somebody could have typed, except for "all"', () => {
+    const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
+    const shares = (have: bigint, ...of: [typeof pepe, number?]) => sharesOf(have, ...of).map((q) => [q.text, exactUnits(q.units, of[0].decimals)]);
+    expect(shares(units('1083127.123456789'), pepe, 0.00001)).toEqual([['25%', '270000'], ['50%', '540000'], ['Most', '1000000'], ['All', '1083127.123456789']]);
+    expect(shares(units('99.945'), usdt)).toEqual([['25%', '25'], ['50%', '50'], ['Most', '95'], ['All', '99.945']]);
+    // Exact to the last digit: a computer's 0.11 has a hair on it.
+    expect(shares(units('0.44'), pepe, 100)[0]).toEqual(['25%', '0.11']);
+    // Nothing but a few cents: there is no "most of it".
+    expect(shares(units('0.05'), usdt)[2]).toEqual(['Most', '0']);
   });
 
   it('means everything when somebody types all they have, because the fee has to come out of it', () => {

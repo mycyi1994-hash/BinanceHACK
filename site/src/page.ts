@@ -4,10 +4,11 @@
 import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
 import { type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
-import { SNAPSHOT, chainOf } from '../../src/core/config';
+import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import type { Crowd } from '../../src/core/crowd';
-import { howHidden, tradesIn } from '../../src/core/hiding';
+import { tradesIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
+import { type Step, type Verdict, follow } from '../../src/core/trail';
 import { message } from './message';
 import { SITE } from './texts';
 
@@ -157,8 +158,9 @@ const look = (lang: Lang): string => {
 
 /** Minutes from the deposit to the trade, one per stop of the slider. */
 const WAITS = [1, 10, 60, 360, 1440, 4320, 10080];
-const AMOUNTS = [10, 100];
 const DEPOSIT = 100;
+/** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
+const AMOUNTS = [10, DEPOSIT - 0.055];
 /** The hidden records on BNB Chain as counted on 2026-12-22, for when no public node answers. */
 const COUNTED: Crowd = { total: 11_659, day: 18, week: 280 };
 
@@ -188,15 +190,16 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
   const w = SITE[lang].hide;
   const c = counted ?? COUNTED;
   const others = othersIn(WAITS[wait], c);
-  const at = WAITS[wait] * 60_000;
-  const h = howHidden({ at, cash: AMOUNTS[size] }, [{ at: 0, amount: DEPOSIT }], others);
+  const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
+  const trade: Step = { kind: 'trade', at: WAITS[wait] * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size] } };
+  const v: Verdict = { about: 'trade', ...follow([came, trade], trade, () => others) };
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
   const trades = tradesIn(others);
   const each = Math.max(1, Math.ceil(trades / 900));
   const text = w.dots(many(others), trades, each);
   return {
-    say: `<p class="level" data-level="${h.level}">${bot.level[h.level].trim()}</p><div class="meter" data-level="${h.level}"><i></i><i></i><i></i></div><p>${bot.why(h, 'trade', true)}</p>`,
+    say: `<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><div class="meter" data-level="${v.level}"><i></i><i></i><i></i></div><p>${bot.why(v, true)}</p>`,
     dots: text,
     crowd: crowd(trades, each, text),
     counted: (counted ? w.counted : w.older)(many(c.total), many(c.day), many(c.week)),

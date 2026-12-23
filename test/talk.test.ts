@@ -61,7 +61,8 @@ describe('a sentence the bot is not sure about', () => {
     expect(said(sale)).toContain('50% 판매');
     expect(said(sale)).toContain('모르는 말: “빨랑”');
     await press(keys(sale)[0]);
-    expect(waiting(store)).toEqual([`sell PEPE ${Math.round(10 / PRACTICE_PRICES.PEPE / 2)}`]);
+    // Exactly half, 531,915, would be easy to find again next to what was bought.
+    expect(waiting(store)).toEqual(['sell PEPE 530000']);
     const plan = await say('매주 월요일 저녁 8시 꼬박 비앤비 5달러 사줘');
     expect(store.user(ME).plans ?? []).toEqual([]);
     await press(keys(plan)[0]);
@@ -129,7 +130,8 @@ describe('the bot’s own question', () => {
     expect(said(await say('sell half'))).toContain('nothing to sell');
     await buy('buy 20 pepe');
     await say('sell half');
-    const half = Math.round(20 / PRACTICE_PRICES.PEPE / 2);
+    // Of 2,127,660, as a number that somebody could have typed.
+    const half = 1_100_000;
     expect(waiting(store)).toEqual([`sell PEPE ${half}`]);
     await say('cancel');
     await buy('buy 10 tesla');
@@ -141,7 +143,7 @@ describe('the bot’s own question', () => {
     await say('cancel');
     await press('sell:c:PEPE');
     await say('25');
-    expect(waiting(store)).toEqual([`sell PEPE ${Math.round(half / 2)}`]);
+    expect(waiting(store)).toEqual(['sell PEPE 530000']);
   });
 
   it('about a scheduled buy keeps the time that was said until the rest is there', async () => {

@@ -26,7 +26,7 @@ type Asked = { path: string; method: string; headers: Record<string, string>; bo
 const chain = chainOf(SNAPSHOT);
 const usdt = findToken(chain, 'USDT')!;
 const rules = { perTrade: 100, perDay: 300, takeProfit: null, stopLoss: null } as unknown as Me['rules'];
-const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, practice: null, ...part });
+const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, waiting: false, practice: null, ...part });
 
 let kept: Map<string, string>;
 let page: { lang?: string };

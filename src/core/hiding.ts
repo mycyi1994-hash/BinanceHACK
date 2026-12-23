@@ -1,7 +1,7 @@
-// How easily could a stranger guess that a trade was yours? The public record of an AnomaPay
-// trade carries no name, but it does carry the time and the amount. Money that comes in from
-// your address and a trade that follows a minute later are easy to put together, above all when
-// nobody else used AnomaPay in between. This file turns that into an honest, plain answer.
+// How easily could a stranger tell that a step was yours? The public record of an AnomaPay trade
+// carries no name, but it does carry the time and the amounts. A trade minutes after your deposit,
+// or a sale of exactly what was bought, can be put together by anybody who looks. Here two steps
+// are held against each other the way a stranger would do it; trail.ts goes on from step to step.
 // It is a rule of thumb, not a proof, and every place that shows it says so.
 
 /** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
@@ -13,43 +13,125 @@ export const tradesIn = (records: number): number => Math.round(records / RECORD
 export const GOOD_COMPANY = 20;
 /** Fewer than this many are as good as none: hardly more than one trade. */
 export const ALONE = 5;
-/** A trade within so many minutes is easy to put together, whoever else was there. */
-const SOON = 30;
-/** And within so many when nobody knows whether anybody else was there. */
-const SOON_ALONE = 360;
-
-/** Amounts that many people use: a trade of 10 says less about you than one of 13.37. */
-export const ROUND_AMOUNTS = [5, 10, 25, 50];
+/** From this many on, the time alone gives nothing away. */
+export const CROWD = 100;
+/** Two steps within so many minutes are easy to put together, whoever else was there. */
+export const SOON = 30;
+/** And a step so many minutes after a deposit is, when nobody knows whether anybody else was there. */
+export const SOON_ALONE = 360;
 
 export type Level = 'easy' | 'possible' | 'hard';
 
-export interface Hiding {
+/** What ties two steps together, the most telling first. The last two say what stands between them. */
+export const CLUES = ['number', 'soon', 'alone', 'size', 'coin', 'few', 'crowd'] as const;
+/**
+ * `number`: the same odd number stands in both, or exactly a half or a quarter of it. `soon`:
+ * minutes apart. `alone`: hardly anybody else was there in between. `size`: about the same amount.
+ * `coin`: only the same coin. `few`: not many others were there, or nobody could count them.
+ * `crowd`: many others were.
+ */
+export type Clue = (typeof CLUES)[number];
+
+/** How much of what came in a step gives away again. `rest`: all that was left of it after other steps. */
+export type Part = 1 | 0.75 | 0.5 | 0.25 | 'rest';
+
+export interface Tie {
   level: Level;
-  /** What decides it, most telling first. */
-  why: 'minutes-after' | 'nobody-else' | 'few-others' | 'same-amount' | 'mixed-in' | 'no-deposit';
-  /** Minutes from the last deposit to the trade. */
-  minutes?: number;
+  clue: Clue;
+  /** Minutes between the two steps. */
+  minutes: number;
   /** Hidden records other people added in that time, as far as they could be counted: never more than there were. */
   others?: number;
+  /** For `number`. */
+  part?: Part;
 }
 
-export interface Arrival {
-  at: number;
-  /** Cash that came in. */
-  amount: number;
+/** What the time between a step and one with an address gives away. `others`: the hidden records other people added in it, if known. */
+export function timeTie(minutes: number, others?: number): Tie {
+  const tie = (level: Level, clue: Clue): Tie => ({ level, clue, minutes, others });
+  if (minutes < (others === undefined ? SOON_ALONE : SOON)) return tie('easy', 'soon');
+  if (others !== undefined && others < ALONE) return tie('easy', 'alone');
+  return others === undefined || others < CROWD ? tie('possible', 'few') : tie('hard', 'crowd');
 }
+
+/** What leaves the account in a step, in a coin of its own. */
+export interface Given {
+  amount: number;
+  /** What that was worth in cash, if known. */
+  cash?: number;
+  /** It is a coin and not cash. */
+  coin?: boolean;
+  /** AnomaPay's fee is still in the amount. In the public record the two stand side by side. */
+  withFee?: boolean;
+}
+
+/** AnomaPay's fee is a few cents, so it is a larger share of a small step. At most this much, and that. */
+const FEE = 0.1;
+const feeShare = (cash: number | undefined) => (cash ? Math.min(0.06, FEE / cash) : 0.01);
+/** A share this close to the whole is the whole to anybody, whatever the fee. */
+const LOOSE = 0.005;
+
+/** Whether a share is as good as `part` to somebody who looks closely. `less`, `more`: what a fee may take off or add. */
+const meets = (share: number, part: number, less: number, more: number) => {
+  const loose = part === 1 ? LOOSE : 0.001;
+  return share / part >= 1 - Math.max(loose, less) && share / part <= 1 + Math.max(loose, more);
+};
+
+/** What the amount of a step gives away, held against `whole` of the same coin that had come in before. */
+export function amountTie({ amount, cash, coin, withFee }: Given, whole: number): Omit<Tie, 'minutes'> | undefined {
+  const share = amount / whole;
+  const fee = feeShare(cash);
+  // Whoever gives all has the fee taken off it. With a part of it the fee comes on top.
+  const part = ([1, 0.75, 0.5, 0.25] as const).find((p) => meets(share, p, p === 1 && !withFee ? fee : 0, p < 1 && withFee ? fee : 0));
+  const onTop = withFee ? fee : 0;
+  if (part && !isRound(amount, onTop)) {
+    const typed = coin && Math.abs(share - 1) > LOOSE && isShort(amount, onTop);
+    if (!typed) return { level: 'easy', clue: 'number', part };
+    // Without the fee it is one of the numbers that the buttons make, or it is the exact share. Nobody can tell from here.
+    if (withFee) return { level: 'possible', clue: 'number', part };
+  }
+  return Math.abs(share - 1) <= 0.1 ? { level: 'possible', clue: 'size' } : undefined;
+}
+
+/** The same for what was `left` after `times` earlier steps. Each of them may have cost a fee that nobody wrote down. */
+export function restTie({ amount, cash, coin, withFee }: Given, left: number, times: number): Omit<Tie, 'minutes'> | undefined {
+  const fee = feeShare(cash);
+  const all = meets(amount / left, 1, Math.min(0.06, fee * (times + 1)), 0);
+  const typed = isRound(amount, withFee ? fee : 0) || (coin && !withFee && isShort(amount));
+  return all && !typed ? { level: 'easy', clue: 'number', part: 'rest' } : undefined;
+}
+
+// ---------- numbers that people type ----------
+
+/** How such a number begins: 10, 12, 15, 20, 25 and so on. */
+const ROUND = [10, 12, ...Array.from({ length: 18 }, (_, i) => 15 + 5 * i)];
+/** The place of the second digit: 100,000 for 1,083,127, of which the first two digits then are 10.83 times that. */
+const secondPlace = (n: number) => 10 ** (Math.floor(Math.log10(n)) - 1);
+/** Whether it is one of these, with up to a share of `fee` on top. */
+const begins = (n: number, with_: number, fee: number) => {
+  const first = n / secondPlace(n);
+  return first >= with_ * (1 - 1e-9) && first <= with_ * (1 + fee + 1e-9);
+};
+
+/** A number that many people type, such as 5, 15, 250 or 1,000,000: it says little about anybody. `fee`: up to this share on top of it is AnomaPay's. */
+export const isRound = (n: number, fee = 0): boolean => ROUND.some((r) => begins(n, r, fee));
+/** Of a coin, where nobody thinks in tens and hundreds, any number of two digits and nothing but zeros is as good. */
+const isShort = (n: number, fee = 0) => begins(n, Math.floor(n / secondPlace(n) + 1e-6), fee);
 
 /**
- * `trade`: when it happened (or now, for a trade being considered) and its cash value.
- * `others`: records other people added between the last deposit and the trade, if known.
+ * The closest number that somebody could have typed. Exactly half of what was bought can be found
+ * again in the public record, 1,100,000 cannot. `down`: never more than `n`.
  */
-export function howHidden(trade: { at: number; cash: number }, arrivals: Arrival[], others?: number): Hiding {
-  const last = arrivals.filter((a) => a.at <= trade.at).sort((a, b) => b.at - a.at)[0];
-  if (!last) return { level: 'possible', why: 'no-deposit', others };
-  const minutes = Math.max(0, Math.round((trade.at - last.at) / 60_000));
-  if (others !== undefined && others < ALONE) return { level: 'easy', why: 'nobody-else', minutes, others };
-  if (minutes < (others === undefined ? SOON_ALONE : SOON)) return { level: 'easy', why: 'minutes-after', minutes, others };
-  if (trade.cash >= last.amount * 0.9 && trade.cash <= last.amount * 1.1) return { level: 'possible', why: 'same-amount', minutes, others };
-  if (others === undefined || others < GOOD_COMPANY * 5) return { level: 'possible', why: 'few-others', minutes, others };
-  return { level: 'hard', why: 'mixed-in', minutes, others };
+export function asTyped(n: number, coin: boolean, down = false): number {
+  if (!(n > 0)) return 0;
+  const place = secondPlace(n);
+  const first = n / place + 1e-9;
+  const typed = coin ? (down ? Math.floor(first) : Math.round(first)) : down ? ROUND.findLast((r) => r <= first)! : ROUND.reduce((a, b) => (Math.abs(b - first) < Math.abs(a - first) ? b : a));
+  return Number((typed * place).toPrecision(2));
 }
+
+/** Nearly all of it, as somebody could have typed it, with enough left over for AnomaPay's fee. `cash`: what all of it is worth, if known. */
+export const nearlyAll = (n: number, coin: boolean, cash?: number): number => asTyped(n * (1 - Math.max(0.03, cash ? FEE / cash : 0)), coin, true);
+
+/** What the buttons offer for a buy: a trade of 10 says less about you than one of 13.37. */
+export const ROUND_AMOUNTS = [5, 10, 25, 50];

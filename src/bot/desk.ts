@@ -31,12 +31,15 @@ export interface EngineOptions {
   /** Reads a transaction from a public node and searches it for these addresses. Only when the person asks for it. */
   lookUp?: (hash: string, mine: string[]) => Promise<PublicRecord>;
   now?: () => number;
+  /** Between 0 and 1, like Math.random. */
+  random?: () => number;
 }
 
 export function openDesk(o: EngineOptions) {
   const { store, sealer, chain, prices, mode } = o;
   const miniAppUrl = o.miniAppUrl?.replace(/\/$/, '');
   const clock = o.now ?? Date.now;
+  const random = o.random ?? Math.random;
 
   const lang = (u: UserRecord): Lang => u.lang ?? 'en';
   const words = (u: UserRecord): Words => WORDS[lang(u)];
@@ -69,7 +72,7 @@ export function openDesk(o: EngineOptions) {
     if (dayIn(zone(u), at) === today) m.spent = { day: today, amount: Math.max(0, spentToday(u, m) + spend) };
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, spentToday, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, tokenOf, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, toMenu, spentToday, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

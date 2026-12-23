@@ -215,7 +215,7 @@ describe('the conversation in live mode', () => {
   it('says so the moment AnomaPay takes an order, and reports the fill from the chain even if the phone screen was closed', async () => {
     const { store, engine, played, look, open, tick } = liveEngine();
     await open(['USDT', 100]);
-    const { offer, id, expected } = await offerBuy(engine, store);
+    const { id, expected } = await offerBuy(engine, store);
 
     const told = engine.onOrder(7, id, { state: 'going', leaves: 30.05 });
     expect(text(told)).toContain('is on its way');
@@ -230,7 +230,7 @@ describe('the conversation in live mode', () => {
     expect(engine.onOrder(8, id, { state: 'going' })).toEqual([]);
     expect(store.user(7).spent.amount).toBe(30);
     // It can no longer be cancelled or approved again from the chat.
-    expect(text(await engine.onButton(7, offer[0].buttons![1][0].data!))).toContain('already closed');
+    for (const button of [`no:${id}`, `ok:${id}`, `less:${id}`]) expect(text(await engine.onButton(7, button)), button).toContain('already closed');
 
     // Nothing on the chain yet: the bot says nothing more.
     tick(20_000);
@@ -452,21 +452,70 @@ describe('the conversation in live mode', () => {
   it('tells someone who waits for it when enough others have used AnomaPay', async () => {
     // Four an hour, one of them the person's own.
     const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
-    const { store, engine, open, tick, at } = liveEngine({ crowd: others });
+    let chance = 0.5;
+    const { store, engine, played, look, open, tick, at } = liveEngine({ crowd: others, random: () => chance });
     const arrived = await open(['USDT', 100]);
-    const wait = arrived[0].buttons!.flat().find((b) => b.data?.endsWith('wait'))!;
+    // Right after the deposit the first button is to wait, not to buy.
+    expect(arrived[0].buttons!.flat().map((b) => [b.data, b.style])).toEqual([['+wait', 'primary'], ['+buy', undefined]]);
     tick(3 * 3600_000);
-    expect(text(await engine.onButton(7, wait.data!))).toContain('they added 12 hidden records, and I wait for 20');
+    expect(text(await engine.onButton(7, '+wait'))).toContain('they added 12 hidden records, and I wait for 20');
     expect(await round(engine)).toEqual([]);
     // After five hours 20 were added, but one of them is the person's own deposit.
     tick(2 * 3600_000);
     expect(await round(engine)).toEqual([]);
+    expect(store.user(7).waitForCrowd).toBe(true);
+    // Now there are enough. Everybody can count that, so the bot lets a while pass that nobody can work out.
     tick(1800_000);
+    expect(await round(engine)).toEqual([]);
+    expect(store.user(7).waitForCrowd).toBe(at() + 6 * 3600_000);
+    tick(6 * 3600_000 - 1);
+    expect(await round(engine)).toEqual([]);
+    // More money comes in at the last moment: with that, a trade would be easy to connect again.
+    played.receive('USDT', 50);
+    await look();
+    tick(1);
+    expect(await round(engine)).toEqual([]);
+    expect(store.user(7).waitForCrowd).toBe(true);
+    chance = 0;
+    tick(5.5 * 3600_000);
     const told = await round(engine);
     expect(told).toHaveLength(1);
-    expect(told[0].reply.text).toContain('at least 21 hidden records');
+    expect(told[0].reply.text).toMatch(/From here on[^]*at least 2\d hidden records[^]*There is no hurry/);
     expect(store.user(7).waitForCrowd).toBeFalsy();
     expect(await round(engine)).toEqual([]);
+  });
+
+  it('says on the card of an order when a stranger could easily tie it to the person, and what would be better', async () => {
+    const others = counter(() => at(), Date.UTC(2026, 11, 21, 3), 40);
+    const { store, engine, played, look, open, tick, at } = liveEngine({ crowd: others });
+    await open(['USDT', 100]);
+    tick(4 * 60_000);
+    const soon = await engine.onText(7, 'buy 30 pepe');
+    expect(text(soon)).toContain('👁️ <b>A stranger could easily tie this to you.</b> The money went in only 4 minutes ago.');
+    expect(soon[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve on my phone', 'Tell me when it is a better moment', 'Cancel']);
+    // Waiting takes the place of the order.
+    const wait = await engine.onButton(7, soon[0].buttons![1][0].data!);
+    expect([text(wait), wait[0].edit]).toEqual([expect.stringContaining('I will tell you'), true]);
+    expect(store.order(orderIn(soon))!.status).toBe('cancelled');
+    expect(store.user(7).waitForCrowd).toBe(true);
+    // Who has asked for that already is not offered it again.
+    expect((await engine.onText(7, 'buy 30 pepe'))[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve on my phone', 'Cancel']);
+
+    // Many hours and many others later there is nothing to warn of.
+    played.trade(['USDT', 30], ['PEPE', 3_123_456], 0.05);
+    await look();
+    tick(20 * 3600_000);
+    expect(text(await engine.onText(7, 'buy 30 pepe'))).not.toContain('👁️');
+    // Except for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
+    const all = await engine.onText(7, 'sell all my pepe');
+    expect(text(all)).toMatch(/👁️ <b>A stranger could easily tie this to you\.<\/b> It would be as much as was bought, and that purchase/);
+    expect(all[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve on my phone', 'Keep a little back', 'Cancel']);
+    const [most] = await engine.onButton(7, all[0].buttons![1][0].data!);
+    expect(most.text).toContain('Sell 3,000,000 PEPE</b> (96% of it, rounded)');
+    expect(most.text).not.toContain('👁️');
+    expect(store.order(orderIn(all))!.status).toBe('cancelled');
+    expect(store.order(most.card!)).toMatchObject({ status: 'pending', sellAmount: '3000000' });
+    for (const share of ['half', '25%', '75%', '97%']) expect(text(await engine.onText(7, `sell ${share} pepe`)), share).not.toContain('👁️');
   });
 
   it('waits on while nobody can count', async () => {
@@ -497,7 +546,7 @@ describe('the conversation in live mode', () => {
     const hash = `0x${'ab'.repeat(32)}`;
     engine.onOrder(7, orderIn(await engine.onText(7, 'buy 10 pepe')), { state: 'done', got: { symbol: 'PEPE', amount: 1_063_000 }, hash });
     const eye = await engine.onText(7, 'stranger');
-    expect(text(eye)).toContain('Easily. The trade came only 2 minutes after the money went in.');
+    expect(text(eye)).toContain('Easily. It came only 2 minutes after the money went in.');
     expect(buttons(eye)).toEqual(['https://example.test/?screen=eye', 'wait', 'search', 'menu']);
     expect(asked).toEqual([]);
 

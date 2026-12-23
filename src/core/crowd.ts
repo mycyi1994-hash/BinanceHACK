@@ -141,12 +141,21 @@ export class CrowdReader {
     }
   }
 
+  /** The same without asking any node: what `first` says, or what was counted last. */
+  async quietly(): Promise<Mark[] | undefined> {
+    return this.last && this.now() - this.last.at < FRESH ? this.last.marks : ((await this.handed()) ?? this.marks);
+  }
+
+  private async handed(): Promise<Mark[] | undefined> {
+    const marks = await this.o.first?.().catch(() => undefined);
+    if (!marks?.length) return undefined;
+    this.last = { marks, at: this.now() };
+    return marks;
+  }
+
   private async count(): Promise<Mark[]> {
-    const given = await this.o.first?.().catch(() => undefined);
-    if (given?.length) {
-      this.last = { marks: given, at: this.now() };
-      return given;
-    }
+    const given = await this.handed();
+    if (given) return given;
     // AnomaPay may move to a new contract while the bot runs.
     if (this.of !== this.chain.protocolAdapterAddress) this.known.clear();
     this.of = this.chain.protocolAdapterAddress;

@@ -28,12 +28,12 @@ const find = (r: Reply[], label: string) => {
   return b;
 };
 
-/** `others`: so many hidden records everybody else adds in an hour. Without it nobody could count. */
-function setup({ others, ...o }: Partial<EngineOptions> & { others?: number } = {}) {
+/** `others`: so many hidden records everybody else adds in an hour, from `since` on. Without it nobody could count. */
+function setup({ others, since = START, ...o }: Partial<EngineOptions> & { others?: number; since?: number } = {}) {
   let now = START;
   const prices = new PracticePrices();
   const store = new Store();
-  const crowd = others === undefined ? undefined : counter(() => now, START, others);
+  const crowd = others === undefined ? undefined : counter(() => now, since, others);
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, crowd, mode: 'practice', now: () => now, ...o });
   const press = (replies: Reply[], label: string, user = 1) => engine.onButton(user, find(replies, label).data!);
   /** Practice from the first tap, in the given language. */
@@ -425,27 +425,32 @@ describe('scheduled buys', () => {
 
 describe('the stranger’s view', () => {
   it('shows what practice would have left behind, and how easily it could be put together', async () => {
-    const { engine, press, practising, tick } = setup({ others: 14 });
+    const { engine, press, practising, tick } = setup({ others: 14, since: START - 7 * 86_400_000 });
     await practising();
-    let r = await engine.onText(1, 'stranger');
-    expect(said(r)).toMatch(/Balance {2}█+\nCoins {2}█+\nName {2}█+/);
-    expect(said(r)).toContain('Practice never reaches the chain');
-    expect(said(r)).toContain('If you traded right now');
+    const eye = async () => said(await engine.onText(1, 'what others see'));
+    // The first pretend money counts as put in a week ago, or everybody who tries it out would hear the same.
+    expect(await eye()).toMatch(/Balance {2}█+\nCoins {2}█+\nName {2}█+\n\nPractice never reaches the chain[^]*put in a week ago[^]*Dec 15, 03:00: an address put in 100 USDT\n/);
+    expect(await eye()).toMatch(/If you traded right now[^]*Hardly, going by time and amount\. Other people added at least 2352 hidden records since the money went in/);
+    const first = await engine.onText(1, 'buy 10 pepe');
+    expect(said(first)).not.toContain('👁️');
+    await press(first, 'Approve');
+    expect(await eye()).toMatch(/: someone swapped 10 USDT for 1,06\d,\d\d\d PEPE\n[^]*Hardly, going by time and amount\. Other people added at least 2352 hidden records in between/);
+
+    // What is added later counts from then on, and the card of the next order says so before the yes.
+    await engine.onButton(1, 'practice:top');
     tick(3 * 60_000);
+    const second = await engine.onText(1, 'buy 10 pepe');
+    expect(said(second)).toContain('👁️ If this were real money: <b>A stranger could easily tie this to you.</b> The money went in only 3 minutes ago.');
+    // Nobody is told later about a better moment for pretend money.
+    expect(second[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve', 'Cancel']);
+    await press(second, 'Approve');
+    expect(await eye()).toContain('Easily. It came only 3 minutes after the money went in.');
+    tick(42 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
-    expect(said(await engine.onText(1, 'what others see'))).toContain('Easily. The trade came 3 minutes after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.');
-    tick(17 * 60_000);
-    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
-    r = await engine.onText(1, 'what others see');
-    expect(said(r)).toMatch(/: an address put in 100 USDT\n/);
-    expect(said(r)).toMatch(/: someone swapped 10 USDT for 1,06\d,\d\d\d PEPE\n/);
-    expect(said(r)).toContain('Easily. The trade came 20 minutes after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.');
-    tick(25 * 60_000);
-    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
-    // Ten records by others. The two pretend trades before it are none: practice adds nothing to the chain.
-    expect(said(await engine.onText(1, 'what others see'))).toContain('With some luck. Other people added at least 10 hidden records in between, about as many as 3 trades leave. That is not many.');
-    expect(said(r)).toContain('To hide better');
-    expect(said(r)).toContain('rule of thumb, not a proof');
+    // Ten records by others. The pretend trade in between is none: practice adds nothing to the chain.
+    expect(await eye()).toContain('With some luck. Other people added at least 10 hidden records in between, about as many as 3 trades leave. That is not many.');
+    expect(await eye()).toContain('To hide better');
+    expect(await eye()).toContain('rule of thumb, not a proof');
   });
 
   it('says so when it is hard to tell, and still answers when the counter does not', async () => {
@@ -461,9 +466,9 @@ describe('the stranger’s view', () => {
       const broken = setup({ crowd });
       await broken.practising();
       broken.tick(3 * 86_400_000);
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count how many others have been active since the money went in.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. How many others have been active since the money went in is not known right now.');
       await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. I could not count how many others were active in between.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('With some luck. How many others were active in between is not known right now.');
     }
   });
 

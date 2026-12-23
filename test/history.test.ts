@@ -30,9 +30,9 @@ describe('the past of an account, from its own records', () => {
     ]);
     expect(steps).toEqual([
       { kind: 'in', at: at(1), got: { symbol: 'USDT', amount: 50 }, paid: undefined, hash: tx(1).hash },
-      { kind: 'trade', at: at(2), paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash },
-      { kind: 'trade', at: at(3), paid: { symbol: 'PEPE', amount: 2_300_000 }, got: { symbol: 'USDT', amount: 11 }, hash: tx(3).hash },
-      { kind: 'out', at: at(4), paid: { symbol: 'USDT', amount: expect.closeTo(20.05, 9) }, got: undefined, hash: tx(4).hash },
+      { kind: 'trade', at: at(2), paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, withFee: true, got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash },
+      { kind: 'trade', at: at(3), paid: { symbol: 'PEPE', amount: 2_300_000 }, withFee: true, got: { symbol: 'USDT', amount: 11 }, hash: tx(3).hash },
+      { kind: 'out', at: at(4), paid: { symbol: 'USDT', amount: expect.closeTo(20.05, 9) }, withFee: true, got: undefined, hash: tx(4).hash },
     ]);
   });
 

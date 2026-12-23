@@ -56,19 +56,25 @@ you see what was read, and whether you are in it.
 
 ![A slider: money put in, and traded one day later. Could a stranger tell? With some luck](docs/pictures/4-how-well-hidden.png)
 
-Hiding is not a yes or a no. If you put money in and trade a minute later, the time alone gives you away. So
-the bot counts how many hidden records other people left in between, on a counter that AnomaPay's contract
-keeps in public, and sums it up in a word. One trade leaves about four such records:
+Hiding is not a yes or a no. If you put money in and trade a minute later, the time gives you away. If you sell
+exactly what you bought, the number does. So the bot reads your steps the way a stranger would and holds each
+one against those before it. It also counts how many hidden records other people left in between, on a counter
+that AnomaPay's contract keeps in public. One trade leaves about four of them.
 
-| Between putting money in and trading | Could a stranger tell that it was you? |
+| What there is between two of your steps | Could a stranger tie them together? |
 |---|---|
-| fewer than 5 hidden records by others, or less than 30 minutes (6 hours when nobody could count) | Easily |
-| the trade is about as large as the deposit, or fewer than 100 records by others | With some luck |
+| the same odd number in both, or exactly a half or a quarter of it | Easily |
+| less than 30 minutes since the money came in, or fewer than 5 records by others (6 hours when nobody could count) | Easily |
+| about the same amount, or fewer than 100 records by others | With some luck |
 | anything better | Hardly |
 
-It also says what to do: wait, use round amounts, never send money back to the wallet it came from. It can
-keep watch and tell you when a better moment has come. This is a rule of thumb and not a proof, and every
-screen that shows it says so.
+Then it follows these ties back: a sale of just what you bought leads to the purchase, and a purchase minutes after
+a deposit leads to your address. The whole way counts as easy only when each step of it is.
+
+**It says so before you approve, right above the button,** and offers what would be better: to tell you when
+enough others have traded, or to keep a little back. The buttons for a half or most of a coin round the amount, so
+that they never copy a number that stands on the chain already. This is a rule of thumb and not a proof, and every
+screen that explains it says so.
 
 ### 3. It speaks first, and never trades alone
 
@@ -210,7 +216,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read as a stranger | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 350 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 145 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 152 checks |
 | The web page | The same: `npm run walk:page`, 73 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |

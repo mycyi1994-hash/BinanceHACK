@@ -3,16 +3,21 @@
 // through phone-news.ts and chain-news.ts.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash, plain } from '../core/format.js';
+import { asTyped, nearlyAll } from '../core/hiding.js';
 import { practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
-import { lastTrade } from '../core/trail.js';
+import { type Better, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
 import { BELOW, type Reply } from './reply.js';
 
-/** What the phone may ask an order for when a button of the bot's own message opened it. */
+/** "Most of it" is this share, made a round number that leaves enough for the fee. */
+export const MOST = 0.97;
+
+/** What the phone may ask an order for: what a button of the bot's own message stands for, or `less` than all in place of an order that waits. */
 export interface Ask {
   plan?: string;
+  less?: string;
   sell?: string;
   /** Percent of the holding. */
   share?: number;
@@ -27,7 +32,8 @@ export interface Offer {
 /** Long enough to open the phone, wait for the price and read it. The price is looked up anew at the approval. */
 export const ORDER_LIFETIME_MS = 3 * 60_000;
 
-export function ordering(desk: Desk) {
+/** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
+export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
   const { bookTag, clock, coin, countBuy, hasAccount, markOf, miniAppUrl, money, practising, priceOf, screen, spentToday, store, tokenOf, toMenu, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
@@ -70,12 +76,15 @@ export function ordering(desk: Desk) {
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held || held.amount <= 0) return { reply: { text: tag + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] } };
     const px = await priceOf(token.symbol);
-    const units = held.amount * fraction;
+    // Whoever sells exactly half of what they bought can be recognised by it, so a share becomes a number that could have been typed.
+    const worth = px === undefined ? undefined : held.amount * px;
+    const units = fraction >= 1 ? held.amount : Math.min(asTyped(held.amount * fraction, true), nearlyAll(held.amount, true, worth) || Infinity);
+    const share = units / held.amount;
     if (px === undefined) return { reply: { text: tag + w.noPrice(c), buttons: [[{ text: w.b.again, data: sameAgain(u, { side: 'sell', symbol: token.symbol, sellAmount: String(units), practice }) }], toMenu(u)] } };
     const expected = units * px;
-    const cost = held.cost * fraction;
+    const cost = held.cost * share;
     const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice);
-    return { order, reply: orderCard(u, order, w.sellCard(c, units, fraction, expected, cost > 0 ? (expected / cost - 1) * 100 : undefined, Boolean(miniAppUrl))) };
+    return { order, reply: orderCard(u, order, w.sellCard(c, units, share, expected, cost > 0 ? (expected / cost - 1) * 100 : undefined, Boolean(miniAppUrl))) };
   }
 
   function newOrder(userId: number, side: Order['side'], symbol: string, sellAmount: number, expected: number, practice: boolean): Order {
@@ -85,14 +94,28 @@ export function ordering(desk: Desk) {
     return order;
   }
 
+  /** Most of a holding in place of all of it, for an order that still waits for a yes. */
+  async function sellLess(u: UserRecord, orderId: string | undefined): Promise<Offer> {
+    const order = pendingOrder(u, orderId);
+    if ('text' in order) return { reply: order };
+    store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
+    return makeSell(u, tokenOf(order.symbol)!, MOST, order.practice === true);
+  }
+
   /** Approval happens on the phone screen that holds the signing key. In practice that screen is the same. */
   function orderCard(u: UserRecord, order: Order, text: string): Reply {
     const { b } = words(u);
     const webApp = screen(`?order=${order.id}`);
+    const warning = ahead(u, order);
     return {
-      text: bookTag(u, order.practice === true) + text,
+      text: bookTag(u, order.practice === true) + text + (warning?.text ?? ''),
       card: order.id,
-      buttons: [[webApp ? { text: b.approveOnPhone, webApp, style: 'success' } : { text: b.approve, data: `ok:${order.id}`, style: 'success' }], [{ text: b.cancel, data: `no:${order.id}` }]],
+      buttons: [
+        [webApp ? { text: b.approveOnPhone, webApp, style: 'success' } : { text: b.approve, data: `ok:${order.id}`, style: 'success' }],
+        ...(warning?.better === 'wait' ? [[{ text: b.waitCrowd, data: `wait:${order.id}` }]] : []),
+        ...(warning?.better === 'less' && order.side === 'sell' ? [[{ text: b.keepSome, data: `less:${order.id}` }]] : []),
+        [{ text: b.cancel, data: `no:${order.id}` }],
+      ],
     };
   }
 
@@ -262,7 +285,7 @@ export function ordering(desk: Desk) {
     return makeSell(u, token, share / 100, practice);
   }
 
-  return { overLimit, makeBuy, makeSell, sameAgain, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, makeSell, sellLess, sameAgain, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

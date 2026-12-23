@@ -192,6 +192,7 @@ button.flip:active { transform: rotate(180deg); }
 .pair.fixed .figure { font-size: calc(1.7647rem * var(--fit, 1)); }
 .pair.fixed .token { background: none; padding: 0 4px 0 0; }
 .pair.fixed .flip { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; }
+.said.age { margin: 0 4px; font-size: .8235rem; }
 
 /* Its place to press reaches upwards: below it stands the coin, which can be pressed too. */
 .link.have { align-items: flex-end; margin: -16px -4px 0; padding: 0 4px 4px; font-size: inherit; }
@@ -247,6 +248,26 @@ button.flip:active { transform: rotate(180deg); }
 .ticks { list-style: none; display: grid; gap: 8px; margin-top: 10px; }
 .ticks li { padding-left: 28px; position: relative; font-size: .9412rem; }
 .ticks svg { position: absolute; left: 0; top: 2px; }
+/* What leads a stranger from one line to another. */
+.coin .clue { display: block; margin-top: 3px; font-size: .8235rem; font-weight: 700; line-height: 1.35; color: var(--grey); }
+.clue[data-level='easy'], .tell b[data-level='easy'] { color: var(--down); }
+.clue[data-level='possible'], .tell b[data-level='possible'] { color: var(--mid); }
+.tell b[data-level='hard'] { color: var(--up); }
+/* The way back from a trade, step by step: black glass for what carries no name, red where it ends at an address. */
+.line.way { padding: 16px 0 0; }
+.line.way li { color: var(--ink); font-weight: 700; }
+.line.way li::before { background: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%), #131315; box-shadow: inset 0 0 0 1.5px #ffffff38; }
+.line.way li::after { background: var(--mid); }
+.line.way li[data-level='easy']::after { background: var(--down); }
+.line.way li[data-level='hard']::after { background: var(--panel-2); }
+.line.way li small { color: var(--grey); }
+.line.way li.end { padding-bottom: 0; }
+.line.way li.end::before { background: var(--naked); box-shadow: none; }
+/* The same judgement in short, over the button that says yes. */
+.tell { padding: 0 4px 4px; font-size: .8824rem; line-height: 1.38; }
+.tell:empty { display: none; }
+.tell .meter { margin: 0 0 8px; }
+.tell .meter i { height: 5px; }
 /* So many coins without a face, and one of them is yours. */
 .crowd { margin-top: 28px; padding: 14px 16px; border-radius: 20px; background: var(--panel); }
 .crowd::before { content: ''; display: block; width: 100%; width: round(down, 100%, 18px); height: 54px; margin: 0 auto 12px; background: radial-gradient(circle at 50% 50%, var(--mine) 0 5.5px, #0000 6px) calc(18px * 11) 18px / 18px 18px no-repeat, radial-gradient(circle at 50% 50%, #131313 0 5.5px, #0000 6px) 0 0 / 18px 18px; }

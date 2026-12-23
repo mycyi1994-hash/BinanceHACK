@@ -102,8 +102,8 @@ export interface UserRecord extends Money {
   practising?: boolean;
   alerts?: PriceAlert[];
   plans?: Plan[];
-  /** Set when the person asked to be told once enough others have used AnomaPay since their deposit. */
-  waitForCrowd?: boolean;
+  /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */
+  waitForCrowd?: true | number;
   /** The language of the button next to the message box, once it was changed from English. */
   buttonLang?: Lang;
   /** Telegram says this person has blocked the bot. Cleared when they write again. */

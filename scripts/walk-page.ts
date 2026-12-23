@@ -296,7 +296,7 @@ const acts: Record<string, () => Promise<void>> = {
     await wait.fill('6');
     check('a week later: hard', (await level()) === 'hard', await text(p, '#verdict'));
     await p.locator('#size [data-at="1"]').click();
-    check('the same amount as the deposit gives it away again', (await level()) === 'possible', await text(p, '#verdict'));
+    check('all of the deposit gives it away, however long the wait', (await level()) === 'easy' && /as much as came in/.test(await text(p, '#verdict')), await text(p, '#verdict'));
     await p.locator('#crowdeyes [data-at="1"]').click();
     check('seen by others, the own dot is one of many', (await p.locator('.hide.others').count()) === 1 && (await p.locator('#which').getAttribute('aria-hidden')) === 'false');
     // Four records are one trade: 18 a day are 126 in a week, and those are 32 trades. One more dot is the own one.

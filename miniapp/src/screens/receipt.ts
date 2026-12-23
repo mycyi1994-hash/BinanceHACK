@@ -1,11 +1,13 @@
 // The closing screen of a money step: what you got, and right below it, the page of the public
 // record that everybody else gets, once as it is and once as an ordinary bot would have left it.
+import { WORDS } from '../../../src/bot/texts';
 import { shortAddress } from '../../../src/core/format';
 import { feeOf, givenOf } from '../closing';
 import type { Job } from '../job';
-import { type Screen, go, restart, show } from '../nav';
-import { t } from '../state';
-import { buzz, openLink } from '../telegram';
+import { type Screen, go, restart, show, toast } from '../nav';
+import { askToBeTold, botWatches } from '../session';
+import { state, t } from '../state';
+import { buzz, inTelegram, openLink } from '../telegram';
 import { bar, coin, disc, figure, icon, label, leg, open, paper, pill, segments, stamp, topRow } from '../ui';
 import { addressOf } from './eye';
 import { home } from './home';
@@ -51,7 +53,13 @@ export const receipt = (j: Job): Screen => () => {
   const cash = isTrade ? (w.kind === 'buy' ? w.paid : w.got) : undefined;
   const fee = feeOf(j);
   const facts = [cash ? leg(cash.amount, cash.symbol) : '', fee ? r.fee(fee) : '', practice ? t().review.kinds.practice : seconds ? r.took(seconds) : ''].filter(Boolean);
-  const last = j.order ? pill('chat', toChat().text) : w.kind === 'add' ? pill('buy', r.buyFirst) + pill('done', t().done, 'bare') : pill('done', t().done);
+  // Right after a deposit a trade is easy to connect with it. So the next step is to wait, and the bot knows for how long.
+  const canTell = inTelegram && botWatches() && !state.me?.waiting;
+  const last =
+    j.order ? pill('chat', toChat().text)
+    : w.kind !== 'add' ? pill('done', t().done)
+    : canTell ? pill('tellme', WORDS[state.lang].b.waitCrowd) + pill('done', t().done, 'bare')
+    : pill('done', t().done) + pill('buy', r.buyFirst, 'bare');
   const about = w.kind === 'buy' ? w.got : givenOf(w);
   const page = show(`${topRow()}<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l')}<span class="tick">${icon('check', 20, 3.6)}</span></span>
       <h1>${headline(j)}</h1><p class="sub num">${facts.join(' · ')}</p></div>
@@ -74,6 +82,12 @@ export const receipt = (j: Job): Screen => () => {
   page.on('open', () => openLink(recordUrl(hash!)));
   page.on('chat', () => toChat().go());
   page.on('done', () => restart(home));
+  page.on('tellme', async () => {
+    await askToBeTold();
+    buzz('success');
+    restart(home);
+    toast(t().review.willTell);
+  });
   page.on('buy', () => {
     restart(home);
     go(trade('buy'));
