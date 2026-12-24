@@ -10,12 +10,13 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { type Hex, keccak256, maxUint256, stringToHex } from 'viem';
+import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, parseAbi, stringToHex } from 'viem';
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
 import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
+import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import { initSdkNode } from '../../src/core/sdk-node.js';
 import { signInitData } from '../../src/core/telegram-auth.js';
 import type { Step } from '../../src/core/trail.js';
@@ -36,6 +37,16 @@ export const PRICES: Record<string, [price: number, day: number, hour?: number]>
 
 /** Hidden records on the chain now, and how many of them came in a day. As counted on 2026-12-22. */
 const COUNTED = { total: 11_659, perDay: 18 };
+
+type Some = [symbol: string, amount: string];
+/** What BNB Chain says about an address that somebody looks up on the web page. */
+export interface Known {
+  holds: Some[];
+  /** How many transactions it has sent itself. A contract sends none. */
+  sent?: number;
+  /** What it did, newest first: how many hours ago, what it gave and what it got. BNB is always paid out by a contract, which leaves no transfer behind. */
+  deeds: Array<{ ago: number; gave?: Some; got?: Some }>;
+}
 
 /** What one phone finds outside. Each phone in a walk has its own, so several can walk at once. */
 export interface World {
@@ -62,6 +73,8 @@ export interface World {
   settings: unknown;
   /** Neither the price source nor any chain node answers. */
   down: boolean;
+  /** The one node that knows what an address did in the past is asked too much, and says so. */
+  forgetful: boolean;
   /** AnomaPay takes what it is handed, but its answer to that never arrives. */
   cut: boolean;
   /** The bot is being started anew: its host answers in its place. */
@@ -75,6 +88,8 @@ export interface World {
   deposit: { token: bigint; gas: bigint; allowance: bigint };
   rawSent: Hex[];
   crowd: typeof COUNTED;
+  /** Whom one can look up: small letters. Whoever is not in here has never been seen. */
+  known: Record<string, Known>;
   /** `usable`: questions about the fee that AnomaPay could have carried out as they were. */
   asked: { quotes: number; fees: number; durations: number; usable: number };
   quotedAmounts: bigint[];
@@ -88,8 +103,8 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, insists: false, settings: SNAPSHOT, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, insists: false, settings: SNAPSHOT, down: false, forgetful: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 /** What AnomaPay has taken goes through, whether or not a phone is still asking. */
@@ -128,7 +143,7 @@ const withChanges = {
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const answer = (route: any, data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v)) });
 const refuse = (world: World, route: any, error: string, status: number) => (world.refused.add(status), answer(route, { error }, status));
-const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`;
+const word = (n: bigint): Hex => `0x${n.toString(16).padStart(64, '0')}`;
 
 /** AnomaPay's transaction server and indexer. */
 async function anomaPay(world: World, route: any): Promise<unknown> {
@@ -184,14 +199,42 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
 }
 
 const HEAD = 100_000_000;
-/** Several numbers in a row, the way a contract answers. */
-const words = (...values: Array<number | bigint>) => `0x${values.map((v) => word(BigInt(v)).slice(2)).join('')}`;
-/** BNB Chain nodes: one deposit address, its one approval transaction, and AnomaPay's public counter. */
+const NODES = new Set([...ADDRESS_NODES, PAST_NODE, ...RECORD_NODES].map((url) => new URL(url).hostname));
+/** Multicall3, which asks several contracts about one and the same block. */
+const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
+/** BNB Chain nodes: one deposit address, its one approval transaction, AnomaPay's public counter, and what is known about others. */
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
   if (world.down) return refuse(world, route, 'down', 503);
+  const past = req.url() === PAST_NODE;
+  if (past && world.forgetful) return refuse(world, route, 'Too Many Requests', 429);
   const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
+  const blockOf = (ago: number) => HEAD - Math.round((ago * 3600) / 0.45);
+  const known = (address: string): Known => world.known[address.toLowerCase()] ?? { holds: [], sent: 0, deeds: [] };
+  /** `symbol` in the smallest unit. BNB is a coin like the others here, and what a contract has paid out of it since `block` is not there yet. */
+  const held = (address: string, symbol: string, block: number): bigint => {
+    const sum = (of: Some[]) => of.filter(([s]) => s === symbol).reduce((n, [, a]) => n + units(Number(a), symbol === 'BNB' ? 18 : chain.tokens.find((t) => t.symbol === symbol)!.decimals), 0n);
+    const { holds, deeds } = known(address);
+    return sum(holds) - (symbol === 'BNB' ? sum(deeds.flatMap((d) => (blockOf(d.ago) > block && d.got ? [d.got] : []))) : 0n);
+  };
+  /** Somebody's transfers in one direction, as the one node tells them that keeps them all. */
+  const transfers = ({ fromAddress, toAddress, category, order, maxCount, excludeZeroValue }: any) => {
+    const me: string = fromAddress ?? toAddress;
+    const all = known(me).deeds.flatMap(({ ago, gave, got }) => {
+      const block = blockOf(ago);
+      const about = { blockNum: `0x${block.toString(16)}`, hash: keccak256(stringToHex(`${me} ${ago}`)), from: fromAddress ?? `0x${'5'.repeat(40)}`, to: toAddress ?? `0x${'5'.repeat(40)}`, metadata: { blockTimestamp: new Date(timeOf(block) * 1000).toISOString() } };
+      const some = fromAddress ? gave : got?.[0] === 'BNB' ? undefined : got;
+      const token = chain.tokens.find((t) => t.symbol === some?.[0]);
+      return [
+        // Whoever gives a coin sends a transaction to a contract, with no BNB in it.
+        ...(fromAddress && gave && token ? [{ ...about, category: 'external', asset: 'BNB', value: 0, rawContract: { value: '0x0', address: null } }] : []),
+        ...(some ? [{ ...about, category: token ? 'erc20' : 'external', asset: some[0], value: Number(some[1]), rawContract: { value: `0x${units(Number(some[1]), token?.decimals ?? 18).toString(16)}`, address: token?.address ?? null } }] : []),
+      ];
+    });
+    const wanted = all.filter((t) => category.includes(t.category) && (t.value || !excludeZeroValue));
+    return { transfers: (order === 'desc' ? wanted : wanted.reverse()).slice(0, Number(maxCount)) };
+  };
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
     const block = typeof r.params?.[1] === 'string' && r.params[1].startsWith('0x') ? Number(r.params[1]) : HEAD;
@@ -199,12 +242,23 @@ async function chainNode(world: World, route: any): Promise<unknown> {
     const result =
       r.method === 'eth_chainId' ? '0x38'
       : r.method === 'eth_gasPrice' ? '0x2faf080'
-      : r.method === 'eth_getBalance' ? `0x${world.deposit.gas.toString(16)}`
-      // The count of hidden records and the time of a block, both in one: number of the block, then the two answers, each behind its place and its length.
-      : r.method === 'eth_call' && data.startsWith('0x252dba42') ? words(block, 64, 2, 64, 128, 32, Math.round(world.crowd.total - (world.crowd.perDay * (HEAD - block) * 0.45) / 86_400), 32, timeOf(block))
+      : r.method === 'alchemy_getAssetTransfers' && past ? transfers(r.params[0])
+      : r.method === 'eth_getCode' ? (known(r.params[0]).sent === undefined ? '0x6080' : '0x')
+      : r.method === 'eth_getTransactionCount' ? `0x${(known(r.params[0]).sent ?? 0).toString(16)}`
+      : r.method === 'eth_getBalance' ? `0x${(past ? held(r.params[0], 'BNB', block) : world.deposit.gas).toString(16)}`
+      : r.method === 'eth_call' && data.startsWith('0x252dba42') ? encodeFunctionResult({
+          abi: TOGETHER,
+          result: [BigInt(block), decodeFunctionData({ abi: TOGETHER, data: data as Hex }).args[0].map(({ target, callData }): Hex => {
+            const whom = `0x${callData.slice(34, 74)}`;
+            return callData.startsWith('0x0f28c97d') ? word(BigInt(timeOf(block)))
+              : callData.startsWith('0x4d2301cc') ? word(held(whom, 'BNB', block))
+              : callData.startsWith('0x70a08231') ? word(held(whom, tokenAt(target).symbol, block))
+              // The only other question to a contract is how many hidden records there are.
+              : word(BigInt(Math.round(world.crowd.total - (world.crowd.perDay * (HEAD - block) * 0.45) / 86_400)));
+          })],
+        })
       : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(world.deposit.token)
       : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(world.deposit.allowance)
-      : r.method === 'eth_getTransactionCount' ? '0x0'
       : r.method === 'eth_estimateGas' ? '0xb3b0'
       : r.method === 'eth_maxPriorityFeePerGas' ? '0x0'
       : r.method === 'eth_blockNumber' ? `0x${HEAD.toString(16)}`
@@ -279,7 +333,7 @@ export async function openBrowser(args: string[] = []) {
         });
         await ctx.route('https://telegram.org/js/telegram-web-app.js', (r: any) => r.fulfill({ contentType: 'text/javascript', path: `${ROOT}/scripts/walk/telegram-web-app.js` }));
         await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
-        await ctx.route(/^https:\/\/(bsc-rpc\.publicnode\.com|bsc-dataseed\.bnbchain\.org|bsc-dataseed1\.binance\.org|bsc\.rpc\.sentio\.xyz|bsc\.api\.pocket\.network)\//, (r: any) => chainNode(world, r));
+        await ctx.route((url: URL) => NODES.has(url.hostname), (r: any) => chainNode(world, r));
         await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
         // The server that the page came from is asked for the time.
         await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));

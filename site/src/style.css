@@ -10,7 +10,7 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .3 -.08'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
 }
 /* A black ground, by day and by night. */
-.night { --bg: #000; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192; --pill: #f7f1f1; --on-pill: #131313; background: var(--bg); color: var(--ink); }
+.night { --bg: #000; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192; --down: #ff8084; --pill: #f7f1f1; --on-pill: #131313; background: var(--bg); color: var(--ink); }
 
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 /* Until the page is drawn in the right language. Should that never happen, it is shown after all.
@@ -36,7 +36,7 @@ h1 .mine { margin-bottom: -.13em; padding: 0 .13em .13em; border-radius: .13em; 
 .two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 64px; align-items: end; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px clamp(40px, 6vw, 96px); }
 h2 + .lead { margin-top: 22px; }
-.two h2 + .lead { margin-top: 0; }
+.two h2 + .lead { margin-top: 0; text-wrap: balance; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .ways .pill { width: auto; padding-inline: 26px; text-decoration: none; white-space: nowrap; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background .15s var(--quick); }
@@ -195,18 +195,39 @@ h2 + .lead { margin-top: 22px; }
 .key .glass { background: var(--grain), var(--sheen); color: #fff; }
 
 /* ---------- looked up by a stranger ---------- */
-.find { display: flex; align-items: center; gap: 14px; margin: clamp(32px, 4vw, 56px) 0 12px; padding: 0 22px; min-height: 72px; border-radius: 15px; background: #fff; color: #131313; font-size: clamp(1rem, 1.9vw, 1.4118rem); font-weight: 700; letter-spacing: -.02em; }
-.find span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.find small { color: #635a5b; font-size: .8235rem; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
-.whose { color: var(--grey); padding-left: 2px; }
-.answers { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 24px; margin-top: clamp(36px, 4.4vw, 60px); }
-.answer h3 { font-size: 1.4118rem; }
-.answer .paper { margin: 14px 0; padding: 14px 26px; font-size: 1rem; }
+/* One white field with its button inside, as wide as the two cards that answer it. */
+.find { display: flex; align-items: center; gap: 8px; margin: clamp(32px, 4vw, 56px) 0 14px; padding: 8px 8px 8px 22px; border-radius: 20px; background: #fff; color: #131313; scroll-margin-top: 24px; }
+.find:has(input:focus-visible) { outline: 3px solid var(--mine); outline-offset: 3px; }
+.field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; cursor: text; }
+.field input { flex: 1; min-width: 0; height: 56px; padding: 0; border: 0; outline: 0; background: none; color: inherit; color-scheme: light; font-size: clamp(1rem, 1.7vw, 1.2941rem); font-weight: 700; letter-spacing: -.02em; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
+.field input::placeholder { color: #706667; font-weight: 500; opacity: 1; }
+.field input::-webkit-search-cancel-button { display: none; }
+.find .pill { width: auto; flex: none; padding-inline: 26px; border-radius: 12px; background: #131313; color: #fff; }
+.oops { margin: 0 0 12px; font-weight: 700; color: var(--down); }
+.under { display: flex; justify-content: space-between; align-items: baseline; gap: 10px 48px; color: var(--grey); }
+.under p { max-width: 50em; text-wrap: balance; }
+.linky { display: inline; font-weight: 700; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
+.under .linky { flex: none; padding-block: 11px; margin-block: -11px; }
+.whole { white-space: nowrap; }
+.whole svg { margin-left: .22em; vertical-align: -.08em; }
+.whose { margin: clamp(36px, 4.4vw, 60px) 0 24px; }
+.whose h3 { font-size: clamp(1.4118rem, 2.5vw, 1.8824rem); margin-bottom: 6px; }
+.whose p { max-width: 72em; color: var(--grey); text-wrap: pretty; }
+.whose a { font-weight: 700; color: var(--ink); }
+/* Line by line next to each other: both cards share the heights of their rows. */
+.answers { display: grid; grid-template: auto repeat(var(--n), auto) auto / minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
+.answer { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: 1 / -1; grid-template-rows: subgrid; }
+.answer .paper { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: 2 / -2; grid-template-rows: subgrid; margin: 14px 0; padding: 10px 26px; font-size: 1rem; }
 .answer .paper .kv { padding: 13px 0; align-items: baseline; }
 .answer .kv + .kv { border-top: 1px solid #ffffff2e; }
 .answer .naked .kv + .kv { border-color: #ffffff59; }
 .answer .kv > :last-child span { display: block; }
-.answer .kv small { margin-right: 9px; font-weight: 500; font-size: .7647rem; color: inherit; }
+.answer .kv small { margin-right: 4px; font-weight: 500; font-size: .7647rem; color: inherit; }
+.answer .naked .kv:last-child > :last-child { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.03em; }
+@media (min-width: 961px) {
+  .answer.hidden .kv { align-items: stretch; }
+  .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; border-radius: 6px; }
+}
 .answer p { color: var(--grey); }
 .answer p + p { margin-top: 10px; }
 /* Drawn when the reader gets there, one after the other. Until then they simply stand there. */
@@ -405,12 +426,13 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .wall .disc { display: none; }
   .in { padding: 26px 16px 22px; }
   .chat { flex: none; height: min(640px, 100svh - 40px); }
-  .two, .split, .questions .split, .cards, .answers { grid-template-columns: minmax(0, 1fr); }
-  .answers { gap: 40px; }
+  .two, .split, .questions .split, .cards { grid-template-columns: minmax(0, 1fr); }
+  .answers, .answer, .answer .paper { display: block; }
+  .answer + .answer { margin-top: 40px; }
+  .under { flex-direction: column; }
   .notes li:nth-child(n) { margin: 0; }
   .last .paper, .questions .disc { display: none; }
   .crowd-dots { width: min(100%, 400px); }
-  .find { min-height: 60px; padding: 0 16px; gap: 10px; }
   .fine { flex-direction: column; align-items: start; }
   /* Each row of the table becomes a small card. */
   table, tbody, tr, tbody th, td { display: block; }
@@ -434,7 +456,11 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .coins { display: none; }
   .key { grid-template-columns: 1fr auto 1fr; }
   .key li { min-height: 48px; padding: 6px 14px; font-size: 1rem; }
-  .find small { display: none; }
+  /* The button stands below, so that more of an address can be read. */
+  .find { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px; }
+  .field { padding-inline: 10px; gap: 10px; }
+  .field input { height: 50px; }
+  .find .pill { min-height: 50px; }
   .answer .paper { padding: 8px 18px; font-size: .9412rem; }
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }

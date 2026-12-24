@@ -1,10 +1,9 @@
 // How many others there are, and that asking for it does not tell the node whom it is about.
 import { describe, expect, it } from 'vitest';
-import { ADDRESS_NODES } from '../src/core/chain.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { CrowdReader, type Mark, blocksAt, crowdOf } from '../src/core/crowd.js';
 import { RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE } from '../src/core/hiding.js';
-import { RECORD_NODES } from '../src/core/outside.js';
+import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { type Step, assess, company } from '../src/core/trail.js';
 import { nodes } from './counted.js';
 
@@ -160,7 +159,7 @@ describe('the question to a public node', () => {
     const operator = (url: string) => new URL(url).hostname.split('.').slice(-2).join('.');
     const about = new Set([...asked, ...RECORD_NODES].map(operator));
     expect(about.size).toBe(2);
-    for (const url of ADDRESS_NODES) expect(about).not.toContain(operator(url));
+    for (const url of [...ADDRESS_NODES, PAST_NODE]) expect(about).not.toContain(operator(url));
   });
 });
 

@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
+import { ADDRESS_NODES, RECORD_NODES } from '../src/core/nodes';
 
 // The built page holds the key that moves money, so it may load code only from itself (and
 // Telegram's own script) and may talk only to the servers it needs: AnomaPay, public BNB Chain
@@ -10,7 +11,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  "connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app https://bsc-rpc.publicnode.com https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org https://api.dexscreener.com",
+  `connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app ${[...ADDRESS_NODES, ...RECORD_NODES].join(' ')} https://api.dexscreener.com`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

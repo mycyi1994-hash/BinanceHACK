@@ -3,7 +3,8 @@
 import { type Hex, decodeFunctionData, encodeFunctionResult, erc20Abi, multicall3Abi, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ADDRESS_NODES, ApprovalFailed, PERMIT2, approvePermit2, balancesAt, depositState, sendGas } from '../src/core/chain.js';
+import { ApprovalFailed, PERMIT2, approvePermit2, balancesAt, depositState, sendGas } from '../src/core/chain.js';
+import { ADDRESS_NODES } from '../src/core/nodes.js';
 
 const USDT = '0x55d398326f99059fF775485246999027B3197955' as const;
 const owner = (n: number): Hex => `0x${n.toString(16).padStart(40, '0')}`;

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
 import { fileServer } from '../src/bot/files';
+import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes';
 import { page } from './src/page';
 import { SITE } from './src/texts';
 
@@ -8,12 +9,13 @@ import { SITE } from './src/texts';
 const HOME = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 
 // The page shares its address with the wallet in app/, so it is locked down as tightly: code only
-// from itself, and questions only to the price source and to the public nodes it counts from.
+// from itself, and questions only to the price source and to public nodes: some that it counts
+// from, and others that are asked about an address somebody has put in.
 const CSP = [
   "default-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  'connect-src https://api.dexscreener.com https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network',
+  `connect-src https://api.dexscreener.com ${[...RECORD_NODES, PAST_NODE, ...ADDRESS_NODES].join(' ')}`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

@@ -2,12 +2,11 @@
 // deposit addresses before it moves into the hidden accounts. Works in Node and in the browser.
 import { type Hex, type PrivateKeyAccount, type PublicClient, WaitForTransactionReceiptTimeoutError, createPublicClient, createWalletClient, erc20Abi, fallback, http, maxUint256, parseAbi } from 'viem';
 import { bsc } from 'viem/chains';
+import { ADDRESS_NODES } from './nodes.js';
 
 /** Uniswap's Permit2 contract, same address on every chain. AnomaPay pulls deposits through it. */
 export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3' as const;
 
-/** Asked about the deposit address, and never about a trade: see RECORD_NODES in outside.ts. */
-export const ADDRESS_NODES = ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.binance.org'];
 /**
  * Each node is asked only once, and the next one when it fails. Whoever asks looks again by
  * themselves a little later, so a node that says "come back in a quarter of an hour" keeps nobody waiting.

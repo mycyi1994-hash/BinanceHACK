@@ -10,13 +10,12 @@ import { stepsIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { PRACTICE_FEE } from '../../src/core/practice';
 import { type Step, type Verdict, follow } from '../../src/core/trail';
+import { look } from './look';
 import { message } from './message';
 import { SITE } from './texts';
 
 export const chain = chainOf(SNAPSHOT);
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
-/** Nobody's address. */
-const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
 
 /** Is the bot's server running, and where does the button in Telegram lead? Set in index.html. */
 export interface Bot {
@@ -103,56 +102,6 @@ const hero = (lang: Lang, bot: Bot): string => {
   </div>
 </header>
 <ul class="key bleed">${(['mine', 'naked', 'glass'] as const).map((k) => `<li class="${k}">${w.key[k]}</li>`).join('')}</ul>`;
-};
-
-// ---------- the same trades, looked up by a stranger ----------
-
-export interface Seen {
-  /** The visitor's own practice trades, not the example. */
-  own: boolean;
-  came: number;
-  /** Newest first. */
-  trades: Array<{ at: string; paid: string; got: string }>;
-  holds: string[];
-  change: string;
-}
-const EXAMPLE_SEEN = (lang: Lang): Seen => ({
-  own: false,
-  came: 100,
-  trades: [
-    { at: '18:42', paid: '3 USDT', got: '742,500 PEPE' },
-    { at: '09:15', paid: '25 USDT', got: `0.0621 ${coinLabel(coinOf('TSLAB', lang))}` },
-  ],
-  holds: ['742,500 PEPE', `0.0621 ${coinLabel(coinOf('TSLAB', lang))}`, '72 USDT'],
-  change: '+4.2%',
-});
-
-/** Two answers to the same search: an ordinary bot's, and this one's. */
-export const answers = (lang: Lang, s: Seen = EXAMPLE_SEEN(lang)): string => {
-  const w = SITE[lang].look;
-  const bar = (width: number) => barOf(SITE[lang].paper.hidden, width);
-  const open = (lines: string[]) => lines.map((l) => `<span class="open">${l}</span>`).join('');
-  const more = s.trades.length > 4 ? [`+${s.trades.length - 4}`] : [];
-  const trades = [...s.trades.slice(0, 4).map((t) => `<small>${esc(t.at)}</small>${esc(t.paid)} → ${esc(t.got)}`), ...more];
-  const sheet = (head: string, rows: string[], note: string, kind: 'naked' | 'hidden') =>
-    `<div class="answer ${kind}"><h3>${head}</h3><div class="paper${kind === 'naked' ? ' naked' : ''}">${rows.join('')}</div>${note}</div>`;
-  return (
-    sheet(w.ordinary, [kv(w.in, open([w.came(String(s.came))])), kv(w.bought, open(trades)), kv(w.holds, open(s.holds.map(esc))), kv(w.result, open([esc(s.change)]))], `<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, 'naked') +
-    sheet(w.here, [kv(w.in, `<span>${w.into(String(s.came))}</span>`), kv(w.bought, bar(12)), kv(w.holds, bar(8)), kv(w.result, bar(4))], `<p>${w.hereNote}</p>`, 'hidden')
-  );
-};
-
-const look = (lang: Lang): string => {
-  const w = SITE[lang].look;
-  return `
-<section class="look night" id="seen">
-  <div class="wrap">
-    <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
-    <div class="find">${icon('search', 26)}<span class="num">${EXAMPLE_ADDRESS}</span><small>${w.address}</small></div>
-    <p class="whose" id="whose">${w.example}</p>
-    <div class="answers" id="answers">${answers(lang)}</div>
-  </div>
-</section>`;
 };
 
 // ---------- how well hidden ----------

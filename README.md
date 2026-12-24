@@ -25,6 +25,7 @@ its own. Not made by Anoma, AnomaPay, Binance or Telegram.
 | On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then **Approve** | You own PEPE. On the other side of the wall a slip comes out: with real money, that is what the public record would say |
 | Press **Make PEPE fall 12%** | The bot speaks first. It asks, and sells nothing |
 | Press **Others see** | Your whole side of the page turns into black glass. **You see** brings it back |
+| Go down to **Now look yourself up** and put in an address | What anyone finds there on BNB Chain, read just now, and next to it what would be left of that inside AnomaPay |
 | Go down to **How well hidden?** and move the slider | The rule the bot uses, with numbers counted on BNB Chain just now |
 | `npm install && npm run prove:server` | An intruder takes everything the bot's server has, tries to pay with it, and cannot |
 
@@ -218,6 +219,9 @@ What the project itself takes care not to give away:
 - It looks your own trade up in the public record only when you press a button for that. In a browser the
   node that answers then sees your IP address; inside Telegram the bot's server asks. It is never a
   node that is asked about your deposit address.
+- The web page asks about an address only when you press the button. A public server run by Alchemy then learns the
+  address and your IP address, as it would on any other site. What looks like secret words or a key is not sent, and
+  is taken out of the field.
 - The pages may talk only to the servers they need, and the browser enforces it. There is no analytics, and
   no script or font from elsewhere, except Telegram's own script when the app runs inside Telegram.
 - The bot's log and its messages to the operator leave out addresses, transactions and Telegram IDs. With
@@ -241,9 +245,11 @@ Further limits:
 - **There is no lock in the app.** Whoever holds your unlocked phone sees everything and can pay.
 - **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage. Any page
   published at the same address, `mycyi1994-hash.github.io`, could read it, so nothing else may be published there.
-- **It depends on AnomaPay's servers.** While they are down nobody can trade, pay or add money, and nothing else
+- **It depends on AnomaPay.** While its servers are down nobody can trade, pay or add money, and nothing else
   can open these accounts. The app then says first what has become of your money, and it still shows your balance as
-  long as AnomaPay's reading server answers, which is another one.
+  long as AnomaPay's reading server answers, which is another one. In November 2026 AnomaPay
+  [froze accounts for a time](https://anoma.net/blog/introducing-anomapay-v2), to protect the money in them while a
+  fault was being repaired.
 - **Telegram draws the covers.** They hide coins and amounts from somebody who glances at your phone, not from
   somebody who holds it unlocked. Answers to what you have just typed or pressed are open.
 - **An alert is only as good as the prices.** They come from one source, DexScreener. When a coin has had no price
@@ -262,9 +268,9 @@ Further limits:
 | Reading an account with keys that only look | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | More than 800 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 299 checks |
-| The web page | The same: `npm run walk:page`, 77 checks |
+| The code | More than 900 tests, no network needed |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 300 checks |
+| The web page | The same: `npm run walk:page`, 95 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 | How Telegram draws covered amounts, coloured buttons and silent messages | By its documentation. Not yet looked at on a real phone |

@@ -7,17 +7,12 @@
 // 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
 // moments, whatever they did, and what was added between two of them is worked out here.
 import type { ChainSettings } from './config.js';
-import { inTime } from './patience.js';
+import { type Fetch, MULTICALL, RECORD_NODES, TIME, apart, askNode, together } from './nodes.js';
 
-type Fetch = typeof fetch;
-
-/**
- * Public nodes that also answer for past blocks and take questions from a web page, and how many
- * blocks they let one question name. The second one lets nobody read everything twice in a row.
- */
+/** How many blocks each node lets one question name. The second one lets nobody read everything twice in a row. */
 const NODES = [
-  { url: 'https://bsc.rpc.sentio.xyz', most: 5 },
-  { url: 'https://bsc.api.pocket.network', most: 50 },
+  { url: RECORD_NODES[0], most: 5 },
+  { url: RECORD_NODES[1], most: 50 },
 ];
 /**
  * The blocks asked for: the last `times` ones whose number can be divided by `every`. One block
@@ -70,28 +65,18 @@ export function around(marks: Mark[], from: number, to: number): { inner?: Stret
   };
 }
 
-// One question gives both the count and the time of a block: Multicall3, a contract that everybody
-// uses to ask several things at once, is asked for commitmentCount() of AnomaPay's contract and for
-// its own getCurrentBlockTimestamp().
-const MULTICALL = '0xcA11bde05977b3631167028862bE2a173976CA11';
-const word = (hex: string | number) => (typeof hex === 'number' ? hex.toString(16) : hex.replace(/^0x/, '').toLowerCase()).padStart(64, '0');
-const call = (to: string, data: string) => word(to) + word(64) + word(4) + data.padEnd(64, '0');
-const question = (adapter: string) => {
-  const calls = [call(adapter, 'c44956d1'), call(MULTICALL, '0f28c97d')];
-  return `0x252dba42${word(32)}${word(2)}${word(64)}${word(64 + calls[0].length / 2)}${calls.join('')}`;
-};
+/** One question gives both: how many records AnomaPay's contract holds, its commitmentCount(), and the time of the block. */
+const question = (adapter: string) => together([[adapter, 'c44956d1'], [MULTICALL, TIME]]);
 /** What there was at one block. No mark: AnomaPay's contract was not there yet. */
 interface Reading {
   block: number;
   mark?: Mark;
 }
-/** The answer: the number of the block, then the two answers, each behind its length. */
 function read(answer: unknown): Reading {
-  const words = typeof answer === 'string' ? (answer.slice(2).match(/.{64}/g) ?? []).map((w) => Number(BigInt(`0x${w}`))) : [];
-  const [block, , , , , length, total, , at] = words;
-  if (length === 0) return { block };
-  if (length !== 32 || at === undefined) throw new Error('a node answered with something else');
-  return { block, mark: { at: at * 1000, total } };
+  const { block, said: [total, at] } = apart(answer, 2);
+  if (!total) return { block };
+  if (total.length !== 64 || at.length !== 64) throw new Error('a node answered with something else');
+  return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`) } };
 }
 
 /** The counts are read again when they are older than this: a clock that strikes every ten minutes always finds them so. */
@@ -207,18 +192,9 @@ export class CrowdReader {
 
   private async askNode(url: string, blocks: Array<number | 'latest'>): Promise<Reading[]> {
     const data = question(this.chain.protocolAdapterAddress);
-    const body = blocks.map((b, id) => ({ jsonrpc: '2.0', id, method: 'eth_call', params: [{ to: MULTICALL, data }, b === 'latest' ? b : `0x${b.toString(16)}`] }));
-    type Answer = { id: number | null; result?: unknown; error?: { message?: string } };
-    const answers = await inTime(8_000, async (signal) => {
-      const res = await this.fetchFn(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal });
-      if (!res.ok) throw new Error(`a node refused: ${res.status}`);
-      // One question alone may be answered without a list around it.
-      return [(await res.json()) as Answer | Answer[]].flat();
-    });
-    return blocks.map((block, id) => {
-      const answer = answers.find((a) => a.id === id);
-      if (!answer?.result) throw new Error(answer?.error?.message ?? 'a node left an answer out');
-      const reading = read(answer.result);
+    const answers = await askNode(url, blocks.map((b) => ({ method: 'eth_call', params: [{ to: MULTICALL, data }, b === 'latest' ? b : `0x${b.toString(16)}`] })), this.fetchFn);
+    return blocks.map((block, i) => {
+      const reading = read(answers[i]);
       // A node without the past answers for the present and does not say so.
       if (block !== 'latest' && reading.block !== block) throw new Error('a node answered for another block');
       return reading;
