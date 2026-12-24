@@ -14,7 +14,7 @@ import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway,
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { contractsIn, raw } from '../trouble';
-import { coin, disc, group, grouped, icon, kv, note, nums, open, paperToBe, pill, remark, topRow, wait } from '../ui';
+import { bound, coin, disc, group, grouped, icon, kv, note, nums, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
 import { words } from './backup';
 import { home, toPractice } from './home';
 import { logSheet, message } from './message';
@@ -39,7 +39,7 @@ export async function deposit(): Promise<void> {
 
 function pretend(): void {
   const w = t().deposit;
-  const page = show(`${topRow({ back: needsArrow() })}<div class="word">${disc(coin(CASH_SYMBOL), 'l')}<h1>${w.head}</h1><p class="sub">${w.practice}</p></div><div class="foot">${pill('more', w.more)}</div>`, 'saying');
+  const page = show(`${topRow({ back: needsArrow() })}<div class="word">${disc(coin(CASH_SYMBOL), 'l')}<h1>${w.head}</h1><p class="sub">${sentences(w.practice)}</p></div><div class="foot">${pill('more', w.more)}</div>`, 'saying');
   page.on('more', async () => {
     await state.practice!.books.top();
     balancesChanged();
@@ -61,7 +61,7 @@ const blocked = (why: string): Screen => () => {
     head: w.blocked, sub: why, mark: ['alert', 'warn'],
     ways: [{ id: 'anyway', text: w.showAnyway, kind: 'bare', go: () => turnInto(where) }],
     open: (page) => {
-      page.root.querySelector('.foot')!.insertAdjacentHTML('afterbegin', pill('try', t().welcome.tryIt));
+      page.root.querySelector('.foot')!.insertAdjacentHTML('afterbegin', bound(pill('try', t().welcome.tryIt)));
       page.on('try', () => toPractice(page));
     },
   })();

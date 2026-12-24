@@ -1,44 +1,40 @@
-// The hidden records behind the stand-in for AnomaPay: what each account in a walk holds, and what
-// finished requests did to it. The phone and the bot read the same ones, as in reality.
+// The hidden records behind the stand-in for AnomaPay: what stands on the chain, and what AnomaPay's
+// reading server says about it. The phone and the bot read the same ones, as in reality.
 //
-// A request is looked at the way the chain has to look at it: it must add up, coin by coin, and may
-// only use up records that are there, not spent, and in no other request. So a wallet that offers
-// the same money twice or loses some on the way fails here too, and not only with real money.
-import { type AppResource, TransferBuilder, calculateLabelRef, decodePayAddress } from '@anomaorg/anoma-app-sdk';
-import type { Hex } from 'viem';
+// Each is encrypted with the key that its request names, and found with the one that it names. So a
+// wallet that named a wrong one would lose sight of its own money here, too. And a request is looked
+// at the way the chain has to look at it: it must add up, coin by coin, and may only use up records
+// that are there, not spent, and in no other request. So a wallet that offers the same money twice
+// or loses some on the way fails here too, and not only with real money.
+import { KeyPair, TransferBuilder, calculateLabelRef, decodePayAddress } from '@anomaorg/anoma-app-sdk';
+import type { EncodedResource } from '@anomaorg/arm-bindings';
+import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { toChainConfig } from '../../src/core/account.js';
-import { type Account, balancesOf } from '../../src/core/balance.js';
-import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits, tokenCalled } from '../../src/core/config.js';
-import { type Moment, type OwnRecord, historyOf } from '../../src/core/history.js';
+import { AnomaPayIndexer } from '../../src/core/anomapay.js';
+import { type Account, type ReadKeys, loadSettled } from '../../src/core/balance.js';
+import { SNAPSHOT, chainOf, toUnits, tokenCalled } from '../../src/core/config.js';
 import type { Step } from '../../src/core/trail.js';
+import { fromWire, markOf, publicKey } from './judge.js';
+import { sealed } from './seal.js';
 
 const chain = chainOf(SNAPSHOT);
 const { forwarderAddress } = toChainConfig(chain);
 /** The contract that would keep the money if AnomaPay moved to a new one. */
 export const NEXT_FORWARDER: Hex = `0x${'77'.repeat(20)}`;
-const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
-/** A record as it goes over the wire. */
-interface Wire {
-  quantity: string;
-  is_ephemeral: boolean;
-  logic_ref: string;
-  label_ref: string;
-  value_ref: string;
-  nonce: string;
-  rand_seed: string;
-  nk_commitment: string;
+/** A transaction. `at`: in seconds. */
+interface Moment {
+  hash: string;
+  at: number;
 }
-/** What a record's label stands for: a coin, and the contract that keeps it. */
-interface Kind {
-  token: TokenInfo;
-  forwarder: Hex;
-}
-interface Kept extends OwnRecord {
+interface Kept {
   name: string;
-  owner: string;
-  resource: AppResource;
+  /** Whose: the public half of the key that finds it. */
+  finder: Hex;
+  /** As it stands on the chain. */
+  written: Hex;
+  made: Moment;
 }
 export interface Request {
   id: string;
@@ -48,79 +44,96 @@ export interface Request {
   end?: 'completed' | 'failed';
 }
 
-const nameOf = (nonce: string, randSeed: string) => `${nonce}:${randSeed}`;
-const sideOf = (body: any, side: 'consumed' | 'created'): Wire[] => body.resources.flatMap((r: any) => (r[side] ? [r[side].resource] : []));
+const nameOf = (r: EncodedResource) => `${r.nonce}:${r.randSeed}`;
 /** Real records only, not the helpers that begin and end inside one request. */
-const lasting = (list: Wire[]) => list.filter((r) => !r.is_ephemeral && BigInt(r.quantity) > 0n);
+const lasts = (r: EncodedResource) => !r.isEphemeral && r.quantity > 0n;
+const usedBy = (body: any) => fromWire(body).resources.flatMap((r) => ('consumed' in r && lasts(r.consumed.resource) ? [r.consumed] : []));
+const madeBy = (body: any) => fromWire(body).resources.flatMap((r) => ('created' in r && lasts(r.created.resource) ? [r.created] : []));
 
-/** The transaction that everything an account starts with came in. */
-const START = '0xstart';
+/** The transaction that brought everything an account starts with. Nobody is shown it: `before` tells instead how the account came to what it has. */
+export const START = '0xstart';
 
-let tools: Promise<{ builder: TransferBuilder; kinds: Map<string, Kind> }> | undefined;
-const ready = () =>
-  (tools ??= (async () => {
-    await initSdkNode();
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-    const kinds = [forwarderAddress, NEXT_FORWARDER].flatMap((forwarder) => chain.tokens.map((token) => ({ token, forwarder })));
-    return { builder, kinds: new Map(kinds.map((k) => [base64(calculateLabelRef(k.forwarder, k.token.address as Hex).toBytes()), k])) };
-  })());
+let maker: Promise<TransferBuilder> | undefined;
+const ready = () => (maker ??= initSdkNode().then(() => TransferBuilder.init(chain.transferLogicVerifyingKey)));
 
 export class HiddenRecords {
   private kept: Kept[] = [];
-  private known = new Set<string>();
-  /** What finished requests have used up. The chain knows that at once, the indexer only later. */
+  /** The accounts that have ever held something. */
+  private known = new Set<Hex>();
+  /** The secret keys that the reading server was handed. Asked with another one, it says that it does not know it. */
+  private handed = new Set<string>();
+  /** What finished requests have used up, by name. The chain knows that at once. */
   private used = new Set<string>();
+  /** The same as the reading server knows it, which may be later: the marks on the chain. */
+  private marks = new Map<string, Moment>();
   private unlisted: Array<{ request: Request; moment: Moment }> = [];
-  /** While true, the indexer has not yet read what was finished in the meantime. */
+  /** While true, the reading server has not yet read what was finished in the meantime. */
   behind = false;
 
   /** `holds`: what every account that turns up starts with; a coin that is on no list goes by its contract. `before`: what it did to get there. */
   constructor(private holds: Array<[symbol: string, amount: string]>, private before: Step[]) {}
 
-  /** What a reading with the view-only keys gives. */
-  async account(payAddress: string): Promise<Account> {
-    const { builder } = await ready();
+  /** Whoever reads an account says first which one. If it was never seen, it is given what it starts with. Returns what it did to get there. */
+  async meet(payAddress: string): Promise<Step[]> {
+    const { client } = await ready();
     const receiver = decodePayAddress(payAddress);
-    const owner = base64(receiver.nullifierKeyCommitment);
-    if (!this.known.has(owner)) {
-      this.known.add(owner);
+    const finder = bytesToHex(receiver.discoveryPublicKey);
+    if (!this.known.has(finder)) {
       for (const [symbol, amount] of this.holds) {
-        const token = tokenCalled(chain, symbol)!;
-        const r = builder.client.createTransferResource({ forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: receiver, token: token.address as Hex }).encode();
-        this.keep(owner, { token, forwarder: forwarderAddress }, r, { hash: START, at: 0 });
+        const { address, decimals } = tokenCalled(chain, symbol)!;
+        const r = client.createTransferResource({ forwarderAddress, quantity: toUnits(amount, decimals), receiverPublicKeys: receiver, token: address as Hex });
+        this.write(r.encode(), address as Hex, finder, receiver.encryptionPublicKey, { hash: START, at: 0 });
       }
+      this.known.add(finder);
     }
-    if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) await this.settle(request, moment);
-    const mine = this.kept.filter((r) => r.owner === owner);
-    return {
-      unspent: mine.filter((r) => !r.spent).map((r) => r.resource),
-      steps: [...this.before, ...historyOf(mine).filter((s) => s.hash !== START)],
-      records: mine.map(({ resource: { nonce, randSeed }, made, spent }) => ({ nonce, randSeed, made, spent })),
-    };
+    return this.before;
   }
 
-  /** The same reading in the form the bot takes it (see src/bot/watcher.ts). */
-  async look(payAddress: string): Promise<[seen: Record<string, number>, steps: Step[]]> {
-    const { unspent, steps } = await this.account(payAddress);
-    const seen = Object.fromEntries([...balancesOf(unspent, chain)].map(([symbol, units]) => [symbol, numberOf(units, tokenCalled(chain, symbol)!)]));
-    return [seen, steps];
+  /** AnomaPay's reading server. `key`: the secret one that a question comes with. No answer: it does not know that key. */
+  async says(path: string, key: string | null, body?: any): Promise<unknown> {
+    await ready();
+    if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) this.settle(request, moment);
+    const finderOf = (secret: string) => bytesToHex(KeyPair.derivePublicKey(hexToBytes(secret as Hex) as Uint8Array<ArrayBuffer>));
+    if (path === '/add_key') {
+      if (finderOf(body.secret_key) !== body.public_key) throw new Error('The wallet has handed over two keys that do not belong together');
+      return this.handed.add(body.secret_key), { status: 'ok' };
+    }
+    if (path === '/nullifying-transactions') {
+      const nullifiers = body.nullifiers.flatMap((tag: string) => (this.marks.has(tag) ? [{ tag, transaction_hash: this.marks.get(tag)!.hash, timestamp: this.marks.get(tag)!.at }] : []));
+      return [{ chain_id: chain.chainId, nullifiers }];
+    }
+    if (!key || !this.handed.has(key)) return undefined;
+    if (path === '/sync-status') return [{ chain_id: chain.chainId, synced: true, delay: 0 }];
+    if (path !== '/tags') throw new Error(`Nobody has said what AnomaPay's reading server answers to ${path}`);
+    const finder = finderOf(key);
+    const resources = this.kept.filter((r) => r.finder === finder).map((r) => ({ resource_payload: { blob: r.written }, transaction_hash: r.made.hash, transaction_timestamp: r.made.at }));
+    return { resources: [{ chain: chain.chainId, resources }] };
+  }
+
+  /** An account, read as the bot reads it (src/bot/watcher.ts). */
+  async read(keys: ReadKeys, now: number): Promise<Account> {
+    const before = await this.meet(keys.payAddress);
+    const asked: typeof fetch = async (url, init) => {
+      const said = await this.says(new URL(String(url)).pathname, new Headers(init?.headers).get('x-discovery-key'), init?.body && JSON.parse(String(init.body)));
+      return new Response(JSON.stringify(said ?? {}), { status: said ? 200 : 401 });
+    };
+    const account = await loadSettled(new AnomaPayIndexer(undefined, asked), keys, chain, now);
+    if (!account) throw new Error('The account stands there only in half');
+    return { ...account, steps: [...before, ...account.steps.filter((s) => s.hash !== START)] };
   }
 
   /** Why the chain would not take this request. `open`: the requests whose end is not known yet. */
   wrongWith(body: any, open: Request[]): string | undefined {
     const sums = new Map<string, bigint>();
-    for (const [side, sign] of [['consumed', 1n], ['created', -1n]] as const) {
-      for (const r of sideOf(body, side)) {
-        const kind = `${r.logic_ref} ${r.label_ref}`;
-        sums.set(kind, (sums.get(kind) ?? 0n) + sign * BigInt(r.quantity));
-      }
+    for (const r of fromWire(body).resources) {
+      const [{ logicRef, labelRef, quantity }, sign] = 'consumed' in r ? [r.consumed.resource, 1n] : [r.created.resource, -1n];
+      const kind = `${logicRef} ${labelRef}`;
+      sums.set(kind, (sums.get(kind) ?? 0n) + sign * quantity);
     }
     if ([...sums.values()].some((n) => n !== 0n)) return 'the request does not add up';
-    const inUse = new Set(open.flatMap((o) => lasting(sideOf(o.body, 'consumed')).map((r) => nameOf(r.nonce, r.rand_seed))));
-    for (const r of lasting(sideOf(body, 'consumed'))) {
-      const name = nameOf(r.nonce, r.rand_seed);
-      const there = this.kept.find((k) => k.name === name);
-      if (!there) return 'a record is used that does not exist';
+    const inUse = new Set(open.flatMap((o) => usedBy(o.body).map((r) => nameOf(r.resource))));
+    for (const name of usedBy(body).map((r) => nameOf(r.resource))) {
+      if (!this.kept.some((k) => k.name === name)) return 'a record is used that does not exist';
       if (this.used.has(name)) return 'a record is used that was spent before';
       if (inUse.has(name)) return 'a record is used that is in another request already';
     }
@@ -129,25 +142,26 @@ export class HiddenRecords {
 
   /** The request has gone through. Returns how much it took out of the ordinary deposit address. */
   finish(request: Request, at: number): bigint {
-    this.unlisted.push({ request, moment: { hash: request.hash, at } });
-    for (const r of lasting(sideOf(request.body, 'consumed'))) this.used.add(nameOf(r.nonce, r.rand_seed));
+    this.unlisted.push({ request, moment: { hash: request.hash, at: Math.floor(at / 1000) } });
+    for (const r of usedBy(request.body)) this.used.add(nameOf(r.resource));
     return request.body.resources.reduce((sum: bigint, r: any) => (r.consumed?.witnessData?.TokenTransferEphemeralWrap ? sum + BigInt(r.consumed.resource.quantity) : sum), 0n);
   }
 
-  private async settle({ body }: Request, moment: Moment): Promise<void> {
-    const { kinds } = await ready();
-    const used = new Set(lasting(sideOf(body, 'consumed')).map((r) => nameOf(r.nonce, r.rand_seed)));
-    for (const k of this.kept) if (used.has(k.name)) k.spent = moment;
-    for (const r of lasting(sideOf(body, 'created'))) {
-      const resource = { isEphemeral: false, quantity: BigInt(r.quantity), logicRef: r.logic_ref, labelRef: r.label_ref, valueRef: r.value_ref, nonce: r.nonce, randSeed: r.rand_seed, nkCommitment: r.nk_commitment };
-      this.keep(r.nk_commitment, kinds.get(r.label_ref)!, resource, moment);
+  /** The reading server gets to a finished request: what it has used up, and what it has made for whom. */
+  private settle({ body }: Request, moment: Moment): void {
+    for (const r of usedBy(body)) this.marks.set(markOf(r).toHex(), moment);
+    for (const { resource, witnessData } of madeBy(body)) {
+      const names = witnessData.TokenTransferPersistent!;
+      const finder = bytesToHex(publicKey(names.receiverDiscoveryPublicKey));
+      this.write(resource, names.tokenContractAddress!, finder, publicKey(names.receiverEncryptionPublicKey), moment);
       // Whoever got something by a payment does not start with the usual amounts on top of it.
-      this.known.add(r.nk_commitment);
+      this.known.add(finder);
     }
   }
 
-  private keep(owner: string, { token, forwarder }: Kind, r: Pick<AppResource, 'isEphemeral' | 'quantity' | 'logicRef' | 'labelRef' | 'valueRef' | 'nonce' | 'randSeed' | 'nkCommitment'>, made: Moment): void {
-    const resource: AppResource = { ...r, chainId: chain.chainId, network: chain.chain, erc20TokenAddress: token.address as Hex, forwarder };
-    this.kept.push({ name: nameOf(r.nonce, r.randSeed), owner, resource, symbol: token.symbol, amount: numberOf(BigInt(r.quantity), token), made });
+  private write(r: EncodedResource, token: Hex, finder: Hex, to: Uint8Array, made: Moment): void {
+    const fits = (forwarder: Hex) => Buffer.from(calculateLabelRef(forwarder, token).toBytes()).toString('base64') === r.labelRef;
+    const written = sealed(r, { forwarder: fits(NEXT_FORWARDER) ? NEXT_FORWARDER : forwarderAddress, token }, to);
+    this.kept.push({ name: nameOf(r), finder, written, made });
   }
 }

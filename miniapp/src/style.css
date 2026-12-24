@@ -42,8 +42,13 @@ h2.part, .head { margin: 30px 4px 10px; }
 .head > :last-child:not(h2) { flex: none; }
 .link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; margin: -8px 0; color: var(--grey); font-weight: 700; font-size: .8824rem; }
 .link:active { opacity: .6; }
-/* Where there is no room for all of it on one line it breaks at a dot, never inside one of its parts. */
+/* Where there is no room for all of it on one line it breaks between two parts, never inside one of them. The dot is
+   painted on the space between them: at the end of a line the browser takes the space away, and the dot goes with it. */
 .dotted > span { white-space: nowrap; }
+.dotted > i { word-spacing: .5em; background: radial-gradient(circle closest-side, currentColor .06em, #0000 .1em) center no-repeat; }
+.dotted > i > i { font-size: 0; letter-spacing: 0; word-spacing: 0; }
+/* Where the system chooses the colours, nothing is painted. There the dot in the text is seen. */
+@media (forced-colors: active) { .dotted > i { word-spacing: 0; } .dotted > i > i { font-size: inherit; } }
 .said { font-size: .8824rem; line-height: 1.42; color: var(--grey); }
 .said b { color: var(--ink); }
 .moment { white-space: nowrap; }
@@ -129,6 +134,9 @@ h2.part + p.said { margin: -4px 4px 10px; }
 .note.bad { background: var(--down-soft); }
 .note.warn small, .note.bad small { color: inherit; }
 button.note:active { opacity: .7; }
+/* On the home screen lists of coins follow. There each sign takes the place of a coin, so that every text begins on one line. */
+:root:not([data-text='huge']) #notices > .note { display: grid; grid: auto / auto-flow; grid-template-columns: var(--coin, 44px) minmax(0, 1fr); }
+#notices > .note > :first-child { justify-self: center; }
 .hint { min-height: 1.4em; font-size: .8824rem; font-weight: 700; color: var(--down); white-space: pre-line; }
 .hint:empty { min-height: 0; }
 .hint.below:not(:empty) { margin: 6px 4px 0; }
@@ -150,6 +158,9 @@ button.note:active { opacity: .7; }
 .saying .word { margin: auto 0; padding: 20px 0; display: grid; justify-items: center; text-align: center; }
 .saying .word > .disc { margin-bottom: 20px; }
 .saying .word > * { max-width: 100%; }
+/* A short text in the middle: lines of about one length, and two sentences below each other rather than one broken in the middle. */
+.saying .word .sub, .empty .sub, .nothing .sub, .said.center { text-wrap: balance; }
+.one { display: inline-block; }
 .saying .foot { margin-top: 0; }
 .saying .note { text-align: left; margin-block: 16px; }
 
@@ -174,14 +185,14 @@ button.note:active { opacity: .7; }
 /* One card with two sides. */
 .purse { margin-top: 12px; perspective: 1400px; }
 .purse > div { display: grid; grid-template-columns: minmax(0, 1fr); transform-style: preserve-3d; transition: transform .6s cubic-bezier(.3, .8, .25, 1); }
-.purse > div > * { grid-area: 1 / 1; min-height: 176px; border-radius: 24px; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s .24s; }
+/* A face is there from the first moment it can be seen to the last. Which of the two that is, the turn itself decides. */
+.purse > div > * { grid-area: 1 / 1; min-height: 176px; border-radius: 24px; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s; }
 .purse .front { --ring: var(--on-mine); display: flex; flex-direction: column; padding: 18px 20px; background: var(--mine); color: var(--on-mine); }
 .purse .front .num { color: inherit; }
-.purse .back { display: grid; visibility: hidden; transform: rotateY(180deg); }
+.purse .back { display: grid; transform: rotateY(180deg); }
 .purse .back .paper { border-radius: 24px; }
 .purse.turned > div { transform: rotateY(180deg); }
-.purse.turned .front { visibility: hidden; }
-.purse.turned .back { visibility: visible; }
+.purse.turned .front, .purse:not(.turned) .back { visibility: hidden; transition-delay: .6s; }
 .over-sum { position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: flex-start; min-height: 24px; }
 .purse .name { font-size: .8824rem; font-weight: 700; }
 /* It reaches into the corner of the card and over the sum below, so that it is easy to hit and its sign stands in line with the rest. */
@@ -242,14 +253,14 @@ button.note:active { opacity: .7; }
 .leg .worth { grid-column: 1 / -1; min-height: 1.42em; font-size: .8824rem; font-weight: 600; color: var(--grey); }
 .token { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 172px; padding: 4px 12px 4px 7px; border-radius: 100px; background: var(--bg); font-weight: 800; line-height: 1.15; }
 button.token:not(:disabled):active { opacity: .6; }
-.flip { position: absolute; z-index: 1; left: calc(50% - 22px); top: calc(50% - 22px); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #131313; color: var(--mine); box-shadow: 0 0 0 5px var(--bg); transition: transform .25s cubic-bezier(.3, .9, .3, 1); }
+.flip { position: absolute; z-index: 1; left: calc(50% - var(--disc, 44px) / 2); top: calc(50% - var(--disc, 44px) / 2); width: var(--disc, 44px); height: var(--disc, 44px); border-radius: 50%; display: grid; place-items: center; background: #131313; color: var(--mine); box-shadow: 0 0 0 5px var(--bg); transition: transform .25s cubic-bezier(.3, .9, .3, 1); }
 button.flip:active { transform: rotate(180deg); }
 :root[data-theme='dark'] .flip { background: #000; }
 /* The same on the last look: nothing to press, everything a little closer. */
-.pair.fixed .leg { min-height: 0; padding-block: 7px 9px; }
+.pair.fixed .leg { min-height: 0; padding-block: 7px 11px; }
 .pair.fixed .figure { font-size: calc((30px + .8 * var(--more)) * var(--fit, 1)); }
 .pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
-.pair.fixed .flip { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; }
+.pair.fixed .flip { --disc: 30px; box-shadow: 0 0 0 4px var(--bg); }
 .pair + .said { padding: 0 4px; }
 .mid { color: var(--mid); }
 
@@ -271,7 +282,8 @@ button.flip:active { transform: rotate(180deg); }
 
 /* ---------- on its way ---------- */
 /* The rim of the coin fills with light as the proof is made, and the coin turns while that lasts. */
-.going .making { margin-top: auto; }
+/* It hangs from the top: a step below that says more, or a notice at the foot, moves nothing of it. */
+.going .making { margin-top: max(0px, (var(--vh) - 39.5 * var(--em, 1rem)) / 2); }
 .making { display: grid; justify-items: center; padding: 12px 0 24px; text-align: center; transition: --full 1s linear; }
 .making .disc { --s: 128px; margin-bottom: 20px; }
 .making .disc > i { animation: turn 7s ease-in-out infinite; }
@@ -357,13 +369,12 @@ button.flip:active { transform: rotate(180deg); }
 .glance :is(h2, .both small) { display: block; font-size: .7647rem; line-height: 1.5; font-weight: 700; letter-spacing: -.012em; color: var(--grey); }
 .glance b { line-height: 1.35; }
 #tell:not(:empty) { margin-top: 10px; padding-top: 10px; border-top: 1px solid #ffffff2b; }
-.short { display: flex; align-items: center; gap: 12px; width: 100%; }
-.short > span { flex: 1; min-width: 0; }
+.short { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; }
 .short > svg { color: var(--grey); }
 .short b, .short small { display: block; }
 .short small { font-size: .8235rem; line-height: 1.38; color: var(--grey); }
 .short b + small { margin-top: 2px; }
-.short .meter { margin: 2px 0 8px; }
+.short .meter { grid-column: 1 / -1; margin: 2px 0 8px; }
 .short .meter i { height: 5px; }
 button.short:active { opacity: .7; }
 /* So many coins without a face, and one of them is yours. */
@@ -445,9 +456,10 @@ button.short:active { opacity: .7; }
 .find button:active span { background: var(--ink); }
 .shelf { display: flex; justify-content: space-between; gap: 12px; font-size: .8824rem; font-weight: 800; color: var(--grey); margin: 20px 4px 8px; }
 .shelf span { padding-right: 12px; font-size: .8235rem; font-weight: 600; }
+/* A long history: a day is drawn when it comes near, and takes up its place before that. */
+.day { content-visibility: auto; contain-intrinsic-height: auto calc(var(--rows) * 68px + 50px); }
 pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(--panel); font: 500 .7059rem/1.5 ui-monospace, monospace; white-space: pre-wrap; max-height: 46dvh; overflow: auto; }
 
-.splash { display: grid; place-items: center; min-height: var(--vh); }
 .splash .mark { transform-box: fill-box; transform-origin: left; animation: strike .7s cubic-bezier(.7, 0, .2, 1) infinite alternate; }
 
 /* ---------- on top ---------- */
@@ -480,10 +492,13 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 @keyframes unfade { to { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
 @keyframes sink { to { transform: translateY(100%); } }
-@keyframes ahead { from { opacity: 0; transform: translateX(20px); } }
-@keyframes behind { from { opacity: 0; transform: translateX(-20px); } }
+/* What comes is to be seen from the first picture on. From nothing at all, every step would begin with an empty screen. */
+@keyframes ahead { from { opacity: .45; transform: translateX(20px); } }
+@keyframes behind { from { opacity: .45; transform: translateX(-20px); } }
+@keyframes swap { from { opacity: .45; transform: translateY(12px); } }
 .screen.forward { animation: ahead .24s cubic-bezier(.2, .8, .2, 1) both; }
 .screen.back { animation: behind .24s cubic-bezier(.2, .8, .2, 1) both; }
+.swap { animation: swap .32s cubic-bezier(.2, .8, .2, 1) both; }
 
 /* Low phones, and phones where Telegram's own bar takes its share. */
 @media (max-height: 760px) {
@@ -491,6 +506,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .hero .hidden { --s: 74px; }
   .gotten .disc { --s: 72px; }
   .gotten .with { margin-bottom: 12px; }
+  .gotten .with > .tick { width: 28px; height: 28px; }
   /* The one that matters stays in sight; "not now" comes with the end of the screen. */
   .foot.stick:not(.whole):has(> .bare:last-child) { bottom: -56px; }
 }
@@ -509,7 +525,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .welcome .pill { min-height: 48px; }
   .hero { min-height: 158px; }
   .leg { min-height: 78px; padding-block: 4px 6px; }
-  .pair.fixed .leg { padding-block: 4px 6px; }
+  .pair.fixed .leg { padding-block: 4px 10px; }
   .entering .pair { margin-bottom: 8px; }
   .keys { padding-top: 4px; }
   .entering .foot { padding-bottom: calc(8px + var(--bottom)); }
@@ -536,9 +552,13 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .group > * { padding-inline: 12px; }
   .group .kv { gap: 8px; }
   .group > * + *::before { inset: 0 12px auto var(--in, 12px); }
+  /* The price of a coin begins below the arrow here. */
+  button.flip { --disc: 36px; box-shadow: 0 0 0 4px var(--bg); }
+  button.flip::after { content: ''; position: absolute; inset: -4px; }
   .coin { --in: 58px; gap: 10px; }
   .coin b { font-size: .8824rem; }
   .coin > .disc { --s: 36px; }
+  #notices > .note { --coin: 36px; gap: 10px; padding-inline: 12px; }
   .words { padding: 12px 12px 12px 8px; }
   .words ol { gap: 2px 4px; }
   .words li { gap: 3px; }
@@ -602,6 +622,9 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root[data-text] .words li { font-size: calc(1rem * var(--fit, 1)); }
 
 :root[data-text='huge'] { --side: 16px; }
+:root[data-text='huge'] .pill { padding-inline: 8px; }
+/* The little wheel stands above words that need the whole width. */
+:root[data-text='huge'] .pill:is([data-busy], [aria-busy='true']) { flex-wrap: wrap; }
 :root[data-text='huge'] .foot.stick { position: static; }
 :root[data-text='huge'] .foot.two { grid-template-columns: 1fr; }
 :root[data-text='huge'] .words ol { grid-template-rows: repeat(24, auto); grid-template-columns: auto; justify-content: start; }

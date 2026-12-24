@@ -5,7 +5,7 @@ import { type Page, type Screen, copyText, needsArrow, redraw, restart, sheet, s
 import { state, t } from '../state';
 import { closeApp, inTelegram } from '../telegram';
 import { explain } from '../trouble';
-import { type Icon, type PillKind, blank, esc, icon, pill, topRow } from '../ui';
+import { type Icon, type PillKind, blank, esc, icon, pill, sentences, topRow } from '../ui';
 import { home } from './home';
 
 export interface Way {
@@ -35,7 +35,7 @@ export interface Message {
 
 export const message = (m: Message): Screen => () => {
   const page = show(`${topRow({ back: needsArrow() })}<div class="word">${m.mark ? `<span class="stampmark ${m.mark[1]}mark">${icon(m.mark[0], 30, 2.6)}</span>` : blank('l')}
-    <h1>${m.head}</h1>${m.lead ? `<p class="lead num">${m.lead}</p>` : ''}<p class="sub">${m.sub}</p>${m.more ?? ''}${m.log ? `<button data-do="log" class="link">${t().failed.log}</button>` : ''}</div>
+    <h1>${m.head}</h1>${m.lead ? `<p class="lead num">${m.lead}</p>` : ''}<p class="sub">${sentences(m.sub)}</p>${m.more ?? ''}${m.log ? `<button data-do="log" class="link">${t().failed.log}</button>` : ''}</div>
     <div class="foot">${m.ways.map((x, i) => pill(x.id, x.text, x.kind ?? (i === 0 ? 'main' : 'bare'))).join('')}</div>`, 'saying');
   for (const x of m.ways) page.on(x.id, x.go);
   if (m.log) page.acts({ log: logSheet });

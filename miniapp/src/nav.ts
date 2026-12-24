@@ -82,7 +82,7 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
   return (text, kind, act) => {
     now = act;
     here ||= document.activeElement === button;
-    button.textContent = text;
+    button.textContent = bound(text);
     button.className = kind === 'main' ? 'pill' : `pill ${kind}`;
     button.disabled = true;
     // With nothing to do but wait, it shows that something is going on.
@@ -458,10 +458,10 @@ export function toast(html: string, long = false): void {
 }
 
 /** Copies a text and says so. Some in-app browsers refuse the clipboard: then the text is shown to be selected by hand. */
-export async function copyText(text: string): Promise<void> {
+export async function copyText(text: string, said = t().copied): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`${icon('check', 18, 3)} ${t().copied}`);
+    toast(`${icon('check', 18, 3)} ${said}`);
   } catch {
     const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copy);
     s.el<HTMLTextAreaElement>('byhand').select();

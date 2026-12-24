@@ -1,11 +1,10 @@
 // Everything the browser walk, the pictures and the film need around the phone app: the app itself on its
 // dev server, the bot's own server and conversation code, and stand-ins for what lies outside.
 //
-// Real: every screen and all wallet code, the official toolkit building and signing each request,
-// the bot's server. Stand-ins: AnomaPay's transaction server (answers in the formats read from the
-// official app's code), the hidden records behind it (records.ts), the BNB Chain nodes, Telegram's
-// script (telegram-web-app.js) and the prices. One step of the wallet is replaced: opening the
-// encrypted records, because only AnomaPay's side can encrypt them.
+// Real: every screen and all wallet code, the official toolkit that builds and signs each request
+// and opens each record, the bot's server. Stand-ins: AnomaPay's two servers (they answer in the
+// formats read from the official app's code) and the encrypted records behind them (records.ts),
+// the BNB Chain nodes, Telegram's script (telegram-web-app.js) and the prices.
 // So this shows that the screens and the wallet fit together, not that AnomaPay takes a request.
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -17,11 +16,13 @@ import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
 import { signInitData } from '../../src/bot/telegram-auth.js';
-import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
+import type { ViewKeys } from '../../src/core/account.js';
+import { balancesOf } from '../../src/core/balance.js';
+import { NETWORK, SNAPSHOT, chainOf, numberOf, tokenCalled } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
 import { fromWire, judge, outOfTime } from './judge.js';
-import { HiddenRecords, type Request } from './records.js';
+import { HiddenRecords, type Request, START } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -99,8 +100,8 @@ export interface World {
   /** `usable`: questions about the fee that AnomaPay could have carried out as they were. */
   asked: { quotes: number; fees: number; durations: number; usable: number };
   quotedAmounts: bigint[];
-  /** The refusals that the walk has arranged here. The browser writes about them a moment later, and that is no error of the page. */
-  refused: Set<number>;
+  /** The refusals that the walk has arranged here: "503 https://…". The browser writes about them a moment later, and that is no error of the page. */
+  refused: Set<string>;
   errors: string[];
   /** Every request a phone in it has sent, whoever it went to, and the keys that phone has kept. */
   requests: string[];
@@ -123,13 +124,15 @@ export function goThrough(world: World): void {
 
 // ---------- the page: the real app, with two lines changed ----------
 const CHANGED: Record<string, [line: string, instead: string]> = {
-  // Opening the encrypted records of an account: the question is asked as it always is, and then the open ones are handed over.
+  // Before an account is read, it says which one it is: a new one is given what it starts with. What it did to get there is told, and not read.
   'src/core/balance.ts': [
     'export async function loadAccount(',
-    `export const loadAccount: typeof readAccount = async (indexer, keys, chain) => {
-  await readAccount(indexer, keys, chain);
-  const found = await (await fetch('https://galileo.v2.prod.heliax.app/walk?account=' + encodeURIComponent(keys.payAddress))).json();
-  return { ...found, unspent: found.unspent.map((r: any) => ({ ...r, quantity: BigInt(r.quantity) })) };
+    `export const loadAccount: typeof readAccount = async (indexer, keys, chain, how) => {
+  // The settings may fail before they are waited for.
+  Promise.resolve(chain).catch(() => undefined);
+  const before = await (await fetch('https://galileo.v2.prod.heliax.app/walk?account=' + encodeURIComponent(keys.payAddress))).json();
+  const read = await readAccount(indexer, keys, chain, how);
+  return { ...read, steps: [...before, ...read.steps.filter((s) => s.hash !== '${START}')] };
 };
 async function readAccount(`,
   ],
@@ -148,7 +151,7 @@ const withChanges = {
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const answer = (route: any, data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v)) });
-const refuse = (world: World, route: any, error: string, status: number) => (world.refused.add(status), answer(route, { error }, status));
+const refuse = (world: World, route: any, error: string, status: number) => (world.refused.add(`${status} ${route.request().url()}`), answer(route, { error }, status));
 const word = (n: bigint): Hex => `0x${n.toString(16).padStart(64, '0')}`;
 
 /** AnomaPay's transaction server and indexer. */
@@ -157,8 +160,11 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
   if (world.unread && url.host.startsWith('galileo.')) return refuse(world, route, 'Service Unavailable', 503);
-  if (url.pathname === '/walk') return answer(route, await world.records.account(url.searchParams.get('account')!));
-  if (url.host.startsWith('galileo.')) return answer(route, url.pathname === '/tags' ? { resources: [] } : url.pathname === '/sync-status' ? [{ chain_id: 56, synced: true, delay: 0 }] : { status: 'ok' });
+  if (url.pathname === '/walk') return answer(route, await world.records.meet(url.searchParams.get('account')!));
+  if (url.host.startsWith('galileo.')) {
+    const said = await world.records.says(url.pathname, req.headers()['x-discovery-key'] ?? null, req.method() === 'POST' ? req.postDataJSON() : undefined);
+    return said ? answer(route, said) : refuse(world, route, 'Unauthorized', 401);
+  }
   if (world.blocked) return refuse(world, route, 'Unavailable For Legal Reasons', 451);
   if (world.unwell) return refuse(world, route, 'Service Unavailable', 503);
   if (url.pathname === '/configuration/all') return answer(route, world.settings);
@@ -347,14 +353,15 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route('https://api.dexscreener.com/**', (r: any) => late(r).then(() => prices(world, r)));
         // The server that the page came from is asked for the time.
         await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));
-        await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(502), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));
+        await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(`502 ${r.request().url()}`), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));
       }
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
       if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
-        page.on('console', (m: any) => m.type() === 'error' && ![...world.refused].some((status) => m.text().includes(` ${status} `)) && world.errors.push(m.text().slice(0, 200)));
+        const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);
+        page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;
@@ -376,13 +383,15 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
 
   // The bot's own server and conversation, with a made-up token.
   const store = new Store();
+  const sealer = new Sealer(randomBytes(32).toString('base64'));
+  const now = o.now ?? Date.now;
   const sent: Array<{ to: number; text: string; links: string[]; reply: Reply }> = [];
   const post = (to: number, replies: Reply[]) => replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])), reply: r }));
   /** The transactions the bot was asked to read, each with the addresses to search it for. */
   const lookedUp: string[][] = [];
   const engine = new Engine({
-    store, sealer: new Sealer(randomBytes(32).toString('base64')), chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now: o.now,
-    crowd: { get marks() { return [168, 24, 12, 2, 1.5, 1, 0.5, 0].map((h) => ({ at: (o.now ?? Date.now)() - h * 3600_000, total: Math.round(COUNTED.total - (h * COUNTED.perDay) / 24) })); } },
+    store, sealer, chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now,
+    crowd: { get marks() { return [168, 24, 12, 2, 1.5, 1, 0.5, 0].map((h) => ({ at: now() - h * 3600_000, total: Math.round(COUNTED.total - (h * COUNTED.perDay) / 24) })); } },
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
@@ -395,18 +404,24 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);
+  /** The bot reads this person's account with the view-only keys that their phone has given it, and has something to say about it. */
+  const news = async (id: number, world: World): Promise<Reply[]> => {
+    const { payAddress, sealedViewKeys } = store.user(id).account!;
+    const { unspent, steps } = await world.records.read({ ...(JSON.parse(sealer.open(sealedViewKeys)) as ViewKeys), payAddress }, now());
+    return engine.onBalances(id, Object.fromEntries([...balancesOf(unspent, chain)].map(([symbol, units]) => [symbol, numberOf(units, tokenCalled(chain, symbol)!)])), steps);
+  };
   return {
     web: `http://localhost:${ports.web}/`,
-    engine, store, sent, lookedUp, gas,
-    /** The bot reads this person's account, as its watcher does, and says what there is to say about it. */
+    engine, store, sent, lookedUp, gas, news,
+    /** The same, and it says it in the chat. */
     async look(id: number, world: World): Promise<string[]> {
-      const news = await engine.onBalances(id, ...(await world.records.look(store.user(id).account!.payAddress)));
-      post(id, news);
-      return news.map((r) => r.text);
+      const replies = await news(id, world);
+      post(id, replies);
+      return replies.map((r) => r.text);
     },
-    /** What Telegram adds to the address when it opens the app for this person. Before version 9.0 it kept no keys. */
-    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN, name = 'T') =>
-      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: name, language_code: lang }, token))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
+    /** What Telegram adds to the address when it opens the app for this person, now or `ago` seconds ago. Before version 9.0 it kept no keys. */
+    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN, name = 'T', ago = 0) =>
+      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: name, language_code: lang }, token, Math.floor(Date.now() / 1000) - ago))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
     /** The phone app: open `web` in it. */
     async phone(world: World, o: Look = {}) {
       const page = await browser.window(o, world);

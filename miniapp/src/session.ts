@@ -213,11 +213,11 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
  */
 export async function newAccount(): Promise<Wallet> {
   const { value } = await recall(SEED_KEY, isSeed);
-  return openWallet(value ? seedOf(value) : newSeed());
+  return value ? openWallet(seedOf(value)) : secondAccount();
 }
 
 /** A fresh account next to the present one, whose key is put aside (see otherAccounts). */
-export const secondAccount = (): Promise<Wallet> => openWallet(newSeed());
+export const secondAccount = async (): Promise<Wallet> => (await openWallet(newSeed())).isNew();
 
 /** Lets Telegram bring back the key of an earlier installation. False when it does not. */
 export async function wakeAccount(): Promise<boolean> {
@@ -397,6 +397,8 @@ export function look(maxAge = 0): Promise<Look> {
   const p = purse();
   if (last?.purse === p && ago(last.at) < maxAge) return last.look;
   const read = async (): Promise<Look> => {
+    // What the coins cost is known elsewhere, and need not wait until it is known how many there are.
+    if (p.likely) void marketOf(p.likely, [CASH_SYMBOL]);
     const bal = await p.balances();
     const { chain, bySymbol, costs } = bal;
     if (!bal.torn) entry.whole = bal;

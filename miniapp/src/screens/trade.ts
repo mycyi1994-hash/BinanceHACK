@@ -9,7 +9,7 @@ import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, marketOf } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { blank, coin, disc, esc, figure, group, icon, label, pill, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
+import { blank, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
@@ -61,7 +61,7 @@ export function trade(first: Side, wanted?: string): Screen {
     if (!token) {
       const others = usable.holdings.some((h) => h.symbol !== CASH_SYMBOL);
       const [head, sub] = side === 'buy' ? [w.noOffer, w.noOfferSub] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
-      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1><p class="sub">${sub}</p></div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
+      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1><p class="sub">${sentences(sub)}</p></div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
       attach(page);
       page.on('other', () => turn('buy'));
       return page;
@@ -176,7 +176,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     clearTimeout(pause);
     // Half a Korean syllable is in no name. What was found stays until the rest of it had time to come.
     if (!html && typing) return void (pause = setTimeout(draw, 400));
-    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${buying ? w.noneSub : w.noneMine}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
+    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${sentences(buying ? w.noneSub : w.noneMine)}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
     page.fill('count', !query ? '' : html ? w.found(found.reduce((n, s) => n + s.list.length, 0)) : w.none);
   };
   draw();

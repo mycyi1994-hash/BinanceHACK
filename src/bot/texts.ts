@@ -20,7 +20,7 @@ import { widthOf } from './reply.js';
 const MINUTES = ORDER_LIFETIME_MS / 60_000;
 
 /** What stands where a stranger would look for a name. The word is for whoever hears the message read out. */
-const bar = (word: string, length = 6) => `${'█'.repeat(length)} (${word})`;
+const bar = (word: string) => `██████ (${word})`;
 
 const USDT = (n: number) => `${cash(n)} USDT`;
 const title = (c: Coin) => esc(c.shelf === 'stock' ? `${c.name} (${c.symbol})` : c.short === c.name ? c.short : `${c.name} (${c.short})`);
@@ -322,7 +322,7 @@ const en = {
     now: 'right now',
     atAddress: (n: number) => `${USDT(n)} at your deposit address`,
     left: (n: number) => `\n… and ${n} more. The wallet shows them all.`,
-    hidden: `\n\nTrader, balance, coins: ${bar('hidden', 3)}`,
+    hidden: `\n\nTrader, balance: ${bar('hidden')}`,
     practice: '\n\n<i>The first pretend money counts as put in a week ago. Practice never reaches the public record.</i>',
     /** Said of an order before it is made. */
     ahead: 'A stranger could easily link this to you.',
@@ -666,7 +666,7 @@ const ko: Words = {
     now: '지금',
     atAddress: (n) => `입금 주소에 ${USDT(n)}`,
     left: (n) => `\n… 그 밖에 ${n}개. 지갑에서 모두 볼 수 있습니다.`,
-    hidden: `\n\n거래한 사람, 잔고, 가진 코인: ${bar('가려짐', 3)}`,
+    hidden: `\n\n거래한 사람과 잔고: ${bar('가려짐')}`,
     practice: '\n\n<i>처음 받은 가짜 돈은 일주일 전에 넣은 것으로 쳤습니다. 연습은 공개 기록에 남지 않습니다.</i>',
     ahead: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.',
     better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',

@@ -50,8 +50,8 @@ function textUnder({ what: w, practice }: Job, ordinary: boolean): string {
 function verdict({ found, practice }: Job): string {
   if (!found) return '';
   const say = SHARED[state.lang].eye;
-  const { level } = found;
-  const said = [practice ? say.unreal : '', say.level[level], say.provided(found)].filter(Boolean).join(' ');
+  const { level } = found, answer = say.level[level];
+  const said = [practice ? `${say.unreal} ${answer[0].toLowerCase()}${answer.slice(1)}` : answer, say.provided(found)].filter(Boolean).join(' ');
   return `<button class="row" data-do="others"><span><b>${t().eye.could}</b><small class="found" data-level="${level}">${said}</small></span>${icon('chev', 18)}</button>`;
 }
 

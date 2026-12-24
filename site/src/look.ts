@@ -1,6 +1,6 @@
 // The part "Now look yourself up" as HTML: what everybody finds at an address, and next to it what
 // is left of that with AnomaEASY. Like page.ts it touches no browser; stranger.ts fills it.
-import { barOf, esc, icon, kv } from '../../miniapp/src/marks';
+import { barOf, bound, esc, icon, kv } from '../../miniapp/src/marks';
 import { dateText } from '../../src/bot/texts';
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL, isNameless } from '../../src/core/config';
@@ -159,12 +159,12 @@ export function cards(lang: Lang, s: Seen): string {
   const over = (lines: Line[]) => bar(Math.min(15, Math.max(4, ...lines.map((l) => Math.round((l.text.length + (l.at?.length ?? 0) * 0.8) * 0.56)))));
   const card = (kind: 'naked' | 'hidden', head: string, rows: string[], note: string) =>
     `<div class="answer ${kind}"><h3>${head}</h3><div class="paper${kind === 'naked' ? ' naked' : ''}">${rows.join('')}</div><div class="notes-of">${note}</div></div>`;
-  return (
+  return bound(
     card('naked', s.heads[0], s.rows.map((r) => kv(r.label, open(r.lines))), s.notes[0]) +
-    card('hidden', s.heads[1], s.instead?.map((label) => kv(label, bar(8))) ?? s.rows.map((r) => kv(r.label, r.left ? `<span>${esc(r.left)}</span>` : over(r.lines))), s.notes[1])
+    card('hidden', s.heads[1], s.instead?.map((label) => kv(label, bar(8))) ?? s.rows.map((r) => kv(r.label, r.left ? `<span>${esc(r.left)}</span>` : over(r.lines))), s.notes[1]),
   );
 }
-export const caption = (s: Seen): string => `<h3>${s.title}</h3><p>${s.text}</p>`;
+export const caption = (s: Seen): string => bound(`<h3>${s.title}</h3><p>${s.text}</p>`);
 
 export const look = (lang: Lang): string => {
   const w = SITE[lang].look;

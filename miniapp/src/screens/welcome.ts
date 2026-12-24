@@ -6,7 +6,7 @@ import { botWatches, linkQuietly, newAccount, notWatched, setLang, setWordsCheck
 import { state, t } from '../state';
 import { closeApp, inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
-import { blank, coin, disc, esc, group, icon, kv, logo, paper, pill, remark, steps, topRow } from '../ui';
+import { blank, coin, disc, esc, group, icon, kv, logo, paper, pill, remark, sentences, steps, topRow } from '../ui';
 import { restore, words } from './backup';
 import { home, toPractice } from './home';
 import { type Way, message } from './message';
@@ -50,7 +50,7 @@ function first(): void {
 }
 
 /** What the bot gets when a new account is opened. It stands where the account is opened, so nobody hears it afterwards. */
-const openNote = (): string => (inTelegram ? `<p class="said center">${t().welcome.openNote}</p>` : '');
+const openNote = (): string => (inTelegram ? `<p class="said center">${sentences(t().welcome.openNote)}</p>` : '');
 
 /** `instead`: the person has read that the bot then stops watching the old account. */
 async function openNew(page: Page, instead = false): Promise<void> {

@@ -4,6 +4,7 @@ import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
 import { amount, cash, dollars, held, inGroups, percent } from '../../src/core/format';
 import { datesIn } from '../../src/core/lang';
+import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
 import { barOf, bound, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
@@ -53,8 +54,8 @@ export const nums = (rows: string[]) => `<ol class="nums" role="list">${rows.map
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
   `<${o.act ? `button data-do="${o.act}"` : 'div'} class="note${o.kind ? ` ${o.kind}` : ''}">${icon(name)}<span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.act ? icon('chev', 18) : ''}</${o.act ? 'button' : 'div'}>`;
 
-/** A notice that is one sentence and nothing more. */
-export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div class="note sentence${kind ? ` ${kind}` : ''}">${icon(name)}<span>${text}</span></div>`;
+/** A notice that is a sentence or two and nothing more. */
+export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div class="note sentence${kind ? ` ${kind}` : ''}">${icon(name)}<span>${sentences(text)}</span></div>`;
 
 /** Two choices next to each other with a thumb that slides between them. */
 export const segments = (id: string, name: string, labels: [string, string], at: 0 | 1, extra = '') =>
@@ -102,10 +103,14 @@ export function change(pct: number): string {
   const text = percent(pct);
   return text === '0%' ? `<span>${text}</span>` : `<span class="${pct < 0 ? 'down' : 'up'}">${text}</span>`;
 }
-/** Short things next to each other with a dot between them. In larger text they stand below each other, and the dot goes. */
+/**
+ * Short things next to each other with a dot between them. Where a line ends between two of them there is none: it is
+ * drawn on the space, which the browser drops there, see `.dotted`. The dot in the text is for those who listen.
+ * In larger text the things stand below each other. So each of them may begin a line, and begins like one.
+ */
 export const dotted = (...parts: string[]): string => {
-  const said = parts.filter(Boolean);
-  return said.length > 1 ? `<span class="dotted">${said.map((x) => `<span>${x}</span>`).join('<i> · </i>')}</span>` : (said[0] ?? '');
+  const said = parts.filter(Boolean).map(cap);
+  return said.length > 1 ? `<span class="dotted">${said.map((x) => `<span>${x}</span>`).join('<i> <i>·\u00a0</i></i>')}</span>` : (said[0] ?? '');
 };
 /** What a sale has brought over what the coins had cost. */
 export const outcomeOf = (got: number, cost: number): string => dotted(signed(got - cost), change((got / cost - 1) * 100));
@@ -184,6 +189,12 @@ export function keepFitting(): void {
   document.fonts.addEventListener('loadingdone', again);
   sizeText(letter);
 }
+
+/** Two short sentences in the middle of a screen: where they do not fit on one line, each has its own. Of more it makes a paragraph like any other. */
+export const sentences = (text: string): string => {
+  const said = text.split('. ');
+  return said.length === 2 && !text.includes('<') ? `<span class="one">${said[0]}.</span> <span class="one">${said[1]}</span>` : text;
+};
 
 const groups = (list: string[]) => `<span class="addr">${list.map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
 /** An address that can be compared by eye. */

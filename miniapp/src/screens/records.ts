@@ -1,6 +1,7 @@
 // Everything that happened in the account, by date. It stands nowhere in public: this phone works it
 // out from the account's own keys, see src/core/history.ts, and a bot that watches does the same.
 import { type Leg, CASH_SYMBOL } from '../../../src/core/config';
+import { plain } from '../../../src/core/format';
 import { costOfSold } from '../../../src/core/history';
 import { textOf } from '../../../src/core/html';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
@@ -10,7 +11,7 @@ import { type Note, noteOf } from '../notes';
 import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { blank, coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, outcomeOf, pill, signed, small, stamp, timeOf, topRow } from '../ui';
+import { blank, coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, outcomeOf, pill, sentences, small, stamp, timeOf, topRow } from '../ui';
 import { withLook } from './looking';
 
 /** The coin a step is about: for a trade the one that is not cash. */
@@ -74,36 +75,45 @@ export function recordSheet(past: Past[], at: number): void {
   ];
   const page = sheet(
     `<h2>${titleOf(s)}</h2><p class="said num">${momentOf(s.at)}</p>
-     ${group(rows.map((x) => x || ''))}<p class="said below">${openIn(s, n)}</p>
-     ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${t().receipt.openNote}</p></div>` : ''}`,
+     ${group(rows.map((x) => x || ''))}<p class="said below">${sentences(openIn(s, n))}</p>
+     ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${sentences(t().receipt.openNote)}</p></div>` : ''}`,
     textOf(titleOf(s)),
   );
   page.on('open', () => openLink(recordUrl(s.hash!)));
 }
 
-/** The whole list as text, for a spreadsheet: one line each, separated by tabs. */
-export function asText(past: Past[]): string {
+/**
+ * The whole list for a spreadsheet: a line for each step, the oldest first, and a tab between two columns.
+ * A number stands alone, so that one can calculate with it, and beside it what it is a number of.
+ */
+export function asTable(past: Past[]): string {
   const w = t().records;
+  // Sums of what the chain says are off by a hair here and there.
+  const exact = (n: number) => plain(Number(n.toPrecision(12)));
+  const pair = (l?: Leg) => (l ? [exact(l.amount), l.symbol] : ['', '']);
   const rows = past.map((s, at) => {
-    const n = noteOf(s.hash);
-    const cost = costIn(past, at);
-    return [stamp(s.at), titleOf(s), s.paid ? leg(s.paid.amount, s.paid.symbol) : '', s.got ? leg(s.got.amount, s.got.symbol) : '', cost ? signed(s.got!.amount - cost) : '', n ? feeIn(n) : '', n?.seconds ?? '', s.hash ?? ''].map((x) => textOf(String(x))).join('\t');
+    const [n, cost] = [noteOf(s.hash), costIn(past, at)];
+    return [
+      stamp(s.at), `${textOf(titleOf(s))}${s.withFee ? ` (${w.withFee})` : ''}`, ...pair(s.paid), ...pair(s.got), cost ? exact(s.got!.amount - cost) : '',
+      ...(typeof n?.fee === 'string' ? [n.fee, ''] : pair(n?.fee)), n?.seconds ?? '', s.hash ? recordUrl(s.hash) : '',
+    ];
   });
-  return [['', '', w.pay, t().paper.got, t().coin.result, w.fee, w.took, 'BNB Chain'].join('\t'), ...rows].join('\n');
+  const heads = ['', '', w.pay, '', t().paper.got, '', `${t().coin.result} (${CASH_SYMBOL})`, w.fee, '', w.tookIn, w.onRecord];
+  return [heads, ...rows].map((row) => row.join('\t')).join('\n');
 }
 
 export function records(): void {
   const w = t().records;
-  const top = () => `${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub said">${state.practice ? w.pretend : botWatches() ? w.mineAndBot : w.mine}</p>`;
+  const top = () => `${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub said">${sentences(state.practice ? w.pretend : botWatches() ? w.mineAndBot : w.mine)}</p>`;
   withLook(top, ({ seen: { past } }) => {
     const days = new Map<string, string[]>();
     past.map((s, i) => [s, i] as const).reverse().forEach(([s, i]) => {
       const day = dayOf(s.at);
       days.set(day, [...(days.get(day) ?? []), stepRow(s, i, timeOf(s.at))]);
     });
-    const list = [...days].map(([day, rows]) => `<h2 class="shelf">${day}</h2>${group(rows)}`).join('');
+    const list = [...days].map(([day, rows]) => `<div class="day" style="--rows:${rows.length}"><h2 class="shelf">${day}</h2>${group(rows)}</div>`).join('');
     const page = show(`${top()}<div id="list">${list || `<div class="empty">${blank('l')}<p class="sub">${w.empty}</p></div>`}</div><div class="foot">${past.length ? pill('copyall', w.copyAll, 'soft') : ''}</div>`);
-    page.on('copyall', () => copyText(asText(past)));
+    page.on('copyall', () => copyText(asTable(past), w.copied));
     page.acts({ record: (at) => recordSheet(past, Number(at)) });
     return page;
   });

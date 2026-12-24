@@ -8,7 +8,7 @@ import type { Page } from './nav';
 import type { Wanted } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
-import { coin, fit, icon, label, owned, pill, side } from './ui';
+import { bound, coin, fit, icon, label, owned, pill, side } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -251,7 +251,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
     page.el('amount').setAttribute('aria-invalid', String(wrong !== ''));
     if (next) {
       next.disabled = units <= 0n || units > have;
-      next.textContent = why || goesOn;
+      next.textContent = bound(why || goesOn);
       next.classList.toggle('why', why !== '');
     }
     for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {

@@ -5,13 +5,13 @@
 import type { Hex } from 'viem';
 import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
-import { balancesOf, loadSettled, weigh } from '../core/balance.js';
+import { type Opened, balancesOf, loadSettled, weigh } from '../core/balance.js';
 import { balancesAt } from '../core/chain.js';
 import { type ChainSettings, cashToken, numberOf, tokenCalled } from '../core/config.js';
 import type { Engine } from './engine.js';
 import { reasonOf } from './operator.js';
 import type { Post } from './post.js';
-import type { Records } from './records.js';
+import type { Account, Records } from './records.js';
 import type { Sealer } from './store.js';
 
 export interface WatcherOptions {
@@ -50,6 +50,8 @@ export class Watcher {
   private now: () => number;
   /** When each person last wrote, pressed or opened something. In memory only. */
   private lastHere = new Map<number, number>();
+  /** What has been opened of each account. In memory only, and gone with the account. */
+  private opened = new WeakMap<Account, Opened>();
   private startedAt: number;
   private round = 0;
   private planned = new Map<number, Array<ReturnType<typeof setTimeout>>>();
@@ -95,7 +97,9 @@ export class Watcher {
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
-    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now());
+    const opened: Opened = this.opened.get(account) ?? new Map();
+    this.opened.set(account, opened);
+    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now(), opened);
     if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
     const u = this.o.store.user(userId);

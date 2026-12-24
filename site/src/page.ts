@@ -61,7 +61,8 @@ export const EXAMPLE_SLIP = { time: '18:42:07', paid: '3 USDT', got: '742,500 PE
 /** One entry of the public record: a page of black glass, with a bar where a name would be. */
 export const slip = (lang: Lang, s: Slip): string => {
   const w = SITE[lang].paper;
-  return `<div class="paper draw"><div class="cap"><span>${w.cap}</span><span>${w.anyone}</span></div>${kv(w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`)}${kv(w.paid, esc(s.paid))}${kv(w.got, esc(s.got))}${kv(w.trader, barOf(w.hidden))}</div>`;
+  const rows = [kv(w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`), kv(w.paid, esc(s.paid)), kv(w.got, esc(s.got)), kv(w.trader, barOf(w.hidden))];
+  return bound(`<div class="paper draw"><div class="cap"><span>${w.cap}</span><span>${w.anyone}</span></div>${rows.join('')}</div>`);
 };
 
 /** It stays at the top. Once the buttons of the first screen are out of sight, it has them too: see `past` in main.ts. */
@@ -161,11 +162,11 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
   const text = w.dots(made, each);
   return {
     level: v.level,
-    say: `<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`,
-    dots: text,
+    say: bound(`<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`),
+    dots: bound(text),
     crowd: crowd(made, each, text),
-    counted: (counted ? w.counted : w.older)(many(c.day), many(c.week)),
-    waited: w.waits[wait],
+    counted: bound((counted ? w.counted : w.older)(many(c.day), many(c.week))),
+    waited: bound(w.waits[wait]),
   };
 }
 /**
@@ -260,7 +261,7 @@ export const FALL: Fall = { symbol: 'PEPE', pct: DEFAULT_RULES.stopLossPct! + 2 
 /** What the button there says. Without a fall there is only the way back to the chat. */
 export const fallText = (lang: Lang, fall: Fall | undefined): string => {
   const w = SITE[lang].first;
-  return (fall ? w.fall(esc(coinLabel(coin(fall.symbol, lang))), fall.pct) : w.chat) + icon('up', 18, 2.6);
+  return bound(fall ? w.fall(esc(coinLabel(coin(fall.symbol, lang))), fall.pct) : w.chat) + icon('up', 18, 2.6);
 };
 
 /** Three of the bot's own messages on a locked phone, the newest on top. The numbers are examples. */
@@ -305,7 +306,7 @@ const first = (lang: Lang): string => {
 /** How few they are, in the number of the last seven days. */
 export const fewOthers = (lang: Lang, counted?: Crowd): string => {
   const w = SITE[lang].limits;
-  return (counted ? w.few : w.fewThen)(stepsIn((counted ?? COUNTED).week).toLocaleString('en-US'));
+  return bound((counted ? w.few : w.fewThen)(stepsIn((counted ?? COUNTED).week).toLocaleString('en-US')));
 };
 
 const limits = (lang: Lang): string => {

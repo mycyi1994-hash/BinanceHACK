@@ -4,6 +4,7 @@
    Nata Sans, Wanted Sans and the signs on the coins: SIL Open Font License, see fonts/OFL.txt. */
 @font-face { font-family: 'Nata Sans'; src: url('./fonts/nata-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'Wanted Sans'; src: url('./fonts/wanted-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: 'Wanted Few'; src: url('./fonts/wanted-few.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'Coin Faces'; src: url('./fonts/coin-faces.woff2') format('woff2'); font-display: swap; }
 
 :root {
@@ -21,6 +22,8 @@
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --vh: 100vh;
+  /* Who draws what Nata Sans does not have. */
+  --others: 'Wanted Sans';
   --quick: cubic-bezier(.4, 0, .2, 1);
   /* How many pixels larger than usual the text is. Whatever is large already grows by less than all else, as Apple's own titles do: 28 points become 58 where 17 become 53. */
   --more: calc(1rem - 17px);
@@ -28,6 +31,8 @@
   --sign: min(var(--em, 1rem), 29px);
   color-scheme: light;
 }
+/* An arrow or two and the word 한국어: for that nobody has to load all of Korean. */
+:root[lang='en'] { --others: 'Wanted Few'; }
 :root[data-theme='dark'] {
   --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a;
   --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192;
@@ -49,7 +54,7 @@ html { background: var(--bg); font-size: 106.25%; }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 @supports (height: 100dvh) { :root { --vh: 100dvh; } }
 body {
-  margin: 0; font: 500 1rem/1.42 'Nata Sans', 'Wanted Sans', -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
+  margin: 0; font: 500 1rem/1.42 'Nata Sans', var(--others), -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
   color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
@@ -84,7 +89,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .pill.bare { background: none; color: var(--ink); min-height: 48px; font-weight: 700; }
 .pill.alarm { background: var(--naked); color: #fff; }
 /* It is working on something: a small wheel next to what it says. */
-.pill[data-busy]::before, .pill[aria-busy='true']::before { content: ''; width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: wheel .8s linear infinite; }
+.pill[data-busy]::before, .pill[aria-busy='true']::before { content: ''; flex: none; width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: wheel .8s linear infinite; }
 @keyframes wheel { to { transform: rotate(1turn); } }
 
 /* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
@@ -176,7 +181,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */
-.wait { display: inline-block; height: .8em; vertical-align: -.06em; border-radius: 6px; background: linear-gradient(90deg, #8a7f8038 25%, #8a7f8018 50%, #8a7f8038 75%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.wait { display: inline-block; max-width: 100%; height: .8em; vertical-align: -.06em; border-radius: 6px; background: linear-gradient(90deg, #8a7f8038 25%, #8a7f8018 50%, #8a7f8038 75%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
 .come { animation: come .32s cubic-bezier(.2, .8, .2, 1) both; }

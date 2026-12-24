@@ -90,6 +90,8 @@ export interface Done {
 
 export interface Purse {
   readonly practice: boolean;
+  /** The settings that `chain` will most likely come back with. Nobody has to wait for these. */
+  readonly likely?: ChainSettings;
   chain(): Promise<ChainSettings>;
   balances(): Promise<Balances>;
   prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap>;

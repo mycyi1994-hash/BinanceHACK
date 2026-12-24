@@ -9,7 +9,7 @@ import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { aftermath, priceGone } from '../trouble';
-import { coin, disc, dotted, note, pill, remark, steps, topRow } from '../ui';
+import { coin, disc, dotted, note, pill, remark, sentences, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat } from './message';
 import { over } from './order';
@@ -74,7 +74,7 @@ function onItsWay(j: Job): void {
   const below = () => {
     // Pretend money is there in a few seconds.
     if (j.practice) return '';
-    if (j.told === undefined) return `<p class="said center">${w.stay}</p>`;
+    if (j.told === undefined) return `<p class="said center">${sentences(w.stay)}</p>`;
     if (!isNoted(j) && !(inTelegram && j.told)) return remark('alert', w.unkept, 'warn');
     return note('bell', inTelegram && j.told ? w.closeChat : w.closeWeb) + pill(way.id, way.text, 'soft');
   };
@@ -109,11 +109,11 @@ const pending: Screen = () => {
   /** What is known so far. It may have arrived or not, and if it has, AnomaPay may be at it still. */
   const known = () => {
     const { accepted, heard } = job()!;
-    return !accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub;
+    return sentences(!accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub);
   };
   message({
     head: w.head, lead: dealOf(job()!.what), sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
-    more: `<div class="notices">${remark('alert', w.warn, 'warn')}</div><p class="sub">${w.then}</p>`,
+    more: `<div class="notices">${remark('alert', w.warn, 'warn')}</div><p class="sub">${sentences(w.then)}</p>`,
     ways: [
       { id: 'ask', text: w.ask, go: async () => {
         await askAgain();

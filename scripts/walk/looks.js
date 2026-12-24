@@ -85,11 +85,32 @@
 
   // ---------- text ----------
   const lines = [];
+  /**
+   * What somebody typed or could type, the 24 words, a state as Telegram writes it, and what goes on from the amount
+   * in front of it. All else that stands by itself begins with a capital letter.
+   */
+  const AS_IT_IS = '.words, .choices, #near, .long, .addr, pre, code, .me, [data-say], #chips, #prices, .cases dd';
+  /** Whether a text begins something: a line, a cell, a button. In a row, what stands beside bare text goes on with it, and below it does not. */
+  const begins = (node) => {
+    const runsOn = (x) => x.nodeType === Node.TEXT_NODE || (/^(inline|contents)/.test(getComputedStyle(x).display) && !x.matches('br, .dotted > span'));
+    const inRow = (x) => /flex/.test(getComputedStyle(x).display) && getComputedStyle(x).flexDirection.startsWith('row');
+    const before = (x) => {
+      let b = x.previousSibling;
+      while (b && !b.textContent.trim() && b.nodeName !== 'BR') b = b.previousSibling;
+      return b;
+    };
+    let part = node;
+    while (runsOn(part.parentElement)) part = part.parentElement;
+    const box = part.parentElement, inBox = before(part), beside = before(box);
+    return !(inBox && (runsOn(inBox) || inRow(box))) && !(beside?.nodeType === Node.TEXT_NODE && inRow(box.parentElement));
+  };
   const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode, el = node.parentElement;
     if (!node.textContent.trim() || !el || !seen(el) || el.closest('script, style, noscript, [aria-hidden=true] .ghost, option')) continue;
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
+    // For the ear alone. What the eye sees in its place is painted, see `.dotted`, and is looked at below.
+    if (el.matches('.dotted > i > i')) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     for (const whole of range.getClientRects()) {
@@ -99,6 +120,7 @@
       if (!slides(el) && !el.closest('.coins') && (r.left < EDGE - 0.5 || r.right > W - EDGE + 0.5)) found.add(`edge: ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     }
     if (size < SMALLEST) found.add(`tiny: ${name(el)} is ${size} px`);
+    if (/^\s*[a-z]/.test(node.textContent) && lines.at(-1)?.node === node && !el.closest(AS_IT_IS) && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
     // Addresses and the log may break anywhere. A word, a name or a number may not, and what Korean adds to a word stays with it.
     if (!el.closest('.long, .addr, pre, code'))
       for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
@@ -108,6 +130,21 @@
         const tops = [...part.getClientRects()].filter((r) => r.width > 1).map((r) => r.top);
         if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}`);
       }
+    // Where a line ends, nothing is parted that belongs together, see `bound` in miniapp/src/marks.ts.
+    if (!el.closest('.long, .addr, pre, code')) {
+      const words = [...node.data.matchAll(/[^\s\u00a0]+/g)];
+      // After "<b>승인</b>" it begins with the rest of a word, which is none of its own.
+      const goesOn = /^\S/.test(node.data) && node.previousSibling?.nodeType === 1 && getComputedStyle(node.previousSibling).display.startsWith('inline');
+      const topOf = (i) => { const one = document.createRange(); one.setStart(node, i); one.setEnd(node, i + 1); return one.getBoundingClientRect().top; };
+      words.slice(1).forEach((next, i) => {
+        const [a, b] = [goesOn && !i ? '' : words[i][0], next[0]];
+        const leans = /^(?:수(?:는|도|만)?|때(?:는|도|만|마다|까지)?|뒤(?:에|로)?|번(?:에|만|째)?|데|지|중|것\S*)[.,]?$/;
+        const parted = leans.test(b) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !leans.test(a) && !/^\d/.test(b)) || (/\d$/.test(a) && /^\p{L}/u.test(b));
+        // As wide as this there is not always a line for it.
+        const wide = () => [words[i], next].reduce((n, w) => { const one = document.createRange(); one.setStart(node, w.index); one.setEnd(node, w.index + w[0].length); return n + one.getBoundingClientRect().width; }, size / 3);
+        if (parted && topOf(next.index) - topOf(words[i].index + a.length - 1) > size * 0.6 && wide() < size * 6.8) found.add(`parted: “${a} / ${b}” in ${name(el)}`);
+      });
+    }
     // A dot between two things belongs between them, not at the end of a line or in front of the next.
     for (const dot of node.textContent.matchAll(/·/g)) {
       const all = document.createTreeWalker(el.closest('p, li, h1, h2, h3, small, button, div') ?? el, NodeFilter.SHOW_TEXT);
@@ -132,6 +169,23 @@
     if (!seen(f) || !f.placeholder || f.value || f.closest('.shut')) continue;
     const ratio = poorest(getComputedStyle(f, '::placeholder').color, f);
     if (tooFaint(ratio, getComputedStyle(f))) found.add(`faint: the hint of ${name(f)} has ${ratio.toFixed(2)} : 1`);
+  }
+  // The dot that is painted between two things: on one line with both of them, or not there at all.
+  for (const gap of top.querySelectorAll('.dotted > i')) {
+    if (!seen(gap)) continue;
+    if (getComputedStyle(gap).backgroundImage === 'none' && parseFloat(getComputedStyle(gap.firstElementChild ?? gap).fontSize) < SMALLEST) found.add(`painted dot: none is drawn in ${name(gap.parentElement)}, and none written`);
+    const middle = (r) => (r.top + r.bottom) / 2, [before, after] = [[...gap.previousElementSibling.getClientRects()].at(-1), gap.nextElementSibling.getClientRects()[0]];
+    for (const r of gap.getClientRects()) if (r.width > 1 && [before, after].some((x) => Math.abs(middle(x) - middle(r)) > r.height * 0.6)) found.add(`painted dot: a line of ${name(gap.parentElement)} begins or ends with one`);
+  }
+  // The arrow between what is given and what is got lies on both, but on no figure. What letters leave free above and below them does not count.
+  for (const el of top.querySelectorAll('.pair .flip')) {
+    const r = el.getBoundingClientRect(), ring = /(\d+)px\)?$/.exec(getComputedStyle(el).boxShadow.replace(/rgba?\([^)]*\)/, '').trim())?.[1] ?? 0;
+    const [x, y, far] = [r.left + r.width / 2, r.top + r.height / 2, r.width / 2 + Number(ring)];
+    for (const { el: text, r: t } of lines) {
+      if (el.contains(text)) continue;
+      const near = (v, from, to) => Math.max(from - v, 0, v - to);
+      if (Math.hypot(near(x, t.left, t.right), near(y, t.top + t.height * 0.22, t.bottom - t.height * 0.24)) < far - 0.5) found.add(`covered: the arrow lies on ${name(text)}`);
+    }
   }
   // Two texts on one spot. The ends of a line may touch.
   for (let i = 0; i < lines.length; i++)
@@ -161,13 +215,19 @@
     if (getComputedStyle(el).display === 'inline' || (el.parentElement.localName !== 'div' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))) continue;
     // Half out of its window, it is waiting to be pulled in.
     if (left(r, el.parentElement).height < r.height - 1 || r.top < under(el) || covered(r, el)) continue;
-    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
-    const reach = (dx, dy) => { let n = 0; while (n < FINGER / 2 && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };
-    if (!hits(x, y)) continue;
-    const [w, h] = [reach(-1, 0) + reach(1, 0), reach(0, -1) + reach(0, 1)];
-    // A place that begins between two pixels loses one of them here, but not under a finger.
-    if (Math.max(w, Math.min(r.width, FINGER)) < FINGER - 1 || h < FINGER - 1) found.add(`small: ${name(el)} can be hit on ${Math.round(Math.max(w, Math.min(r.width, FINGER)))} × ${Math.round(h)}`);
+    /** How wide and how high it can be hit around a point on its middle line. A place that begins between two pixels loses one of them here, but not under a finger. */
+    const room = (y, far) => {
+      const x = r.left + r.width / 2;
+      const reach = (dx, dy) => { let n = 0; while (n < far && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };
+      return hits(x, y) ? [Math.max(reach(-1, 0) + reach(1, 0), Math.min(r.width, FINGER)), reach(0, -1) + reach(0, 1)] : [0, 0];
+    };
+    const enough = ([w, h]) => w >= FINGER - 1 && h >= FINGER - 1;
+    const middle = room(r.top + r.height / 2, FINGER / 2);
+    if (!middle[0] || enough(middle)) continue;
+    // A high field with a smaller button in its corner is hit above that.
+    if (r.height > 2 * FINGER && [0.25, 0.75].some((part) => enough(room(r.top + r.height * part, FINGER)))) continue;
+    found.add(`small: ${name(el)} can be hit on ${middle.map(Math.round).join(' × ')}`);
   }
 
   // ---------- for those who listen, and those who go by keyboard ----------

@@ -120,16 +120,16 @@ export class PracticeWallet implements Purse {
     private pricesOf: (chain: ChainSettings) => { market(symbols: string[]): Promise<Record<string, Market>> },
   ) {}
 
-  private get settings(): ChainSettings {
+  get likely(): ChainSettings {
     return settingsWith(this.books.coins);
   }
   async chain(): Promise<ChainSettings> {
-    return this.settings;
+    return this.likely;
   }
 
   async balances(): Promise<Balances> {
     const book = await this.books.read();
-    const chain = this.settings;
+    const chain = this.likely;
     const held = [{ symbol: CASH_SYMBOL, amount: book.cash }, ...book.positions].flatMap(({ symbol, amount }): Array<[string, bigint]> => {
       const token = tokenCalled(chain, symbol);
       return token && amount > 1e-9 ? [[symbol, unitsOf(amount, token)]] : [];
@@ -151,7 +151,7 @@ export class PracticeWallet implements Purse {
 
   private async priceOf(token: TokenInfo): Promise<number> {
     if (token.symbol === CASH_SYMBOL) return 1;
-    const price = (await this.pricesOf(this.settings).market([token.symbol]).catch(() => ({}) as Record<string, Market>))[token.symbol]?.price;
+    const price = (await this.pricesOf(this.likely).market([token.symbol]).catch(() => ({}) as Record<string, Market>))[token.symbol]?.price;
     if (!price) throw new Trouble({ code: 'noQuote' });
     return price;
   }

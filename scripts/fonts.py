@@ -1,4 +1,4 @@
-"""Makes the three fonts of the phone app and the web page, cut down to what they really use.
+"""Makes the fonts of the phone app and the web page, cut down to what they really use.
 
     npm pack wanted-sans@1.0.3 @fontsource-variable/nata-sans@5.3.1 @fontsource-variable/noto-emoji@5.3.3
     (unpack each into a folder of its own below FOLDER)
@@ -6,6 +6,7 @@
 
 Nata Sans draws Latin letters and figures, Wanted Sans everything else (Korean above all), and
 "Coin Faces" is one sign for each coin of src/core/coins.ts: from Noto Emoji, a few drawn here.
+An English screen needs hardly anything of Wanted Sans, so that has a small file of its own.
 All three are under the SIL Open Font License, see miniapp/src/fonts/OFL.txt. Needs fonttools and
 brotli. Two tests (test/texts.test.ts) fail when a text uses a letter, or a coin a sign, that was not
 cut in: run this again then.
@@ -172,8 +173,12 @@ def main() -> None:
     same_height(nata)
     write(nata, 'nata-sans.woff2')
     write(cut(wanted, rest), 'wanted-sans.woff2')
-    # What was cut in, for the test: the letters in the first line, the coins' signs in the second.
-    (OUT / 'glyphs.txt').write_text(f"{''.join(sorted(latin | rest))}\n{''.join(signs)}\n", encoding='utf8')
+    # Arrows and the like, and the word on the button that turns an English screen into a Korean one.
+    few = {c for c in rest if not '가' <= c <= '힣'} | set('한국어')
+    write(cut(whole('WantedSansVariable.woff2'), few), 'wanted-few.woff2')
+    # What was cut in, for the tests: all letters, the coins' signs, and what an English screen can draw.
+    lines = [sorted(latin | rest), signs, sorted(latin | few)]
+    (OUT / 'glyphs.txt').write_text(''.join(f"{''.join(line)}\n" for line in lines), encoding='utf8')
 
 
 if __name__ == '__main__':

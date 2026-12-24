@@ -566,7 +566,7 @@ describe('the stranger’s view', () => {
     await practising();
     const eye = async () => said(await engine.onText(1, 'what others see'));
     // The first pretend money counts as put in a week ago, or everybody who tries it out would hear the same.
-    expect(await eye()).toMatch(/<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 15, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance, coins: █+ \(hidden\)\n\n<i>The first pretend money counts as put in a week ago\./);
+    expect(await eye()).toMatch(/<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 15, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>The first pretend money counts as put in a week ago\./);
     expect(await eye()).toMatch(/<b>If you trade now, time and amount alone hardly tell that it was you\.<\/b>\nSince the money went in, other users have made about 1,176 deposits, payments and trades\.[^\n]*\n<i>A rule of thumb from 2,352 hidden records of others\. It can be wrong\.<\/i>/);
     const first = await engine.onText(1, 'buy 10 pepe');
     expect(said(first)).not.toContain('👁️');

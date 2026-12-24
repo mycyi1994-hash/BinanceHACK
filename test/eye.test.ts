@@ -78,24 +78,24 @@ describe('the table on the back of the card', () => {
   it('says that it is an example as long as there is nothing of one’s own, and does not put the own address next to made-up sums', async () => {
     const app = await open();
     const html = app.versus(looked([], []), false);
-    expect(table(html).map((r) => r[2])).toEqual(['0x1234…5678', '$120.00', '3 coins', 'all 12']);
+    expect(table(html).map((r) => r[2])).toEqual(['0x1234…5678', '$120.00', '3 coins', 'All 12']);
     expect(html).toContain('Ordinary bot (example)');
     // Pretend money has no address either.
     app.state.practice = {} as never;
     const practice = app.versus(looked(past), false);
     expect([table(practice).map((r) => r[2]), practice.includes('(example)')]).toEqual([['0x1234…5678', '$54.00', '1 coin', '1 trade'], true]);
     // Practice from before its steps were kept: what is there is one's own all the same.
-    expect(table(app.versus(looked([]), false)).map((r) => r[2])).toEqual(['0x1234…5678', '$54.00', '1 coin', 'none']);
+    expect(table(app.versus(looked([]), false)).map((r) => r[2])).toEqual(['0x1234…5678', '$54.00', '1 coin', 'None']);
     // Everything was sold and sent away: that is one's own past, and no example.
     app.state.practice = null;
-    expect(table(app.versus(looked(past, []), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', '$0.00', 'none', '1 trade']);
+    expect(table(app.versus(looked(past, []), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', '$0.00', 'None', '1 trade']);
   });
 
   it('names no figure while nothing is known, and no sum while the amounts are covered', async () => {
     const app = await open();
     expect(app.versus(undefined, true)).not.toMatch(/\$|0x|\d (coins|trades)|example/);
     app.setDiscreet(true);
-    expect(table(app.versus(looked(past), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', 'all of it', '1 coin', '1 trade']);
+    expect(table(app.versus(looked(past), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', 'All of it', '1 coin', '1 trade']);
     // An example is nobody's.
     expect(table(app.versus(looked([], []), false))[1][2]).toBe('$120.00');
   });
@@ -173,11 +173,11 @@ describe('the answer to who made it', () => {
     app.writeNote('0xa1', { kind: 'deposit', of: 'x', at: NOW - 6 * DAY });
     app.writeNote('0xb2', { kind: 'open', of: 'x', at: NOW - 2 * DAY, to: '0x1234567890123456789012345678901234567890' });
     expect(lines(steps)).toEqual([
-      ['8 USDT paid out', 'if it went to an ordinary address, that address shows too'],
+      ['8 USDT paid out', 'If it went to an ordinary address, that address shows too'],
       ['7 USDT paid out', 'To 0x1234…7890'],
-      ['10 USDT → 2,000,000 PEPE', 'Trader', 'with fee'],
+      ['10 USDT → 2,000,000 PEPE', 'With fee', 'Trader'],
       ['5 USDT → 1,156,000 PEPE', 'Trader'],
-      ['25 USDT put into AnomaPay', 'if it came from an ordinary address, that address shows too'],
+      ['25 USDT put into AnomaPay', 'If it came from an ordinary address, that address shows too'],
       ['60 USDT put into AnomaPay', 'From 0xabab…c1d2'],
     ]);
     // Pretend money comes from nowhere in particular, and says so above the list.
@@ -226,7 +226,7 @@ describe('what a stranger will make of a step, before the yes', () => {
     far.explain();
     expect(textOf(shown.sheets[1].match(/class="line way">(.*?)<\/ol>/s)![1])).toMatch(/^A trade right now.*Bought PEPE.*Received/s);
     // What gives it away is that the number stands in two records. That is the reason already, and is not said a second time.
-    expect(count(textOf(shown.sheets[1]), /exactly as much as was bought/)).toBe(2);
+    expect(count(textOf(shown.sheets[1]), /xactly as much as was bought/)).toBe(2);
     expect(textOf(shown.sheets[1])).not.toContain('can match the two records');
   });
 
@@ -364,7 +364,13 @@ describe('what a step is called', () => {
     // A buy, coins that somebody sent, money sent out, and one coin for another: three of those are not three dollars.
     expect([0, 4, 5, 7].map((at) => rows(past, at)['Profit or loss'])).toEqual([undefined, undefined, undefined, undefined]);
     expect(rows(past, 5)).toEqual({ Sent: '3.05 USDT with fee' });
-    expect(app.asText(past).split('\n').map((line) => line.split('\t')[4])).toEqual(['Profit or loss', '', '+$1.00', '−$1.00', '', '', '', '', '']);
+    // For a spreadsheet: every number alone in its column, without commas, signs for money or the long minus, so that one can calculate with it.
+    const table = app.asTable(past).split('\n').map((line) => line.split('\t'));
+    expect(table.map((row) => row[6])).toEqual(['Profit or loss (USDT)', '', '1', '-1', '', '', '', '', '']);
+    expect(table.map((row) => row.length)).toEqual(table.map(() => 11));
+    expect([table[1], table[2], table[4], table[6]].map((row) => row.slice(1, 6))).toEqual([
+      ['Bought PEPE (with fee)', '10', 'USDT', '2000000', 'PEPE'], ['Sold PEPE (with fee)', '1000000', 'PEPE', '6', 'USDT'], ['Received', '', '', '5', 'PEPE'], ['Sent (with fee)', '3.05', 'USDT', '', ''],
+    ]);
     // The list of practice steps is short, so there each sale brings its own number.
     app.state.practice = {} as never;
     expect([rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0), rows(past, 1)]).toEqual([{ Paid: '1,000,000 PEPE', Got: '6 USDT', 'Profit or loss': '+$2.00 · +50%' }, expect.not.objectContaining({ 'Profit or loss': expect.anything() })]);

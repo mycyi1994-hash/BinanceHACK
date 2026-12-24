@@ -30,12 +30,35 @@ const lockDown = (): Plugin => ({
   },
 });
 
+/**
+ * Names the app's own parts in the page. Without that the browser learns of each part only from the
+ * one before it: the page names a first small program, that one loads Telegram's and only then the
+ * app. On a mobile network every such step is a wait.
+ */
+const inOneGo = (): Plugin => ({
+  name: 'in-one-go',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (html, { bundle }) => {
+      const app = Object.values(bundle!).find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith('/miniapp/src/main.ts'));
+      if (app?.type !== 'chunk') throw new Error('The build has no app to name in the page');
+      const link = (rel: string, file: string, more = {}) => ({ tag: 'link', attrs: { rel, ...more, crossorigin: true, href: `./${file}` }, injectTo: 'head' as const });
+      return [
+        ...[app.fileName, ...app.imports].filter((file) => !html.includes(file)).map((file) => link('modulepreload', file)),
+        ...[...app.viteMetadata!.importedCss].map((file) => link('preload', file, { as: 'style' })),
+      ];
+    },
+  },
+});
+
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // Relative paths, so the same build works at the bot server's root and under a sub-path on a static host.
   base: './',
-  plugins: [lockDown(), licences()],
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  plugins: [lockDown(), inOneGo(), licences()],
+  // No file is written into another, however small: letters may come only from the app's own address, see `font-src`.
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
   // Its one old-style (CommonJS) dependency still has to be pre-bundled, or the dev server cannot load it.
   optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'], include: ['@anomaorg/anoma-app-sdk > crc-32'] },

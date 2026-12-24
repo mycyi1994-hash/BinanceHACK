@@ -72,7 +72,7 @@ async function work(number: number): Promise<void> {
   await p.context().addInitScript(stopTheClocks, START);
   await p.goto(`${stage.web}film.html`);
   for (let i = 0; i < 400 && !(await p.evaluate(() => 'film' in window)); i++) await new Promise((r) => setTimeout(r, 50));
-  await p.evaluate(async () => void (await Promise.all(['"Nata Sans"', '"Wanted Sans"'].flatMap((name) => [500, 600, 700, 800, 900].map((w) => document.fonts.load(`${w} 20px ${name}`, 'a→'))).concat(document.fonts.load('20px "Coin Faces"', '🐸')))));
+  await p.evaluate(async () => void (await Promise.all(['"Nata Sans"', '"Wanted Few"'].flatMap((name) => [500, 600, 700, 800, 900].map((w) => document.fonts.load(`${w} 20px ${name}`, 'a→'))).concat(document.fonts.load('20px "Coin Faces"', '🐸')))));
 
   camera = new Camera(p, stage, world, START, { fps: draft ? 2 : 30, scale: SCALE, only: new Set(only) });
   for (const { scene, parts } of STORY) {
