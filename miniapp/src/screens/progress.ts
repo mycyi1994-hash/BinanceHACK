@@ -9,7 +9,7 @@ import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { aftermath, priceGone } from '../trouble';
-import { coin, disc, note, pill, remark, steps, topRow } from '../ui';
+import { coin, disc, dotted, note, pill, remark, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat } from './message';
 import { over } from './order';
@@ -66,8 +66,9 @@ function onItsWay(j: Job): void {
   const about = j.what.kind === 'buy' ? j.what.got : givenOf(j.what);
   // The coin loses its face and gets it back, as the proof does with whoever owns it.
   const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p class="lead num">${dealOf(j.what)}</p><p id="clock" class="sub num" aria-hidden="true"></p></div>
-    <div class="group" id="rows" aria-live="polite"></div>
+    <div class="group" id="rows"></div><p id="said" class="quiet" role="status"></p><p id="free" class="quiet" role="status"></p>
     <div class="foot" id="foot"></div>`, 'going');
+  let said = '';
   // An order came from the chat, so the way leads back there. Everything else began in the account.
   const way = j.order ? toChat() : toAccount();
   const below = () => {
@@ -80,11 +81,17 @@ function onItsWay(j: Job): void {
   const draw = () => {
     if (j.end) return outcome();
     const counted = j.since ? ago(j.since) / 1000 : 0;
-    const pace = j.since ? ` · ${counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect)}` : '';
-    page.fill('clock', j.practice ? w.short : `${w.clock(Math.round(ago(j.startedAt) / 1000))}${pace}`);
+    const pace = !j.since ? '' : counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect);
+    page.fill('clock', j.practice ? w.short : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
     page.el('fill').style.setProperty('--full', lightOf(j));
-    page.fill('rows', steps(rowsOf(j)));
+    const rows = rowsOf(j);
+    page.fill('rows', steps(rows));
     page.fill('foot', below());
+    // Whoever listens hears the step that begins, and once whether they may leave: not the whole list at every step.
+    const { text, sub } = rows.find((r) => r.at === 'now')!;
+    if (said !== text + sub) page.fill('said', (said.startsWith(text) ? [sub] : [text, sub]).filter(Boolean).join('. '));
+    said = text + sub;
+    page.fill('free', page.el('foot').querySelector('.said, b')?.textContent ?? '');
   };
   page.acts({ [way.id]: way.go });
   watch(page, draw);

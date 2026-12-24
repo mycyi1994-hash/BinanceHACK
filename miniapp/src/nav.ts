@@ -21,6 +21,8 @@ export interface Page {
    * anew as often as it likes: what did not change is not touched under somebody's finger.
    */
   fill: (id: string, html: string) => void;
+  /** Takes a part out of sight, or brings it back. Whoever had pressed something in it goes on at the title. */
+  hide: (id: string, yes: boolean) => void;
   /** Runs `fn` when that element is pressed. If it takes a while, the element waits, and if it fails, the person hears why. */
   on: (id: string, fn: (button: HTMLElement) => unknown) => void;
   /** The same for buttons that may be drawn later or anew: found by `data-do="name"` or their id. `data-with` is handed over. */
@@ -28,7 +30,9 @@ export interface Page {
 }
 
 const app = () => document.getElementById('app')!;
-let stack: Screen[] = [];
+/** Each with how far down it had been read when the next one came. */
+let stack: { screen: Screen; top: number }[] = [];
+const fresh = (screen: Screen) => ({ screen, top: 0 });
 let motion: 'forward' | 'back' | 'none' = 'none';
 let locked = false;
 let closeSheet: ((atOnce?: boolean) => void) | null = null;
@@ -94,14 +98,41 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
 }
 
 /** What finds a button again after it was drawn anew. */
-function markOf(e: Element | null): string {
+function markOf(e: Node | null): string {
   if (!(e instanceof HTMLElement)) return '';
   if (e.id) return `#${CSS.escape(e.id)}`;
   return ['do', 'with', 'key', 'n', 'side'].map((name) => (e.dataset[name] === undefined ? '' : `[data-${name}="${CSS.escape(e.dataset[name])}"]`)).join('');
 }
 
+/**
+ * Makes `old` say what `now` says, and touches nothing that is the same in both. So nobody loses their place when
+ * a price changes: not the finger, not the keyboard, and not a screen reader, which would begin at the top again.
+ * False when the two are built differently; then what is new takes the place of what is old.
+ */
+function takeOver(old: Node, now: Node): boolean {
+  if (old.nodeName !== now.nodeName || old.childNodes.length !== now.childNodes.length || markOf(old) !== markOf(now)) return false;
+  if (old instanceof Element && now instanceof Element) {
+    // What a button is busy with goes on.
+    for (const name of old.getAttributeNames()) if (name !== 'aria-busy' && !now.hasAttribute(name)) old.removeAttribute(name);
+    for (const name of now.getAttributeNames()) if (old.getAttribute(name) !== now.getAttribute(name)) old.setAttribute(name, now.getAttribute(name)!);
+  } else if (old.nodeValue !== now.nodeValue) old.nodeValue = now.nodeValue;
+  return [...old.childNodes].every((x, i) => takeOver(x, now.childNodes[i]));
+}
+
+/** What now stands where `e` stood in `box`, whose children are about to be replaced by those of `next`. */
+function inPlaceOf(e: Element, box: Element, next: Element): HTMLElement {
+  if (e === box) return next as HTMLElement;
+  const around = inPlaceOf(e.parentElement!, box, next);
+  return (around.children[[...e.parentElement!.children].indexOf(e)] as HTMLElement | undefined) ?? around;
+}
+
 function pageOf(root: HTMLElement): Page {
   const has = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
+  const el = <T extends HTMLElement>(id: string) => {
+    const found = has<T>(id);
+    if (!found) throw new Error(`#${id} is not on this screen`);
+    return found;
+  };
   const filled = new WeakMap<HTMLElement, string>();
   return {
     root,
@@ -109,18 +140,28 @@ function pageOf(root: HTMLElement): Page {
       return root.isConnected;
     },
     has,
-    el: <T extends HTMLElement>(id: string) => {
-      const found = has<T>(id);
-      if (!found) throw new Error(`#${id} is not on this screen`);
-      return found;
-    },
+    el,
     fill: (id, html) => {
       const box = has(id);
       if (!box || filled.get(box) === html) return;
       filled.set(box, html);
-      const mark = box.contains(document.activeElement) ? markOf(document.activeElement) : '';
-      box.innerHTML = bound(html);
-      if (mark) box.querySelector<HTMLElement>(mark)?.focus({ preventScroll: true });
+      const next = box.cloneNode() as HTMLElement;
+      next.innerHTML = bound(html);
+      if (takeOver(box, next)) return;
+      const here = box.contains(document.activeElement) ? document.activeElement! : undefined;
+      const mark = markOf(here ?? null);
+      // Without the button that was pressed, like one that shows the rest of a list, it goes on with what stands there now.
+      const instead = here && inPlaceOf(here, box, next);
+      box.replaceChildren(...next.childNodes);
+      const again = mark && box.querySelector<HTMLElement>(mark);
+      if (again) again.focus({ preventScroll: true });
+      else if (instead) readOut(instead === next ? box : instead);
+    },
+    hide: (id, yes) => {
+      const box = el(id);
+      const inside = yes && box.contains(document.activeElement);
+      box.classList.toggle('gone', yes);
+      if (inside) readOut(root.querySelector('h1'));
     },
     on: (id, fn) => {
       const button = has(id);
@@ -140,8 +181,21 @@ function pageOf(root: HTMLElement): Page {
 /** Someone who cannot see a change hears the title of what is new. */
 export function readOut(title: HTMLElement | null): void {
   if (!title) return;
-  title.tabIndex = -1;
+  // What can be reached by keyboard anyway stays so.
+  if (title.tabIndex < 0) title.tabIndex = -1;
   title.focus({ preventScroll: true });
+}
+
+/**
+ * What stays at an edge lies over whatever is scrolled under it. The browser is told how much of the window that is,
+ * so that it brings what one reaches by keyboard out from there. With the screen that ends, this ends, too.
+ */
+function keepClear(scrolls: HTMLElement, stays: HTMLElement | null, edge: 'top' | 'bottom'): void {
+  if (!stays) return;
+  new ResizeObserver(() => {
+    const covers = getComputedStyle(stays).position === 'sticky' ? stays.offsetHeight + 6 : 0;
+    scrolls.style.setProperty(`scroll-padding-${edge}`, covers ? `${covers}px` : '');
+  }).observe(stays);
 }
 
 /** Draws a screen in place of the present one. */
@@ -150,12 +204,15 @@ export function show(html: string, className = ''): Page {
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = bound(html);
+  app().replaceChildren(root);
+  keepClear(document.documentElement, root.querySelector('.foot.stick'), 'bottom');
   if (motion !== 'none') {
     settle(root);
-    window.scrollTo(0, 0);
+    // A new screen begins at its top, and whoever goes back comes to where they were: once the screen has put in what it holds, or it is too short for that.
+    const top = motion === 'back' ? (stack.at(-1)?.top ?? 0) : 0;
+    queueMicrotask(() => window.scrollTo(0, top));
   }
   motion = 'none';
-  app().replaceChildren(root);
   const page = pageOf(root);
   page.on('back', back);
   readOut(root.querySelector<HTMLElement>('h1'));
@@ -231,15 +288,15 @@ let broken: (e: unknown) => void = () => undefined;
 export const whenBroken = (fn: typeof broken) => void (broken = fn);
 
 function draw(how: typeof motion): void {
-  if (last) stack = [last];
+  if (last) stack = [fresh(last)];
   motion = how;
   closeSheet?.(true);
   follow();
-  const screen = stack.at(-1)!;
+  const { screen } = stack.at(-1)!;
   const failed = (e: unknown) => {
     log(`failed: ${raw(e)}`);
     // Not when the person has gone on to another screen in the meantime.
-    if (stack.at(-1) === screen) broken(e);
+    if (stack.at(-1)?.screen === screen) broken(e);
   };
   try {
     const going = screen();
@@ -250,7 +307,9 @@ function draw(how: typeof motion): void {
 }
 
 export function go(screen: Screen): void {
-  stack.push(screen);
+  const here = stack.at(-1);
+  if (here) here.top = window.scrollY;
+  stack.push(fresh(screen));
   draw('forward');
 }
 export function back(): void {
@@ -262,12 +321,12 @@ export function back(): void {
 }
 /** Takes the place of the present screen: there is no way back to that one. */
 export function turnInto(screen: Screen): void {
-  stack.splice(-1, 1, screen);
+  stack.splice(-1, 1, fresh(screen));
   draw('forward');
 }
 /** Starts over: `base` is home, `screen` lies on top of it. */
 export function restart(base: Screen, screen?: Screen, how: typeof motion = 'back'): void {
-  stack = screen ? [base, screen] : [base];
+  stack = [base, ...(screen ? [screen] : [])].map(fresh);
   draw(how);
 }
 /** Draws the present screen again, for example in the other language. */
@@ -282,6 +341,8 @@ export function lock(yes: boolean): void {
 }
 
 if (globalThis.window) {
+  // Left to itself, the browser would scroll a new screen to where an old one in its list had been.
+  history.scrollRestoration = 'manual';
   window.addEventListener('popstate', () => {
     if (inTelegram) return;
     if (travelling) {
@@ -337,6 +398,7 @@ const LEAVE_MS = 200;
 export function sheet(html: string, name: string, className = ''): Page & { close: () => void } {
   closeSheet?.(true);
   const before = document.activeElement as HTMLElement | null;
+  const mark = markOf(before);
   const root = document.createElement('div');
   root.className = 'over';
   root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${bound(html)}</div></div>`;
@@ -355,7 +417,10 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
       root.classList.add('leaving');
       setTimeout(() => root.remove(), LEAVE_MS);
     }
-    before?.focus({ preventScroll: true });
+    // Back to where one was. The screen below may have been drawn anew meanwhile, or that button is gone for good.
+    const there = before !== document.body && before?.isConnected ? before : mark ? app().querySelector<HTMLElement>(mark) : null;
+    if (there) there.focus({ preventScroll: true });
+    else readOut(app().querySelector('h1'));
     follow();
   };
   const onKey = (e: KeyboardEvent) => {
@@ -368,6 +433,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   page.on('closesheet', () => close());
   root.querySelector('.shade')!.addEventListener('click', () => close());
   pullable(root.querySelector<HTMLElement>('.grab')!, box, close);
+  keepClear(root.querySelector<HTMLElement>('.inner')!, root.querySelector('.stays'), 'top');
   box.focus({ preventScroll: true });
   follow();
   return { ...page, get live() { return root.isConnected && !root.inert; }, close };

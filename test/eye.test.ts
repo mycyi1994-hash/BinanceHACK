@@ -48,7 +48,7 @@ async function open() {
   return { ...eye, ...cover, ...closing, ...ui, ...records, writeNote: notes.writeNote, state };
 }
 /** The rows of the table: what is said here, and what an ordinary bot leaves. A bar is written as ▇. */
-const table = (html: string) => [...html.matchAll(/<tr><th scope="row">(.*?)<\/th><td>(.*?)<\/td><td class="num">(.*?)<\/td><\/tr>/g)].map(([, name, here, there]) => [name, textOf(here), textOf(there)]);
+const table = (html: string) => [...html.matchAll(/<tr role="row"><th role="rowheader" scope="row">(.*?)<\/th><td role="cell">(.*?)<\/td><td role="cell" class="num">(.*?)<\/td><\/tr>/g)].map(([, name, here, there]) => [name, textOf(here), textOf(there)]);
 const count = (html: string, what: string | RegExp) => html.split(what).length - 1;
 
 beforeEach(() => {
@@ -69,7 +69,7 @@ describe('the table on the back of the card', () => {
     const app = await open();
     const html = app.versus(looked(past), false);
     // Cash is no coin, and a deposit is no trade.
-    expect(table(html)).toEqual([['Your address', '', '0xabab…c1d2'], ['Balance', '', '$54.00'], ['Coins', '', '1 coin'], ['Your trades', '', '1 trade']]);
+    expect(table(html)).toEqual([['Address', '', '0xabab…c1d2'], ['Balance', '', '$54.00'], ['Coins', '', '1 coin'], ['Trades', '', '1 trade']]);
     expect(html).toContain('Ordinary bot</th>');
     app.state.lang = 'ko';
     expect(table(app.versus(looked([...past, buy(HOUR, 5, 900_000)]), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', '$54.00', '1종', '2건 전부']);
@@ -310,12 +310,12 @@ describe('amounts that are covered', () => {
     let app = await open();
     expect([app.discreet(), app.mine('57.30')]).toEqual([false, '57.30']);
     app.setDiscreet(true);
-    expect(app.mine('57.30', 4)).toMatch(/^<i class="bar" role="img" aria-label="[^"\d]+" style="width:4em"><\/i>$/);
+    expect(app.mine('57.30', 4)).toMatch(/^<i class="bar" role="img" aria-label="[^"\d]+" style="width:calc\(4em \* var\(--zoom, 1\)\)"><\/i>$/);
     const covered = (html: string) => textOf(html).replace(/\s+/g, ' ');
     const row = app.stepRow(buy(DAY, 5, 1_156_000), 0, 'Dec 19');
     expect(covered(row)).toBe('🐸Bought PEPEDec 19');
     // A cover is as long as the kind of number it lies on, and never shows how long this one is.
-    expect([...row.matchAll(/style="width:([\d.]+)em"/g)].map((x) => x[1])).toEqual(['4', '4']);
+    expect([...row.matchAll(/style="width:calc\(([\d.]+)em /g)].map((x) => x[1])).toEqual(['4', '4']);
     app.recordSheet([{ ...buy(DAY, 5, 1_156_000), withFee: true }], 0);
     expect(covered(shown.sheets[0])).not.toMatch(/1,156,000|5 USDT|fee included/);
     app = await open();

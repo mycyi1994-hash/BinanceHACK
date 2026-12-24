@@ -29,7 +29,7 @@ export interface Bot {
 const coin = (symbol: string, lang: Lang) => coinOf(symbol, lang, chain.tokens.find((t) => t.symbol === symbol));
 
 const eyes = (lang: Lang, id: string) =>
-  `<div class="seg eyes" id="${id}" data-at="0">${[SITE[lang].eyes.mine, SITE[lang].eyes.others].map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>`;
+  `<div class="seg eyes" id="${id}" role="group" aria-label="${SITE[lang].eyes.view}" data-at="0">${[SITE[lang].eyes.mine, SITE[lang].eyes.others].map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div>`;
 
 /** The way in: Telegram once the bot's server runs, until then the app, which works on its own. */
 const ways = (lang: Lang, bot: Bot) => {
@@ -73,7 +73,7 @@ const bar = (lang: Lang, bot: Bot): string => {
   <nav id="links" popover>${(['seen', 'hidden', 'limits'] as const).map((k) => `<a href="#${k}">${w.nav[k]}</a>`).join('')}<a href="${SOURCE}">${w.source}</a></nav>
   <button type="button" class="pill soft later" id="back">${w.hero.bar.back}${icon('up', 17, 2.6)}</button>
   <a class="pill later" href="${bot.on ? esc(bot.link) : './app/'}"><span>${bot.on ? w.hero.bar.telegram : w.hero.bar.app}</span></a>
-  <button type="button" class="lang" id="lang" lang="${lang === 'ko' ? 'en' : 'ko'}" aria-label="${w.langLabel}">${w.otherLang}</button>
+  <button type="button" class="lang" id="lang" lang="${lang === 'ko' ? 'en' : 'ko'}">${w.otherLang}</button>
   <button type="button" class="round" id="menu" popovertarget="links" aria-label="${w.menu}">${icon('menu', 24)}</button>
 </header>`;
 };
@@ -103,10 +103,10 @@ const hero = (lang: Lang, bot: Bot): string => {
     <div class="in-top"><p class="own" id="own">${w.hero.own}</p>${eyes(lang, 'eyes')}</div>
     <section class="chat" id="try" aria-label="${w.chat.label}">
       <div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small id="prices">${w.chat.prices.none}</small></span><button type="button" class="round" id="again" aria-label="${w.chat.again}" title="${w.chat.again}">${icon('again', 20)}</button></div>
-      <div class="log" id="log" role="log" aria-live="polite"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 채팅창은 자바스크립트를 켜야 움직입니다.</p></noscript></div>
-      <p class="guide" id="guide" aria-live="polite"></p>
+      <div class="log" id="log" role="log" aria-live="off"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 채팅창은 자바스크립트를 켜야 움직입니다.</p></noscript></div>
+      <p class="guide" id="guide" aria-live="off"></p>
       <div class="chips" id="chips"></div>
-      <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20, 2.4)}</button></form>
+      <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20, 2.4)}</button></form>
     </section>
     <p class="small real">${w.hero.real}</p>
   </div>
@@ -196,7 +196,7 @@ const hide = (lang: Lang): string => {
         <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
         <input type="range" id="wait" min="0" max="${WAITS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
         <div class="ends small sub"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
-        <div class="line-of"><span class="sub">${w.amount}</span><div class="seg" id="size" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
+        <div class="line-of"><span class="sub">${w.amount}</span><div class="seg" id="size" role="group" aria-label="${w.amount}" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
       </div>
       <p class="small sub">${w.rule}</p>
@@ -234,13 +234,13 @@ const who = (lang: Lang): string => {
   const bar = barOf(SITE[lang].paper.hidden, 7);
   const cell = (text: string) => (text === '#' ? bar : text);
   const more = (to: string, text: string) => `<a href="${SOURCE}/${to}" rel="noopener" target="_blank">${text}${icon('out', 15, 2.6)}</a>`;
-  // Where the table has no room for its columns, a sentence under each name says what they say.
+  // Where the table has no room for its columns, a sentence under each name says what they say, and in the end a second one.
   return `
 <section class="who" id="who">
   <div class="wrap">
     <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
     <table><thead><tr><td><small>${w.sees}</small></td>${w.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
-    <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small><small class="spend">${w.cols[3]}: <b>${cells[3]}</b></small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     <div class="cards">
       <div class="proof"><h3>${w.prove}</h3><p>${w.proveSub}</p><p>${more('blob/HEAD/scripts/prove-server.ts', w.proof.test)}${more('actions/workflows/checks.yml', w.proof.runs)}</p></div>
       <div class="cases"><h3>${w.cases.head}</h3><dl>${w.cases.list.map(([lost, whose]) => `<div><dt>${lost}</dt><dd>${whose}</dd></div>`).join('')}</dl><p>${w.cases.end}</p></div>

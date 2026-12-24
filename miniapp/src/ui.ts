@@ -57,11 +57,11 @@ export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn'
 export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div class="note sentence${kind ? ` ${kind}` : ''}">${icon(name)}<span>${text}</span></div>`;
 
 /** Two choices next to each other with a thumb that slides between them. */
-export const segments = (id: string, labels: [string, string], at: 0 | 1, extra = '') =>
-  `<div class="seg${extra && ` ${extra}`}" id="${id}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
+export const segments = (id: string, name: string, labels: [string, string], at: 0 | 1, extra = '') =>
+  `<div class="seg${extra && ` ${extra}`}" id="${id}" role="group" aria-label="${name}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
 
 export const steps = (rows: Array<{ text: string; sub?: string; at: 'done' | 'now' | 'next' }>) =>
-  `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
+  `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}><span class="quiet">${t().steps[r.at]}: </span>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
 
 const wayBack = () => `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>`;
 /** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. With nothing in it, it takes no room. */
@@ -102,8 +102,13 @@ export function change(pct: number): string {
   const text = percent(pct);
   return text === '0%' ? `<span>${text}</span>` : `<span class="${pct < 0 ? 'down' : 'up'}">${text}</span>`;
 }
+/** Short things next to each other with a dot between them. In larger text they stand below each other, and the dot goes. */
+export const dotted = (...parts: string[]): string => {
+  const said = parts.filter(Boolean);
+  return said.length > 1 ? `<span class="dotted">${said.map((x) => `<span>${x}</span>`).join('<i> · </i>')}</span>` : (said[0] ?? '');
+};
 /** What a sale has brought over what the coins had cost. */
-export const outcomeOf = (got: number, cost: number): string => `${signed(got - cost)} · ${change((got / cost - 1) * 100)}`;
+export const outcomeOf = (got: number, cost: number): string => dotted(signed(got - cost), change((got / cost - 1) * 100));
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
@@ -135,14 +140,49 @@ export function grow(field: HTMLTextAreaElement): void {
   field.style.height = `${field.scrollHeight}px`;
   around.style.minHeight = '';
 }
-/** A font that comes late or a phone that is turned changes what fits. */
+/**
+ * So many letters fit on a line at least, each as wide as it is high. With fewer, the longest words would be torn
+ * apart. On the narrowest phone that still lets the text become twice as large, on all others larger than that.
+ */
+const FEWEST = 9;
+
+/**
+ * People make the text of their phone larger, up to three times. What stands next to each other then has to stand
+ * below each other, and the style sheet asks `data-text` whether it is time for that: `big` where fewer than 18 or so
+ * letters fit on a line, `huge` below 13.
+ * A letter is measured for it, because in the web views of Android the phone's setting enlarges the letters and
+ * nothing else: a length in em or rem stays as it was, so no query in the style sheet would ever notice.
+ */
+function sizeText(letter: HTMLElement): void {
+  // As wide as the person has set a letter to be, and as high as it is drawn: not the same where only letters grow.
+  const { width, height } = letter.getBoundingClientRect();
+  const line = Math.min(window.innerWidth, 430);
+  const high = Math.min(height, line / FEWEST);
+  const onALine = line / high;
+  const root = document.documentElement;
+  root.style.fontSize = high < height ? `${(width * high) / height}px` : '';
+  if (onALine > 18.5) delete root.dataset.text;
+  else root.dataset.text = onALine > 13 ? 'big' : 'huge';
+  root.style.setProperty('--em', `${high}px`);
+  root.style.setProperty('--zoom', String(height / width));
+}
+/** Larger text, a font that comes late or a phone that is turned changes what fits. */
 export function keepFitting(): void {
+  const set = document.createElement('span');
+  set.id = 'letter';
+  set.innerHTML = '<i>0</i>';
+  set.ariaHidden = 'true';
+  document.body.append(set);
+  const letter = set.querySelector('i')!;
   const again = () => {
+    sizeText(letter);
     document.querySelectorAll<HTMLElement>('[data-fit]').forEach(fit);
     document.querySelectorAll<HTMLTextAreaElement>('.ask .field').forEach(grow);
   };
+  new ResizeObserver(again).observe(letter);
   window.addEventListener('resize', again);
   document.fonts.addEventListener('loadingdone', again);
+  sizeText(letter);
 }
 
 const groups = (list: string[]) => `<span class="addr">${list.map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;

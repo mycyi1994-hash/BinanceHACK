@@ -1,7 +1,7 @@
 // The stranger on this page, who looks things up: first a made-up example, then the visitor's own
 // practice trades from the chat, and for whoever puts an address in, what BNB Chain says about it.
 import { CASH_SYMBOL } from '../../src/core/config';
-import { percent } from '../../src/core/format';
+import { inOnePiece, percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import { lookUp, whatIsThis } from '../../src/core/onlooker';
 import { pause } from '../../src/core/patience';
@@ -26,6 +26,8 @@ export class Stranger {
   /** When the last practice trade was made that has been shown here, and whether it still is. */
   private last?: number;
   private own = false;
+  /** What stands over the two answers. */
+  private caption = '';
 
   constructor(
     /** Prices as they are, also where the visitor has pushed one down in the chat. */
@@ -39,6 +41,7 @@ export class Stranger {
   /** The page has just been drawn, for the first time or in another language. */
   begin(lang: Lang): void {
     this.lang = lang;
+    this.caption = '';
     const field = el<HTMLInputElement>('address');
     field.value = this.address;
     el<HTMLFormElement>('find').onsubmit = (e) => {
@@ -85,14 +88,17 @@ export class Stranger {
     this.shown = what;
     this.own = own;
     const seen = what(this.lang);
-    el('whose').innerHTML = caption(seen);
+    // It is read out when it changes, and this happens after every answer in the chat. What the page begins with is no news.
+    const over = caption(seen);
+    if (this.caption) el('whose').ariaLive = 'polite';
+    if (over !== this.caption) el('whose').innerHTML = this.caption = over;
     el('answers').innerHTML = cards(this.lang, seen);
     this.drawn();
   }
 
   private complain(text: string): void {
     el('oops').textContent = text;
-    el('address').toggleAttribute('aria-invalid', !!text);
+    el('address').setAttribute('aria-invalid', String(!!text));
   }
 
   private async search(text: string): Promise<void> {
@@ -102,7 +108,7 @@ export class Stranger {
     if (pasted.is !== 'address') {
       // A secret does not stay in the field for somebody else to see.
       if (pasted.is === 'words' || pasted.is === 'key') field.value = '';
-      this.complain(pasted.is === 'length' ? odd.length(text.trim().length - 2) : odd[pasted.is]);
+      this.complain(pasted.is === 'length' ? odd.length(inOnePiece(text).length - 2) : odd[pasted.is]);
       return;
     }
     const { address } = pasted;

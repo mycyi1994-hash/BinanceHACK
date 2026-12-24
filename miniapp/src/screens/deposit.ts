@@ -81,10 +81,10 @@ const where: Screen = () => {
   const wallet = state.wallet!;
   const { address } = wallet.depositAccount;
   const page = show(`${topRow({ back: needsArrow() })}
-    <h1 id="head">${w.head}</h1><div id="sub" class="sub"></div>
+    <h1 id="head" aria-live="polite">${w.head}</h1><div id="sub" class="sub"></div>
     <div id="state" class="state" aria-live="polite"></div>
     <div id="where" class="where">
-      <div class="qr" role="img" aria-label="${address}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
+      <div class="qr" role="img" aria-label="${w.code}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
       <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
     </div>
@@ -138,14 +138,15 @@ const where: Screen = () => {
   const draw = ({ arrived, html }: typeof seen, trouble = '') => {
     if (arrived && arrived !== seen.arrived) buzz('success');
     seen = { arrived, html };
-    page.fill('state', trouble + html);
+    // In this order they are read out, too.
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
     page.fill('sub', arrived ? w.still : nums([w.how, w.then]));
+    page.fill('state', trouble + html);
     page.fill('usdt', remark('alert', onlyThis(given), 'warn'));
-    page.el('where').classList.toggle('gone', !needed);
+    page.hide('where', !needed);
     // "Only USDT" would contradict the word on the BNB that has to follow it.
-    page.el('only').classList.toggle('gone', !!arrived);
-    page.el('second').classList.toggle('gone', !!arrived);
+    page.hide('only', !!arrived);
+    page.hide('second', !!arrived);
     page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : '');
   };
   const look = async (): Promise<number> => {

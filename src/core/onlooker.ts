@@ -2,6 +2,7 @@
 // what came in and was traded last. The web page lets people try that with an address of their own.
 // All of it comes from public nodes, which answer the same to everybody.
 import { type ChainSettings, type Leg, isNameless, numberOf } from './config.js';
+import { inOnePiece } from './format.js';
 import { ADDRESS_NODES, BNB_OF, Busy, type Fetch, MULTICALL, PAST_NODE, type Question, apart, askNode, together, word } from './nodes.js';
 import { pause } from './patience.js';
 
@@ -14,13 +15,14 @@ export type Pasted =
 
 /** Never sent anywhere before it is an address. An address may stand in a link or in what a QR code says. */
 export function whatIsThis(text: string): Pasted {
-  const t = text.trim();
+  const whole = inOnePiece(text);
+  const t = /^(0x[\da-f]*|[\da-f]{64})$/i.test(whole) ? whole : text.trim();
   if (!t) return { is: 'nothing' };
   if (/(^|[^\da-z])(0x)?[\da-f]{64}([^\da-z]|$)/i.test(t)) return { is: 'key' };
   const [, address] = /(?:^|[^\da-z])(0x[\da-f]{40})(?![\da-z])/i.exec(t) ?? [];
   if (address) return { is: 'address', address: address.toLowerCase() };
   if (t.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 12) return { is: 'words' };
-  if (/^[1-9A-HJ-NP-Za-km-z]{150,200}$/.test(t.replace(/\s/g, ''))) return { is: 'anomapay' };
+  if (/^[1-9A-HJ-NP-Za-km-z]{150,200}$/.test(whole)) return { is: 'anomapay' };
   if (/^0x[\da-f]*$/i.test(t)) return { is: 'length' };
   if (/^[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(t)) return { is: 'name' };
   return { is: 'else' };

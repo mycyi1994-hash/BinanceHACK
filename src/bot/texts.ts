@@ -19,10 +19,8 @@ import { widthOf } from './reply.js';
 /** How long an order can be approved. */
 const MINUTES = ORDER_LIFETIME_MS / 60_000;
 
-/** What stands where a stranger would look for a name. */
-const BAR = '██████████';
-/** Behind three words, so that both fit on one line of a phone. */
-const BAR_AFTER_WORDS = '██████';
+/** What stands where a stranger would look for a name. The word is for whoever hears the message read out. */
+const bar = (word: string, length = 6) => `${'█'.repeat(length)} (${word})`;
 
 const USDT = (n: number) => `${cash(n)} USDT`;
 const title = (c: Coin) => esc(c.shelf === 'stock' ? `${c.name} (${c.symbol})` : c.short === c.name ? c.short : `${c.name} (${c.short})`);
@@ -252,7 +250,7 @@ const en = {
   receipt: (r: RecordLine, change?: number) => cover(swapOf(r) + (change === undefined ? '' : `, ${percent(change)} compared with what you paid`)),
   cashLeft: (money: number) => `\nLeft to spend: ${cover(have(money))}`,
   /** What everybody can read of it. */
-  inPublic: (practice: boolean) => `\n\n👁️ ${practice ? 'What the public record would show of a real trade' : 'What the public record shows'}\n<blockquote>Coin, amount, time: public\nTrader: ${BAR}</blockquote>`,
+  inPublic: (practice: boolean) => `\n\n👁️ ${practice ? 'What the public record would show of a real trade' : 'What the public record shows'}\n<blockquote>Coin, amount, time: public\nTrader: ${bar('hidden')}</blockquote>`,
   whoseBar: 'With an ordinary trading bot, your wallet address would be where the black bar is.',
   /** Above the button that opens the record. */
   recordNote: '<i>If you open the public record, BscScan sees your IP address and which trade you look at.</i>',
@@ -297,7 +295,7 @@ const en = {
   balanceUnread: 'I have not been able to read your balance yet. Please try again in a moment.',
   /** `soon`: what was traded a moment ago and does not show in here yet. */
   balance: (total: number, lines: string[], unpriced: boolean, ageMinutes: number | undefined, soon?: string) =>
-    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>without the coins that have no price right now</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ Others see: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
+    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>without the coins that have no price right now</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ Others see: ${bar('hidden')}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
   soonBought: (c: Coin) => `What you just bought (${esc(coinLabel(c))}) usually shows up here within a minute.`,
   soonSold: 'The money from your sale usually shows up here within a minute.',
   cashLine: (money: number) => `💵 Cash: ${have(money)}`,
@@ -324,7 +322,7 @@ const en = {
     now: 'right now',
     atAddress: (n: number) => `${USDT(n)} at your deposit address`,
     left: (n: number) => `\n… and ${n} more. The wallet shows them all.`,
-    hidden: `\n\nTrader, balance, coins: ${BAR_AFTER_WORDS}`,
+    hidden: `\n\nTrader, balance, coins: ${bar('hidden', 3)}`,
     practice: '\n\n<i>The first pretend money counts as put in a week ago. Practice never reaches the public record.</i>',
     /** Said of an order before it is made. */
     ahead: 'A stranger could easily link this to you.',
@@ -608,7 +606,7 @@ const ko: Words = {
   done: (side) => `✅ <b>${side === 'buy' ? '구매' : '판매'}가 끝났습니다</b>`,
   receipt: (r, change) => cover(swapOf(r) + (change === undefined ? '' : `, 산 값보다 ${percent(change)}`)),
   cashLeft: (money) => `\n남은 돈 ${cover(have(money))}`,
-  inPublic: (practice) => `\n\n👁️ ${practice ? '진짜 거래였다면 공개 기록에 남을 것' : '공개 기록에 남은 것'}\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: ${BAR}</blockquote>`,
+  inPublic: (practice) => `\n\n👁️ ${practice ? '진짜 거래였다면 공개 기록에 남을 것' : '공개 기록에 남은 것'}\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: ${bar('가려짐')}</blockquote>`,
   whoseBar: '보통 거래 봇이었다면 검은 줄 자리에 지갑 주소가 적혔을 것입니다.',
   recordNote: '<i>공개 기록을 열면, 이 거래를 본 IP 주소를 BscScan이 알게 됩니다.</i>',
   elsewhere: (side, r) => `❓ <b>${side === 'buy' ? '구매' : '판매'}가 끝났습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
@@ -645,7 +643,7 @@ const ko: Words = {
 
   balanceUnread: '아직 잔고를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.',
   balance: (total, lines, unpriced, ageMinutes, soon) =>
-    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>지금 가격이 없는 코인은 뺀 값입니다</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ 남이 보는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
+    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>지금 가격이 없는 코인은 뺀 값입니다</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ 남이 보는 것: ${bar('가려짐')}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
   soonBought: (c) => `방금 산 것(${esc(coinLabel(c))})은 보통 1분 안에 여기 나옵니다.`,
   soonSold: '방금 판 돈은 보통 1분 안에 여기 나옵니다.',
   cashLine: (money) => `💵 현금: ${have(money)}`,
@@ -668,7 +666,7 @@ const ko: Words = {
     now: '지금',
     atAddress: (n) => `입금 주소에 ${USDT(n)}`,
     left: (n) => `\n… 그 밖에 ${n}개. 지갑에서 모두 볼 수 있습니다.`,
-    hidden: `\n\n거래한 사람, 잔고, 가진 코인: ${BAR_AFTER_WORDS}`,
+    hidden: `\n\n거래한 사람, 잔고, 가진 코인: ${bar('가려짐', 3)}`,
     practice: '\n\n<i>처음 받은 가짜 돈은 일주일 전에 넣은 것으로 쳤습니다. 연습은 공개 기록에 남지 않습니다.</i>',
     ahead: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.',
     better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',

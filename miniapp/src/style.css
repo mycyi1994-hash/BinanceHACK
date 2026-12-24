@@ -19,8 +19,8 @@
 .top > :last-child { justify-self: end; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: background .15s var(--quick); }
 .round:active { background: var(--panel); }
-h1 { font-size: 1.7647rem; line-height: 1.18; font-weight: 900; letter-spacing: -.03em; }
-h2 { font-size: 1.1765rem; line-height: 1.28; font-weight: 800; letter-spacing: -.02em; }
+h1 { font-size: calc(30px + .8 * var(--more)); line-height: 1.18; font-weight: 900; letter-spacing: -.03em; }
+h2 { font-size: calc(20px + .9 * var(--more)); line-height: 1.28; font-weight: 800; letter-spacing: -.02em; }
 h1 + .sub { margin-top: 10px; }
 .stampmark + h1, h1 + .group, .sub + .group, .gotten + .group { margin-top: 20px; }
 /* What counts most, right below the title. */
@@ -42,6 +42,8 @@ h2.part, .head { margin: 30px 4px 10px; }
 .head > :last-child:not(h2) { flex: none; }
 .link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; margin: -8px 0; color: var(--grey); font-weight: 700; font-size: .8824rem; }
 .link:active { opacity: .6; }
+/* Where there is no room for all of it on one line it breaks at a dot, never inside one of its parts. */
+.dotted > span { white-space: nowrap; }
 .said { font-size: .8824rem; line-height: 1.42; color: var(--grey); }
 .said b { color: var(--ink); }
 .moment { white-space: nowrap; }
@@ -57,6 +59,8 @@ h2.part + p.said { margin: -4px 4px 10px; }
 .group > * + *::before { content: ''; position: absolute; inset: 0 16px auto var(--in, 16px); height: 1px; background: var(--line); }
 .group > button { transition: background .15s var(--quick); }
 .group > button:active { background: color-mix(in srgb, var(--panel) 60%, var(--card)); }
+/* The list cuts off what sticks out of it, so the ring lies inside its row. */
+.group > :focus-visible { outline-offset: -3px; border-radius: 20px; }
 .group .kv { font-size: .9412rem; gap: 12px; }
 .card { border-radius: 20px; padding: 16px; background: var(--card); }
 .card > .said + *, .card > * + .said { margin-top: 8px; }
@@ -103,11 +107,13 @@ h2.part + p.said { margin: -4px 4px 10px; }
 /* On and off, where it stands in a list. */
 .switch { position: relative; width: 52px; height: 32px; border-radius: 100px; background: var(--panel-2); flex: none; transition: background .2s; }
 .switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s cubic-bezier(.3, .9, .3, 1), background .2s; }
+/* A pale switch on a white card would hardly be seen: off, it has an edge. */
+[aria-checked='false'] > .switch { box-shadow: inset 0 0 0 2px var(--grey); }
 [aria-checked='true'] > .switch { background: var(--ink); }
 [aria-checked='true'] > .switch::after { transform: translateX(20px); background: var(--bg); }
 
 /* ---------- notices ---------- */
-.notices { display: grid; gap: 8px; margin-top: 12px; }
+.notices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
 .notices:empty { display: none; }
 /* The sign stands next to the first line, however many follow. A coin stands in the middle, as in every list. */
 .note { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 13px 16px; border-radius: 15px; background: var(--card); font-size: .8824rem; line-height: 1.4; }
@@ -151,7 +157,7 @@ button.note:active { opacity: .7; }
 .top:has(.brand) { grid-template-columns: auto 1fr auto; }
 .brand { display: flex; align-items: center; gap: 9px; margin-left: 10px; font-weight: 900; letter-spacing: -.03em; white-space: nowrap; }
 .brand svg { display: block; width: 30px; height: 30px; }
-.lang { min-height: 44px; padding: 0 10px; font-size: .8824rem; font-weight: 700; }
+.lang { white-space: nowrap; min-height: 44px; padding: 0 10px; font-size: .8824rem; font-weight: 700; }
 .hero { position: relative; flex: 1; display: grid; align-content: center; min-height: 230px; margin: 0 calc(var(--side) * -1); padding: 20px 26px 24px 44px; overflow: hidden; }
 .hero::before, .hero::after { content: ''; position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); box-shadow: 0 0 0 66px var(--bg), 0 0 0 67px color-mix(in srgb, var(--ink) 11%, transparent); }
 .hero::after { width: 200px; height: 200px; margin: -100px; box-shadow: none; }
@@ -160,8 +166,8 @@ button.note:active { opacity: .7; }
 /* The two coins look out from behind the record, whole, however little room the slogan leaves. */
 .hero .known { --s: 104px; left: 20px; top: max(3px, calc(50% - 166px)); rotate: -9deg; }
 .hero .hidden { --s: 84px; right: 10px; top: min(calc(50% + 40px), calc(100% - var(--s) - 3px)); z-index: 0; }
-.slogan { font-size: 2.2353rem; line-height: 1.12; letter-spacing: -.04em; }
-:root[lang='en'] .slogan { font-size: 1.7647rem; line-height: 1.16; letter-spacing: -.035em; }
+.slogan { font-size: calc(38px + .7 * var(--more)); line-height: 1.12; letter-spacing: -.04em; }
+:root[lang='en'] .slogan { font-size: calc(30px + .8 * var(--more)); line-height: 1.16; letter-spacing: -.035em; }
 
 /* ---------- home ---------- */
 .homebar { display: flex; justify-content: space-between; align-items: center; margin-right: -10px; }
@@ -169,7 +175,7 @@ button.note:active { opacity: .7; }
 .purse { margin-top: 12px; perspective: 1400px; }
 .purse > div { display: grid; grid-template-columns: minmax(0, 1fr); transform-style: preserve-3d; transition: transform .6s cubic-bezier(.3, .8, .25, 1); }
 .purse > div > * { grid-area: 1 / 1; min-height: 176px; border-radius: 24px; backface-visibility: hidden; -webkit-backface-visibility: hidden; transition: visibility 0s .24s; }
-.purse .front { display: flex; flex-direction: column; padding: 18px 20px; background: var(--mine); color: var(--on-mine); }
+.purse .front { --ring: var(--on-mine); display: flex; flex-direction: column; padding: 18px 20px; background: var(--mine); color: var(--on-mine); }
 .purse .front .num { color: inherit; }
 .purse .back { display: grid; visibility: hidden; transform: rotateY(180deg); }
 .purse .back .paper { border-radius: 24px; }
@@ -182,7 +188,7 @@ button.note:active { opacity: .7; }
 .over-sum .round { margin: -11px -11px -20px 0; }
 .over-sum .round:active { background: color-mix(in srgb, var(--on-mine) 12%, transparent); }
 .balance { margin-top: auto; padding-top: 12px; font-size: 1rem; line-height: 1; letter-spacing: 0; }
-#total { display: block; font-size: calc(3.5294rem * var(--fit, 1)); line-height: 1; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; }
+#total { display: block; font-size: calc((60px + .4 * var(--more)) * var(--fit, 1)); line-height: 1; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; }
 #line { min-height: 1.5em; margin-top: 10px; font-size: .8824rem; font-weight: 600; }
 /* A covered sum: a bar as high as its figures, of the same glass in both looks. */
 .purse .front .bar { background: linear-gradient(#3d3d42, #161618 55%); }
@@ -195,6 +201,7 @@ button.note:active { opacity: .7; }
 /* A step on its way: the light round its coin grows from second to second. */
 #going { transition: --full 1s linear; }
 #going .num { white-space: nowrap; }
+:root[data-text] #going small { white-space: normal; }
 .waiting { flex: 1; display: grid; align-content: center; justify-items: center; gap: 12px; }
 .empty { display: grid; justify-items: center; margin-top: 12px; padding: 28px 20px 20px; border-radius: 20px; background: var(--card); text-align: center; }
 .empty .disc { margin-bottom: 16px; }
@@ -220,11 +227,11 @@ button.note:active { opacity: .7; }
 @keyframes busy { 50% { opacity: 1; } }
 
 /* ---------- what is given and what is got ---------- */
-.pair { position: relative; display: grid; gap: 8px; }
+.pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .leg { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 0 12px; min-height: 108px; padding: 10px 12px 12px 16px; border-radius: 20px; background: var(--panel); }
 .leg:has(input:focus-visible) { box-shadow: inset 0 0 0 2.5px var(--ink); }
 .leg > .label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; font-size: .8235rem; font-weight: 700; color: var(--grey); padding-right: 4px; }
-.leg .figure { min-width: 0; font-size: calc(2.2353rem * var(--fit, 1)); line-height: 1.15; font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
+.leg .figure { min-width: 0; font-size: calc((38px + .7 * var(--more)) * var(--fit, 1)); line-height: 1.15; font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
 .leg .figure .none { color: var(--faint); }
 /* What is only about right says so, and does not shout it. */
 .leg .figure small { margin-right: .22em; font-size: .72em; font-weight: 600; letter-spacing: 0; color: var(--grey); }
@@ -240,7 +247,7 @@ button.flip:active { transform: rotate(180deg); }
 :root[data-theme='dark'] .flip { background: #000; }
 /* The same on the last look: nothing to press, everything a little closer. */
 .pair.fixed .leg { min-height: 0; padding-block: 7px 9px; }
-.pair.fixed .figure { font-size: calc(1.7647rem * var(--fit, 1)); }
+.pair.fixed .figure { font-size: calc((30px + .8 * var(--more)) * var(--fit, 1)); }
 .pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
 .pair.fixed .flip { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; }
 .pair + .said { padding: 0 4px; }
@@ -258,7 +265,7 @@ button.flip:active { transform: rotate(180deg); }
 .entering .pair.one { max-height: 148px; margin-top: 16px; }
 .entering .chips { margin-top: auto; }
 .keys { display: grid; grid-template-columns: repeat(3, 1fr); padding-top: 10px; }
-.keys button { height: clamp(44px, 7.4vh, 62px); font-size: 1.5294rem; font-weight: 700; text-align: center; display: grid; place-items: center; border-radius: 15px; transition: background .15s; }
+.keys button { height: clamp(44px, 7.4vh, 62px); font-size: calc(26px + .5 * var(--more)); font-weight: 700; text-align: center; display: grid; place-items: center; border-radius: 15px; transition: background .15s; }
 .keys button:active { background: var(--panel-2); transition: none; }
 .entering .foot { margin-top: 0; padding-top: 8px; }
 
@@ -272,16 +279,16 @@ button.flip:active { transform: rotate(180deg); }
 /* While its face is gone, the coin wears what lies over everything that is hidden. */
 .making .disc::after { content: ''; position: absolute; inset: 21%; border-radius: 50%; background: var(--hatch); opacity: 0; animation: veiled 7s ease-in-out infinite; }
 @keyframes veiled { 0%, 36% { opacity: 0; } 46%, 66% { opacity: 1; } 76%, 100% { opacity: 0; } }
-.line { list-style: none; padding: 18px 16px 0; }
-.line li { position: relative; padding: 0 0 20px 38px; color: var(--grey); font-weight: 600; line-height: 1.38; }
-.line li::before { content: ''; position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); }
-.line li:not(:last-child)::after { content: ''; position: absolute; left: 11px; top: 28px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--panel); }
+.line { --dot: calc(24 * var(--sign) / 17); list-style: none; padding: 18px 16px 0; }
+.line li { position: relative; padding: 0 0 20px calc(14px + var(--dot)); color: var(--grey); font-weight: 600; line-height: 1.38; }
+.line li::before { content: ''; position: absolute; left: 0; top: 0; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--panel); }
+.line li:not(:last-child)::after { content: ''; position: absolute; left: calc(.5 * var(--dot) - 1px); top: calc(4px + var(--dot)); bottom: 4px; width: 2px; border-radius: 1px; background: var(--panel); }
 .line li.done { color: var(--ink); }
-.line li.done::before { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.4l3.4 3.4L17 8.8'/%3E%3C/svg%3E") center / 24px no-repeat; }
+.line li.done::before { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.4l3.4 3.4L17 8.8'/%3E%3C/svg%3E") center / var(--dot) no-repeat; }
 :root[data-theme='dark'] .line li.done::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23131313' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 12.4l3.4 3.4L17 8.8'/%3E%3C/svg%3E"); }
 .line li.done:not(:last-child)::after { background: var(--ink); }
 .line li.now { color: var(--ink); font-weight: 800; }
-.line li.now::before { background: radial-gradient(circle, #131313 0 4.5px, var(--mine) 5.5px); animation: beat 1.6s ease-in-out infinite; }
+.line li.now::before { background: radial-gradient(circle, #131313 0 calc(.1875 * var(--dot)), var(--mine) calc(.1875 * var(--dot) + 1px)); animation: beat 1.6s ease-in-out infinite; }
 .line li small { display: block; margin-top: 2px; font-size: .8235rem; font-weight: 500; color: var(--grey); }
 @keyframes beat { 50% { transform: scale(1.14); } }
 .shake { animation: shake .3s; }
@@ -290,7 +297,6 @@ button.flip:active { transform: rotate(180deg); }
 /* Done: the coin stands where it stood while it was made, now with the sign that it is there. */
 .gotten { display: grid; justify-items: center; text-align: center; }
 .gotten .sub { text-wrap: balance; }
-.gotten .sub span { white-space: nowrap; }
 .gotten .brought { margin-top: 6px; font-size: .8824rem; color: var(--grey); }
 .gotten .with { position: relative; margin-bottom: 18px; animation: pop .4s cubic-bezier(.2, 1.4, .4, 1) both; }
 .gotten .disc { --s: 96px; }
@@ -319,11 +325,13 @@ button.flip:active { transform: rotate(180deg); }
 .tipshead { font-size: .8824rem; font-weight: 800; margin-top: 16px; }
 .tips { list-style: none; display: grid; gap: 7px; margin-top: 7px; }
 .tips + .said { margin-top: 16px; }
-.tips li { position: relative; padding-left: 28px; font-size: .9412rem; line-height: 1.4; }
+.tips li { position: relative; padding-left: calc(8px + 20 * var(--em, 1rem) / 17); font-size: .9412rem; line-height: 1.4; }
 .tips li::before { content: ''; position: absolute; left: 8px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .tips.hit li { font-weight: 700; }
-.tips.hit li::before { content: '!'; left: 0; top: .06em; width: 20px; height: 20px; display: grid; place-items: center; background: var(--warn-soft); color: var(--mid); font-size: .7647rem; line-height: 1; font-weight: 900; }
+.tips.hit li::before { content: '!'; left: 0; top: .06em; width: calc(20 * var(--em, 1rem) / 17); height: calc(20 * var(--em, 1rem) / 17); display: grid; place-items: center; background: var(--warn-soft); color: var(--mid); font-size: .7647rem; line-height: 1; font-weight: 900; }
 .card > .link { margin: 8px 0 -10px; padding: 0; }
+/* Under a sentence it must not read like one line more of it. */
+.sub + .link { margin-top: 4px; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 6px 4px -6px; }
 .rule .link { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; font-weight: 600; }
 /* What leads a stranger from one line to another. */
@@ -403,8 +411,8 @@ button.short:active { opacity: .7; }
 .stack.near { gap: 8px; }
 /* The deposit address: its picture, its text, and what may be sent there. */
 .nums { display: grid; gap: 10px; margin-top: 12px; list-style: none; counter-reset: step; font-size: .9412rem; }
-.nums li { position: relative; padding-left: 32px; line-height: 1.42; counter-increment: step; }
-.nums li::before { content: counter(step); position: absolute; left: 0; top: .02em; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .7059rem; font-weight: 800; }
+.nums li { position: relative; padding-left: calc(10px + 22 * var(--em, 1rem) / 17); line-height: 1.42; counter-increment: step; }
+.nums li::before { content: counter(step); position: absolute; left: 0; top: .02em; display: grid; place-items: center; width: calc(22 * var(--em, 1rem) / 17); height: calc(22 * var(--em, 1rem) / 17); border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .7059rem; font-weight: 800; }
 .nums b { color: var(--ink); white-space: nowrap; }
 .where { display: grid; justify-items: center; gap: 12px; margin-top: 16px; padding: 16px; border-radius: 20px; background: var(--card); text-align: center; }
 .qr { width: 168px; padding: 10px; border-radius: 15px; background: #fff; }
@@ -428,7 +436,7 @@ button.short:active { opacity: .7; }
 .find { display: flex; border-radius: 15px; background: var(--panel); color: var(--grey); }
 .find label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 14px; }
 .find:focus-within { box-shadow: inset 0 0 0 2.5px var(--ink); }
-.find input { flex: 1; min-width: 0; height: 48px; border: 0; background: none; outline: none; color: var(--ink); -webkit-appearance: none; appearance: none; }
+.find input { flex: 1; min-width: 0; height: 48px; text-overflow: ellipsis; border: 0; background: none; outline: none; color: var(--ink); -webkit-appearance: none; appearance: none; }
 .find input::-webkit-search-cancel-button { display: none; }
 .find input::placeholder { color: var(--grey); opacity: 1; }
 .find button { width: 48px; display: grid; place-items: center; }
@@ -447,7 +455,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .shade { position: absolute; inset: 0; background: var(--shade); animation: fade .2s both; }
 .sheet { --ground: var(--bg); position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--vh) - 40px); overflow: hidden; background: var(--ground); border-radius: 24px 24px 0 0; animation: rise .32s cubic-bezier(.2, .9, .25, 1) both; transition: translate .2s var(--quick); }
 :root[data-theme='dark'] .sheet { --ground: #171516; }
-.sheet .inner { overflow: auto; overscroll-behavior: contain; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
+.sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
 .sheet.tall { height: calc(var(--vh) - 40px); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 2px; background: var(--ground); }
 .stays .chips { margin: 10px 0 6px; }
@@ -459,12 +467,12 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .grab::before { content: ''; position: absolute; left: calc(50% - 20px); top: 8px; width: 40px; height: 5px; border-radius: 3px; background: var(--panel-2); }
 .shut { position: absolute; right: 10px; top: 20px; z-index: 2; }
 .shut::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--panel); z-index: -1; }
-.sheet h2 { font-size: 1.2941rem; font-weight: 900; padding-right: 48px; margin-bottom: 14px; }
-.sheet h2.part { font-size: 1.1765rem; font-weight: 800; padding: 0; margin-bottom: 10px; }
+.sheet h2 { font-size: calc(22px + .8 * var(--more)); font-weight: 900; padding-right: 48px; margin-bottom: 14px; }
+.sheet h2.part { font-size: calc(20px + .9 * var(--more)); font-weight: 800; padding: 0; margin-bottom: 10px; }
 .sheet h2 + .sub, .sheet h2 + .said { margin: -8px 0 14px; }
 .sheet .group + .group { margin-top: 12px; }
 .sheet .foot { margin-top: 20px; padding: 0; }
-.sheet .big { margin-bottom: 14px; font-size: 2.2353rem; line-height: 1.1; font-weight: 900; letter-spacing: -.02em; }
+.sheet .big { margin-bottom: 14px; font-size: calc(38px + .7 * var(--more)); line-height: 1.1; font-weight: 900; letter-spacing: -.02em; }
 .sheet .big small { display: block; margin-top: 6px; font-size: .8824rem; font-weight: 700; letter-spacing: -.012em; }
 #toast { position: fixed; left: 50%; bottom: calc(20px + var(--bottom)); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 14px 18px; border-radius: 15px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: .8824rem; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; }
 #toast.up { transform: translate(-50%, 0); opacity: 1; }
@@ -491,12 +499,12 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .hero { min-height: 176px; padding: 6px var(--side) 12px; }
   .hero .disc { display: none; }
   .leg { min-height: 92px; padding-block: 6px 8px; }
-  .leg .figure { font-size: calc(1.8824rem * var(--fit, 1)); }
+  .leg .figure { font-size: calc((32px + .8 * var(--more)) * var(--fit, 1)); }
   .making .disc { --s: 96px; margin-bottom: 14px; }
   .making { padding: 0 0 14px; }
 }
 @media (max-height: 600px) {
-  .slogan, :root[lang='en'] .slogan { font-size: 1.5294rem; }
+  .slogan, :root[lang='en'] .slogan { font-size: calc(26px + .8 * var(--more)); }
   .welcome .foot { padding-top: 14px; }
   .welcome .pill { min-height: 48px; }
   .hero { min-height: 158px; }
@@ -509,11 +517,17 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   /* With a sentence above its button it would cover half of what there is to read. */
   .foot.stick:has(> .said) { position: static; }
 }
+/* What others see, with an address made of the widest letters. */
+@media (max-width: 374px) {
+  .two { font-size: .8824rem; }
+  .two :is(th, td) + :is(th, td) { padding-left: 10px; }
+  .two thead th { font-size: .7647rem; }
+}
 @media (max-width: 350px) {
   :root { --side: 16px; }
-  h1 { font-size: 1.5294rem; }
-  .slogan { font-size: 1.7647rem; }
-  :root[lang='en'] .slogan { font-size: 1.4706rem; }
+  h1 { font-size: calc(26px + .8 * var(--more)); }
+  .slogan { font-size: calc(30px + .8 * var(--more)); }
+  :root[lang='en'] .slogan { font-size: calc(25px + .8 * var(--more)); }
   .seg button { padding-inline: 12px; }
   .seg.wide button { padding-inline: 8px; }
   .paper .cap { font-size: .7059rem; }
@@ -529,8 +543,6 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .words ol { gap: 2px 4px; }
   .words li { gap: 3px; }
   .purse .back .paper { padding-inline: 12px; font-size: .7647rem; }
-  .two :is(th, td) + :is(th, td) { padding-left: 10px; }
-  .two thead th { font-size: .7059rem; }
   .places { grid-template-columns: repeat(17, 9px); }
   .places i { height: 9px; }
   .chips .chip { padding: 0 8px; }
@@ -540,7 +552,110 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .kindof { padding: 5px 11px; }
 }
 @media (max-width: 350px) and (max-height: 600px) {
-  :root[lang='en'] .slogan { font-size: 1.1765rem; line-height: 1.2; }
+  :root[lang='en'] .slogan { font-size: calc(20px + var(--more)); line-height: 1.2; }
+}
+
+/* ---------- larger text ---------- */
+/* People make the text of their phone up to three times as large. As soon as fewer letters fit on a line, what stood
+   next to each other stands below each other. `data-text` comes from `sizeText` in ui.ts: from about a third larger on,
+   and `huge` from about three quarters. Nothing may be cut off, torn or pushed out of the screen for it. */
+/* A letter as large as the person has set it, whatever the app makes of it: `medium` is the setting itself, and the rest as in marks.css. */
+#letter { position: absolute; top: 0; visibility: hidden; font-size: medium; }
+#letter i { display: block; width: 1em; font-size: 106.25%; line-height: 1; }
+@supports (-webkit-touch-callout: none) { #letter { font: -apple-system-body; } #letter i { font-size: 100%; } }
+/* A picture of the public record. It says in words below what it shows, and does not have to grow for ever. */
+:root[data-text] .hero .paper { font-size: min(.9412rem, 6.4vw / var(--zoom)); }
+:root[data-text] .dotted { display: block; }
+:root[data-text] .dotted > span { display: block; white-space: normal; text-wrap: balance; }
+:root[data-text] .dotted > i { display: none; }
+:root[data-text] :is(.kv, .head, .rule, .shelf, .titled, .ribbon, .whom #whole, .glance .both, .leg > .label) { flex-wrap: wrap; row-gap: 2px; }
+/* A label and its value, side by side as long as both fit. */
+:root[data-text] :is(.kv > *, .kv > :first-child, .kv > :last-child, .glance .both > :last-child) { flex: 0 1 auto; text-align: left; }
+:root[data-text] .row:has(> .value) { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-right: 52px; }
+:root[data-text] .row:has(> .value) > :first-child { flex: 0 1 auto; }
+:root[data-text] .row > .value { max-width: 100%; text-align: left; }
+:root[data-text] .row:has(> .value) > svg { position: absolute; right: 16px; top: calc(50% - .5 * var(--i) * var(--sign) / 17); }
+:root[data-text] .head > .link { margin-left: -4px; }
+:root[data-text] .ribbon span { flex: 1 1 auto; }
+:root[data-text] .chips > * { flex-basis: calc(50% - 8px); }
+:root[data-text] .picks { grid-template-columns: 1fr 1fr; }
+:root[data-text] .choices { display: flex; flex-wrap: wrap; }
+:root[data-text] .choices > * { flex: 1 1 calc(50% - 8px); min-width: max-content; }
+/* The title takes the whole line; next to the way back stands only which money it is about. */
+:root[data-text] .titled h1 { flex: 1 1 auto; }
+:root[data-text] .titled.top { justify-content: space-between; margin-right: 0; }
+:root[data-text] .titled.top h1 { order: 1; flex: 1 0 100%; margin-left: 10px; }
+:root[data-text] .acts { grid-template-columns: 1fr 1fr; }
+:root[data-text] .act { grid-auto-flow: column; justify-content: center; align-items: center; min-height: 60px; }
+:root[data-text] .token { max-width: 100%; }
+/* What others see: the name of a line stands above its two values. */
+:root[data-text] .two { font-size: min(.9412rem, 5.4vw / var(--zoom), 23px / var(--zoom)); }
+:root[data-text] .two thead th { font-size: .875em; }
+:root[data-text] .two :is(table, thead, tbody, th, td) { display: block; }
+:root[data-text] .two tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+:root[data-text] .two tbody tr + tr { margin-top: 8px; }
+:root[data-text] .two :is(th, td) + :is(th, td) { padding-left: 0; text-align: left; }
+:root[data-text] .two thead td { display: none; }
+:root[data-text] .two tbody th { grid-column: 1 / -1; }
+/* The words in two columns, and then in one. */
+:root[data-text] .words ol { grid-template-rows: repeat(12, auto); grid-template-columns: repeat(2, auto); }
+:root[data-text] .words li { font-size: calc(1rem * var(--fit, 1)); }
+
+:root[data-text='huge'] { --side: 16px; }
+:root[data-text='huge'] .foot.stick { position: static; }
+:root[data-text='huge'] .foot.two { grid-template-columns: 1fr; }
+:root[data-text='huge'] .words ol { grid-template-rows: repeat(24, auto); grid-template-columns: auto; justify-content: start; }
+/* What lies over them says what it is for, in the window and not far below it. */
+:root[data-text='huge'] .words:has(ol[aria-hidden]) { height: 340px; overflow: hidden; }
+:root[data-text='huge'] .words .veil { --ring: #fff; }
+:root[data-text='huge'] .words .veil:focus-visible { outline-offset: -8px; }
+:root[data-text='huge'] .top:has(.brand) { display: flex; flex-wrap: wrap; justify-content: space-between; }
+:root[data-text='huge'] .slogan { text-wrap: balance; }
+:root[data-text='huge'] .picks { grid-template-columns: 1fr; }
+:root[data-text='huge'] .crowd { padding-inline: 10px; }
+/* What lay in the corners of the field stands below it. */
+:root[data-text='huge'] .ask { display: flex; flex-wrap: wrap; gap: 8px; }
+:root[data-text='huge'] .ask .field { flex: 0 0 100%; padding-bottom: 14px; }
+:root[data-text='huge'] .ask .chip { position: static; flex: 1 1 auto; justify-content: center; }
+:root[data-text='huge'] .choices > * { flex-basis: 100%; }
+:root[data-text='huge'] .nums b { white-space: normal; }
+:root[data-text='huge'] .coin { flex-wrap: wrap; align-items: flex-start; }
+:root[data-text='huge'] .coin > :nth-child(2) { flex: 1; }
+:root[data-text='huge'] .coin .r { flex: 1 0 100%; padding-left: 56px; text-align: left; margin-top: -8px; }
+/* What is given, and of what; then how much of it, on a line of its own; then what goes with it. The arrow stands between the two. */
+:root[data-text='huge'] .leg { display: flex; flex-wrap: wrap; justify-content: space-between; }
+:root[data-text='huge'] .leg > .label { display: contents; }
+:root[data-text='huge'] .leg > .label > * { order: 2; flex: 0 0 100%; margin: 0; padding-left: 0; }
+:root[data-text='huge'] .leg > .label > :first-child { order: 0; flex: 0 1 auto; }
+:root[data-text='huge'] .leg > .figure { order: 1; flex: 0 0 100%; }
+:root[data-text='huge'] .leg > .worth { order: 3; flex: 0 0 100%; }
+:root[data-text='huge'] .pair { gap: 0; }
+:root[data-text='huge'] .entering .pair { flex: none; grid-auto-rows: auto; max-height: none; }
+:root[data-text='huge'] .pair .flip { order: 1; position: relative; inset: auto; justify-self: center; margin: -6px 0; }
+:root[data-text='huge'] .pair > .leg:nth-child(2) { order: 2; }
+/* The sign gets a line of its own, and the text the whole width. */
+:root[data-text='huge'] :is(.note, .row.fact) { flex-wrap: wrap; justify-content: space-between; }
+:root[data-text='huge'] :is(.note, .row.fact) > span:not(.disc) { order: 1; flex: 1 0 100%; }
+:root[data-text='huge'] .row.look > svg:last-child { display: none; }
+:root[data-text='huge'] .seg { grid-template-columns: 1fr; border-radius: 22px; }
+:root[data-text='huge'] .row:has(> .seg) { flex-wrap: wrap; }
+:root[data-text='huge'] .row:has(> .seg) > :first-child { flex: 1 1 auto; }
+:root[data-text='huge'] .line { padding-inline: 12px; }
+:root[data-text='huge'] .line li { padding-left: calc(8px + var(--dot)); }
+:root[data-text='huge'] .seg::before { inset: 4px 4px 50%; border-radius: 18px; }
+:root[data-text='huge'] .seg[data-at='1']::before { transform: translateY(100%); }
+
+/* In a window as low as at 400 % zoom, or on a phone held sideways, what stays in sight would leave no room for the rest. */
+@media (max-height: 420px) { .foot.stick, .foot.stick.whole, .sheet .stays { position: static; } }
+/* Where the system puts its own colours over everything, see marks.css. Grounds and shadows are not to be seen there. */
+@media (forced-colors: active) {
+  .chip, .act, .leg, .field, .find, .sheet, .switch, #toast { border: 1px solid; }
+  .leg:focus-within, .field:focus, .find:focus-within { outline: 3px solid Highlight; }
+  .chip[aria-pressed='true'] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .switch, .switch::after, .line li::before, .places i:not(.me), .legend i:not(.me), .dots i { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  :is(.places, .legend) .me { forced-color-adjust: none; }
+  .switch::after, .line li.done::before, .places i.on:not(.me), .legend i.on:not(.me), .dots i.on { background: CanvasText; }
+  [aria-checked='true'] > .switch, .line li.now::before { background: Highlight; }
 }
 /* On a computer the app is one column with air around it. */
 @media (min-width: 600px) { html, body { background: var(--panel); } #app { box-shadow: 0 0 0 1px var(--line); } }

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { planButton, timeOf } from '../src/bot/choosing.js';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { WORDS } from '../src/bot/texts.js';
 import { seedToWords } from '../src/core/backup.js';
@@ -334,9 +335,9 @@ describe('"cancel", typed', () => {
     const none = await say('취소');
     expect(said(none)).toContain('기다리는 주문이 없습니다');
     expect(keys(none)).toEqual(['alerts', 'plans', 'menu']);
-    // An order whose three minutes are over is not waiting any more.
+    // An order whose time is over is not waiting any more.
     await say('페페 10달러 사줘');
-    wait(4 * 60_000);
+    wait(ORDER_LIFETIME_MS + 1);
     expect(said(await say('취소'))).toContain('기다리는 주문이 없습니다');
     store.update(ME, (u) => (u.going = [{ id: 'step-1', at: START, state: 'going', since: START }]));
     expect(said(await say('취소'))).toContain('이미 나가서 멈출 수 없습니다');

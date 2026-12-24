@@ -1,6 +1,7 @@
 // Runs in the page. Measures the screen that is open and returns what a person would stumble over, one
 // line each: things at the very edge, cut off, too small to hit, too faint to read, on top of each other, or
-// words torn in two.
+// words torn in two. And for those who listen or go by keyboard: a place that is lost, a screen without a
+// title, a name that says too much, a ring that cannot be seen.
 // The numbers are those of Apple's Human Interface Guidelines and WCAG 2 AA: a finger needs 44 × 44 points and
 // a mouse 28 × 28, text 4.5 : 1 against its ground (3 : 1 when it is large), and nothing smaller than 11 points.
 (() => {
@@ -15,8 +16,9 @@
     return `${el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.localName}${said ? ` “${said}”` : ''}`;
   };
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  /** The bar that stays at the upper edge. Everything else is scrolled away under it. */
-  const bar = document.querySelector('.bar-top');
+  const sticks = (el) => getComputedStyle(el).position === 'sticky';
+  /** What stays at the upper edge. Everything else is scrolled away under it. */
+  const bar = [...top.querySelectorAll('.stays')].find(sticks) ?? document.querySelector('.bar-top');
   const under = (el) => (bar && !bar.contains(el) ? bar.getBoundingClientRect().bottom : 0);
   /** Inside something that is pushed sideways with a finger, only part of it has to show. */
   const slides = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowX) && a.scrollWidth > a.clientWidth + 1) return true; return false; };
@@ -33,6 +35,11 @@
     }
     return { left: l, right: x, top: t, bottom: b, width: x - l, height: b - t };
   };
+
+  /** The buttons that stay in sight at the lower edge, as long as there is more to come below them. */
+  const foot = [...top.querySelectorAll('.foot')].find(sticks);
+  const rest = document.querySelector('.over .inner') ?? document.scrollingElement;
+  const covered = (r, el) => !!foot && !foot.contains(el) && r.bottom > foot.getBoundingClientRect().top && rest.scrollTop + rest.clientHeight < rest.scrollHeight - 1;
 
   if (document.scrollingElement.scrollWidth > W + 1) found.add(`sideways: the page is ${document.scrollingElement.scrollWidth} wide in a window of ${W}`);
 
@@ -101,6 +108,21 @@
         const tops = [...part.getClientRects()].filter((r) => r.width > 1).map((r) => r.top);
         if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}`);
       }
+    // A dot between two things belongs between them, not at the end of a line or in front of the next.
+    for (const dot of node.textContent.matchAll(/·/g)) {
+      const all = document.createTreeWalker(el.closest('p, li, h1, h2, h3, small, button, div') ?? el, NodeFilter.SHOW_TEXT);
+      const signs = [];
+      while (all.nextNode()) for (const x of all.currentNode.data.matchAll(/\S/gu)) signs.push([all.currentNode, x.index, x[0].length]);
+      const at = signs.findIndex(([n, i]) => n === node && i === dot.index);
+      const [before, own, after] = [signs[at - 1], signs[at], signs[at + 1]].map((x) => {
+        if (!x) return undefined;
+        const one = document.createRange();
+        one.setStart(x[0], x[1]);
+        one.setEnd(x[0], x[1] + x[2]);
+        return one.getBoundingClientRect();
+      });
+      if ([before, after].some((r) => r && r.height && Math.abs((r.top + r.bottom - own.top - own.bottom) / 2) > size * 0.6)) found.add(`dot: a line of ${name(el.closest('p, li, h1, h2, h3, small, button, div') ?? el)} begins or ends with “·”`);
+    }
     // What lies under glass is not meant to be read.
     if (el.closest('button:disabled, [aria-disabled=true], .secret, .cover, .veil, .shut .chat')) continue;
     const ratio = poorest(s.color, el);
@@ -118,7 +140,7 @@
       // The coins of the first screen stand behind its card on purpose, and older records lie under the newest.
       if (a.node === b.node || a.el.closest('.over') !== b.el.closest('.over') || a.el.closest('.bar-top') !== b.el.closest('.bar-top') || [a, b].some((x) => x.el.closest('.hero .disc, .slips > :not(:last-child)'))) continue;
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-      const fixed = (x) => { for (let e = x.el; e; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
+      const fixed = (x) => { for (let e = x.el; e && !e.matches('.over'); e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
       if (w > 3 && h > Math.min(a.r.height, b.r.height) * 0.45 && fixed(a) === fixed(b)) found.add(`overlap: ${name(a.el)} and ${name(b.el)}`);
     }
 
@@ -138,7 +160,7 @@
     // Whatever stands in the middle of a sentence is as high as its line.
     if (getComputedStyle(el).display === 'inline' || (el.parentElement.localName !== 'div' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))) continue;
     // Half out of its window, it is waiting to be pulled in.
-    if (left(r, el.parentElement).height < r.height - 1 || r.top < under(el)) continue;
+    if (left(r, el.parentElement).height < r.height - 1 || r.top < under(el) || covered(r, el)) continue;
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
     const reach = (dx, dy) => { let n = 0; while (n < FINGER / 2 && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };
@@ -147,5 +169,60 @@
     // A place that begins between two pixels loses one of them here, but not under a finger.
     if (Math.max(w, Math.min(r.width, FINGER)) < FINGER - 1 || h < FINGER - 1) found.add(`small: ${name(el)} can be hit on ${Math.round(Math.max(w, Math.min(r.width, FINGER)))} × ${Math.round(h)}`);
   }
+
+  // ---------- for those who listen, and those who go by keyboard ----------
+  if (document.querySelector('.screen')) {
+    if (document.activeElement === document.body) found.add('lost: nothing has the focus');
+    /** What a heading is called: by what it points to, by its own words, or by the names in it. */
+    const called = (h) => [...(h.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.innerText), h.innerText, ...[...h.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label'))].join(' ').trim();
+    const titles = [...document.querySelectorAll('.screen h1')].filter((h) => h.checkVisibility({ visibilityProperty: true }));
+    if (titles.length !== 1 || !called(titles[0])) found.add(`title: ${titles.length} of them${titles.length === 1 ? ', without a word' : ''}`);
+  }
+  for (const el of top.querySelectorAll('[aria-label]')) if (/[0-9A-Za-z]{30}/.test(el.getAttribute('aria-label'))) found.add(`endless: ${name(el)} is one word of ${el.getAttribute('aria-label').length} letters`);
+  for (const el of top.querySelectorAll('.cover')) if (el.getAttribute('role') !== 'img') found.add(`read out: ${name(el)} lies under a bar`);
+  for (const el of top.querySelectorAll('[aria-pressed=true]')) {
+    const other = [...el.parentElement.children].find((x) => x.getAttribute('aria-pressed') === 'false');
+    if (!other || !seen(el)) continue;
+    // The thumb of a switch counts only where the system leaves it its colour.
+    const look = (x) => { const s = getComputedStyle(x), thumb = getComputedStyle(x.parentElement, '::before'); return [s.color, s.backgroundColor, s.borderColor, s.fontWeight, x === el && x.closest('.seg') && thumb.forcedColorAdjust === 'none' ? thumb.backgroundColor : ''].join(); };
+    if (look(el) === look(other)) found.add(`same: chosen or not, ${name(el)} looks like ${name(other)}`);
+  }
+  // The ring around whatever has the keyboard: whole, and 3 : 1 against what it lies on.
+  const had = document.activeElement;
+  for (const el of top.querySelectorAll('a[href], button, select, summary')) {
+    if (!seen(el) || el.disabled || el.closest('[inert]')) continue;
+    el.focus({ preventScroll: true });
+    if (!el.matches(':focus-visible')) continue;
+    const s = getComputedStyle(el), out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
+    if (s.outlineStyle === 'none') { found.add(`ring: none around ${name(el)}`); continue; }
+    const windows = [];
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') windows.push(a);
+    // On how many sides it ends too early: at the edge of a box around it, or under what stays at the upper or lower edge.
+    const cutOff = () => {
+      const r = el.getBoundingClientRect(), boxes = windows.map((a) => a.getBoundingClientRect());
+      const upper = [...boxes.map((c) => c.top), ...(bar && !bar.contains(el) && rest.contains(el) && sticks(bar) ? [bar.getBoundingClientRect().bottom] : [])];
+      const lower = [...boxes.map((c) => c.bottom), ...(foot && !foot.contains(el) && rest.contains(el) ? [foot.getBoundingClientRect().top] : [])];
+      return [Math.max(...boxes.map((c) => c.left)) - (r.left - out), r.right + out - Math.min(...boxes.map((c) => c.right)), Math.max(...upper) - (r.top - out), r.bottom + out - Math.min(...lower)].filter((d) => d > 1).length;
+    };
+    if (cutOff()) {
+      // Whoever comes there by keyboard has it pulled into its window.
+      const were = [document.scrollingElement, ...windows].map((a) => [a, a.scrollLeft, a.scrollTop]);
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+      if (cutOff()) found.add(`ring: cut off on ${cutOff()} sides around ${name(el)}`);
+      for (const [a, left, top] of were) a.scrollTo({ left, top, behavior: 'instant' });
+    }
+    const r = el.getBoundingClientRect();
+    // Outside of the button it lies, on each side, on whatever reaches further there than the button does. Where a
+    // neighbour begins, as in a switch, one side may be lost in it.
+    const reaches = [(b) => r.left - b.left, (b) => b.right - r.right, (b) => r.top - b.top, (b) => b.bottom - r.bottom];
+    const ratios = reaches.map((further) => {
+      let a = el;
+      while (out > 0 && a.parentElement && further(a.getBoundingClientRect()) <= 1) a = a.parentElement;
+      return Math.min(...grounds(a).map((g) => contrast(over(rgba(s.outlineColor), g), g)));
+    }).sort((a, b) => a - b);
+    if (ratios[1] < 3) found.add(`ring: ${ratios[1].toFixed(2)} : 1 around ${name(el)}`);
+  }
+  if (had && had !== document.body) had.focus({ preventScroll: true });
+  else document.activeElement?.blur?.();
   return [...found];
 })()

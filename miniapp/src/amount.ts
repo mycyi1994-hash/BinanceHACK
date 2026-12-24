@@ -8,7 +8,7 @@ import type { Page } from './nav';
 import type { Wanted } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
-import { fit, icon, owned, pill, side } from './ui';
+import { coin, fit, icon, label, owned, pill, side } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -114,8 +114,11 @@ export const toShown = (plain: string, at: number) => {
 const amountHtml = (name: string) =>
   `<div class="figure amount num"><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span></div>`;
 
-const keypadHtml = () =>
-  `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${k === 'del' ? ` aria-label="${t().erase}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
+const keypadHtml = () => {
+  /** What the sign on a key does not say to those who listen. */
+  const names: Record<string, string> = { '.': t().point, del: t().erase };
+  return `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${names[k] ? ` aria-label="${names[k]}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
+};
 
 /** Connects the number, the pad and the keyboard. Returns a function that draws the number again. */
 function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
@@ -207,16 +210,15 @@ export function wantedOf({ amount, have }: Entry): Wanted {
 }
 
 /**
- * `name`: what is asked, for a screen reader; `title`: the same over the number. `token`: the coin,
- * as a button where another one can be chosen. `get`: the other side of a deal, which then holds
- * `#about`. `next`: the button that goes on. `nothing`: what stands there instead when there is
- * nothing to give.
+ * `title`: what is asked, over the number. `token`: the coin, as a button where another one can be
+ * chosen. `get`: the other side of a deal, which then holds `#about`. `next`: the button that goes
+ * on. `nothing`: what stands there instead when there is nothing to give.
  */
-export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: string; title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
+export function entryHtml({ amount: { token }, have, quick }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
   const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>`;
   const below = o.get ? '' : '<p id="about" class="worth num"></p>';
-  return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(o.name), token: o.token, below })}${o.get ?? ''}</div>
-    <p id="hint" class="quiet" role="alert"></p>
+  return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
+    <p id="hint" class="quiet" role="alert"></p><p id="typed" class="quiet" role="status"></p>
     <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
@@ -228,7 +230,16 @@ export function attachEntry(page: Page, e: Entry): () => void {
   const goesOn = next?.textContent ?? '';
   // "Everything" means what there is now, not what there was when it was pressed.
   if (amount.all) amount.set(have, true);
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  /** Both sides of the deal as they stand there, without the pictures: "10 USDT, ≈0.0114 BNB". */
+  const both = () => {
+    const words = (x: Element | null) => [...(x?.childNodes ?? [])].map((n) => (n instanceof Element && n.matches('.disc') ? '' : n.textContent)).join('');
+    return [...page.root.querySelectorAll('.leg')].map((leg) => ['.figure', '.token', '.worth'].map((x) => words(leg.querySelector(x))).filter(Boolean).join(' ')).join(', ');
+  };
   const changed = () => {
+    // The pad makes no sound of its own. Whoever listens hears the sum once their finger rests.
+    clearTimeout(rest);
+    rest = setTimeout(() => page.fill('typed', amount.units > 0n && !amount.odd ? both() : ''), 700);
     const units = amount.odd ? 0n : amount.units;
     page.fill('about', e.about(numberOf(units, amount.token)));
     fit(page.el('about'));

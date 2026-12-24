@@ -20,8 +20,12 @@
   --hatch: repeating-linear-gradient(-45deg, #ffffff3d 0 3px, #ffffff1a 3px 6px);
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
-  --vh: 100dvh;
+  --vh: 100vh;
   --quick: cubic-bezier(.4, 0, .2, 1);
+  /* How many pixels larger than usual the text is. Whatever is large already grows by less than all else, as Apple's own titles do: 28 points become 58 where 17 become 53. */
+  --more: calc(1rem - 17px);
+  /* Signs grow with the text next to them, until they fill a button. `--em` is what 1rem of text really measures, see `sizeText` in the app. */
+  --sign: min(var(--em, 1rem), 29px);
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -43,6 +47,7 @@
    Every size of text is given in rem, so all of it follows. */
 html { background: var(--bg); font-size: 106.25%; }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+@supports (height: 100dvh) { :root { --vh: 100dvh; } }
 body {
   margin: 0; font: 500 1rem/1.42 'Nata Sans', 'Wanted Sans', -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
   color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
@@ -53,10 +58,11 @@ button:disabled { cursor: default; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 h1, h2, h3 { text-wrap: balance; }
 h1:focus, .sheet:focus { outline: none; }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* `--ring`: on a ground that stays the same in the dark, what stands out from that. */
+:focus-visible { outline: 3px solid var(--ring, var(--ink)); outline-offset: 2px; }
 i { font-style: normal; }
 b { font-weight: 700; }
-svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem / 17); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) * var(--sign) / 17); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .gone { display: none !important; }
 .num { font-variant-numeric: tabular-nums; }
 .sub { color: var(--grey); }
@@ -110,7 +116,7 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 .paper .kv { padding: 5px 0; }
 .paper .kv > :first-child { color: var(--on-glass-soft); }
 /* A value that nobody gets to read. */
-.bar { display: inline-block; vertical-align: -.22em; height: 1.2em; max-width: 100%; border-radius: 4px; background: linear-gradient(#3d3d42, #161618 55%); }
+.bar { display: inline-block; vertical-align: -.22em; height: calc(1.2em * var(--zoom, 1)); max-width: 100%; border-radius: 4px; background: linear-gradient(#3d3d42, #161618 55%); }
 .paper .bar, :root[data-theme='dark'] .bar { background: var(--hatch); }
 .draw .bar { animation: strike .5s cubic-bezier(.7, 0, .2, 1) both; transform-origin: left; }
 @keyframes strike { from { transform: scaleX(0); } }
@@ -136,8 +142,6 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 /* An address that is there for a moment, and then the glass goes over it. */
 .cover { position: relative; display: inline-block; white-space: nowrap; }
 .cover::after { content: ''; position: absolute; inset: -1px -1px -1px 0; border-radius: 4px; background: var(--hatch), #1a1a1d; transform-origin: left; animation: strike .55s 1.1s cubic-bezier(.7, 0, .2, 1) both; }
-/* Coins, bars and the lime keep their colours where the system replaces all others. */
-@media (forced-colors: active) { .bar, .paper, .disc, .purse, .pill.go, .seg::before, .open { forced-color-adjust: none; } }
 
 /* ---------- a label with its value ---------- */
 /* Where both do not fit, the label takes a second line, and the value none. With a smaller number than this one
@@ -150,7 +154,7 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 /* Yours has a face. The same coin without one is what is left of it for others. */
 .disc { --s: 44px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s); border: calc(var(--s) * .055) solid transparent; border-radius: 50%; flex: none; color: #fff; box-shadow: 0 0 0 calc(var(--s) * .024) #0a0a0b;
   background: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%) padding-box, radial-gradient(circle, #131315 0 56%, #26262a 71%) padding-box, conic-gradient(from 300deg, var(--light)) border-box; }
-.disc > i { font: 400 calc(var(--s) * .56)/1 'Coin Faces', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-variant-emoji: text; letter-spacing: 0; }
+.disc > i { font: 400 calc(var(--s) * .56 / var(--zoom, 1))/1 'Coin Faces', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-variant-emoji: text; letter-spacing: 0; }
 .disc > svg { width: calc(var(--s) * .5); height: calc(var(--s) * .5); }
 .disc.s { --s: 32px; }
 .disc.l { --s: 64px; }
@@ -168,7 +172,7 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 .meter[data-level='easy'] i:nth-child(1) { background: var(--down); }
 .meter[data-level='possible'] i:nth-child(-n + 2) { background: var(--mid); }
 .meter[data-level='hard'] i { background: var(--up); }
-.level { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.025em; }
+.level { font-size: calc(24px + .9 * var(--more)); line-height: 1.2; font-weight: 900; letter-spacing: -.025em; }
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */
@@ -177,4 +181,12 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 
 .come { animation: come .32s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes come { from { opacity: 0; transform: translateY(12px); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; } }
+/* Coins, bars and the lime keep their colours where the system replaces all others. */
+@media (forced-colors: active) {
+  .bar, .paper, .disc, .purse, .pill.go, .seg::before, .open, .mine { forced-color-adjust: none; }
+  /* What can be pressed gets an edge there, and what is chosen or full the colour that the system has for it. */
+  .pill, .seg, .meter i { border: 1px solid; }
+  .seg:not(.eyes, .seen) button[aria-pressed='true'] { forced-color-adjust: none; border-radius: 100px; background: Highlight; color: HighlightText; }
+  .meter[data-level='easy'] i:first-child, .meter[data-level='possible'] i:not(:last-child), .meter[data-level='hard'] i { forced-color-adjust: none; background: CanvasText; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; } }

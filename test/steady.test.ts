@@ -9,6 +9,7 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
+import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
@@ -204,7 +205,7 @@ describe('orders', () => {
     await person(1, { USDT: 500 });
     store.update(1, (u) => (u.rules.maxPerDay = 100));
     const [first, second] = [await order(1, 'buy 60 pepe'), await order(1, 'buy 60 tesla')];
-    expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: 180_000 });
+    expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: ORDER_LIFETIME_MS });
     phone.send(first);
     const opened = engine.openOrder(1, second) as { refused: Reply };
     expect(opened.refused.text).toMatch(/^No order was made\. Your limit is 100 USDT per day\. You have spent 60 USDT today/);
@@ -217,8 +218,8 @@ describe('orders', () => {
     await person(1, { USDT: 100 });
     const id = await order(1, 'buy 10 pepe');
     wait(45_000);
-    expect(engine.openOrder(1, id)).toMatchObject({ left: 135_000 });
-    wait(3 * 60_000);
+    expect(engine.openOrder(1, id)).toMatchObject({ left: ORDER_LIFETIME_MS - 45_000 });
+    wait(ORDER_LIFETIME_MS);
     expect(engine.openOrder(1, id)).toMatchObject({ left: 0 });
   });
 
@@ -239,9 +240,9 @@ describe('orders', () => {
     await person(1, { USDT: 100 });
     const [card] = await engine.onText(1, 'buy 10 pepe');
     await engine.onStart(1, 'practice');
-    wait(3 * 60_000 + 1);
+    wait(ORDER_LIFETIME_MS + 1);
     const [late] = await engine.onButton(1, `no:${card.card}`);
-    expect(late.text).toContain('The 3 minutes are over');
+    expect(late.text).toContain('The 10 minutes are over');
     const [again] = await engine.onButton(1, late.buttons![0][0].data!);
     expect(again.text).not.toContain('Practice');
     expect(store.order(again.card!)!.practice).toBeUndefined();
@@ -252,7 +253,7 @@ describe('orders', () => {
     const account = await person(1, { USDT: 100, PEPE: 3_000_000 });
     const [card] = await engine.onText(1, 'sell 30% pepe');
     expect(Number(store.order(card.card!)!.sellAmount)).toBeCloseTo(900_000, 0);
-    wait(3 * 60_000 + 1);
+    wait(ORDER_LIFETIME_MS + 1);
     const [late] = await engine.onButton(1, `no:${card.card}`);
     expect(late.buttons![0][0].data).toBe('sell:f:PEPE:30:r');
     account.receive('PEPE', 1_000_000);
@@ -361,7 +362,7 @@ describe('two orders at once', () => {
     expect(store.order(ten)!.status).toBe('pending');
     // Neither is one that has run out, or was cancelled.
     const old = await order(1, 'buy 20 pepe');
-    wait(4 * 60_000);
+    wait(ORDER_LIFETIME_MS + 1);
     expect(phone.take(old)).toBe('order-old');
     account.trade(['USDT', 20], ['PEPE', Number(store.order(old)!.expected)], 0.05);
     wait(2 * 60_000);
@@ -883,7 +884,7 @@ describe('what the bot says by itself', () => {
     expect(three.reply.text).toBe(one.reply.text);
     const id = one.order!.id;
     // Left to run out: the question can still be answered, at a new price.
-    wait(3 * 60_000);
+    wait(ORDER_LIFETIME_MS);
     const again = (await engine.offer(1, { plan })).order!.id;
     expect(again).not.toBe(id);
     phone.take(again);

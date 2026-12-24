@@ -18,11 +18,13 @@ const RESTS = `Promise.race([
   new Promise((ok) => setTimeout(ok, 3000)),
 ]).then(() => undefined)`;
 /** Scrolls to a place in the screen that is open, or in the sheet above it, and tells where it has come to. */
-const scroll = (to: string) => `(() => { const s = document.querySelector('.over .sheet') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
+const scroll = (to: string) => `(() => { const s = document.querySelector('.over .inner') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
 /** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in what one only sees after scrolling. */
 export async function measure(p: any, down = true): Promise<string[]> {
   // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
   await p.evaluate(RESTS);
+  // Only after a key does a browser draw the ring around what has the keyboard.
+  await p.keyboard.press('Shift');
   const found = new Set<string>(await p.evaluate(LOOKS));
   if (!down) return [...found];
   const first: number = await p.evaluate(scroll('at'));

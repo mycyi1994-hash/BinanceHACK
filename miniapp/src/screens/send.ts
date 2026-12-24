@@ -15,7 +15,7 @@ import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../sessi
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
-import { blank, coin, dateOf, disc, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, side, small, titled, token as tokenOf, topRow, wait } from '../ui';
+import { blank, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, side, small, titled, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
@@ -62,7 +62,7 @@ export function send(first = CASH_SYMBOL): Screen {
       return [
         // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
         mine?.length ? `<div class="stack">${group(mine.map(own))}</div>` : '',
-        known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), `${dateOf(x.step.at)} · ${discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))}`)))}` : '',
+        known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), dotted(dateOf(x.step.at), discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))))))}` : '',
         `<h2 class="part">${w.kinds}</h2>${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}`,
       ].join('');
     };
@@ -143,9 +143,8 @@ function howMuch(to: To, symbol: string): Screen {
     const entry: Entry = { amount: typed, have: h.units, quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
       `${top()}${entryHtml(entry, {
-        name: w.much,
         title: w.gets,
-        token: many ? `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>` : tokenOf(c),
+        token: many ? `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>` : tokenOf(c),
         next: w.check,
         nothing: { text: '', act: '' },
       })}`,
@@ -154,7 +153,7 @@ function howMuch(to: To, symbol: string): Screen {
     attachEntry(page, entry);
     page.on('pick', () => {
       const row = (x: typeof h) =>
-        `<button class="coin${x.symbol === symbol ? ' on' : ''}" data-do="choose" data-with="${esc(x.symbol)}">${disc(coin(x.symbol, x.token))}<span><b>${label(coin(x.symbol, x.token))}</b><span class="sub num">${owned(x.amount, x.symbol)}</span></span></button>`;
+        `<button class="coin${x.symbol === symbol ? ' on' : ''}" data-do="choose" data-with="${esc(x.symbol)}"${x.symbol === symbol ? ' aria-current="true"' : ''}>${disc(coin(x.symbol, x.token))}<span><b>${label(coin(x.symbol, x.token))}</b><span class="sub num">${owned(x.amount, x.symbol)}</span></span></button>`;
       const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map(row))}`, t().home.have);
       s.acts({
         choose: (next) => {

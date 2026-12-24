@@ -24,7 +24,7 @@ export function trade(first: Side, wanted?: string): Screen {
 
   const top = () => {
     const sides = (['buy', 'sell'] as const).map((s) => `<button data-side="${s}" aria-pressed="${side === s}">${t()[s]}</button>`).join('');
-    return topRow({ back: needsArrow(), middle: `<div class="seg" id="side" data-at="${side === 'buy' ? 0 : 1}">${sides}</div>` });
+    return topRow({ back: needsArrow(), middle: `<div class="seg" id="side" role="group" aria-label="${t().trade.side}" data-at="${side === 'buy' ? 0 : 1}">${sides}</div>` });
   };
   const turn = (to: Side) => {
     side = to;
@@ -86,11 +86,10 @@ export function trade(first: Side, wanted?: string): Screen {
         return `<small>≈</small>${buying ? figure(n / costs, symbol) : figure(n * costs, CASH_SYMBOL)}`;
       },
     };
-    const chosen = `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;
+    const chosen = `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;
     const cash = tokenOf(coin(CASH_SYMBOL));
     const page = show(
       `${top()}<h1 class="quiet">${buying ? t().buy : t().sell}</h1>${entryHtml(entry, {
-        name: buying ? CASH_SYMBOL : label(c),
         title: buying ? t().review.pays : t().review.sells,
         token: buying ? cash : chosen,
         get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<button id="flip" class="flip" aria-label="${w.flip}">${icon('swap', 22, 2.4)}</button>`,
@@ -140,10 +139,10 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   const head = buying ? w.pickBuy : w.pickSell;
   /** One shelf alone, or all of them. */
   let only: Kind = 'all';
-  const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
-  const kinds = shelves.length > 1 ? `<div id="kinds" class="chips" role="group" aria-label="${head}"></div>` : '';
+  const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
+  const kinds = shelves.length > 1 ? `<div id="kinds" class="chips" role="group" aria-label="${w.kind}"></div>` : '';
   // The question and the search stay in sight while the list goes by below them.
-  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}</div><div id="shelves"></div>`, head, long ? 'tall' : '');
+  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}<p id="count" class="quiet" role="status"></p></div><div id="shelves"></div>`, head, long ? 'tall' : '');
 
   let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {
@@ -159,7 +158,9 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     `<button class="coin${c.symbol === now ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${c.symbol === now ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub">${esc(c.shelf === 'stock' ? c.symbol : c.name)}</span></span><span class="r num">${figures(c)}</span></button>`;
   // Both languages and the ticker are searched, whichever language the screen is in.
   const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name].map((x) => x.toLowerCase());
-  const draw = () => {
+  let pause: ReturnType<typeof setTimeout> | undefined;
+  /** `typing`: more may follow at once. */
+  const draw = (typing = false) => {
     const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
     // Whoever types a name does not know on which shelf it stands.
     if (query) only = 'all';
@@ -170,12 +171,16 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     const found = [{ name: t().home.have, list: first }, ...shelves.filter((s) => only === 'all' || s.kind === only).map(({ name, list }) => ({ name, list: list.filter((c) => !has.has(c.symbol) && names(c).some((x) => x.includes(query))) }))].filter((s) => s.list.length > 0);
     // Over the first shelf it says what the small numbers mean.
     const html = found.map(({ name, list }, i) => `${name ? `<h3 class="shelf">${name}${i ? '' : `<span>${t().coin.day}</span>`}</h3>` : ''}${group(list.map(row))}`).join('');
-    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${buying ? w.noneSub : w.noneMine}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
     const clear = page.has('clear');
     if (clear) clear.hidden = !query;
+    clearTimeout(pause);
+    // Half a Korean syllable is in no name. What was found stays until the rest of it had time to come.
+    if (!html && typing) return void (pause = setTimeout(draw, 400));
+    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${buying ? w.noneSub : w.noneMine}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
+    page.fill('count', !query ? '' : html ? w.found(found.reduce((n, s) => n + s.list.length, 0)) : w.none);
   };
   draw();
-  page.has('find')?.addEventListener('input', draw);
+  page.has('find')?.addEventListener('input', () => draw(true));
   page.acts({
     clear: () => {
       const field = page.el<HTMLInputElement>('find');

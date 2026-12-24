@@ -94,6 +94,12 @@ describe('sending out of the hidden account', () => {
     const pay = payAddressOf(keyringFromSeed(newSeed()));
     expect(parseDestination(pay)).toEqual({ kind: 'anomapay', payAddress: pay });
     expect(parseDestination(' 0x55d398326f99059fF775485246999027B3197955 ')).toMatchObject({ kind: 'wallet' });
+    // Out of a mail that broke it in two, or as this app itself shows it.
+    for (const way of ['0x55d398326f99059fF775\n485246999027B3197955', '0x55d3 9832 6f99 059f F775 4852 4699 9027 B319 7955', '\u200b0x55d398326f99059fF775485246999027B3197955\u2060']) expect(parseDestination(way), way).toEqual({ kind: 'wallet', address: '0x55d398326f99059fF775485246999027B3197955' });
+    expect(parseDestination(`${pay.slice(0, 90)}\r\n${pay.slice(90)}`)).toEqual({ kind: 'anomapay', payAddress: pay });
+    // Two of them, or one with a wrong letter in it, are still none.
+    expect(parseDestination('0x55d398326f99059fF775485246999027B3197955 0x55d398326f99059fF775485246999027B3197955')).toBeNull();
+    expect(parseDestination('0x55d398326f99059ff775 485246999027B3197955')).toBeNull();
     expect(parseDestination('0x55d3')).toBeNull();
     expect(parseDestination(pay.slice(0, -2))).toBeNull();
     expect(parseDestination('hello')).toBeNull();

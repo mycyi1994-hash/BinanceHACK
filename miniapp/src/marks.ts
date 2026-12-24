@@ -42,7 +42,7 @@ export const icon = (name: Icon, size = 24, stroke = 2) =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
 
 /** A value that nobody gets to read. `label` is what a screen reader says instead. */
-export const barOf = (label: string, width = 9.2) => `<i class="bar" role="img" aria-label="${label}" style="width:${width}em"></i>`;
+export const barOf = (label: string, width = 9.2) => `<i class="bar" role="img" aria-label="${label}" style="width:calc(${width}em * var(--zoom, 1))"></i>`;
 
 export const kv = (label: string, value: string, id = '') => `<div class="kv"${id ? ` id="${id}"` : ''}><span>${label}</span><span>${value}</span></div>`;
 

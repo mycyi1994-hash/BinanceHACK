@@ -18,7 +18,7 @@ import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
-import { blank, change, coin, coinRow, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, signed, wait, whenOf } from '../ui';
+import { blank, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, signed, wait, whenOf } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
 import { type Findings, countOthers, countedSheet, eyePanel, giveaway, helperSheet, lookUpLastTrade, versus } from './eye';
@@ -56,7 +56,7 @@ function holdingRow(h: Holding): string {
     sub: isCash ? t().cash : nameless ? t().coin.unlisted : h.price ? `$${price(h.price)}` : t().coin.noPrice,
     figure: h.value === undefined ? '—' : mine(held.dollars(h.value), 3.2),
     // Of cash there are as many dollars as there are of it, so the number stands there once.
-    below: nameless ? '' : h.free < h.amount ? t().home.free(number(h.free)) : isCash ? '' : `${number(h.amount)}${result === undefined ? '' : ` · ${change(result)}`}`,
+    below: nameless ? '' : h.free < h.amount ? t().home.free(number(h.free)) : isCash ? '' : dotted(number(h.amount), result === undefined ? '' : change(result)),
   });
 }
 
@@ -88,12 +88,12 @@ function coinSheet(q: Quoted | Holding): void {
     h.free < h.amount ? kv(w.free, mine(owned(h.free, h.symbol), 6)) : '',
     isCash || h.value === undefined ? '' : kv(w.worth, mine(held.dollars(h.value), 4)),
     h.cost ? kv(w.paid, mine(dollars(h.cost), 4)) : '',
-    result === undefined ? '' : kv(w.result, `${mine(signed(h.value! - h.cost!), 3)} · ${change(result)}`),
+    result === undefined ? '' : kv(w.result, dotted(mine(signed(h.value! - h.cost!), 3), change(result))),
   ];
   const ways = waysFor(q);
   const page = sheet(
-    `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : nameless ? w.unlisted : c.shelf === 'stock' ? `${esc(c.symbol)} · ${t().trade.stocks}` : esc(c.name)}</span></span></div>
-     ${isCash || nameless ? '' : `<div class="big num">${q.price ? `$${price(q.price)}` : '—'}${moves.length ? `<small>${moves.join(' · ')}</small>` : ''}</div>`}
+    `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : nameless ? w.unlisted : c.shelf === 'stock' ? dotted(esc(c.symbol), t().trade.stocks) : esc(c.name)}</span></span></div>
+     ${isCash || nameless ? '' : `<div class="big num">${q.price ? `$${price(q.price)}` : '—'}${moves.length ? `<small>${dotted(...moves)}</small>` : ''}</div>`}
      ${isCash || isTraded(q) ? '' : `<p class="sub">${nameless ? w.unlistedText : w.untraded}</p>`}
      ${facts ? group(facts) : ''}
      ${c.shelf === 'stock' ? `<p class="said below">${w.stock}</p>` : ''}
@@ -194,8 +194,10 @@ function underTheSum(l: Look): string {
   return profit ? w.profit(mine(signed(profit.money), 2.4), percent(profit.pct)) : '';
 }
 
-/** What is there, what happened last, and what else there is. */
-function restOf(l: Look): string {
+/** Below that, each in a box of its own: when prices or the coins on offer change, a finger on its way to another row does not miss it. */
+const BOXES = ['lines', 'there', 'latest', 'more'] as const;
+/** What goes into them: what is there, what happened last, and what else there is. */
+function restOf(l: Look): string[] {
   const w = t().home;
   const { picture, bal, seen } = l;
   const lines = [bal.settling ? (tiedUp(l) ? '' : w.settling) : bal.synced ? '' : w.syncing, picture.unpriced ? w.unpriced : ''].filter(Boolean);
@@ -206,7 +208,7 @@ function restOf(l: Look): string {
   const past = seen.past.length;
   const latest = part(w.latest, link('records'), seen.past.slice(-3).map((s, i) => stepRow(s, past - Math.min(3, past) + i, dayOf(s.at) === t().today ? whenOf(s.at) : dayOf(s.at))).reverse());
   const offers = part(w.movers, link('offers'), movers.map(offerRow));
-  return `${lines.map((x) => `<p class="said below">${x}</p>`).join('')}${have ? have + latest + offers : offers + latest}`;
+  return [lines.map((x) => `<p class="said below">${x}</p>`).join(''), have || offers, latest, have && offers];
 }
 
 const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin">${blank()}<span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
@@ -217,11 +219,13 @@ export function home(): void {
   const practice = !!state.practice;
   const page = show(`
     ${practice ? `<div class="ribbon"><span>${w.pretend}</span><button data-do="top">${w.more}</button><button data-do="leave">${w.leave}</button></div>` : ''}
-    <div class="homebar">${segments('eyes', [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('set')}</button></div>
+    <div class="homebar">${segments('eyes', w.view, [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('set')}</button></div>
+    <h1 id="head" class="quiet">${others ? w.others : w.balance}</h1>
     <div class="purse${others ? ' turned' : ''}" id="purse"><div>
-      <div class="front"><div class="over-sum"><span class="name">${w.balance}</span><span id="cover"></span></div><h1 class="balance"><span id="total" class="num"></span></h1><p id="line" class="num"></p></div>
+      <div class="front"><div class="over-sum"><span class="name">${w.balance}</span><span id="cover"></span></div><p class="balance"><span id="total" class="num"></span></p><p id="line" class="num"></p></div>
       <div class="back" id="versus"></div></div></div>
-    <div id="body"><div id="ways"></div><div id="notices" class="notices"></div><div id="rest"></div><div id="eye"></div></div>`, 'home');
+    <p id="news" class="quiet" role="status"></p>
+    <div id="body"><div id="ways"></div><div id="notices" class="notices"></div>${BOXES.map((id) => `<div id="${id}"></div>`).join('')}<div id="eye"></div></div>`, 'home');
   const total = page.el('total');
   const body = page.el('body');
 
@@ -230,6 +234,21 @@ export function home(): void {
   const found: Findings = {};
   /** How many others there were, as far as this phone knows without asking a public node about it. */
   let marks: Mark[] | undefined;
+
+  /** What comes up here by itself is said, too, to those who listen instead of look: the sum when it is there, and the head of every new notice. */
+  let known: string[] | undefined;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const tell = (l?: Look) => {
+    if (others) return;
+    const all = [...(l ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' · ')[0])];
+    const news = known && all.filter((x) => !known!.includes(x));
+    known = all;
+    if (!news?.length) return;
+    page.fill('news', news.map((x) => (x === w.balance ? `${x}: ${total.textContent || t().paper.hidden}` : esc(x))).join('. '));
+    // Heard by then. An amount that is covered later must not stand here any longer.
+    clearTimeout(quiet);
+    quiet = setTimeout(() => page.fill('news', ''), 5000);
+  };
 
   const draw = () => {
     if (!page.live) return;
@@ -247,8 +266,11 @@ export function home(): void {
     // On the other side of the switch only what is about the picture itself.
     page.fill('ways', others ? '' : l && isEmpty(l) ? firstStep(l) : waysOn());
     page.fill('notices', others && l ? '' : allNotices || more <= 0 ? notices.join('') : `${notices.slice(0, NOTICES).join('')}<button class="link" data-do="notices">${w.came(more)}</button>`);
-    page.fill('rest', others ? '' : l ? restOf(l) : error ? '' : ghosts());
+    const rest = others ? [] : l ? restOf(l) : error ? [] : ['', ghosts()];
+    BOXES.forEach((id, i) => page.fill(id, rest[i] ?? ''));
     page.fill('eye', others && l ? eyePanel(l, found) : '');
+    page.fill('head', others ? w.others : w.balance);
+    tell(l);
     tick();
   };
   /** The seconds of a step on its way are written by themselves: everything around them stays as it is. */
@@ -321,6 +343,8 @@ export function home(): void {
     cover: () => {
       setDiscreet(!discreet());
       buzz('tap');
+      // Nor may it still be read out.
+      page.fill('news', '');
       draw();
     },
     buy: () => go(trade('buy')),

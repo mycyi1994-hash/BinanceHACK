@@ -126,6 +126,7 @@ export class Chat {
     // Drawn again in the other language.
     this.engine.setLang(ME, lang);
     for (const part of [at.log, at.guide, at.chips]) part.replaceChildren();
+    if (same) this.use();
   }
 
   /** The language the bot speaks here. The visitor can change it in the chat, as in Telegram. */
@@ -228,10 +229,16 @@ export class Chat {
     this.after(false, put);
   }
 
+  /** From here on somebody talks with the bot, so its answers are read out. Its greeting would only talk into what is being read. */
+  private use(): void {
+    this.used = true;
+    for (const part of [this.at.log, this.at.guide]) part.ariaLive = 'polite';
+  }
+
   // ---------- messages ----------
 
   private own(text: string): HTMLElement {
-    if (text !== '/start') this.used = true;
+    if (text !== '/start') this.use();
     const el = document.createElement('div');
     el.className = 'm me come';
     el.innerHTML = `<span class="t">${esc(text)}</span>`;
@@ -326,7 +333,7 @@ export class Chat {
           // One press for each message at a time: the second one of a double click asks for nothing new.
           if (box.dataset.pressed) return;
           box.dataset.pressed = '1';
-          this.used = true;
+          this.use();
           key.classList.add('pressed');
           void this.inTurn(() => this.answer(() => this.engine.onButton(ME, b.data ?? 'menu'), true, el)).then(() => {
             delete box.dataset.pressed;
