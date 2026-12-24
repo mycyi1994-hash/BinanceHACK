@@ -22,7 +22,7 @@ import { askToBeTold, countFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, explain, raw, reassure } from '../trouble';
-import { type PillKind, coin, esc, figure, fit, glance, group, icon, kv, label, leg, outcomeOf, owned, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
+import { type PillKind, coin, dotted, esc, figure, fit, glance, group, icon, kv, label, leg, outcomeOf, owned, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
@@ -130,9 +130,9 @@ export const review = (ask: Ask): Screen => () => {
   const money = purseFor(practice)!;
   const [give, get] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
   const page = show(`${titled(needsArrow(), (side === 'buy' ? w.buy : w.sell)(label(coin(symbol))), practice)}
-    <div id="deal" class="stack near" aria-live="polite"></div>
+    <div id="deal" class="stack near"></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <div id="rows" class="after" aria-live="polite"></div>
+    <div id="rows" class="after"></div>
     <div id="paper" class="after">${glance(t().paper.openTrade, t().paper.trader, 5.4)}</div>
     <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
 
@@ -212,10 +212,12 @@ export const review = (ask: Ask): Screen => () => {
   const draw = () => {
     // Without a price there is nothing to look at but why there is none.
     const none = !p && said !== '';
+    // Read out once the numbers are there, not while they are on their way.
+    for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
     page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck}</p>`);
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    page.fill('rows', none ? '' : group([kv(w.fee, p ? `${small(p.feeGiven, give)}\u00a0· ${share(p.feeGiven / p.given)}` : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '']));
-    page.el('paper').classList.toggle('gone', none);
+    page.fill('rows', none ? '' : group([kv(w.fee, p ? dotted(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '']));
+    page.hide('paper', none);
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();
   };

@@ -6,12 +6,12 @@ import type { Lang } from '../../src/core/lang';
 const en = {
   title: 'AnomaEASY: everyone sees the trade, not who made it',
   about: 'A Telegram bot that trades on BNB Chain inside AnomaPay, a private payment system. The public record shows what was traded, how much and when, never who did it. Try the real bot on this page with pretend money.',
-  otherLang: '한국어', langLabel: 'Change language', menu: 'Menu',
+  otherLang: '한국어', menu: 'Menu',
   nav: { seen: 'What others see', hidden: 'How well hidden', limits: 'What it cannot hide' },
   source: 'Source code',
   wallet: { have: 'Your wallet is in this browser.', open: 'Open it' },
   paper: { cap: 'BNB Chain public record', anyone: 'anyone can read', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden', covered: 'Covered. Press to see it.' },
-  eyes: { mine: 'You see', others: 'Others see' },
+  eyes: { view: 'View', mine: 'You see', others: 'Others see' },
   /** The three colours of the page, and what each stands for: yours, exposed, hidden. */
   key: { mine: 'Only you can spend it', naked: 'What other bots show', glass: 'How well hidden? It tells you' },
 
@@ -219,12 +219,12 @@ export type SiteWords = typeof en;
 const ko: SiteWords = {
   title: 'AnomaEASY: 거래는 보여도, 누군지는 안 보입니다',
   about: '거래한 사람을 가려 주는 결제 시스템 AnomaPay 안에서 거래하는 BNB Chain 텔레그램 봇입니다. 공개 기록에는 무엇을 얼마나 언제 거래했는지가 남고, 누가 했는지는 남지 않습니다. 이 페이지에서 가짜 돈으로 진짜 봇을 써 보세요.',
-  otherLang: 'English', langLabel: '언어 바꾸기', menu: '메뉴',
+  otherLang: 'English', menu: '메뉴',
   nav: { seen: '남이 보는 것', hidden: '얼마나 잘 숨었나', limits: '숨겨 주지 못하는 것' },
   source: '소스 코드',
   wallet: { have: '이 브라우저에 내 지갑이 있습니다.', open: '지갑 열기' },
   paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐', covered: '가려짐. 누르면 보입니다.' },
-  eyes: { mine: '내가 보는 것', others: '남이 보는 것' },
+  eyes: { view: '보기', mine: '내가 보는 것', others: '남이 보는 것' },
   key: { mine: '돈은 나만 씁니다', naked: '보통 봇은 다 보입니다', glass: '얼마나 숨었는지 말해 줍니다' },
 
   film: { name: 'AnomaEASY 소개 영상', close: '닫기', subtitles: { en: '영어', ko: '한국어' } },

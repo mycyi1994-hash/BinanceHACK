@@ -195,7 +195,7 @@ describe('the conversation in live mode', () => {
     const report = phone.say(id, { state: 'done', hash });
     // What was traded, in the shape of the record that everybody can read.
     expect(text(report)).toContain(receipt('purchase', '30 USDT', '3,000,000 PEPE'));
-    expect(text(report)).toMatch(/What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+<\/blockquote>/);
+    expect(text(report)).toMatch(/What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
     // Said once, with the first trade.
     expect(text(report)).toContain('With an ordinary trading bot, your wallet address would be where the black bar is.');
     expect(report[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);

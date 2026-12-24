@@ -11,7 +11,7 @@ import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts,
 import { state, t } from '../state';
 import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { coin, coinRow, dateOf, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, topRow } from '../ui';
+import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
 import { onlyThis } from './deposit';
@@ -66,7 +66,7 @@ export function settings(): void {
       outside('source', w.source),
       outside('licences', w.licences),
       row('log', w.log, { sub: w.logWhen }),
-      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>`,
+      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
     ])}
     <p class="said below">${t().unofficial}</p><div class="foot"></div>`);
 
@@ -155,7 +155,7 @@ function plannedRows(): string[] {
   const w = t().settings;
   const { plans = [], alerts = [] } = state.me ?? {};
   return [
-    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: `${SHARED[state.lang].when(p)}${p.practice ? ` · ${t().review.kinds.practice}` : ''}`, figure: leg(p.amount, CASH_SYMBOL) })),
+    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: dotted(SHARED[state.lang].when(p), p.practice ? t().review.kinds.practice : ''), figure: leg(p.amount, CASH_SYMBOL) })),
     ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: w.alertWhen[a.when], figure: `${price(a.price)} ${CASH_SYMBOL}` })),
   ];
 }

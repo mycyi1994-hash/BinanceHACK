@@ -66,3 +66,5 @@ export const shortAddress = (a: string): string => `${a.slice(0, a.startsWith('0
 export const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
 /** All of it, in groups of four. The first and the last one are what the short form shows. */
 export const inGroups = (a: string): string[] => a.match(/^0x.{4}|.{1,4}/g) ?? [];
+/** The way back: an address that was copied in groups, or that a mail has broken in two. Signs that nobody sees go as well. */
+export const inOnePiece = (text: string): string => text.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '');

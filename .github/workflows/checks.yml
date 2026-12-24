@@ -25,6 +25,9 @@ jobs:
       - run: npm test
       - name: Everything the bot's server has cannot move money
         run: npm run prove:server
+      # Among the tests above this one was left out: only root can try it, as in a container.
+      - name: The image's start script gives the bot its own files and nothing else
+        run: sudo env "PATH=$PATH" npx vitest run --execArgv=--disable-warning=DEP0151 test/start.test.ts -t "start script"
   # A job of its own: this one can turn red overnight without any change here.
   weak-spots:
     runs-on: ubuntu-latest

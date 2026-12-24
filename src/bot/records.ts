@@ -20,7 +20,7 @@ export interface Account {
 }
 
 /** An order can be approved for this long: enough to open the phone, wait for the price and read it. The price is looked up anew then. */
-export const ORDER_LIFETIME_MS = 3 * 60_000;
+export const ORDER_LIFETIME_MS = 10 * 60_000;
 
 export interface Order {
   id: string;

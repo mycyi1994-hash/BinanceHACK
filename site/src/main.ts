@@ -99,6 +99,10 @@ function newChat(before?: Chat): void {
 /** Up to the chat, which is opened if it was struck out. */
 function toChat(): void {
   shut(false);
+  // Whoever goes by keyboard comes along. To the window, not to the field in it: that would open the keyboard of a phone.
+  const chat = el('try');
+  chat.tabIndex = -1;
+  chat.focus({ preventScroll: true });
   el('in').scrollIntoView();
 }
 const stranger = new Stranger(live, () => {
@@ -280,6 +284,9 @@ function begin(): void {
       toChat();
       void chat.pick(b.dataset.coin!);
     };
+  // The button that opens the shelf goes away with it, so the keyboard goes on with the first coin there.
+  const shelf = document.querySelector<HTMLDetailsElement>('.shelf details')!;
+  shelf.ontoggle = () => shelf.open && shelf.querySelector<HTMLElement>('[data-coin]')!.focus({ preventScroll: true });
   stranger.begin(lang);
   newChat(chat);
 }

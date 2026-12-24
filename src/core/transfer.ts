@@ -18,6 +18,7 @@ import { type Hex, isAddress } from 'viem';
 import { toChainConfig } from './account.js';
 import { PERMIT2 } from './chain.js';
 import { type ChainSettings, type TokenInfo, SNAPSHOT } from './config.js';
+import { inOnePiece } from './format.js';
 import { choosePieces, mostPieces } from './pieces.js';
 import type { Draft } from './request.js';
 
@@ -25,7 +26,7 @@ export type Destination = { kind: 'anomapay'; payAddress: string } | { kind: 'wa
 
 /** Reads what the user pasted: an AnomaPay address, an ordinary 0x address, or neither. */
 export function parseDestination(text: string): Destination | null {
-  const t = text.trim();
+  const t = inOnePiece(text);
   if (isAddress(t)) return { kind: 'wallet', address: t };
   if (isValidPayAddress(t)) return { kind: 'anomapay', payAddress: t };
   return null;

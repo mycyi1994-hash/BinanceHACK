@@ -1,6 +1,7 @@
 // What anybody finds out about an address, asked of a made-up chain that answers like the real nodes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { inGroups } from '../src/core/format.js';
 import { ADDRESS_NODES, BNB_OF, MULTICALL, PAST_NODE, TIME, apart, together, word } from '../src/core/nodes.js';
 import { lookUp, whatIsThis } from '../src/core/onlooker.js';
 
@@ -77,20 +78,20 @@ function world(txs: Tx[], o: { holds?: Record<string, bigint>; bnb?: bigint; cod
 
 describe('what was put into the field', () => {
   const address = '0xd6809e7fEE86a353986dDda268d081559b722bcC';
-  it('is an address, also in a link, in a code or with spaces around it', () => {
-    for (const text of [address, `  ${address}\n`, `https://bscscan.com/address/${address}#tokentxns`, `ethereum:${address}@56`, `${address}?a=token`])
+  it('is an address, also in a link, in a code, with spaces around it or in it', () => {
+    for (const text of [address, `  ${address}\n`, inGroups(address).join(' '), `${address.slice(0, 20)}\r\n${address.slice(20)}`, `\u200b${address}`, `https://bscscan.com/address/${address}#tokentxns`, `ethereum:${address}@56`, `${address}?a=token`])
       expect(whatIsThis(text), text).toEqual({ is: 'address', address: address.toLowerCase() });
   });
   it('is never taken for one when it may be a secret', () => {
     const key = 'ab'.repeat(32);
-    for (const text of [key, `0x${key}`, `my key: ${key}`, `https://bscscan.com/tx/0x${key}`]) expect(whatIsThis(text).is, text).toBe('key');
+    for (const text of [key, `0x${key}`, `${key.slice(0, 40)}\n${key.slice(40)}`, `0x${key.slice(0, 40)} ${key.slice(40)}`, `my key: ${key}`, `https://bscscan.com/tx/0x${key}`]) expect(whatIsThis(text).is, text).toBe('key');
     const words = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
     for (const text of [words, words.toUpperCase(), words.split(' ').map((w, i) => `${i + 1}. ${w}`).join('\n'), `${words} ${words}`, '가격 가끔 가난 가능 가득 가르침 가뭄 가방 가상 가슴 가운데 가을']) expect(whatIsThis(text).is, text).toBe('words');
   });
   it('is told apart otherwise, so that the page can say what is wrong with it', () => {
     expect(whatIsThis(' \n').is).toBe('nothing');
     expect(whatIsThis('4tFMwmRWqasXxK7ShGFYANVpyy8QaGDHdzwcoPjkU9At8qx6mNN9XeemL3ASWZMkxrxnfjSb7h8thsPtcUhNMPut5thmC9DAwkc2h9eYGxYKnznmV72Lu2fAaCQanpMhaZi4DX5pdGM158swe9MGdJDxv1bZCcMAqVYvCaH6jSh6cPZZAe86Ngei').is).toBe('anomapay');
-    for (const text of ['0x', address.slice(0, -1), `${address}1`]) expect(whatIsThis(text).is, text).toBe('length');
+    for (const text of ['0x', address.slice(0, -1), `${address}1`, `${address} 12`]) expect(whatIsThis(text).is, text).toBe('length');
     for (const text of ['somebody.eth', 'some-body.bnb', '누군가.bnb']) expect(whatIsThis(text).is, text).toBe('name');
     for (const text of ['hello', 'who is this', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa']) expect(whatIsThis(text).is, text).toBe('else');
   });

@@ -301,6 +301,8 @@ export interface Look {
   scale?: number;
   width?: number;
   height?: number;
+  /** How many times larger than usual the person has made the text, where their browser lets them. */
+  text?: number;
   /** How far the clock of this device is ahead (milliseconds). */
   clock?: number;
   /** How long the phone waits for the end of a request, and how often it asks. */
@@ -350,6 +352,7 @@ export async function openBrowser(args: string[] = []) {
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
+      if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
         page.on('console', (m: any) => m.type() === 'error' && ![...world.refused].some((status) => m.text().includes(` ${status} `)) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));

@@ -22,7 +22,8 @@ const words = (s: string, say: Unseen) =>
     .replace(/&(?!(?:amp|lt|gt|#\d+);)/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/█+/g, (run) => barOf(say.hidden, run.length * 0.62));
+    // The bar drawn here says by itself what the word behind it is there for.
+    .replace(/(█+) \([^)]*\)/g, (_, run: string) => barOf(say.hidden, run.length));
 
 function marked(text: string, say: Unseen, tap: boolean): string {
   const one = (part: string): string => {

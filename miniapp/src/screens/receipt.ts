@@ -10,7 +10,7 @@ import { type Screen, restart, show, toast } from '../nav';
 import { askToBeTold, botWatches } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { bar, coin, disc, figure, group, icon, leg, momentOf, open, outcomeOf, paper, pill, segments, topRow } from '../ui';
+import { bar, coin, disc, dotted, figure, group, icon, leg, momentOf, open, outcomeOf, paper, pill, segments, topRow } from '../ui';
 import { addressOf } from './eye';
 import { home, startWithOthers } from './home';
 import { toChat } from './message';
@@ -61,7 +61,7 @@ export const receipt = (j: Job): Screen => () => {
   const { at, seconds, hash } = end?.ok ? end : { at: now(), seconds: undefined, hash: undefined };
   const isTrade = 'paid' in w;
   const fee = feeOf(j);
-  const facts = [isTrade ? leg(w.paid.amount, w.paid.symbol) : '', w.kind === 'add' ? r.free : fee ? r.fee(fee) : '', practice ? r.practiced : seconds ? r.took(seconds) : ''].filter(Boolean);
+  const facts = [isTrade ? leg(w.paid.amount, w.paid.symbol) : '', w.kind === 'add' ? r.free : fee ? r.fee(fee) : '', practice ? r.practiced : seconds ? r.took(seconds) : ''];
   // Right after a deposit a trade is easy to link to it. So the next step is to wait, and the bot knows for how long.
   const canTell = inTelegram && botWatches() && !state.me?.waiting;
   const wait = canTell ? [pill('tellme', SHARED[state.lang].b.waitCrowd), pill('done', t().done, 'bare')] : [pill('done', t().done), pill('when', r.when, 'bare')];
@@ -70,9 +70,9 @@ export const receipt = (j: Job): Screen => () => {
   const both = isTrade ? [false, true] : [false];
   const rows = [verdict(j), hash && !practice ? `<button id="open" class="row"><span><b>${r.open}</b><small>${r.openNote}</small></span>${icon('out', 18)}</button>` : ''].filter(Boolean);
   const page = show(`${topRow()}<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l')}<span class="tick">${icon('check', 20, 3.6)}</span></span>
-      <h1>${headline(j)}</h1><p class="sub num">${facts.map((f) => `<span>${f}</span>`).join('\u00a0· ')}</p>${isTrade && j.cost ? `<p class="brought num">${t().coin.result} <b>${outcomeOf(w.got.amount, j.cost)}</b></p>` : ''}</div>
+      <h1>${headline(j)}</h1><p class="sub num">${dotted(...facts)}</p>${isTrade && j.cost ? `<p class="brought num">${t().coin.result} <b>${outcomeOf(w.got.amount, j.cost)}</b></p>` : ''}</div>
     <h2 class="part">${t().paper.seen}</h2>
-    ${isTrade ? segments('compare', [r.here, r.ordinary], 0, 'wide seen') : ''}
+    ${isTrade ? segments('compare', t().paper.seen, [r.here, r.ordinary], 0, 'wide seen') : ''}
     <div id="page" class="faces draw">${both.map((ordinary) => publicPage(j, at, ordinary)).join('')}</div>
     <p id="said" class="said below faces" aria-live="polite">${both.map((ordinary) => `<span>${textUnder(j, ordinary)}</span>`).join('')}</p>
     ${rows.length ? group(rows, 'below') : ''}

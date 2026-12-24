@@ -9,7 +9,7 @@ type Pair = [title: string, sub: string];
 
 const en = {
   otherLang: '한국어',
-  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
+  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
   buy: 'Buy', sell: 'Sell', add: 'Add', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today',
   unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay or Binance. It takes no fee itself; AnomaPay does. For adults (18+).',
 
@@ -67,7 +67,7 @@ const en = {
   backup: {
     head: 'Your 24 words', sub: 'Write them on paper. No photo, no message. Whoever has these words has your money.',
     only: 'They bring this account back in this app only. In another wallet they open a different, empty one.',
-    show: 'Show the words', veil: 'Look around first. Nobody else should see this.', wrote: 'I wrote them down',
+    show: 'Show the words', veil: 'Look around first. Nobody else should see or hear this.', wrote: 'I wrote them down',
     ask: (n: number) => `Which word is number ${n}?`, askSub: 'Look at your paper.',
     of: (i: number, n: number) => `${i} of ${n}`,
     wrong: (n: number) => `That was not word ${n}. Look at your paper, then we start over with other words.`,
@@ -84,7 +84,7 @@ const en = {
   },
 
   home: {
-    mine: 'You see', others: 'Others see',
+    view: 'View', mine: 'You see', others: 'Others see',
     balance: 'Your balance', hide: 'Hide amounts', show: 'Show amounts',
     profit: (money: string, pct: string) => `${money} (${pct}) since you bought`, tied: (money: string) => `${money} of it is tied up until this is done`,
     empty: 'Nothing in here yet', emptySub: 'Put in a little USDT, and then buy your first coin.', tryFirst: 'Try it with pretend money first',
@@ -113,7 +113,7 @@ const en = {
 
   eye: {
     here: 'Here', ordinary: 'Ordinary bot', ordinaryExample: 'Ordinary bot (example)',
-    address: 'Your address', balance: 'Balance', coins: 'Coins', trades: 'Your trades',
+    address: 'Address', balance: 'Balance', coins: 'Coins', trades: 'Trades',
     allOfIt: 'all of it', coinsCount: (n: number) => (n === 0 ? 'none' : n === 1 ? '1 coin' : `${n} coins`), tradesAll: (n: number) => (n === 0 ? 'none' : n === 1 ? '1 trade' : `all ${n}`),
     hereNote: 'Everyone can see the amount and time of each trade. Who made it is not written there.',
     howWell: 'How well hidden', me: 'You', others: (n: number) => `Other users: ${n ? `about ${n}` : 'none'}`, enough: (n: number) => `From about ${n} on, the time alone gives little away.`,
@@ -148,11 +148,11 @@ const en = {
   },
 
   trade: {
-    have: (what: string) => `You have ${what}`, see: 'Review', pickBuy: 'What would you like to buy?', pickSell: 'What would you like to sell?',
-    search: 'Coin or stock name', clear: 'Clear', clearSearch: 'Clear search', memes: 'Memecoins', stocks: 'Stock tokens', coins: 'Coins',
+    side: 'Buy or sell', have: (what: string) => `You have ${what}`, see: 'Review', pickBuy: 'What would you like to buy?', pickSell: 'What would you like to sell?',
+    search: 'Coin or stock name', clear: 'Clear', clearSearch: 'Clear search', found: (n: number) => `${n} found`, kind: 'Kind', memes: 'Memecoins', stocks: 'Stock tokens', coins: 'Coins',
     kinds: { all: 'All', meme: 'Memes', stock: 'Stocks', coin: 'Coins' },
     none: 'Nothing has that name', noneSub: 'Only what AnomaPay trades can be bought and sold here.', noneMine: 'None of your coins has that name.',
-    notEnough: 'More than you have', number: 'Use a dot for decimals: 2.5',
+    notEnough: 'More than you have', number: 'Only digits and a dot: 2.5',
     noCash: 'No USDT yet', noCoins: 'You have no coins to sell yet', noCoinsSub: 'Buy your first one. Five dollars is enough.',
     noOffer: 'Nothing can be bought right now', noOfferSub: 'AnomaPay does not trade any coin at the moment. Your money stays in your account.',
     noneTraded: 'Your coins cannot be sold right now', noneTradedSub: 'AnomaPay does not trade them at the moment. They stay in your account.',
@@ -179,6 +179,8 @@ const en = {
     rest: (what: string) => `${what} stays in your account. It lies in many small pieces, and one request can carry only so many. Do the rest afterwards.`,
     early: 'To learn the fee, this screen had to send AnomaPay the finished order. It asks AnomaPay to carry it out only after you approve. Until then you have to trust it not to.',
   },
+  /** Said in front of each step to those who listen. Everybody else sees it by the sign next to it. */
+  steps: { done: 'Done', now: 'Now', next: 'Still to come' },
   progress: {
     buying: (coin: string) => `Buying ${coin}`, selling: (coin: string) => `Selling ${coin}`, adding: 'Moving your money in', sending: (coin: string) => `Sending ${coin}`,
     clock: (s: number) => `${s} s`, usual: (s: number) => (s >= 45 && s <= 75 ? 'usually about a minute' : `usually about ${s} s`), slow: 'longer than usual',
@@ -229,6 +231,7 @@ const en = {
   },
 
   deposit: {
+    code: 'QR code of this address',
     head: 'Add money', how: 'Send USDT to this address from an exchange or any wallet, on <b>BNB Chain (BEP20)</b>.', then: 'Once it is here, one tap moves it into your hidden account. That takes about a minute.',
     only: 'Send only USDT, on BNB Chain. This app cannot move anything else.', onlyFee: 'The first time, a tiny bit of BNB (about a cent) is needed too, for the network fee.', onlyBot: 'The bot can pay the small network fee that is due the first time.',
     copy: 'Copy the address', nothing: 'Nothing has arrived yet. Money from an exchange can take a few minutes. You can close this screen.',
@@ -383,7 +386,7 @@ export type PhoneWords = typeof en;
 
 const ko: PhoneWords = {
   otherLang: 'English',
-  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
+  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
   buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘',
   unofficial: '비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상만 쓸 수 있습니다.',
 
@@ -439,7 +442,7 @@ const ko: PhoneWords = {
   backup: {
     head: '내 24개 단어', sub: '종이에 적으세요. 사진도, 메시지도 안 됩니다. 이 단어를 아는 사람은 누구나 내 돈을 가져갈 수 있습니다.',
     only: '이 단어로는 이 앱에서만 계좌를 되찾을 수 있습니다. 다른 지갑에 넣으면 다른 빈 계좌가 열립니다.',
-    show: '단어 보기', veil: '주변에 보는 사람이 없는지 먼저 확인하세요.', wrote: '다 적었습니다',
+    show: '단어 보기', veil: '주변에 보거나 듣는 사람이 없는지 먼저 확인하세요.', wrote: '다 적었습니다',
     ask: (n) => `${n}번째 단어는 무엇인가요?`, askSub: '적어 둔 종이를 보세요.',
     of: (i, n) => `${n}개 중 ${i}번째`,
     wrong: (n) => `${n}번째 단어가 아니었습니다. 종이를 확인해 보세요. 다른 단어로 다시 묻겠습니다.`,
@@ -456,7 +459,7 @@ const ko: PhoneWords = {
   },
 
   home: {
-    mine: '내가 보는 것', others: '남이 보는 것',
+    view: '보기', mine: '내가 보는 것', others: '남이 보는 것',
     balance: '내 잔고', hide: '금액 가리기', show: '금액 보이기',
     profit: (money, pct) => `손익 ${money} (${pct})`, tied: (money) => `묶인 돈 ${money} · 처리가 끝나면 풀립니다`,
     empty: '아직 비어 있습니다', emptySub: 'USDT를 조금 넣고 첫 코인을 사 보세요.', tryFirst: '가짜 돈으로 먼저 해 보기',
@@ -520,11 +523,11 @@ const ko: PhoneWords = {
   },
 
   trade: {
-    have: (what) => `가진 양 ${what}`, see: '확인하기', pickBuy: '무엇을 살까요?', pickSell: '무엇을 팔까요?',
-    search: '코인이나 주식 이름', clear: '지우기', clearSearch: '검색 지우기', memes: '밈코인', stocks: '주식 토큰', coins: '코인',
+    side: '사기와 팔기', have: (what) => `가진 양 ${what}`, see: '확인하기', pickBuy: '무엇을 살까요?', pickSell: '무엇을 팔까요?',
+    search: '코인이나 주식 이름', clear: '지우기', clearSearch: '검색 지우기', found: (n) => `${n}개 찾았습니다`, kind: '종류', memes: '밈코인', stocks: '주식 토큰', coins: '코인',
     kinds: { all: '전체', meme: '밈코인', stock: '주식', coin: '코인' },
     none: '그런 이름이 없습니다', noneSub: '여기서는 AnomaPay가 거래하는 코인과 주식 토큰만 사고팔 수 있습니다.', noneMine: '가진 코인 중에는 그런 이름이 없습니다.',
-    notEnough: '가진 것보다 많습니다', number: '소수점은 점으로 써 주세요. 예: 2.5',
+    notEnough: '가진 것보다 많습니다', number: '숫자와 점만 써 주세요. 예: 2.5',
     noCash: 'USDT가 아직 없습니다', noCoins: '아직 팔 코인이 없습니다', noCoinsSub: '첫 코인을 사 보세요. 5달러면 충분합니다.',
     noOffer: '지금은 살 수 있는 코인이 없습니다', noOfferSub: 'AnomaPay가 지금은 어떤 코인도 거래하지 않습니다. 돈은 계좌에 그대로 있습니다.',
     noneTraded: '지금은 팔 수 있는 코인이 없습니다', noneTradedSub: '가지고 계신 코인을 지금은 AnomaPay에서 거래할 수 없습니다. 코인은 계좌에 그대로 있습니다.',
@@ -549,6 +552,7 @@ const ko: PhoneWords = {
     rest: (what) => `계좌에 ${what} 남습니다. 돈이 여러 조각으로 나뉘어 있어서 한 번에 다 보낼 수 없습니다. 나머지는 이번 것이 끝난 뒤에 해 주세요.`,
     early: '수수료를 확인하느라 완성된 주문을 AnomaPay에 미리 보냈습니다. 실행해 달라는 요청은 승인한 뒤에 보냅니다. 그 전에 실행하지 않는다는 점은 AnomaPay를 믿어야 합니다.',
   },
+  steps: { done: '완료', now: '지금', next: '남음' },
   progress: {
     buying: (coin) => `${coin} 사는 중`, selling: (coin) => `${coin} 파는 중`, adding: '비공개 계좌로 옮기는 중', sending: (coin) => `${coin} 보내는 중`,
     clock: (s) => `${s}초 지남`, usual: (s) => (s >= 45 && s <= 75 ? '보통 1분쯤' : `보통 ${s}초쯤`), slow: '평소보다 오래 걸립니다',
@@ -596,6 +600,7 @@ const ko: PhoneWords = {
   },
 
   deposit: {
+    code: '이 주소의 QR 코드',
     head: '입금', how: '거래소나 지갑에서 이 주소로 USDT를 보냅니다. 네트워크는 <b>BNB Chain(BEP20)</b>입니다.', then: '도착하면 한 번 눌러 비공개 계좌로 옮깁니다. 1분쯤 걸립니다.',
     only: 'BNB Chain의 USDT만 보내세요. 그 밖의 것은 이 앱에서 옮길 수 없습니다.', onlyFee: '다만 처음 한 번은 네트워크 수수료로 쓸 BNB도 아주 조금(1센트어치쯤) 필요합니다.', onlyBot: '처음 한 번 드는 네트워크 수수료는 봇이 대신 낼 수 있습니다.',
     copy: '주소 복사', nothing: '아직 도착한 돈이 없습니다. 거래소에서 오는 돈은 몇 분 걸릴 수 있습니다. 이 화면은 닫아도 됩니다.',

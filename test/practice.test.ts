@@ -116,6 +116,12 @@ describe('the practice account in a browser', () => {
     await expect(w.prepareSend(pepe, 'all', open, await w.balances())).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
   });
 
+  it('does not sell so little that nothing would come of it', async () => {
+    const w = purse();
+    await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18)), step);
+    await expect(prepareTrade(w, 'sell', 'PEPE', 1n)).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
+  });
+
   it('sends with a fee on top; only an ordinary address leaves a trace', async () => {
     const w = purse();
     const usdt = tokenCalled(await w.chain(), CASH_SYMBOL)!;

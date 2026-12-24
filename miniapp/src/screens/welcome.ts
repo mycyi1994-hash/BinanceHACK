@@ -30,8 +30,8 @@ function first(): void {
   // A bot that was started for practice only has no real accounts.
   const real = state.me?.mode !== 'practice';
   // On one side of the record a coin that everybody knows, on the other what is left of it to see.
-  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang">${t().otherLang}</button>` })}
-    <div class="hero draw">${disc(coin('PEPE'), 'known')}${blank('hidden')}${paper([[t().paper.paid, '3 USDT'], [t().paper.got, '742,500 PEPE'], [t().paper.trader, `<span class="cover open num">${shortAddress(EXAMPLE_ADDRESS)}</span>`]])}</div>
+  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
+    <div class="hero draw">${disc(coin('PEPE'), 'known')}${blank('hidden')}${paper([[t().paper.paid, '3 USDT'], [t().paper.got, '742,500 PEPE'], [t().paper.trader, `<span class="cover open num" role="img" aria-label="${t().paper.hidden}">${shortAddress(EXAMPLE_ADDRESS)}</span>`]])}</div>
     <h1 class="slogan">${w.head}</h1><p class="sub">${w.sub}</p>
     <div class="foot">${real ? pill('open', w.open) + openNote() : ''}${pill('try', w.tryIt, real ? 'soft' : 'main')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
   page.on('lang', () => {

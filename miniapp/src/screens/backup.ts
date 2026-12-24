@@ -87,7 +87,7 @@ const quiz = (first: boolean): Screen => () => {
   });
   page.on('again', back);
   page.on('skip', () => restart(home));
-  draw();
+  again();
 };
 
 const right = (first: boolean): Screen => () => {

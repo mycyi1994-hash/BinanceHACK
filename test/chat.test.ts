@@ -125,7 +125,7 @@ describe('the receipt of a sale', () => {
     w.came();
     await w.tell(w.phone.say(id, { state: 'done', hash: HASH }));
     const first = only(w);
-    expect(said(first)).toMatch(/👁️ What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+<\/blockquote>/);
+    expect(said(first)).toMatch(/👁️ What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
     expect(labels(first)).toEqual([['What others see', 'Public record'], ['← Menu']]);
     expect(presses(first)).toEqual(['+eye', `https://bscscan.com/tx/${HASH}`, '+menu']);
   });
@@ -459,7 +459,7 @@ describe('what others see', () => {
         'What a stranger can find',
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
-        'Trader, balance, coins: ██████',
+        'Trader, balance, coins: ███ (hidden)',
         'To hide better', '• Wait a while after you add money.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Do not sell or send exactly what you bought, or exactly half of it.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator, reasonOf } from '../src/bot/operator.js';
+import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { signInitData, verifyInitData } from '../src/bot/telegram-auth.js';
 import { WORDS } from '../src/bot/texts.js';
@@ -174,7 +175,7 @@ describe('trying it with pretend money', () => {
     // Nothing of it stands in the public record, so there is nothing to open there either.
     expect(said(r)).not.toContain('BscScan');
     // The same trade as everyone else would see it: all of it, and a bar for the name.
-    expect(said(r)).toMatch(/What the public record would show of a real trade\n<blockquote>Coin, amount, time: public\nTrader: █+<\/blockquote>/);
+    expect(said(r)).toMatch(/What the public record would show of a real trade\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
     expect(said(r)).toContain('your wallet address would be where the black bar is');
     expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'PEPE', amount: coins, cost: 25 + PRACTICE_FEE });
     // The real account knows nothing of it.
@@ -210,7 +211,7 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toContain('10 USDT로 페페 (PEPE) 구매');
     r = await press(r, '승인');
     expect(said(r)).toContain('구매가 끝났습니다');
-    expect(said(r)).toMatch(/<\/b>\n10 USDT → [\d,]+ PEPE\n[^]*진짜 거래였다면 공개 기록에 남을 것\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: █+<\/blockquote>/);
+    expect(said(r)).toMatch(/<\/b>\n10 USDT → [\d,]+ PEPE\n[^]*진짜 거래였다면 공개 기록에 남을 것\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: █+ \(가려짐\)<\/blockquote>/);
     expect(said(await engine.onText(1, '잔고'))).toContain('남이 보는 것: ██');
   });
 
@@ -296,11 +297,11 @@ describe('trying it with pretend money', () => {
     expect(said(await press(first, 'Approve'))).toContain('already closed');
 
     r = await engine.onText(1, 'buy 20 pepe');
-    tick(2 * 60_000 + 50_000);
+    tick(ORDER_LIFETIME_MS - 10_000);
     expect(store.order(r[0].card!)!.status).toBe('pending');
     tick(11_000);
     r = await press(r, 'Approve');
-    expect(said(r)).toContain('The 3 minutes are over');
+    expect(said(r)).toContain('The 10 minutes are over');
     expect(money()).toBeCloseTo(170 - PRACTICE_FEE, 9);
     // "Try again" makes a fresh order for the same amount, at the price of now.
     expect(said(await press(r, 'Try again'))).toContain('Buy Pepe (PEPE) with 20 USDT');
@@ -565,7 +566,7 @@ describe('the stranger’s view', () => {
     await practising();
     const eye = async () => said(await engine.onText(1, 'what others see'));
     // The first pretend money counts as put in a week ago, or everybody who tries it out would hear the same.
-    expect(await eye()).toMatch(/<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 15, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance, coins: █+\n\n<i>The first pretend money counts as put in a week ago\./);
+    expect(await eye()).toMatch(/<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 15, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance, coins: █+ \(hidden\)\n\n<i>The first pretend money counts as put in a week ago\./);
     expect(await eye()).toMatch(/<b>If you trade now, time and amount alone hardly tell that it was you\.<\/b>\nSince the money went in, other users have made about 1,176 deposits, payments and trades\.[^\n]*\n<i>A rule of thumb from 2,352 hidden records of others\. It can be wrong\.<\/i>/);
     const first = await engine.onText(1, 'buy 10 pepe');
     expect(said(first)).not.toContain('👁️');

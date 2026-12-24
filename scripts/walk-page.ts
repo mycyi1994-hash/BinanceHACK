@@ -9,7 +9,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { type Bot, page } from '../site/src/page.js';
+import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
+import { heard, listen, listenAhead } from './walk/heard.js';
 import { check, measure, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser } from './walk/stage.js';
 
@@ -340,7 +342,7 @@ const acts: Record<string, () => Promise<void>> = {
       await field.fill(what);
       await field.press('Enter');
       const said = await oops();
-      if (!wants.test(said) || (await field.inputValue()) !== (stays ? what : '') || (await field.getAttribute('aria-invalid')) === null) says.push(`${what.slice(0, 12)}: ${said}`);
+      if (!wants.test(said) || (await field.inputValue()) !== (stays ? what : '') || (await field.getAttribute('aria-invalid')) !== 'true') says.push(`${what.slice(0, 12)}: ${said}`);
     }
     await field.fill('0x');
     const quiet = !(await p.locator('#oops').isVisible());
@@ -524,7 +526,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('a real price falls: the bot looks by itself and speaks up, and nobody is offered what has just happened', (await until(async () => /A coin is down 10% or more/.test(await last(s)))) && !(await offers(s)).length && (await s.locator('#log .aside').count()) === 0 && (await button(s)) === 'Make PEPE fall 12% in the chat', `${await button(s)} ${await offers(s)} ${await last(s)}`);
     await s.locator('#fall').click();
     await s.locator('#log .go').waitFor();
-    await s.clock.fastForward(4 * 60_000);
+    await s.clock.fastForward(ORDER_LIFETIME_MS + 1_000);
     await type(s, 'balance');
     const forgotten = await until(async () => !/Approve/.test(await guide(s)));
     await s.locator('#fall').click();
@@ -796,6 +798,66 @@ const acts: Record<string, () => Promise<void>> = {
     check('opened by Telegram at the old address: goes on to the app with what Telegram added', p.url().includes('/app/#tgWebAppData=x'), p.url());
   },
 
+  async 'by keyboard, and for those who listen'() {
+    const { p } = await visitor({ lang: 'en' });
+    await listenAhead(p);
+    await arrive(p);
+    await p.waitForTimeout(1_500);
+    check('heard: nothing by itself when the page opens, although its chat begins and its numbers come in', (await heard(p)).length === 0, (await heard(p)).join(' | '));
+
+    // Several buttons lead up to the chat. The keyboard comes along, into the window and not to where the button was.
+    const inChat = () => p.evaluate("document.activeElement.id === 'try' || !!document.activeElement.closest('#try')");
+    const lost: string[] = [];
+    for (const from of ['#tryit', '#fall', '.shelf [data-coin="TSLAB"]', '#back']) {
+      await p.locator(from).first().press('Enter');
+      if (!(await until(inChat, 3_000))) lost.push(from);
+      await p.waitForTimeout(900);
+    }
+    await p.locator('.shelf summary').press('Enter');
+    await until(() => p.locator('.shelf details[open]').count());
+    const first = await until(() => p.evaluate("document.activeElement === document.querySelector('.shelf details [data-coin]')"), 3_000);
+    check('by keyboard: whatever leads to the chat takes one there, and unfolding the shelf leads to its first coin', lost.length === 0 && first, [...lost, first ? '' : 'the shelf'].filter(Boolean).join(', '));
+
+    const { p: q } = await visitor({ lang: 'en' });
+    await arrive(q);
+    await type(q, 'buy 10 pepe');
+    await q.locator('#log .go').waitFor();
+    await q.waitForTimeout(700);
+    await listen(q);
+    await q.locator('#log .go').press('Enter');
+    await until(async () => /Your practice trades/.test(await text(q, '#whose')));
+    await q.waitForTimeout(1_200);
+    const traded = await heard(q);
+    await listen(q);
+    await type(q, 'balance');
+    await until(async () => /Cash: 89\.97 USDT/.test(await last(q)));
+    await q.waitForTimeout(1_200);
+    const asked = await heard(q);
+    const times = (what: RegExp, all: string[]) => all.filter((x) => what.test(x)).length;
+    check('heard: what the bot answers, once each, and that a stranger looks at the trade, once', times(/Your practice trades/, traded) === 1 && times(/Cash: 89\.97 USDT/, asked) === 1 && times(/practice trades/, asked) === 0 && new Set(traded).size === traded.length, `${traded.join(' | ')} || ${asked.join(' | ')}`);
+  },
+
+  async 'larger text'() {
+    // As "large" and "very large" in the settings of a browser, and twice as large, which WCAG 2 demands to stay whole.
+    const bad: string[] = [];
+    await Promise.all(
+      (['en', 'ko'] as const).flatMap((lang) =>
+        [1.25, 1.5, 2].map(async (larger) => {
+          const { p } = await visitor({ lang, calm: true, text: larger });
+          for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+            await p.setViewportSize({ width, height });
+            await arrive(p);
+            await shot(p, `larger-${lang}-${larger}-${width}`, false);
+            bad.push(...(await measure(p, false)).map((x) => `${lang} ×${larger} ${width}: ${x}`));
+            const bar = await p.locator('.bar-top').evaluate((e: Element) => e.getBoundingClientRect().height);
+            if (bar > 60) bad.push(`${lang} ×${larger} ${width}: the bar at the top is ${Math.round(bar)} px high`);
+          }
+        }),
+      ),
+    );
+    check('up to twice as large, from 320 to 1440 pixels: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
+  },
+
   async 'from top to bottom'() {
     await Promise.all(
       ([['en', false, 1440, 900], ['ko', true, 1440, 900], ['ko', false, 390, 844], ['en', true, 320, 568]] as const).map(async ([lang, dark, width, height]) => {
@@ -842,6 +904,8 @@ const acts: Record<string, () => Promise<void>> = {
           // "Everyone sees / the trade. / Not who made it.", and one line less in Korean. No word is left over.
           const lines = await p.locator('h1').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
           if (lines > (lang === 'ko' ? 2 : 3)) bad.push(`${lang} ${width}: the headline takes ${lines} lines`);
+          const last = await p.locator('.end h2').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+          if (last > 1) bad.push(`${lang} ${width}: the last words take ${last} lines`);
           const heights: number[] = await p.evaluate(() => {
             const wait = document.querySelector<HTMLInputElement>('#wait')!;
             const seen = new Set<number>();

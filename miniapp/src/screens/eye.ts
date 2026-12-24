@@ -52,9 +52,10 @@ export function versus(l: Look | undefined, loading: boolean): string {
     [w.coins, 4.4, w.coinsCount(coins)],
     [w.trades, 2.6, w.tradesAll(trades)],
   ];
-  return `<div class="paper two"><table>
-    <thead><tr><td></td><th scope="col"><span>${icon('lock', 15)}${w.here}</span></th><th scope="col">${loading || (own && !practice) ? w.ordinary : w.ordinaryExample}</th></tr></thead>
-    <tbody>${rows.map(([name, hidden, shown]) => `<tr><th scope="row">${name}</th><td><div>${bar(hidden)}</div></td><td class="num">${loading ? wait(4) : open(shown)}</td></tr>`).join('')}</tbody></table></div>`;
+  // The roles say what each part is in larger text as well, where the parts of the table are laid out anew.
+  return `<div class="paper two"><table role="table">
+    <thead role="rowgroup"><tr role="row"><td role="cell"></td><th role="columnheader" scope="col"><span>${icon('lock', 15)}${w.here}</span></th><th role="columnheader" scope="col">${loading || (own && !practice) ? w.ordinary : w.ordinaryExample}</th></tr></thead>
+    <tbody role="rowgroup">${rows.map(([name, hidden, shown]) => `<tr role="row"><th role="rowheader" scope="row">${name}</th><td role="cell"><div>${bar(hidden)}</div></td><td role="cell" class="num">${loading ? wait(4) : open(shown)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 // ---------- the question, and the answer ----------
