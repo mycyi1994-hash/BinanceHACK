@@ -1,7 +1,7 @@
 // What the phone remembers of its own steps beyond what the account's records can tell.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Step } from '../src/core/trail.js';
-import { dropNotes, inPublic, noteOf, writeNote } from '../miniapp/src/notes.js';
+import { dropNotes, inPublic, movedIn, noteOf, paidBefore, writeNote } from '../miniapp/src/notes.js';
 
 const usdt = (amount: number) => ({ symbol: 'USDT', amount });
 const at = Date.UTC(2026, 11, 22, 3);
@@ -34,6 +34,28 @@ describe('the notes of this phone', () => {
     writeNote('bb', { kind: 'trade', at });
     expect(noteOf('0xbb')).toBeDefined();
     expect(inPublic([other])).toEqual([other]);
+  });
+
+  it('know where money was sent from here: the latest first, each place once, and only where money can be sent again', () => {
+    const [shop, hidden] = [`0x${'aB'.repeat(20)}`, 'a-whole-anomapay-address'];
+    const out = (hash: string | undefined, days: number): Step => ({ kind: 'out', at: at + days * 86_400_000, hash, paid: usdt(20.05), withFee: true });
+    writeNote('0x01', { kind: 'open', at, to: shop, paid: 20 });
+    writeNote('0x02', { kind: 'hidden', at, to: hidden, paid: 5 });
+    writeNote('0x03', { kind: 'open', at, to: shop.toLowerCase(), paid: 7 });
+    // As older versions noted it, too short to send anything there.
+    writeNote('0x04', { kind: 'hidden', at, to: 'abcdef…uvwxyz' });
+    writeNote('0x05', { kind: 'deposit', at });
+    const past: Step[] = [out('0x01', 1), out('0x02', 2), out('0x03', 3), out('0x04', 4), { kind: 'in', at, hash: '0x05', got: usdt(5) }, out('0x99', 6), out(undefined, 7)];
+    expect(paidBefore(inPublic(past)).map(({ to, step }) => [to, step.hash, step.paid])).toEqual([[shop.toLowerCase(), '0x03', usdt(7)], [hidden, '0x02', usdt(5)]]);
+    expect(paidBefore([])).toEqual([]);
+  });
+
+  it('remember that money was moved out of an ordinary address before, and out of whose', () => {
+    writeNote('0xaa', { kind: 'trade', at, of: 'one' });
+    writeNote('0xbb', { kind: 'deposit', at, of: 'two' });
+    // An older note does not say whose it was, so it says nothing about anybody.
+    writeNote('0xcc', { kind: 'deposit', at });
+    expect(['one', 'two', '', 'three'].map(movedIn)).toEqual([false, true, false, false]);
   });
 
   it('are kept for the newest hundred steps', () => {

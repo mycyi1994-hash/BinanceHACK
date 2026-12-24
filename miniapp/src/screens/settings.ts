@@ -1,24 +1,32 @@
 // Everything that is set once and then left alone.
+import { WORDS } from '../../../src/bot/texts';
 import { depositKeyFromSeed } from '../../../src/core/account';
+import { CASH_SYMBOL } from '../../../src/core/config';
+import { dollars, price } from '../../../src/core/format';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
+import { mine } from '../discreet';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, openWallet, otherAccounts, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
+import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { esc, group, icon, pill, segments, topRow } from '../ui';
+import { coin, coinRow, dateOf, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
+import { onlyThis } from './deposit';
 import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
 import { toWatching } from './watching';
 import { opened, welcome } from './welcome';
 
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
+const PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 
 /** `due`: something is still to be done here. `alarm`: it takes something away. */
 const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
   `<button class="row${o.alarm ? ' alarm' : ''}" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num${o.due ? ' due' : ''}">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
+/** Something that opens outside of the app. */
+const outside = (act: string, title: string) => `<button class="row" data-do="${act}"><span><b>${title}</b></span>${icon('out', 18)}</button>`;
 /** Something that is on or off. */
 const onOff = (act: string, title: string, on: boolean, sub = '') =>
   `<button class="row" role="switch" aria-checked="${on}" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"></span></button>`;
@@ -43,12 +51,11 @@ export function settings(): void {
   // A bot that was started for practice only has nothing to do with real money.
   const real = me?.mode !== 'practice';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-    <div class="stack">${group([
-      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>`,
+    ${wallet || real ? `<div class="stack">${group([
       wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
       real ? onOff('practice', w.practice, !!practice) : '',
       real && !wallet ? row('open', w.open) : '',
-    ])}</div>
+    ])}</div>` : ''}
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
       row('account', w.account, { sub: w.accountSub, value: startOf(wallet.payAddress) }),
@@ -57,8 +64,13 @@ export function settings(): void {
     ])}
     <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
     <div id="others"></div>
-    <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div><p class="said below">${w.removeText}</p>` : ''}
-    <h2 class="part">${w.aboutHead}</h2>${group([row('log', w.log, { sub: w.logSub }), `<button class="row" data-do="source"><span><b>${w.source}</b></span>${icon('out', 18)}</button>`])}
+    <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div>` : ''}
+    <h2 class="part">${w.aboutHead}</h2>${group([
+      outside('page', w.page),
+      outside('source', w.source),
+      row('log', w.log, { sub: w.logWhen }),
+      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>`,
+    ])}
     <p class="said below">${t().unofficial}</p><div class="foot"></div>`);
 
   /** What the bot does with orders from the chat, and what it says by itself. */
@@ -66,14 +78,21 @@ export function settings(): void {
     const now = state.me;
     const rows = (limits: boolean) => RULES.filter((rule) => isLimit(rule) === limits).map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, now?.rules[rule]), with: rule }));
     page.fill('rules', `<h2 class="part">${w.limits}</h2>${group(rows(true))}<p class="said below">${w.limitsNote}</p>
-      <h2 class="part">${w.news}</h2>${group([...rows(false), onOff('cover', w.cover, !!now?.covered, w.coverSub)])}`);
+      <h2 class="part">${w.news}</h2>${group([...rows(false), onOff('cover', w.cover, !!now?.covered, w.coverSub)])}
+      ${plannedRows().length ? `<h2 class="part">${w.planned}</h2>${group(plannedRows())}<p class="said below">${w.plannedNote}</p>` : ''}`);
   };
   drawRules();
   let others: Wallet[] = [];
   if (wallet) {
     void otherAccounts().then((found) => {
       others = found.wallets;
-      const rows = [...others.map((x, i) => row('other', startOf(x.payAddress), { with: String(i) })), found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : ''];
+      const rows = [
+        ...others.map((x, i) => {
+          const at = lastOpen(x);
+          return row('other', startOf(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dateOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
+        }),
+        found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : '',
+      ];
       if (rows.some(Boolean)) page.fill('others', `<h2 class="part">${w.others}</h2>${group(rows)}${others.length ? `<p class="said below">${w.othersSub}</p>` : ''}`);
     }, () => undefined);
   }
@@ -91,13 +110,14 @@ export function settings(): void {
     practice: () => (practice ? leavePractice() : toPractice(page)),
     open: () => go(welcomeAgain),
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
+    planned: (id) => plannedSheet(id, drawRules),
     cover: async () => {
       await setCovered(!state.me!.covered);
       buzz('pick');
       drawRules();
     },
     account: () => addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress),
-    address: () => addressSheet(w.address, t().deposit.only, wallet!.depositAccount.address),
+    address: () => addressSheet(w.address, onlyThis(), wallet!.depositAccount.address),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     second: secondSheet,
     restore: () => go(restore()),
@@ -111,6 +131,7 @@ export function settings(): void {
     },
     log: logSheet,
     source: () => openLink(SOURCE),
+    page: () => openLink(PAGE),
   });
 }
 
@@ -128,6 +149,36 @@ function ruleSheet(rule: keyof Rules, changed: () => void): void {
   });
 }
 
+/** What was asked for in the chat and is still ahead: scheduled buys and price alerts. */
+function plannedRows(): string[] {
+  const w = t().settings;
+  const { plans = [], alerts = [] } = state.me ?? {};
+  return [
+    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: `${WORDS[state.lang].when(p)}${p.practice ? ` · ${t().review.kinds.practice}` : ''}`, figure: leg(p.amount, CASH_SYMBOL) })),
+    ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: w.alertWhen[a.when], figure: `${price(a.price)} ${CASH_SYMBOL}` })),
+  ];
+}
+
+function plannedSheet(id: string, changed: () => void): void {
+  const w = t().settings;
+  const plan = state.me?.plans?.find((p) => p.id === id);
+  const alert = state.me?.alerts?.find((a) => a.id === id);
+  const what = plan ?? alert;
+  if (!what) return changed();
+  const name = label(coin(what.symbol));
+  const title = plan ? w.planOf(name) : w.alertOf(name);
+  const rows = plan
+    ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, WORDS[state.lang].when(plan)), kv(w.next, w.within(momentOf(plan.nextAt)))]
+    : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`))];
+  const s = sheet(`<h2>${title}</h2><p class="said">${plan ? w.planText : w.alertText}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
+  s.on('drop', async () => {
+    await dropPlanned(id);
+    buzz('pick');
+    s.close();
+    changed();
+  });
+}
+
 /** A text that must be copied without a mistake. */
 function addressSheet(title: string, sub: string, address: string): void {
   const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long card">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
@@ -136,7 +187,7 @@ function addressSheet(title: string, sub: string, address: string): void {
 
 function unwatchSheet(): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.watch}</h2><p class="sub">${w.watchOffText}</p><div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watch);
+  const s = sheet(`<h2>${w.watchOff}</h2>${facts([['blind', ...w.forgets], ['bell', ...w.silent], ['lock', ...w.stays]])}<div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watchOff);
   s.on('unwatch', async () => {
     await unlinkBot();
     s.close();
@@ -146,7 +197,7 @@ function unwatchSheet(): void {
 
 function rescueSheet(wallet: Wallet): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.rescue}</h2><p class="sub">${w.rescueText}</p><div class="foot">${pill('showkey', w.rescueShow, 'soft')}</div>`, w.rescue);
+  const s = sheet(`<h2>${w.rescue}</h2>${facts([['lock', ...w.opensOnly], ['down', ...w.typedIn], ['alert', ...w.toNobody]])}<div class="foot">${pill('showkey', w.rescueShow, 'soft')}</div>`, w.rescue);
   // The key is worked out only when somebody asks to see it.
   s.on('showkey', () => addressSheet(w.rescue, w.rescueSub, depositKeyFromSeed(wallet.seed)));
 }
@@ -154,7 +205,10 @@ function rescueSheet(wallet: Wallet): void {
 function removeSheet(wallet: Wallet): void {
   const w = t().settings;
   const safe = wordsChecked();
-  const s = sheet(`<h2>${w.remove}</h2><p class="sub">${w.removeText}${botWatches() ? ` ${w.removeWatched}` : ''}</p><div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
+  // Which account it is, and what is in it: nobody should take the wrong one off.
+  const total = state.practice ? undefined : lastLook()?.picture.total;
+  const s = sheet(`<h2>${w.remove}</h2>${group([kv(w.account, startOf(wallet.payAddress)), ...(total === undefined ? [] : [kv(w.holds, mine(dollars(total)))])])}
+    ${facts([['key', ...w.keyGone], ['lock', ...w.moneyStays], ...(botWatches() ? [['bell', ...w.goesOn] as const] : [])])}<div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
   s.on('forget', async () => {
     await removeAccount(wallet);
     // Another account on this phone would otherwise be out of sight: these settings lead to it, and they need an open one.
@@ -174,7 +228,8 @@ function secondSheet(): void {
   const w = t().settings;
   const safe = wordsChecked();
   const watched = botWatches();
-  const s = sheet(`<h2>${w.second}</h2><p class="sub">${w.secondText}${watched ? ` ${w.secondWatched}` : ''}</p><div class="foot">${safe ? '' : pill('check', w.removeWords)}${pill('second', w.secondDo, safe ? 'main' : 'soft')}</div>`, w.second);
+  const s = sheet(`<h2>${w.second}</h2>${facts([['key', ...w.ownWords], ['lock', ...w.staysHere], ['out', ...w.moveIt], ...(watched ? [['bell', ...w.watchesNew] as const] : [])])}
+    <div class="foot">${safe ? '' : pill('check', w.removeWords)}${pill('second', w.secondDo, safe ? 'main' : 'soft')}</div>`, w.second);
   s.on('second', async () => {
     await secondAccount();
     // Whoever does not want the bot to watch this one was not told that it would watch the next.
@@ -188,7 +243,7 @@ function secondSheet(): void {
 
 function otherSheet(other: Wallet): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.othersSub}</p><p class="long card">${esc(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
+  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.othersSub}</p><p class="card">${ends(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
   s.on('openthis', async () => {
     await openWallet(other.seed);
     opened('other');

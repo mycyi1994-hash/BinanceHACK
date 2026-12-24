@@ -36,6 +36,7 @@ const PRACTISING_KEY = 'practising-v1';
 const LEFT_KEY = 'left-practice-v1';
 const CHECKED_KEY = 'words-checked-v1';
 const LINKED_KEY = 'linked-v2';
+const ASIDE_KEY = 'put-aside-v1';
 
 type Seed = Uint8Array<ArrayBuffer>;
 export const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
@@ -113,6 +114,8 @@ function tellLang(): void {
 
 export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
 export const setCovered = (covered: boolean): Promise<void> => learn('/api/settings', { covered });
+/** A scheduled buy or a price alert is no longer wanted. */
+export const dropPlanned = (id: string): Promise<void> => learn('/api/planned', { drop: id });
 
 let wishes = 0;
 /**
@@ -198,6 +201,7 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
     log(`key not kept: ${raw(e)}`);
     throw new Trouble({ code: inTelegram ? 'keySilent' : 'noStorage' });
   });
+  if (state.wallet) memory.write(ASIDE_KEY, { ...putAside(), [tail(state.wallet)]: now() });
   state.kept = kept;
   state.missing = undefined;
   state.wallet = wallet;
@@ -232,6 +236,13 @@ export async function otherAccounts(): Promise<{ wallets: Wallet[]; asleep: bool
   return { wallets: keys.map((x) => new Wallet(seedOf(x))), asleep };
 }
 
+/** When each of them was open last, by this phone's clock: it tells them apart. */
+const putAside = () => (memory.read(ASIDE_KEY) ?? {}) as Record<string, unknown>;
+export function lastOpen(wallet: Wallet): number | undefined {
+  const at = putAside()[tail(wallet)];
+  return typeof at === 'number' ? at : undefined;
+}
+
 /** Lets Telegram bring back those too. False when it does not. */
 export async function wakeOtherAccounts(): Promise<boolean> {
   await wakeOthers(SEED_KEY);
@@ -249,6 +260,8 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   dropNotes(tail(wallet));
   const { [tail(wallet)]: _, ...rest } = links();
   memory.write(LINKED_KEY, rest);
+  const { [tail(wallet)]: __, ...others } = putAside();
+  memory.write(ASIDE_KEY, others);
   for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'handed-v1', 'seen-v1', 'on-its-way-v1', 'looked-v1']) memory.drop(`${name}-${tail(wallet)}`);
   state.wallet = null;
   letGo();

@@ -84,11 +84,11 @@ const created = (how: How, told?: Promise<unknown>): Screen => () => {
   const restored = how !== 'new';
   const name = telegramUser()?.name;
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
-  const bot = () => (botWatches() ? watched : unwatchedNote() || remark('key', w.onlyYou));
-  const page = show(`${topRow()}<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1>
+  const bot = () => (botWatches() ? watched : unwatchedNote());
+  const page = show(`${topRow()}<div class="${restored ? 'word' : 'gotten'}"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1></div>
     ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub, at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
     <div id="bot" class="notices" aria-live="polite">${told ? watched : bot()}</div>
-    <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`);
+    <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`, restored ? 'saying' : '');
   void told?.then(() => page.fill('bot', bot()));
   page.acts({ watch: toWatching });
   page.on('words', () => restart(home, words(true), 'forward'));
@@ -100,8 +100,8 @@ function known(theirs?: string): void {
   const w = t().known;
   const asleep = state.missing === 'asleep';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${asleep ? w.wakeNote : w.sub}</p>
-    ${theirs ? `<div class="stack">${group([kv(w.theirs, shortAddress(theirs))])}</div>` : ''}
-    <div class="foot">${asleep ? pill('wake', w.wake) : ''}${pill('restore', w.restore, asleep ? 'soft' : 'main')}${pill('fresh', w.fresh, 'soft')}${theirs ? `<p class="said center">${w.freshNote}</p>` : openNote()}${pill('try', t().welcome.tryIt, 'bare')}</div>`);
+    ${theirs ? `<div class="stack">${group([kv(w.theirs, shortAddress(theirs))])}</div><p class="said below">${w.freshNote}</p>` : ''}
+    <div class="foot">${asleep ? pill('wake', w.wake) : ''}${pill('restore', w.restore, asleep ? 'soft' : 'main')}${pill('fresh', w.fresh, 'soft')}${theirs ? '' : openNote()}${pill('try', t().welcome.tryIt, 'bare')}</div>`);
   page.on('wake', async () => {
     if (!(await wakeAccount())) throw new Trouble({ code: 'notWoken' });
     if (page.live) opened('woken');

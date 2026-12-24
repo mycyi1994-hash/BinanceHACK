@@ -120,6 +120,8 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     rules: u.rules,
     covered: !u.openly,
     waiting: !!u.waitForCrowd,
+    plans: (u.plans ?? []).map(({ late: _, askedAt: __, order: ___, ...plan }) => plan),
+    alerts: (u.alerts ?? []).map(({ id, symbol, when, price }) => ({ id, symbol, when, price })),
     paysGas: !!payGas,
     coins: engine.coins(),
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
@@ -193,6 +195,12 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       if (body.lang === 'en' || body.lang === 'ko') engine.setLang(userId, body.lang);
       for (const [rule, value] of rules) engine.setRule(userId, rule, value as number | null);
       if (typeof body.covered === 'boolean') engine.setCover(userId, body.covered);
+      return me(userId);
+    },
+
+    // A scheduled buy or a price alert that was made in the chat and is no longer wanted.
+    'POST /api/planned': ({ userId, body }) => {
+      engine.dropPlanned(userId, stringOf(body.drop, 40) ?? '');
       return me(userId);
     },
 

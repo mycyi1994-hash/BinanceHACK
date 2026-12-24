@@ -2,7 +2,7 @@
 // only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, held } from '../../src/core/format';
+import { amount, cash, dollars, held, percent } from '../../src/core/format';
 import { now } from './clock';
 import { barOf, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
@@ -40,6 +40,13 @@ export const pill = (id: string, text: string, kind: PillKind = 'main', disabled
 
 /** Rows that belong together, on one card. */
 export const group = (rows: string[], as = '') => `<div class="group${as && ` ${as}`}">${rows.join('')}</div>`;
+
+/** What a yes would mean, one thing in each row, with its sign in front. */
+export const facts = (rows: Array<readonly [sign: Icon, title: string, sub: string]>) =>
+  group(rows.map(([sign, title, sub]) => `<div class="row fact">${icon(sign)}<span><b>${title}</b><small>${sub}</small></span></div>`));
+
+/** What to do, one thing after the other. */
+export const nums = (rows: string[]) => `<ol class="nums" role="list">${rows.map((x) => `<li>${x}</li>`).join('')}</ol>`;
 
 /** A notice. With `act` it can be pressed, see `Page.acts`. */
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
@@ -84,6 +91,12 @@ export const titled = (back: boolean, title: string, practice: boolean): string 
 
 /** A small sum such as a fee: never rounded to nothing. */
 export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? amount(n) : figure(n, symbol)} ${label(coin(symbol))}`;
+/** Money that was won or lost: "+$1.34", "−$1.34". */
+export const signed = (n: number): string => `${n > 0 ? '+' : ''}${dollars(n)}`;
+/** A change in percent, in its colour. */
+export const change = (pct: number): string => `<span class="${pct < 0 ? 'down' : 'up'}">${percent(pct)}</span>`;
+/** What a sale has brought over what the coins had cost. */
+export const outcomeOf = (got: number, cost: number): string => `${signed(got - cost)} · ${change((got / cost - 1) * 100)}`;
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
@@ -105,15 +118,26 @@ export function fit(box: HTMLElement): void {
     if (scale === 0.4 || box.scrollWidth <= box.clientWidth) return;
   }
 }
+/** As high as what stands in it, so that nothing in it ever lies behind what is in its corners. */
+export function grow(field: HTMLTextAreaElement): void {
+  field.style.height = '';
+  field.style.height = `${field.scrollHeight}px`;
+}
 /** A font that comes late or a phone that is turned changes what fits. */
 export function keepFitting(): void {
-  const again = () => document.querySelectorAll<HTMLElement>('[data-fit]').forEach(fit);
+  const again = () => {
+    document.querySelectorAll<HTMLElement>('[data-fit]').forEach(fit);
+    document.querySelectorAll<HTMLTextAreaElement>('.ask .field').forEach(grow);
+  };
   window.addEventListener('resize', again);
   document.fonts.addEventListener('loadingdone', again);
 }
 
 /** An address in groups of four, so it can be compared by eye. */
 export const grouped = (address: string) => `<span class="addr">${(address.match(/.{1,4}/g) ?? []).map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
+
+/** The two ends of an address of two hundred characters. Nobody compares all of it, and nobody can make one that is the same in sixteen places. */
+export const ends = (address: string) => `<span class="addr">${[...(address.slice(0, 8).match(/.{4}/g) ?? []), '…', ...(address.slice(-8).match(/.{4}/g) ?? [])].map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
 
 // ---------- days and times, on the phone's own clock ----------
 

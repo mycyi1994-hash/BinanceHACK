@@ -5,7 +5,7 @@ import { type Screen, back, go, hasBelow, needsArrow, restart, show, turnInto } 
 import { leaveUnlinked, linkBot, notWatched, otherWatched } from '../session';
 import { state, t } from '../state';
 import { telegramUser } from '../telegram';
-import { esc, group, icon, kv, note, pill, remark, topRow } from '../ui';
+import { esc, facts, group, icon, kv, note, pill, remark, topRow } from '../ui';
 import { restore } from './backup';
 import { home } from './home';
 
@@ -13,7 +13,8 @@ import { home } from './home';
 const whose = (): string => {
   const w = t().known;
   const name = telegramUser()?.name;
-  return `${name ? remark('bell', w.askWhose(esc(name))) : ''}${state.kept === 'browser' ? remark('alert', w.askLink) : ''}`;
+  const byLink = state.kept === 'browser';
+  return name || byLink ? remark('alert', name ? w.askWhose(esc(name), byLink) : w.askLink) : '';
 };
 
 /** On to where the person was going, or back to where they came from. */
@@ -28,8 +29,10 @@ export const chooseAccount = (next?: Screen): Screen => () => {
   const theirs = otherWatched();
   if (!theirs) return goOn(next);
   const w = t().known;
+  // What each choice means stands with the account it is about.
+  const one = (name: string, address: string, means: string) => `<div class="which">${kv(name, shortAddress(address))}<p class="said">${means}</p></div>`;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.botHead}</h1><p class="sub">${w.botSub}</p>
-    <div class="stack">${group([kv(w.theirs, shortAddress(theirs)), kv(w.mine, shortAddress(state.wallet!.payAddress))])}${whose()}</div>
+    <div class="stack">${group([one(w.theirs, theirs, w.theirsSub), one(w.mine, state.wallet!.payAddress, w.mineSub)])}${whose()}</div>
     <div class="foot">${pill('restore', w.restore)}${pill('use', w.use, 'soft')}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
@@ -42,9 +45,9 @@ export const chooseAccount = (next?: Screen): Screen => () => {
 export const askToWatch = (next?: Screen, just?: string): Screen => () => {
   const w = t().known;
   const theirs = otherWatched();
-  const page = show(`${topRow({ back: needsArrow() })}${just ? `<span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1><h2 class="ask">${w.askHead}</h2>` : `<h1>${w.askHead}</h1>`}
-    <p class="sub">${w.askSub}${theirs ? ` ${w.askInstead}` : ''}</p>
-    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), theirs ? kv(w.theirs, shortAddress(theirs)) : ''])}${whose()}</div>
+  const page = show(`${topRow({ back: needsArrow() })}${just ? `<div class="gotten"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1></div><h2 class="part">${w.askHead}</h2>` : `<h1>${w.askHead}</h1>`}
+    ${facts([['bell', w.tells, w.tellsSub], ['eye', w.sees, w.seesSub], ['lock', w.never, w.neverSub]])}
+    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), theirs ? kv(w.theirs, shortAddress(theirs)) : ''])}${theirs ? `<p class="said">${w.askInstead}</p>` : ''}${whose()}</div>
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
     // Both accounts stand on this screen, and what happens to the other one.

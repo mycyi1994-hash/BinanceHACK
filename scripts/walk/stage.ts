@@ -78,6 +78,8 @@ export interface World {
   /** `usable`: questions about the fee that AnomaPay could have carried out as they were. */
   asked: { quotes: number; fees: number; durations: number; usable: number };
   quotedAmounts: bigint[];
+  /** The refusals that the walk has arranged here. The browser writes about them a moment later, and that is no error of the page. */
+  refused: Set<number>;
   errors: string[];
   /** Every request a phone in it has sent, whoever it went to, and the keys that phone has kept. */
   requests: string[];
@@ -87,7 +89,7 @@ export interface World {
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
     outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, insists: false, settings: SNAPSHOT, down: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], errors: [], requests: [], keys: new Set(), ...o,
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 /** What AnomaPay has taken goes through, whether or not a phone is still asking. */
@@ -125,6 +127,7 @@ const withChanges = {
 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
 const answer = (route: any, data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(data, (_, v) => (typeof v === 'bigint' ? String(v) : v)) });
+const refuse = (world: World, route: any, error: string, status: number) => (world.refused.add(status), answer(route, { error }, status));
 const word = (n: bigint) => `0x${n.toString(16).padStart(64, '0')}`;
 
 /** AnomaPay's transaction server and indexer. */
@@ -132,11 +135,11 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
   const req = route.request();
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-  if (world.unread && url.host.startsWith('galileo.')) return answer(route, { error: 'Service Unavailable' }, 503);
+  if (world.unread && url.host.startsWith('galileo.')) return refuse(world, route, 'Service Unavailable', 503);
   if (url.pathname === '/walk') return answer(route, await world.records.account(url.searchParams.get('account')!));
   if (url.host.startsWith('galileo.')) return answer(route, url.pathname === '/tags' ? { resources: [] } : url.pathname === '/sync-status' ? [{ chain_id: 56, synced: true, delay: 0 }] : { status: 'ok' });
-  if (world.blocked) return answer(route, { error: 'Unavailable For Legal Reasons' }, 451);
-  if (world.unwell) return answer(route, { error: 'Service Unavailable' }, 503);
+  if (world.blocked) return refuse(world, route, 'Unavailable For Legal Reasons', 451);
+  if (world.unwell) return refuse(world, route, 'Service Unavailable', 503);
   if (url.pathname === '/configuration/all') return answer(route, world.settings);
   if (url.pathname === '/swap/bsc/quote') {
     world.asked.quotes++;
@@ -160,7 +163,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     return answer(route, { baseFee: units(t.symbol === 'USDT' ? 0.05 : 0.05 / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
-    if (world.crowded) return answer(route, { error: 'Too Many Requests' }, 429);
+    if (world.crowded) return refuse(world, route, 'Too Many Requests', 429);
     const body = JSON.parse(req.postData() ?? '{}');
     const request = fromWire(body);
     const wrong = judge(request) === 'passes' ? (outOfTime(request, world.now()) ?? world.records.wrongWith(body, world.submitted.filter((r) => !r.end))) : 'the owner has not signed this';
@@ -187,7 +190,7 @@ const words = (...values: Array<number | bigint>) => `0x${values.map((v) => word
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-  if (world.down) return answer(route, { error: 'down' }, 503);
+  if (world.down) return refuse(world, route, 'down', 503);
   const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
@@ -218,14 +221,12 @@ async function chainNode(world: World, route: any): Promise<unknown> {
 }
 
 const prices = (world: World, route: any) =>
-  answer(
+  world.down ? refuse(world, route, 'down', 503) : answer(
     route,
-    world.down ? [] :
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
       const p = PRICES[tokenAt(address)?.symbol];
       return p ? [{ baseToken: { address }, priceUsd: String(p[0]), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
     }),
-    world.down ? 503 : 200,
   );
 
 export interface Look {
@@ -282,14 +283,13 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
         // The server that the page came from is asked for the time.
         await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));
-        await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }) : r.fallback()));
+        await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(502), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));
       }
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       const page = await ctx.newPage();
       page.setDefaultTimeout(30_000);
       if (world) {
-        // A refusal the walk itself arranged is no error of the page.
-        page.on('console', (m: any) => m.type() === 'error' && !(world.blocked && /451/.test(m.text())) && !((world.down || world.unwell || world.unread) && /503/.test(m.text())) && !(world.crowded && /429/.test(m.text())) && !(world.away && /502/.test(m.text())) && world.errors.push(m.text().slice(0, 200)));
+        page.on('console', (m: any) => m.type() === 'error' && ![...world.refused].some((status) => m.text().includes(` ${status} `)) && world.errors.push(m.text().slice(0, 200)));
         page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;

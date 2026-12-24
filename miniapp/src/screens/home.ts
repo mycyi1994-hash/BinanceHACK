@@ -18,7 +18,7 @@ import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
-import { blank, coin, coinRow, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, wait, whenOf } from '../ui';
+import { blank, change, coin, coinRow, dayOf, disc, esc, fit, group, icon, kv, label, note, owned, pill, segments, signed, wait, whenOf } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
 import { type Findings, countOthers, countedSheet, eyePanel, giveaway, helperSheet, lookUpLastTrade, versus } from './eye';
@@ -42,8 +42,6 @@ const MOVERS = 3;
 /** The ones that have moved most. Kept while the app is open, so that they are there at once. */
 let movers: Quoted[] = [];
 
-const change = (pct: number) => `<span class="${pct < 0 ? 'down' : 'up'}">${percent(pct)}</span>`;
-const signed = (n: number) => `${n > 0 ? '+' : ''}${dollars(n)}`;
 const resultOf = (h: Holding) => (h.cost && h.value !== undefined ? (h.value / h.cost - 1) * 100 : undefined);
 
 // ---------- coins ----------
@@ -321,7 +319,7 @@ export function home(): void {
     words: () => go(words()),
     watch: toWatching,
     records: () => go(records),
-    record: (at) => recordSheet(lastLook()!.seen.past[Number(at)]),
+    record: (at) => recordSheet(lastLook()!.seen.past, Number(at)),
     coin: (address) => {
       const h = lastLook()?.picture.holdings.find((x) => x.token.address === address);
       if (h) coinSheet(h);

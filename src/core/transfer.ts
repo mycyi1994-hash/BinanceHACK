@@ -32,6 +32,20 @@ export function parseDestination(text: string): Destination | null {
   return null;
 }
 
+/** What wallets put around an address in a QR code: "ethereum:0x…@56/transfer?address=0x…". https://eips.ethereum.org/EIPS/eip-681 */
+const CODE = /^[a-z][a-z\d+.-]*:(?:pay-)?(0x[\da-f]{40})(?:@(\w+))?(?:\/(\w+))?(?:\?(.*))?$/i;
+
+/**
+ * The address in a QR code. A code for another chain is left as it is, and is then no address: an
+ * exchange may not find money that comes over a chain it did not name.
+ */
+export function addressInCode(text: string, chainId: number): string {
+  const [, address, on, call, more] = CODE.exec(text.trim()) ?? [];
+  // To send a coin, the code names the contract of the coin first, and who gets it behind.
+  const to = call === 'transfer' ? new URLSearchParams(more).get('address') : call ? undefined : address;
+  return (!on || Number(on) === chainId ? to : undefined) ?? text.trim();
+}
+
 /** Addresses that take money and never give it back: nobody holds a key to them. */
 const NOBODY = ['0x0000000000000000000000000000000000000000', '0x000000000000000000000000000000000000dead'];
 

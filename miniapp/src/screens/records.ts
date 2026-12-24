@@ -1,6 +1,7 @@
 // Everything that happened in the account, by date. It stands nowhere in public: this phone works it
 // out from the account's own keys, see src/core/history.ts, and a bot that watches does the same.
 import { CASH_SYMBOL } from '../../../src/core/config';
+import { costOfSold } from '../../../src/core/history';
 import { textOf } from '../../../src/core/html';
 import type { Leg } from '../../../src/core/outside';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
@@ -10,7 +11,7 @@ import { type Note, noteOf } from '../notes';
 import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { blank, coin, dayOf, disc, esc, figure, flat, group, grouped, kv, label, leg, momentOf, pill, small, stamp, timeOf, topRow } from '../ui';
+import { blank, coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, outcomeOf, pill, signed, small, stamp, timeOf, topRow } from '../ui';
 import { withLook } from './looking';
 
 /** The coin a step is about: for a trade the one that is not cash. */
@@ -38,27 +39,39 @@ export function stepRow(s: Past, at: number, time: string): string {
 export const recordUrl = (hash: string) => `https://bscscan.com/tx/${hash}`;
 const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : fee ? small(fee.amount, fee.symbol) : '');
 
+/** What the coins of a sale had cost. Nothing for every other step, and where some of them came in without a price. */
+function costIn(past: Past[], at: number): number | undefined {
+  const s = past[at];
+  if (!s.paid || s.got?.symbol !== CASH_SYMBOL) return undefined;
+  // The list of practice steps forgets the oldest, so there each sale has kept what its coins had cost.
+  return state.practice ? s.cost : costOfSold(past.slice(0, at), s.paid);
+}
+
 /** What of a step is in the open, and what is not. */
 function openIn(s: Past, n: Note | undefined): string {
   const [w, r] = [t().records, t().receipt];
   if (s.kind === 'in') return state.practice ? r.practice : n?.kind === 'deposit' ? r.addedNote : n?.kind === 'hidden' ? w.kindInHidden : w.kindIn;
   const open = s.open ?? (n && n.kind === 'open');
-  const says = s.kind === 'trade' ? r.hereNote : open === undefined ? w.kindOut : open ? r.openNoteSent : r.hiddenSent;
+  const says = s.kind === 'trade' ? w.kindTrade : open === undefined ? w.kindOut : open ? r.openNoteSent : r.hiddenSent;
   return state.practice ? `${says} ${r.practice}` : says;
 }
 
-/** One step in full. */
-export function recordSheet(s: Past): void {
+/** One step in full. `at`: its place in the past. */
+export function recordSheet(past: Past[], at: number): void {
+  const s = past[at];
   const w = t().records;
+  const cost = costIn(past, at);
   const n = noteOf(s.hash);
   // The account's own records name what left it. A note of this phone also knows how much of that was the fee.
-  const withFee = s.kind === 'trade' && !state.practice ? ` <small class="sub">${w.withFee}</small>` : '';
+  const withFee = s.withFee ? ` <small class="sub">${w.withFee}</small>` : '';
   const rows = [
-    s.paid && kv(w.pay, mine(`${leg(s.paid.amount, s.paid.symbol)}${withFee}`, 6)),
+    s.paid && kv(s.kind === 'out' ? w.sent : w.pay, mine(`${leg(s.paid.amount, s.paid.symbol)}${withFee}`, 6)),
     s.got && kv(t().paper.got, mine(leg(s.got.amount, s.got.symbol), 6)),
+    cost && kv(t().coin.result, mine(outcomeOf(s.got!.amount, cost), 4)),
     n?.fee && kv(w.fee, mine(feeIn(n), 4)),
     n?.seconds && kv(w.took, w.seconds(n.seconds)),
-    n?.to && kv(t().paper.to, grouped(n.to)),
+    // Older notes hold only the two ends of an AnomaPay address.
+    n?.to && `<div class="whom"><p class="said">${t().paper.to}</p>${n.to.startsWith('0x') ? grouped(n.to) : n.to.includes('…') ? esc(n.to) : ends(n.to)}</div>`,
   ];
   const page = sheet(
     `<h2>${titleOf(s)}</h2><p class="said num">${momentOf(s.at)}</p>
@@ -72,11 +85,12 @@ export function recordSheet(s: Past): void {
 /** The whole list as text, for a spreadsheet: one line each, separated by tabs. */
 export function asText(past: Past[]): string {
   const w = t().records;
-  const rows = past.map((s) => {
+  const rows = past.map((s, at) => {
     const n = noteOf(s.hash);
-    return [stamp(s.at), titleOf(s), s.paid ? leg(s.paid.amount, s.paid.symbol) : '', s.got ? leg(s.got.amount, s.got.symbol) : '', n ? feeIn(n) : '', n?.seconds ?? '', s.hash ?? ''].map((x) => textOf(String(x))).join('\t');
+    const cost = costIn(past, at);
+    return [stamp(s.at), titleOf(s), s.paid ? leg(s.paid.amount, s.paid.symbol) : '', s.got ? leg(s.got.amount, s.got.symbol) : '', cost ? signed(s.got!.amount - cost) : '', n ? feeIn(n) : '', n?.seconds ?? '', s.hash ?? ''].map((x) => textOf(String(x))).join('\t');
   });
-  return [['', '', w.pay, t().paper.got, w.fee, w.took, 'BNB Chain'].join('\t'), ...rows].join('\n');
+  return [['', '', w.pay, t().paper.got, t().coin.result, w.fee, w.took, 'BNB Chain'].join('\t'), ...rows].join('\n');
 }
 
 export function records(): void {
@@ -91,7 +105,7 @@ export function records(): void {
     const list = [...days].map(([day, rows]) => `<h2 class="shelf">${day}</h2>${group(rows)}`).join('');
     const page = show(`${top()}<div id="list">${list || `<div class="empty">${blank('l')}<p class="sub">${w.empty}</p></div>`}</div><div class="foot">${past.length ? pill('copyall', w.copyAll, 'soft') : ''}</div>`);
     page.on('copyall', () => copyText(asText(past)));
-    page.acts({ record: (at) => recordSheet(past[Number(at)]) });
+    page.acts({ record: (at) => recordSheet(past, Number(at)) });
     return page;
   });
 }

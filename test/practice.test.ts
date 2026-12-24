@@ -2,6 +2,7 @@
 // pretend money and real prices.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkClock } from '../miniapp/src/clock.js';
+import { costOf } from '../miniapp/src/holdings.js';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
 import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
@@ -61,6 +62,30 @@ describe('the practice account in a browser', () => {
     const { bySymbol } = await w.balances();
     expect([...bySymbol.keys()]).toEqual(['USDT']);
     expect(Number(bySymbol.get('USDT')) / 1e18).toBeCloseTo(100 - 2 * PRACTICE_FEE, 6);
+  });
+
+  it('knows before a sale what the coins had cost, and keeps it with the sale', async () => {
+    const w = purse();
+    for (const much of ['6', '4']) await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits(much, 18)), step);
+    const spent = 10 + 2 * PRACTICE_FEE;
+    const before = await w.balances();
+    const pepe = w.token(await w.chain(), 'PEPE');
+    const have = Number(before.owned.get('PEPE')) / 1e18;
+    expect([have, have / 4, have * 2].map((much) => costOf(before, pepe, much)! / spent)).toEqual([1, 0.25, 1].map((x) => expect.closeTo(x, 9)));
+    // Cash has no price, and of a coin that was never there nothing is known.
+    expect([costOf(before, w.token(await w.chain(), CASH_SYMBOL), 5), costOf(before, w.token(await w.chain(), 'FLOKI'), 5)]).toEqual([undefined, undefined]);
+    market.price = 0.00001;
+    // A quarter, and then the rest: together exactly what was spent, whatever they brought.
+    const quarter = await prepareTrade(w, 'sell', 'PEPE', before.owned.get('PEPE')! / 4n);
+    await executeTrade(w, quarter, step);
+    await executeTrade(w, await prepareTrade(w, 'sell', 'PEPE', 'all'), step);
+    const { past } = await w.balances();
+    // The first money and the two buys have none.
+    const [first, second, ...others] = past.map((s) => s.cost).reverse();
+    expect(others).toEqual([undefined, undefined, undefined]);
+    // The coins that went for the fee had cost something, too.
+    expect(second! / spent).toBeCloseTo((quarter.given + quarter.feeGiven) / have, 6);
+    expect(first! + second!).toBeCloseTo(spent, 6);
   });
 
   it('refuses what a real account would refuse', async () => {

@@ -4,6 +4,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => vi.unstubAllGlobals());
 
+/** Telegram's own script, as the app of this kind and age brings it. */
+async function inside(app: object): Promise<typeof import('../miniapp/src/telegram.js')> {
+  vi.resetModules();
+  const WebApp = { initData: 'user=1', platform: 'ios', showScanQrPopup: () => undefined, isVersionAtLeast: () => true, ...app };
+  vi.stubGlobal('window', { external: {}, Telegram: { WebApp } });
+  vi.stubGlobal('location', { hash: SIGNED });
+  vi.stubGlobal('document', { querySelector: () => null });
+  return import('../miniapp/src/telegram.js');
+}
+
 const SIGNED = '#tgWebAppData=user%3D1%26hash%3Dab&tgWebAppVersion=9.1';
 
 /** Opens the page in a window like this. `script`: this copy of the app belongs to a bot. */
@@ -36,5 +46,23 @@ describe('a page with a sign-in in its address', () => {
     expect(await open(telegram, { hash: '' })).toBe(false);
     expect(await open(telegram, { hash: '#words=tgWebAppData' })).toBe(false);
     expect(await open(telegram, { script: false })).toBe(false);
+  });
+});
+
+describe('the camera that reads a code', () => {
+  it('is offered only where Telegram has one: on a phone, in an app that is new enough', async () => {
+    const can = async (app: object) => (await inside(app)).canScan();
+    expect([await can({}), await can({ platform: 'android' }), await can({ platform: 'android_x' })]).toEqual([true, true, true]);
+    const without = [{ platform: 'tdesktop' }, { platform: 'macos' }, { platform: 'webk' }, { platform: undefined }, { isVersionAtLeast: (v: string) => v !== '6.4' }, { showScanQrPopup: undefined }, { initData: '' }];
+    for (const app of without) expect(await can(app), JSON.stringify(app)).toBe(false);
+  });
+
+  it('is asked with a hint, gives back what it has read, and closes', async () => {
+    const popup = vi.fn();
+    const read = vi.fn();
+    (await inside({ showScanQrPopup: popup })).scanCode('hold it there', read);
+    const [asked, seen] = popup.mock.calls[0];
+    expect(asked).toEqual({ text: 'hold it there' });
+    expect([seen('0x12'), read.mock.calls]).toEqual([true, [['0x12']]]);
   });
 });

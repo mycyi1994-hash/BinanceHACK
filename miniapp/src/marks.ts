@@ -31,6 +31,7 @@ const PATHS = {
   again: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5',
   play: 'M8 5.8v12.4L18 12z',
   menu: 'M4 8.5h16M4 15.5h16',
+  scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16',
 } as const;
 export type Icon = keyof typeof PATHS;
 /** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */

@@ -373,7 +373,7 @@ export class Engine {
         if (a === 'p' && token && Number(c)) return this.standing.setAlert(u, { token, pct: Math.abs(Number(c)), when: Number(c) > 0 ? 'above' : 'below' });
         if (a === 'x' && token && more) return this.standing.setAlert(u, { token, price: Number(more) }, true);
         if (a === 'del') {
-          this.desk.store.update(u.id, (x) => (x.alerts = x.alerts?.filter((q) => q.id !== b)));
+          this.standing.drop(u, b);
           return this.standing.alerts(u);
         }
         break;
@@ -387,7 +387,7 @@ export class Engine {
         if (a === 'go') return (await this.standing.offerPlan(u, b)).reply;
         if (a === 'skip') return { text: w.planSkipped, buttons: [this.desk.toMenu(u)] };
         if (a === 'del') {
-          this.desk.store.update(u.id, (x) => (x.plans = x.plans?.filter((q) => q.id !== b)));
+          this.standing.drop(u, b);
           return c ? { text: w.planStopped, buttons: [this.desk.toMenu(u)] } : this.standing.plans(u);
         }
         break;
@@ -437,6 +437,7 @@ export class Engine {
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
+  dropPlanned = (userId: number, id: string): void => this.standing.drop(this.desk.store.user(userId), id);
   setRule = (userId: number, rule: string, value: number | null): boolean => this.menus.setRule(this.desk.store.user(userId), rule, value);
   setCover = (userId: number, on: boolean): void => this.menus.setCover(this.desk.store.user(userId), on);
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);

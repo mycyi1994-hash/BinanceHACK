@@ -273,7 +273,7 @@ describe('amounts that are covered', () => {
     expect(covered(row)).toBe('🐸Bought PEPEDec 19');
     // A cover is as long as the kind of number it lies on, and never shows how long this one is.
     expect([...row.matchAll(/style="width:([\d.]+)em"/g)].map((x) => x[1])).toEqual(['4', '4']);
-    app.recordSheet({ ...buy(DAY, 5, 1_156_000), withFee: true });
+    app.recordSheet([{ ...buy(DAY, 5, 1_156_000), withFee: true }], 0);
     expect(covered(shown.sheets[0])).not.toMatch(/1,156,000|5 USDT|fee included/);
     app = await open();
     expect(app.discreet()).toBe(true);
@@ -304,10 +304,48 @@ describe('what a step is called', () => {
     expect(all.map(app.failedOf)).toEqual(['BNB was not bought', 'PEPE was not sold', 'USDT was not sent', 'USDT was not sent', 'Your money was not moved in']);
   });
 
+  it('says of a sale what came of it, wherever that is known, and of nothing else', async () => {
+    const app = await open();
+    /** The rows of the sheet: what each is called, and what it says. */
+    const rows = (past: Step[], at: number) => {
+      app.recordSheet(past, at);
+      return Object.fromEntries([...shown.sheets.at(-1)!.matchAll(/<div class="kv">.*?<\/div>/g)].map(([row]) => textOf(row.replace('</span>', '|')).replace(/\s+/g, ' ').trim().split('|')));
+    };
+    const past: Step[] = [
+      { ...buy(9 * DAY, 10, 2_000_000), withFee: true }, { ...sell(8 * DAY, 1_000_000, 6), withFee: true }, { ...sell(7 * DAY, 1_000_000, 4), withFee: true },
+      { kind: 'in', at: NOW - 6 * DAY, got: pepe(5) }, sell(5 * DAY, 5, 1), { kind: 'out', at: NOW - DAY, paid: usdt(3.05), withFee: true },
+      buy(3 * DAY, 2, 1000), { kind: 'trade', at: NOW - 2 * DAY, paid: pepe(500), got: { symbol: 'CAKE', amount: 3 } },
+    ];
+    expect(rows(past, 1)).toEqual({ Paid: '1,000,000 PEPE with fee', Got: '6 USDT', 'Profit or loss': '+$1.00 · +20%' });
+    expect(rows(past, 2)['Profit or loss']).toBe('−$1.00 · −20%');
+    // A buy, coins that somebody sent, money sent out, and one coin for another: three of those are not three dollars.
+    expect([0, 4, 5, 7].map((at) => rows(past, at)['Profit or loss'])).toEqual([undefined, undefined, undefined, undefined]);
+    expect(rows(past, 5)).toEqual({ Sent: '3.05 USDT with fee' });
+    expect(app.asText(past).split('\n').map((line) => line.split('\t')[4])).toEqual(['Profit or loss', '', '+$1.00', '−$1.00', '', '', '', '', '']);
+    // The list of practice steps is short, so there each sale brings its own number.
+    app.state.practice = {} as never;
+    expect([rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0), rows(past, 1)]).toEqual([{ Paid: '1,000,000 PEPE', Got: '6 USDT', 'Profit or loss': '+$2.00 · +50%' }, expect.not.objectContaining({ 'Profit or loss': expect.anything() })]);
+    app.setDiscreet(true);
+    expect(rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0)['Profit or loss']).toBe('');
+  });
+
+  it('says where a payment went: an ordinary address whole, of an AnomaPay address the two ends', async () => {
+    const app = await open();
+    const place = (to: string) => {
+      app.writeNote('0xb7', { kind: 'open', of: 'x', at: NOW - DAY, to });
+      app.recordSheet([{ kind: 'out', at: NOW - DAY, paid: usdt(5), hash: '0xb7' }], 0);
+      return shown.sheets.at(-1)!.match(/<div class="whom">(.*?)<\/div>/)![1].replace(/<[^>]*>/g, '|').split(/[|\s]+/).filter(Boolean).slice(1);
+    };
+    expect(place('0x1234567890123456789012345678901234567890')).toEqual(['0x12', '3456', '7890', '1234', '5678', '9012', '3456', '7890', '1234', '5678', '90']);
+    expect(place(`3PTvb2U9${'x'.repeat(100)}Tqz8RLDL`)).toEqual(['3PTv', 'b2U9', '…', 'Tqz8', 'RLDL']);
+    // Older notes hold no more than this.
+    expect(place('3PTvb2…z8RLDL')).toEqual(['3PTvb2…z8RLDL']);
+  });
+
   it('says of money from another account of this phone that nobody can see it', async () => {
     const app = await open();
     const says = (hash: string) => {
-      app.recordSheet({ kind: 'in', at: NOW - DAY, got: usdt(5), hash });
+      app.recordSheet([{ kind: 'in', at: NOW - DAY, got: usdt(5), hash }], 0);
       return textOf(shown.sheets.at(-1)!);
     };
     app.writeNote('0xc3', { kind: 'hidden', of: 'x', at: NOW - DAY });

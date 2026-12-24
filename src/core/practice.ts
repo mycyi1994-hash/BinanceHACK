@@ -61,6 +61,7 @@ export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', sym
   const paid = practiceFit(held(book, giving), amount, fee);
   const received = side === 'buy' ? paid / price : paid * price;
   const gone = paid + fee;
+  const sold = side === 'sell' ? book.positions.find((p) => p.symbol === symbol) : undefined;
   return {
     paid,
     received,
@@ -69,7 +70,7 @@ export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', sym
       cash: side === 'buy' ? Math.max(0, book.cash - gone) : book.cash + received,
       // What a coin cost is everything that was spent on it, the fee included.
       positions: applyFill(book.positions, side === 'buy' ? { side, symbol, amount: received, cash: gone } : { side, symbol, amount: gone, cash: received }),
-      trail: remember(book.trail, { kind: 'trade', at, paid: { symbol: giving, amount: paid }, got: { symbol: side === 'buy' ? symbol : CASH_SYMBOL, amount: received } }),
+      trail: remember(book.trail, { kind: 'trade', at, paid: { symbol: giving, amount: paid }, got: { symbol: side === 'buy' ? symbol : CASH_SYMBOL, amount: received }, ...(sold && { cost: sold.cost * Math.min(1, gone / sold.amount) }) }),
     },
   };
 }

@@ -13,7 +13,7 @@
 
   const { tgWebAppData: initData = '', tgWebAppVersion: version = '6.0', tgWebAppPlatform: platform = 'unknown' } = kept;
   const user = JSON.parse(new URLSearchParams(initData).get('user') ?? 'null') ?? undefined;
-  const seen = { back: false, closed: 0, links: [], asksBeforeClosing: false, colours: {}, taps: [] };
+  const seen = { back: false, closed: 0, links: [], asksBeforeClosing: false, colours: {}, taps: [], scanning: undefined };
   const on = {};
   const onBack = [];
 
@@ -67,6 +67,11 @@
       expand() {},
       close: () => void seen.closed++,
       openLink: (url) => void seen.links.push(url),
+      // The window stays open until the page says that it has what it wanted: __telegram.show(code) holds one in front of it.
+      showScanQrPopup: since('6.4', 'scanning', ({ text }, read) => {
+        seen.scanning = text;
+        seen.show = (code) => void (read(code) === true && (seen.scanning = undefined));
+      }),
       onEvent: (event, fn) => void (on[event] ??= []).push(fn),
       setHeaderColor: since('6.1', 'setHeaderColor', (c) => void (seen.colours.header = c)),
       setBackgroundColor: since('6.1', 'setBackgroundColor', (c) => void (seen.colours.ground = c)),

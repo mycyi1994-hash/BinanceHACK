@@ -93,3 +93,9 @@ export function costsOf(steps: Step[]): Position[] {
   }
   return positions.filter((p) => p.cost > 0);
 }
+
+/** What the coins of a sale had cost, going by everything the account did before it. Nothing for money, and nothing where it is not known for all of them. */
+export function costOfSold(before: Step[], sold: Leg): number | undefined {
+  const held = costsOf(before).find((p) => p.symbol === sold.symbol);
+  return held && sold.amount <= held.amount * (1 + 1e-6) ? held.cost * Math.min(1, sold.amount / held.amount) : undefined;
+}

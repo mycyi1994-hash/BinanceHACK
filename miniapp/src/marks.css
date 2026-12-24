@@ -106,7 +106,7 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 /* ---------- black glass: what others see ---------- */
 /* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
 .paper { position: relative; border: 2px solid transparent; border-radius: 20px; padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.paper .cap { display: flex; justify-content: space-between; gap: 8px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
+.paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
 .paper .kv { padding: 5px 0; }
 .paper .kv > :first-child { color: var(--on-glass-soft); }
 /* A value that nobody gets to read. */
@@ -140,9 +140,10 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 @media (forced-colors: active) { .bar, .paper, .disc, .purse, .pill.go, .seg::before, .open { forced-color-adjust: none; } }
 
 /* ---------- a label with its value ---------- */
-/* Where both do not fit, the label takes a second line before the value does. */
+/* Where both do not fit, the label takes a second line, and the value none. With a smaller number than this one
+   the value would give way by a hair's breadth, and break in two for it. */
 .kv { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; }
-.kv > :first-child { flex: 0 999 auto; min-width: min-content; overflow-wrap: break-word; color: var(--grey); }
+.kv > :first-child { flex: 0 99999 auto; min-width: min-content; overflow-wrap: break-word; color: var(--grey); }
 .kv > :last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
 
 /* ---------- coins ---------- */

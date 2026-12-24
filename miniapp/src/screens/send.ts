@@ -1,19 +1,21 @@
 // Sending money out: to whom, how much, one last look. An ordinary address can be seen by
 // everybody; an AnomaPay account cannot. The screen says which it is before anything else.
 import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf } from '../../../src/core/config';
-import { dollars, shortAddress } from '../../../src/core/format';
-import { type Destination, isDeadEnd, parseDestination } from '../../../src/core/transfer';
 import type { Mark } from '../../../src/core/crowd';
-import { Amount, type Entry, attachEntry, entryHtml, sharesOf, wantedOf } from '../amount';
+import { dollars, shortAddress } from '../../../src/core/format';
+import { type Destination, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
+import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
+import { mine as discreetly } from '../discreet';
 import { start } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, back, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
+import { inPublic, paidBefore } from '../notes';
 import type { Balances, Priced, Wanted } from '../purse';
 import { type Look, countedFor, lastLook, otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
-import { buzz } from '../telegram';
+import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
-import { bar, blank, coin, disc, esc, figure, fit, glance, group, grouped, icon, kv, label, leg, open, owned, paperToBe, pill, remark, side, small, titled, token as tokenOf, topRow, wait } from '../ui';
+import { blank, coin, dateOf, disc, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, side, small, titled, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
@@ -25,11 +27,9 @@ import { answers, failure, handedEarly, mostOf, onceMore, openBefore, staysBehin
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
 
-/** What the public record will show of a payment. */
-function seen(to: Destination): string {
-  const p = t().paper;
-  return paperToBe([[p.from, bar(8)], [p.to, to.kind === 'wallet' ? open(shortAddress(to.address)) : bar(7)], [p.amount, to.kind === 'wallet' ? '…' : bar(4.6)]]);
-}
+const addressOf = (to: Destination): string => (to.kind === 'wallet' ? to.address : to.payAddress);
+/** Where this phone has sent money before. Practice leaves no notes. */
+const before = () => (state.practice ? [] : paidBefore(inPublic(lastLook()?.seen.past ?? [])));
 
 /** Why money must not go there: the account's own addresses, and those that never give it back. */
 function refusal(to: Destination): string {
@@ -42,29 +42,41 @@ function refusal(to: Destination): string {
 /** `first`: the coin that the screen for the amount starts with. */
 export function send(first = CASH_SYMBOL): Screen {
   let typed = '';
-  let mine: string[] = [];
+  /** The other accounts on this phone. Not known before the place that keeps the keys has answered. */
+  let mine: string[] | undefined = state.practice ? [] : undefined;
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea><button id="paste" class="chip">${w.paste}</button></div>
-      <div id="mine" class="state"></div><div id="kind" aria-live="polite"></div>
+      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>${canScan() ? `<button id="scan" class="chip">${icon('scan', 18)}${w.scan}</button>` : ''}<button id="paste" class="chip">${w.paste}</button></div>
+      <div id="kind" aria-live="polite"></div><div id="places"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
     const field = page.el<HTMLTextAreaElement>('to');
     let to: To | null = null;
-    // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
-    const offered = () =>
-      mine.length ? group(mine.map((x) => `<button class="row" data-do="mine" data-with="${esc(x)}"><span><b>${w.mine}</b><small class="num">${shortAddress(x)}</small></span>${icon('chev', 18)}</button>`)) : '';
+    const place = (address: string, title: string, sub: string) =>
+      `<button class="row" data-do="to" data-with="${esc(address)}">${icon(address.startsWith('0x') ? 'eye' : 'lock')}<span><b class="num">${title}</b><small class="num">${sub}</small></span>${icon('chev', 18)}</button>`;
+    /** While nothing is typed: what need not be typed at all, and what a stranger will see of it. */
+    const places = () => {
+      // An own account stands above, not here as well. So this list waits until it is known which ones are.
+      const known = mine ? before().filter((x) => !mine!.includes(x.to)).slice(0, 3) : [];
+      return [
+        // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
+        mine?.length ? `<div class="stack">${group(mine.map((x) => place(x, w.mine, shortAddress(x))))}</div>` : '',
+        known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), `${dateOf(x.step.at)} · ${discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))}`)))}` : '',
+        `<h2 class="part">${w.kinds}</h2>${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}`,
+      ].join('');
+    };
     /** `finished`: the person has gone on from the field, so what stands there is meant to be a whole address. */
     const read = (finished = false) => {
       typed = field.value;
+      grow(field);
       to = parseDestination(typed);
       const text = typed.trim();
       const no = to ? refusal(to) : text && (finished || text.length >= 42) ? w.bad : '';
       if (no) to = null;
-      if (to?.kind === 'anomapay' && mine.includes(to.payAddress)) to = { ...to, mine: true };
-      page.fill('mine', text ? '' : offered());
-      const about = to && `${remark(to.kind === 'wallet' ? 'eye' : 'lock', to.kind === 'wallet' ? w.open : w.hidden)}${seen(to)}${to.kind === 'wallet' ? remark('alert', w.notBack, 'warn') : ''}`;
-      page.fill('kind', no ? `<p class="hint">${no}</p>` : about ? `<div class="stack near">${about}</div>` : '');
+      if (to?.kind === 'anomapay' && mine?.includes(to.payAddress)) to = { ...to, mine: true };
+      page.fill('places', text ? '' : places());
+      const about = to && facts(to.kind === 'wallet' ? [['eye', w.isOpen, w.isOpenSub], ['alert', w.exchange, w.exchangeSub], ['again', w.notBack, w.notBackSub]] : [['lock', w.isHidden, w.hiddenSub]]);
+      page.fill('kind', no ? `<p class="hint below">${no}</p>` : about ? `<div class="stack">${about}</div>` : '');
       page.el<HTMLButtonElement>('next').disabled = !to;
     };
     field.addEventListener('input', () => read());
@@ -77,9 +89,16 @@ export function send(first = CASH_SYMBOL): Screen {
       field.value = text.trim();
       read(true);
     });
+    page.on('scan', () =>
+      scanCode(w.scanHint, (text) => {
+        if (!page.live) return;
+        field.value = addressInCode(text, (lastLook()?.chain ?? chainOf(SNAPSHOT)).chainId);
+        read(true);
+      }),
+    );
     page.on('next', () => to && go(howMuch(to, first)));
     page.acts({
-      mine: (address) => {
+      to: (address) => {
         field.value = address;
         read();
         if (to) go(howMuch(to, first));
@@ -87,10 +106,10 @@ export function send(first = CASH_SYMBOL): Screen {
     });
     read();
     if (!state.practice) {
-      void otherAccounts().then(({ wallets }) => {
+      void otherAccounts().then(({ wallets }) => wallets, () => []).then((wallets) => {
         mine = wallets.map((x) => x.payAddress);
         if (page.live) read();
-      }, () => undefined);
+      });
     }
   };
 }
@@ -98,7 +117,7 @@ export function send(first = CASH_SYMBOL): Screen {
 function howMuch(to: To, symbol: string): Screen {
   let typed: Amount | undefined;
   // Who it goes to stays in sight while the amount is typed.
-  const top = () => topRow({ back: needsArrow(), middle: `<span class="goesto num">${t().out.to} ${shortAddress(to.kind === 'wallet' ? to.address : to.payAddress)}</span>` });
+  const top = () => `${topRow({ back: needsArrow() })}<h1>${t().out.much}</h1><p class="goesto num">${t().out.to} ${shortAddress(addressOf(to))}</p>`;
   const draw = () => withLook(top, enter);
 
   function enter({ usable }: Look): Page {
@@ -107,7 +126,7 @@ function howMuch(to: To, symbol: string): Screen {
     const holdings = usable.holdings.filter((x) => !isNameless(x.symbol));
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
-      const page = show(`${top()}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');
+      const page = show(`${topRow({ back: needsArrow() })}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');
       page.on('add', () => go(deposit));
       return page;
     }
@@ -115,9 +134,9 @@ function howMuch(to: To, symbol: string): Screen {
     if (typed?.token.symbol !== symbol) typed = new Amount(h.token);
     const c = coin(symbol, h.token);
     const many = holdings.length > 1;
-    const entry: Entry = { amount: typed, have: h.units, quick: sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
+    const entry: Entry = { amount: typed, have: h.units, quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
-      `${top()}<h1>${w.much}</h1>${entryHtml(entry, {
+      `${top()}${entryHtml(entry, {
         name: w.much,
         title: w.gets,
         token: many ? `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>` : tokenOf(c),
@@ -154,10 +173,18 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   const money = purseFor(practice)!;
   const c = coin(symbol, token);
   const { paper } = t();
+  const address = addressOf(to);
+  /** Whoever pastes an address that only looks like the one they know learns here that it is a new one. */
+  const met = () => {
+    if (practice || to.mine) return '';
+    const last = before().find((x) => x.to.toLowerCase() === address.toLowerCase());
+    return last ? w.met(dateOf(last.step.at)) : to.kind === 'wallet' ? w.unmet : w.unmetHidden;
+  };
   const page = show(`${titled(needsArrow(), w.review(label(c)), practice)}
     <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
-      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account}</p>${to.kind === 'wallet' ? grouped(to.address) : `<span class="long">${esc(to.payAddress)}</span>`}</div>
-      ${remark('alert', w.final, 'warn')}</div>
+      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account}</p>
+        <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
+        <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div id="rows" class="after" aria-live="polite"></div>
     <div id="paper" class="after">${to.kind === 'wallet' ? glance(paper.openSent, paper.sender, 5.4) : glance(paper.openHidden, paper.whoWhom, 8)}</div>
@@ -219,7 +246,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     );
     restart(home, outcome, 'forward');
   };
-  page.acts({ log: logSheet, explain: () => found?.explain() });
+  page.acts({ log: logSheet, explain: () => found?.explain(), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
   void load();
   if (to.kind === 'wallet') {
     void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {

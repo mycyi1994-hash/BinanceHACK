@@ -2,7 +2,7 @@
 // Every step of the account comes from its own records, one transaction each, so nothing has to be
 // guessed from how a balance changed.
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
-import { costsOf } from '../core/history.js';
+import { costOfSold } from '../core/history.js';
 import { holdingsOf } from '../core/ledger.js';
 import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
@@ -22,12 +22,6 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
   /** What happened to the money stays in the chat: the menu comes below it. */
   const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: `${BELOW}menu` }];
 
-  /** What the coins of a sale had cost, going by everything the account did before it. */
-  function costOf(sale: Step, before: Step[]): number | undefined {
-    const held = costsOf(before).find((p) => p.symbol === sale.paid!.symbol);
-    return held && held.cost * (sale.paid!.amount / held.amount);
-  }
-
   /** What there is to say about a step the chain has shown. `announced`: the phone has told of it. `before`: what the account did until then. */
   function sayStep(u: UserRecord, step: Step, announced: boolean, first: boolean, before: Step[]): Reply {
     const w = words(u);
@@ -44,7 +38,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     }
     const side = sideOf(step);
     if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }), buttons: receiptButtons(u, step.hash, true), quiet: false };
-    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: side === 'sell' ? costOf(step, before) : undefined, elsewhere: !announced });
+    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: costOfSold(before, paid), elsewhere: !announced });
   }
 
   /** "Buying PEPE", "Sending 5 USDT", "Moving 20 USDT into your hidden account" */

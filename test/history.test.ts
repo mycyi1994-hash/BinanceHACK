@@ -11,7 +11,7 @@ import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } fro
 import type { AnomaPayIndexer } from '../src/core/anomapay.js';
 import { type Extent, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
-import { type Moment, type OwnRecord, costsOf, historyOf, momentOf } from '../src/core/history.js';
+import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -72,6 +72,14 @@ describe('the past of an account, from its own records', () => {
     /** What the records said right after the step with this number. */
     const after = (n: number) => costsOf(historyOf(all.filter((r) => r.made.at <= at(n)).map((r) => (r.spent && r.spent.at <= at(n) ? r : { ...r, spent: undefined })))).map((p) => [p.symbol, p.amount, p.cost]);
     expect([2, 3, 4, 5, 6, 7].map(after)).toEqual([[['PEPE', 1000, 10]], [], [], [], [], [['PEPE', 800, 7]]]);
+  });
+
+  it('knows what the coins of a sale had cost, as far as that is known for all of them', () => {
+    const steps = historyOf([record('USDT', 50, 1, 2), record('USDT', 40, 2, 3), record('PEPE', 1000, 2), record('USDT', 20, 3), record('PEPE', 1000, 3), record('FLOKI', 7, 4)]);
+    // 1,000 for 10 and 1,000 for 20.
+    expect([2000, 500, 2000.001].map((amount) => costOfSold(steps, { symbol: 'PEPE', amount }))).toEqual([30, 7.5, 30]);
+    // More than was bought here, a coin that somebody sent, one that was never there, and nothing at all before it.
+    expect([costOfSold(steps, { symbol: 'PEPE', amount: 2001 }), costOfSold(steps, { symbol: 'FLOKI', amount: 7 }), costOfSold(steps, { symbol: 'WBNB', amount: 1 }), costOfSold([], { symbol: 'PEPE', amount: 1 })]).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it('puts what used a record behind what made it when both stand in the same second', () => {

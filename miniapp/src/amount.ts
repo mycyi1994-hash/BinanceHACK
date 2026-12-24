@@ -3,7 +3,7 @@
 // number. And what is shown is what is used.
 import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
 import { plain } from '../../src/core/format';
-import { asTyped, nearlyAll } from '../../src/core/hiding';
+import { ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
 import type { Page } from './nav';
 import type { Wanted } from './purse';
 import { state, t } from './state';
@@ -185,6 +185,12 @@ export function sharesOf(have: bigint, token: TokenInfo, price?: number | null):
     { n: 100, text: t().all, units: have },
   ];
 }
+
+/** Round sums of money: half the world types them, so they say nothing about anybody. `all`: everything there is can be chosen as well. */
+export const sumsOf = (cash: TokenInfo, all?: bigint): Entry['quick'] => [
+  ...ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), cash.decimals) })),
+  ...(all === undefined ? [] : [{ n: 100, text: t().all, units: all }]),
+];
 
 /** What was typed, for the wallet. Whoever types the very number they have means everything: the fee then comes out of it. */
 export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amount.units === have ? 'all' : amount.units);

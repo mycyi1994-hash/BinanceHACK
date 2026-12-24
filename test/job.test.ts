@@ -215,7 +215,24 @@ describe('a money step that goes well', () => {
       // Where it went is nobody's business but this phone's.
       expect(JSON.stringify(bot.heard)).not.toMatch(/0x1{40}|somebody/);
       await s.ok();
+      // The phone itself knows it, all of it, and how much arrived there: so it can offer to send there again.
+      const { feed } = JSON.parse(kept.get('notes-v1')!);
+      const to = what.kind === 'send' && (what.to.kind === 'wallet' ? what.to.address : what.to.payAddress);
+      expect([feed.kind, feed.to, feed.paid]).toEqual(to ? [to === 'somebody' ? 'hidden' : 'open', to, 5] : ['deposit', undefined, undefined]);
+      kept.delete('notes-v1');
     }
+  });
+
+  it('of a sale keeps what the coins had cost, also when the app is closed in between', async () => {
+    const sell = { kind: 'sell' as const, paid: buy.got, got: buy.paid };
+    const s = await handmade(await open(), { what: sell, cost: 9.5 });
+    await s.handOver();
+    await s.accept();
+    expect([s.job.cost, slips()[0].cost]).toEqual([9.5, 9.5]);
+    const app = await open();
+    app.wallet.outcome.mockReturnValue(new Promise(() => undefined));
+    app.resume();
+    expect(app.job()).toMatchObject({ what: sell, cost: 9.5 });
   });
 
   it('is followed by a new look at the balance, and money once put in is not waited for any more', async () => {
