@@ -1,7 +1,7 @@
 // What the phone remembers of its own steps beyond what the account's records can tell.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Step } from '../src/core/trail.js';
 import { dropNotes, inPublic, movedIn, noteOf, paidBefore, writeNote } from '../miniapp/src/notes.js';
+import type { Step } from '../src/core/trail.js';
 
 const usdt = (amount: number) => ({ symbol: 'USDT', amount });
 const at = Date.UTC(2026, 11, 22, 3);

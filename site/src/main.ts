@@ -278,6 +278,10 @@ function begin(): void {
     toChat();
     void chat.drop();
   };
+  el('askbot').onclick = () => {
+    toChat();
+    void chat.say(SITE[lang].ask.say);
+  };
   for (const b of document.querySelectorAll<HTMLButtonElement>('.notes .veil')) b.onclick = () => uncoverAll(b.closest('li')!);
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CASH_SYMBOL, SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import { coinLabel, coinOf, shelfOf } from '../src/core/coins.js';
+import { CASH_SYMBOL, SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import { type Intent, type Question, parseIntent } from '../src/core/orders.js';
 import type { PlanTime } from '../src/core/schedule.js';
 
@@ -17,6 +17,8 @@ const line = (i: Intent): string => {
     case 'when': return `when ${i.side} ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}`;
     case 'unsure': return `sure? ${line(i.guess)}${i.odd.length ? ` (${i.odd.join(' ')})` : ''}`;
     case 'cancel': return `cancel${i.token ? ` ${i.token.symbol}` : ''}`;
+    case 'about': return `about ${i.topic}`;
+    case 'coin': return `coin ${i.token.symbol}`;
     case 'unknown': return `? ${i.reason}${i.word ? ` ${i.word}` : ''}`;
     default: return i.kind;
   }
@@ -158,8 +160,8 @@ describe('reading an order', () => {
       ['balance', 'balance'], ['잔고', 'balance'], ['/balance', 'balance'], ['내 수익 얼마야', 'balance'], ['내 잔고는 얼마야?', 'balance'], ['페페 얼마나 있어?', 'balance'],
       ['what others see', 'eye'], ['stranger', 'eye'], ['남의 눈', 'eye'], ['who can see my trades', 'eye'],
       ['입금', 'deposit'], ['입금 주소 알려줘', 'deposit'], ['add money', 'deposit'], ['출금', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['raise my daily limit to 500', 'rules'], ['change settings', 'rules'], ['규칙', 'rules'], ['하루 한도 500으로 올려줘', 'rules'], ['내 한도 얼마야', 'rules'], ['설정 바꿔줘', 'rules'], ['stop loss 10%', 'rules'], ['손절 걸어줘', 'rules'],
-      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['예약 구매', 'plans'], ['예약 매수', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살까', 'tokens'],
-      ['help', 'help'], ['fees', 'help'], ['수수료 얼마야', 'help'], ['is this safe?', 'help'], ['안전한가요', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
+      ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['예약 구매', 'plans'], ['예약 매수', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살 수 있어', 'tokens'],
+      ['help', 'help'], ['how does this work', 'help'], ['사용법', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
       ['한국어', 'language'], ['switch to english', 'language'], ['thanks!', 'thanks'], ['고마워', 'thanks'], ['delete my data', 'forget'],
     ]);
   });
@@ -226,6 +228,7 @@ describe('sentences that are easy to misread', () => {
       ['limit buy 10 bnb at 800', 'when buy WBNB ? 800'],
       ['비앤비 800달러에 사줘', 'when buy WBNB ? 800'],
       ['지정가 800에 비앤비 10달러 사줘', 'when buy WBNB ? 800'],
+      ['limit order', '? alone'], ['지정가 주문', '? alone'],
       ['convert all my pepe to usdt when it hits 0.00001', 'when sell PEPE ? 0.00001'],
     ]);
     // "로" is what one pays with, not what the coin costs.
@@ -239,7 +242,7 @@ describe('sentences that are easy to misread', () => {
   });
   it('sees the wish to buy only where it is one', () => {
     table([
-      ['회사 어디야', '? unclear'], ['사람 있어요?', '? unclear'], ['이사 갔어', '? unclear'], ['반사', '? unclear'], ['페페 샀어', '? unclear'],
+      ['회사 어디야', '? unclear'], ['사람 있어요?', 'about what'], ['이사 갔어', '? unclear'], ['반사', '? word 반사'], ['페페 샀어', '? unclear'],
       ['페페 10달러 사고 싶어', 'buy PEPE 10'], ['페페 10달러 살게', 'buy PEPE 10'], ['페페 10달러 살까?', 'buy PEPE 10'],
     ]);
   });
@@ -297,7 +300,7 @@ describe('what people write every day', () => {
   });
 
   it('a question about money is neither an order nor an alert', () => {
-    table([['10달러면 페페 얼마나 사?', 'pick buy PEPE'], ['페페 5달러면 충분해', '? unclear'], ['페페 10달러면 돼', '? unclear'], ['페페 10달러면 몇 개야?', '? unclear']]);
+    table([['10달러면 페페 얼마나 사?', 'pick buy PEPE'], ['페페 5달러면 충분해', '? unclear'], ['페페 10달러면 돼', 'coin PEPE'], ['페페 10달러면 몇 개야?', 'coin PEPE']]);
   });
 
   it('a number may belong to a name, and a name may have four words', () => {
@@ -332,8 +335,8 @@ describe('an answer to the bot’s own question', () => {
   const answers = (asked: Question, rows: Array<[string, string]>) => expect(rows.map(([said]) => [said, read(said, asked)])).toEqual(rows);
 
   it('completes a buy', () => {
-    answers({ purpose: 'buy', token: pepe }, [['15', 'buy PEPE 15'], ['15달러', 'buy PEPE 15'], ['10달러요', 'buy PEPE 10'], ['0.5', 'buy PEPE 0.5'], ['20 please', 'buy PEPE 20'], ['tesla', 'pick buy TSLAB'], ['tesla 20', 'buy TSLAB 20'], ['50%', 'pick buy PEPE'], ['2,5', '? no-amount'], ['15 dogecoin', '? no-token dogecoin']]);
-    answers({ purpose: 'buy', spend: '10' }, [['테슬라', 'buy TSLAB 10'], ['pepe', 'buy PEPE 10'], ['pepe 20', 'buy PEPE 20'], ['zorp', '? unclear']]);
+    answers({ purpose: 'buy', token: pepe }, [['15', 'buy PEPE 15'], ['15달러', 'buy PEPE 15'], ['10달러요', 'buy PEPE 10'], ['0.5', 'buy PEPE 0.5'], ['20 please', 'buy PEPE 20'], ['tesla', 'pick buy TSLAB'], ['tesla 20', 'buy TSLAB 20'], ['50%', 'pick buy PEPE'], ['2,5', '? no-amount'], ['15 dogecoin', '? no-token dogecoin'], ['zorp', '? word zorp']]);
+    answers({ purpose: 'buy', spend: '10' }, [['테슬라', 'buy TSLAB 10'], ['pepe', 'buy PEPE 10'], ['pepe 20', 'buy PEPE 20'], ['tesla?', 'buy TSLAB 10'], ['zorp', '? no-token zorp']]);
   });
   it('completes a sale', () => {
     answers({ purpose: 'sell', token: pepe }, [['30', 'sell PEPE 0.3'], ['30%', 'sell PEPE 0.3'], ['절반이요', 'sell PEPE 0.5'], ['all', 'sell PEPE 1'], ['다', 'sell PEPE 1'], ['150', 'pick sell PEPE'], ['10달러', 'pick sell PEPE']]);
@@ -346,7 +349,7 @@ describe('an answer to the bot’s own question', () => {
     answers({ purpose: 'plan', token: pepe, time: { every: 'day', hour: 9, minute: 0 } }, [['10', 'plan PEPE 10 day 9:00']]);
   });
   it('is no answer when it is a sentence of its own', () => {
-    answers({ purpose: 'buy', token: pepe, spend: '10' }, [['sell all tesla', 'sell TSLAB 1'], ['balance', 'balance'], ['no', 'cancel'], ['취소', 'cancel'], ['buy tesla', 'pick buy TSLAB'], ['hello there', '? unclear']]);
+    answers({ purpose: 'buy', token: pepe, spend: '10' }, [['sell all tesla', 'sell TSLAB 1'], ['balance', 'balance'], ['no', 'cancel'], ['취소', 'cancel'], ['buy tesla', 'pick buy TSLAB'], ['hello there', 'menu'], ['what a nice day it is', '? unclear'], ['fees?', 'about cost']]);
   });
 });
 

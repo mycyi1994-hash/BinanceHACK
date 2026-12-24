@@ -1,10 +1,10 @@
 // What the bot keeps an eye on and speaks about first: stop and profit lines, price alerts and
 // scheduled buys. It never trades.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
-import { type LineHit, lineHits, recovered } from '../core/rules.js';
-import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
 import { ROUND_AMOUNTS, asTyped } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
+import { type LineHit, lineHits, recovered } from '../core/rules.js';
+import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
 import { planButton } from './choosing.js';
 import { type Desk, GAP_MS, markOf } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
@@ -27,7 +27,7 @@ interface Gap {
   since: number;
 }
 
-export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
+export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
   const { bookTag, clock, coin, hasAccount, knownZone, lang, leadsNowhere, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
@@ -201,7 +201,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     if (!(target > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
     if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
-    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]] };
+    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]], yes: `alert:x:${token.symbol}:${target}` };
     // Pressed twice, or asked for again: one is enough. "Up 10%" and "up 10 dollars" are not quite the
     // same price a second later, but the same way from a price that has hardly moved.
     const near = (x: number, y: number, by = 1e-9) => Math.abs(x / y - 1) < by;
@@ -353,7 +353,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     if (!plan || !token || !(plan.practice ? u.practice : hasAccount(u))) return { reply: leadsNowhere(u, plan?.symbol) };
     const made = plan.order === undefined ? undefined : store.order(plan.order);
     if (made && made.createdAt >= (plan.askedAt ?? 0)) {
-      if (made.status === 'pending' && clock() <= made.expiresAt) return { order: made, reply: buyCard(u, made) };
+      if (made.status === 'pending' && clock() <= made.expiresAt) return { order: made, reply: cardOf(u, made) };
       if (isOnItsWay(made)) return { reply: { text: w.planGoing, buttons: [toMenu(u)] } };
       const more = { text: w.b.onceMore, data: `buy:a:${plan.symbol}:${plan.amount}:${markOf(plan.practice === true)}` };
       if (made.status === 'filled') return { reply: { text: bookTag(u, plan.practice === true) + w.planDone(moment(u, made.createdAt)), buttons: [[more], toMenu(u)] } };

@@ -471,7 +471,8 @@ describe('the secret of an account, typed into the chat', () => {
 
   it('is not suspected in a greeting or in an ordinary sentence', async () => {
     const { say } = await talk();
-    for (const text of ['good morning', 'is this thing on', 'why so slow today', 'you are a funny one']) expect(said(await say(text)), text).toMatch(/I did not understand that\.\n\nTry/);
+    for (const text of ['is this thing on', 'such a lovely day today', 'you are a funny one']) expect(said(await say(text)), text).toMatch(/I did not understand that\.\n\nTry/);
+    expect(said(await say('good morning'))).toContain('What would you like to do?');
     expect(said(await say('what about this one'))).toContain('If these were secret words');
   });
 
@@ -523,11 +524,11 @@ describe('the optional helper', () => {
     expect(heard).toEqual([]);
     const help = await say('도움말');
     expect(said(help)).toContain('허락하시면');
-    expect(keys(help)).toEqual(['claude:on', 'menu']);
+    expect(keys(help)).toEqual(['ask', 'claude:on', 'menu']);
     expect(said(await press('claude:on'))).toBe('이제 못 읽는 문장은 Claude에게 물어보겠습니다.');
     await say('개구리 삼십 불어치 담자');
     expect(heard).toHaveLength(1);
-    expect(keys(await say('도움말'))).toEqual(['claude:off', 'menu']);
+    expect(keys(await say('도움말'))).toEqual(['ask', 'claude:off', 'menu']);
     // It is part of what is kept about a person, so it goes with them.
     expect(store.user(ME).askClaude).toBe(true);
     await press('forget:yes');

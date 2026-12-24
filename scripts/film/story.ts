@@ -4,9 +4,9 @@
 import { spawn } from 'node:child_process';
 import { renderSVG } from 'uqr';
 import { HOME_PAGE } from '../../src/core/places.js';
-import type { Camera } from './camera.js';
 import { EXAMPLE } from '../walk/example.js';
 import { ROOT } from '../walk/stage.js';
+import type { Camera } from './camera.js';
 
 const ID = 7;
 type Play = (c: Camera) => Promise<void>;

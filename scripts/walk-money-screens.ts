@@ -17,8 +17,8 @@ import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT } from '../src/core/config.js';
 import { shortAddress } from '../src/core/format.js';
 import { heard, listen } from './walk/heard.js';
-import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { NEXT_FORWARDER } from './walk/records.js';
+import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { type Look, type World, COARSE, chain, goThrough, newWorld, openStage } from './walk/stage.js';
 
@@ -2018,6 +2018,12 @@ const acts: Record<string, () => Promise<void>> = {
     check('the bot\'s balance did not move on the phone\'s word, and the buy counts once against today\'s limit', store.user(ID).cash === 50 && bought(store.user(ID)) === 3, `cash ${store.user(ID).cash}, spent today ${bought(store.user(ID))}`);
     const again = await stage.look(ID, world);
     check('order done: the chain shows it, the balance follows, and nothing is told twice', again.length === 0 && store.user(ID).cash === 46.95 && bought(store.user(ID)) === 3, `cash ${store.user(ID).cash} ${flat(again)}`);
+
+    // "Show me my trades", typed into the chat: the list is in the wallet, and the button of the answer opens it.
+    const list = (await engine.onText(ID, '내 거래 내역 보여줘'))[0].buttons![0][0].webApp!;
+    await visit(t, `${web}${new URL(list).search}${signedIn(ID)}`);
+    await listed(t);
+    check('asked in the chat for the history: the answer opens it in the wallet', (await text(t, 'h1')) === '거래 내역' && /PEPE/.test(await text(t, '#list')), `${list} ${await text(t, 'h1')}`);
 
     // With a stranger's eyes. What there is to ask about it, the bot asks.
     await visit(t, at('screen=eye'));

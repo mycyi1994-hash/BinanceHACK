@@ -4,12 +4,12 @@
 import '../../site/src/style.css';
 import './film.css';
 import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
+import { KEY, message, uncoverAll } from '../../site/src/message';
+import { chain, hiding, locked, slip } from '../../site/src/page';
+import { SITE } from '../../site/src/texts';
 import type { Reply } from '../../src/bot/engine';
 import { coinOf } from '../../src/core/coins';
 import { uncover } from '../../src/core/html';
-import { chain, hiding, locked, slip } from '../../site/src/page';
-import { KEY, message, uncoverAll } from '../../site/src/message';
-import { SITE } from '../../site/src/texts';
 import { EXAMPLE, showExample } from '../walk/example';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;

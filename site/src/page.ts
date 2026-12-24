@@ -326,7 +326,7 @@ const questions = (lang: Lang): string => {
 <section class="questions">
   <div class="wrap split">
     <div><h2>${w.head}</h2>${discOf('?')}</div>
-    <div>${w.list.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}<a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
+    <div>${w.list.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}<button type="button" class="else" id="askbot">${w.bot}${icon('up', 20)}</button><a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
   </div>
 </section>`;
 };

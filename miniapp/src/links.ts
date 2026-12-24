@@ -1,6 +1,6 @@
 // What a link into this app asks for. Every button of the bot that opens the app carries one.
 
-const SCREENS = ['create', 'practice', 'eye', 'deposit', 'withdraw', 'trade', 'backup'] as const;
+const SCREENS = ['create', 'practice', 'eye', 'deposit', 'withdraw', 'trade', 'records', 'backup'] as const;
 export type Place = (typeof SCREENS)[number];
 
 export interface Wish {

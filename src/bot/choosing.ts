@@ -66,6 +66,17 @@ export function choosing(desk: Desk) {
     };
   }
 
+  /** "Is PEPE safe?", "What is Tesla?": what can be said about a coin, which is its price, and no advice. */
+  async function about(u: UserRecord, { symbol }: TokenInfo): Promise<Reply> {
+    const w = words(u);
+    const practice = practising(u);
+    const held = money(u, practice).positions.some((p) => p.symbol === symbol);
+    return {
+      text: bookTag(u, practice) + w.aboutCoin(coin(u, symbol), await priceOf(symbol)),
+      buttons: [[{ text: w.b.buy, data: `buy:c:${symbol}` }, ...(held ? [{ text: w.b.sell, data: `sell:c:${symbol}` }] : []), { text: w.b.newAlert, data: `alert:c:${symbol}` }], toMenu(u)],
+    };
+  }
+
   async function pickAmount(u: UserRecord, token: TokenInfo): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
@@ -141,8 +152,9 @@ export function choosing(desk: Desk) {
     return {
       text: bookTag(u, practice) + w.unsure(what) + (odd.length ? w.oddWords(odd) : '') + (byClaude ? w.readByClaude : ''),
       buttons: [[{ text: w.b.yes, data, style: 'primary' }, { text: w.b.no, data: 'drop' }]],
+      yes: data,
     };
   }
 
-  return { list, pickCoin, pickAmount, pickHolding, pickShare, confirm };
+  return { list, about, pickCoin, pickAmount, pickHolding, pickShare, confirm };
 }

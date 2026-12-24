@@ -4,11 +4,12 @@ import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
+import { type Topic, TOPICS } from '../core/questions.js';
 import { type Rules, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
-import { type Button, type Reply, within } from './reply.js';
+import { type Button, type Reply, rowsThatFit, within } from './reply.js';
 import { pastOf } from './under-way.js';
 
 /** What the phone calls done shows up in the account within a minute. After this long nobody should be told that it is about to. */
@@ -100,13 +101,35 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const w = words(u);
     const claude = u.askClaude === true;
     const change = o.understand ? [[{ text: claude ? w.b.claudeOff : w.b.claudeOn, data: claude ? 'claude:off' : 'claude:on' }]] : [];
-    return { text: w.help(o.understand ? w.helpClaude(claude) : ''), buttons: [...change, toMenu(u)] };
+    return { text: w.help(o.understand ? w.helpClaude(claude) : ''), buttons: [[{ text: w.b.questions, data: 'ask' }], ...change, toMenu(u)] };
+  }
+
+  /** What people ask most, each on a button. Typed, it gets the same answer. */
+  function questions(u: UserRecord): Reply {
+    const { asks, b, questions } = words(u);
+    return { text: questions, buttons: [...rowsThatFit(TOPICS.map((t) => ({ text: asks[t], data: `ask:${t}` }))), [{ text: b.back, data: 'help' }]] };
+  }
+
+  /** The answer to one of them, and a way on where there is one. */
+  function answer(u: UserRecord, topic: Topic): Reply {
+    const { answers, b } = words(u);
+    const practice = practising(u);
+    const history = screen(`?screen=records${practice ? '&practice=1' : ''}`);
+    const on: Button[] = !ready(u)
+      ? [{ text: b.tryIt, data: 'practice:on' }]
+      : topic === 'private' ? [{ text: b.eye, data: 'eye' }]
+      : topic === 'words' ? toWallet(u).flat()
+      : topic === 'stocks' ? [{ text: b.stocks, data: 'pick:buy:stock' }]
+      : topic === 'advice' ? [{ text: b.tradeList, data: 'tokens' }, { text: b.newAlert, data: 'pick:alert' }]
+      : topic === 'history' && history ? [{ text: b.history, webApp: history }]
+      : [];
+    return { text: answers[topic], buttons: [...rowsThatFit(on), [{ text: b.moreQuestions, data: 'ask' }, ...toMenu(u)]] };
   }
 
   /** "I did not understand that", with the question whether Claude may read it. */
   function offerClaude(u: UserRecord, own: Reply): Reply {
     const w = words(u);
-    return { ...own, text: own.text + w.claudeAsk, buttons: [[{ text: w.b.claudeNow, data: 'claude:now' }, { text: w.b.claudeNo, data: 'claude:off' }], ...(own.buttons ?? [])] };
+    return { ...own, text: own.text + w.claudeAsk, buttons: [[{ text: w.b.claudeNow, data: 'claude:now' }, { text: w.b.claudeNo, data: 'claude:off' }], ...(own.buttons ?? [])], yes: 'claude:now' };
   }
 
   const claudeSet = (u: UserRecord, wish: string): Reply => ({ text: wish === 'off' ? words(u).claudeOff : words(u).claudeOn(wish === 'now'), buttons: [toMenu(u)] });
@@ -133,6 +156,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function unknown(u: UserRecord, reason: Reason, word?: string): Reply {
     const w = words(u);
     const list = [{ text: w.b.tradeList, data: 'tokens' }];
+    const ways = [[{ text: w.b.help, data: 'help' }, { text: w.b.questions, data: 'ask' }], toMenu(u)];
     switch (reason) {
       case 'no-token':
         return { text: w.noToken(word), buttons: [list] };
@@ -150,8 +174,16 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
         return { text: w.onlyTimes, buttons: [[{ text: w.b.newPlan, data: 'pick:plan' }]] };
       case 'alone':
         return { text: w.alone, buttons: [[{ text: w.b.newAlert, data: 'pick:alert' }, { text: w.b.newPlan, data: 'pick:plan' }]] };
+      case 'word':
+        return { text: w.noWord(word ?? ''), buttons: [list, ...ways] };
+      case 'address': {
+        const send = screen('');
+        return { text: w.noAddress(word ?? '', Boolean(send)), buttons: [list, ...(send ? [[{ text: w.b.out, data: 'wd' }]] : []), toMenu(u)] };
+      }
+      case 'link':
+        return { text: w.noLink, buttons: [list, toMenu(u)] };
       case 'unclear':
-        return { text: w.unclear, buttons: [toMenu(u)] };
+        return { text: w.unclear, buttons: ways };
     }
   }
 
@@ -267,5 +299,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return [{ text: words(u).notWatching(store.dropAccount(u.id)), buttons: toWallet(u) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, more, help, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

@@ -3,8 +3,8 @@
 import { type RequestListener, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import type { Hex } from 'viem';
+import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import { type ChainSettings, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';

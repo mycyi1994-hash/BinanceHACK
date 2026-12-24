@@ -12,6 +12,7 @@ import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { holdingsOf } from '../src/core/ledger.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
+import { TOPICS } from '../src/core/questions.js';
 import { bought } from './bought.js';
 import { counter } from './counted.js';
 import { PlayedAccount } from './played-account.js';
@@ -1129,13 +1130,15 @@ describe('the watcher: view-only keys in, notices out', () => {
 });
 
 describe('the optional sentence helper', () => {
-  const answer = (a: Partial<Parameters<typeof intentFromAnswer>[1]>) => intentFromAnswer(chain, { action: 'none', symbol: null, spend_usdt: null, sell_percent: null, ...a });
+  const answer = (a: Partial<Parameters<typeof intentFromAnswer>[1]>) => intentFromAnswer(chain, { action: 'none', symbol: null, spend_usdt: null, sell_percent: null, topic: null, ...a });
 
   it('accepts only answers that check out against the real token list', () => {
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: 30 })).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'PEPE' } });
     expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent: 50 })).toMatchObject({ kind: 'sell', fraction: 0.5 });
     expect(answer({ action: 'balance' })).toEqual({ kind: 'balance' });
     expect(answer({ action: 'eye' })).toEqual({ kind: 'eye' });
+    expect(answer({ action: 'question', topic: 'cost' })).toEqual({ kind: 'about', topic: 'cost' });
+    for (const topic of [null, 'weather', '__proto__']) expect(answer({ action: 'question', topic }), `${topic}`).toBeNull();
     expect(answer({ action: 'none' })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'DOGE', spend_usdt: 30 })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'pepe', spend_usdt: 30 })).toBeNull();
@@ -1163,6 +1166,7 @@ describe('the optional sentence helper', () => {
     expect(params.messages).toEqual([{ role: 'user', content: '개구리 코인 삼십 불만 담아줘' }]);
     expect(params.system).toContain('PEPE');
     expect(params.system).not.toMatch(/0x[0-9a-fA-F]{40}/);
+    for (const topic of TOPICS) expect(params.system).toMatch(new RegExp(`^- ${topic}: .{4,}`, 'm'));
     expect(params.output_config.format.type).toBe('json_schema');
     expect(options.timeout).toBeLessThanOrEqual(10_000);
 

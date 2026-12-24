@@ -1,0 +1,92 @@
+// Questions, as people type them into a chat: "fees?", "is this official?", "수수료 얼마야".
+// orders.ts asks here only for sentences that are no order and name no screen, and for those that
+// name a trade without wanting one. No word that stands here changes what an order means.
+import { listed } from './backup.js';
+
+export const TOPICS = ['what', 'private', 'safe', 'words', 'cost', 'time', 'where', 'gone', 'stocks', 'advice', 'history'] as const;
+export type Topic = (typeof TOPICS)[number];
+export const isTopic = (x: string | undefined): x is Topic => TOPICS.includes(x as Topic);
+
+/** What gives a question away, in English and in Korean. The first that fits counts: "I lost my phone, is my money safe?" is about the phone. */
+const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
+  // Money that did not come: its screen says how it goes, and what has arrived.
+  [
+    'deposit',
+    /\b(?:sent|deposit\w*|transferred|paid in)\b.*(?:n't|\b(?:not|never|nothing|missing|where))\b|\bnot (?:arrived?|showing|received)\b|\bwhere (?:do|can) i (?:get|find|buy) (?:some )?usdt\b/,
+    /(?:입금|돈|송금|보냈)\S* (?:\S+ )?안 ?(?:와|왔|보여|보이|떠|뜨|나와|도착)|안 ?들어[왔와오]/,
+  ],
+  [
+    'words',
+    /\b(?:seed|mnemonic|recovery|back ?up|restore|private keys?|secret (?:keys?|phrase|words?)|24 words|(?:lost|lose|losing|forgot|forget|find|where are|what are) (?:my |the )?words|password|log ?in|(?:lost|lose|losing|broke|change[ds]?|new|two|both|second|another|other|different) (?:my |a |the )?(?:phones?|devices?)|(?:phone|device) (?:is |was |got |gets )?(?:lost|stolen|broken|dies|died))\b/,
+    /시드|니모닉|복구|복원|되찾|백업|(?:개인|비밀|프라이빗) ?키|단어|비밀 ?번호|비번|로그인|(?:폰|기기)[을를이가은는]? ?(?:잃|분실|잊|바꾸|바꿨|바뀌|고장|도난|훔|깨)|(?:새|다른|두) ?(?:폰|핸드폰|휴대폰|기기)|기기 ?변경/,
+  ],
+  [
+    'safe',
+    /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam(?:s|mers?)?|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money)\b/,
+    /안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|큰 ?돈|(?:가져|빼)(?:가|갈)/,
+  ],
+  [
+    'gone',
+    /\b(?:disappears?|vanish(?:es)?|offline|(?:shuts?|goes) down|(?:is|are) (?:the |your )?(?:anoma ?pay|bot|servers?|service|app|wallet|site|it|this) down|goes (?:away|bankrupt)|stops? (?:working|running)|(?:if|when) .*(?:stops?|closes?|gone|dies|fails?))\b/,
+    /(?:봇|서버|페이|서비스|회사|아노마)\S* ?(?:사라|없어|망하|망해|망할|멈추|멈춰|멈출|꺼지|꺼져|닫|중단|종료|죽|파산)|(?:사라지|없어지|망하|멈추)면/,
+  ],
+  [
+    'time',
+    /\b(?:how (?:long|fast|quick|slow)|slow(?:er)?|fast(?:er)?|quick(?:er)?|speed|stuck|pending|takes? (?:so |too |this )?long|snip(?:e|er|ing))\b/,
+    /얼마나 ?걸|오래 ?걸|시간[이은]? ?(?:얼마나|오래|걸)|느려|느린|느리|빨라|빠르|빠른|속도|몇 ?(?:분|초)|언제 ?(?:끝|완료|체결)|안 ?끝나|멈췄|멈춘|스나이[핑퍼]/,
+  ],
+  ['cost', /\b(?:fees?|gas|slippage|commissions?|costs?|charges?|expensive|free)\b/, /수수료|가스비|슬리피지|비용|공짜|무료|떼(?:가|어)/],
+  [
+    'private',
+    /\b(?:private|privately|privacy|anonym\w*|track(?:s|ed|ing|able)?|trac(?:e|es|ed|eable|ing)|visible|hidden|hides?|public record|on-?chain|bscscan|(?:who|can|could|do|does|will) (?!i\b|you know\b).*\b(?:sees?|knows?|find out|read|tell (?:that|who|it)))\b/,
+    /익명|추적|프라이버시|사생활|공개|들키|(?:누가|남이|남들이|남한테|다른 ?사람|바이낸스|정부|국세청|경찰|텔레그램|친구).*(?:알|볼|봐|보|읽)|(?:숨|가려|감춰)\S* ?(?:지|져|줘|주|나|돼|되)|티 ?(?:나|안)|보이(?:나|냐|니|는|지|죠)|(?:안|진짜|정말|다) 보여|주소\S* 보여/,
+  ],
+  ['stocks', /\b(?:real|actual) (?:shares?|stocks?)\b|\b(?:stocks?|shares?)\b.*\breal\b|\bdividends?\b/, /진짜 ?주식|주식.*(?:진짜|실제)|배당/],
+  ['advice', /\b(?:recommend\w*|suggest\w*|advice|gainers?|trending|predict\w*|(?:what|which)\b.*\b(?:buy|good|best)|(?:best|good) (?:coins?|tokens?|stocks?))\b/, /추천(?!인)|전망|유망|급등주|좋은 ?(?:코인|종목|주식)|뭐가 ?(?:좋|오를)|뜨는|뜰 ?(?:코인|종목)/],
+  ['history', /\b(?:history|transactions?|trades|past orders|statement|export|csv|tax(?:es)?)\b/, /내역|기록|세금|영수증|(?:내|지난|최근) ?거래/],
+  [
+    'where',
+    /\b(?:kyc|passport|id card|identity|verif\w+|sign ?up|regist\w+|e-?mail|phone number|how old|under ?age|minor|country|countries|(?:in|from) the us|usa|united states|america|region|available in|(?:il)?legal|allowed|banned|who can use|where (?:can i use|does (?:it|this) work))\b/,
+    /신분증|인증|가입|이메일|전화번호|나이|미성년|몇 ?살|나라|국가|미국|한국|해외|외국|합법|불법|(?:누가|어디서?) ?(?:쓸|쓰|써|사용|돼|되)/,
+  ],
+  [
+    'what',
+    /\b(?:what(?:'?s| is| are) (?:this|that|you|it|the bot|anoma\w*)|who (?:are you|made|makes|built|runs|owns|created|is behind)|are you (?:an? |the )?(?:bot|human|real|robot|person|ai|binance|anoma\w*|telegram)|official|unofficial|anoma ?pay|open ?source|source code|github|about (?:you|this bot)|different|why should i use|make this)\b/,
+    /(?:너|넌|이거|이건|이게|봇)[은는이]? ?(?:대체 |도대체 )?(?:뭐|누구|뭔|무엇|무슨|정체)|공식|누가 ?만(?:들|든)|만든 ?(?:사람|곳|데|것|거)|소스|깃허브|아노마 ?페이|아노마[가는란]? ?(?:뭐|무엇|뭔|뭡)|사람(?:이야|이에요|이세요|인가| 있)|차이|뭐가 ?(?:달라|다르|다른)|왜 ?(?:써|쓰)/,
+  ],
+  ['withdraw', /\b(?:withdraw\w*|(?:get|take|move|pull) (?:my |all |the )*(?:money|funds|usdt) (?:out|back))\b/, /출금|인출|돈\S* ?(?:\S+ )?(?:빼|뺄|뽑|꺼내)/],
+  ['deposit', /\b(?:deposit\w*|top ?up|(?:add|put in|fund) (?:my )?(?:money|funds|usdt|account|wallet)|bep-?20)\b/, /입금|충전|돈\S* ?(?:\S+ )?넣/],
+];
+
+/** Sentences with a word of a trade in them that ask for none: "Can you spend my money?", "My trade is stuck". */
+const NO_ORDER: Array<[Topic | 'deposit', RegExp]> = [
+  ['deposit', /\b(?:which|what) (?:network|chain)\b|(?:어느|무슨|어떤) ?(?:네트워크|체인|망)/],
+  ['safe', /\bcan (?:you|it|the bot|this bot|anyone|anybody|somebody|someone|they|anoma\w*) (?:\w+ )?(?:spend|take|use|move|touch|access) (?:all )?(?:of )?my (?:money|funds|coins|usdt|crypto|balance)\b(?!.*\bto\b)|사기 ?(?:아니|아냐|맞)/],
+  ['time', /\b(?:trade|order|swap|it|this)(?:'s| is)? (?:still )?(?:stuck|pending)\b/],
+  ['cost', /(?<!\b(?:no|without) )\bfees?\??$|수수료[는가은]?\??$/],
+];
+
+const ASKS = /\?|^(?:and |so |but |ok |hey |hi |please )?(?:how|what|what's|whats|why|which|who|where|when|is|are|am|can|could|do|does|did|should|will|would|tell me)\b|얼마|어떻|왜|뭐|뭘|뭔|무엇|무슨|언제|누가|누구|어디|어때|(?:나요|까요?|냐|니|죠|되나|돼|되|임)$|알려/;
+/** "Should I buy PEPE?", "페페 오를까?": whoever asks this wants an opinion, and must not be handed an order. */
+const OPINION = /\bshould i (?:buy|sell|trade|invest|hold|get)\b|\bwhat to buy\b|\b(?:buy|get|pick|choose) (?:me )?(?:something|anything|the best|a good)\b|\b(?:is|are) .*\bgood (?:buy|investment|time|idea|coin|token)\b|^(?:will|is|are|does|do|can) (?!.*\b(?:alert|tell|notify|remind|if|when|buy|sell)\b).*\b(?:go(?:ing)?(?: to go)? (?:up|down)|pump|dump|moon|rise|crash)\b|(?:^|\s)(?:뭐|뭘|무엇을|어떤 ?거|어느 ?거) ?(?:사지|살까|사야|사면)|추천(?!인)|(?:살까|팔까) 말까|오를까|떨어질까|내릴까|(?:오를|떨어질|내릴) ?(?:것|거) ?같|(?:사|팔아)도 ?(?:돼|되|될|괜찮)/;
+/** Words that ask. They are no name of a coin: "How do I buy?" */
+const ASKING = /^(?:how|what|what's|whats|which|where|why|who|should|어떻게|어떡해|어디|어디서|뭐|뭐야|뭐라고|뭘|뭐를|무엇을|무엇|무슨|어떤|왜|(?:방)?법[은이을]?)$/;
+
+const tidied = (raw: string) => raw.normalize('NFKC').toLowerCase().replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
+
+export const isAsking = (word: string): boolean => ASKING.test(word);
+export const isQuestion = (raw: string): boolean => {
+  const text = tidied(raw);
+  return ASKS.test(text) || ASKS.test(text.replace(/[!.~\s]+$/, ''));
+};
+export const wantsOpinion = (raw: string): boolean => OPINION.test(tidied(raw));
+export const isNoOrder = (raw: string): Topic | 'deposit' | undefined => NO_ORDER.find(([, sign]) => sign.test(tidied(raw)))?.[0];
+
+/** What somebody wants to know, as far as a word gives it away. */
+export function topicOf(raw: string): Topic | 'deposit' | 'withdraw' | undefined {
+  // Nothing but words of the list that the 24 words come from may be somebody's secret, whatever it seems to ask.
+  const { words, known } = listed(raw);
+  if (words >= 3 && known === words) return undefined;
+  const text = tidied(raw);
+  return SIGNS.find(([, english, korean]) => english.test(text) || korean.test(text))?.[0];
+}

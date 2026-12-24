@@ -7,6 +7,7 @@ import type { PriceSource } from './prices.js';
 
 /** One pool, as far as it is used here. Any part of it may be missing, or be something else. */
 interface Pair {
+  pairAddress?: unknown;
   baseToken?: { address?: unknown };
   priceUsd?: unknown;
   liquidity?: { usd?: unknown };
@@ -38,6 +39,8 @@ export class DexScreenerPrices implements PriceSource {
   troubledSince?: number;
   /** The coins of the list that have no price, and since when. */
   private gaps = new Map<string, number>();
+  /** Of each coin, the pools that the last answer named. */
+  private pools = new Map<string, Set<string>>();
   private reading?: Promise<void>;
 
   constructor(
@@ -54,6 +57,11 @@ export class DexScreenerPrices implements PriceSource {
 
   noneSince(symbol: string): number | undefined {
     return this.gaps.get(symbol);
+  }
+
+  coinAt(pool: string): string | undefined {
+    const address = pool.toLowerCase();
+    return [...this.pools].find(([, pools]) => pools.has(address))?.[0];
   }
 
   /** In both directions: a clock that was set back must not keep old prices alive. */
@@ -101,6 +109,8 @@ export class DexScreenerPrices implements PriceSource {
     });
     if (!Array.isArray(pairs)) return undefined;
     const best = new Map<string, Market & { liquidity: number }>();
+    const symbolOf = new Map(tokens.map((t) => [t.address.toLowerCase(), t.symbol]));
+    const pools = new Map<string, Set<string>>();
     // One odd entry among them must not cost the others.
     for (const p of pairs as Array<Pair | null>) {
       const address = String(p?.baseToken?.address).toLowerCase();
@@ -108,11 +118,11 @@ export class DexScreenerPrices implements PriceSource {
       const liquidity = Number(p?.liquidity?.usd) || 0;
       // Several pools trade the same token: trust the deepest one.
       if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: known(p?.priceChange?.h24), hour: known(p?.priceChange?.h1) });
+      const symbol = symbolOf.get(address);
+      if (symbol && typeof p?.pairAddress === 'string') pools.set(symbol, (pools.get(symbol) ?? new Set()).add(p.pairAddress.toLowerCase()));
     }
-    const found = tokens.flatMap((t) => {
-      const m = best.get(t.address.toLowerCase());
-      return m ? [{ symbol: t.symbol, m }] : [];
-    });
+    for (const [symbol, named] of pools) this.pools.set(symbol, named);
+    const found = [...best].flatMap(([address, m]) => (symbolOf.has(address) ? [{ symbol: symbolOf.get(address)!, m }] : []));
     for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, hour: m.hour, at: this.now() });
     return found.length;
   }

@@ -96,7 +96,8 @@
     const inRow = (x) => /flex/.test(getComputedStyle(x).display) && getComputedStyle(x).flexDirection.startsWith('row');
     const before = (x) => {
       let b = x.previousSibling;
-      while (b && !b.textContent.trim() && b.nodeName !== 'BR') b = b.previousSibling;
+      // A heading that is broken by hand is one sentence all the same.
+      while (b && !b.textContent.trim() && (b.nodeName !== 'BR' || b.parentElement.closest('h1, h2, h3'))) b = b.previousSibling;
       return b;
     };
     let part = node;

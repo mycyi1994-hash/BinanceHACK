@@ -158,6 +158,7 @@ describe('a link from the chat', () => {
   it('leads to a screen, an order or an offer', () => {
     expect(wishOf('?screen=deposit')).toEqual({ practice: false, place: 'deposit' });
     expect(wishOf('?screen=withdraw&practice=1')).toEqual({ practice: true, place: 'withdraw' });
+    expect(wishOf('?screen=records')).toEqual({ practice: false, place: 'records' });
     expect(wishOf('?order=abc&screen=deposit')).toEqual({ practice: false, order: 'abc' });
     expect(wishOf('?plan=p1&practice=1')).toEqual({ practice: true, offer: { plan: 'p1' } });
     expect(wishOf('?sell=PEPE&share=50')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 50 } });
