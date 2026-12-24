@@ -2,16 +2,16 @@
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { ago } from '../clock';
-import { givenOf, titleOf } from '../closing';
+import { dealOf, failedOf, givenOf, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
 import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
-import { reassure } from '../trouble';
+import { aftermath, priceGone } from '../trouble';
 import { coin, disc, note, pill, remark, steps, topRow } from '../ui';
 import { home } from './home';
-import { message, toAccount, toChat, toLog } from './message';
+import { message, toAccount, toChat } from './message';
 import { over } from './order';
 import { receipt } from './receipt';
 
@@ -56,8 +56,8 @@ function onItsWay(j: Job): void {
   const w = t().progress;
   const about = j.what.kind === 'buy' ? j.what.got : givenOf(j.what);
   // The coin loses its face and gets it back, as the proof does with whoever owns it.
-  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
-    <div class="group"><div id="rows" aria-live="polite"></div></div>
+  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p class="lead num">${dealOf(j.what)}</p><p id="clock" class="sub num" aria-hidden="true"></p></div>
+    <div class="group" id="rows" aria-live="polite"></div>
     <div class="foot" id="foot"></div>`, 'going');
   // An order came from the chat, so the way leads back there. Everything else began in the account.
   const way = j.order ? toChat() : toAccount();
@@ -96,15 +96,16 @@ const pending: Screen = () => {
     return !accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub;
   };
   message({
-    head: w.head, sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
+    head: w.head, lead: dealOf(job()!.what), sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
     more: `<div class="notices">${remark('alert', w.warn, 'warn')}</div><p class="sub">${w.then}</p>`,
     ways: [
       { id: 'ask', text: w.ask, go: async () => {
         await askAgain();
         if (open()) toast(w.still, true);
       } },
-      { ...toAccount(), kind: 'bare' }, toLog(),
+      toAccount(),
     ],
+    log: true,
     open: (page) => {
       watch(page, () => (open() ? page.fill('known', known()) : outcome()));
       repeat(page, async () => {
@@ -117,13 +118,13 @@ const pending: Screen = () => {
 
 /** It is certain that nothing was moved. */
 const failed = (j: Job): Screen => () => {
-  const w = t().failed;
   const { end, again, order } = j;
   const error = end && !end.ok ? end.error : undefined;
   // The bot did not give the order away, and will not.
   const last = order && over(error);
   if (last) return last();
   // An order that AnomaPay had and turned down is over for the chat too.
-  const retry = again && !(order && j.accepted) ? [{ id: 'again', text: t().retry, go: () => turnInto(again) }] : [];
-  message({ head: w.head, sub: reassure(error, state.lang, 'step', j.practice), mark: ['x', 'bad'], ways: [...retry, { ...(order ? toChat() : toAccount()), kind: retry.length ? 'soft' : 'main' }, toLog()] })();
+  const retry = again && !(order && j.accepted) ? [{ id: 'again', text: priceGone(error) ? t().failed.newPrice : t().retry, go: () => turnInto(again) }] : [];
+  const { money, why } = aftermath(error, state.lang, j.practice);
+  message({ head: failedOf(j.what), lead: money, sub: why, mark: ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()], log: true })();
 };

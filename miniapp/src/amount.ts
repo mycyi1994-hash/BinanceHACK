@@ -180,7 +180,7 @@ export function sharesOf(have: bigint, token: TokenInfo, price?: number | null):
   const isCoin = token.symbol !== CASH_SYMBOL;
   const units = (n: number) => toUnits(plain(n), token.decimals);
   return [
-    ...[25, 50].map((n) => ({ n, text: `${n}%`, units: units(asTyped((all * n) / 100, isCoin)) })),
+    ...[25, 50].map((n) => ({ n, text: `≈${n}%`, units: units(asTyped((all * n) / 100, isCoin)) })),
     { n: 97, text: t().most, units: units(nearlyAll(all, isCoin, isCoin ? price ? all * price : undefined : all)) },
     { n: 100, text: t().all, units: have },
   ];
@@ -197,10 +197,9 @@ export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amou
  */
 export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: string; title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
   const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>`;
-  // What is wrong with the amount stands right over it, in the place of its title, so nothing moves.
-  const name = `<span id="hint" class="hint" role="alert"></span><span>${o.title}</span>`;
   const below = o.get ? '' : '<p id="about" class="worth num"></p>';
-  return `<div class="pair${o.get ? '' : ' one'}">${side({ name, right: all, figure: amountHtml(o.name), token: o.token, below })}${o.get ?? ''}</div>
+  return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(o.name), token: o.token, below })}${o.get ?? ''}</div>
+    <p id="hint" class="quiet" role="alert"></p>
     <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
@@ -208,15 +207,25 @@ export function entryHtml({ amount: { token }, have, quick }: Entry, o: { name: 
 /** Brings it to life. Returns a function that works out the lines around the number again, for when a price has come in. */
 export function attachEntry(page: Page, e: Entry): () => void {
   const { amount, have, quick } = e;
+  const next = page.has<HTMLButtonElement>('see');
+  const goesOn = next?.textContent ?? '';
   // "Everything" means what there is now, not what there was when it was pressed.
   if (amount.all) amount.set(have, true);
   const changed = () => {
     const units = amount.odd ? 0n : amount.units;
     page.fill('about', e.about(numberOf(units, amount.token)));
     fit(page.el('about'));
-    page.fill('hint', amount.odd ? t().trade.number : units > have ? t().trade.notEnough : '');
-    const next = page.has<HTMLButtonElement>('see');
-    if (next) next.disabled = units <= 0n || units > have;
+    // What is wrong turns red, and the button that cannot be pressed says why. So nothing moves, and no label has to go.
+    const wrong = amount.odd ? 'odd' : units > have ? 'much' : '';
+    const why = { odd: t().trade.number, much: t().trade.notEnough, '': '' }[wrong];
+    page.fill('hint', why);
+    page.root.querySelector<HTMLElement>('.pair')!.dataset.wrong = wrong;
+    page.el('amount').setAttribute('aria-invalid', String(wrong !== ''));
+    if (next) {
+      next.disabled = units <= 0n || units > have;
+      next.textContent = why || goesOn;
+      next.classList.toggle('why', why !== '');
+    }
     for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {
       const { units: worth } = quick.find((q) => String(q.n) === b.dataset.n)!;
       b.disabled = worth > have || worth === 0n;

@@ -1,6 +1,6 @@
-// The last look before money moves: AnomaPay's real price, the fee, what others will see of it and
-// how easily they could tell whose it is. A trade from the trade screen and an order from the chat
-// end here in the same way.
+// The last look before money moves: AnomaPay's real price and how good it is, the fee, what others
+// will see of it and how easily they could tell whose it is. A trade from the trade screen and an
+// order from the chat end here in the same way.
 import { WORDS } from '../../../src/bot/texts';
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
@@ -9,7 +9,7 @@ import { quoteIsFresh } from '../../../src/core/swap';
 import type { Better } from '../../../src/core/trail';
 import { sharesOf } from '../amount';
 import { askSoon } from '../bot';
-import { ago, now } from '../clock';
+import { now } from '../clock';
 import { orderNow, titleOf } from '../closing';
 import { start, unsettled } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
@@ -21,7 +21,7 @@ import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, explain, raw, reassure } from '../trouble';
-import { bar, coin, esc, figure, fit, group, icon, kindOfMoney, kv, label, leg, owned, paperToBe, pill, remark, share, side as sideOf, small, token as tokenOf, topRow, wait } from '../ui';
+import { type PillKind, coin, esc, figure, fit, glance, group, icon, kv, label, leg, owned, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
@@ -40,10 +40,10 @@ const FINE_FEE = 0.03;
 /** Worse than the market price by this share: a word of warning, and from the second one on a second yes. */
 const WORSE = 0.03;
 const MUCH_WORSE = 0.1;
+/** Closer to the market price than this is the same to people. */
+const SAME = 0.001;
 /** A new price may be this much worse than the one that was seen. */
 const SLIP = 0.005;
-/** Whose price it is and how old. The seconds are written by themselves, see `tick`, and nobody has to hear every one of them. */
-const AGE = '<p id="age" class="said age num" aria-live="off"></p>';
 
 /** An earlier step whose outcome nobody knows may still go through. This one would come on top of it. */
 export function openBefore(practice: boolean): string[] {
@@ -56,28 +56,59 @@ export const staysBehind = (rest: bigint, token: TokenInfo): string[] => (rest >
 export const handedEarly = (early: boolean | undefined): string => (early ? remark('alert', t().review.early) : '');
 /** Why it did not work, and where more about it stands. */
 export const failure = (e: unknown, why = explain(e, state.lang)): string => `${remark('alert', why, 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
-/** The button under it: once more, or all the same where that is for the person to decide. */
-export function goOn(button: ReturnType<typeof changing>, e: unknown, load: () => Promise<void>): void {
+
+/** The two buttons under a deal. */
+export interface Answers {
+  /** What the large one is for right now. Without `act` it only says what is going on. */
+  yes: (text: string, kind: PillKind, act?: () => unknown) => void;
+  /** Asks a second time. Then the large button is the safe one, and going on is the small one below it. */
+  doubt: (goOn: () => unknown) => void;
+  /** Below the yes there is a way out, or something better than what is asked for here. */
+  instead: (found: Foresight | undefined) => void;
+}
+
+/** `yes`: the id of the large button. `stop`: how the way out is called where somebody is asked a second time. */
+export function answers(page: Page, yes: string, no: { text: string; stop: string; act: () => unknown }, better: Partial<Record<Better, () => unknown>>): Answers {
+  const [large, small] = [changing(page.el(yes)), changing(page.el('no'))];
+  const { b } = WORDS[state.lang];
+  let doubtful = false;
+  let other: Better | undefined;
+  /** What the small button is for right now. A button that is told the same again would rest again. */
+  let drawn: Better | 'no' | undefined;
+  const below = () => {
+    const next = other ?? 'no';
+    if (doubtful || next === drawn) return;
+    drawn = next;
+    if (next === 'no') small(no.text, 'bare', no.act);
+    else small(next === 'wait' ? b.waitCrowd : b.keepSome, 'soft', better[next]);
+  };
+  return {
+    yes: (text, kind, act) => {
+      doubtful = false;
+      large(text, kind, act);
+      below();
+    },
+    doubt: (goOn) => {
+      doubtful = true;
+      drawn = undefined;
+      large(no.stop, 'main', no.act);
+      small(t().review.sure, 'bare', goOn);
+    },
+    instead: (found) => {
+      other = found?.better && better[found.better] ? found.better : undefined;
+      below();
+    },
+  };
+}
+
+/** After something went wrong: once more, or all the same where that is for the person to decide. */
+export function onceMore({ yes, doubt }: Answers, e: unknown, load: () => Promise<void>): void {
   const contracts = contractsIn(e);
-  if (!contracts) return button(t().retry, 'main', load);
-  button(t().review.sure, 'soft', () => {
+  if (!contracts) return yes(t().retry, 'main', load);
+  doubt(() => {
     state.wallet?.agree(contracts);
     return load();
   });
-}
-
-/** The button under the yes. It leads out, or to something better than what is asked for here. */
-export function wayOut(page: Page, no: { text: string; act: () => unknown }, better: Partial<Record<Better, () => unknown>>): (found: Foresight | undefined) => void {
-  const button = changing(page.el('no'));
-  const { b } = WORDS[state.lang];
-  let now: Better | 'no' | undefined;
-  return (found) => {
-    const next = found?.better && better[found.better] ? found.better : 'no';
-    if (next === now) return;
-    now = next;
-    if (next === 'no') button(no.text, 'bare', no.act);
-    else button(next === 'wait' ? b.waitCrowd : b.keepSome, 'soft', better[next]);
-  };
 }
 
 /** Not quite all of it, as the button for it on the screen with the amount has it. */
@@ -100,13 +131,12 @@ export const review = (ask: Ask): Screen => () => {
   const { side, symbol, practice, shown } = ask.order ? { ...ask.order, practice: ask.order.practice === true, shown: Number(ask.order.sellAmount) } : ask;
   const money = purseFor(practice)!;
   const [give, get] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
-  const page = show(`${topRow({ back: needsArrow(), middle: kindOfMoney(practice) })}
-    <h1>${(side === 'buy' ? w.buy : w.sell)(label(coin(symbol)))}</h1>
+  const page = show(`${titled(needsArrow(), (side === 'buy' ? w.buy : w.sell)(label(coin(symbol))), practice)}
+    <div id="deal" class="stack near" aria-live="polite"></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <div id="rows" class="stack near" aria-live="polite"></div>
-    <h2 class="part">${w.seen}</h2><div id="paper"></div>
-    <div class="foot stick"><div id="tell" class="tell" aria-live="polite"></div>${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
-  const button = changing(page.el('approve'));
+    <div id="rows" class="after" aria-live="polite"></div>
+    <div id="paper" class="after">${glance(t().paper.openTrade, t().paper.trader, 5.4)}</div>
+    <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
 
   let p: Prepared | undefined;
   /** The coin's price in cash from another source, to hold AnomaPay's against. */
@@ -119,84 +149,77 @@ export const review = (ask: Ask): Screen => () => {
   let sure = false;
   /** How many others there are, as soon as that is known. Nobody has to wait for it with the yes. */
   let counted: { marks?: Mark[] } | undefined;
+  /** What a stranger could make of this step. */
+  let found: Foresight | undefined;
 
   const gap = () => (p && market ? gapOf(p, market) : 0);
+  /** What comes back, next to what the market's price would bring. With pretend money the two are the same. */
+  const against = () => {
+    if (!p || !market) return '';
+    const g = gap();
+    return `<span class="num${g >= MUCH_WORSE ? ' down' : g >= WORSE ? ' mid' : ''}">${Math.abs(g) < SAME ? w.asMarket : w.vs(`${g > 0 ? '−' : '+'}${share(Math.abs(g))}`)}</span>`;
+  };
 
   function warnings(d: Prepared): string[] {
     const promised = Number(order?.expected ?? 0);
     const less = promised > 0 ? 1 - d.received / promised : 0;
-    const price =
-      gap() >= MUCH_WORSE ? remark('alert', w.bigGap(share(gap())), 'bad')
-      : gap() >= WORSE ? remark('alert', w.gap(share(gap())), 'warn')
-      : less >= WORSE ? remark('alert', w.worse(share(less)), 'bad')
-      : !practice && !market ? remark('alert', w.noMarket)
-      : '';
+    const [price, much] = gap() >= WORSE ? [w.gap(share(gap())), gap() >= MUCH_WORSE] : less >= WORSE ? [w.worse(share(less)), true] : ['', false];
     const part = d.feeGiven / d.given;
     const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
-    const fee = part > HIGH_FEE ? remark('alert', w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`), 'warn') : '';
-    return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', price, fee, handedEarly(d.early), ...staysBehind(d.rest, d.sell)];
+    const fee = part > HIGH_FEE ? w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`) : '';
+    // Both say what gets lost on the way, so they stand in one box.
+    const lost = price || fee ? remark('alert', [price, fee].filter(Boolean).join(' '), much ? 'bad' : 'warn') : '';
+    const blind = !price && !practice && !market ? remark('alert', w.noMarket) : '';
+    return [...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', lost, blind, handedEarly(d.early), ...staysBehind(d.rest, d.sell)];
   }
 
   /** What is given and what is got, one above the other. */
   const pair = () => {
-    const half = (name: string, n: number | undefined, of: string) => sideOf({ name, figure: `<div class="figure num">${n === undefined ? wait(4) : figure(n, of)}</div>`, token: tokenOf(coin(of)) });
+    const half = (name: string, n: number | undefined, of: string, right = '') => sideOf({ name, right, figure: `<div class="figure num">${n === undefined ? wait(4) : figure(n, of)}</div>`, token: tokenOf(coin(of)) });
     // "Everything" is only known once the fee is.
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
-    return `<div class="pair fixed">${half(w.pays, given, give)}${half(w.gets, p?.received, get)}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
+    return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give)}${half(w.gets, p?.received, get, against())}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
   };
   /** Of a few cents there is no "nearly all": the fee would take the rest. */
   const most = () => mostOf(p!.balances.bySymbol.get(give), p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
-  const others = wayOut(
-    page,
-    { text: w.no, act: () => (order ? toChat().go() : back()) },
-    {
-      wait: async () => {
-        await askToBeTold(order?.id);
-        buzz('success');
-        if (order) return toChat().go();
-        restart(home);
-        toast(w.willTell);
-      },
-      // An order from the chat is made anew by the bot. It knows only how to do that for a sale.
-      ...(!(order && side === 'buy') && {
-        less: () => {
-          if (order) return turnInto(offer({ less: order.id }, practice));
-          const units = most();
-          turnInto(review({ side, symbol, practice, wanted: units, shown: numberOf(units, p!.sell) }));
-        },
-      }),
+  const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
+  const { yes, doubt, instead } = answers(page, 'approve', out, {
+    wait: async () => {
+      await askToBeTold(order?.id);
+      buzz('success');
+      if (order) return toChat().go();
+      restart(home);
+      toast(w.willTell);
     },
-  );
-  /** What a stranger could make of this step, while there is still time to think again. */
+    // An order from the chat is made anew by the bot. It knows only how to do that for a sale.
+    ...(!(order && side === 'buy') && {
+      less: () => {
+        if (order) return turnInto(offer({ less: order.id }, practice));
+        const units = most();
+        turnInto(review({ side, symbol, practice, wanted: units, shown: numberOf(units, p!.sell) }));
+      },
+    }),
+  });
   const ahead = () => {
     const known = p && counted;
-    const found = known && foretell(p!.balances.past, { kind: 'trade', paid: { symbol: give, amount: p!.given }, got: { symbol: get, amount: p!.received } }, practice, counted!.marks);
-    page.fill('tell', found ? found.html : known || said ? '' : foretelling());
-    others(found?.better === 'less' && !most() ? undefined : found);
+    found = known && foretell(p!.balances.past, { kind: 'trade', paid: { symbol: give, amount: p!.given }, got: { symbol: get, amount: p!.received } }, practice, counted!.marks);
+    page.fill('tell', found ? found.html : known ? '' : foretelling());
+    instead(found?.better === 'less' && !most() ? undefined : found);
   };
   const draw = () => {
-    const rows = [
-      kv(w.fee, p ? `${small(p.feeGiven, give)} · ${share(p.feeGiven / p.given)}` : wait(6)),
-      kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)),
-      kv(w.takes, w.minute),
-    ];
-    page.fill('rows', !p && said ? '' : pair() + AGE + group(rows));
+    // Without a price there is nothing to look at but why there is none.
+    const none = !p && said !== '';
+    page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck}</p>`);
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    page.fill('paper', paperToBe([[t().paper.paid, p ? leg(p.given, give) : wait(4)], [t().paper.got, p ? leg(p.received, get) : wait(7)], [t().paper.trader, bar(9)]]));
+    page.fill('rows', none ? '' : group([kv(w.fee, p ? `${small(p.feeGiven, give)}\u00a0· ${share(p.feeGiven / p.given)}` : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5))]));
+    page.el('paper').classList.toggle('gone', none);
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();
-    tick();
   };
-  const tick = () => {
-    const age = page.has('age');
-    if (!age) return;
-    const by = p && esc(p.quote.provider.replace(/^./, (x) => x.toUpperCase()));
-    age.innerHTML = !p ? wait(11) : quoteIsFresh(p.quote, p.at, now()) ? w.ago(Math.round(ago(p.at) / 1000), by!) : w.old;
-  };
-  /** What the button is for now that there is a price. */
+  /** What the buttons are for now that there is a price. */
   const ready = () => {
-    if ((gap() < MUCH_WORSE && !over) || sure) return button(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
-    button(w.sure, 'soft', () => {
+    if ((gap() < MUCH_WORSE && !over) || sure) return yes(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
+    doubt(() => {
       sure = true;
       ready();
     });
@@ -210,7 +233,7 @@ export const review = (ask: Ask): Screen => () => {
     return (p = d);
   };
   const load = async (): Promise<void> => {
-    button(w.getting, 'go');
+    yes(w.getting, 'go');
     draw();
     try {
       const { given } = await take(ask.order ? prepareOrder(money, ask.order) : prepareTrade(money, side, symbol, ask.wanted));
@@ -236,14 +259,14 @@ export const review = (ask: Ask): Screen => () => {
     // Whoever has said yes already may think that something went out.
     said = pressed ? failure(e, reassure(e, state.lang, 'step', practice)) : failure(e);
     draw();
-    goOn(button, e, () => {
+    onceMore({ yes, doubt, instead }, e, () => {
       said = '';
       return load();
     });
   };
 
   const approve = async (): Promise<void> => {
-    button(w.checking, 'go');
+    yes(w.checking, 'go');
     said = '';
     try {
       if (ask.order) await stillOpen(ask.order, ask.until);
@@ -275,15 +298,14 @@ export const review = (ask: Ask): Screen => () => {
     start(
       {
         what: { kind: side, paid: { symbol: d.sell.symbol, amount: d.given }, got: { symbol: d.buy.symbol, amount: d.received } },
-        practice, order: order?.id, fee: d.feeGiven, account: practice ? undefined : state.wallet!.payAddress, again: ask.order ? ask.again : review(ask),
+        practice, order: order?.id, fee: d.feeGiven, found: found?.found, account: practice ? undefined : state.wallet!.payAddress, again: ask.order ? ask.again : review(ask),
       },
       (step, options) => (practice && order ? (money as PracticeWallet).approve(order.id, step, options) : executeTrade(money, d, step, options)),
     );
     restart(home, outcome, 'forward');
   };
 
-  page.acts({ log: logSheet });
-  const clock = setInterval(() => (page.live ? tick() : clearInterval(clock)), 1000);
+  page.acts({ log: logSheet, explain: () => found?.explain() });
   void load();
   void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {
     counted = { marks };

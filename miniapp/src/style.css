@@ -12,8 +12,9 @@
 .screen:not(:has(.foot)) { padding-bottom: calc(24px + var(--bottom)); }
 .foot { margin-top: auto; padding: 24px 0 calc(16px + var(--bottom)); display: grid; gap: 8px; }
 .foot.two { grid-template-columns: 1fr 1fr; }
-/* It stays in sight while the rest is read. What passes below it fades out instead of being cut. */
-.foot.stick { position: sticky; bottom: 0; z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+/* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen. */
+.foot.stick, .foot.stick.whole { position: sticky; bottom: 0; z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+.foot > .said { padding: 0 4px 4px; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
 .top > :last-child { justify-self: end; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: background .15s var(--quick); }
@@ -22,10 +23,18 @@ h1 { font-size: 1.7647rem; line-height: 1.18; font-weight: 900; letter-spacing: 
 h2 { font-size: 1.1765rem; line-height: 1.28; font-weight: 800; letter-spacing: -.02em; }
 h1 + .sub { margin-top: 10px; }
 .stampmark + h1, h1 + .group, .sub + .group { margin-top: 20px; }
-/* Which money a deal is about, above every screen that asks for a yes. */
-.kindof { display: inline-block; padding: 6px 14px; border-radius: 100px; background: var(--ink); color: var(--bg); font-size: .8235rem; line-height: 1.3; font-weight: 800; }
-.goesto { font-size: .8235rem; font-weight: 700; color: var(--grey); }
+/* What counts most, right below the title. */
+.lead { margin-top: 8px; line-height: 1.38; font-weight: 800; }
+.lead + .sub { margin-top: 6px; }
+/* A screen that asks for a yes says next to its title which money it is about. */
+.titled { display: flex; align-items: flex-start; gap: 12px; }
+.titled h1 { flex: 1; min-width: 0; }
+.titled.top { gap: 4px; margin: 0 0 0 -10px; }
+.titled.top :is(h1, .kindof) { margin-top: 5px; }
+.titled.top .kindof { margin-top: 7px; margin-left: 8px; }
+.kindof { flex: none; margin-top: 2px; padding: 6px 14px; border-radius: 100px; background: var(--ink); color: var(--bg); font-size: .8235rem; line-height: 1.3; font-weight: 800; }
 .kindof.pretend { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--panel-2); }
+.goesto { font-size: .8235rem; font-weight: 700; color: var(--grey); }
 
 /* A part of a screen: its title, what lies in it, and small print below. */
 h2.part, .head { margin: 30px 4px 10px; }
@@ -40,6 +49,7 @@ h2.part, .head { margin: 30px 4px 10px; }
 h2.part + p.said { margin: -4px 4px 10px; }
 .said.below { margin: 10px 4px 0; }
 .group.below, .field.below { margin-top: 14px; }
+.after:not(:empty) { margin-top: 12px; }
 
 /* ---------- groups ---------- */
 .group { border-radius: 20px; background: var(--card); overflow: hidden; }
@@ -179,16 +189,19 @@ button.note:active { opacity: .7; }
 .empty .sub { margin: 6px 0 18px; }
 .empty .pill + .pill { margin-top: 4px; }
 .empty:has(.bare) { padding-bottom: 8px; }
-.nothing { padding: 28px 0; text-align: center; }
+.nothing { display: grid; justify-items: center; gap: 4px; padding: 28px 12px; text-align: center; }
+.nothing .pill { width: auto; min-height: 48px; margin-top: 12px; padding-inline: 24px; }
 
-.chips { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+/* As wide as each other, unless one of them needs more. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips > * { flex: 1 1 0; min-width: max-content; }
 .chip { min-height: 44px; border-radius: 15px; background: var(--card); font-weight: 700; text-align: center; font-size: .8824rem; padding: 0 12px; transition: background .15s, color .15s; }
-.chip[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
+.sheet .chip { background: var(--panel); }
+.chip[aria-pressed='true'], .sheet .chip[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
 .chip:disabled { opacity: .4; }
 .chip:active:not(:disabled) { opacity: .6; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; }
-.picks .chip { padding: 0 18px; background: var(--panel); }
-.picks .chip[aria-pressed='true'] { background: var(--ink); }
+.picks .chip { padding: 0 18px; }
 
 /* Pressed, and the answer is not there yet. */
 [aria-busy='true'] { cursor: progress; }
@@ -205,8 +218,9 @@ button.note:active { opacity: .7; }
 /* What is only about right says so, and does not shout it. */
 .leg .figure small { margin-right: .22em; font-size: .72em; font-weight: 600; letter-spacing: 0; color: var(--grey); }
 .leg .figure:not(.amount) { overflow: hidden; }
-.leg .hint { min-height: 0; font-size: inherit; }
-.leg .hint:not(:empty) + span { display: none; }
+/* What is wrong with the number: the number itself turns red, and what it is held against. The button says it in words. */
+.pair:is([data-wrong='odd'], [data-wrong='much']) .amount, .pair[data-wrong='much'] .have { color: var(--down); }
+.pill.why:disabled { color: var(--down); }
 .leg .worth { grid-column: 1 / -1; min-height: 1.42em; font-size: .8824rem; font-weight: 600; color: var(--grey); }
 .token { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 172px; padding: 4px 12px 4px 7px; border-radius: 100px; background: var(--bg); font-weight: 800; line-height: 1.15; }
 button.token:not(:disabled):active { opacity: .6; }
@@ -214,11 +228,12 @@ button.token:not(:disabled):active { opacity: .6; }
 button.flip:active { transform: rotate(180deg); }
 :root[data-theme='dark'] .flip { background: #000; }
 /* The same on the last look: nothing to press, everything a little closer. */
-.pair.fixed .leg { min-height: 88px; }
+.pair.fixed .leg { min-height: 0; padding-block: 7px 9px; }
 .pair.fixed .figure { font-size: calc(1.7647rem * var(--fit, 1)); }
-.pair.fixed .token { background: none; padding: 0 4px 0 0; }
+.pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
 .pair.fixed .flip { left: calc(50% - 18px); top: calc(50% - 18px); width: 36px; height: 36px; }
-.said.age { margin: 0 4px; font-size: .8235rem; }
+.pair + .said { padding: 0 4px; }
+.mid { color: var(--mid); }
 
 /* Its place to press reaches upwards: below it stands the coin, which can be pressed too. */
 .link.have { align-items: flex-end; margin: -16px -4px 0; padding: 0 4px 4px; font-size: inherit; }
@@ -243,6 +258,9 @@ button.flip:active { transform: rotate(180deg); }
 .making .disc { --s: 128px; margin-bottom: 20px; }
 .making .disc > i { animation: turn 7s ease-in-out infinite; }
 @keyframes turn { 0%, 28% { transform: none; opacity: 1; } 40% { transform: rotateY(90deg); opacity: 0; } 72% { transform: rotateY(90deg); opacity: 0; } 84%, 100% { transform: none; opacity: 1; } }
+/* While its face is gone, the coin wears what lies over everything that is hidden. */
+.making .disc::after { content: ''; position: absolute; inset: 21%; border-radius: 50%; background: var(--hatch); opacity: 0; animation: veiled 7s ease-in-out infinite; }
+@keyframes veiled { 0%, 36% { opacity: 0; } 46%, 66% { opacity: 1; } 76%, 100% { opacity: 0; } }
 .line { list-style: none; padding: 18px 16px 0; }
 .line li { position: relative; padding: 0 0 20px 38px; color: var(--grey); font-weight: 600; line-height: 1.38; }
 .line li::before { content: ''; position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--panel); }
@@ -260,10 +278,17 @@ button.flip:active { transform: rotate(180deg); }
 
 /* Done: the coin stands where it stood while it was made, now with the sign that it is there. */
 .gotten { display: grid; justify-items: center; text-align: center; }
+.gotten .sub { text-wrap: balance; }
+.gotten .sub span { white-space: nowrap; }
 .gotten .with { position: relative; margin-bottom: 18px; animation: pop .4s cubic-bezier(.2, 1.4, .4, 1) both; }
 .gotten .disc { --s: 96px; }
 .gotten .with > .tick { position: absolute; right: -4px; bottom: -4px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--mine); color: var(--on-mine); box-shadow: 0 0 0 3px var(--bg); }
-#page { margin-top: 12px; }
+.seg + #page { margin-top: 12px; }
+/* Two versions of the same, one in the place of the other: as high as the higher one, so that nothing moves when they change places. */
+.faces { display: grid; }
+.faces > * { grid-area: 1 / 1; min-width: 0; }
+.faces[data-at='1'] > :first-child, .faces:not([data-at='1']) > :nth-child(2) { visibility: hidden; }
+.faces[data-at='1'] > :first-child .bar { animation: none; }
 
 /* ---------- how well hidden ---------- */
 /* A place for each thing others did in between, and then one's own. All of them full: nobody finds it by the time. */
@@ -281,6 +306,7 @@ button.flip:active { transform: rotate(180deg); }
 /* What to do better next time. Where one was missed, that one stands out. */
 .tipshead { font-size: .8824rem; font-weight: 800; margin-top: 16px; }
 .tips { list-style: none; display: grid; gap: 7px; margin-top: 7px; }
+.tips + .said { margin-top: 16px; }
 .tips li { position: relative; padding-left: 28px; font-size: .9412rem; line-height: 1.4; }
 .tips li::before { content: ''; position: absolute; left: 8px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .tips.hit li { font-weight: 700; }
@@ -290,9 +316,10 @@ button.flip:active { transform: rotate(180deg); }
 .rule .link { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; font-weight: 600; }
 /* What leads a stranger from one line to another. */
 .coin .clue { display: block; margin-top: 3px; font-size: .8235rem; font-weight: 700; line-height: 1.35; color: var(--grey); }
-.clue[data-level='easy'], .tell b[data-level='easy'] { color: var(--down); }
-.clue[data-level='possible'], .tell b[data-level='possible'] { color: var(--mid); }
-.tell b[data-level='hard'] { color: var(--up); }
+.row .found { font-weight: 700; }
+:is(.clue, .short b, .row .found)[data-level='easy'] { color: var(--down); }
+:is(.clue, .short b, .row .found)[data-level='possible'] { color: var(--mid); }
+:is(.short b, .row .found)[data-level='hard'] { color: var(--up); }
 /* The way back from a trade, step by step: black glass for what carries no name, red where it ends at an address. */
 .line.way { padding: 16px 0 0; }
 .line.way li { color: var(--ink); font-weight: 700; }
@@ -303,11 +330,22 @@ button.flip:active { transform: rotate(180deg); }
 .line.way li small { color: var(--grey); }
 .line.way li.end { padding-bottom: 0; }
 .line.way li.end::before { background: var(--naked); box-shadow: none; }
-/* The same judgement in short, over the button that says yes. */
-.tell { padding: 0 4px 4px; font-size: .8824rem; line-height: 1.38; }
-.tell:empty { display: none; }
-.tell .meter { margin: 0 0 8px; }
-.tell .meter i { height: 5px; }
+/* A step before it is made, on one piece of glass: what everybody will read of it, what nobody will, and how easily somebody could still tell who it was. */
+.glance { --grey: var(--on-glass-soft); --ink: var(--on-glass); --down: #ff8084; --mid: #f2b84b; --up: #7ddf8a; --panel: #ffffff2b; padding: 12px 16px; }
+.glance .both { display: flex; justify-content: space-between; gap: 16px; }
+.glance .both > :last-child { flex: none; text-align: right; }
+.glance :is(h2, .both small) { display: block; font-size: .7647rem; line-height: 1.5; font-weight: 700; letter-spacing: -.012em; color: var(--grey); }
+.glance b { line-height: 1.35; }
+#tell:not(:empty) { margin-top: 10px; padding-top: 10px; border-top: 1px solid #ffffff2b; }
+.short { display: flex; align-items: center; gap: 12px; width: 100%; }
+.short > span { flex: 1; min-width: 0; }
+.short > svg { color: var(--grey); }
+.short b, .short small { display: block; }
+.short small { font-size: .8235rem; line-height: 1.38; color: var(--grey); }
+.short b + small { margin-top: 2px; }
+.short .meter { margin: 2px 0 8px; }
+.short .meter i { height: 5px; }
+button.short:active { opacity: .7; }
 /* So many coins without a face, and one of them is yours. */
 .crowd { padding: 14px 16px; border-radius: 20px; background: var(--panel); }
 .sheet .crowd + .sub, .sheet .sub + .sub { margin-top: 12px; }
@@ -380,6 +418,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .sheet .inner { overflow: auto; overscroll-behavior: contain; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
 .sheet.tall { height: calc(var(--vh) - 40px); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 2px; background: var(--ground); }
+.stays .chips { margin: 10px 0 6px; }
 .over.leaving { pointer-events: none; }
 .leaving .shade { animation: unfade .2s both; }
 .leaving .sheet { animation: sink .2s cubic-bezier(.5, 0, .9, .4) both; }
@@ -406,12 +445,14 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .screen.back { animation: behind .24s cubic-bezier(.2, .8, .2, 1) both; }
 
 /* Low phones, and phones where Telegram's own bar takes its share. */
+@media (max-height: 760px) {
+  .gotten .disc { --s: 72px; }
+  .gotten .with { margin-bottom: 12px; }
+}
 @media (max-height: 700px) {
   /* No room for the two coins next to the record. */
   .hero { min-height: 176px; padding: 6px var(--side) 12px; }
   .hero .disc { display: none; }
-  .gotten .disc { --s: 72px; }
-  .gotten .with { margin-bottom: 12px; }
   .leg { min-height: 92px; padding-block: 6px 8px; }
   .leg .figure { font-size: calc(1.8824rem * var(--fit, 1)); }
   .making .disc { --s: 96px; margin-bottom: 14px; }
@@ -425,6 +466,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .welcome .pill { min-height: 48px; }
   .hero { min-height: 158px; }
   .leg { min-height: 78px; padding-block: 4px 6px; }
+  .pair.fixed .leg { padding-block: 4px 6px; }
   .entering .pair { margin-bottom: 8px; }
   .keys { padding-top: 4px; }
   .entering .foot { padding-bottom: calc(8px + var(--bottom)); }
@@ -436,9 +478,12 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .slogan { font-size: 1.7647rem; }
   :root[lang='en'] .slogan { font-size: 1.4706rem; }
   .seg button { padding-inline: 12px; }
+  .seg.wide button { padding-inline: 8px; }
+  .paper .cap { font-size: .7059rem; }
   .head { gap: 8px; }
   .head > :last-child:not(h2) { font-size: .7647rem; }
   .group > * { padding-inline: 12px; }
+  .group .kv { gap: 8px; }
   .group > * + *::before { inset: 0 12px auto var(--in, 12px); }
   .coin { --in: 58px; gap: 10px; }
   .coin b { font-size: .8824rem; }
@@ -451,6 +496,9 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .two thead th { font-size: .7059rem; }
   .places { grid-template-columns: repeat(17, 9px); }
   .places i { height: 9px; }
+  .chips .chip { padding: 0 8px; }
+  .titled { gap: 8px; }
+  .kindof { padding: 5px 11px; }
 }
 @media (max-width: 350px) and (max-height: 600px) {
   :root[lang='en'] .slogan { font-size: 1.1765rem; line-height: 1.2; }

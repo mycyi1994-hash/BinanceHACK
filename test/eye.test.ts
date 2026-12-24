@@ -182,6 +182,63 @@ describe('the word on the home screen about the last trade', () => {
   });
 });
 
+describe('what a stranger will make of a step, before the yes', () => {
+  const plan = { kind: 'trade' as const, paid: usdt(5), got: pepe(1_156_000) };
+  const ahead = async (past: Step[], o: { practice?: boolean; marks?: Mark[]; plan?: Pick<Step, 'kind' | 'paid' | 'got'> } = {}) => (await open()).foretell(past, o.plan ?? plan, o.practice === true, o.marks);
+  const drawn = (html: string) => [html.match(/class="meter" data-level="(\w+)"/)?.[1], html.match(/<b data-level="(\w+)">(.*?)<\/b>/)?.slice(1), [...html.matchAll(/<small>(.*?)<\/small>/g)].map((x) => x[1])];
+  const sheetText = () => textOf(shown.sheets.at(-1)!);
+
+  it('is two short lines that lead to the rest, and goes with the step until its receipt', async () => {
+    const f = (await ahead([came(10 * MIN, 60)]))!;
+    expect(drawn(f.html)).toEqual(['easy', ['easy', 'Easy to link to you.'], ['That is if your money came from an ordinary address. The money went in only 10 minutes ago.']]);
+    expect([count(f.html, 'data-do="explain"'), f.found, f.better]).toEqual([1, { level: 'easy', unsure: ['in'] }, undefined]);
+    f.explain();
+    expect(shown.sheets).toHaveLength(1);
+    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.Next timeWait a while after you add money\.Also/s);
+    // The way back is drawn only where it has more than one step.
+    expect(shown.sheets[0]).not.toContain('class="line way"');
+    const far = (await ahead([came(4 * DAY, 60), buy(4 * DAY - 9 * MIN, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
+    far.explain();
+    expect(textOf(shown.sheets[1].match(/class="line way">(.*?)<\/ol>/s)![1])).toMatch(/^A trade right now.*Bought PEPE.*Received/s);
+    // What gives it away is that the number stands in two records. That is the reason already, and is not said a second time.
+    expect(count(textOf(shown.sheets[1]), /exactly as much as was bought/)).toBe(2);
+    expect(textOf(shown.sheets[1])).not.toContain('can match the two records');
+  });
+
+  it('says nothing where there is nothing to hold it against', async () => {
+    expect(await ahead([])).toBeUndefined();
+    // Money that nobody saw come in leads nowhere.
+    expect(await ahead([{ ...came(10 * MIN, 60), open: false }])).toBeUndefined();
+    // The same money, seen.
+    expect(await ahead([{ ...came(10 * MIN, 60), open: true }])).toMatchObject({ found: { level: 'easy', unsure: [] } });
+  });
+
+  it('warns of a number that stands in two records, and says that not all of it would be better', async () => {
+    const f = (await ahead([buy(4 * DAY, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
+    // It leads to nobody yet, so there is no level: nothing for the meter, and nothing for the receipt.
+    expect(drawn(f.html)).toEqual([undefined, ['possible', 'This is exactly as much as was bought, so a stranger can match the two records.'], []]);
+    expect([f.found, f.better]).toEqual([undefined, 'less']);
+    f.explain();
+    expect(sheetText()).toContain('Do not sell or send exactly what you bought, or exactly half of it.');
+    expect(shown.sheets[0]).not.toContain('class="meter"');
+  });
+
+  it('says of pretend money what real money would mean, and never that its origin is unknown', async () => {
+    const f = (await ahead([came(10 * MIN, 60)], { practice: true }))!;
+    expect(drawn(f.html)).toEqual(['easy', ['easy', 'Easy to link to you.'], ['If this were real money:', 'The money went in only 10 minutes ago.']]);
+    expect(f.found).toEqual({ level: 'easy', unsure: [] });
+    f.explain();
+    expect(sheetText()).toContain('If this were real money:');
+  });
+
+  it('keeps quiet about what to do better when it is hidden well', async () => {
+    const f = (await ahead([came(9 * DAY, 60)], { marks: marks(3000) }))!;
+    expect([drawn(f.html), f.better, f.found?.level]).toEqual([['hard', ['hard', 'Hard to link to you.'], []], undefined, 'hard']);
+    f.explain();
+    expect(shown.sheets[0]).not.toMatch(/tipshead/);
+  });
+});
+
 describe('looking the last trade up', () => {
   const [one, two] = ['0xa1', '0xb2'];
   const steps = [came(4 * DAY, 60), buy(2 * DAY, 5, 1_156_000, one), buy(DAY, 7, 1_600_000, two)];
@@ -243,6 +300,8 @@ describe('what a step is called', () => {
       { kind: 'send', sent: usdt(7), to }, { kind: 'send', sent: usdt(7), to: { kind: 'hidden', payAddress: `0x${'9'.repeat(60)}abcdef` } }, { kind: 'add', amount: usdt(30) },
     ] as unknown as What[];
     expect(all.map(app.dealOf)).toEqual(['10 USDT → 0.01136 BNB', '500,000 PEPE → 2.05 USDT', '7 USDT → 0x1212…121212', '7 USDT → 0x9999…abcdef', '30 USDT']);
+    // And if nothing came of it, what that nothing is.
+    expect(all.map(app.failedOf)).toEqual(['BNB was not bought', 'PEPE was not sold', 'USDT was not sent', 'USDT was not sent', 'Your money was not moved in']);
   });
 
   it('says of money from another account of this phone that nobody can see it', async () => {
@@ -254,7 +313,7 @@ describe('what a step is called', () => {
     app.writeNote('0xc3', { kind: 'hidden', of: 'x', at: NOW - DAY });
     app.writeNote('0xd4', { kind: 'deposit', of: 'x', at: NOW - DAY });
     expect(['0xc3', '0xd4', '0xe5'].map((hash) => says(hash).match(/5 USDT(.*?\.)/)?.[1])).toEqual([
-      'This came from another AnomaPay account.', 'Everyone can see that this address put in this amount.', 'If it came from an ordinary address, everyone can see that address and the amount.',
+      'This came from another AnomaPay account.', 'Everyone can see this deposit.', 'If it came from an ordinary address, everyone can see that address and the amount.',
     ]);
   });
 });

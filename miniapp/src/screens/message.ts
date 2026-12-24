@@ -16,12 +16,16 @@ export interface Way {
 
 export interface Message {
   head: string;
+  /** HTML, one line in bold: what counts most. */
+  lead?: string;
   /** HTML, one paragraph. */
   sub: string;
   /** Without one there is a coin with nothing on it. */
   mark?: [Icon, 'warn' | 'bad' | 'calm'];
   /** More HTML below the text. */
   more?: string;
+  /** A small way to the error log, for whoever is to look into it. */
+  log?: boolean;
   /** What the person can do now, the most likely first. */
   ways: Way[];
   /** Called with the drawn screen, for one that changes while it is open. */
@@ -30,16 +34,16 @@ export interface Message {
 
 export const message = (m: Message): Screen => () => {
   const page = show(`${topRow({ back: needsArrow() })}<div class="word">${m.mark ? `<span class="stampmark ${m.mark[1]}mark">${icon(m.mark[0], 30, 2.6)}</span>` : blank('l')}
-    <h1>${m.head}</h1><p class="sub">${m.sub}</p>${m.more ?? ''}</div>
+    <h1>${m.head}</h1>${m.lead ? `<p class="lead num">${m.lead}</p>` : ''}<p class="sub">${m.sub}</p>${m.more ?? ''}${m.log ? `<button data-do="log" class="link">${t().failed.log}</button>` : ''}</div>
     <div class="foot">${m.ways.map((x, i) => pill(x.id, x.text, x.kind ?? (i === 0 ? 'main' : 'bare'))).join('')}</div>`, 'saying');
   for (const x of m.ways) page.on(x.id, x.go);
+  if (m.log) page.acts({ log: logSheet });
   m.open?.(page);
 };
 
 /** Out of something that began in the chat: back there. In a browser there is no chat behind the page. */
 export const toChat = (): Way => (inTelegram ? { id: 'chat', text: t().receipt.toChat, go: closeApp } : toAccount());
 export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: () => restart(home) });
-export const toLog = (): Way => ({ id: 'log', text: t().failed.log, kind: 'bare', go: logSheet });
 
 export function logSheet(): void {
   const w = t().settings;

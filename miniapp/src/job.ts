@@ -6,10 +6,11 @@ import type { Trace } from '../../src/core/balance';
 import { tailOf } from '../../src/core/format';
 import type { Moment } from '../../src/core/history';
 import type { Leg } from '../../src/core/outside';
+import type { Found } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 import { newName } from './bot';
 import { ago, now } from './clock';
-import { afterwards, claim, reportEnd, reportHanding, reportSent, saidOf } from './closing';
+import { afterwards, claim, failedOf, reportEnd, reportHanding, reportSent, saidOf } from './closing';
 import { log } from './log';
 import { memory } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
@@ -35,6 +36,8 @@ export interface Plan {
   order?: string;
   /** AnomaPay's fee in the token that is given: the shown one at first, the paid one at the end. */
   fee?: number;
+  /** How easily a stranger could tell who made it, as far as that was known when the person said yes. */
+  found?: Found;
   /** The hidden account it is done with. Practice has none. */
   account?: string;
   /** The last look before it, for another try after something went wrong. */
@@ -75,6 +78,7 @@ interface Slip {
   what: What;
   order?: string;
   fee?: number;
+  found?: Found;
   at: number;
   used: string[];
   made: string[];
@@ -197,7 +201,7 @@ async function handing(j: Job, { used, made, fee }: Signed): Promise<void> {
   j.handed = true;
   j.fee = fee ?? j.fee;
   if (!j.account) return;
-  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, at: j.startedAt, used, made });
+  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, found: j.found, at: j.startedAt, used, made });
   if (!j.order) reportHanding(j);
 }
 
@@ -263,7 +267,7 @@ function finish(j: Job, end: End, shown = false): void {
   // A screen that shows this step has taken it from here. If there was none, say it in one line;
   // what did not end well stays on the home screen until it was looked at.
   if (watchers.size === 0) {
-    toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : t().failed.head);
+    toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what));
     if (end.ok) clearJob();
   }
 }
@@ -272,7 +276,7 @@ function finish(j: Job, end: End, shown = false): void {
 
 /** A step as it was written down. Until somebody says how it ended, nobody knows. */
 const jobOf = (slip: Slip, account: string): Job => ({
-  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, account, slip,
+  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, account, slip,
   stage: 'pending', startedAt: slip.at, expect: slip.expect ?? 0, since: slip.since ?? 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
   end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
 });

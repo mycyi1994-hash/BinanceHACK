@@ -23,7 +23,14 @@ export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i
 export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean; naked?: boolean } = {}) =>
   `<div class="paper${o.naked ? ' naked' : ''}">${o.plain ? '' : `<div class="cap"><span>${o.left ?? t().paper.cap}</span><span class="num">${o.right ?? t().paper.anyone}</span></div>`}${rows.map(([k, v]) => kv(k, v)).join('')}</div>`;
 
-/** The same page before the step is made. The time is in the open as well, and it is what gives people away most often. */
+/**
+ * The same in two lines, for a step that is not made yet: on the left what everybody will be able
+ * to read of it, on the right what nobody will. `#tell` takes how easily somebody could still tell who it was.
+ */
+export const glance = (inTheOpen: string, hidden: string, width: number): string =>
+  `<section class="paper glance"><div class="both"><div><h2>${t().paper.seen}</h2><b>${inTheOpen}</b></div><div><small>${hidden}</small>${bar(width)}</div></div><div id="tell" aria-live="polite"></div></section>`;
+
+/** The page of a step before it is made. The time is in the open as well, and it is what gives people away most often. */
 export const paperToBe = (rows: Array<[label: string, value: string]>) => paper([[t().paper.time, t().paper.soon], ...rows], { plain: true });
 
 export type PillKind = 'main' | 'go' | 'soft' | 'bare' | 'alarm';
@@ -32,7 +39,7 @@ export const pill = (id: string, text: string, kind: PillKind = 'main', disabled
   `<button id="${id}" class="pill${kind === 'main' ? '' : ` ${kind}`}"${disabled ? ' disabled' : ''}>${text}</button>`;
 
 /** Rows that belong together, on one card. */
-export const group = (rows: string[]) => `<div class="group">${rows.join('')}</div>`;
+export const group = (rows: string[], as = '') => `<div class="group${as && ` ${as}`}">${rows.join('')}</div>`;
 
 /** A notice. With `act` it can be pressed, see `Page.acts`. */
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
@@ -48,9 +55,10 @@ export const segments = (id: string, labels: [string, string], at: 0 | 1, extra 
 export const steps = (rows: Array<{ text: string; sub?: string; at: 'done' | 'now' | 'next' }>) =>
   `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
 
+const wayBack = () => `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>`;
 /** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. With nothing in it, it takes no room. */
 export const topRow = (o: { back?: boolean; left?: string; middle?: string; right?: string } = {}) => {
-  const left = o.back ? `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>` : (o.left ?? '');
+  const left = o.back ? wayBack() : (o.left ?? '');
   return left || o.middle || o.right ? `<div class="top"><span>${left}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>` : '';
 };
 
@@ -70,8 +78,9 @@ export const figure = (n: number, symbol: string): string => (isNameless(symbol)
 export const leg = (n: number, symbol: string): string => `${figure(n, symbol)} ${label(coin(symbol))}`;
 /** The same for what somebody has: never rounded up, or typing that very number would be "more than you have". */
 export const owned = (n: number, symbol: string): string => `${symbol === CASH_SYMBOL ? held.cash(n) : held.amount(n)} ${label(coin(symbol))}`;
-/** Which money this is about. Stands on every screen that asks for a yes. */
-export const kindOfMoney = (practice: boolean): string => `<span class="kindof${practice ? ' pretend' : ''}">${practice ? t().review.kinds.practice : t().review.kinds.real}</span>`;
+/** The top of a screen that asks for a yes, all on one line: the way back where one is needed, the title, and which money it is about. */
+export const titled = (back: boolean, title: string, practice: boolean): string =>
+  `<div class="titled${back ? ' top' : ''}">${back ? wayBack() : ''}<h1>${title}</h1><span class="kindof${practice ? ' pretend' : ''}">${practice ? t().review.kinds.practice : t().review.kinds.real}</span></div>`;
 
 /** A small sum such as a fee: never rounded to nothing. */
 export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? amount(n) : figure(n, symbol)} ${label(coin(symbol))}`;

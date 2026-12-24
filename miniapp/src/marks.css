@@ -109,7 +109,6 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 .paper .cap { display: flex; justify-content: space-between; gap: 8px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
 .paper .kv { padding: 5px 0; }
 .paper .kv > :first-child { color: var(--on-glass-soft); }
-.paper .ex { display: block; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
 /* A value that nobody gets to read. */
 .bar { display: inline-block; vertical-align: -.22em; height: 1.2em; max-width: 100%; border-radius: 4px; background: linear-gradient(#3d3d42, #161618 55%); }
 .paper .bar, :root[data-theme='dark'] .bar { background: var(--hatch); }
@@ -119,7 +118,7 @@ svg.i { width: calc(var(--i, 24) * 1rem / 17); height: calc(var(--i, 24) * 1rem 
 .open { display: inline-block; white-space: nowrap; border-radius: 5px; padding: 0 .4em; margin-right: -.1em; background: var(--naked); color: #fff; font-weight: 700; }
 /* The whole page as an ordinary bot leaves it. */
 .paper.naked { background: var(--naked); }
-.paper.naked .cap, .paper.naked .kv > :first-child, .paper.naked .ex { color: var(--on-naked-soft); }
+.paper.naked .cap, .paper.naked .kv > :first-child { color: var(--on-naked-soft); }
 .paper.naked .open { background: none; padding: 0; margin: 0; }
 /* Both next to each other, about one account. The names and what an ordinary bot shows are as wide as they are; the bars take the rest. */
 .paper.two { padding: 10px 16px 8px; }

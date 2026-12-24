@@ -79,12 +79,12 @@ describe('an amount', () => {
   it('is a number that somebody could have typed, except for "all"', () => {
     const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
     const shares = (have: bigint, ...of: [typeof pepe, number?]) => sharesOf(have, ...of).map((q) => [q.text, exactUnits(q.units, of[0].decimals)]);
-    expect(shares(units('1083127.123456789'), pepe, 0.00001)).toEqual([['25%', '270000'], ['50%', '540000'], ['Most', '1000000'], ['All', '1083127.123456789']]);
-    expect(shares(units('99.945'), usdt)).toEqual([['25%', '25'], ['50%', '50'], ['Most', '95'], ['All', '99.945']]);
+    expect(shares(units('1083127.123456789'), pepe, 0.00001)).toEqual([['≈25%', '270000'], ['≈50%', '540000'], ['Nearly all', '1000000'], ['All', '1083127.123456789']]);
+    expect(shares(units('99.945'), usdt)).toEqual([['≈25%', '25'], ['≈50%', '50'], ['Nearly all', '95'], ['All', '99.945']]);
     // Exact to the last digit: a computer's 0.11 has a hair on it.
-    expect(shares(units('0.44'), pepe, 100)[0]).toEqual(['25%', '0.11']);
-    // Nothing but a few cents: there is no "most of it".
-    expect(shares(units('0.05'), usdt)[2]).toEqual(['Most', '0']);
+    expect(shares(units('0.44'), pepe, 100)[0]).toEqual(['≈25%', '0.11']);
+    // Nothing but a few cents: there is no "nearly all of it".
+    expect(shares(units('0.05'), usdt)[2]).toEqual(['Nearly all', '0']);
   });
 
   it('means everything when somebody types all they have, because the fee has to come out of it', () => {
