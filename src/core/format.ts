@@ -23,22 +23,19 @@ export function dollars(n: number): string {
   return `${n < 0 ? '−' : ''}$${commas(Math.abs(n).toFixed(2))}`;
 }
 
+/** Decimals that leave a number four meaningful digits, and at least two. */
+const decimalsOf = (n: number) => Math.min(18, Math.max(2, 3 - Math.floor(Math.log10(n))));
+/** Four meaningful digits, never in exponent form. */
+const exact = (n: number) => (n > 0 && Number.isFinite(n) ? commas(trim(n.toFixed(decimalsOf(n)))) : '0');
+
 /** Token amounts: whole numbers when large, more decimals when small. */
 export function amount(n: number): string {
   if (n >= 1000) return commas(Math.floor(n).toString());
-  if (n >= 1) return commas(trim(n.toFixed(4)));
-  return price(n);
+  return n >= 1 ? commas(trim(n.toFixed(4))) : exact(n);
 }
 
-/** Decimals that leave a small number four meaningful digits. */
-const decimalsOf = (n: number) => Math.min(18, Math.max(2, 3 - Math.floor(Math.log10(n))));
-
-/** Prices: four meaningful digits, never in exponent form. */
-export function price(n: number): string {
-  if (n <= 0 || !Number.isFinite(n)) return '0';
-  if (n >= 1000) return commas(trim(n.toFixed(2)));
-  return commas(trim(n.toFixed(decimalsOf(n))));
-}
+/** Prices: four meaningful digits, and never a single decimal, as money is written: 880, but 421.10. */
+export const price = (n: number): string => exact(n).replace(/\.\d$/, '$&0');
 
 /**
  * What somebody has, in the same style but never rounded up: a person who types the number that

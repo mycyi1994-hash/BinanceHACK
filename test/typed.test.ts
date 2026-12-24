@@ -5,7 +5,7 @@ import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amo
 import { wishOf } from '../miniapp/src/links.js';
 import { finishedWordsIn, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
-import { cash, held } from '../src/core/format.js';
+import { cash, held, price } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
 
 const usdt = findToken(chainOf(SNAPSHOT), 'USDT')!;
@@ -15,6 +15,15 @@ const typed = (keys: string, a = new Amount(usdt)) => {
   for (const k of keys) a.key(k === '<' ? 'del' : k);
   return a;
 };
+
+describe('a price', () => {
+  it('has four meaningful digits, is written out in full, and never has a single decimal', () => {
+    for (const [n, text] of [
+      [880, '880'], [421.1, '421.10'], [1234.5, '1,234.50'], [96_123.456, '96,123.46'], [1.5, '1.50'], [0.5, '0.50'], [0.0121, '0.0121'], [0.02, '0.02'], [0.000004333123, '0.000004333'], [0.00000000004321, '0.00000000004321'],
+      [0, '0'], [-1, '0'], [Number.NaN, '0'], [Infinity, '0'],
+    ] as const) expect(price(n), String(n)).toBe(text);
+  });
+});
 
 describe('an amount', () => {
   it('is taken key by key', () => {

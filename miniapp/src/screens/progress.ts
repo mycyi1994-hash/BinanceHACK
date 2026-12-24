@@ -49,12 +49,14 @@ export function fullness(seconds: number, expect: number): number {
   if (expect <= 0) return 0.04;
   return seconds <= expect ? 0.04 + (0.86 * seconds) / expect : 0.9 + 0.08 * (1 - Math.exp(-(seconds - expect) / expect));
 }
+/** The same of a step right now, as the styles take it. */
+export const lightOf = (j: Job): string => String(j.since ? fullness(ago(j.since) / 1000, j.expect) : fullness(0, 0));
 
 function onItsWay(j: Job): void {
   const w = t().progress;
   const about = j.what.kind === 'buy' ? j.what.got : givenOf(j.what);
   // The coin loses its face and gets it back, as the proof does with whoever owns it.
-  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l')}<h1>${titleOf(j.what)}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
+  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
     <div class="group"><div id="rows" aria-live="polite"></div></div>
     <div class="foot" id="foot"></div>`, 'going');
   // An order came from the chat, so the way leads back there. Everything else began in the account.
@@ -71,7 +73,7 @@ function onItsWay(j: Job): void {
     const counted = j.since ? ago(j.since) / 1000 : 0;
     const pace = j.since ? ` · ${counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect)}` : '';
     page.fill('clock', j.practice ? w.short : `${w.clock(Math.round(ago(j.startedAt) / 1000))}${pace}`);
-    page.el('fill').style.setProperty('--full', String(fullness(counted, j.since ? j.expect : 0)));
+    page.el('fill').style.setProperty('--full', lightOf(j));
     page.fill('rows', steps(rowsOf(j)));
     page.fill('foot', below());
   };

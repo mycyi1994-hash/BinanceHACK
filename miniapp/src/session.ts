@@ -249,7 +249,7 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   dropNotes(tail(wallet));
   const { [tail(wallet)]: _, ...rest } = links();
   memory.write(LINKED_KEY, rest);
-  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'handed-v1', 'seen-v1', 'on-its-way-v1']) memory.drop(`${name}-${tail(wallet)}`);
+  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'handed-v1', 'seen-v1', 'on-its-way-v1', 'looked-v1']) memory.drop(`${name}-${tail(wallet)}`);
   state.wallet = null;
   letGo();
 }
@@ -367,11 +367,17 @@ export const marketSoon = (chain: ChainSettings, symbols: string[], ms = 1500): 
 
 export interface Look {
   chain: ChainSettings;
+  /** As it was read a moment ago. */
   bal: Balances;
+  /** What the person is shown: the same, or, while that one is torn, the last reading that was whole. */
+  seen: Balances;
+  /** The figures of `seen`, with what a step on its way has tied up. */
   picture: Picture;
+  /** Only what can be used now, for whoever trades or sends. */
+  usable: Picture;
 }
 
-let last: { purse: Purse; at: number; look: Promise<Look>; known?: Look } | undefined;
+let last: { purse: Purse; at: number; look: Promise<Look>; known?: Look; whole?: Balances } | undefined;
 
 /** The balance with prices, read again when the last reading is older than `maxAge` milliseconds. */
 export function look(maxAge = 0): Promise<Look> {
@@ -379,14 +385,17 @@ export function look(maxAge = 0): Promise<Look> {
   if (last?.purse === p && ago(last.at) < maxAge) return last.look;
   const read = async (): Promise<Look> => {
     const bal = await p.balances();
-    const { chain } = bal;
+    const { chain, bySymbol, costs } = bal;
+    if (!bal.torn) entry.whole = bal;
+    const seen = entry.whole ?? bal;
     // A coin that is on no list has no price either.
-    const coins = [...bal.bySymbol.keys()].filter((s) => s !== CASH_SYMBOL && !isNameless(s));
+    const coins = [...new Set([...seen.owned.keys(), ...bySymbol.keys()])].filter((s) => s !== CASH_SYMBOL && !isNameless(s));
     // Asked for in any case, or the price source could tell when somebody holds a coin and when not. Only nobody waits for it then.
     const market = await (coins.length ? marketSoon(chain, coins) : (void marketOf(chain, [CASH_SYMBOL]), {}));
-    return { chain, bal, picture: pictureOf(chain, bal, market) };
+    return { chain, bal, seen, picture: pictureOf(chain, seen, market, bySymbol), usable: pictureOf(chain, { owned: bySymbol, costs }, market) };
   };
-  const entry: NonNullable<typeof last> = { purse: p, at: now(), look: read(), known: last?.purse === p ? last.known : undefined };
+  const before = last?.purse === p ? last : undefined;
+  const entry: NonNullable<typeof last> = { purse: p, at: now(), look: read(), known: before?.known, whole: before?.whole };
   last = entry;
   entry.look.then((l) => (entry.known = l)).catch(() => (entry.at = 0));
   return entry.look;
@@ -396,7 +405,7 @@ export function balancesChanged(): void {
   if (!last) return;
   last.at = 0;
   const { known, purse: p } = last;
-  if (known && !p.practice) last.known = { ...known, bal: { ...known.bal, settling: true } };
+  if (known && !p.practice) last.known = { ...known, bal: { ...known.bal, settling: true, torn: true } };
 }
 /** The newest balance that was read, to draw at once while another one is on its way. */
 export const lastLook = (): Look | undefined => (last?.purse === purse() ? last.known : undefined);

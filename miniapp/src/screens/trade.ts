@@ -48,8 +48,8 @@ export function trade(first: Side, wanted?: string): Screen {
 
   function enter(l: Look): Page {
     const w = t().trade;
-    const { chain, picture, bal } = l;
-    const mine = picture.holdings.filter(isTraded);
+    const { chain, usable, bal } = l;
+    const mine = usable.holdings.filter(isTraded);
     const onOffer = tradableTokens(chain).filter((x) => x.symbol !== CASH_SYMBOL);
     const offered = (symbol?: string) => onOffer.find((x) => x.symbol === symbol);
     // Buying starts with the coin of the last trade, selling with the most valuable one.
@@ -60,7 +60,7 @@ export function trade(first: Side, wanted?: string): Screen {
         : (mine.find((h) => h.symbol === picked.sell) ?? mine[0])?.token;
 
     if (!token) {
-      const others = picture.holdings.some((h) => h.symbol !== CASH_SYMBOL);
+      const others = usable.holdings.some((h) => h.symbol !== CASH_SYMBOL);
       const [head, sub] = side === 'buy' ? [w.none, ''] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
       const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1>${sub && `<p class="sub">${sub}</p>`}</div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
       attach(page);
@@ -74,7 +74,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const have = bal.bySymbol.get(giving.symbol) ?? 0n;
     const c = coin(symbol, token);
     /** What one of it costs. `null`: nobody says so right now. */
-    let now: number | null | undefined = picture.holdings.find((h) => h.symbol === symbol)?.price;
+    let now: number | null | undefined = usable.holdings.find((h) => h.symbol === symbol)?.price;
     const buying = side === 'buy';
     const entry: Entry = {
       amount: typed,
@@ -122,10 +122,10 @@ export function trade(first: Side, wanted?: string): Screen {
 }
 
 /** The list to choose from: everything that can be bought, or what there is to sell. */
-function picker(l: Look, side: Side, now: string, choose: (symbol: string) => void): void {
+export function picker(l: Look, side: Side, now: string, choose: (symbol: string) => void): void {
   const w = t().trade;
-  const mine = new Map(l.picture.holdings.map((h) => [h.symbol, h]));
-  const owns = l.picture.holdings.filter(isTraded).map((h) => coin(h.symbol, h.token));
+  const mine = new Map(l.usable.holdings.map((h) => [h.symbol, h]));
+  const owns = l.usable.holdings.filter(isTraded).map((h) => coin(h.symbol, h.token));
   const shelves: Array<[string, Coin[]]> =
     side === 'sell' ? [['', owns]] : [[w.memes, shelfOf(l.chain, 'meme', state.lang)], [w.stocks, shelfOf(l.chain, 'stock', state.lang)], [w.coins, shelfOf(l.chain, 'coin', state.lang)]];
   const all = shelves.flatMap(([, list]) => list);
@@ -152,7 +152,8 @@ function picker(l: Look, side: Side, now: string, choose: (symbol: string) => vo
   const draw = () => {
     const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
     const found = shelves.map(([name, list]) => ({ name, list: list.filter((c) => names(c).some((x) => x.includes(query))) })).filter((s) => s.list.length > 0);
-    const html = found.map(({ name, list }) => `${name ? `<h3 class="shelf">${name}</h3>` : ''}${group(list.map(row))}`).join('');
+    // Over the first shelf it says what the small numbers mean.
+    const html = found.map(({ name, list }, i) => `${name ? `<h3 class="shelf">${name}${i ? '' : `<span>${t().coin.day}</span>`}</h3>` : ''}${group(list.map(row))}`).join('');
     page.fill('shelves', html || `<p class="sub nothing">${w.none}</p>`);
     const clear = page.has('clear');
     if (clear) clear.hidden = !query;

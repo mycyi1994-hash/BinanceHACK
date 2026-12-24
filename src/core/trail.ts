@@ -112,7 +112,7 @@ function linksOf(s: Step, before: Step[], others: Others): Link[] {
 
   // When it was. Money comes in to be traded, and leaves after a trade: with nobody else there, that is enough.
   const seen = before.filter(inTheOpen);
-  link(seen.at(-1), (minutes) => (minutes < SOON ? { level: 'easy', clue: 'soon' } : undefined));
+  link(seen.at(-1), (minutes) => (minutes < SOON ? { level: 'easy', clue: 'soon', others: others(seen.at(-1)!.at, s.at) } : undefined));
   const waited = (from: Step | undefined) => link(from, (minutes) => timeTie(minutes, others(from!.at, s.at)));
   if (s.kind !== 'in') waited(seen.findLast((a) => a.kind === 'in'));
   if (s.kind === 'out') waited(seen.findLast((a) => a.kind === 'trade'));

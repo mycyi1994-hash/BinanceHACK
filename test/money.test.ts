@@ -266,8 +266,11 @@ describe('live prices (DexScreener format)', () => {
 
   it('lets one odd entry of the list cost nobody else their price', async () => {
     const odd = [null, 'x', { baseToken: 5 }, { baseToken: { address: null }, priceUsd: '1' }, { ...pool('PEPE', '9'), liquidity: null }, { ...pool('PEPE', '9'), liquidity: { usd: 'much' } }];
-    const { src } = listed([...odd, pool('PEPE', '4', { priceChange: { h24: 'up' } }), pool('TSLAB', '400', { priceChange: { h24: -2.5 } }), ...odd]);
-    expect(await src.market(['PEPE', 'TSLAB'])).toEqual({ PEPE: { price: 4, day: undefined }, TSLAB: { price: 400, day: -2.5 } });
+    const { src } = listed([...odd, pool('PEPE', '4', { priceChange: { h1: null, h24: 'up' } }), pool('TSLAB', '400', { priceChange: { h1: 0.4, h24: -2.5 } }), ...odd]);
+    expect(await src.market(['PEPE', 'TSLAB'])).toEqual({ PEPE: { price: 4, day: undefined, hour: undefined }, TSLAB: { price: 400, day: -2.5, hour: 0.4 } });
+    // Longer than any number there is.
+    const endless = new Response(JSON.stringify([pool('PEPE', '4', { priceChange: { h1: 'x', h24: 1 } })]).replace('"x"', '-1e999').replace('"h24":1', '"h24":1e999'));
+    expect(await listed(() => endless.clone()).src.market(['PEPE'])).toEqual({ PEPE: { price: 4, day: undefined, hour: undefined } });
     // A pool whose depth nobody knows is better than none.
     expect(await listed([{ ...pool('PEPE', '9'), liquidity: null }]).src.prices(['PEPE'])).toEqual({ PEPE: 9 });
   });

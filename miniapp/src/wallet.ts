@@ -212,35 +212,37 @@ export class Wallet implements Purse {
     const { unspent, steps, records } = found;
     const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
     const here = status.find((s) => s.chain_id === chain.chainId);
-    const { usable, settling } = this.usable(unspent);
+    const { usable, settling, torn } = this.usable(unspent);
     const bySymbol = balancesOf(usable, chain);
+    const owned = balancesOf(unspent, chain);
     // A cost is only shown when the past adds up to exactly what is there now.
     const adds = (p: { symbol: string; amount: number }) => {
-      const have = Number(exactUnits(bySymbol.get(p.symbol) ?? 0n, tokenCalled(chain, p.symbol)!.decimals));
+      const have = Number(exactUnits(owned.get(p.symbol) ?? 0n, tokenCalled(chain, p.symbol)!.decimals));
       return Math.abs(have - p.amount) <= have * 1e-6;
     };
     const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
     // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
-    const synced = here ? here.synced : bySymbol.size > 0;
+    const synced = here ? here.synced : owned.size > 0;
     // Another phone with the same 24 words may have traded a moment ago. This one knows nothing of it.
     const half = halfWritten(records, now());
-    return { chain, silent: this.silent, of: this.payAddress, bySymbol, unspent: usable, own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])), synced, settling: settling || half, past: steps, costs };
+    return { chain, silent: this.silent, of: this.payAddress, bySymbol, owned, unspent: usable, own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])), synced, settling: settling || half, torn: torn || half, past: steps, costs };
   }
 
   /**
    * Leaves out records this phone has just used up. The indexer needs a few seconds to learn of a
    * transaction: until then it still lists the old records, and using one again would only get the
-   * request refused. `settling` also as long as the new ones are missing: money that is only
-   * changing places must not look as if it were gone.
+   * request refused. `settling` also as long as the new ones are missing (`torn`): money that is
+   * only changing places must not look as if it were gone.
    */
-  usable(unspent: AppResource[]): { usable: AppResource[]; settling: boolean } {
+  usable(unspent: AppResource[]): { usable: AppResource[]; settling: boolean; torn: boolean } {
     const listed = new Set(unspent.map(recordId));
     const spent = this.spent.all();
     const usable = unspent.filter((r) => !spent.has(recordId(r)));
     const coming = [...this.coming.all()];
     const here = coming.filter((id) => listed.has(id));
     this.coming.drop(here);
-    return { usable, settling: usable.length < unspent.length || here.length < coming.length };
+    const torn = here.length < coming.length;
+    return { usable, settling: torn || usable.length < unspent.length, torn };
   }
 
   /** The records of this token that a request may use. Looked at again: another tab may have used some of them since they were read. */

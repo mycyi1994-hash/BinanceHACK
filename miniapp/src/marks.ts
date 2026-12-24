@@ -15,6 +15,7 @@ const PATHS = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   copy: 'M9 9h10v10H9zM5 15V5h10',
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
+  blind: 'M9.8 5.8A8.7 8.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.5 3.2M6.2 7.7A15.4 15.4 0 0 0 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.6 4.6-1.4M10.2 10.3a2.5 2.5 0 0 0 3.5 3.5M4 4l16 16',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   set: 'M4 7.5h7.5M16.5 7.5H20M4 16.5h3.5M12.5 16.5H20M14 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM10 14a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
@@ -32,8 +33,9 @@ const PATHS = {
   menu: 'M4 8.5h16M4 15.5h16',
 } as const;
 export type Icon = keyof typeof PATHS;
+/** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
 export const icon = (name: Icon, size = 24, stroke = 2) =>
-  `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:${size}px;height:${size}px;stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
+  `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
 
 /** A value that nobody gets to read. `label` is what a screen reader says instead. */
 export const barOf = (label: string, width = 9.2) => `<i class="bar" role="img" aria-label="${label}" style="width:${width}em"></i>`;

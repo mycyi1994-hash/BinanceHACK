@@ -7,8 +7,9 @@ import { state, t } from '../state';
 import { raw, reassure } from '../trouble';
 import { note, pill, wait } from '../ui';
 
+/** What a screen drawn from it shows: the past, and what can be used now. */
 const same = (a: Look, b: Look) =>
-  a.bal.past.length === b.bal.past.length && a.bal.bySymbol.size === b.bal.bySymbol.size && [...a.bal.bySymbol].every(([symbol, units]) => b.bal.bySymbol.get(symbol) === units);
+  a.seen.past.length === b.seen.past.length && a.bal.bySymbol.size === b.bal.bySymbol.size && [...a.bal.bySymbol].every(([symbol, units]) => b.bal.bySymbol.get(symbol) === units);
 
 /** Money that was just put in shows up a few seconds later, and a trade from the chat can end at any time. */
 function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {

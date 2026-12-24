@@ -195,7 +195,8 @@ async function owned(wallet: Wallet, token: TokenInfo, amount: string): Promise<
 /** An account that has this much, in so many equal pieces. */
 async function holding(wallet: Wallet, token: TokenInfo, amount: string, pieces = 1): Promise<Balances> {
   const unspent = await Promise.all(Array.from({ length: pieces }, () => owned(wallet, token, String(Number(amount) / pieces))));
-  return { chain, bySymbol: new Map([[token.symbol, toUnits(amount, token.decimals)]]), unspent, of: wallet.payAddress, own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
+  const all = new Map([[token.symbol, toUnits(amount, token.decimals)]]);
+  return { chain, bySymbol: all, owned: all, unspent, of: wallet.payAddress, own: new Map(), synced: true, settling: false, torn: false, past: [], costs: new Map() };
 }
 /** What a refusal is about, without its wording. */
 const refusal = (code: string) => ({ problem: { code } });
@@ -421,7 +422,7 @@ describe('the phone wallet against stand-in servers', () => {
     expect(explain(e, 'en')).toMatch(/Your request is with AnomaPay.*do not do the same thing again now/);
     expect(explain(e, 'en')).not.toContain('fail');
     // The same money must not be offered for a second try while the first may still go through.
-    expect(wallet.usable(bal.unspent)).toEqual({ usable: [], settling: true });
+    expect(wallet.usable(bal.unspent)).toEqual({ usable: [], settling: true, torn: false });
     expect(world.submitted).toHaveLength(1);
   });
 
@@ -516,19 +517,17 @@ describe('the phone wallet against stand-in servers', () => {
     // The indexer keeps listing the record that was just spent for a few seconds. The wallet
     // must not offer it again in the meantime, and must say that something is still settling.
     const another = await owned(wallet, usdt, '7');
-    const after = wallet.usable([...bal.unspent, another]);
-    expect(after.usable).toEqual([another]);
-    expect(after.settling).toBe(true);
+    expect(wallet.usable([...bal.unspent, another])).toEqual({ usable: [another], settling: true, torn: true });
     // Gone from the list, but what the trade gave is not on it yet: the money must not look lost.
-    expect(wallet.usable([another]).settling).toBe(true);
+    expect(wallet.usable([another])).toEqual({ usable: [another], settling: true, torn: true });
     // The change and the coins that were bought. Neither the fee nor the helpers inside the trade belong to this account.
     expect(signed).toMatchObject({ used: bal.unspent.map(recordId), made: [expect.any(String), expect.any(String)], fee: 0.05 });
     const made = madeFor(sent, bal.unspent[0]);
     expect(made.map((r) => r.quantity).sort(upwards)).toEqual([toUnits('46.95', 18), BigInt(p.quote.minBuyAmount)].sort(upwards));
     // The names the phone wrote down before sending are the names of what is listed later.
     expect(signed!.made.sort()).toEqual(made.map(recordId).sort());
-    expect(wallet.usable([another, made[0]]).settling).toBe(true);
-    expect(wallet.usable([another, ...made])).toEqual({ usable: [another, ...made], settling: false });
+    expect(wallet.usable([another, made[0]])).toMatchObject({ settling: true, torn: true });
+    expect(wallet.usable([another, ...made])).toEqual({ usable: [another, ...made], settling: false, torn: false });
   });
 
   it('buys and sells every coin and stock on offer, each by its own address and number of decimals', async () => {
@@ -567,7 +566,7 @@ describe('the phone wallet against stand-in servers', () => {
     const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
     world.outcome = { status: 'failed', error: 'slippage' };
     await expect(wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step)).rejects.toThrow('slippage');
-    expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false });
+    expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false, torn: false });
   });
 
   it('"all" uses up the balance to the last unit, so nothing is left behind and there is one record less to prove', async () => {
@@ -692,7 +691,7 @@ describe('the phone wallet against stand-in servers', () => {
       expect(e).toBeInstanceOf(PendingError);
       // Whether AnomaPay has it is not known, and so not claimed.
       expect(explain(e, 'en')).toMatch(/It may or may not have reached AnomaPay\. .*do not do the same thing again now/);
-      expect(again.usable(theirs.unspent)).toEqual({ usable: [], settling: true });
+      expect(again.usable(theirs.unspent)).toEqual({ usable: [], settling: true, torn: false });
     }
     expect(taken).toBe(0);
   });
@@ -705,7 +704,7 @@ describe('the phone wallet against stand-in servers', () => {
     const no = wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, { shownFee: p.fee, accepted, handing: async () => Promise.reject(new Error('taken')) });
     await expect(no).rejects.toThrow('taken');
     expect([world.submitted, accepted.mock.calls]).toEqual([[], []]);
-    expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false });
+    expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false, torn: false });
   });
 
   it('names a request before handing it over, so that another opening of the app can find out how it ended', async () => {
@@ -733,17 +732,17 @@ describe('the phone wallet against stand-in servers', () => {
       // The app is opened again. It knows that the money is on its way, and asks with what was written down.
       const again = new Wallet(wallet.seed);
       again.patience = { total: 5000, pause: 2 };
-      expect(again.usable(bal.unspent)).toEqual({ usable: [], settling: true });
+      expect(again.usable(bal.unspent)).toEqual({ usable: [], settling: true, torn: false });
       world.outcome = { status: 'completed', transactionHash: '0xfeed' };
       expect(await again.outcome({ requestId: 'req-1', ...handed!, at: Date.now() }, step)).toEqual({ txHash: '0xfeed' });
       const made = madeFor(world.submitted[0], bal.unspent[0]);
-      expect(again.usable([]).settling).toBe(true);
-      expect(again.usable(made)).toEqual({ usable: made, settling: false });
+      expect(again.usable([])).toEqual({ usable: [], settling: true, torn: true });
+      expect(again.usable(made)).toEqual({ usable: made, settling: false, torn: false });
 
       // Had it failed, the money would be free again at once.
       world.outcome = { status: 'failed', error: 'slippage' };
       await expect(again.outcome({ requestId: 'req-1', ...handed!, at: Date.now() }, step)).rejects.toMatchObject(refusal('failed'));
-      expect(again.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false });
+      expect(again.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false, torn: false });
     } finally {
       vi.stubGlobal('localStorage', undefined);
     }
@@ -1085,12 +1084,12 @@ describe('the phone wallet against stand-in servers', () => {
       it('knows from its own request that the money is gone, for as long as that lasts and after a new start, too', async () => {
         const { seed, wallet, coin, at, arrives, right } = await bought();
         // Nothing of it is there to read yet: what was used up is left out, and something is still missing.
-        expect(await wallet.balances()).toMatchObject({ settling: true, unspent: [] });
+        expect(await wallet.balances()).toMatchObject({ settling: true, torn: true, unspent: [] });
         arrives();
         for (const [phone, later] of [[wallet, 0], [new Wallet(seed), 0], [wallet, 11], [new Wallet(seed), 11], [new Wallet(seed), 20 * 60]] as const) {
           vi.setSystemTime(at + later * MINUTE);
           const bal = await phone.balances();
-          expect([units(bal), bal.settling, bal.unspent.length], String(later)).toEqual([right, false, 2]);
+          expect([units(bal), bal.settling, bal.torn, bal.unspent.length], String(later)).toEqual([right, false, false, 2]);
           // And the past has a trade in it, not two gifts.
           expect(bal.past.map((s) => s.kind)).toEqual(['in', 'trade']);
           expect(bal.past[1]).toMatchObject({ hash: '0xb2', at, paid: { symbol: 'USDT', amount: expect.closeTo(10.05, 9) }, got: { symbol: 'PEPE' } });
@@ -1146,12 +1145,28 @@ describe('the phone wallet against stand-in servers', () => {
         for (const [later, settling] of [[0, true], [9, true], [11, false]] as const) {
           vi.setSystemTime(at + later * MINUTE);
           const bal = await other.balances();
-          expect([units(bal), bal.settling], String(later)).toEqual([wrong, settling]);
+          // What it can show is a mixture of before and after, and it knows that.
+          expect([units(bal), bal.settling, bal.torn], String(later)).toEqual([wrong, settling, settling]);
         }
         vi.setSystemTime(at + MINUTE);
         world.used = [marks(wallet, coin, 'b2', at)];
         const bal = await other.balances();
         expect([units(bal), bal.settling]).toEqual([right, false]);
+      });
+
+      it('goes on counting what a trade on its way has tied up, with what it cost, and offers none of it', async () => {
+        const { wallet, arrives, right } = await bought();
+        arrives();
+        const bal = await wallet.balances();
+        expect([bal.owned, bal.bySymbol]).toEqual([new Map(Object.entries(right)), new Map(Object.entries(right))]);
+        vi.useRealTimers();
+        const sale = await wallet.prepareSwap(pepe, usdt, 'all', bal);
+        wallet.patience = { total: 20, pause: 5 };
+        world.outcome = { status: 'pending' };
+        await expect(wallet.swap(pepe, usdt, sale.amount, sale.quote, bal.unspent, step, { shownFee: sale.fee })).rejects.toBeInstanceOf(PendingError);
+        const during = await wallet.balances();
+        expect([units(during), Object.fromEntries(during.owned), during.settling, during.torn]).toEqual([{ USDT: right.USDT }, right, true, false]);
+        expect(during.costs.get('PEPE')).toBeCloseTo(10.05, 9);
       });
 
       it('remembers its newest requests only', async () => {

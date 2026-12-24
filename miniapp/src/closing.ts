@@ -21,6 +21,13 @@ const nameOf = (l: Leg) => label(coin(l.symbol));
 /** What is given in a step, and so also the coin its fee is paid in. */
 export const givenOf = (w: What): Leg => ('paid' in w ? w.paid : w.kind === 'send' ? w.sent : w.amount);
 
+/** "10 USDT → 0.0114 BNB": what is given, and what comes of it. */
+export const dealOf = (w: What): string => {
+  const given = leg(givenOf(w).amount, givenOf(w).symbol);
+  if ('paid' in w) return `${given} → ${leg(w.got.amount, w.got.symbol)}`;
+  return w.kind === 'send' ? `${given} → ${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}` : given;
+};
+
 /** "Buying PEPE" */
 export function titleOf(w: What): string {
   const p = t().progress;

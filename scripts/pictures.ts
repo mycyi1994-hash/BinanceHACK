@@ -70,7 +70,7 @@ async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | '
   await p.locator('[data-do=coin]').first().waitFor();
   const home = await shot();
   await p.locator('#eyes [data-at="1"]').click();
-  await p.locator('.crowd').waitFor();
+  await p.locator('.level[data-level]').waitFor();
   const others = await shot();
   await p.locator('#eyes [data-at="0"]').click();
   await p.locator('[data-do=buy]').click();

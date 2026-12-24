@@ -10,7 +10,7 @@ interface Pair {
   baseToken?: { address?: unknown };
   priceUsd?: unknown;
   liquidity?: { usd?: unknown };
-  priceChange?: { h24?: unknown };
+  priceChange?: { h1?: unknown; h24?: unknown };
 }
 
 /** A price older than this is not shown as current. */
@@ -18,9 +18,11 @@ const LASTS_MS = 5 * 60_000;
 
 export interface Market {
   price: number;
-  /** Change over the last 24 hours in percent, when the source knows it. */
+  /** Change over the last 24 hours and over the last hour in percent, when the source knows it. */
   day?: number;
+  hour?: number;
 }
+const known = (change: unknown) => (Number.isFinite(change) ? (change as number) : undefined);
 
 /** A price this many times higher or lower than the last one has to be read twice before it counts. */
 const JUMP = 1.5;
@@ -64,7 +66,7 @@ export class DexScreenerPrices implements PriceSource {
     const out: Record<string, Market> = {};
     for (const symbol of symbols) {
       const hit = this.cache.get(symbol);
-      if (hit && this.age(hit.at) <= LASTS_MS) out[symbol] = { price: hit.price, day: hit.day };
+      if (hit && this.age(hit.at) <= LASTS_MS) out[symbol] = { price: hit.price, day: hit.day, hour: hit.hour };
     }
     return out;
   }
@@ -104,15 +106,14 @@ export class DexScreenerPrices implements PriceSource {
       const address = String(p?.baseToken?.address).toLowerCase();
       const price = Number(p?.priceUsd);
       const liquidity = Number(p?.liquidity?.usd) || 0;
-      const day = p?.priceChange?.h24;
       // Several pools trade the same token: trust the deepest one.
-      if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: typeof day === 'number' ? day : undefined });
+      if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: known(p?.priceChange?.h24), hour: known(p?.priceChange?.h1) });
     }
     const found = tokens.flatMap((t) => {
       const m = best.get(t.address.toLowerCase());
       return m ? [{ symbol: t.symbol, m }] : [];
     });
-    for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, at: this.now() });
+    for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, hour: m.hour, at: this.now() });
     return found.length;
   }
 
