@@ -1,13 +1,13 @@
 // The last look before money moves: AnomaPay's real price and how good it is, the fee, what others
 // will see of it and how easily they could tell whose it is. A trade from the trade screen and an
 // order from the chat end here in the same way.
-import { WORDS } from '../../../src/bot/texts';
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { FeeRose } from '../../../src/core/request';
+import { SHARED } from '../../../src/core/shared-words';
 import { quoteIsFresh } from '../../../src/core/swap';
 import type { Better } from '../../../src/core/trail';
-import { sharesOf } from '../amount';
+import { mostOf } from '../amount';
 import { askSoon } from '../bot';
 import { now } from '../clock';
 import { orderNow, titleOf } from '../closing';
@@ -18,7 +18,7 @@ import { log } from '../log';
 import { type Page, type Screen, back, changing, needsArrow, restart, show, toast, turnInto } from '../nav';
 import type { PracticeWallet } from '../practice';
 import type { Wanted } from '../purse';
-import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
+import { askToBeTold, countFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, explain, raw, reassure } from '../trouble';
@@ -71,7 +71,7 @@ export interface Answers {
 /** `yes`: the id of the large button. `stop`: how the way out is called where somebody is asked a second time. */
 export function answers(page: Page, yes: string, no: { text: string; stop: string; act: () => unknown }, better: Partial<Record<Better, () => unknown>>): Answers {
   const [large, small] = [changing(page.el(yes)), changing(page.el('no'))];
-  const { b } = WORDS[state.lang];
+  const { b } = SHARED[state.lang];
   let doubtful = false;
   let other: Better | undefined;
   /** What the small button is for right now. A button that is told the same again would rest again. */
@@ -111,9 +111,6 @@ export function onceMore({ yes, doubt }: Answers, e: unknown, load: () => Promis
     return load();
   });
 }
-
-/** Not quite all of it, as the button for it on the screen with the amount has it. */
-export const mostOf = (have: bigint | undefined, token: TokenInfo, price?: number): bigint => sharesOf(have ?? 0n, token, price).find((q) => q.n < 100 && q.n > 50)!.units;
 
 /**
  * An order may have run out, or been cancelled in the chat, while this screen was open. Better to
@@ -169,7 +166,7 @@ export const review = (ask: Ask): Screen => () => {
     const [price, much] = gap() >= WORSE ? [w.gap(share(gap())), gap() >= MUCH_WORSE] : less >= WORSE ? [w.worse(share(less)), true] : ['', false];
     const part = d.feeGiven / d.given;
     const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
-    const fee = part > HIGH_FEE ? w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`) : '';
+    const fee = part > HIGH_FEE ? w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`, share(FINE_FEE)) : '';
     // Both say what gets lost on the way, so they stand in one box.
     const lost = price || fee ? remark('alert', [price, fee].filter(Boolean).join(' '), much ? 'bad' : 'warn') : '';
     const blind = !price && !practice && !market ? remark('alert', w.noMarket) : '';
@@ -183,8 +180,11 @@ export const review = (ask: Ask): Screen => () => {
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
     return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give)}${half(w.gets, p?.received, get, against())}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
   };
-  /** Of a few cents there is no "nearly all": the fee would take the rest. */
-  const most = () => mostOf(p!.balances.bySymbol.get(give), p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
+  /** Nearly all there is, if that is less than this. Of a few cents the fee would take the rest, and after several purchases it can still be all of one. */
+  const most = () => {
+    const units = mostOf(p!.balances.bySymbol.get(give) ?? 0n, p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
+    return numberOf(units, p!.sell) < p!.given ? units : 0n;
+  };
   const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
   const { yes, doubt, instead } = answers(page, 'approve', out, {
     wait: async () => {
@@ -231,9 +231,9 @@ export const review = (ask: Ask): Screen => () => {
   /** Takes in a price, and next to it what the coin costs elsewhere. */
   const take = async (work: Promise<Prepared>): Promise<Prepared> => {
     const elsewhere = practice ? undefined : money.chain().then((chain) => marketSoon(chain, [symbol], 4000)).then((m) => m[symbol]?.price, () => undefined);
-    const [d, now] = await Promise.all([work, elsewhere]);
-    market = now;
-    return (p = d);
+    const [found, price] = await Promise.all([work, elsewhere]);
+    market = price;
+    return (p = found);
   };
   const load = async (): Promise<void> => {
     yes(w.getting, 'go');
@@ -286,7 +286,8 @@ export const review = (ask: Ask): Screen => () => {
           return ready();
         }
       }
-      if (page.live) begin(p!);
+      // The fee that was seen stays the ceiling, also when the price was asked anew.
+      if (page.live) begin({ ...p!, fee: seen.fee });
     } catch (e) {
       if (!page.live) return;
       if (!(e instanceof FeeRose)) return wrong(e, true);
@@ -310,7 +311,7 @@ export const review = (ask: Ask): Screen => () => {
 
   page.acts({ log: logSheet, explain: () => found?.explain() });
   void load();
-  void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {
+  void countFor(money).then((marks) => {
     counted = { marks };
     if (page.live) draw();
   });

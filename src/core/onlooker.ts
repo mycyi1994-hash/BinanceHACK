@@ -1,9 +1,9 @@
 // What anybody finds out about an address on BNB Chain: what lies there, since when it is in use, and
 // what came in and was traded last. The web page lets people try that with an address of their own.
 // All of it comes from public nodes, which answer the same to everybody.
-import { type ChainSettings, isNameless, numberOf } from './config.js';
+import { type ChainSettings, type Leg, isNameless, numberOf } from './config.js';
 import { ADDRESS_NODES, BNB_OF, Busy, type Fetch, MULTICALL, PAST_NODE, type Question, apart, askNode, together, word } from './nodes.js';
-import type { Leg } from './outside.js';
+import { pause } from './patience.js';
 
 // ---------- what somebody has put into the field ----------
 
@@ -57,7 +57,6 @@ const READ = 60;
 const LAST = 3;
 
 const hex = (n: number) => `0x${n.toString(16)}`;
-const pause = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms));
 /** What a node that is too busy will not answer now, it may answer in a moment. */
 async function patiently(ask: () => Promise<unknown[]>): Promise<unknown[]> {
   for (let tries = 1; ; tries++)

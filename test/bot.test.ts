@@ -3,12 +3,12 @@ import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator, reasonOf } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { signInitData, verifyInitData } from '../src/bot/telegram-auth.js';
 import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
-import { applyFill, DEFAULT_RULES, limitBroken, lineHits } from '../src/core/rules.js';
-import { signInitData, verifyInitData } from '../src/core/telegram-auth.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
+import { DEFAULT_RULES, RULE_CHOICES, type Rules, applyFill, isRule, limitBroken, lineHits } from '../src/core/rules.js';
 import { remember } from '../src/core/trail.js';
 import { counter } from './counted.js';
 import { told } from './told.js';
@@ -34,7 +34,7 @@ const find = (r: Reply[], label: string) => {
 /** `others`: so many hidden records everybody else adds in an hour, from `since` on. Without it nobody could count. */
 function setup({ others, since = START, ...o }: Partial<EngineOptions> & { others?: number; since?: number } = {}) {
   let now = START;
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const store = new Store();
   const crowd = others === undefined ? undefined : counter(() => now, since, others);
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, crowd, mode: 'practice', now: () => now, ...o });
@@ -83,6 +83,23 @@ describe('the person’s own limits', () => {
     expect(applyFill([{ ...pos[0], alerted: true, cheered: true }], { side: 'buy', symbol: 'PEPE', amount: 1, cash: 1 })[0]).toMatchObject({ alerted: false, cheered: false });
     expect(applyFill(pos, { side: 'sell', symbol: 'PEPE', amount: 1500, cash: 50 })).toEqual([]);
   });
+  it('takes every limit and line that it offers', () => {
+    const offered = Object.entries(RULE_CHOICES).flatMap(([rule, values]) => [...values, null].map((value) => ({ rule, value })));
+    expect(offered.filter(({ rule, value }) => !isRule(rule, value))).toEqual([]);
+    for (const [rule, value] of Object.entries(DEFAULT_RULES)) expect(RULE_CHOICES[rule as keyof Rules]).toContain(value);
+  });
+  it('speaks when a line is reached to the cent, although to a computer 9 is not quite ten percent less than 10', () => {
+    expect((9 / 10 - 1) * 100).toBeGreaterThan(-10);
+    expect((6 / 5 - 1) * 100).toBeLessThan(20);
+    /** What a coin that cost so much and is worth so much now sets off. */
+    const line = (own: Partial<Rules>, cost: number, value: number) => lineHits({ ...DEFAULT_RULES, ...own }, [{ symbol: 'PEPE', amount: 1, cost }], () => value)[0]?.line;
+    for (let cost = 1; cost <= 60; cost++) {
+      for (const pct of RULE_CHOICES.stopLossPct) expect([0, 0.01].map((less) => line({ stopLossPct: pct }, cost, (cost * (100 - pct + less)) / 100))).toEqual(['stop', undefined]);
+      for (const pct of RULE_CHOICES.takeProfitPct) expect([0, 0.01].map((less) => line({ takeProfitPct: pct }, cost, (cost * (100 + pct - less)) / 100))).toEqual(['profit', undefined]);
+    }
+    // What a sale has left over is worth less than the fee for selling it as well.
+    expect([0.04, 0.06].map((cost) => line({}, cost, cost / 2))).toEqual([undefined, 'stop']);
+  });
 });
 
 describe('telegram mini app sign-in data', () => {
@@ -92,7 +109,10 @@ describe('telegram mini app sign-in data', () => {
     expect(verifyInitData(data, token)).toMatchObject({ ok: true, user: { id: 42 } });
     expect(verifyInitData(data, 'other:TOKEN')).toMatchObject({ ok: false, reason: 'bad-signature' });
     expect(verifyInitData(data.replace('%22id%22%3A42', '%22id%22%3A43'), token)).toMatchObject({ ok: false, reason: 'bad-signature' });
-    expect(verifyInitData(signInitData({ id: 42 }, token, 1_000_000), token)).toMatchObject({ ok: false, reason: 'expired' });
+    // It is good for a day, to the minute.
+    const [day, now] = [24 * 3600, Date.now() / 1000];
+    expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day + 60)), token)).toMatchObject({ ok: true });
+    expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day - 60)), token)).toMatchObject({ ok: false, reason: 'expired' });
     expect(verifyInitData('user=x', token)).toMatchObject({ ok: false, reason: 'malformed' });
   });
 });
@@ -148,7 +168,7 @@ describe('trying it with pretend money', () => {
     expect(store.user(1).practice!.cash).toBe(100); // nothing happens before approval
     r = await press(r, 'Approve');
     // As with AnomaPay the fee comes on top: 25 USDT are turned into coins, a little more is paid.
-    const coins = 25 / PRACTICE_PRICES.PEPE;
+    const coins = 25 / MADE_UP_PRICES.PEPE;
     expect(said(r)).toContain('Your purchase is done');
     expect(said(r)).toMatch(/<\/b>\n25 USDT → [\d,]+ PEPE\nLeft to spend: 74\.97 USDT\n/);
     // Nothing of it stands in the public record, so there is nothing to open there either.
@@ -166,7 +186,7 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toContain('💵 Cash: 74.97 USDT\n🐸 PEPE: 25 USDT, −0.1%');
 
     expect(await round(engine)).toEqual([]);
-    prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
+    prices.set('PEPE', MADE_UP_PRICES.PEPE * 0.88);
     const alerts = await round(engine);
     expect(alerts).toHaveLength(1);
     expect(alerts[0].reply.text).toContain('is down 12.1%');
@@ -180,7 +200,7 @@ describe('trying it with pretend money', () => {
     // Only the first trade explains the bar.
     expect(said(r)).not.toContain('where the black bar is');
     expect(store.user(1).practice!.positions).toEqual([]);
-    expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * PRACTICE_PRICES.PEPE * 0.88 - 2 * PRACTICE_FEE, 9);
+    expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * MADE_UP_PRICES.PEPE * 0.88 - 2 * PRACTICE_FEE, 9);
   });
 
   it('works the same in Korean, typed', async () => {
@@ -198,12 +218,34 @@ describe('trying it with pretend money', () => {
     const { engine, prices, press, practising } = setup();
     await practising();
     await press(await engine.onText(1, 'buy 10 tesla'), 'Approve');
-    prices.set('TSLAB', PRACTICE_PRICES.TSLAB * 1.6);
+    prices.set('TSLAB', MADE_UP_PRICES.TSLAB * 1.6);
     const alerts = await round(engine);
     expect(alerts.map((a) => a.reply.text).join()).toContain('Tesla (TSLAB) is up 59.6%');
     expect(await round(engine)).toEqual([]);
     const kept = await press([alerts[0].reply], 'Keep it');
     expect(said(kept)).toContain('Tesla (TSLAB) stays');
+  });
+
+  it('gives more of it when asked on the phone, and takes less than a dollar for an order', async () => {
+    const { engine, store, press, practising } = setup();
+    await practising();
+    await press(await engine.onText(1, 'buy $0.5 pepe'), 'Approve');
+    expect(store.user(1).practice).toMatchObject({ cash: 100 - 0.5 - PRACTICE_FEE, positions: [{ symbol: 'PEPE' }] });
+    engine.practice(1, 'top');
+    expect(store.user(1).practice!.cash).toBeCloseTo(200 - 0.5 - PRACTICE_FEE, 9);
+  });
+
+  it('asks about the sale of everything with other words than about that of a part', async () => {
+    for (const [lang, all, half, near] of [['en', 'Sell all your Pepe (PEPE)', 'Sell 50% of your Pepe (PEPE)', /rounded/], ['ko', '전부 판매', '50% 판매', /딱 떨어지게/]] as const) {
+      const { engine, press, practising } = setup();
+      await practising(lang);
+      await press(await engine.onText(1, 'buy 10 pepe'), lang === 'en' ? 'Approve' : '승인');
+      const [whole, part] = [said(await engine.onButton(1, 'sell:f:PEPE:100:p')), said(await engine.onButton(1, 'sell:f:PEPE:50:p'))];
+      expect(whole).toContain(all);
+      expect(whole).not.toMatch(near);
+      expect(part).toContain(half);
+      expect(part).toMatch(near);
+    }
   });
 
   it('leaves a message about money where it is when one of its buttons is pressed', async () => {
@@ -224,8 +266,8 @@ describe('trying it with pretend money', () => {
     const ticked = async (rule: string) => (await engine.onButton(1, `rule:${rule}`))[0].buttons!.flat().map((b) => b.text).filter((t) => t.startsWith('✓'));
     expect(await ticked('maxPerTrade')).toEqual(['✓ 100']);
     expect(await ticked('stopLossPct')).toEqual(['✓ −10%']);
-    await engine.onButton(1, 'set:maxPerTrade:off');
-    await engine.onButton(1, 'set:stopLossPct:20');
+    // What has been chosen holds from then on, and the page says so.
+    for (const [data, value] of [['set:maxPerTrade:off', 'no limit'], ['set:stopLossPct:20', '−20%']]) expect(said(await engine.onButton(1, data)).replace(/\n/g, ' '), data).toMatch(new RegExp(`^Changed\\..*${value}`));
     expect(await ticked('maxPerTrade')).toEqual(['✓ No limit']);
     expect(await ticked('stopLossPct')).toEqual(['✓ −20%']);
     // A number typed on the phone need not be one of the choices.
@@ -370,6 +412,16 @@ describe('price alerts', () => {
     expect(said(r)).toContain('None yet');
     expect(store.user(1).alerts).toEqual([]);
   });
+  it('start from the price of now when they are made with buttons, and say so when there is none', async () => {
+    const { engine, prices, practising } = setup();
+    await practising();
+    expect(said(await engine.onButton(1, 'alert:c:PEPE'))).toContain('0.0000094');
+    vi.spyOn(prices, 'prices').mockResolvedValue({});
+    const [without] = await engine.onButton(1, 'alert:c:PEPE');
+    expect(without.text).not.toMatch(/NaN|undefined|object/);
+    // One press asks again.
+    expect(without.buttons![0]).toMatchObject([{ data: 'alert:c:PEPE' }]);
+  });
   it('stop at twenty', async () => {
     const { engine, practising } = setup();
     await practising();
@@ -420,6 +472,25 @@ describe('scheduled buys', () => {
     expect(store.user(1).plans![0]).toMatchObject({ every: 'week', weekday: 2, nextAt: Date.UTC(2026, 11, 22, 9), practice: true });
     engine.setZone(1, 'Asia/Seoul'); // where nine o'clock on Tuesday has passed already
     expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 29, 0));
+  });
+
+  it('are there once, however often the same one is asked for. One at another time is another one', async () => {
+    const { engine, store, practising } = setup();
+    await practising();
+    const [when, one] = [['every day at 8:30', 'every day at 8:45', 'every day at 9:30', 'every monday at 8:30', 'every tuesday at 8:30', 'every month on the 1st', 'every month on the 2nd'], 'buy 5 bnb'];
+    const all = [...when.map((x) => `${one} ${x}`), 'buy 6 bnb every day at 8:30', 'buy 5 tesla every day at 8:30'];
+    for (let i = 0; i < 2; i++) {
+      for (const words of all) await engine.onText(1, words);
+      expect(store.user(1).plans).toHaveLength(all.length);
+    }
+  });
+
+  it('keep the time that was named while the coin is still being looked for', async () => {
+    const { engine, store, press, practising } = setup();
+    await practising();
+    await press(await engine.onText(1, 'buy 5 every monday at 8'), 'Memecoins');
+    await engine.onText(1, 'pepe');
+    expect(store.user(1).plans).toMatchObject([{ symbol: 'PEPE', amount: 5, every: 'week', weekday: 1, hour: 8, minute: 0 }]);
   });
 
   it('come at another minute each time, within the hour that was named, and never before it', async () => {

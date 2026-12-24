@@ -180,11 +180,11 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]], asks: { purpose: 'alert', token } };
   }
 
-  /** The price to wait for. "Up 10 dollars" is a distance, unless 10 dollars is about what the coin costs: then it is the price. */
+  /** The price to wait for. "Up 10 dollars" is a distance, unless 10 dollars is about what the coin costs: then it is the price. But nothing can rise to less than it costs. */
   function targetOf({ price, pct, when, move }: Omit<Line, 'token'>, px: number): number {
     const way = when === 'below' ? -1 : 1;
     if (price === undefined) return px * (1 + (way * pct!) / 100);
-    return move && price < px / 2 ? px + way * price : price;
+    return move && (price < px / 2 || (way > 0 && price <= px)) ? px + way * price : price;
   }
 
   const isFar = (target: number, px: number) => target > px * FAR || target < px / FAR;
@@ -194,7 +194,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const w = words(u);
     const { token } = ask;
     const c = coin(u, token.symbol);
-    if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts, buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
+    if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts(MAX_ALERTS), buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { text: noPrice(u, token.symbol), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
     const target = targetOf(ask, px);
@@ -202,10 +202,11 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const when = ask.when ?? (target >= px ? 'above' : 'below');
     if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
     if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]] };
-    // Pressed twice, or asked for again: one is enough. "Up 10%" is not quite the same price a second later.
-    const slack = ask.price === undefined ? 5e-3 : 1e-9;
-    const kept = u.alerts?.find((a) => a.symbol === token.symbol && a.when === when && Math.abs(a.price / target - 1) < slack);
-    const alert: PriceAlert = kept ?? { id: newShortId(), symbol: token.symbol, when, price: target, from: px, setAt: clock() };
+    // Pressed twice, or asked for again: one is enough. "Up 10%" and "up 10 dollars" are not quite the
+    // same price a second later, but the same way from a price that has hardly moved.
+    const near = (x: number, y: number, by = 1e-9) => Math.abs(x / y - 1) < by;
+    const kept = u.alerts?.find((a) => a.symbol === token.symbol && a.when === when && (near(a.price, target) || (near(a.from, px, 5e-3) && near(a.price, targetOf(ask, a.from)))));
+    const alert: PriceAlert = kept ?? { id: newShortId(), symbol: token.symbol, when, price: target, from: px };
     if (!kept) store.update(u.id, (x) => (x.alerts = [...(x.alerts ?? []), alert]));
     return {
       text: head + w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (ask.odd ? w.oddWords(ask.odd) : ''),
@@ -297,7 +298,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     // Pressed twice, or asked for again: one is enough.
     const same = (u.plans ?? []).find((p) => p.symbol === token.symbol && p.amount === spend && p.every === every && p.hour === hour && p.minute === minute && p.weekday === weekday && p.monthday === monthday && (p.practice === true) === practice);
     if (same) return planIsSet(u, same);
-    if ((u.plans ?? []).length >= MAX_PLANS) return { text: w.tooManyPlans, buttons: [[{ text: w.b.plans, data: 'plans' }]] };
+    if ((u.plans ?? []).length >= MAX_PLANS) return { text: w.tooManyPlans(MAX_PLANS), buttons: [[{ text: w.b.plans, data: 'plans' }]] };
     const { maxPerTrade } = u.rules;
     if (maxPerTrade !== null && spend > maxPerTrade) {
       const fits = asTyped(maxPerTrade, false, true);

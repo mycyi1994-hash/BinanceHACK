@@ -11,7 +11,7 @@ export const RECORDS_PER_TRADE = 4;
  * What other people do there is mostly putting money in and paying one another, hardly ever a trade.
  * Counted over ten days of December 2026: about two records for each such step.
  */
-export const RECORDS_PER_STEP = 2;
+const RECORDS_PER_STEP = 2;
 export const stepsIn = (records: number): number => Math.round(records / RECORDS_PER_STEP);
 /** From this many records by other people in between, the bot calls it a good moment. */
 export const GOOD_COMPANY = 20;
@@ -22,17 +22,16 @@ export const CROWD = 100;
 /** Two steps within so many minutes are easy to put together, whoever else was there. */
 export const SOON = 30;
 /** And a step so many minutes after a deposit is, when nobody knows whether anybody else was there. */
-export const SOON_ALONE = 360;
+const SOON_ALONE = 360;
 
 export type Level = 'easy' | 'possible' | 'hard';
 
 /** What ties two steps together, the most telling first. The last two say what stands between them. */
 export const CLUES = ['number', 'soon', 'alone', 'size', 'coin', 'few', 'crowd'] as const;
 /**
- * `number`: the same odd number stands in both, or exactly a half or a quarter of it. `soon`:
- * minutes apart. `alone`: hardly anybody else was there in between. `size`: about the same amount.
- * `coin`: only the same coin. `few`: not many others were there, or nobody could count them.
- * `crowd`: many others were.
+ * `number`: the same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`:
+ * hardly anybody else was there in between. `size`: about the same amount. `coin`: only the same
+ * coin. `few`: not many others were there, or nobody could count them. `crowd`: many others were.
  */
 export type Clue = (typeof CLUES)[number];
 

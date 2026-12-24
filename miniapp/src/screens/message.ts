@@ -1,9 +1,10 @@
 // A screen that says one thing and offers what to do about it: an order that is gone, a step that
 // failed, a phone without the key. And the log, for when something has to be looked into.
 import { diagnostics } from '../log';
-import { type Page, type Screen, copyText, needsArrow, restart, sheet, show } from '../nav';
-import { t } from '../state';
+import { type Page, type Screen, copyText, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { state, t } from '../state';
 import { closeApp, inTelegram } from '../telegram';
+import { explain } from '../trouble';
 import { type Icon, type PillKind, blank, esc, icon, pill, topRow } from '../ui';
 import { home } from './home';
 
@@ -40,6 +41,10 @@ export const message = (m: Message): Screen => () => {
   if (m.log) page.acts({ log: logSheet });
   m.open?.(page);
 };
+
+/** Something went wrong before there was anything to show: why, and once more. `out`: the other way on. */
+export const broken = (e: unknown, out: Way): Screen =>
+  message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, out], log: true });
 
 /** Out of something that began in the chat: back there. In a browser there is no chat behind the page. */
 export const toChat = (): Way => (inTelegram ? { id: 'chat', text: t().receipt.toChat, go: closeApp } : toAccount());

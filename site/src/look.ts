@@ -3,11 +3,10 @@
 import { barOf, esc, icon, kv } from '../../miniapp/src/marks';
 import { dateText } from '../../src/bot/texts';
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
-import { CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, dollars, shortAddress } from '../../src/core/format';
-import type { Lang } from '../../src/core/lang';
+import { type Leg, CASH_SYMBOL, isNameless } from '../../src/core/config';
+import { amount, cash, held, shortAddress } from '../../src/core/format';
+import { type Lang, datesIn } from '../../src/core/lang';
 import type { Deed, Found } from '../../src/core/onlooker';
-import type { Leg } from '../../src/core/outside';
 import { SITE } from './texts';
 
 /** One line of a row: "Dec 24, 07:18", and then what happened. */
@@ -84,18 +83,17 @@ export function ownTrades(lang: Lang, own: Own): Seen {
     title: w.own.title,
     text: w.own.text,
     rows: [
-      { label: w.in, lines: [{ text: `${own.came} USDT` }], left: w.into(`${own.came} USDT`) },
+      { label: w.in, lines: [{ text: `${cash(own.came)} USDT` }], left: w.into(`${cash(own.came)} USDT`) },
       { label: w.trades, lines: [...own.trades.slice(0, MOST).map((t) => ({ at: t.at, text: `${some(t.paid, lang)} → ${some(t.got, lang)}` })), ...more] },
-      { label: w.holds, lines: own.holds.map((l) => ({ text: some(l, lang) })) },
+      { label: w.holds, lines: own.holds.filter((l) => l.amount > 0).map((l) => ({ text: some(l, lang) })) },
       { label: w.result, lines: [{ text: own.change }] },
     ],
   };
 }
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const inWords = (at: number, lang: Lang, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', o).format(at);
 /** "Dec 24, 07:18" in the last months, "Mar 3, 2023" before that. */
-const dayOf = (at: number, lang: Lang): string => (Date.now() - at < 300 * 86_400_000 ? dateText(at, zone(), lang) : inWords(at, lang, { year: 'numeric', month: 'short', day: 'numeric' }));
+const dayOf = (at: number, lang: Lang): string => (Date.now() - at < 300 * 86_400_000 ? dateText(at, zone(), lang) : datesIn(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(at));
 
 /** The largest first; what has no price stands at the end, in the order of the list. */
 function holding(found: Found, prices: Record<string, number>, w: (typeof SITE)[Lang]['look'], lang: Lang): Row[] {
@@ -108,7 +106,7 @@ function holding(found: Found, prices: Record<string, number>, w: (typeof SITE)[
   return [
     { label: w.holds, lines: lines.length ? lines : [{ text: w.none }] },
     // Coins that are not on AnomaPay's list are not counted, so it is this much or more.
-    ...(sum >= 0.01 ? [{ label: w.worth, lines: [{ text: w.atLeast(dollars(sum)) }] }] : []),
+    ...(sum >= 0.01 ? [{ label: w.worth, lines: [{ text: w.atLeast(held.dollars(sum)) }] }] : []),
   ];
 }
 
@@ -119,7 +117,7 @@ export function whatIsThere(lang: Lang, address: string, found: Found, prices: R
   // Nobody has ever sent anything there or from there. What a contract pays out in BNB leaves no transfer, and a contract itself sends nothing.
   if (past && past.since === undefined && sent === 0 && !found.holds.length) return nothing(lang, w.never.title, w.never.text(inOne(address)));
   const link = explorer(address, w.found.link);
-  const since = past?.since === undefined ? undefined : inWords(past.since, lang, { year: 'numeric', month: 'long' });
+  const since = past?.since === undefined ? undefined : datesIn(lang, { year: 'numeric', month: 'long' }).format(past.since);
   const came = (past?.came ?? []).map((d) => ({ at: dayOf(d.at, lang), text: all(d.got, lang) }));
   const did = (past?.did ?? []).map((d: Deed) => ({ at: dayOf(d.at, lang), text: d.got.length ? `${all(d.paid, lang)} → ${all(d.got, lang)}` : w.gone(all(d.paid, lang)) }));
   return {

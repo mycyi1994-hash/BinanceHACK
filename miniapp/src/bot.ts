@@ -1,6 +1,6 @@
 // Talking to the bot's own server. Only inside Telegram: in an ordinary browser there is no bot
 // behind the app, and nothing here is called.
-import { inTime } from '../../src/core/patience';
+import { inTime, pause } from '../../src/core/patience';
 import { isBook } from '../../src/core/practice';
 import { RULE_CHOICES, isRule } from '../../src/core/rules';
 import { log } from './log';
@@ -121,12 +121,12 @@ export const newName = (): string => Array.from(crypto.getRandomValues(new Uint8
  */
 export async function insist<T>(path: string, body: { id: string; [more: string]: unknown } | undefined, ms: number, limit?: number): Promise<T> {
   const until = performance.now() + ms;
-  for (let pause = 500; ; pause *= 2) {
+  for (let rest = 500; ; rest *= 2) {
     try {
       return await ask<T>(path, body, limit);
     } catch (e) {
-      if (saidNo(e) || performance.now() + pause > until) throw e;
-      await new Promise((ok) => setTimeout(ok, pause));
+      if (saidNo(e) || performance.now() + rest > until) throw e;
+      await pause(rest);
     }
   }
 }

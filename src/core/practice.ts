@@ -5,6 +5,9 @@ import { CASH_SYMBOL } from './config.js';
 import { type Position, applyFill } from './rules.js';
 import { type Step, remember } from './trail.js';
 
+/** There is less in the account than the step needs. */
+export class NotEnough extends Error {}
+
 export const PRACTICE_GRANT = 100;
 /** Kept from every practice trade and payment, in cash: about what AnomaPay keeps from a real one. */
 export const PRACTICE_FEE = 0.026;
@@ -46,11 +49,11 @@ export const practiceFee = (price: number): number => PRACTICE_FEE / price;
  * How much of what was asked for really goes out: like in a real account the fee comes on top, in
  * the same coin, and only "all of it" has to make room for it. Throws when there is not enough.
  */
-export function practiceFit(have: number, wanted: number, fee: number): number {
+function practiceFit(have: number, wanted: number, fee: number): number {
   // "All of it" may differ from what is there in the last digit.
-  if (!(wanted > 0) || !(fee >= 0) || wanted > have * (1 + 1e-9)) throw new Error('not-enough');
+  if (!(wanted > 0) || !(fee >= 0) || wanted > have * (1 + 1e-9)) throw new NotEnough('not-enough');
   const goes = Math.min(wanted, have - fee);
-  if (!(goes > 0)) throw new Error('not-enough');
+  if (!(goes > 0)) throw new NotEnough('not-enough');
   return goes;
 }
 

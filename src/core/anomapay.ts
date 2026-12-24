@@ -10,7 +10,7 @@
 // estimateDuration is written from the official app's code and not yet seen answering.
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';
-import { inTime } from './patience.js';
+import { inTime, pause } from './patience.js';
 
 export const BACKEND_URL = 'https://pay.v2.prod.heliax.app';
 export const INDEXER_URL = 'https://galileo.v2.prod.heliax.app';
@@ -221,7 +221,7 @@ export class AnomaPayBackend {
       }
       misses = r ? 0 : misses + 1;
       if (performance.now() > deadline) throw new PendingError(requestId, stage || undefined);
-      await new Promise((ok) => setTimeout(ok, Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000)));
+      await pause(Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000));
     }
   }
 

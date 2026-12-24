@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring, isValidPayAddress } from '@anomaorg/anoma-app-sdk';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { toWire, type SwapQuote } from '../src/core/anomapay.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, parseAmount, toUnits, tradableTokens } from '../src/core/config.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { settleFee, signedBy } from '../src/core/request.js';
 import { bestQuote, quoteExpiresAt, quoteIsFresh, swapRequestBuilder } from '../src/core/swap.js';
 
@@ -40,7 +40,7 @@ describe('settings snapshot', () => {
     expect(parseAmount(' 2,500.5 ', 18)).toBe(25005n * 10n ** 17n);
     expect(parseAmount('1,234,567', 0)).toBe(1234567n);
     expect(parseAmount('12.5', 18)).toBe(125n * 10n ** 17n);
-    for (const unclear of ['2,5', '1,00', '1,0000', '1.000,5', ',5', '', 'abc', '-3']) expect(() => parseAmount(unclear, 18), unclear).toThrow('Not a plain number');
+    for (const unclear of ['2,5', '0,123', '1,00', '1,0000', '1.000,5', ',5', '', 'abc', '-3']) expect(() => parseAmount(unclear, 18), unclear).toThrow('Not a plain number');
   });
 
   it('knows when a price has run out, whether the provider counts in seconds or milliseconds', () => {
@@ -69,7 +69,15 @@ describe('account (official toolkit, offline)', () => {
     expect(payAddressOf(keyringFromSeed(seed))).toBe(a);
     expect(payAddressOf(keyringFromSeed(newSeed()))).not.toBe(a);
     expect(depositAccountFromSeed(seed).address).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    expect(depositAccountFromSeed(seed).address).toBe(depositAccountFromSeed(seed).address);
+    expect(depositAccountFromSeed(seed).address).not.toBe(depositAccountFromSeed(newSeed()).address);
+  });
+
+  it('is made of 32 bytes and nothing else', () => {
+    for (const n of [0, 16, 31, 33, 64]) {
+      const seed = new Uint8Array(new ArrayBuffer(n));
+      expect(() => keyringFromSeed(seed), `${n}`).toThrow('32 bytes');
+      expect(() => depositAccountFromSeed(seed), `${n}`).toThrow('32 bytes');
+    }
   });
 
   it('gives the bot keys to look, and leaves the signing key out', () => {

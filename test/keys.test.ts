@@ -130,6 +130,18 @@ describe('the key on this phone', () => {
     expect(await recall(NAME, fits)).toEqual({ silent: [], asleep: false });
   });
 
+  it('may have others next to it, as long as a place gives no answer', async () => {
+    telegram();
+    await keep(NAME, A);
+    await keep(NAME, B);
+    expect(await othersOf(NAME, B, fits)).toEqual({ keys: [A], asleep: false, silent: false });
+    secure.mood = 'silent';
+    expect(await waited(othersOf(NAME, B, fits))).toEqual({ keys: [], asleep: false, silent: true });
+    // "I have no such storage" is an answer.
+    secure.mood = 'unsupported';
+    expect(await othersOf(NAME, B, fits)).toMatchObject({ silent: false });
+  });
+
   it('waits once for silent places, not once for each', async () => {
     telegram();
     secure.mood = device.mood = 'silent';
@@ -203,7 +215,7 @@ describe('the key on this phone', () => {
     device.kept.clear();
     browser.clear();
     expect(await wake(NAME, fits)).toEqual({ value: C, kept: 'secure' });
-    expect(await othersOf(NAME, C, fits)).toEqual({ keys: [], asleep: true });
+    expect(await othersOf(NAME, C, fits)).toEqual({ keys: [], asleep: true, silent: false });
     // A further account does not write over what sleeps there.
     expect(await keep(NAME, D)).toBe('device');
     await wakeOthers(NAME);

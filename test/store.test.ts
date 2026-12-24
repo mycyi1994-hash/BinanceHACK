@@ -5,11 +5,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 
 const chain = chainOf(SNAPSHOT);
 const text = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
@@ -107,7 +107,7 @@ describe('what lies on the disk', () => {
     const account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: 'x', createdAt: 1 };
     writeFileSync(file, JSON.stringify({ users: { 5: { ...person, account }, 6: person }, orders: { a: { id: 'a', userId: 5, side: 'buy', symbol: 'PEPE', sellAmount: '10', expected: '1', status: 'pending', createdAt: now, expiresAt: now + 60_000 } } }));
     const store = new Store(file);
-    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
     engine.see(5, 'en');
     for (const said of ['menu', 'balance', 'limits', 'alerts', 'plans', 'eye', 'deposit', 'withdraw', 'sell', 'buy 10 pepe', 'cancel', 'practice']) expect(text(await engine.onText(5, said)), said).not.toMatch(/undefined|NaN|null/);
     expect(text(await engine.onText(5, 'limits'))).toContain('Tell me when a coin rises: +50%');
@@ -240,7 +240,7 @@ describe('what a person wants gone', () => {
     const file = newFile();
     const open = () => {
       const store = new Store(file);
-      return { store, engine: new Engine({ store, sealer: key, chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test' }) };
+      return { store, engine: new Engine({ store, sealer: key, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test' }) };
     };
     const first = open();
     for (const id of [HER, 88002]) first.engine.see(id, 'en');

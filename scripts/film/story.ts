@@ -3,10 +3,11 @@
 // without taking pictures.
 import { spawn } from 'node:child_process';
 import { renderSVG } from 'uqr';
+import { HOME_PAGE } from '../../src/core/places.js';
 import type { Camera } from './camera.js';
+import { EXAMPLE } from '../walk/example.js';
 import { ROOT } from '../walk/stage.js';
 
-const HOME = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 const ID = 7;
 type Play = (c: Camera) => Promise<void>;
 
@@ -30,7 +31,7 @@ const record: Play = async (c) => {
   await c.cue('anyone');
   line = c.say('anyone');
   await c.run(0.3);
-  await c.type('#typed', '0x1234…5678', 0.07);
+  await c.type('#typed', EXAMPLE.short, 0.07);
   await line.to('What', 0.25);
   await c.cue('found');
   await c.run(0.2);
@@ -114,8 +115,8 @@ const deposit: Play = async (c) => {
   await c.slide(false);
   await c.run(0.45);
   await visit(c, '.qr', 'screen=deposit');
-  // The address is an example, see `example` in page.ts. The code beside it opens the web page.
-  await c.film('html', '.qr', renderSVG(HOME, { border: 0, ecc: 'M' }), true);
+  // The address is an example, see ../walk/example.ts. The code beside it opens the web page.
+  await c.film('html', '.qr', renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }), true);
   await c.slide(true);
   await c.run(0.3);
   const line = c.say('deposit');
@@ -291,7 +292,7 @@ const watch: Play = async (c) => {
 
 /** Runs the command for real and hands back what it printed. */
 async function proveServer(): Promise<string[]> {
-  const run = spawn('npm', ['run', '-s', 'prove:server'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] });
+  const run = spawn(process.execPath, ['--disable-warning=DEP0151', '--import', 'tsx', 'scripts/prove-server.ts'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] });
   let out = '';
   for await (const chunk of run.stdout) out += chunk;
   const lines = out.split('\n').map((l) => l.trimEnd());
@@ -346,7 +347,7 @@ const limits: Play = async (c) => {
 // ---------- 8. the end ----------
 
 const end: Play = async (c) => {
-  await c.film('html', '#qr', renderSVG(HOME, { border: 0, ecc: 'M' }));
+  await c.film('html', '#qr', renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }));
   await c.cue('start');
   await c.run(0.5);
   let line = c.say('try');

@@ -144,12 +144,15 @@ const lying = (name: string) => places().flatMap((place) => [name, before(name)]
 
 /**
  * Keys on this phone other than the one in use: replaced ones, and any left lying in another place.
- * `asleep`: an earlier installation left more, which only the person can bring back.
+ * `asleep`: an earlier installation left more, which only the person can bring back. `silent`: a place
+ * did not answer, so there may be more than these.
  */
-export async function others(name: string, inUse: string, fits: (value: string) => boolean): Promise<{ keys: string[]; asleep: boolean }> {
-  const found = await Promise.all(lying(name).map(async ({ name: n, got }) => ({ n, ...(await got.catch(() => ({ value: null, asleep: false }))) })));
+export async function others(name: string, inUse: string, fits: (value: string) => boolean): Promise<{ keys: string[]; asleep: boolean; silent: boolean }> {
+  const found = await Promise.all(
+    lying(name).map(async ({ name: n, got }) => ({ n, ...(await got.then((x) => ({ ...x, silent: false }), () => ({ value: null, asleep: false, silent: true }))) })),
+  );
   const keys = found.flatMap(({ n, value }) => (n === name ? [value ?? ''] : listOf(value)));
-  return { keys: [...new Set(keys)].filter((x) => x !== inUse && fits(x)), asleep: found.some((x) => x.asleep) };
+  return { keys: [...new Set(keys)].filter((x) => x !== inUse && fits(x)), asleep: found.some((x) => x.asleep), silent: found.some((x) => x.silent) };
 }
 
 /** Lets Telegram ask the person whether those may come back. The key in use stays the one in use. */

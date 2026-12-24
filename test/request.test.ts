@@ -3,12 +3,12 @@ import { type AppResource, InsufficientResourcesError, TransferBuilder, getUserP
 import type { Hex } from 'viem';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fromWire, judge } from '../scripts/walk/judge.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { keyringFromSeed, newSeed, toChainConfig } from '../src/core/account.js';
 import { type SwapQuote, toWire } from '../src/core/anomapay.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { TooManyPieces } from '../src/core/pieces.js';
 import { type Draft, FeeRose, FeeUnsettled, asQuestion, settleFee, signedBy } from '../src/core/request.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { swapRequestBuilder } from '../src/core/swap.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
 

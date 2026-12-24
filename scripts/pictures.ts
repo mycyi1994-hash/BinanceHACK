@@ -20,10 +20,11 @@ import { WORDS } from '../src/bot/texts.js';
 import { coinOf } from '../src/core/coins.js';
 import { uncover } from '../src/core/html.js';
 import type { Lang } from '../src/core/lang.js';
+import { HOME_PAGE } from '../src/core/places.js';
 import type { Step } from '../src/core/trail.js';
+import { EXAMPLE, showExample } from './walk/example.js';
 import { type Look, ROOT, newWorld, openStage } from './walk/stage.js';
 
-const PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 const SHOTS = `${ROOT}/site/public/shots`;
 const WIDE = `${ROOT}/docs/pictures`;
 const CHAT = `${ROOT}/miniapp/public`;
@@ -49,7 +50,11 @@ type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others';
 async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any) => Promise<unknown>): Promise<void> {
   const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
   const p = await stage.phone(world, { scale: 2, ...look });
-  const shot = async (screen: Screen) => (await p.waitForTimeout(700), take(screen, p));
+  const shot = async (screen: Screen) => {
+    await p.waitForTimeout(700);
+    await p.evaluate(`(${showExample})(document, ${JSON.stringify(EXAMPLE)})`);
+    await take(screen, p);
+  };
   await p.goto(stage.web);
   // First the glass goes over the address on the record.
   await p.locator('#open').waitFor();
@@ -84,13 +89,8 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.locator('#back').click();
   await p.locator('[data-do=deposit]').click();
   await p.locator('.qr').waitFor();
-  // Nobody has the key of an account made for a picture. Money sent to its address would be lost,
-  // so the picture shows an address that is plainly an example and a code that opens the web page.
-  await p.evaluate((code: string) => {
-    const qr = document.querySelector('.qr')!;
-    qr.innerHTML = code;
-    qr.nextElementSibling!.innerHTML = '<b>0x12</b> 3456 7890 abcd ef12 3456 7890 abcd ef12 3456 <b>78</b>';
-  }, renderSVG(PAGE, { border: 0, ecc: 'M' }));
+  // An example, as the address below it, so this code opens the web page.
+  await p.evaluate((code: string) => void (document.querySelector('.qr')!.innerHTML = code), renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }));
   await shot('deposit');
   if (world.errors.length) console.log(`phone ${look.lang}:`, world.errors);
   await p.context().close();

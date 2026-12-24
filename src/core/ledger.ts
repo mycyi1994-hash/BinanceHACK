@@ -7,6 +7,16 @@ import type { Step } from './trail.js';
 
 const same = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * 1e-6;
 
+/** What a holding cost, guessed from the last picture of it. 0: nobody can say. */
+function guessedCost(old: Position | undefined, amount: number, grew: boolean, price: number | undefined): number {
+  const { amount: before, cost } = old ?? { amount: 0, cost: 0 };
+  // What has gone took its share of the cost with it.
+  if (!grew) return cost * Math.min(1, amount / before);
+  // For a part of them nobody knows what it was worth.
+  if (price === undefined || old?.cost === 0) return 0;
+  return cost + (amount - before) * price;
+}
+
 /**
  * `prev`: the picture before this one. It knows which lines were told already. Coins that somebody
  * sent have no cost of their own: they count with what they were worth when they came. Where even
@@ -20,9 +30,7 @@ export function holdingsOf(prev: Position[], seen: Record<string, number>, steps
     const known = replayed.get(symbol);
     const before = old?.amount ?? 0;
     const grew = amount > before && !same(amount, before);
-    const price = priceOf(symbol);
-    const guessed = !grew ? (old?.cost ?? 0) * Math.min(1, amount / before) : price === undefined || old?.cost === 0 ? 0 : (old?.cost ?? 0) + (amount - before) * price;
     // More than before: a new buy arms both lines again.
-    return [{ symbol, amount, cost: known && same(known.amount, amount) ? known.cost : guessed, alerted: !grew && old?.alerted === true, cheered: !grew && old?.cheered === true }];
+    return [{ symbol, amount, cost: known && same(known.amount, amount) ? known.cost : guessedCost(old, amount, grew, priceOf(symbol)), alerted: !grew && old?.alerted === true, cheered: !grew && old?.cheered === true }];
   });
 }

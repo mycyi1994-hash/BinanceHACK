@@ -4,14 +4,14 @@ import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import type { Trace } from '../../src/core/balance';
 import type { ChainSettings, TokenInfo } from '../../src/core/config';
-import type { Step as Past } from '../../src/core/trail';
+import type { Step } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 
 /** What is happening right now. The ones from `pending` on are AnomaPay's own words for its stages. */
 export type Stage = 'checking' | 'allowing' | 'allow-seen' | 'signing' | 'sending' | 'pending' | 'validating' | 'proofGeneration' | 'broadcast';
 
-/** `expectSeconds`: from this moment the screen counts the seconds and shows this estimate next to them. */
-export type Step = (stage: Stage, expectSeconds?: number) => void;
+/** Hears how far a money step has come. `expectSeconds`: from this moment the screen counts the seconds and shows this estimate next to them. */
+export type Progress = (stage: Stage, expectSeconds?: number) => void;
 
 /** What this phone has to know of a signed request to find out later how it ended: the records it uses up and the ones it makes for this account. */
 export interface Signed {
@@ -59,7 +59,7 @@ export interface Balances {
   /** Of a transaction that is through, what it made is not there yet, or what it used up is still there. So this shows neither how it was before nor how it is now. */
   torn: boolean;
   /** Everything the account did, oldest first. */
-  past: Past[];
+  past: Step[];
   /** What each holding cost in cash. A coin is missing here when that is not known for certain. */
   costs: Map<string, number>;
 }
@@ -91,10 +91,9 @@ export interface Done {
 export interface Purse {
   readonly practice: boolean;
   chain(): Promise<ChainSettings>;
-  token(chain: ChainSettings, symbol: string): TokenInfo;
   balances(): Promise<Balances>;
   prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap>;
-  swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Step, options?: SendOptions): Promise<Done>;
+  swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Progress, options?: SendOptions): Promise<Done>;
   prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances): Promise<Priced>;
-  sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Step, options?: SendOptions): Promise<Done>;
+  sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Progress, options?: SendOptions): Promise<Done>;
 }

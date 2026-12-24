@@ -3,8 +3,7 @@
 // and the chain is read with the view-only keys. Their words come in any order, twice, late or not
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
-import { CASH_SYMBOL, isNameless } from '../core/config.js';
-import type { Leg } from '../core/outside.js';
+import { type Leg, CASH_SYMBOL, isNameless } from '../core/config.js';
 import { type Step, missingIn, recent } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Going, Order, Stand, UserRecord } from './records.js';

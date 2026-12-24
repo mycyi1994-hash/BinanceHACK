@@ -1,5 +1,6 @@
 // Scheduled buys and price alerts: what a person asked to be reminded of, and when it is due.
 // Reaching the time or the price only makes the bot ask. Buying still needs the phone.
+import { datesIn } from './lang.js';
 
 export type Every = 'day' | 'week' | 'month';
 
@@ -36,7 +37,6 @@ export interface PriceAlert {
   price: number;
   /** The price when the alert was set, to say how far it has moved. */
   from: number;
-  setAt: number;
   /** The price at which it was reached. Set until the person has been told, even if the price turns again before that. */
   hit?: number;
 }
@@ -54,10 +54,7 @@ interface Clock {
   day: number;
   hour: number;
   minute: number;
-  weekday: number;
 }
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** Whether this name is a time zone this machine knows. */
 export function isZone(zone: string): boolean {
@@ -71,11 +68,9 @@ export function isZone(zone: string): boolean {
 
 /** What a clock on the wall in `zone` shows at this moment. */
 export function clockIn(zone: string, at: number): Clock {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short',
-  }).formatToParts(at);
+  const parts = datesIn('en', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at);
   const get = (type: string) => parts.find((p) => p.type === type)!.value;
-  return { year: +get('year'), month: +get('month'), day: +get('day'), hour: +get('hour'), minute: +get('minute'), weekday: WEEKDAYS.indexOf(get('weekday')) };
+  return { year: +get('year'), month: +get('month'), day: +get('day'), hour: +get('hour'), minute: +get('minute') };
 }
 
 /** The calendar day in `zone`, as 2026-12-22. */

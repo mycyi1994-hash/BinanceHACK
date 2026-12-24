@@ -16,19 +16,19 @@ import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
 import { Engine } from '../src/bot/engine.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { signInitData } from '../src/bot/telegram-auth.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { type ViewKeys, depositAccountFromSeed, keyringFromSeed, newSeed, toChainConfig } from '../src/core/account.js';
 import type { AnomaPayIndexer, IndexedRecord } from '../src/core/anomapay.js';
 import { seedToWords } from '../src/core/backup.js';
 import { balancesOf, loadAccount } from '../src/core/balance.js';
-import { SNAPSHOT, cashToken, chainOf, exactUnits, toUnits } from '../src/core/config.js';
+import { SNAPSHOT, cashToken, chainOf, numberOf, toUnits } from '../src/core/config.js';
 import { tailOf } from '../src/core/format.js';
-import { PracticePrices } from '../src/core/prices.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { signedBy } from '../src/core/request.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
-import { signInitData } from '../src/core/telegram-auth.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
 import { judge } from './walk/judge.js';
 import { inReadme } from './walk/report.js';
@@ -63,7 +63,7 @@ const USER = 712_345_678;
 const file = join(folder, 'store.json');
 const sealer = new Sealer(DATA_KEY);
 const store = new Store(file, sealer);
-const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://bot.example' });
+const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://bot.example' });
 
 /** AnomaPay's reading server, played by a list: what it holds for this account. */
 const held: IndexedRecord[] = [];
@@ -176,7 +176,7 @@ check('The data file alone, without its password, says nothing: no person, no ad
 // ---------- 3 ----------
 
 part(3, 'What the intruder can do: look');
-check(`They read the balance: ${Number(exactUnits(balancesOf(unspent, chain).get('USDT') ?? 0n, usdt.decimals))} USDT. That is what the server is for`, balancesOf(unspent, chain).get('USDT') === toUnits('25', usdt.decimals));
+check(`They read the balance: ${numberOf(balancesOf(unspent, chain).get('USDT') ?? 0n, usdt)} USDT. That is what the server is for`, balancesOf(unspent, chain).get('USDT') === toUnits('25', usdt.decimals));
 
 // ---------- 4 ----------
 

@@ -1,8 +1,13 @@
 // Plain BNB Chain reads and two small writes, through public nodes: what sits in the ordinary
 // deposit addresses before it moves into the hidden accounts. Works in Node and in the browser.
-import { type Hex, type PrivateKeyAccount, type PublicClient, WaitForTransactionReceiptTimeoutError, createPublicClient, createWalletClient, erc20Abi, fallback, http, maxUint256, parseAbi } from 'viem';
+//
+// viem's ready-made clients bring everything they can do along. The phone has to load whatever
+// stands here before it shows anything, so each question is taken from viem by itself.
+import { type Hex, type PrivateKeyAccount, type Transport, WaitForTransactionReceiptTimeoutError, createClient, erc20Abi, fallback, http, maxUint256, parseAbi } from 'viem';
+import { getBalance, getGasPrice, getTransactionCount, getTransactionReceipt, multicall, readContract, sendTransaction, writeContract } from 'viem/actions';
 import { bsc } from 'viem/chains';
 import { ADDRESS_NODES } from './nodes.js';
+import { pause } from './patience.js';
 
 /** Uniswap's Permit2 contract, same address on every chain. AnomaPay pulls deposits through it. */
 export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3' as const;
@@ -12,9 +17,14 @@ export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3' as const;
  * themselves a little later, so a node that says "come back in a quarter of an hour" keeps nobody waiting.
  */
 const node = (url: string) => http(url, { timeout: 5_000, retryCount: 0 });
-const transport = () => fallback(ADDRESS_NODES.map(node), { retryCount: 0 });
+const over = (transport: Transport, account?: PrivateKeyAccount) => createClient({ account, chain: bsc, transport });
+/** Any of the nodes, one after the other. */
+const anyNode = (account?: PrivateKeyAccount) => over(fallback(ADDRESS_NODES.map(node), { retryCount: 0 }), account);
 
-export const publicClient = () => createPublicClient({ chain: bsc, transport: transport() });
+/** How much BNB (wei) an address holds. */
+export const bnbOf = (address: Hex): Promise<bigint> => getBalance(anyNode(), { address });
+/** How many transactions an address has ever sent. */
+export const sentBy = (address: Hex): Promise<number> => getTransactionCount(anyNode(), { address });
 
 export interface DepositState {
   /** Token units waiting in the deposit address. */
@@ -31,12 +41,12 @@ export interface DepositState {
 export const APPROVAL_GAS = 120_000n;
 
 export async function depositState(owner: Hex, token: Hex): Promise<DepositState> {
-  const client = publicClient();
+  const client = anyNode();
   const [tokenBalance, gasBalance, allowance, gasPrice] = await Promise.all([
-    client.readContract({ address: token, abi: erc20Abi, functionName: 'balanceOf', args: [owner] }),
-    client.getBalance({ address: owner }),
-    client.readContract({ address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, PERMIT2] }),
-    client.getGasPrice(),
+    readContract(client, { address: token, abi: erc20Abi, functionName: 'balanceOf', args: [owner] }),
+    getBalance(client, { address: owner }),
+    readContract(client, { address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, PERMIT2] }),
+    getGasPrice(client),
   ]);
   return { tokenBalance, gasBalance, allowance, approvalCost: APPROVAL_GAS * gasPrice };
 }
@@ -52,13 +62,13 @@ export interface Lying {
   balances: bigint[];
 }
 
-async function readBalances(client: PublicClient, owners: Hex[], token: Hex): Promise<Lying> {
+async function readBalances(client: ReturnType<typeof over>, owners: Hex[], token: Hex): Promise<Lying> {
   const time = { address: bsc.contracts.multicall3.address, abi: READS, functionName: 'getCurrentBlockTimestamp' } as const;
   const of = (owner: Hex) => ({ address: token, abi: READS, functionName: 'balanceOf', args: [owner] }) as const;
   const parts = await Promise.all(
     Array.from({ length: Math.ceil(owners.length / AT_ONCE) }, async (_, i) => {
       const contracts = [time, ...owners.slice(i * AT_ONCE, (i + 1) * AT_ONCE).map(of)];
-      const [seconds, ...balances] = await client.multicall({ contracts, allowFailure: false, batchSize: 0 });
+      const [seconds, ...balances] = await multicall(client, { contracts, allowFailure: false, batchSize: 0 });
       return { at: Number(seconds) * 1000, balances };
     }),
   );
@@ -73,7 +83,7 @@ async function readBalances(client: PublicClient, owners: Hex[], token: Hex): Pr
 export async function balancesAt(owners: Hex[], token: Hex, isNews: (at: number) => boolean = () => true): Promise<Lying> {
   let trouble: unknown = new Error('Every node is behind');
   for (const url of ADDRESS_NODES) {
-    const found = await readBalances(createPublicClient({ chain: bsc, transport: node(url) }), owners, token).catch((e) => void (trouble = e));
+    const found = await readBalances(over(node(url)), owners, token).catch((e) => void (trouble = e));
     if (found && isNews(found.at)) return found;
   }
   throw trouble;
@@ -81,9 +91,9 @@ export async function balancesAt(owners: Hex[], token: Hex, isNews: (at: number)
 
 /** Waits until a transaction stands on the chain, for a minute at most. A question that fails is asked again. */
 export async function mined(hash: Hex): Promise<'success' | 'reverted'> {
-  const client = publicClient();
-  for (const end = performance.now() + 60_000; performance.now() < end; await new Promise((ok) => setTimeout(ok, 1000))) {
-    const receipt = await client.getTransactionReceipt({ hash }).catch(() => undefined);
+  const client = anyNode();
+  for (const end = performance.now() + 60_000; performance.now() < end; await pause(1000)) {
+    const receipt = await getTransactionReceipt(client, { hash }).catch(() => undefined);
     if (receipt) return receipt.status;
   }
   throw new WaitForTransactionReceiptTimeoutError({ hash });
@@ -99,13 +109,12 @@ export class ApprovalFailed extends Error {
 
 /** The one transaction the deposit address ever sends: let Permit2 move this token. Returns its hash once it stands. */
 export async function approvePermit2(account: PrivateKeyAccount, token: Hex): Promise<Hex> {
-  const wallet = createWalletClient({ account, chain: bsc, transport: transport() });
-  const hash = await wallet.writeContract({ address: token, abi: erc20Abi, functionName: 'approve', args: [PERMIT2, maxUint256] });
+  const hash = await writeContract(anyNode(account), { account, chain: bsc, address: token, abi: erc20Abi, functionName: 'approve', args: [PERMIT2, maxUint256] });
   if ((await mined(hash)) !== 'success') throw new ApprovalFailed();
   return hash;
 }
 
 /** Sends a little BNB. Used only by the optional gas helper on the server. The price is the caller's, so no node can name a wild one. */
 export function sendGas(from: PrivateKeyAccount, to: Hex, wei: bigint, gasPrice: bigint): Promise<Hex> {
-  return createWalletClient({ account: from, chain: bsc, transport: transport() }).sendTransaction({ to, value: wei, gas: 21_000n, gasPrice });
+  return sendTransaction(anyNode(from), { account: from, chain: bsc, to, value: wei, gas: 21_000n, gasPrice });
 }

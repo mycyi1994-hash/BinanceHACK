@@ -196,8 +196,8 @@ describe('coins that this version did not come with', () => {
     expect(there).toMatchObject({ symbol: address.toLowerCase(), decimals: 18, swapProviders: [] });
     expect([tokenAt(known, pepe.address.toUpperCase().replace('X', 'x')), tokenCalled(known, 'PEPE'), tokenCalled(known, there.symbol), tokenCalled(known, 'NOPE')]).toEqual([pepe, pepe, { ...there, address: there.symbol }, undefined]);
     expect([there.symbol, 'PEPE', address.slice(0, -1)].map(isNameless)).toEqual([true, false, false]);
-    expect((['en', 'ko'] as const).map((lang) => quantity(5e-12, coinOf(there.symbol, lang)))).toEqual(['a coin that is not on the list (0xabab…ababab)', '목록에 없는 코인 (0xabab…ababab)']);
-    expect(coinLabel(coinOf(there.symbol, 'en'))).toBe('0xabab…ababab');
+    expect((['en', 'ko'] as const).map((lang) => quantity(5e-12, coinOf(there.symbol, lang)))).toEqual(['a coin that is not on the list (0xabab…abab)', '목록에 없는 코인 (0xabab…abab)']);
+    expect(coinLabel(coinOf(there.symbol, 'en'))).toBe('0xabab…abab');
     expect(quantity(1_234_000, coinOf('PEPE'))).toBe('1,234,000 PEPE');
     expect(quantity(1234.5, coinOf('USDT'))).toBe('1,234.50 USDT');
     // Once AnomaPay has named it, it has a name.

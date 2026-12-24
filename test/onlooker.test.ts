@@ -243,6 +243,17 @@ describe('looking up an address', () => {
       expect(asked.map((a) => a.url)).toEqual(Array(5).fill(PAST_NODE));
     });
 
+    it('gives it a little more time each time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+      const { look, troubles, asked } = world([]);
+      const start = performance.now();
+      const at: number[] = [];
+      troubles.set(PAST_NODE, Array.from({ length: 4 }, () => () => (at.push(performance.now() - start), new Response('', { status: 429 }))));
+      expect((await soon(look())).value).toEqual({ sent: 0, holds: [] });
+      expect(at).toEqual([0, 350, 1050, 2100]);
+      expect(asked.map((a) => a.url)).toEqual([...Array(4).fill(PAST_NODE), ADDRESS_NODES[0]]);
+    });
+
     it('asks others about the present when nobody knows the past', async () => {
       const broken = [() => new Response('', { status: 500 }), () => { throw new TypeError('no way through'); }, () => Response.json([]), () => Response.json({ id: 0, error: { code: -32601, message: 'no such method' } })];
       for (const trouble of [...broken.map((x) => [x]), [...busy, ...busy]]) {

@@ -2,7 +2,8 @@
 // only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, dollars, held, percent } from '../../src/core/format';
+import { amount, cash, dollars, held, inGroups, percent } from '../../src/core/format';
+import { datesIn } from '../../src/core/lang';
 import { now } from './clock';
 import { barOf, bound, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
@@ -92,9 +93,15 @@ export const titled = (back: boolean, title: string, practice: boolean): string 
 /** A small sum such as a fee: never rounded to nothing. */
 export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? amount(n) : figure(n, symbol)} ${label(coin(symbol))}`;
 /** Money that was won or lost: "+$1.34", "−$1.34". */
-export const signed = (n: number): string => `${n > 0 ? '+' : ''}${dollars(n)}`;
-/** A change in percent, in its colour. */
-export const change = (pct: number): string => `<span class="${pct < 0 ? 'down' : 'up'}">${percent(pct)}</span>`;
+export function signed(n: number): string {
+  const cents = Math.round(n * 100) / 100;
+  return cents ? `${cents > 0 ? '+' : ''}${dollars(cents)}` : '$0.00';
+}
+/** A change in percent, in its colour. No change has none. */
+export function change(pct: number): string {
+  const text = percent(pct);
+  return text === '0%' ? `<span>${text}</span>` : `<span class="${pct < 0 ? 'down' : 'up'}">${text}</span>`;
+}
 /** What a sale has brought over what the coins had cost. */
 export const outcomeOf = (got: number, cost: number): string => `${signed(got - cost)} · ${change((got / cost - 1) * 100)}`;
 /** A share such as a fee's: "0.3%". */
@@ -138,11 +145,11 @@ export function keepFitting(): void {
   document.fonts.addEventListener('loadingdone', again);
 }
 
-/** An address in groups of four, so it can be compared by eye. */
-export const grouped = (address: string) => `<span class="addr">${(address.match(/.{1,4}/g) ?? []).map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
-
+const groups = (list: string[]) => `<span class="addr">${list.map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
+/** An address that can be compared by eye. */
+export const grouped = (address: string) => groups(inGroups(address));
 /** The two ends of an address of two hundred characters. Nobody compares all of it, and nobody can make one that is the same in sixteen places. */
-export const ends = (address: string) => `<span class="addr">${[...(address.slice(0, 8).match(/.{4}/g) ?? []), '…', ...(address.slice(-8).match(/.{4}/g) ?? [])].map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
+export const ends = (address: string) => groups([...inGroups(address.slice(0, 8)), '…', ...inGroups(address.slice(-8))]);
 
 // ---------- days and times, on the phone's own clock ----------
 
@@ -156,9 +163,8 @@ export const stamp = (at: number): string => {
 };
 /** "Dec 22" / "12월 22일". A date in another year names that, too. */
 export const dateOf = (at: number): string => {
-  const d = new Date(at);
-  const year = d.getFullYear() === new Date(now()).getFullYear() ? undefined : 'numeric';
-  return d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-US', { year, month: state.lang === 'ko' ? 'long' : 'short', day: 'numeric' });
+  const sameYear = new Date(at).getFullYear() === new Date(now()).getFullYear();
+  return datesIn(state.lang, { ...(!sameYear && { year: 'numeric' }), month: state.lang === 'ko' ? 'long' : 'short', day: 'numeric' }).format(at);
 };
 /** "Today", or the date. */
 export const dayOf = (at: number): string => (new Date(at).toDateString() === new Date(now()).toDateString() ? t().today : dateOf(at));

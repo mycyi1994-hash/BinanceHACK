@@ -1,9 +1,8 @@
 // The stranger's view: what the public record gives away about this person, and how easily it
 // could be put together.
-import { CASH_SYMBOL } from '../core/config.js';
+import { type Leg, CASH_SYMBOL } from '../core/config.js';
 import { crowdOf } from '../core/crowd.js';
 import { GOOD_COMPANY } from '../core/hiding.js';
-import type { Leg } from '../core/outside.js';
 import { type Better, type Step, assess, betterThan, inTheOpen, isUnsure, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Order, UserRecord } from './records.js';
@@ -70,8 +69,9 @@ export function eyeView(desk: Desk) {
    */
   async function search(u: UserRecord): Promise<{ hash: string; found: boolean } | undefined> {
     const hash = lastRecord(u);
-    const record = hash && (await within(12_000, o.lookUp!(hash, [u.account!.depositAddress])));
-    return record ? { hash, found: record.mineFound } : undefined;
+    if (!hash) return undefined;
+    const found = await within(12_000, o.lookUp!(hash, [u.account!.depositAddress]));
+    return found === undefined ? undefined : { hash, found };
   }
 
   async function searched(u: UserRecord): Promise<Reply> {
@@ -92,14 +92,15 @@ export function eyeView(desk: Desk) {
    * not quite all of it.
    */
   function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): { text: string; better?: Better } | undefined {
-    const [paid, got] = [Number(sellAmount), Number(expected)].map((n, i) => ({ symbol: (side === 'buy') === (i === 0) ? CASH_SYMBOL : symbol, amount: n }));
+    const [given, wanted] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
+    const [paid, got] = [{ symbol: given, amount: Number(sellAmount) }, { symbol: wanted, amount: Number(expected) }];
     const verdict = assess(practice ? (u.practice?.trail ?? []) : pastOf(u), clock(), { marks: o.crowd?.marks, practice, plan: { kind: 'trade', paid, got } })!;
     const { level, twin } = verdict;
     if (level !== 'easy' && !twin) return undefined;
     const e = words(u).eye;
     const better = betterThan(verdict);
     return {
-      text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}${level === 'easy' ? `<b>${e.ahead.easy}</b> ${e.why(verdict)}` : `<b>${e.twin(twin!)}</b>`}`,
+      text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}${level === 'easy' ? `<b>${e.ahead}</b> ${e.why(verdict)}` : `<b>${e.twin(twin!)}</b>`}`,
       better: better === 'wait' && (practice || u.waitForCrowd) ? undefined : better,
     };
   }

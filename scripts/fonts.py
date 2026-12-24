@@ -24,7 +24,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SOURCES = ['miniapp/src/texts.ts', 'miniapp/src/ui.ts', 'miniapp/src/screens', 'src/bot/texts.ts', 'src/core/coins.ts', 'src/core/format.ts', 'site', 'scripts/film/lines.json']
+SOURCES = ['miniapp/src/texts.ts', 'miniapp/src/ui.ts', 'miniapp/src/screens', 'src/bot/texts.ts', 'src/core/shared-words.ts', 'src/core/coins.ts', 'src/core/format.ts', 'site', 'scripts/film/lines.json']
 OUT = ROOT / 'miniapp/src/fonts'
 WEIGHTS = (400, 900)
 FEATURES = ['kern', 'mark', 'mkmk', 'ccmp', 'locl', 'calt', 'liga', 'tnum', 'case']

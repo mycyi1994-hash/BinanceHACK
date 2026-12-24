@@ -32,8 +32,8 @@ let stack: Screen[] = [];
 let motion: 'forward' | 'back' | 'none' = 'none';
 let locked = false;
 let closeSheet: ((atOnce?: boolean) => void) | null = null;
-/** The browser is on its way back through its own list; until it has arrived, that list is left alone. */
-let travelling = false;
+/** The browser is on its way back through its own list; until it has arrived, or for as long as this runs, that list is left alone. */
+let travelling: ReturnType<typeof setTimeout> | undefined;
 
 // ---------- pressing ----------
 
@@ -45,7 +45,7 @@ function settle(root: HTMLElement): void {
 }
 
 /** What a button does. It cannot be pressed again meanwhile, and a failure is said instead of swallowed. */
-export async function press(button: HTMLElement, work: () => unknown): Promise<void> {
+async function press(button: HTMLElement, work: () => unknown): Promise<void> {
   if (button.ariaBusy === 'true') return;
   try {
     const going = work();
@@ -94,8 +94,11 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
 }
 
 /** What finds a button again after it was drawn anew. */
-const markOf = (e: Element | null) =>
-  e instanceof HTMLElement ? (e.id ? `#${CSS.escape(e.id)}` : e.dataset.do ? `[data-do="${CSS.escape(e.dataset.do)}"]${e.dataset.with === undefined ? '' : `[data-with="${CSS.escape(e.dataset.with)}"]`}` : '') : '';
+function markOf(e: Element | null): string {
+  if (!(e instanceof HTMLElement)) return '';
+  if (e.id) return `#${CSS.escape(e.id)}`;
+  return ['do', 'with', 'key', 'n', 'side'].map((name) => (e.dataset[name] === undefined ? '' : `[data-${name}="${CSS.escape(e.dataset[name])}"]`)).join('');
+}
 
 function pageOf(root: HTMLElement): Page {
   const has = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
@@ -160,6 +163,19 @@ export function show(html: string, className = ''): Page {
 }
 
 /**
+ * Draws the present screen anew because something in it has changed by itself. Not while a sheet
+ * lies on it: that would vanish from under somebody's finger. Then nothing comes back.
+ */
+export function anew(draw: () => Page): Page | undefined {
+  if (closeSheet) return undefined;
+  const mark = markOf(document.activeElement);
+  const page = draw();
+  // Whoever goes by keyboard stays where they were, instead of at the title.
+  if (mark) page.root.querySelector<HTMLElement>(mark)?.focus({ preventScroll: true });
+  return page;
+}
+
+/**
  * Runs `work` again and again while the screen is open and looked at, and never twice at the same
  * time. It returns the pause until the next time. What comes back runs it without that pause.
  */
@@ -187,14 +203,16 @@ export const hasBelow = () => stack.length > 1;
 /** Whether a screen should draw its own way back. */
 export const needsArrow = () => !inTelegram && hasBelow() && !locked;
 
+/** Far longer than a browser needs, also a slow one. What arrives later would be taken for a press on its back button. */
+const TRAVEL_MS = 3000;
+
 function follow(): void {
   showBack(!locked && (stack.length > 1 || closeSheet !== null));
   if (inTelegram || travelling) return;
   const want = stack.length - 1 + (closeSheet ? 1 : 0);
   const have: number = history.state?.depth ?? 0;
   if (want < have) {
-    travelling = true;
-    setTimeout(() => (travelling = false), 1000);
+    travelling = setTimeout(() => (travelling = undefined), TRAVEL_MS);
     history.go(want - have);
   }
   for (let depth = have + 1; depth <= want; depth++) history.pushState({ depth }, '');
@@ -243,9 +261,9 @@ export function back(): void {
   draw('back');
 }
 /** Takes the place of the present screen: there is no way back to that one. */
-export function turnInto(screen: Screen, how: typeof motion = 'forward'): void {
+export function turnInto(screen: Screen): void {
   stack.splice(-1, 1, screen);
-  draw(how);
+  draw('forward');
 }
 /** Starts over: `base` is home, `screen` lies on top of it. */
 export function restart(base: Screen, screen?: Screen, how: typeof motion = 'back'): void {
@@ -267,7 +285,8 @@ if (globalThis.window) {
   window.addEventListener('popstate', () => {
     if (inTelegram) return;
     if (travelling) {
-      travelling = false;
+      clearTimeout(travelling);
+      travelling = undefined;
       return follow();
     }
     const at: number = history.state?.depth ?? 0;

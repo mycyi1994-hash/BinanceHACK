@@ -6,26 +6,26 @@ import { Engine, type Reply } from '../src/bot/engine.js';
 import { Records } from '../src/bot/records.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
+import { textOf } from '../src/core/html.js';
 import { langOf } from '../src/core/lang.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { asksAt } from '../src/core/schedule.js';
 
 const ME = 1;
 const lang = langOf(process.argv[2]);
 const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);
 let now = Date.UTC(2026, 11, 22, 3);
-const prices = new PracticePrices();
+const prices = new MadeUpPrices();
 /** As counted on 2026-12-22: 18 new hidden records in a day. */
 const mark = (hoursAgo: number): Mark => ({ at: now - hoursAgo * 3600_000, total: 11_659 - Math.round(hoursAgo * 0.75) });
 const crowd = { get marks() { return [24, 12, 1, 0.5, 0].map(mark); } };
 const store = new Records();
 const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 
-const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const show = (replies: Reply[]) => {
   for (const r of replies) {
     if (r.wipe) console.log(`\n${' '.repeat(40)}(the message above is deleted)`);
-    console.log(`\n🤖 ${plain(r.text).split('\n').join('\n   ')}`);
+    console.log(`\n🤖 ${textOf(r.text).split('\n').join('\n   ')}`);
     for (const row of r.buttons ?? []) console.log(`   ${row.map((b) => `[ ${b.text} ]`).join(' ')}`);
   }
 };
@@ -53,6 +53,7 @@ const listen = async () => {
 };
 const scene = (title: string) => console.log(`\n\n━━━ ${title} ━━━`);
 
+console.log(say('This is the real code of the bot. The prices are made up, so that they can fall on cue.', '실제 봇 코드가 대답합니다. 가격은 제때 떨어뜨려 보려고 지어낸 것입니다.'));
 engine.see(ME, lang);
 scene(say('Start, and try it with pretend money', '시작하고, 가짜 돈으로 해 보기'));
 await type('/start');
@@ -64,7 +65,7 @@ await type(say('balance', '잔고'));
 scene(say('What others see', '남이 보는 것'));
 await type(say('what others see', '남이 보는 것'));
 scene(say('The bot speaks first', '봇이 먼저 말하기'));
-prices.set('PEPE', PRACTICE_PRICES.PEPE * 0.88);
+prices.set('PEPE', MADE_UP_PRICES.PEPE * 0.88);
 await listen();
 await type(say('alert BNB above 1000', '비앤비 1000 넘으면 알려줘'));
 await type(say('buy 5 BNB every day at 9', '매일 9시에 비앤비 5달러 사'));

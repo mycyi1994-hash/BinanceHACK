@@ -1,9 +1,10 @@
 // Everything that is set once and then left alone.
-import { WORDS } from '../../../src/bot/texts';
 import { depositKeyFromSeed } from '../../../src/core/account';
 import { CASH_SYMBOL } from '../../../src/core/config';
-import { dollars, price } from '../../../src/core/format';
+import { held, price, shortAddress } from '../../../src/core/format';
+import { HOME_PAGE, SOURCE } from '../../../src/core/places';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
+import { SHARED } from '../../../src/core/shared-words';
 import { mine } from '../discreet';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
@@ -18,9 +19,6 @@ import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
 import { toWatching } from './watching';
 import { opened, welcome } from './welcome';
-
-export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
-const PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 
 /** `due`: something is still to be done here. `alarm`: it takes something away. */
 const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
@@ -40,8 +38,6 @@ const nameOf = (rule: keyof Rules): string => {
   const w = t().settings;
   return { maxPerTrade: w.perBuy, maxPerDay: w.perDay, stopLossPct: w.fall, takeProfitPct: w.rise }[rule];
 };
-/** Enough of an address to tell one from another; a press shows all of it. */
-const startOf = (address: string) => `${address.slice(0, address.startsWith('0x') ? 6 : 4)}…${address.slice(-4)}`;
 const isLimit = (rule: keyof Rules) => rule.startsWith('max');
 const RULES = Object.keys(RULE_CHOICES) as Array<keyof Rules>;
 
@@ -58,8 +54,8 @@ export function settings(): void {
     ])}</div>` : ''}
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
-      row('account', w.account, { sub: w.accountSub, value: startOf(wallet.payAddress) }),
-      row('address', w.address, { sub: w.addressSub, value: startOf(wallet.depositAccount.address) }),
+      row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
+      row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
       inTelegram && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
     ])}
     <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
@@ -68,6 +64,7 @@ export function settings(): void {
     <h2 class="part">${w.aboutHead}</h2>${group([
       outside('page', w.page),
       outside('source', w.source),
+      outside('licences', w.licences),
       row('log', w.log, { sub: w.logWhen }),
       `<div class="row"><span><b>${w.language}</b></span>${segments('lang', ['English', '한국어'], state.lang === 'ko' ? 1 : 0)}</div>`,
     ])}
@@ -89,12 +86,13 @@ export function settings(): void {
       const rows = [
         ...others.map((x, i) => {
           const at = lastOpen(x);
-          return row('other', startOf(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dateOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
+          return row('other', shortAddress(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dateOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
         }),
         found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : '',
+        found.silent ? row('reread', w.maybeMore, { sub: w.maybeMoreSub }) : '',
       ];
       if (rows.some(Boolean)) page.fill('others', `<h2 class="part">${w.others}</h2>${group(rows)}${others.length ? `<p class="said below">${w.othersSub}</p>` : ''}`);
-    }, () => undefined);
+    });
   }
 
   page.el('lang').addEventListener('click', (e) => {
@@ -129,9 +127,12 @@ export function settings(): void {
       redraw();
       if (!all) throw new Trouble({ code: 'notWoken' });
     },
+    reread: redraw,
     log: logSheet,
     source: () => openLink(SOURCE),
-    page: () => openLink(`${PAGE}#hidden`),
+    // The build writes this list, see scripts/licences.ts.
+    licences: () => openLink(new URL('licences.txt', location.href).href),
+    page: () => openLink(`${HOME_PAGE}#hidden`),
   });
 }
 
@@ -154,7 +155,7 @@ function plannedRows(): string[] {
   const w = t().settings;
   const { plans = [], alerts = [] } = state.me ?? {};
   return [
-    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: `${WORDS[state.lang].when(p)}${p.practice ? ` · ${t().review.kinds.practice}` : ''}`, figure: leg(p.amount, CASH_SYMBOL) })),
+    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: `${SHARED[state.lang].when(p)}${p.practice ? ` · ${t().review.kinds.practice}` : ''}`, figure: leg(p.amount, CASH_SYMBOL) })),
     ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: w.alertWhen[a.when], figure: `${price(a.price)} ${CASH_SYMBOL}` })),
   ];
 }
@@ -168,7 +169,7 @@ function plannedSheet(id: string, changed: () => void): void {
   const name = label(coin(what.symbol));
   const title = plan ? w.planOf(name) : w.alertOf(name);
   const rows = plan
-    ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, WORDS[state.lang].when(plan)), kv(w.next, w.within(momentOf(plan.nextAt)))]
+    ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, SHARED[state.lang].when(plan)), kv(w.next, w.within(momentOf(plan.nextAt)))]
     : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`))];
   const s = sheet(`<h2>${title}</h2><p class="said">${plan ? w.planText : w.alertText}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
   s.on('drop', async () => {
@@ -207,7 +208,7 @@ function removeSheet(wallet: Wallet): void {
   const safe = wordsChecked();
   // Which account it is, and what is in it: nobody should take the wrong one off.
   const total = state.practice ? undefined : lastLook()?.picture.total;
-  const s = sheet(`<h2>${w.remove}</h2>${group([kv(w.account, startOf(wallet.payAddress)), ...(total === undefined ? [] : [kv(w.holds, mine(dollars(total)))])])}
+  const s = sheet(`<h2>${w.remove}</h2>${group([kv(w.account, shortAddress(wallet.payAddress)), ...(total === undefined ? [] : [kv(w.holds, mine(held.dollars(total)))])])}
     ${facts([['key', ...w.keyGone], ['lock', ...w.moneyStays], ...(botWatches() ? [['bell', ...w.goesOn] as const] : [])])}<div class="foot">${safe ? pill('forget', w.removeDo, 'alarm') : pill('check', w.removeWords)}</div>`, w.remove);
   s.on('forget', async () => {
     await removeAccount(wallet);

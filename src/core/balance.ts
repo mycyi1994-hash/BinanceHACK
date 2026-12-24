@@ -17,7 +17,7 @@ import {
 import { AuthorityVerifyingKey, Digest, NullifierKey } from '@anomaorg/arm-bindings';
 import { type Hex, bytesToHex, hexToBytes, keccak256, stringToHex } from 'viem';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from './anomapay.js';
-import { type ChainSettings, SNAPSHOT, exactUnits, tokenAt } from './config.js';
+import { type ChainSettings, SNAPSHOT, numberOf, tokenAt } from './config.js';
 import { type Moment, type OwnRecord, historyOf, momentOf } from './history.js';
 import type { Step } from './trail.js';
 
@@ -61,7 +61,7 @@ function genuine(chain: ChainSettings, payAddress: string): (r: Opened) => boole
  * The account's encrypted records. Like the official app: ask first, and only when the indexer
  * answers that it does not know this key (401 or 404), hand it the key and ask again.
  */
-export async function recordsOf(indexer: AnomaPayIndexer, keys: ReadKeys): Promise<IndexedRecord[]> {
+async function recordsOf(indexer: AnomaPayIndexer, keys: ReadKeys): Promise<IndexedRecord[]> {
   const unknown = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 404);
   try {
     return await indexer.records(keys.discoveryPrivateKey);
@@ -131,7 +131,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, chai
     const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp ?? 0) : undefined;
     traces.push({ nonce: r.encoded.nonce, randSeed: r.encoded.randSeed, made, spent: used });
     const token = tokenAt(chain, r.erc20TokenAddress);
-    if (made) past.push({ symbol: token.symbol, amount: Number(exactUnits(BigInt(r.encoded.quantity), token.decimals)), made, spent: used });
+    if (made) past.push({ symbol: token.symbol, amount: numberOf(BigInt(r.encoded.quantity), token), made, spent: used });
   }
   return {
     unspent: mine

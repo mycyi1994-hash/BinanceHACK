@@ -4,7 +4,7 @@ import type { InlineKeyboardButton } from 'grammy/types';
 import { secretIn } from '../core/backup.js';
 import { uncover } from '../core/html.js';
 import type { Lang } from '../core/lang.js';
-import { inTime } from '../core/patience.js';
+import { inTime, pause } from '../core/patience.js';
 import type { Button, Engine, Reply } from './engine.js';
 import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
@@ -40,7 +40,7 @@ function buttonOf(b: Button): InlineKeyboardButton {
   return { text: b.text, callback_data: b.data ?? 'menu', ...style };
 }
 
-export function keyboardOf(reply: Reply): InlineKeyboard | undefined {
+function keyboardOf(reply: Reply): InlineKeyboard | undefined {
   const rows = (reply.buttons ?? []).filter((row) => row.length > 0);
   return rows.length ? new InlineKeyboard(rows.map((row) => row.map(buttonOf))) : undefined;
 }
@@ -50,7 +50,6 @@ const code = (e: unknown): number => (e instanceof GrammyError ? e.error_code : 
 const isRefusal = (e: unknown) => code(e) >= 400 && code(e) < 500 && code(e) !== 429;
 /** For the bot there is no such chat: the person has blocked it, or never pressed Start. */
 const isClosed = (e: unknown) => code(e) === 403 || (code(e) === 400 && /chat not found/i.test(String(e)));
-const wait = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 /** Telegram takes about thirty messages a second from one bot. */
 const APART_MS = 40;
 /** So long it is tried to bring one message into a chat. */
@@ -67,14 +66,14 @@ const CORRECTED_MS = 10 * 60_000;
  */
 async function insist<T>(ask: () => Promise<T>, patient: boolean): Promise<T> {
   const began = performance.now();
-  for (let pause = 1_000; ; pause *= 3) {
+  for (let next = 1_000; ; next *= 3) {
     try {
       return await ask();
     } catch (e) {
       const asked = e instanceof GrammyError ? e.parameters.retry_after : undefined;
-      const rest = asked !== undefined ? Math.max(asked * 1000, pause) : patient && !isRefusal(e) ? pause : Infinity;
+      const rest = asked !== undefined ? Math.max(asked * 1000, next) : patient && !isRefusal(e) ? next : Infinity;
       if (performance.now() - began + rest > PATIENCE_MS) throw e;
-      await wait(rest);
+      await pause(rest);
     }
   }
 }

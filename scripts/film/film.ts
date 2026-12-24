@@ -26,7 +26,7 @@ if (unknown.length) {
   process.exit(2);
 }
 
-/** The time in the story when the film begins: a quarter to seven in the evening in Seoul. */
+/** The time in the story when the film begins, in Seoul. */
 const START = Date.parse('2026-12-28T18:36:00+09:00');
 
 /** The page is 1440 points wide and the film 2560 pixels, so that small letters stay sharp. */

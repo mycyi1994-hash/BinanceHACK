@@ -6,11 +6,11 @@
 // the same money twice or loses some on the way fails here too, and not only with real money.
 import { type AppResource, TransferBuilder, calculateLabelRef, decodePayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
+import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { toChainConfig } from '../../src/core/account.js';
 import { type Account, balancesOf } from '../../src/core/balance.js';
 import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits, tokenCalled } from '../../src/core/config.js';
 import { type Moment, type OwnRecord, historyOf } from '../../src/core/history.js';
-import { initSdkNode } from '../../src/core/sdk-node.js';
 import type { Step } from '../../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);

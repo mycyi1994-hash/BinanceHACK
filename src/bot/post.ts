@@ -139,7 +139,7 @@ export class Post {
   private dated(userId: number, { at, reply }: Unsaid): Reply {
     if (this.now() - at < LATE_MS) return reply;
     const { lang = 'en', tz } = this.store.user(userId);
-    const late = WORDS[lang].late(momentText(at, tz ?? (lang === 'ko' ? zoneOf(lang) : undefined), lang));
+    const late = WORDS[lang].late(momentText(at, tz ?? (lang === 'ko' ? zoneOf(lang) : undefined), lang, this.now()));
     return { ...reply, text: reply.text.replace(/<\/b>|$/, (end) => `${end}\n${late}`), quiet: reply.quiet ?? true };
   }
 

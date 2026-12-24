@@ -1,7 +1,7 @@
 // For screens that need the balance: a placeholder until it is there, the reason when it cannot be
 // read, and the screen drawn anew when something comes in or goes out while it is open.
 import { log } from '../log';
-import { type Page, repeat, show } from '../nav';
+import { type Page, anew, repeat, show } from '../nav';
 import { type Look, lastLook, look } from '../session';
 import { state, t } from '../state';
 import { raw, reassure } from '../trouble';
@@ -15,7 +15,11 @@ const same = (a: Look, b: Look) =>
 function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {
   repeat(page, async () => {
     const l = await look(shown.bal.settling ? 3_000 : 60_000);
-    if (page.live && !same(l, shown)) keepUp(draw(l), l, draw);
+    if (page.live && !same(l, shown)) {
+      const next = anew(() => draw(l));
+      if (!next) return 1_000;
+      keepUp(next, l, draw);
+    }
     return l.bal.settling ? 4_000 : 30_000;
   });
 }

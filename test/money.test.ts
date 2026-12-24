@@ -2,6 +2,7 @@
 import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { recoverTypedDataAddress, type Hex } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig } from '../src/core/account.js';
 import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
@@ -9,7 +10,6 @@ import { PERMIT2 } from '../src/core/chain.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { signedBy } from '../src/core/request.js';
 import { addressInCode, isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
@@ -32,8 +32,10 @@ describe('backup words', () => {
     expect(Buffer.from(wordsToSeed(words)!).equals(Buffer.from(seed))).toBe(true);
     expect(Buffer.from(wordsToSeed(`  ${words.toUpperCase().replace(/ /g, '\n')} `)!).equals(Buffer.from(seed))).toBe(true);
     expect(wordsToSeed(words.split(' ').slice(0, 23).join(' '))).toBeNull();
-    const swapped = words.split(' ');
-    swapped[3] = swapped[3] === 'zoo' ? 'able' : 'zoo';
+    // Of words chosen at random one set in 256 fits all the same, so these are always the same ones.
+    const swapped = seedToWords(Uint8Array.from({ length: 32 }, (_, i) => i)).split(' ');
+    expect(wordsToSeed(swapped.join(' '))).not.toBeNull();
+    swapped[3] = 'zoo';
     expect(wordsToSeed(swapped.join(' '))).toBeNull();
   });
 });

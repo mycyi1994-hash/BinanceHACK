@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { ROUND_AMOUNTS, amountTie, asTyped, isRound, nearlyAll, restTie, timeTie } from '../src/core/hiding.js';
-import { readRecord } from '../src/core/outside.js';
+import { type Lang, datesIn } from '../src/core/lang.js';
+import { foundIn, standsIn } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayBegan, dayIn, isZone, nextDue } from '../src/core/schedule.js';
 import { type Step, missingIn, recent } from '../src/core/trail.js';
 
@@ -140,27 +141,28 @@ describe('reading a trade the way a stranger does', () => {
     ],
   };
 
-  it('finds what was traded, and that the trader is not named', () => {
-    const r = readRecord({ input: '0xdeadbeef' }, swap, 1, chain, [me]);
-    expect(r).toMatchObject({ paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_311_904 }, sentBy: relayer, mineFound: false });
-    expect(r.paidTo).toBeUndefined();
+  it('does not find the trader in a trade', () => {
+    expect(standsIn({ input: '0xdeadbeef' }, swap, [me])).toBe(false);
   });
-  it('names a coin that is on no list by its contract, and of several the one that has a name', () => {
-    const unknown = `0x${'5A'.repeat(20)}`;
-    const moved = { address: unknown, topics: [T, pad(inner), pad(pot)], data: units(7n) };
-    const [paid, , , got] = swap.logs;
-    expect(readRecord({ input: '0x' }, { ...swap, logs: [paid, moved] }, 1, chain)).toMatchObject({ paid: { symbol: 'USDT', amount: 10 }, got: { symbol: unknown.toLowerCase() } });
-    expect(readRecord({ input: '0x' }, { ...swap, logs: [paid, moved, got] }, 1, chain).got).toEqual({ symbol: 'PEPE', amount: 2_311_904 });
+  it('finds the person’s address wherever it hides', () => {
+    const tx = { input: '0x' };
+    const log = { address: usdt, topics: [T, pad(maker), pad(pot)], data: units(10n ** 18n) };
+    const without = { ...swap, logs: [log] };
+    const hidden: Record<string, [typeof tx, typeof swap]> = {
+      'as the sender': [tx, { ...without, from: me }],
+      'as the target': [tx, { ...without, to: me }],
+      'in the data sent along': [{ input: `0x1234${me.slice(2)}99` }, without],
+      'in a transfer': [tx, { ...without, logs: [log, { ...log, topics: [T, pad(me), pad(pot)] }] }],
+      'as the contract that wrote a log': [tx, { ...without, logs: [{ ...log, address: me }] }],
+      'in what a log says': [tx, { ...without, logs: [{ ...log, data: `${units(1n)}${pad(me).slice(2)}` }] }],
+    };
+    for (const [where, [sent, receipt]] of Object.entries(hidden)) expect(standsIn(sent, receipt, [me.toUpperCase().replace('0X', '0x')]), where).toBe(true);
+    expect(standsIn(tx, without, [me, ''])).toBe(false);
   });
-  it('finds the person’s address wherever it hides: in a transfer, a log or the data sent along', () => {
-    const deposit = { ...swap, logs: [{ address: usdt, topics: [T, pad(me), pad(pot)], data: units(10n ** 18n) }] };
-    expect(readRecord({ input: '0x' }, deposit, 1, chain, [me.toUpperCase().replace('0X', '0x')])).toMatchObject({ got: { symbol: 'USDT', amount: 1 }, mineFound: true });
-    expect(readRecord({ input: `0x1234${me.slice(2)}99` }, swap, 1, chain, [me]).mineFound).toBe(true);
-    expect(readRecord({ input: '0x' }, swap, 1, chain, ['']).mineFound).toBe(false);
-  });
-  it('says when money left to an ordinary address, because that is in the open', () => {
-    const out = { ...swap, logs: [{ address: usdt, topics: [T, pad(pot), pad(me)], data: units(5n * 10n ** 18n) }] };
-    expect(readRecord({ input: '0x' }, out, 1, chain, [me])).toMatchObject({ paid: { symbol: 'USDT', amount: 5 }, paidTo: me, mineFound: true });
+  it('asks for nothing that the answer does not need: a node that has the trade and not its block will do', async () => {
+    const has: Record<string, unknown> = { eth_getTransactionByHash: { input: '0x' }, eth_getTransactionReceipt: swap };
+    const node = async (_: unknown, o?: RequestInit) => Response.json({ jsonrpc: '2.0', id: 1, result: has[JSON.parse(String(o!.body)).method] ?? null });
+    expect([await foundIn(`0x${'1'.repeat(64)}`, [me], node as typeof fetch), await foundIn(`0x${'1'.repeat(64)}`, [relayer], node as typeof fetch)]).toEqual([false, true]);
   });
 });
 
@@ -195,7 +197,13 @@ describe('when a reminder is due', () => {
   it('names the day a person is in', () => {
     expect(dayIn('Asia/Seoul', at('2026-12-22T16:00:00Z'))).toBe('2026-12-23');
     expect(dayIn('UTC', at('2026-12-22T16:00:00Z'))).toBe('2026-12-22');
-    expect(clockIn('UTC', at('2026-12-22T00:05:00Z'))).toMatchObject({ hour: 0, minute: 5, weekday: 2 });
+    expect(clockIn('UTC', at('2026-12-22T00:05:00Z'))).toMatchObject({ hour: 0, minute: 5 });
+    // Clocks are kept, so one must not be taken for another. And not without end, whatever zones are named.
+    const seoul = datesIn('en', { timeZone: 'Asia/Seoul', hour: '2-digit' });
+    expect(datesIn('en', { timeZone: 'Asia/Seoul', hour: '2-digit' })).toBe(seoul);
+    expect(['en', 'ko'].map((lang) => datesIn(lang as Lang, { timeZone: 'UTC', month: 'long' }).format(0))).toEqual(['January', '1월']);
+    for (let i = 0; i < 2048; i++) datesIn('en', { timeZone: [...'europe/berlin'].map((c, bit) => ((i >> bit) & 1 ? c.toUpperCase() : c)).join('') });
+    expect(datesIn('en', { timeZone: 'Asia/Seoul', hour: '2-digit' })).not.toBe(seoul);
     expect(isZone('Asia/Seoul')).toBe(true);
     expect(isZone('Mars/Olympus')).toBe(false);
   });
@@ -213,7 +221,7 @@ describe('when a reminder is due', () => {
     for (const zone of Intl.supportedValuesOf('timeZone')) expect(dayBegan(zone, at('2026-12-22T16:00:00Z')) % 900_000, zone).toBe(0);
   });
   it('tells which price alerts have been reached', () => {
-    const alert = (when: 'above' | 'below', price: number) => ({ id: when, symbol: 'PEPE', when, price, from: 5, setAt: 0 });
+    const alert = (when: 'above' | 'below', price: number) => ({ id: when, symbol: 'PEPE', when, price, from: 5 });
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 6).map((h) => h.alert.id)).toEqual(['above']);
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 3.9).map((h) => h.alert.id)).toEqual(['below']);
     expect(alertsReached([alert('above', 6)], () => undefined)).toEqual([]);

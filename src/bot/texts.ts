@@ -1,6 +1,6 @@
 // Everything the bot says, in both languages. Texts use Telegram's HTML; anything that comes from
 // a person or from outside goes through `esc` first. `ko` must have every text `en` has: the
-// compiler checks it.
+// compiler checks it. What the app says in the same words stands in src/core/shared-words.ts.
 // What the bot may say by itself, without having been asked, says in its first line what has
 // happened, and puts coins and amounts below that under a cover: it may pop up on a locked phone.
 // The answer to a press or a message comes without the covers (see telegram.ts).
@@ -10,14 +10,17 @@ import type { Coin } from '../core/coins.js';
 import { coinLabel, coinOf, quantity } from '../core/coins.js';
 import { cash, held, percent, price } from '../core/format.js';
 import { cover, esc } from '../core/html.js';
-import { type Level, stepsIn } from '../core/hiding.js';
-import type { Lang } from '../core/lang.js';
+import { type Lang, datesIn } from '../core/lang.js';
 import type { PlanTime } from '../core/schedule.js';
-import { type Found, type Link, type Verdict, sideOf } from '../core/trail.js';
+import { DAYS_EN, DAYS_KO, SHARED, cap, countOf, ordinal, pad, stepsEn } from '../core/shared-words.js';
+import { ORDER_LIFETIME_MS } from './records.js';
 import { widthOf } from './reply.js';
 
+/** How long an order can be approved. */
+const MINUTES = ORDER_LIFETIME_MS / 60_000;
+
 /** What stands where a stranger would look for a name. */
-export const BAR = '██████████';
+const BAR = '██████████';
 /** Behind three words, so that both fit on one line of a phone. */
 const BAR_AFTER_WORDS = '██████';
 
@@ -30,20 +33,11 @@ const onButton = (c: Coin) => (widthOf(coinLabel(c)) > 12 ? c.short : coinLabel(
 const someOf = (coins: Coin[]) => coins.slice(0, 3).map((c) => esc(coinLabel(c))).join(', ');
 /** What somebody has: never rounded up, or typing the number that is shown would be too much. */
 const have = (n: number) => `${held.cash(n)} USDT`;
-/** Hidden records of others, said in what people do. */
-const countOf = (records: number) => Math.max(1, stepsIn(records)).toLocaleString('en-US');
-const stepsEn = (records: number) => `about ${countOf(records) === '1' ? 'one deposit, payment or trade' : `${countOf(records)} deposits, payments and trades`}`;
-/** The time between two steps, in words. */
-const gapEn = (minutes: number) => {
-  const [n, unit] = minutes < 90 ? [Math.max(1, minutes), 'minute'] : minutes < 2880 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day'];
-  return `${n} ${unit}${n > 1 ? 's' : ''}`;
-};
-const gapKo = (minutes: number) => (minutes < 90 ? `${Math.max(1, minutes)}분` : minutes < 2880 ? `${Math.round(minutes / 60)}시간` : `${Math.round(minutes / 1440)}일`);
-const pad = (n: number) => String(n).padStart(2, '0');
-/** Where an answer rests on money of which nobody knows what was at its other end: which way it went. */
-const unsureWay = ({ unsure, level }: Found) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
-/** A sentence may begin with "a coin that is not on the list". */
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const holds = (n: number, c: Coin) => esc(`${held.amount(n)} ${c.short}`);
+/** What is needed: never rounded down, or it would look like something that is there. */
+const need = (n: number) => USDT(Math.ceil(n * 100 * (1 - 1e-12)) / 100);
+/** A share in percent, never rounded to nothing. */
+const part = (share: number) => (share < 0.02 ? Number((share * 100).toPrecision(2)) : Math.round(share * 100));
 /** How large a change is, without its sign. */
 const size = (change: number) => percent(Math.abs(change)).replace('+', '');
 /** Whether a sentence gives away how much it was, or which coin, in whichever language it was written. */
@@ -60,24 +54,22 @@ const MOVE_AWAY: Record<Lang, (old?: boolean) => string> = {
   ko: (old) => `1. 지갑 설정에서 새 계좌를 만드세요.\n2. 설정에서 ${old ? '전에 쓰던' : '이'} 계좌를 다시 여세요.\n3. “보내기”를 누르고 “이 폰의 내 다른 계좌”를 골라, 코인을 하나씩 전부 보내세요.`,
 };
 
-const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const DAYS_KO = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-export function dateText(at: number, zone: string, lang: Lang): string {
-  return new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { timeZone: zone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
-}
+const LONG_AGO_MS = 300 * 86_400_000;
+/** `now`: whoever gives it gets the year as well for a day long past. */
+export const dateText = (at: number, zone: string, lang: Lang, now = at): string =>
+  datesIn(lang, { timeZone: zone, ...(now - at > LONG_AGO_MS && { year: 'numeric' }), month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
 
 /**
  * A moment on the person's own clock. Only the phone can tell which one that is. Until it has, the
  * text says UTC, and Telegram puts the reader's own time in its place.
  */
-export const momentText = (at: number, zone: string | undefined, lang: Lang): string =>
-  zone ? dateText(at, zone, lang) : `<tg-time unix="${Math.floor(at / 1000)}" format="Dt">${dateText(at, 'UTC', lang)} UTC</tg-time>`;
+export const momentText = (at: number, zone: string | undefined, lang: Lang, now: number): string =>
+  zone ? dateText(at, zone, lang, now) : `<tg-time unix="${Math.floor(at / 1000)}" format="Dt">${dateText(at, 'UTC', lang, now)} UTC</tg-time>`;
 
 /** A time zone as people call it: "Eastern Standard Time", not "America/New_York". */
 export const zoneName = (at: number, zone: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { timeZone: zone, timeZoneName: 'long' }).formatToParts(at).find((p) => p.type === 'timeZoneName')!.value;
+  datesIn(lang, { timeZone: zone, timeZoneName: 'long' }).formatToParts(at).find((p) => p.type === 'timeZoneName')!.value;
 
 /** What was given in a trade, and what came back. */
 export interface RecordLine {
@@ -90,6 +82,7 @@ const en = {
   // ---------- buttons ----------
   // Words only. The one picture on a button is that of a coin, or the 🧪 of practice.
   b: {
+    ...SHARED.en.b,
     tryIt: '🧪 Try it with pretend money',
     openReal: 'Open a real account',
     otherLang: '한국어',
@@ -104,7 +97,7 @@ const en = {
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', most: 'Nearly all', tradeList: 'What can I trade?',
     changeLimit: 'Change my limits', lines: 'When a coin falls or rises', perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
     cover: 'Cover amounts', uncover: 'Show amounts openly',
-    waitCrowd: 'Tell me when I am better hidden', stopWaiting: 'Stop waiting', keepSome: 'Sell nearly all instead',
+    stopWaiting: 'Stop waiting',
     wasMe: 'It was me', notMe: 'That was not me', forget: 'Delete everything', myData: 'Delete my data', yes: 'Yes, that is right', no: 'No',
     claudeNow: 'Ask Claude', claudeNo: 'No, thanks', claudeOn: 'Let Claude help', claudeOff: 'Stop asking Claude',
   },
@@ -201,7 +194,7 @@ const en = {
 
   // ---------- choosing ----------
   list: (memes: string, stocks: string, coins: string) =>
-    `<b>What you can trade</b>\n\n<b>Memecoins</b>\n${memes}\n\n<b>Binance stock tokens</b>\n${stocks}\n\n<b>Coins</b>\n${coins}\n\nYou buy and sell everything with USDT on BNB Chain.`,
+    `<b>What you can trade</b>\n\n<b>Memecoins</b>\n${memes}\n\n<b>Stock tokens</b>\n${stocks}\n\n<b>Coins</b>\n${coins}\n\nYou buy and sell everything with USDT on BNB Chain.`,
   pickCoin: (n: number | undefined) => `<b>What would you like to buy${n === undefined ? '' : ` for ${USDT(n)}`}?</b>`,
   pickAlertCoin: '🔔 <b>Which coin should I watch?</b>',
   pickAlertLine: (c: Coin, px: number) => `${c.emoji} <b>${title(c)}</b>\nPrice now ${price(px)} USDT\n\nHow far must it move before I tell you? Tap one, or type a price or a percentage.`,
@@ -214,26 +207,27 @@ const en = {
   pickSell: (share: number | undefined) => `<b>What would you like to sell${share === undefined ? '' : share >= 1 ? ' all of' : ` ${Number((share * 100).toFixed(1))}% of`}?</b>`,
   nothingToSell: 'You have nothing to sell yet.',
   noneTraded: 'What you have cannot be sold through me right now: it is not on my list of the coins that AnomaPay trades. It stays in your account. Your wallet has the newest list.',
-  pickShare: (c: Coin, held: number, value: number | undefined) =>
-    `${c.emoji} <b>${title(c)}</b>\nYou have ${some(held, c)}${value === undefined ? '' : `, worth ${USDT(value)}`}\n\nHow much would you like to sell? Tap one, or type for example 30%.\n\nExactly what you bought, or half of it, is easy to recognise, so I round the amount. Only “All” stays exact: to hide better, choose “Nearly all”.`,
+  pickShare: (c: Coin, units: number, value: number | undefined) =>
+    `${c.emoji} <b>${title(c)}</b>\nYou have ${holds(units, c)}${value === undefined ? '' : `, worth ${have(value)}`}\n\nHow much would you like to sell? Tap one, or type for example 30%.\n\nExactly what you bought, or half of it, is easy to recognise, so I round the amount. Only “All” stays exact: to hide better, choose “Nearly all”.`,
   notHeld: (c: Coin) => `You have no ${title(c)}.`,
 
   // ---------- orders ----------
   buyCard: (c: Coin, spend: number, expected: number, px: number, onPhone: boolean) =>
-    `<b>Buy ${title(c)} with ${USDT(spend)}</b>\n\n${c.emoji} about ${some(expected, c)}\nPrice ${price(px)} USDT\n\nNothing is bought until you approve${onPhone ? ' in your wallet' : ''}. You have 3 minutes, and the price is checked again when you approve.`,
+    `<b>Buy ${title(c)} with ${USDT(spend)}</b>\n\n${c.emoji} about ${some(expected, c)}\nPrice ${price(px)} USDT\n\nNothing is bought until you approve${onPhone ? ' in your wallet' : ''}. You have ${MINUTES} minutes, and the price is checked again when you approve.`,
   sellCard: (c: Coin, units: number, share: number, expected: number, change: number | undefined, onPhone: boolean) =>
-    `<b>Sell ${share >= 1 ? 'all' : `${Math.round(share * 100)}% of`} your ${title(c)}</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (rounded)'}\n💵 about ${USDT(expected)}${change === undefined ? '' : `\n${percent(change)} compared with what you paid`}\n\nNothing is sold until you approve${onPhone ? ' in your wallet' : ''}. You have 3 minutes, and the price is checked again when you approve.`,
+    `<b>Sell ${share >= 1 ? 'all' : `${part(share)}% of`} your ${title(c)}</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (rounded)'}\n💵 about ${USDT(expected)}${change === undefined ? '' : `\n${percent(change)} compared with what you paid`}\n\nNothing is sold until you approve${onPhone ? ' in your wallet' : ''}. You have ${MINUTES} minutes, and the price is checked again when you approve.`,
   paused: 'AnomaPay has paused its service on BNB Chain for now. Your money is where it was. Please try again later.',
   noPrice: (c: Coin, since?: string) => (since ? `I have had no price for ${title(c)} since ${since}. Please try again later.` : `I could not get a price for ${title(c)} just now. Please try again in a moment.`),
-  tooLittle: (money: number, want: number) => `You have ${have(money)} to spend, and this order needs ${USDT(want)}.`,
-  overTrade: (limit: number, want: number) => `Your limit is ${USDT(limit)} per buy, and this one is ${USDT(want)}.`,
-  overDay: (limit: number, spent: number, total: number) => `Your limit is ${USDT(limit)} per day. You have spent ${USDT(spent)} today, and this buy would make it ${USDT(total)}.`,
+  crumb: (c: Coin) => `What you have of ${title(c)} is worth less than AnomaPay’s fee of about 0.03 USDT. A trade would leave nothing of it.`,
+  tooLittle: (money: number, want: number) => `You have ${have(money)} to spend, and this order needs ${need(want)}.`,
+  overTrade: (limit: number, want: number) => `Your limit is ${USDT(limit)} per buy, and this one is ${need(want)}.`,
+  overDay: (limit: number, spent: number, total: number) => `Your limit is ${USDT(limit)} per day. You have spent ${USDT(spent)} today, and this buy would make it ${need(total)}.`,
   /** These two stand before the reason. */
   noOrder: 'No order was made. ',
   noPlan: 'Nothing was scheduled. ',
   orderGone: 'I cannot find that order.',
   orderClosed: 'That order is already closed.',
-  orderExpired: 'The 3 minutes are over and the price may have moved. Try again to get a new one.',
+  orderExpired: `The ${MINUTES} minutes are over and the price may have moved. Try again to get a new one.`,
   orderChanged: 'Your balance or your limits changed after I showed this order, so it was not made.',
   approveOnPhone: 'Real orders are approved in your wallet: press the button under the order.',
   cancelled: 'Cancelled. Nothing was traded.',
@@ -296,31 +290,26 @@ const en = {
     '📤 <b>Send money</b>\n\nYou do this in your wallet. I cannot move money.\n\n' +
     '• To an ordinary address (0x…), it goes out on <b>BNB Chain (BEP20)</b>. If it belongs to an exchange, first check that it takes the coin there. A stranger can see the amount and that address.\n' +
     '• To another AnomaPay account, a stranger cannot see who paid whom, or how much.\n\n' +
-    'Tip: do not send it back to the wallet you paid in from. That links the two ends.',
+    'Tip: do not send it back to the wallet you paid in from. That would show everyone that both are yours.',
   withdrawPractice: '📤 <b>Send money</b>\n\nYou do this in your wallet. Pretend money does not really leave, but you can see what a stranger would see: the amount and the address if you send to an ordinary address; not who paid whom, or how much, if you send to another AnomaPay account.',
 
   // ---------- balance ----------
   balanceUnread: 'I have not been able to read your balance yet. Please try again in a moment.',
   /** `soon`: what was traded a moment ago and does not show in here yet. */
   balance: (total: number, lines: string[], unpriced: boolean, ageMinutes: number | undefined, soon?: string) =>
-    `💰 <b>${USDT(total)}</b>${unpriced ? '\n<i>without the coins that have no price right now</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ Others see: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
+    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>without the coins that have no price right now</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ Others see: ${BAR}${ageMinutes ? `\n\n<i>Read ${ageMinutes} minutes ago</i>` : ''}`,
   soonBought: (c: Coin) => `What you just bought (${esc(coinLabel(c))}) usually shows up here within a minute.`,
   soonSold: 'The money from your sale usually shows up here within a minute.',
   cashLine: (money: number) => `💵 Cash: ${have(money)}`,
   holding: (c: Coin, units: number, value: number | undefined, change: number | undefined) =>
-    `${c.emoji} ${esc(coinLabel(c))}: ${value === undefined ? `${held.amount(units)} ${esc(c.short)} (no price right now)` : `${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
+    `${c.emoji} ${esc(coinLabel(c))}: ${value === undefined ? `${holds(units, c)} (no price right now)` : `${have(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
   nameless: (c: Coin) => `${c.emoji} ${c.short}: not on my list of coins, so I cannot say how much it is`,
 
   // ---------- what others see ----------
   eye: {
+    ...SHARED.en.eye,
     title: '👁️ <b>What others see</b>',
     nothing: 'Nothing about you is public yet.',
-    /** The answer in one sentence. */
-    verdict: {
-      trade: { easy: 'A stranger could easily link your last trade to you.', possible: 'With a lucky guess, a stranger could link your last trade to you.', hard: 'Going by time and amount, your last trade is hard to link to you.' },
-      payment: { easy: 'A stranger could easily link your last payment to your deposit.', possible: 'With a lucky guess, a stranger could link your last payment to your deposit.', hard: 'Going by time and amount, your last payment is hard to link to your deposit.' },
-      now: { easy: 'If you trade now, a stranger could easily link it to you.', possible: 'If you trade now, a stranger could link it to you with a lucky guess.', hard: 'If you trade now, time and amount alone hardly tell that it was you.' },
-    } as Record<Verdict['about'], Record<Level, string>>,
     /** `records`: how many hidden records of others the answer rests on. */
     estimate: (records?: number) => `<i>${records ? `A rule of thumb from ${records.toLocaleString('en-US')} hidden records of others` : 'A rule of thumb'}. It can be wrong.</i>`,
     canFind: 'What a stranger can find',
@@ -337,77 +326,8 @@ const en = {
     left: (n: number) => `\n… and ${n} more. The wallet shows them all.`,
     hidden: `\n\nTrader, balance, coins: ${BAR_AFTER_WORDS}`,
     practice: '\n\n<i>The first pretend money counts as put in a week ago. Practice never reaches the public record.</i>',
-    /** The same as a question and its answer, where there is room for both. */
-    ask: {
-      trade: 'Could a stranger link your last trade to you?',
-      payment: 'Could a stranger link your last payment to your deposit?',
-      now: 'If you traded right now, could a stranger link it to you?',
-    } as Record<Verdict['about'], string>,
-    level: { easy: 'Yes, easily.', possible: 'With a lucky guess.', hard: 'Hardly, going by time and amount.' } as Record<Level, string>,
-    /** What ties a step to an earlier one, short enough to stand in brackets behind it. */
-    clue: ({ earlier, tie }: Link): string => {
-      const what = earlier.kind === 'in' ? 'came in' : sideOf(earlier) === 'buy' ? 'was bought' : 'the sale brought';
-      switch (tie.clue) {
-        case 'number': return tie.part === 'rest' ? `all that was left ${earlier.kind === 'in' ? 'of what came in' : 'after an earlier trade'}` : `${{ 1: 'exactly as much as', 0.75: 'three quarters of what', 0.5: 'half of what', 0.25: 'a quarter of what' }[tie.part!]} ${what}`;
-        case 'size': return `about as much as ${what}`;
-        case 'coin': return 'the same coin as in an earlier trade';
-        default: return `${gapEn(tie.minutes)} after ${{ in: 'the deposit', trade: 'another trade', out: 'a payment' }[earlier.kind]}${tie.clue === 'alone' ? ', almost no other users in between' : ''}`;
-      }
-    },
-    why: (v: Verdict): string => {
-      const way = unsureWay(v);
-      return en.eye.reason(v) + (way ? ` ${en.eye.inside[way]}` : '');
-    },
-    inside: {
-      in: 'If your money came from another AnomaPay account, a stranger cannot see that it came in.',
-      out: 'If the money went to another AnomaPay account, a stranger cannot see that it left.',
-      both: 'If the money only went between AnomaPay accounts, a stranger cannot see that.',
-    },
-    reason: ({ about, unsure, within, way: [first, ...rest] }: Verdict): string => {
-      if (!first) return within ? 'Your money came from another AnomaPay account. When it was put into that one cannot be seen from here.' : 'I have not seen money come in, so I cannot compare.';
-      const { earlier, later, tie } = first;
-      const then = about !== 'now';
-      const gap = gapEn(tie.minutes);
-      const others = then ? 'In between, other users made' : 'Since the money went in, other users have made';
-      if (tie.clue === 'crowd') return `${others} ${stepsEn(tie.others!)}. Only those that could be mistaken for yours hide you.`;
-      // Money that was paid out names an address, and leads back from there.
-      if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' ? `What it brought was paid out${unsure.includes('out') ? '' : ' to an address'} afterwards.` : `${gap} later money was paid out${unsure.includes('out') ? '' : ' to an address'}.`;
-      if (rest.length || earlier.kind !== 'in') return `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}, and that ${earlier.kind === 'in' ? 'deposit' : earlier.kind === 'out' ? 'payment' : sideOf(earlier) === 'buy' ? 'purchase' : 'sale'} ${rest.every((l) => l.tie.level === 'easy') ? 'is easy to link to you' : 'could be linked to you with a lucky guess'}.`;
-      switch (tie.clue) {
-        case 'number': return `It ${then ? 'took' : 'would take'} ${en.eye.clue(first)}. A number like that can be found again, however long you wait.`;
-        case 'soon': return then ? `It came only ${gap} after the money went in.` : `The money went in only ${gap} ago.`;
-        case 'alone': return then ? `It came ${gap} after the money went in, and as far as I can count, almost nobody else used AnomaPay in between.` : `The money went in ${gap} ago, and as far as I can count, almost nobody else has used AnomaPay since.`;
-        case 'few': return tie.others === undefined ? `How many other users ${then ? 'were active in between' : 'have been active since the money went in'} is not known right now.` : `${others} only ${stepsEn(tie.others)}. That is not many.`;
-        default: return `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}, and that is a hint.`;
-      }
-    },
-    more: (n: number): string => (n === 1 ? 'One other trade is easy to link to you.' : `${n} other trades are easy to link to you.`),
-    /** The same, said of a step before it is made. */
-    ahead: { easy: 'A stranger could easily link this to you.', possible: 'With a lucky guess, a stranger could link this to you.', hard: 'Hard for a stranger to link this to you.' } as Record<Level, string>,
-    /** Nothing leads to the person, but the same number stands in two records. */
-    twin: (l: Link): string => `This is ${en.eye.clue(l)}, so a stranger can match the two records.`,
-    /** A step before it is made, where there is room for two short lines: how well it would be hidden, and what speaks against that the most. */
-    short: (v: Verdict): [head: string, why: string] => {
-      const { level, way, twin } = v;
-      const twins = twin && level !== 'easy' ? en.eye.twin(twin) : '';
-      if (!way.length) return [twins, ''];
-      const head = { easy: 'Easy to link to you.', possible: 'A lucky guess could link it to you.', hard: 'Hard to link to you.' }[level];
-      return [head, [en.eye.provided(v), twins || (level === 'hard' ? '' : en.eye.brief(way[0]))].filter(Boolean).join(' ')];
-    },
-    /** Behind an answer that only holds if there was an ordinary address at the other end of the money. */
-    provided: (f: Found): string => {
-      const way = unsureWay(f);
-      return way ? { in: 'That is if your money came from an ordinary address.', out: 'That is if the money went to an ordinary address.', both: 'That is if ordinary addresses were at the other end.' }[way] : '';
-    },
-    /** What ties a step to an earlier one, in a sentence of its own. */
-    brief: (l: Link): string => {
-      const { earlier, tie } = l;
-      if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${cap(en.eye.clue(l))}.`;
-      if (tie.clue === 'soon') return `The money went in only ${gapEn(tie.minutes)} ago.`;
-      if (tie.clue === 'alone') return 'Almost nobody else has used AnomaPay since the money went in.';
-      return tie.others === undefined ? 'How many other users were active since is not known right now.' : `Only about ${countOf(tie.others)} deposits, payments and trades by others since the money went in.`;
-    },
-    unreal: 'If this were real money:',
+    /** Said of an order before it is made. */
+    ahead: 'A stranger could easily link this to you.',
     better: '<blockquote expandable><b>To hide better</b>\n• Wait a while after you add money.\n• Trade round amounts such as 5, 10, 25 or 50.\n• Do not sell or send exactly what you bought, or exactly half of it.\n• Never send money back to the wallet it came from.\n\nI count records, not people: one busy person can leave many.</blockquote>',
   },
   /** Is the person's own address in the public record of their last trade? */
@@ -456,12 +376,9 @@ const en = {
   /** A price stays away, so nobody watches what they asked for. */
   blind: (coins: Coin[], since: string) =>
     `⚠️ <b>I cannot watch some prices</b>\n${cover(`${someOf(coins)}${coins.length > 3 ? ` and ${coins.length - 3} more` : ''}`)}\n\nNo price has come in since ${since}. Until it is back, I cannot send you price alerts or tell you when a coin you bought has fallen or risen a lot. After that I go on watching by myself.`,
-  tooManyAlerts: 'I keep up to 20 alerts. Please delete one first.',
+  tooManyAlerts: (most: number) => `I keep up to ${most} alerts. Please delete one first.`,
 
-  when: (p: PlanTime) => {
-    const at = `${pad(p.hour)}:${pad(p.minute)}`;
-    return p.every === 'day' ? `every day around ${at}` : p.every === 'week' ? `every ${DAYS_EN[p.weekday ?? 1]} around ${at}` : `every month on the ${ordinal(p.monthday ?? 1)} around ${at}`;
-  },
+  when: SHARED.en.when,
   plans: (lines: string[]) =>
     `🗓️ <b>Scheduled buys</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap one below to stop it.` : 'None yet.'}\n\nTo add one, type <code>buy 5 BNB every day at 9</code> or <code>buy 20 Tesla every Monday at 8pm</code>.\n\nI only ask. Every buy still needs your approval.`,
   planLine: (c: Coin, n: number, when: string) => `${c.emoji} ${USDT(n)} of ${esc(coinLabel(c))}, ${when}`,
@@ -480,7 +397,7 @@ const en = {
   planGoing: 'This scheduled buy is already on its way. I will tell you here when it is done.',
   planDone: (when: string) => `This scheduled buy is already done: ${when}. I will ask again next time.`,
   planStopped: 'Stopped. I will not ask for this one again.',
-  tooManyPlans: 'I keep up to 10 scheduled buys. Please stop one first.',
+  tooManyPlans: (most: number) => `I keep up to ${most} scheduled buys. Please stop one first.`,
 
   // ---------- limits ----------
   limit: (n: number | null) => (n === null ? 'no limit' : USDT(n)),
@@ -530,6 +447,7 @@ export type Words = typeof en;
 
 const ko: Words = {
   b: {
+    ...SHARED.ko.b,
     tryIt: '🧪 가짜 돈으로 해 보기',
     openReal: '진짜 계좌 만들기',
     otherLang: 'English',
@@ -544,7 +462,7 @@ const ko: Words = {
     memes: '밈코인', stocks: '주식 토큰', coins: '코인', all: '전부', most: '거의 전부', tradeList: '살 수 있는 것 보기',
     changeLimit: '한도 바꾸기', lines: '내릴 때·오를 때 알림', perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
     cover: '금액 가리기', uncover: '금액 그대로 보이기',
-    waitCrowd: '숨기 좋을 때 알려 주기', stopWaiting: '기다리지 않기', keepSome: '거의 전부만 팔기',
+    stopWaiting: '기다리지 않기',
     wasMe: '제가 보냈습니다', notMe: '제가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요',
     claudeNow: 'Claude에게 묻기', claudeNo: '묻지 않기', claudeOn: 'Claude 도움 켜기', claudeOff: 'Claude 도움 끄기',
   },
@@ -637,7 +555,7 @@ const ko: Words = {
   yourId: (id) => `텔레그램 ID는 <code>${id}</code>입니다. 이 봇을 직접 운영한다면 이 ID를 OPERATOR_CHAT_ID에 넣으세요. 고장이 나면 알림을 받습니다.`,
 
   list: (memes, stocks, coins) =>
-    `<b>거래할 수 있는 것</b>\n\n<b>밈코인</b>\n${memes}\n\n<b>바이낸스 주식 토큰</b>\n${stocks}\n\n<b>코인</b>\n${coins}\n\n모두 BNB Chain의 USDT로 사고팝니다.`,
+    `<b>거래할 수 있는 것</b>\n\n<b>밈코인</b>\n${memes}\n\n<b>주식 토큰</b>\n${stocks}\n\n<b>코인</b>\n${coins}\n\n모두 BNB Chain의 USDT로 사고팝니다.`,
   pickCoin: (n) => `<b>${n === undefined ? '' : `${USDT(n)}로 `}무엇을 살까요?</b>`,
   pickAlertCoin: '🔔 <b>어떤 코인을 지켜볼까요?</b>',
   pickAlertLine: (c, px) => `${c.emoji} <b>${title(c)}</b>\n지금 가격 ${price(px)} USDT\n\n얼마나 움직이면 알려 드릴까요? 하나를 누르거나, 가격이나 %를 적어 주세요.`,
@@ -650,24 +568,25 @@ const ko: Words = {
   pickSell: (share) => `<b>무엇을 ${share === undefined ? '' : share >= 1 ? '전부 ' : `${Number((share * 100).toFixed(1))}% `}팔까요?</b>`,
   nothingToSell: '아직 팔 것이 없습니다.',
   noneTraded: '가지고 계신 코인은 지금 저를 통해 팔 수 없습니다. 제가 아는 AnomaPay 거래 목록에 없는 코인입니다. 코인은 계좌에 그대로 있습니다. 가장 새로운 목록은 지갑에 있습니다.',
-  pickShare: (c, held, value) =>
-    `${c.emoji} <b>${title(c)}</b>\n가진 양 ${some(held, c)}${value === undefined ? '' : `, 지금 ${USDT(value)}`}\n\n얼마나 팔까요? 하나를 누르거나, 30%처럼 적어 주세요.\n\n산 수량 그대로나 딱 절반을 팔면 남이 알아보기 쉬워서, 딱 떨어지는 수량으로 맞춰 드립니다. “전부”만은 맞출 수 없으니, 더 잘 숨으려면 “거의 전부”를 고르세요.`,
+  pickShare: (c, units, value) =>
+    `${c.emoji} <b>${title(c)}</b>\n가진 양 ${holds(units, c)}${value === undefined ? '' : `, 지금 ${have(value)}`}\n\n얼마나 팔까요? 하나를 누르거나, 30%처럼 적어 주세요.\n\n산 수량 그대로나 딱 절반을 팔면 남이 알아보기 쉬워서, 딱 떨어지는 수량으로 맞춰 드립니다. “전부”만은 맞출 수 없으니, 더 잘 숨으려면 “거의 전부”를 고르세요.`,
   notHeld: (c) => `${title(c)}: 가지고 있지 않습니다.`,
 
   buyCard: (c, spend, expected, px, onPhone) =>
-    `<b>${USDT(spend)}로 ${title(c)} 구매</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 삽니다. 3분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
+    `<b>${USDT(spend)}로 ${title(c)} 구매</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 삽니다. ${MINUTES}분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   sellCard: (c, units, share, expected, change, onPhone) =>
-    `<b>${title(c)} ${share >= 1 ? '전부' : `${Math.round(share * 100)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 팝니다. 3분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
+    `<b>${title(c)} ${share >= 1 ? '전부' : `${part(share)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 팝니다. ${MINUTES}분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   paused: 'AnomaPay가 지금 BNB Chain 서비스를 멈춰 두었습니다. 돈은 그대로 있습니다. 나중에 다시 해 주세요.',
   noPrice: (c, since) => (since ? `${title(c)}: ${since}부터 가격이 들어오지 않습니다. 나중에 다시 해 주세요.` : `${title(c)} 가격을 지금 가져오지 못했습니다. 잠시 뒤 다시 해 주세요.`),
-  tooLittle: (money, want) => `쓸 수 있는 돈은 ${have(money)}인데 이 주문은 ${USDT(want)}입니다.`,
-  overTrade: (limit, want) => `지금 한도는 한 번에 ${USDT(limit)}인데, 이번 주문은 ${USDT(want)}입니다.`,
-  overDay: (limit, spent, total) => `지금 한도는 하루에 ${USDT(limit)}입니다. 오늘 이미 ${USDT(spent)}를 썼고, 이번 것까지 하면 ${USDT(total)}가 됩니다.`,
+  crumb: (c) => `${title(c)}: 가진 것이 AnomaPay 수수료(0.03 USDT쯤)만큼도 안 됩니다. 거래해도 남는 것이 없습니다.`,
+  tooLittle: (money, want) => `쓸 수 있는 돈은 ${have(money)}인데 이 주문은 ${need(want)}입니다.`,
+  overTrade: (limit, want) => `지금 한도는 한 번에 ${USDT(limit)}인데, 이번 주문은 ${need(want)}입니다.`,
+  overDay: (limit, spent, total) => `지금 한도는 하루에 ${USDT(limit)}입니다. 오늘 이미 ${USDT(spent)}를 썼고, 이번 것까지 하면 ${need(total)}가 됩니다.`,
   noOrder: '주문을 넣지 않았습니다. ',
   noPlan: '예약하지 않았습니다. ',
   orderGone: '그 주문을 찾지 못했습니다.',
   orderClosed: '이미 끝난 주문입니다.',
-  orderExpired: '3분이 지나 가격이 바뀌었을 수 있습니다. 다시 하면 새 가격으로 보여 드립니다.',
+  orderExpired: `${MINUTES}분이 지나 가격이 바뀌었을 수 있습니다. 다시 하면 새 가격으로 보여 드립니다.`,
   orderChanged: '주문을 보여 드린 뒤에 잔고나 한도가 바뀌어서 이 주문은 넣지 않았습니다.',
   approveOnPhone: '진짜 주문은 지갑에서 승인합니다. 주문 아래 버튼을 눌러 주세요.',
   cancelled: '취소했습니다. 아무것도 거래하지 않았습니다.',
@@ -721,27 +640,23 @@ const ko: Words = {
     '📤 <b>보내기</b>\n\n보내기는 지갑에서 직접 하셔야 합니다. 저는 돈을 움직일 수 없습니다.\n\n' +
     '• 보통 주소(0x…)로는 <b>BNB Chain(BEP20)</b>으로 나갑니다. 거래소로 보낸다면 그 코인을 BEP20으로 받는지 먼저 확인하세요. 금액과 그 주소는 남에게 보입니다.\n' +
     '• 다른 AnomaPay 계좌로 보내면 누가 누구에게 얼마를 보냈는지 보이지 않습니다.\n\n' +
-    '팁: 돈을 넣었던 그 지갑으로 되돌려 보내지 마세요. 처음과 끝이 연결됩니다.',
+    '팁: 돈을 넣었던 그 지갑으로 되돌려 보내지 마세요. 넣은 사람과 보낸 사람이 같다는 것을 누구나 알 수 있습니다.',
   withdrawPractice: '📤 <b>보내기</b>\n\n보내기는 지갑에서 합니다. 가짜 돈은 실제로 나가지 않지만, 남에게 무엇이 보이는지는 그대로 볼 수 있습니다. 보통 주소로 보내면 금액과 그 주소가 보이고, 다른 AnomaPay 계좌로 보내면 누가 누구에게 얼마를 보냈는지 보이지 않습니다.',
 
   balanceUnread: '아직 잔고를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.',
   balance: (total, lines, unpriced, ageMinutes, soon) =>
-    `💰 <b>${USDT(total)}</b>${unpriced ? '\n<i>지금 가격이 없는 코인은 뺀 값입니다</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ 남이 보는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
+    `💰 <b>${have(total)}</b>${unpriced ? '\n<i>지금 가격이 없는 코인은 뺀 값입니다</i>' : ''}\n\n${lines.join('\n')}${soon ? `\n\n${soon}` : ''}\n\n👁️ 남이 보는 것: ${BAR}${ageMinutes ? `\n\n<i>${ageMinutes}분 전에 읽은 값입니다</i>` : ''}`,
   soonBought: (c) => `방금 산 것(${esc(coinLabel(c))})은 보통 1분 안에 여기 나옵니다.`,
   soonSold: '방금 판 돈은 보통 1분 안에 여기 나옵니다.',
   cashLine: (money) => `💵 현금: ${have(money)}`,
   holding: (c, units, value, change) =>
-    `${c.emoji} ${esc(coinLabel(c))}: ${value === undefined ? `${held.amount(units)} ${esc(c.short)} (지금 가격 없음)` : `${USDT(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
+    `${c.emoji} ${esc(coinLabel(c))}: ${value === undefined ? `${holds(units, c)} (지금 가격 없음)` : `${have(value)}${change === undefined ? '' : `, ${percent(change)}`}`}`,
   nameless: (c) => `${c.emoji} ${c.short}: 제가 아는 목록에 없는 코인이라 수량을 알 수 없습니다`,
 
   eye: {
+    ...SHARED.ko.eye,
     title: '👁️ <b>남이 보는 것</b>',
     nothing: '아직 공개 기록에 남은 것이 없습니다.',
-    verdict: {
-      trade: { easy: '마지막 거래는 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 거래는 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
-      payment: { easy: '마지막 송금은 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 송금은 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '마지막 송금은 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
-      now: { easy: '지금 거래하면 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '지금 거래하면 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '지금 거래해도 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
-    },
     estimate: (records) => `<i>${records ? `다른 이용자들의 숨은 기록 ${records.toLocaleString('en-US')}개로 ` : ''}어림짐작한 것이라 틀릴 수 있습니다.</i>`,
     canFind: '남이 찾아낼 수 있는 것',
     couldFind: '진짜 돈이었다면 남이 찾아낼 수 있는 것',
@@ -755,70 +670,7 @@ const ko: Words = {
     left: (n) => `\n… 그 밖에 ${n}개. 지갑에서 모두 볼 수 있습니다.`,
     hidden: `\n\n거래한 사람, 잔고, 가진 코인: ${BAR_AFTER_WORDS}`,
     practice: '\n\n<i>처음 받은 가짜 돈은 일주일 전에 넣은 것으로 쳤습니다. 연습은 공개 기록에 남지 않습니다.</i>',
-    ask: {
-      trade: '마지막 거래를 누가 했는지 남이 알 수 있을까요?',
-      payment: '마지막 송금을 누가 했는지 남이 알 수 있을까요?',
-      now: '지금 거래하면 누가 했는지 남이 알 수 있을까요?',
-    },
-    level: { easy: '네, 쉽게 알 수 있습니다.', possible: '짐작으로 맞힐 수도 있습니다.', hard: '시각과 금액만으로는 알기 어렵습니다.' },
-    clue: ({ earlier, tie }) => {
-      const what = earlier.kind === 'in' ? '들어온 금액' : sideOf(earlier) === 'buy' ? '산 수량' : '판 돈';
-      const unit = what === '산 수량' ? '수량' : '금액';
-      switch (tie.clue) {
-        case 'number': return tie.part === 'rest' ? `${earlier.kind === 'in' ? '들어온 금액에서' : '앞선 거래 뒤'} 남은 것 전부` : `${what}${{ 1: `과 똑같은 ${unit}`, 0.75: '의 4분의 3', 0.5: '의 딱 절반', 0.25: '의 4분의 1' }[tie.part!]}`;
-        case 'size': return `${what}과 비슷한 ${unit}`;
-        case 'coin': return '전에 거래한 것과 같은 코인';
-        default: return `${{ in: '입금', trade: '다른 거래', out: '송금' }[earlier.kind]} ${gapKo(tie.minutes)} 뒤${tie.clue === 'alone' ? ', 다른 이용자가 거의 없던 때' : ''}`;
-      }
-    },
-    why: (v) => {
-      const way = unsureWay(v);
-      return ko.eye.reason(v) + (way ? ` ${ko.eye.inside[way]}` : '');
-    },
-    inside: {
-      in: '다른 AnomaPay 계좌에서 온 돈이라면, 들어온 것이 남에게 보이지 않습니다.',
-      out: '다른 AnomaPay 계좌로 보낸 돈이라면, 나간 것이 남에게 보이지 않습니다.',
-      both: 'AnomaPay 계좌끼리 주고받은 돈이라면 남에게 보이지 않습니다.',
-    },
-    reason: ({ about, unsure, within, way: [first, ...rest] }) => {
-      if (!first) return within ? '다른 AnomaPay 계좌에서 온 돈입니다. 그 계좌에 언제 들어갔는지는 여기서 알 수 없습니다.' : '들어온 돈을 본 적이 없어서 비교할 수 없습니다.';
-      const { earlier, later, tie } = first;
-      const then = about !== 'now';
-      const gap = gapKo(tie.minutes);
-      const since = then ? '그사이' : '돈이 들어간 뒤로';
-      if (tie.clue === 'crowd') return `${since} 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others!)}건쯤 있었습니다. 그중 비슷해 보이는 것만 숨는 데 도움이 됩니다.`;
-      if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' ? `그 거래로 받은 돈이 그 뒤${unsure.includes('out') ? '에' : ' 어떤 주소로'} 나갔습니다.` : `${gap} 뒤에${unsure.includes('out') ? '' : ' 어떤 주소로'} 돈이 나갔습니다.`;
-      if (rest.length || earlier.kind !== 'in') return `${ko.eye.clue(first)}입니다. 그 ${earlier.kind === 'in' ? '입금은' : earlier.kind === 'out' ? '송금은' : sideOf(earlier) === 'buy' ? '구매는' : '판매는'} 누가 했는지 ${rest.every((l) => l.tie.level === 'easy') ? '쉽게 알 수 있습니다' : '짐작으로 맞힐 수도 있습니다'}.`;
-      switch (tie.clue) {
-        case 'number': return `${ko.eye.clue(first)}입니다. 그런 숫자는 아무리 오래 기다려도 다시 찾아낼 수 있습니다.`;
-        case 'soon': return then ? `돈이 들어가고 겨우 ${gap} 뒤였습니다.` : `돈이 들어간 지 겨우 ${gap} 됐습니다.`;
-        case 'alone': return then ? `돈이 들어가고 ${gap} 뒤였는데, 세어 보니 그사이 AnomaPay를 쓴 다른 이용자가 거의 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 세어 보니 그 뒤로 AnomaPay를 쓴 다른 이용자가 거의 없습니다.`;
-        case 'few': return tie.others === undefined ? `${since} 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.` : `${since} 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others)}건쯤뿐이라 많지 않습니다.`;
-        default: return `${ko.eye.clue(first)}이라서 단서가 됩니다.`;
-      }
-    },
-    more: (n) => `다른 거래 ${n}건은 누가 했는지 쉽게 알 수 있습니다.`,
-    ahead: { easy: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '이대로 하면 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '이대로 해도 누가 했는지 남이 알기 어렵습니다.' },
-    twin: (l) => `${ko.eye.clue(l)}입니다. 그래서 남이 두 기록을 맞춰 볼 수 있습니다.`,
-    short: (v) => {
-      const { level, way, twin } = v;
-      const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : '';
-      if (!way.length) return [twins, ''];
-      const head = { easy: '누가 했는지 쉽게 알 수 있습니다.', possible: '누가 했는지 짐작으로 맞힐 수도 있습니다.', hard: '누가 했는지 알기 어렵습니다.' }[level];
-      return [head, [ko.eye.provided(v), twins || (level === 'hard' ? '' : ko.eye.brief(way[0]))].filter(Boolean).join(' ')];
-    },
-    provided: (f) => {
-      const way = unsureWay(f);
-      return way ? { in: '보통 주소에서 온 돈이라면 그렇습니다.', out: '보통 주소로 보낸 돈이라면 그렇습니다.', both: '보통 주소와 주고받은 돈이라면 그렇습니다.' }[way] : '';
-    },
-    brief: (l) => {
-      const { earlier, tie } = l;
-      if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${ko.eye.clue(l)}입니다.`;
-      if (tie.clue === 'soon') return `돈이 들어간 지 ${gapKo(tie.minutes)}밖에 안 됐습니다.`;
-      if (tie.clue === 'alone') return '돈이 들어간 뒤로 다른 이용자가 거의 없습니다.';
-      return tie.others === undefined ? '그 뒤로 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others)}건쯤뿐입니다.`;
-    },
-    unreal: '진짜 돈이라면:',
+    ahead: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.',
     better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',
   },
   search: {
@@ -858,12 +710,9 @@ const ko: Words = {
   alertHit: (c, target, now, change) => `🔔 <b>${esc(coinLabel(c))}, ${price(target)} USDT에 닿았습니다</b>\n\n지금 ${price(now)} USDT, 알림을 건 뒤로 ${percent(change)}.\n\n아무것도 거래하지 않았습니다.`,
   blind: (coins, since) =>
     `⚠️ <b>가격을 볼 수 없는 코인이 있습니다</b>\n${cover(`${someOf(coins)}${coins.length > 3 ? ` 외 ${coins.length - 3}개` : ''}`)}\n\n${since}부터 가격이 들어오지 않습니다. 다시 들어올 때까지는 가격 알림도, 산 코인이 많이 내리거나 올랐다는 알림도 보내 드리지 못합니다. 들어오면 이어서 지켜봅니다.`,
-  tooManyAlerts: '알림은 20개까지 걸 수 있습니다. 먼저 하나를 지워 주세요.',
+  tooManyAlerts: (most) => `알림은 ${most}개까지 걸 수 있습니다. 먼저 하나를 지워 주세요.`,
 
-  when: (p) => {
-    const at = `${pad(p.hour)}:${pad(p.minute)}`;
-    return p.every === 'day' ? `매일 ${at}쯤` : p.every === 'week' ? `매주 ${DAYS_KO[p.weekday ?? 1]} ${at}쯤` : `매달 ${p.monthday ?? 1}일 ${at}쯤`;
-  },
+  when: SHARED.ko.when,
   plans: (lines) =>
     `🗓️ <b>예약 구매</b>\n\n${lines.length ? `${lines.join('\n')}\n\n지우려면 아래에서 누르세요.` : '아직 없습니다.'}\n\n<code>매일 9시 비앤비 5달러 사줘</code>, <code>매주 월요일 저녁 8시 테슬라 20달러</code>처럼 보내면 추가됩니다.\n\n저는 물어보기만 합니다. 살 때마다 승인이 필요합니다.`,
   planLine: (c, n, when) => `${c.emoji} ${esc(coinLabel(c))} ${USDT(n)}어치, ${when}`,
@@ -879,7 +728,7 @@ const ko: Words = {
   planGoing: '이 예약 구매는 이미 나갔습니다. 끝나면 여기로 알려 드립니다.',
   planDone: (when) => `이 예약 구매는 이미 했습니다: ${when}. 다음 예약 때 다시 물어보겠습니다.`,
   planStopped: '예약을 지웠습니다. 다시 묻지 않습니다.',
-  tooManyPlans: '예약은 10개까지 걸 수 있습니다. 먼저 하나를 지워 주세요.',
+  tooManyPlans: (most) => `예약은 ${most}개까지 걸 수 있습니다. 먼저 하나를 지워 주세요.`,
 
   limit: (n) => (n === null ? '제한 없음' : USDT(n)),
   settings: (r) =>

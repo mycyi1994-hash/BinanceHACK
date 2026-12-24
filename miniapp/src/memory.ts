@@ -3,6 +3,11 @@
 // full storage, blocked site data). Then it is simply not remembered, and nothing else goes wrong.
 //
 // The one thing that must never get lost, the key, has a file of its own: keys.ts.
+
+/** What the web page looks for or sets as well, because it shares its address with the app: whether there is a key, and the language. */
+export const SEED_KEY = 'seed-v1';
+export const LANG_KEY = 'lang-v1';
+
 export const memory = {
   get(name: string): string | null {
     try {
@@ -25,6 +30,15 @@ export const memory = {
       localStorage.removeItem(name);
     } catch {
       // Then nothing was kept there either.
+    }
+  },
+  /** Drops everything whose name ends like this. What is noted about one account carries its tail. */
+  dropAll(ending: string): void {
+    try {
+      const names = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+      for (const name of names) if (name.endsWith(ending)) this.drop(name);
+    } catch {
+      // The same.
     }
   },
   /** What `write` put there. Anyone may have changed it since, so the caller looks at its shape before using it. */

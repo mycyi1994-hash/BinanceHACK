@@ -3,9 +3,9 @@
 // how it ended is written down the moment the request is handed over.
 import { NOT_KNOWN, PendingError } from '../../src/core/anomapay';
 import type { Trace } from '../../src/core/balance';
+import type { Leg } from '../../src/core/config';
 import { tailOf } from '../../src/core/format';
 import type { Moment } from '../../src/core/history';
-import type { Leg } from '../../src/core/outside';
 import type { Found } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 import { newName } from './bot';
@@ -14,7 +14,7 @@ import { afterwards, claim, failedOf, reportEnd, reportHanding, reportSent, said
 import { log } from './log';
 import { memory } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
-import type { Balances, Done, SendOptions, Signed, Stage, Step } from './purse';
+import type { Balances, Done, Progress, SendOptions, Signed, Stage } from './purse';
 import { state, t } from './state';
 import { buzz } from './telegram';
 import { Trouble, raw } from './trouble';
@@ -29,7 +29,8 @@ export type What =
 
 export type End = { ok: true; at: number; seconds?: number; hash?: string } | { ok: false; error: unknown; pending: boolean };
 
-export interface Plan {
+/** A money step that is about to begin. */
+export interface Task {
   what: What;
   practice: boolean;
   /** The order from the chat that it belongs to: when it is done, the way leads back there. */
@@ -46,7 +47,7 @@ export interface Plan {
   again?: Screen;
 }
 
-export interface Job extends Plan {
+export interface Job extends Task {
   /** Its own name, by which the bot knows it at its start, at its end, and if it hears something twice. */
   id: string;
   startedAt: number;
@@ -167,10 +168,10 @@ export const unsettled = (account: string): What[] => newestFirst(slipsOf(accoun
  * Starts a money step. Only one can be on its way at a time, in this window or another one: the
  * next one would be worked out with a balance that is about to change.
  */
-export function start(plan: Plan, run: (step: Step, options: SendOptions) => Promise<Done>): Job {
-  const { account } = plan;
+export function start(task: Task, run: (step: Progress, options: SendOptions) => Promise<Done>): Job {
+  const { account } = task;
   if (running(current) || (account && elsewhere(account))) throw new Trouble({ code: 'busy' });
-  const j: Job = { ...plan, id: newName(), stage: 'signing', startedAt: now(), expect: 0, since: 0, handed: false, accepted: false };
+  const j: Job = { ...task, id: newName(), stage: 'signing', startedAt: now(), expect: 0, since: 0, handed: false, accepted: false };
   current = j;
   lock(true);
   const work = async () => {
@@ -219,7 +220,7 @@ async function tellBot(j: Job): Promise<void> {
   changed();
 }
 
-const stepsOf = (j: Job): Step => (stage, seconds) => {
+const stepsOf = (j: Job): Progress => (stage, seconds) => {
   j.stage = stage;
   if (seconds !== undefined) {
     j.expect = seconds;

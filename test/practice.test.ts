@@ -5,7 +5,7 @@ import { checkClock } from '../miniapp/src/clock.js';
 import { costOf } from '../miniapp/src/holdings.js';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
-import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
+import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf, findToken, toUnits, tokenCalled } from '../src/core/config.js';
 import { PRACTICE_FEE, PRACTICE_GRANT, newBook, practiceTrade, topUp } from '../src/core/practice.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 
@@ -54,6 +54,13 @@ describe('the practice account in a browser', () => {
     expect(again.synced && !again.settling).toBe(true);
   });
 
+  it('shows a coin of which there is less than one', async () => {
+    market.price = 421.1;
+    const w = purse();
+    await executeTrade(w, await prepareTrade(w, 'buy', 'TSLAB', toUnits('10', 18)), step);
+    expect(Number((await w.balances()).bySymbol.get('TSLAB')) / 1e18).toBeCloseTo(10 / 421.1, 9);
+  });
+
   it('sells everything without leaving a crumb', async () => {
     const w = purse();
     await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', 'all'), step);
@@ -69,11 +76,11 @@ describe('the practice account in a browser', () => {
     for (const much of ['6', '4']) await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits(much, 18)), step);
     const spent = 10 + 2 * PRACTICE_FEE;
     const before = await w.balances();
-    const pepe = w.token(await w.chain(), 'PEPE');
+    const pepe = tokenCalled(await w.chain(), 'PEPE')!;
     const have = Number(before.owned.get('PEPE')) / 1e18;
     expect([have, have / 4, have * 2].map((much) => costOf(before, pepe, much)! / spent)).toEqual([1, 0.25, 1].map((x) => expect.closeTo(x, 9)));
     // Cash has no price, and of a coin that was never there nothing is known.
-    expect([costOf(before, w.token(await w.chain(), CASH_SYMBOL), 5), costOf(before, w.token(await w.chain(), 'FLOKI'), 5)]).toEqual([undefined, undefined]);
+    expect([costOf(before, tokenCalled(await w.chain(), CASH_SYMBOL)!, 5), costOf(before, tokenCalled(await w.chain(), 'FLOKI')!, 5)]).toEqual([undefined, undefined]);
     market.price = 0.00001;
     // A quarter, and then the rest: together exactly what was spent, whatever they brought.
     const quarter = await prepareTrade(w, 'sell', 'PEPE', before.owned.get('PEPE')! / 4n);
@@ -100,9 +107,18 @@ describe('the practice account in a browser', () => {
     await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18))).rejects.toMatchObject({ problem: { code: 'noQuote' } });
   });
 
+  it('neither sells nor sends what is worth less than the fee', async () => {
+    const w = purse();
+    await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18)), step);
+    market.price /= 100;
+    await expect(prepareTrade(w, 'sell', 'PEPE', 'all')).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
+    const pepe = tokenCalled(await w.chain(), 'PEPE')!;
+    await expect(w.prepareSend(pepe, 'all', open, await w.balances())).rejects.toMatchObject({ problem: { code: 'nothingLeft' } });
+  });
+
   it('sends with a fee on top; only an ordinary address leaves a trace', async () => {
     const w = purse();
-    const usdt = w.token(await w.chain(), CASH_SYMBOL);
+    const usdt = tokenCalled(await w.chain(), CASH_SYMBOL)!;
     const p = await w.prepareSend(usdt, toUnits('20', 18), open, await w.balances());
     expect(p.amount).toBe(toUnits('20', 18));
     await w.sendOut(usdt, p.amount, open, [], step, { shownFee: p.fee });
@@ -133,7 +149,7 @@ describe('the practice account in a browser', () => {
         const w = purse();
         const p = await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18));
         await executeTrade(w, p, step);
-        await w.sendOut(w.token(await w.chain(), CASH_SYMBOL), toUnits('20', 18), open, [], step, { shownFee: 0n });
+        await w.sendOut(tokenCalled(await w.chain(), CASH_SYMBOL)!, toUnits('20', 18), open, [], step, { shownFee: 0n });
         const { past } = await w.balances();
         const minutesAgo = [p.at, ...past.map((s) => s.at)].map((at) => Math.abs(Math.round((real() - at) / 60_000)));
         // The pretend money was put in a week ago, as if it had always been there.
@@ -205,6 +221,11 @@ describe('the practice account inside Telegram', () => {
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'refused', text: 'That order is already closed.' } });
     answer = [409, { error: 'refused' }];
     await expect(purse(books as never).approve('order-1', step)).rejects.toMatchObject({ problem: { code: 'botDown' } });
+    // Nor is something called sent that the bot did not book.
+    const w = purse(books as never);
+    vi.spyOn(w, 'chain').mockResolvedValue(chainOf(SNAPSHOT));
+    answer = [409, { error: 'not-enough' }];
+    await expect(w.sendOut(findToken(chainOf(SNAPSHOT), 'USDT')!, toUnits('5', 18), open, [], step)).rejects.toMatchObject({ problem: { code: 'short' } });
   });
 
   it('goes by what the bot has heard of coins that this version does not know, or knows otherwise', async () => {
@@ -230,7 +251,7 @@ describe('the practice account inside Telegram', () => {
     expect(booked.at(-1)).toMatchObject({ do: 'trade', side: 'sell', symbol: 'MOONER', amount: 100 });
     // The other one is not traded at the moment. It can still be sent, as with real money.
     for (const side of ['buy', 'sell'] as const) await expect(prepareTrade(w, side, 'PEPE', toUnits('1', 18)), side).rejects.toMatchObject({ problem: { code: 'listed', coin: 'PEPE' } });
-    const token = w.token(await w.chain(), 'PEPE');
+    const token = tokenCalled(await w.chain(), 'PEPE')!;
     const sending = await w.prepareSend(token, toUnits('1000', 18), open, bal);
     await w.sendOut(token, sending.amount, open, [], step, { shownFee: sending.fee });
     expect(booked.at(-1)).toMatchObject({ do: 'send', symbol: 'PEPE', amount: 1000, open: true });

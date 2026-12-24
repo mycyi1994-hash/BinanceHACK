@@ -2,10 +2,9 @@
 // person, a note for this phone's own records, and word to the bot. All of it is worked out from
 // the step itself, so it is the same whether the app stayed open, was closed in between, or found
 // the outcome on the chain.
-import { CASH_SYMBOL } from '../../src/core/config';
+import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { shortAddress, tailOf } from '../../src/core/format';
 import { textOf } from '../../src/core/html';
-import type { Leg } from '../../src/core/outside';
 import { ask, insist, saidNo } from './bot';
 import { ago } from './clock';
 import type { Job, What } from './job';
@@ -31,19 +30,34 @@ export const dealOf = (w: What): string => {
 /** "Buying PEPE" */
 export function titleOf(w: What): string {
   const p = t().progress;
-  return w.kind === 'buy' ? p.buying(nameOf(w.got)) : w.kind === 'sell' ? p.selling(nameOf(w.paid)) : w.kind === 'add' ? p.adding : p.sending(nameOf(w.sent));
+  switch (w.kind) {
+    case 'buy': return p.buying(nameOf(w.got));
+    case 'sell': return p.selling(nameOf(w.paid));
+    case 'add': return p.adding;
+    case 'send': return p.sending(nameOf(w.sent));
+  }
 }
 
 /** "PEPE was not bought" */
 export function failedOf(w: What): string {
   const f = t().failed;
-  return w.kind === 'buy' ? f.buy(nameOf(w.got)) : w.kind === 'sell' ? f.sell(nameOf(w.paid)) : w.kind === 'add' ? f.add : f.send(nameOf(w.sent));
+  switch (w.kind) {
+    case 'buy': return f.buy(nameOf(w.got));
+    case 'sell': return f.sell(nameOf(w.paid));
+    case 'add': return f.add;
+    case 'send': return f.send(nameOf(w.sent));
+  }
 }
 
 /** "Bought PEPE", for one line at the bottom of the screen. */
 export function saidOf(w: What): string {
   const r = t().records;
-  return w.kind === 'buy' ? r.bought(nameOf(w.got)) : w.kind === 'sell' ? r.sold(nameOf(w.paid)) : w.kind === 'add' ? `+${leg(w.amount.amount, w.amount.symbol)}` : `−${leg(w.sent.amount, w.sent.symbol)}`;
+  switch (w.kind) {
+    case 'buy': return r.bought(nameOf(w.got));
+    case 'sell': return r.sold(nameOf(w.paid));
+    case 'add': return `+${leg(w.amount.amount, w.amount.symbol)}`;
+    case 'send': return `−${leg(w.sent.amount, w.sent.symbol)}`;
+  }
 }
 
 /** The fee as people read it. Adding money costs nothing. */
@@ -107,7 +121,7 @@ export async function claim(j: Job): Promise<void> {
 }
 
 /** Nothing has come of it here, so the order waits for a yes as before. If the bot does not hear this, the next try says it again. */
-export function giveBack(j: Job): void {
+function giveBack(j: Job): void {
   const order = j.order!;
   unused.set(order, [...new Set([...(unused.get(order) ?? []), j.id])]);
   quietly(ask(orderPath(order, '/back'), { id: j.id }));

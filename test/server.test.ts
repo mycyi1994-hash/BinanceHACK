@@ -8,16 +8,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { type ServerOptions, createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { signInitData } from '../src/bot/telegram-auth.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { tailOf } from '../src/core/format.js';
 import { textOf } from '../src/core/html.js';
 import { PRACTICE_FEE } from '../src/core/practice.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
-import { signInitData } from '../src/core/telegram-auth.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { bought } from './bought.js';
 import { signed } from './played-phone.js';
 import { receipt, told } from './told.js';
@@ -33,8 +33,8 @@ describe('mini app server', () => {
   const marks = [{ at: Date.now() - 60_000, total: 11_650 }, { at: Date.now(), total: 11_659 }];
   const looked: string[][] = [];
   const engine = new Engine({
-    store, sealer, chain: chainOf(SNAPSHOT), prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },
-    lookUp: async (hash, mine) => (looked.push([hash, ...mine]), { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: false }),
+    store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },
+    lookUp: async (hash, mine) => (looked.push([hash, ...mine]), false),
   });
   const changed: number[] = [];
   const gasAsked: Array<[userId: number, address: string]> = [];
@@ -400,7 +400,7 @@ describe('mini app server', () => {
     expect(on).toMatchObject({ practising: true, hasAccount: false, practice: { cash: 100, positions: [] } });
     const bought = (await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).body;
     // As with AnomaPay the fee comes on top of what was asked for.
-    expect(bought.received).toBeCloseTo(10 / PRACTICE_PRICES.PEPE, 6);
+    expect(bought.received).toBeCloseTo(10 / MADE_UP_PRICES.PEPE, 6);
     expect(bought.practice.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
     expect(bought.practice.positions[0]).toMatchObject({ symbol: 'PEPE', cost: 10 + PRACTICE_FEE });
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 1000 })).body).toEqual({ error: 'not-enough' });

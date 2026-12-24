@@ -9,7 +9,7 @@ type Pair = [title: string, sub: string];
 
 const en = {
   otherLang: '한국어',
-  back: 'Back', close: 'Close', done: 'Done', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
+  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
   buy: 'Buy', sell: 'Sell', add: 'Add', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today',
   unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay or Binance. It takes no fee itself; AnomaPay does. For adults (18+).',
 
@@ -125,11 +125,11 @@ const en = {
     onlyIf: { in: 'if it came from an ordinary address, that address shows too', out: 'if it went to an ordinary address, that address shows too' },
     asked: { trade: 'Your last trade', payment: 'Your last payment', now: 'A trade right now', sending: 'A payment right now' }, could: 'Could a stranger link this to you?',
     tips: ['Wait a while after you add money.', 'Trade round amounts such as 5, 10, 25 or 50.', 'Do not sell or send exactly what you bought, or exactly half of it.', 'Never send money back to the wallet it came from.'],
-    missed: 'Next time', also: 'Also', tipsHead: 'To hide better', tipsMore: (n: number, also: boolean) => (also ? `${n} more ways to hide better` : `${n} ways to hide better`),
+    missed: 'Next time', also: 'Also', tipsHead: 'To hide better', tipsMore: (n: number, also: boolean) => `${n} ${also ? 'more ' : ''}way${n === 1 ? '' : 's'} to hide better`,
     rule: 'This is a rule of thumb and can be wrong.', howCounted: 'How is this counted?',
     counting: [
       'What hides you is what other users add between your deposit and your trade. The public record shows how many hidden records there are at any moment, but not whose they are.',
-      'A deposit, a payment or a trade adds about two of them. So two records count as one step here.',
+      'A deposit adds one of them and a trade about four. What other users do adds about two each time, on average, so two records count as one step here.',
       'It counts records, not people: one busy person can leave many. And only those that could be mistaken for yours help you.',
     ],
     checkDo: 'Search it for my address', checkNote: 'This asks a public server for that record, so it learns which one you looked at.',
@@ -166,7 +166,7 @@ const en = {
     vs: (pct: string) => `${pct} vs market`, asMarket: 'Same as the market',
     okBuy: 'Approve and buy', okSell: 'Approve and sell', okSend: 'Approve and send', no: 'Cancel', willTell: 'The bot will tell you in the chat',
     kinds: { real: 'Real money', practice: 'Pretend money' }, total: 'Total with fee',
-    feeHigh: (pct: string, min: string) => `The fee is ${pct} of this trade. From about ${min} on it is under 3%.`,
+    feeHigh: (pct: string, min: string, fine: string) => `The fee is ${pct} of this trade. From about ${min} on it is under ${fine}.`,
     worse: (pct: string) => `You get ${pct} less than the chat showed.`,
     moved: 'The price moved while you were looking. Check the new numbers and approve again.',
     checking: 'Checking the price',
@@ -256,6 +256,7 @@ const en = {
     kinds: 'Two kinds of address',
     hidden: 'AnomaPay address', isHidden: 'This is an AnomaPay address', hiddenSub: 'A stranger cannot see who paid whom, or how much. AnomaPay can.',
     open: 'Ordinary address, 0x…', openSub: 'Everyone can see the amount and that address, but not who sent it.', isOpen: 'This is an ordinary address', isOpenSub: 'Everyone can see the amount and this address, but not who sent it.',
+    isMine: 'The deposit address of your other account', isMineSub: 'Everyone can see an amount that arrives there. Send it to the address below, and a stranger cannot.',
     exchange: 'Is it an exchange? Check first', exchangeSub: 'The money goes over BNB Chain (BEP20). The exchange has to take your coin there.',
     notBack: 'Not the wallet you paid in from', notBackSub: 'Sending back to it would show everyone that both are yours.',
     much: 'How much?', check: 'Review',
@@ -294,6 +295,7 @@ const en = {
     others: 'Other accounts on this phone', othersSub: 'Accounts that were open here before. If you open one, the current one moves to this list.', openThis: 'Open this account',
     lastOpen: (day: string) => `Last open on ${day}`, watched: 'the bot watches it',
     wakeOthers: 'Restore earlier accounts', wakeOthersSub: 'Telegram still has keys of an earlier installation on this phone. It asks you first.',
+    maybeMore: 'There may be more accounts on this phone', maybeMoreSub: 'Telegram keeps their keys and is not responding right now. Press here to ask again.',
     rescue: 'Key of my deposit address', rescueSub: 'To get back other coins that were sent there by mistake',
     opensOnly: ['It opens only the deposit address', 'Your hidden account stays closed to it.'] as Pair,
     typedIn: ['It goes into a wallet such as MetaMask', 'There you can take out whatever lies at that address.'] as Pair,
@@ -310,7 +312,7 @@ const en = {
     moveIt: ['The money does not move by itself', 'Open this account again, press Send and choose “My other account on this phone”. No stranger sees then that both are yours.'] as Pair,
     watchesNew: ['The bot watches the new one', 'And from then on no longer this one.'] as Pair, secondDo: 'Open another account',
     restore: 'Restore another account', page: 'How does it hide me?', log: 'Error log', logWhen: 'For when something goes wrong', logSub: 'No keys and no words are in it. But it shows your recent deposits and trades, so send it only to somebody who may see them.', logEmpty: 'Nothing yet.',
-    open: 'Open a real account', aboutHead: 'About', source: 'Source code',
+    open: 'Open a real account', aboutHead: 'About', source: 'Source code', licences: 'Open-source licences',
   },
 
   order: {
@@ -350,7 +352,7 @@ const en = {
     notWoken: 'Telegram did not give the key back. You can try again, or restore the account with its 24 words.',
     failed: 'AnomaPay says that this did not go through. Your money is where it was.',
     failedPrice: 'By the time AnomaPay got to it, the price no longer held, so nothing was traded. Your money is where it was.',
-    failedDeposit: 'The permission for this had run out before AnomaPay got to it. Your money is still at your deposit address. Please try again. If this happens again, check that your phone’s clock is right.',
+    failedDeposit: 'Your approval had run out before AnomaPay got to it. Your money is still at your deposit address. Please try again. If this happens again, check that your phone’s clock is right.',
     depositShort: 'There is not that much money at the deposit address.',
     noGas: 'The deposit address has too little BNB for the network fee. Send a very small amount of BNB to the same address and try again.',
     noLiquidity: 'Nobody takes the other side of this trade right now. Try a smaller amount or another coin.',
@@ -381,7 +383,7 @@ export type PhoneWords = typeof en;
 
 const ko: PhoneWords = {
   otherLang: 'English',
-  back: '뒤로', close: '닫기', done: '완료', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
+  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
   buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘',
   unofficial: '비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상만 쓸 수 있습니다.',
 
@@ -499,7 +501,7 @@ const ko: PhoneWords = {
     rule: '어림짐작이라 틀릴 수 있습니다.', howCounted: '어떻게 셌나요?',
     counting: [
       '내 입금과 거래 사이에 다른 이용자들이 남긴 기록이 나를 가려 줍니다. 숨은 기록이 언제 몇 개였는지는 공개 기록에 나오지만, 누구 것인지는 나오지 않습니다.',
-      '입금, 송금, 거래 하나가 기록을 2개쯤 남깁니다. 그래서 기록 2개를 한 건으로 셉니다.',
+      '입금은 기록을 1개, 거래는 4개쯤 남깁니다. 다른 이용자들이 하는 일은 한 건에 평균 2개쯤이라, 기록 2개를 한 건으로 셉니다.',
       '사람 수가 아니라 기록 수를 센 것이라, 한 사람이 여러 개를 남겼을 수도 있습니다. 내 것과 비슷해 보이는 기록만 숨는 데 도움이 됩니다.',
     ],
     checkDo: '내 주소가 적혀 있는지 찾아보기', checkNote: '공개 서버에 그 기록을 달라고 하므로, 그 서버는 어떤 기록을 봤는지 알게 됩니다.',
@@ -535,7 +537,7 @@ const ko: PhoneWords = {
     vs: (pct) => `시장보다 ${pct}`, asMarket: '시장 가격과 같음',
     okBuy: '승인하고 구매', okSell: '승인하고 판매', okSend: '승인하고 보내기', no: '취소', willTell: '봇이 채팅으로 알려 드립니다',
     kinds: { real: '진짜 돈', practice: '가짜 돈' }, total: '계좌에서 나가는 것',
-    feeHigh: (pct, min) => `수수료가 거래 금액의 ${pct}입니다. ${min}쯤부터는 3% 아래로 내려갑니다.`,
+    feeHigh: (pct, min, fine) => `수수료가 거래 금액의 ${pct}입니다. ${min}쯤부터는 ${fine} 아래로 내려갑니다.`,
     worse: (pct) => `채팅에서 본 것보다 ${pct} 적게 받습니다.`,
     moved: '보는 사이에 가격이 움직였습니다. 새 숫자를 확인하고 다시 승인해 주세요.',
     checking: '가격 확인 중',
@@ -620,6 +622,7 @@ const ko: PhoneWords = {
     kinds: '보낼 수 있는 주소',
     hidden: 'AnomaPay 주소', isHidden: 'AnomaPay 주소입니다', hiddenSub: '누가 누구에게 얼마를 보냈는지 남에게 보이지 않습니다. AnomaPay는 볼 수 있습니다.',
     open: '보통 주소, 0x…', openSub: '금액과 그 주소는 누구나 볼 수 있습니다. 보낸 사람은 나오지 않습니다.', isOpen: '보통 주소입니다', isOpenSub: '금액과 이 주소는 누구나 볼 수 있습니다. 보낸 사람은 나오지 않습니다.',
+    isMine: '내 다른 계좌의 입금 주소입니다', isMineSub: '이 주소로 온 금액은 누구나 볼 수 있습니다. 아래 주소로 보내면 남에게 보이지 않습니다.',
     exchange: '거래소라면 먼저 확인하세요', exchangeSub: 'BNB Chain(BEP20)으로 보냅니다. 그 코인을 BEP20으로 받는 거래소여야 합니다.',
     notBack: '돈을 넣었던 지갑은 피하세요', notBackSub: '그 주소로 보내면 넣은 사람과 보낸 사람이 같다는 것을 누구나 알 수 있습니다.',
     much: '얼마나 보낼까요?', check: '확인하기',
@@ -658,6 +661,7 @@ const ko: PhoneWords = {
     others: '이 폰의 다른 계좌', othersSub: '전에 여기서 열었던 계좌입니다. 하나를 열면 지금 계좌가 이 목록으로 옮겨집니다.', openThis: '이 계좌 열기',
     lastOpen: (day) => `마지막으로 연 날: ${day}`, watched: '봇이 지켜봄',
     wakeOthers: '전에 쓰던 계좌 되찾기', wakeOthersSub: '전에 설치했을 때의 열쇠를 텔레그램이 이 폰에 아직 갖고 있습니다. 먼저 물어봅니다.',
+    maybeMore: '이 폰에 계좌가 더 있을 수 있습니다', maybeMoreSub: '열쇠를 보관하는 텔레그램이 지금 응답하지 않습니다. 누르면 다시 확인합니다.',
     rescue: '내 입금 주소의 열쇠', rescueSub: '잘못 보낸 다른 코인을 되찾을 때',
     opensOnly: ['입금 주소만 여는 열쇠입니다', '비공개 계좌는 열지 못합니다.'],
     typedIn: ['MetaMask 같은 지갑에 넣어 씁니다', '그 주소에 있는 것을 꺼낼 수 있습니다.'],
@@ -674,7 +678,7 @@ const ko: PhoneWords = {
     moveIt: ['돈은 저절로 옮겨지지 않습니다', '지금 계좌를 다시 열고, “보내기”에서 “이 폰의 내 다른 계좌”를 고르세요. 두 계좌가 한 사람 것이라는 사실은 남에게 보이지 않습니다.'],
     watchesNew: ['봇은 새 계좌를 지켜봅니다', '지금 계좌는 그때부터 지켜보지 않습니다.'], secondDo: '새 계좌 만들기',
     restore: '다른 계좌 되찾기', page: '어떻게 가려지나요?', log: '오류 기록', logWhen: '문제가 생겼을 때', logSub: '열쇠와 단어는 들어 있지 않습니다. 하지만 최근 입금과 거래를 알 수 있으니, 알아도 되는 사람에게만 보내세요.', logEmpty: '아직 없습니다.',
-    open: '진짜 계좌 만들기', aboutHead: '이 앱에 대해', source: '소스 코드',
+    open: '진짜 계좌 만들기', aboutHead: '이 앱에 대해', source: '소스 코드', licences: '오픈소스 라이선스',
   },
 
   order: {
@@ -691,7 +695,7 @@ const ko: PhoneWords = {
     forgetful: 'AnomaPay 서버가 지금 내역을 다 보여 주지 않습니다. 없어진 것은 없습니다. 돈은 그대로 있습니다. 몇 분 뒤에 다시 해 주세요.',
     paused: 'AnomaPay가 지금 BNB Chain 서비스를 멈춰 두었습니다. 돈은 그대로 있습니다. 나중에 다시 해 주세요.',
     odd: 'AnomaPay 서버의 응답을 읽을 수 없습니다. 돈은 그대로 있습니다. 몇 분 뒤에 다시 해 주세요.',
-    newContracts: 'AnomaPay가 돈을 맡아 두는 프로그램을 이 앱이 모르는 새것으로 알려 왔습니다. 정상적인 교체일 수도 있습니다. 확실하지 않으면 이 앱의 새 버전을 기다리세요. 믿을 때만 계속하세요.',
+    newContracts: 'AnomaPay가 앞으로 돈을 맡을 새 프로그램을 알려 왔는데, 이 앱은 아직 모르는 것입니다. 정상적인 교체일 수도 있습니다. 확실하지 않으면 이 앱의 새 버전을 기다리세요. 믿을 때만 계속하세요.',
     signedOut: '이 화면을 연 지 너무 오래됐습니다. 닫고 채팅에서 다시 열어 주세요.',
     otherBot: '다른 봇이 연 화면입니다. 닫고 AnomaEASY 채팅에서 다시 여세요.',
     tooMany: '한꺼번에 너무 많이 했습니다. 1분쯤 뒤에 다시 해 주세요.',
@@ -714,7 +718,7 @@ const ko: PhoneWords = {
     notWoken: '텔레그램이 열쇠를 돌려주지 않았습니다. 다시 해 보거나, 24개 단어로 계좌를 되찾으세요.',
     failed: 'AnomaPay에서 처리되지 않았습니다. 돈은 그대로 있습니다.',
     failedPrice: '처리하는 사이에 가격이 달라져서 거래하지 않았습니다. 돈은 그대로 있습니다.',
-    failedDeposit: 'AnomaPay가 처리하기 전에 이번 허락의 기한이 지났습니다. 돈은 입금 주소에 그대로 있습니다. 다시 해 주세요. 또 이렇게 되면 폰의 시계가 맞는지 확인해 주세요.',
+    failedDeposit: 'AnomaPay가 처리하기 전에 승인의 기한이 지났습니다. 돈은 입금 주소에 그대로 있습니다. 다시 해 주세요. 또 이렇게 되면 폰의 시계가 맞는지 확인해 주세요.',
     depositShort: '입금 주소에 그만큼의 돈이 없습니다.',
     noGas: '입금 주소에 네트워크 수수료로 쓸 BNB가 모자랍니다. 같은 주소로 BNB를 아주 조금 보낸 뒤 다시 해 주세요.',
     noLiquidity: '지금은 이 거래를 받아 줄 물량이 부족합니다. 금액을 줄이거나 다른 코인으로 해 보세요.',

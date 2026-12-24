@@ -16,7 +16,7 @@ import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openB
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
 const HOME = `http://localhost:${PORT}${PATH}`;
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.vtt': 'text/vtt' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.vtt': 'text/vtt' };
 /** The published page as it would be built if site/index.html said the bot's server is on, or off. */
 function asIf(html: string, on: boolean): string {
   const [, is, link] = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html)!;
@@ -56,7 +56,7 @@ async function down(p: any, name: string): Promise<void> {
     const at = await p.evaluate((n: number) => (scrollTo(0, n * innerHeight * 0.8), scrollY), i);
     if (at === last) break;
     last = at;
-    await shot(p, `${name}-${String(i).padStart(2, '0')}`);
+    await shot(p, `${name}-${String(i).padStart(2, '0')}`, false);
   }
   await p.evaluate(() => scrollTo(0, 0));
 }
@@ -245,11 +245,17 @@ const acts: Record<string, () => Promise<void>> = {
     const secret = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
     await type(p, secret);
     check('an account\'s secret words are taken out of the chat at once', await until(async () => /I deleted your message/.test(await last(p))) && !(await text(p, '#log')).includes('abandon'), (await last(p)).slice(0, 90));
-    // Two lines in one breath: neither is lost, and the answers come in order.
+    // Two lines in one breath: neither is lost, and the answers come in order. Both are sent from
+    // within the page, because on a slow machine the first answer would be there before the second line.
     const lines = p.locator('#log .m:not(.typing)');
     const already = await lines.count();
-    await type(p, 'limits');
-    await type(p, 'balance');
+    await p.evaluate((words: string[]) => {
+      const line = document.querySelector<HTMLInputElement>('#line')!;
+      for (const word of words) {
+        line.value = word;
+        line.form!.requestSubmit();
+      }
+    }, ['limits', 'balance']);
     const spoken = async (): Promise<string[]> => (await lines.allInnerTexts()).slice(already);
     check('two lines in one breath: both are answered, one after the other', (await until(async () => (await spoken()).length === 4)) && /^limits\|balance\|.*Settings.*Cover coins and amounts: on.*\|.*USDT/s.test((await spoken()).join('|')), (await spoken()).join(' | ').replace(/\s+/g, ' '));
     await type(p, 'what others see');
@@ -398,7 +404,7 @@ const acts: Record<string, () => Promise<void>> = {
     await q.locator('#address').press('Enter');
     await until(async () => /0xa1a1/.test(await text(q, '#whose')));
     const present = await text(q, '.answer.naked .paper');
-    check('the server that knows the past is asked too much: another one tells what lies there now, and the page says so', /지난 거래를 아는 서버가 지금 답하지 않습니다/.test(await text(q, '#whose')) && /^지금 가진 것 1\.5 BNB .* 모두 합쳐 \$[\d,.]+ 이상$/.test(present), present);
+    check('the server that knows the past is asked too much: another one tells what lies there now, and the page says so', /지난 거래를 아는 서버가 지금 답하지 않아 다른 공개 서버에 물었습니다/.test(await text(q, '#whose')) && /^지금 가진 것 1\.5 BNB .* 모두 합쳐 \$[\d,.]+ 이상$/.test(present), present);
     // 56 pixels for the bar, and 24 to breathe.
     const inSight = await until(async () => Math.abs((await top(q, '#find')) - 80) < 4);
     check('on a phone the keyboard goes, and the answer comes into sight', inSight && (await q.evaluate(() => document.activeElement?.id !== 'address')) && (await top(q, '#whose')) < 400, `the field at ${await top(q, '#find')}, the answer at ${await top(q, '#whose')}`);
@@ -752,7 +758,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('and nothing about it is different any more', await until(own));
     await p.locator('#crowdeyes [data-at="0"]').click();
     // What others do leaves about two records each time: 18 a day are 126 in a week, and those are 63 steps. One more dot is the own one.
-    check('the dots are what others did, not their records', /The others are deposits, payments and trades by other users\.$/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 64 && /One deposit, payment or trade leaves about two/.test(await text(p, '#counted')), `${await p.locator('#crowd .all circle').count()} dots`);
+    check('the dots are what others did, not their records', /The others are deposits, payments and trades by other users\.$/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 64 && /On average, one deposit, payment or trade leaves about two/.test(await text(p, '#counted')), `${await p.locator('#crowd .all circle').count()} dots`);
   },
 
   async 'the app next door'() {
@@ -763,6 +769,16 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('.stampmark').waitFor();
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
     check('without the bot, Telegram never hears of it', ![...hosts].some((h) => /telegram/.test(h)), [...hosts].join(' '));
+    // Each of the two builds has written down whose code went into it.
+    await p.locator('#home').click();
+    await p.locator('[data-do=settings]').click();
+    const [list] = await Promise.all([p.waitForEvent('popup'), p.locator('[data-do=licences]').click()]);
+    const licences = async (at: string): Promise<string[]> => (await (await fetch(at)).text()).match(/^\S+ \d\S* \(\S+\)/gm) ?? [];
+    await list.waitForURL('**/licences.txt');
+    const inApp = await licences(list.url());
+    await list.close();
+    const inPage = await licences(await p.goto(HOME).then(() => p.locator('.fine a[href$="licences.txt"]').evaluate((a: HTMLAnchorElement) => a.href)));
+    check('the app and the page name the code of others in them, with its licences', ['@anomaorg/anoma-app-sdk', 'viem'].every((name) => inApp.some((l) => l.startsWith(`${name} `))) && inPage.some((l) => l.startsWith('@scure/bip39 ')), `${inApp.length} and ${inPage.length}`);
     await arrive(p);
     check('back on the page: it says that a wallet is here', await p.locator('#have').isVisible(), await text(p, '#have'));
     await p.locator('#have').click();
@@ -821,7 +837,7 @@ const acts: Record<string, () => Promise<void>> = {
           await p.setViewportSize({ width, height });
           await arrive(p);
           if ((await wide(p)) > 0) bad.push(`${lang} ${width}: ${await wide(p)} px too wide`);
-          bad.push(...(await measure(p)).map((x) => `${lang} ${width}: ${x}`));
+          bad.push(...(await measure(p, false)).map((x) => `${lang} ${width}: ${x}`));
           const slip = await p.locator('#slips .paper').evaluate((e: Element) => e.getBoundingClientRect().bottom - innerHeight);
           // "Everyone sees / the trade. / Not who made it.", and one line less in Korean. No word is left over.
           const lines = await p.locator('h1').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));

@@ -10,11 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { signInitData } from '../src/bot/telegram-auth.js';
 import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT } from '../src/core/config.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
-import { signInitData } from '../src/core/telegram-auth.js';
 
 const TOKEN = '123456:played';
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -385,6 +385,22 @@ describe('a day in its life', { timeout: 30_000 }, () => {
       for (const what of [/alerts and schedules of one person could not be checked/, /reading server does not show all of an account/]) expect(await until(() => heard(77).some((said) => what.test(said))), bot.out).toBe(true);
     });
 
+    it.each<[string, object, string[]]>([
+      ['nobody, while there is nobody to ask them for', {}, []],
+      ['all of them, while somebody needs them', {
+        account: { ...account, sealedViewKeys: 'x' }, alerts: [{ id: 'a', symbol: 'PEPE', price: 1, from: 0.5, when: 'above' }],
+      }, ['AnomaPay', 'the price list', 'the public nodes']],
+    ])('names those who have not answered for ten minutes to whoever runs it: %s', async (_, part, silent) => {
+      known(part);
+      // Time runs 300 times as fast, so ten minutes are over after two seconds. Nobody outside answers (see ALONE).
+      const FAST = ahead('const now = performance.now.bind(performance); const began = now(); performance.now = () => now() + Math.max(0, now() - began - 1_000) * 300;');
+      const bot = start({ ...live, OPERATOR_CHAT_ID: '77', NODE_OPTIONS: `${FAST} ${QUICK}` });
+      const named = () => heard(77).flatMap((said) => /No answer from (AnomaPay|the public nodes|the price list)/.exec(said)?.[1] ?? []).sort();
+      if (silent.length) await until(() => named().length >= silent.length);
+      else await until(() => calls.some((c) => c.method === 'getUpdates')).then(() => new Promise((ok) => setTimeout(ok, 4_000)));
+      expect(named(), bot.out).toEqual(silent);
+    });
+
     it('is brought to its end before the bot stops, so that nobody hears it twice', async () => {
       known({ account });
       slow = 1000;
@@ -403,6 +419,28 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     writeFileSync(file, 'x');
     const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77' });
     expect(await until(() => heard(77).some((said) => /could not be read[^]*went on with the copy/.test(said))), bot.out).toBe(true);
+  });
+
+  it('tells whoever runs it when what it knows cannot be saved any more, and goes on', async () => {
+    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77', DATA_FILE: join(folder, 'data', 'store.json') });
+    expect(await until(() => /bot starting/.test(bot.out)), bot.out).toBe(true);
+    rmSync(join(folder, 'data'), { recursive: true });
+    write(42, '/start');
+    expect(await until(() => heard(77).some((said) => /could not be saved/.test(said))), bot.out).toBe(true);
+    expect(heard(42).length).toBeGreaterThan(0);
+  });
+
+  it('tells the phone that it pays the first fee with a key for that and with real money, and not otherwise', async () => {
+    const [GAS_FUNDER_KEY, live] = ['11'.repeat(32), { BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', MINIAPP_URL: 'https://bot.example' }];
+    for (const [settings, pays] of [[{ ...live, GAS_FUNDER_KEY }, true], [live, false], [{ ...live, GAS_FUNDER_KEY, MODE: 'practice' }, false]] as const) {
+      const bot = start(settings);
+      const at = await addressOf(bot);
+      const me = async () => (await fetch(`${at}/api/me`, { headers: { 'x-telegram-init-data': signInitData({ id: 42 }, TOKEN) } })).json();
+      expect(await until(async () => 'paysGas' in (await me())), bot.out).toBe(true);
+      expect((await me()).paysGas, bot.out).toBe(pays);
+      bot.run.kill('SIGTERM');
+      await bot.over;
+    }
   });
 
   it('stops when it is told to although its disk takes nothing, and does not call that a good end', async () => {

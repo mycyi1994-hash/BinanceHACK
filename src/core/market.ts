@@ -1,5 +1,5 @@
 // Live prices from DexScreener's public API (no key, not limited by region), by token address.
-// Used by the bot server for balances and stop alerts. The price an order really gets always
+// It says what things are worth: to the bot, the phone and the web page. The price an order really gets always
 // comes from AnomaPay's own quote on the phone, never from here.
 import type { ChainSettings, TokenInfo } from './config.js';
 import { inTime } from './patience.js';

@@ -5,12 +5,12 @@ import { triedHere } from '../closing';
 import { resume } from '../job';
 import type { OrderView } from '../live';
 import { log } from '../log';
-import { type Screen, needsArrow, redraw, show, turnInto } from '../nav';
+import { type Screen, needsArrow, show, turnInto } from '../nav';
 import { askBot, botWatches, otherWatched } from '../session';
 import { state, t } from '../state';
 import { Trouble, explain, isTrouble, raw } from '../trouble';
 import { topRow, wait } from '../ui';
-import { message, toAccount, toChat } from './message';
+import { broken, message, toAccount, toChat } from './message';
 import { outcome } from './progress';
 import { review } from './review';
 import { askToWatch, chooseAccount } from './watching';
@@ -49,7 +49,7 @@ const finding = (work: () => Promise<Screen>): Screen => async () => {
     const last = over(e);
     if (last) return turnInto(last);
     // Drawn over this screen and not in its place: "try again" runs it once more.
-    message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, toChat()] })();
+    broken(e, toChat())();
   }
 };
 

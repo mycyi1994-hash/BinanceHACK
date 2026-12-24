@@ -2,12 +2,12 @@
 // Whoever relies on it is told, once, and so is whoever runs the bot.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type EngineOptions } from '../src/bot/engine.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
-import { PRACTICE_PRICES } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MADE_UP_PRICES } from '../src/core/prices.js';
 import { PlayedAccount } from './played-account.js';
 import { told } from './told.js';
 
@@ -25,7 +25,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   /** The coins without a price, and since when. */
   const gaps = new Map<string, number>();
   const prices = {
-    prices: async (symbols: string[]) => Object.fromEntries(symbols.filter((s) => !gaps.has(s) && PRACTICE_PRICES[s]).map((s) => [s, PRACTICE_PRICES[s]])),
+    prices: async (symbols: string[]) => Object.fromEntries(symbols.filter((s) => !gaps.has(s) && MADE_UP_PRICES[s]).map((s) => [s, MADE_UP_PRICES[s]])),
     noneSince: (s: string) => gaps.get(s),
     troubledSince: undefined as number | undefined,
   };
@@ -39,7 +39,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
     engine.onAccount(id, { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) });
     const account = new PlayedAccount(() => now);
     account.receive('USDT', 1000, now - HOUR);
-    for (const symbol of symbols) account.trade(['USDT', 10], [symbol, 10 / PRACTICE_PRICES[symbol]], 0, now - HOUR);
+    for (const symbol of symbols) account.trade(['USDT', 10], [symbol, 10 / MADE_UP_PRICES[symbol]], 0, now - HOUR);
     await engine.onBalances(id, ...account.look());
   };
   /** One round of the bot. What it wants to say is delivered, unless Telegram does not take it. */

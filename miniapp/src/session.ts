@@ -5,12 +5,12 @@ import { initSdk } from '@anomaorg/anoma-app-sdk';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, isNameless, toUnits } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, cashToken, isNameless, toUnits } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
 import { tailOf } from '../../src/core/format';
 import { type Lang, langOf } from '../../src/core/lang';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
-import { inTime } from '../../src/core/patience';
+import { inTime, pause } from '../../src/core/patience';
 import type { Rules } from '../../src/core/rules';
 import { type No, api, ask, askMe, askSoon, problemOf } from './bot';
 import { ago, now } from './clock';
@@ -18,7 +18,7 @@ import { type Picture, pictureOf } from './holdings';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake, wakeOthers } from './keys';
 import { log, loggedFetch } from './log';
-import { memory } from './memory';
+import { LANG_KEY, SEED_KEY, memory } from './memory';
 import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
@@ -27,8 +27,6 @@ import { inTelegram, languageTag, telegramUser } from './telegram';
 import { Trouble, raw } from './trouble';
 import { Wallet } from './wallet';
 
-export const SEED_KEY = 'seed-v1';
-const LANG_KEY = 'lang-v1';
 /** The language was changed while the bot did not answer: it is told the next time. */
 const LANG_LEFT_KEY = 'lang-untold-v1';
 const PRACTISING_KEY = 'practising-v1';
@@ -39,11 +37,10 @@ const LINKED_KEY = 'linked-v2';
 const ASIDE_KEY = 'put-aside-v1';
 
 type Seed = Uint8Array<ArrayBuffer>;
-export const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
+const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
 const seedOf = (text: string) => hexToBytes(text as Hex) as Seed;
 /** Enough to tell this phone's accounts apart, and no address. */
 const tail = (w: Wallet) => tailOf(w.payAddress);
-const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
 // ---------- the person ----------
 
@@ -230,10 +227,10 @@ export async function wakeAccount(): Promise<boolean> {
 }
 
 /** The accounts whose keys were put aside on this phone. `asleep`: Telegram holds more of an earlier installation. */
-export async function otherAccounts(): Promise<{ wallets: Wallet[]; asleep: boolean }> {
+export async function otherAccounts(): Promise<{ wallets: Wallet[]; asleep: boolean; silent: boolean }> {
   await loadToolkit();
-  const { keys, asleep } = await others(SEED_KEY, state.wallet ? bytesToHex(state.wallet.seed) : '', isSeed);
-  return { wallets: keys.map((x) => new Wallet(seedOf(x))), asleep };
+  const { keys, ...more } = await others(SEED_KEY, state.wallet ? bytesToHex(state.wallet.seed) : '', isSeed);
+  return { wallets: keys.map((x) => new Wallet(seedOf(x))), ...more };
 }
 
 /** When each of them was open last, by this phone's clock: it tells them apart. */
@@ -262,7 +259,7 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
   memory.write(LINKED_KEY, rest);
   const { [tail(wallet)]: __, ...others } = putAside();
   memory.write(ASIDE_KEY, others);
-  for (const name of ['expecting-v1', 'spent-v1', 'coming-v1', 'handed-v1', 'seen-v1', 'on-its-way-v1', 'looked-v1']) memory.drop(`${name}-${tail(wallet)}`);
+  memory.dropAll(`-${tail(wallet)}`);
   state.wallet = null;
   letGo();
 }
@@ -370,6 +367,9 @@ export const countedFor = (chain: ChainSettings, practice: boolean): Promise<Mar
   return practice ? crowd.read().catch(() => undefined) : crowd.quietly();
 };
 
+/** The same for a step that is about to be made with this money. */
+export const countFor = (money: Purse): Promise<Mark[] | undefined> => money.chain().then((chain) => countedFor(chain, money.practice)).catch(() => undefined);
+
 /** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
 export const askToBeTold = (order?: string): Promise<void> => learn('/api/wait', { order });
 
@@ -457,7 +457,7 @@ export async function lookForMoney({ chain, picture }: Look): Promise<void> {
   if (before && ago(before.asked) < 60_000) return;
   const question = { asked: now(), units: before?.units ?? 0n };
   arrivals.set(account, question);
-  const token = wallet.token(chain, CASH_SYMBOL);
+  const token = cashToken(chain);
   const { tokenBalance } = await wallet.waiting(token);
   // It was moved in while the node was answering. What the node says is older.
   if (arrivals.get(account) === question) arrivals.set(account, { asked: now(), units: isDust(tokenBalance, token) ? 0n : tokenBalance });

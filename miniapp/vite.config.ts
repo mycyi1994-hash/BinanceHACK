@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
+import { licences } from '../scripts/licences';
+import { BACKEND_URL, INDEXER_URL } from '../src/core/anomapay';
 import { ADDRESS_NODES, RECORD_NODES } from '../src/core/nodes';
 
 // The built page holds the key that moves money, so it may load code only from itself (and
@@ -11,7 +13,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  `connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app ${[...ADDRESS_NODES, ...RECORD_NODES].join(' ')} https://api.dexscreener.com`,
+  `connect-src 'self' ${[BACKEND_URL, INDEXER_URL, ...ADDRESS_NODES, ...RECORD_NODES].join(' ')} https://api.dexscreener.com`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",
@@ -32,7 +34,7 @@ export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // Relative paths, so the same build works at the bot server's root and under a sub-path on a static host.
   base: './',
-  plugins: [lockDown()],
+  plugins: [lockDown(), licences()],
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
   // Its one old-style (CommonJS) dependency still has to be pre-bundled, or the dev server cannot load it.

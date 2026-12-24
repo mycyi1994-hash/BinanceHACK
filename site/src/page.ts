@@ -9,6 +9,7 @@ import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import type { Crowd } from '../../src/core/crowd';
 import { type Level, stepsIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
+import { SOURCE } from '../../src/core/places';
 import { PRACTICE_FEE } from '../../src/core/practice';
 import { DEFAULT_RULES } from '../../src/core/rules';
 import { type Step, type Verdict, follow } from '../../src/core/trail';
@@ -17,7 +18,6 @@ import { message } from './message';
 import { SITE } from './texts';
 
 export const chain = chainOf(SNAPSHOT);
-export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
 
 /** Is the bot's server running, and where does the button in Telegram lead? Set in index.html. */
 export interface Bot {
@@ -126,9 +126,9 @@ const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
 const COUNTED: Crowd = { total: 11_659, day: 18, week: 280 };
 
 /** About how many records other people add in that time, going by the last day and the last week. */
-export const othersIn = (minutes: number, c: Crowd): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
+const othersIn = (minutes: number, c: Crowd): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
 
-/** The colours that light leaves on a rim of black glass, as in marks.css. */
+/** The colours that light leaves on a rim of black glass. */
 const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
@@ -337,7 +337,7 @@ const end = (lang: Lang, bot: Bot): string => {
   <div class="wrap">
     <h2>${w.end.head}</h2>
     <div class="last"><div><p class="lead">${w.end.sub}</p><div class="ways">${ways(lang, bot)}</div></div>${slip(lang, { ...EXAMPLE_SLIP, note: '' })}</div>
-    <div class="fine small"><p>${w.end.unofficial} ${w.end.entry}</p><p><a href="${SOURCE}">${w.source}</a><a href="${SOURCE}/blob/HEAD/LICENSE">${w.end.licence}</a></p></div>
+    <div class="fine small"><p>${w.end.unofficial} ${w.end.entry}</p><p><a href="${SOURCE}">${w.source}</a><a href="${SOURCE}/blob/HEAD/LICENSE">${w.end.licence}</a><a href="./licences.txt">${w.end.others}</a></p></div>
   </div>
 </footer>`;
 };

@@ -1,4 +1,4 @@
-// Where the bot gets prices for the order preview and the stop alerts.
+// What the conversation needs from a source of prices (the real one is market.ts), and a table of made-up ones.
 // Prices are in cash (USDT) per one whole token.
 
 export interface PriceSource {
@@ -10,8 +10,8 @@ export interface PriceSource {
   readonly troubledSince?: number;
 }
 
-/** Made-up prices for practice mode and tests. Not market data. */
-export const PRACTICE_PRICES: Record<string, number> = {
+/** Made-up prices: for tests, for the conversation in the terminal, and for the web page when no real one comes. Not market data. */
+export const MADE_UP_PRICES: Record<string, number> = {
   USDT: 1, USDC: 1, USD1: 1, USDe: 1,
   WBNB: 880, ETH: 3900, XAN: 0.031, XAUM: 4180, LINK: 21.4, UNI: 9.8, AAVE: 265, WLFI: 0.19,
   PEPE: 0.0000094, FLOKI: 0.000071, BABYDOGE: 0.0000000012, CHEEMS: 0.0000011, $BANANA: 0.0062,
@@ -20,11 +20,8 @@ export const PRACTICE_PRICES: Record<string, number> = {
   MSTRB: 334, GMEB: 27.6, AAPLB: 266, BNCB: 14.2,
 };
 
-export class PracticePrices implements PriceSource {
-  private table: Record<string, number>;
-  constructor(table: Record<string, number> = PRACTICE_PRICES) {
-    this.table = { ...table };
-  }
+export class MadeUpPrices implements PriceSource {
+  private table = { ...MADE_UP_PRICES };
   /** Lets a test or the preview move a price, for example to trigger a stop alert. */
   set(symbol: string, price: number): void {
     this.table[symbol] = price;

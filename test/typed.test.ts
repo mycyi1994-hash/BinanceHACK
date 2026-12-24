@@ -6,7 +6,7 @@ import { Amount, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp
 import { wishOf } from '../miniapp/src/links.js';
 import { finishedWordsIn, proposed, putWord, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
-import { cash, held, price } from '../src/core/format.js';
+import { cash, held, inGroups, percent, price, shortAddress } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
 
 const usdt = findToken(chainOf(SNAPSHOT), 'USDT')!;
@@ -60,6 +60,8 @@ describe('an amount', () => {
     // In "1,234,567" and "1234567" the same place has two numbers.
     expect([0, 1, 4, 7].map((i) => toShown('1234567', i))).toEqual([0, 1, 5, 9]);
     for (let i = 0; i <= 7; i++) expect(toPlain('1,234,567', toShown('1234567', i))).toBe(i);
+    // Somebody is about to type the cents: the dot is there already.
+    expect(toShown('1234.', 5)).toBe('1,234.'.length);
   });
 
   it('that a button puts there is shown rounded down and used exactly', () => {
@@ -114,20 +116,41 @@ describe('an amount', () => {
     // The first press of the delete key only takes the odd text away again.
     a.key('del');
     expect([a.odd, a.text]).toEqual([false, '1234.5']);
+    // As written in Korean and Japanese texts, and what somebody has not quite finished.
+    for (const [raw, text] of [['１，２３４．５', '1234.5'], ['５９８', '598'], ['.5', '0.5'], ['57.', '57']]) {
+      a.read(raw);
+      expect([a.odd, a.text], raw).toEqual([false, text]);
+    }
     a.read('');
     expect([a.text, a.units]).toEqual(['', 0n]);
   });
 
   it('of money is written the way money is: whole, or with two decimals', () => {
-    expect([10, 19.9, 0.5, 1234.5, 2.999, 0.001].map(cash)).toEqual(['10', '19.90', '0.50', '1,234.50', '3', '0']);
+    expect([10, 19.9, 0.5, 1234.5, 2.999, 0.001].map(cash)).toEqual(['10', '19.90', '0.50', '1,234.50', '3', '0.001']);
+  });
+
+  it('of change has its sign, and says no more than it knows', () => {
+    expect([4.14, 20, -10.04, 0, 0.04, -0.04, 10_662.2].map(percent)).toEqual(['+4.1%', '+20%', '−10%', '0%', '0%', '0%', '+10,662.2%']);
   });
 
   it('that somebody has is never shown as more, and one that is needed never as less', () => {
     expect([held.cash(9.999), held.dollars(9.999), held.amount(1.99999), held.amount(0.0123456), held.amount(1234.9)]).toEqual(['9.99', '$9.99', '1.9999', '0.01234', '1,234']);
+    expect([held.cash(0.00999), held.cash(0.000051), held.cash(0)]).toEqual(['0.0099', '0.000051', '0']);
     // Computers get such sums slightly wrong.
     expect([held.cash(0.1 + 0.2), held.cash(1.1 + 2.2)]).toEqual(['0.30', '3.30']);
     expect([atLeast(units('0.0101'), 18, 2), atLeast(units('0.01'), 18, 2), atLeast(1n, 18, 4)]).toEqual(['0.02', '0.01', '0.0001']);
     expect(parseAmount(atLeast(units('0.123456'), 18, 4), 18)).toBeGreaterThanOrEqual(units('0.123456'));
+  });
+});
+
+describe('an address', () => {
+  it('is shortened in one way everywhere, and its short form is the first and the last group of the whole one', () => {
+    const wallet = '0x1234567890abcdef1234567890abcdef12345678';
+    expect(shortAddress(wallet)).toBe('0x1234…5678');
+    expect(inGroups(wallet)).toEqual(['0x1234', '5678', '90ab', 'cdef', '1234', '5678', '90ab', 'cdef', '1234', '5678']);
+    const hidden = `4HpeunQLXZ5N${'x'.repeat(160)}utdVPCvLS5cY`;
+    expect([shortAddress(hidden), inGroups(hidden)[0], inGroups(hidden).at(-1), inGroups(hidden).length]).toEqual(['4Hpe…S5cY', '4Hpe', 'S5cY', 46]);
+    for (const whole of [wallet, hidden]) expect([inGroups(whole).join(''), `${inGroups(whole)[0]}…${inGroups(whole).at(-1)}`]).toEqual([whole, shortAddress(whole)]);
   });
 });
 

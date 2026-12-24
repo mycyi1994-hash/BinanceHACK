@@ -24,7 +24,10 @@ export function newSeed(): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(new ArrayBuffer(32)));
 }
 
-/** Separates this app's keys from any other app that might derive keys from the same bytes. */
+/**
+ * Separates this app's keys from any other app that might derive keys from the same bytes. Never
+ * change it, whatever this app is called one day: everybody's money lies in the accounts it leads to.
+ */
 const SALT = 'anomapay-telegram-trading-bot/v1';
 
 export function keyringFromSeed(seed: Uint8Array<ArrayBuffer>): UserKeyring {

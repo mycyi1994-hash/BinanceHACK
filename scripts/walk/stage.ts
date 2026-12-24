@@ -13,12 +13,12 @@ import { fileURLToPath } from 'node:url';
 import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, parseAbi, stringToHex } from 'viem';
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
+import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
+import { signInitData } from '../../src/bot/telegram-auth.js';
 import { NETWORK, SNAPSHOT, chainOf } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
-import { initSdkNode } from '../../src/core/sdk-node.js';
-import { signInitData } from '../../src/core/telegram-auth.js';
 import type { Step } from '../../src/core/trail.js';
 import { fromWire, judge, outOfTime } from './judge.js';
 import { HiddenRecords, type Request } from './records.js';
@@ -31,7 +31,7 @@ const tokenAt = (address: string) => chain.tokens.find((t) => t.address.toLowerC
 const units = (n: number, decimals: number) => BigInt(Math.round(n * 1e6)) * 10n ** BigInt(decimals - 6);
 
 /** Stand-in prices with their change over a day and over the last hour. Of a coin that hardly anybody trades the source does not name the latter. 1 USDT buys 250,000 PEPE. */
-export const PRICES: Record<string, [price: number, day: number, hour?: number]> = {
+const PRICES: Record<string, [price: number, day: number, hour?: number]> = {
   PEPE: [0.000004, 6.7, 0.8], TSLAB: [421.1, -1.2, 0.3], FLOKI: [0.0000512, 3.1, -0.4], NVDAB: [181.4, 0.8, 0.1], WBNB: [871.2, 1.4, -0.2], $BANANA: [0.0121, 12.4, 2.1], TUT: [0.0187, -7.9],
 };
 
@@ -380,7 +380,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const engine = new Engine({
     store, sealer: new Sealer(randomBytes(32).toString('base64')), chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now: o.now,
     crowd: { get marks() { return [168, 24, 12, 2, 1.5, 1, 0.5, 0].map((h) => ({ at: (o.now ?? Date.now)() - h * 3600_000, total: Math.round(COUNTED.total - (h * COUNTED.perDay) / 24) })); } },
-    lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), { at: Date.now(), sentBy: `0x${'0'.repeat(40)}`, mineFound: false }),
+    lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
   /** The bot's gas helper, as far as the phone sees it: who has asked it to pay, and what it does then (nothing, unless an act says so). */

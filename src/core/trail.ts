@@ -5,10 +5,9 @@
 // The second half asks what a stranger could make of it. They start at an address (a deposit, or
 // a payment to an ordinary address) and go from step to step: this trade came two minutes after
 // that deposit, and what was sold there is what was bought here. A chain is as strong as its links.
-import { CASH_SYMBOL } from './config.js';
+import { type Leg, CASH_SYMBOL } from './config.js';
 import { type Mark, type Stretch, around } from './crowd.js';
 import { ALONE, CLUES, type Given, type Level, RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE, SOON, type Tie, amountTie, restTie, timeTie } from './hiding.js';
-import type { Leg } from './outside.js';
 
 export interface Step {
   /**

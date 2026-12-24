@@ -52,15 +52,15 @@ export type Intent =
   | { kind: 'unknown'; reason: Reason; word?: string };
 
 const SCREENS: Array<[RegExp, Screen]> = [
-  [/^(잔고|잔액|내\s*잔고|내\s*계좌|지갑|손익|수익률?|(\S+\s+)?얼마나?\s*(있|남|벌|잃|가지고|갖고)\S*|(내\s*)?(손익|수익)(은|이)?\s*얼마\S*|(my\s+)?(balance|portfolio|holdings|wallet|profit|pnl)|what\s+do\s+i\s+have|(how\s+(much|many)|what)\b.*\bi\s+(have|own|hold))$/, 'balance'],
+  [/^(잔고|잔액|내\s*잔고|내\s*계좌|지갑|손익|수익률?|(\S+\s+)?얼마나?\s*(있|남|벌|잃|가지고|갖고)\S*|(내\s*)?(잔고|잔액|손익|수익)(은|는|이|가)?\s*얼마\S*|(my\s+)?(balance|portfolio|holdings|wallet|profit|pnl)|what\s+do\s+i\s+have|(how\s+(much|many)|what)\b.*\bi\s+(have|own|hold))$/, 'balance'],
   [/^(남(이|들이)\s*보는\s*(것|거|걸|나|내\s*모습)|남에게\s*보이는\s*(것|거)|남(의|들)\s*눈(으로\s*보기)?|남|누가\s*(봐|볼|보)\S*(\s*수\s*있\S*)?|who can see\b.*|(the\s+)?stranger|strangers?('s)?\s*view|others(\s+see)?|what\s*(do\s*)?(others|strangers)\s*see(\s+of\s+me)?|eye)$/, 'eye'],
   [/^(입금|충전|입금\s*주소|돈\s*넣기|deposit(\s+address)?|add\s*(money|funds)|top\s*up)$/, 'deposit'],
   [/^(출금|인출|송금|보내기|돈\s*빼기|withdraw(al)?|send|send\s*out|send\s*money)$/, 'withdraw'],
-  [/^(규칙|한도|내\s*한도|설정|rules|(my\s+)?limits|settings)$/, 'rules'],
+  [/^(규칙|((내|하루|오늘)\s*)*(한도|설정)(는|은|가|이|를|을)?(\s*얼마\S*|\s.*(바꿔|바꿀|변경|올려|올릴|높여|내려|낮춰|늘려|줄여)\S*(\s*줘\S*)?)?|rules|(my\s+)?limits?|(change|raise|lower|increase|reduce|set)\s+(my\s+|the\s+)?((daily|day)\s+)?limits?(\s+(to|at)\s.*)?|((change|open)\s+(my\s+|the\s+)?)?settings)$/, 'rules'],
   [/^(알림|알람|가격\s*알림|(my\s+)?alerts?|price\s*alerts?)$/, 'alerts'],
   [/^(예약|(예약|정기|자동)\s*(매수|구매)|(my\s+)?plans?|schedules?|scheduled\s*buys?)$/, 'plans'],
   [/^(목록|코인|종목|토큰|주식|(뭐|뭘|무엇을)\s*(살\s*수\s*있(어|나|어요|나요)|사지|살까|사야\s*\S+)|((코인|종목)\s*)?추천\S*|가격|시세|tokens|coins|stocks|list|prices?|what\s+(can|should)\s+i\s+(buy|trade)|recommend.*)$/, 'tokens'],
-  [/^(도움말|도움|도와\s*줘|사용법|어떻게\s*(써|쓰|사용|하)\S*|뭐\s*할\s*수\s*있\S*|help(\s+me)?|commands|how\s+do(es)?\s+(this|it|you)\s+work|what\s+can\s+(you|i)\s+do)$/, 'help'],
+  [/^(도움말|도움|도와\s*줘|(봇\s*)?수수료(는|가)?(\s*(얼마|있)\S*)?|안전\s*(해|한가|하)\S*|(the\s+)?fees?|how\s+(much|high)\s+(is|are)\s+the\s+fees?|is\s+(this|it)\s+safe|사용법|어떻게\s*(써|쓰|사용|하)\S*|뭐\s*할\s*수\s*있\S*|help(\s+me)?|commands|how\s+do(es)?\s+(this|it|you)\s+work|what\s+can\s+(you|i)\s+do)$/, 'help'],
   [/^(메뉴|시작|처음|안녕|안녕하세요|menu|start|hi|hello|hey|gm)$/, 'menu'],
   [/^(연습\s*(그만|끝|끝내기|종료|나가기)(\s*할래|\s*해줘)?|(leave|stop|end|quit|exit)\s+(the\s+)?(practice|demo))$/, 'leave'],
   [/^(연습(\s*모드)?(\s*(할래|할게|시작|해볼래|하고\s*싶어)\S*)?|(start\s+)?(the\s+)?(practice|demo)(\s+mode)?|try)$/, 'practice'],
@@ -189,6 +189,11 @@ export function parseIntent(chain: ChainSettings, raw: string, asked?: Question)
   /** "Swap 10 USDT to PEPE", "페페 전부 USDT로 바꿔줘": what stands last is what they want to have. */
   function side(): 'buy' | 'sell' {
     if (!has('swap')) return has('sell') ? 'sell' : 'buy';
+    // "페페로 10달러 바꿔줘": what they want to have is marked.
+    const wanted = parts.find((p, i): p is Kind<'coin'> => p.is === 'coin' && parts[i + 1]?.is === 'to' && korean(i + 1));
+    if (wanted) return wanted.token.symbol === CASH_SYMBOL ? 'sell' : 'buy';
+    // A share is one of what somebody has: "swap half my PEPE" names only what they give.
+    if (named.length === 1 && coins.length === 1 && !has('cash', 'number') && has('percent', 'part', 'all')) return 'sell';
     const last = parts.filter((p) => p.is === 'coin' || p.is === 'cash').at(-1);
     return last && named.length + every('cash').length > 1 && (last.is === 'cash' || (last.is === 'coin' && last.token.symbol === CASH_SYMBOL)) ? 'sell' : 'buy';
   }

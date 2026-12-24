@@ -1,12 +1,11 @@
 // What every part of the conversation needs to know: who is talking, in which language, and about
 // which money. The parts themselves are in the files next to this one.
 import { type Coin, coinOf, quantity } from '../core/coins.js';
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
+import { type ChainSettings, type Leg, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
 import { asTyped, nearlyAll } from '../core/hiding.js';
 import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
-import type { Leg, PublicRecord } from '../core/outside.js';
 import type { PriceSource } from '../core/prices.js';
 import { dayBegan } from '../core/schedule.js';
 import type { Money, Records, UserRecord } from './records.js';
@@ -30,7 +29,7 @@ export interface EngineOptions {
   /** How many hidden records AnomaPay held at certain moments, as counted lately. Looking here asks nobody. */
   crowd?: { readonly marks: Mark[] | undefined; readonly countedAt?: number };
   /** Reads a transaction from a public node and searches it for these addresses. Only when the person asks for it. */
-  lookUp?: (hash: string, mine: string[]) => Promise<PublicRecord>;
+  lookUp?: (hash: string, mine: string[]) => Promise<boolean>;
   now?: () => number;
   /** Between 0 and 1, like Math.random. */
   random?: () => number;
@@ -59,7 +58,7 @@ export function openDesk(o: EngineOptions) {
   /** The same, once it is known. The phone tells it; for somebody who writes Korean it is taken for granted. */
   const knownZone = (u: UserRecord): string | undefined => u.tz ?? (lang(u) === 'ko' ? zoneOf('ko') : undefined);
   /** A moment in words, on the person's own clock. */
-  const moment = (u: UserRecord, at: number): string => momentText(at, knownZone(u), lang(u));
+  const moment = (u: UserRecord, at: number): string => momentText(at, knownZone(u), lang(u), clock());
   const coin = (u: UserRecord, symbol: string): Coin => coinOf(symbol, lang(u), chain.tokens.find((t) => t.symbol === symbol));
   const some = (u: UserRecord, leg: Leg): string => quantity(leg.amount, coin(u, leg.symbol));
   const tokenOf = (symbol: string | undefined): TokenInfo | undefined => tradableTokens(chain).find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);

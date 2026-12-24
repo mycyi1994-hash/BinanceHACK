@@ -2,8 +2,8 @@
 // it, and how its end is found out after the app was closed or nobody answered. The account, the bot
 // and the screen are played; everything in between is the app's own code.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Plan } from '../miniapp/src/job.js';
-import type { Balances, Done, SendOptions, Step } from '../miniapp/src/purse.js';
+import type { Task } from '../miniapp/src/job.js';
+import type { Balances, Done, Progress, SendOptions } from '../miniapp/src/purse.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
 import type { Trace } from '../src/core/balance.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
@@ -81,19 +81,19 @@ function open(lang?: 'en' | 'ko') {
 // ---------- the account and its steps ----------
 
 const buy = { kind: 'buy' as const, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 2_000_000 } };
-const plan = (part: Partial<Plan> = {}): Plan => ({ what: buy, practice: false, account: ME, fee: 0.03, ...part });
+const task = (part: Partial<Task> = {}): Task => ({ what: buy, practice: false, account: ME, fee: 0.03, ...part });
 const settled = () => vi.advanceTimersByTimeAsync(0);
 
 /** A step whose moments the test decides itself. */
-async function handmade(app: App, part: Partial<Plan> = {}, name = '') {
+async function handmade(app: App, part: Partial<Task> = {}, name = '') {
   let end!: { ok: (done: Done) => void; not: (e: unknown) => void };
-  let step!: Step;
+  let step!: Progress;
   let options: SendOptions | undefined;
-  const run = (s: Step, o: SendOptions) => {
+  const run = (s: Progress, o: SendOptions) => {
     [step, options] = [s, o];
     return new Promise<Done>((ok, not) => (end = { ok, not }));
   };
-  const job = app.start(plan(part), run);
+  const job = app.start(task(part), run);
   await settled();
   const settle = async (work: () => void) => {
     work();
@@ -202,7 +202,7 @@ describe('a money step that goes well', () => {
       [{ kind: 'add', amount: { symbol: 'USDT', amount: 5 } }, { got: { symbol: 'USDT', amount: 5 } }],
       [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: wallet }, { paid: { symbol: 'USDT', amount: 5 }, leaves: 5.031, open: true }],
       [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: { kind: 'anomapay', payAddress: 'somebody' } }, { paid: { symbol: 'USDT', amount: 5 }, leaves: 5.031, open: false }],
-    ] as Array<[Plan['what'], object]>) {
+    ] as Array<[Task['what'], object]>) {
       bot.heard.length = 0;
       const s = await handmade(await open(), { what });
       await s.handOver();
@@ -244,7 +244,7 @@ describe('a money step that goes well', () => {
       [add, 'shown', ['money moved into my-account-1']],
       [add, 'failed', ['balance read anew']],
       [{ ...add, amount: { symbol: 'PEPE', amount: 5 } }, 'done', ['balance read anew']],
-    ] as Array<[Plan['what'], string, string[]]>) {
+    ] as Array<[Task['what'], string, string[]]>) {
       kept.clear();
       seen.after.length = 0;
       const app = await open();
@@ -260,7 +260,7 @@ describe('a money step that goes well', () => {
   });
 
   it('is told to nobody who does not look after this account, but an order from the chat always to the bot it came from', async () => {
-    const step = async (app: App, part: Partial<Plan> = {}) => {
+    const step = async (app: App, part: Partial<Task> = {}) => {
       bot.heard.length = 0;
       const s = await handmade(app, part);
       await s.handOver();
@@ -331,9 +331,9 @@ describe('a money step that goes wrong', () => {
     const amount = { symbol: 'USDT', amount: 5 };
     for (const [what, sentence] of [
       [buy, 'the price no longer held, so nothing was traded. Your money is where it was.'],
-      [{ kind: 'add', amount }, 'The permission for this had run out before AnomaPay got to it. Your money is still at your deposit address.'],
+      [{ kind: 'add', amount }, 'Your approval had run out before AnomaPay got to it. Your money is still at your deposit address.'],
       [{ kind: 'send', sent: amount, to: { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' } }, 'AnomaPay says that this did not go through. Your money is where it was.'],
-    ] as Array<[Plan['what'], string]>) {
+    ] as Array<[Task['what'], string]>) {
       for (const how of ['at once', 'asked again', 'opened again']) {
         kept.clear();
         const app = await open();
@@ -477,11 +477,11 @@ describe('an order from the chat', () => {
   it('is asked for again under the same name when the answer got lost', async () => {
     const app = await open();
     // Something in front of the bot answers in its place, and the first time nothing at all.
-    const answers: Answer[] = ['down', [502, {}], [200, { ok: true }]];
+    const answers: Answer[] = ['down', [502, {}], [500, { error: 'server' }], [200, { ok: true }]];
     bot.answer = () => answers.shift() ?? [200, { ok: true }];
     const s = await handmade(app, { order: 'a/b' });
-    expect(await handingOver(s, 2_000)).toBe('handed over');
-    expect(paths()).toEqual(Array(3).fill(`${ORDER}/take`));
+    expect(await handingOver(s, 5_000)).toBe('handed over');
+    expect(paths()).toEqual(Array(4).fill(`${ORDER}/take`));
     expect(new Set(bot.heard.map((x) => x.body.id))).toEqual(new Set([s.job.id]));
     expect(slips()).toMatchObject([{ id: s.job.id }]);
   });
@@ -709,7 +709,7 @@ describe('another window', () => {
 
 describe('after the app was closed in between', () => {
   /** Handed over, perhaps accepted, and then the app was closed. */
-  async function left(accepted: boolean, part: Partial<Plan> = {}, made?: string[]): Promise<App> {
+  async function left(accepted: boolean, part: Partial<Task> = {}, made?: string[]): Promise<App> {
     const s = await handmade(await open(), part);
     await s.handOver(['u1'], made);
     if (accepted) {

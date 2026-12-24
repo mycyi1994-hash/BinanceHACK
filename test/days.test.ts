@@ -8,12 +8,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import type { StepWord } from '../src/bot/phone-news.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { cash, amount as shown } from '../src/core/format.js';
-import { PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 
@@ -106,7 +106,7 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
   // ---------- the bot ----------
   let store = new Store();
   const sealer = new Sealer();
-  const started = () => new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+  const started = () => new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
   let engine = started();
   engine.see(1, 'en');
   engine.onAccount(1, account);

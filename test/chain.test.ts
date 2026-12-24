@@ -1,6 +1,6 @@
 // What is asked of BNB Chain's public nodes, and what happens when one of them is slow, behind, or
 // in a bad mood. The nodes are played; `npm run check:chain` asks the real ones.
-import { type Hex, decodeFunctionData, encodeFunctionResult, erc20Abi, multicall3Abi, toHex } from 'viem';
+import { type Hex, decodeFunctionData, encodeFunctionResult, erc20Abi, maxUint256, multicall3Abi, parseTransaction, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalFailed, PERMIT2, approvePermit2, balancesAt, depositState, sendGas } from '../src/core/chain.js';
@@ -133,7 +133,10 @@ describe('a deposit address', () => {
     expect(await done).toBe(toHex(9n, { size: 32 }));
     const sent = asked.filter((q) => q.method === 'eth_sendRawTransaction');
     expect(sent).toHaveLength(1);
-    expect(sent[0].params[0].toLowerCase()).toContain(PERMIT2.slice(2).toLowerCase());
+    // For this coin and for good: a second permission would cost another fee in BNB, with the next deposit.
+    const { to, value = 0n, data, chainId } = parseTransaction(sent[0].params[0]);
+    expect([to, value, chainId]).toEqual([USDT.toLowerCase(), 0n, 56]);
+    expect(decodeFunctionData({ abi: erc20Abi, data: data! })).toEqual({ functionName: 'approve', args: [PERMIT2, maxUint256] });
   });
 
   it('says when the permission was turned down, and when nobody knows what became of it', async () => {
@@ -153,7 +156,6 @@ describe('a deposit address', () => {
     says = chain();
     await sendGas(account, owner(0xabc), 12_345n, 7_777n);
     const [{ params }] = asked.filter((q) => q.method === 'eth_sendRawTransaction');
-    const { parseTransaction } = await import('viem');
     expect(parseTransaction(params[0])).toMatchObject({ to: owner(0xabc), value: 12_345n, gas: 21_000n, gasPrice: 7_777n, chainId: 56 });
     expect(asked.some((q) => q.method === 'eth_gasPrice')).toBe(false);
   });

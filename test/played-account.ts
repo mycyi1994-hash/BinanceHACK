@@ -1,7 +1,6 @@
 // A hidden account on the chain, played from a list. Every step makes and spends records the way
-// AnomaPay does, and what the account did is worked out from them by the bot's own code. Used by
-// the tests, the browser walk and the film, so that the bot never gets a picture that the chain
-// could not give.
+// AnomaPay does, and what the account did is worked out from them by the bot's own code, so that a
+// test never gives the bot a picture that the chain could not give.
 import { randomBytes } from 'node:crypto';
 import { type OwnRecord, historyOf } from '../src/core/history.js';
 import type { Step } from '../src/core/trail.js';

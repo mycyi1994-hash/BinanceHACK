@@ -5,7 +5,7 @@ import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { CrowdReader, type Mark, crowdOf } from '../src/core/crowd.js';
 import { DexScreenerPrices } from '../src/core/market.js';
-import { fetchRecord } from '../src/core/outside.js';
+import { foundIn } from '../src/core/outside.js';
 import { NoAnswer, inTime } from '../src/core/patience.js';
 import { nodes } from './counted.js';
 
@@ -52,7 +52,7 @@ describe('a server that never answers', () => {
     const marks = await ends(reader.read(), 30_000);
     expect(marks).toBeInstanceOf(Array);
     expect(crowdOf(marks as Mark[]).total).toBe(16);
-    expect(await ends(fetchRecord(`0x${'1'.repeat(64)}`, chain, [], silent().fetchFn), 60_000)).toBeInstanceOf(Error);
+    expect(await ends(foundIn(`0x${'1'.repeat(64)}`, [], silent().fetchFn), 60_000)).toBeInstanceOf(Error);
   });
 
   it('stops the clock once an answer is there', async () => {
@@ -110,6 +110,13 @@ describe('a server that says "fine" and something else', () => {
   it('has not said how long it will take', async () => {
     for (const data of [...odd, { estimatedTotalSeconds: 0 }, { estimatedTotalSeconds: -5 }, { estimatedTotalSeconds: 'soon' }]) await expect(says(data).estimateDuration('bsc', parameters), JSON.stringify(data)).rejects.toThrow('No duration estimate');
     expect(await says({ estimatedTotalSeconds: 41.6 }).estimateDuration('bsc', parameters)).toBe(42);
+  });
+
+  it('is asked about no more than a thousand used records at a time, like by the official app', async () => {
+    const asked: number[] = [];
+    const indexer = new AnomaPayIndexer('http://i', (async (_: string, o: RequestInit) => (asked.push(JSON.parse(String(o.body)).nullifiers.length), answer([]))) as unknown as typeof fetch);
+    await indexer.spent(Array.from({ length: 2001 }, (_, i) => `0x${i}`));
+    expect(asked).toEqual([1000, 1000, 1]);
   });
 
   it('has shown no records, not named the used ones, and not said how far it is', async () => {

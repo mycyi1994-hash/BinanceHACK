@@ -4,8 +4,8 @@
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HiddenRecords, type Request } from '../scripts/walk/records';
+import { initSdkNode } from '../src/bot/sdk-node';
 import { keyringFromSeed, newSeed, payAddressOf } from '../src/core/account';
-import { initSdkNode } from '../src/core/sdk-node';
 
 beforeAll(initSdkNode);
 

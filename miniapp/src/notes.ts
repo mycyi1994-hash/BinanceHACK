@@ -1,7 +1,7 @@
 // What this phone remembers about its own transactions beyond what the chain can give back: whether
 // money came from an ordinary address, what the fee was, how many seconds it took. Kept in this
 // browser only. Losing it costs nothing but those details.
-import type { Leg } from '../../src/core/outside';
+import type { Leg } from '../../src/core/config';
 import type { Step } from '../../src/core/trail';
 import { memory } from './memory';
 

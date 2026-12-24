@@ -3,11 +3,11 @@
 // may be made up about them, and no button may offer what cannot be done.
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, type TokenInfo, chainOf } from '../src/core/config.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { asksAt } from '../src/core/schedule.js';
 import { PlayedAccount } from './played-account.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -26,7 +26,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   let now = Date.UTC(2026, 11, 22, 3);
   const chain = structuredClone(chainOf(SNAPSHOT));
   const store = new Store();
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, random: () => 0, ...extra });
   const account = new PlayedAccount(() => now);
   const look = () => engine.onBalances(7, ...account.look());
@@ -79,7 +79,7 @@ describe('a coin that the bot has not heard of yet', () => {
     buysMooner();
     await look();
     const { text } = await say('balance');
-    expect(text).toContain('0x5a5a…5a5a5a: not on my list of coins, so I cannot say how much it is');
+    expect(text).toContain('0x5a5a…5a5a: not on my list of coins, so I cannot say how much it is');
     // 89.95 in cash and a million PEPE. That something is missing in the sum is said beside it.
     expect(text).toContain('💰 <b>99.35 USDT</b>\n<i>without the coins that have no price right now</i>');
     expect(text).not.toMatch(/0\.0000|1,234|MOONER|5a%/);
@@ -91,16 +91,16 @@ describe('a coin that the bot has not heard of yet', () => {
     await open();
     account.receive(ADDRESS, asRead(500));
     const [came] = await look();
-    expect(said([came])).toMatch(/An unknown coin has arrived<\/b>\nA coin that is not on the list \(0x5a5a…5a5a5a\)\n[^]*I cannot say what it is called, how much it is or what it is worth\. If you do not know where it came from, leave it alone\./);
+    expect(said([came])).toMatch(/An unknown coin has arrived<\/b>\nA coin that is not on the list \(0x5a5a…5a5a\)\n[^]*I cannot say what it is called, how much it is or what it is worth\. If you do not know where it came from, leave it alone\./);
     wait(60_000);
     account.trade([ADDRESS, asRead(200)], ['USDT', 12]);
     account.trade([ADDRESS, asRead(100)], ['PEPE', 5000]);
     account.pay(ADDRESS, asRead(200));
     wait(130_000);
     const [sold, swapped, left] = await look();
-    expect(said([sold])).toContain(elsewhere('sale', 'A coin that is not on the list (0x5a5a…5a5a5a)', '12 USDT'));
-    expect(said([swapped])).toContain('Coins were swapped. By you?</b>\nA coin that is not on the list (0x5a5a…5a5a5a) → 5,000 PEPE (fee included)');
-    expect(said([left])).toContain('⚠️ <b>Did you send this money?</b>\n\nA coin that is not on the list (0x5a5a…5a5a5a) left your hidden account');
+    expect(said([sold])).toContain(elsewhere('sale', 'A coin that is not on the list (0x5a5a…5a5a)', '12 USDT'));
+    expect(said([swapped])).toContain('Coins were swapped. By you?</b>\nA coin that is not on the list (0x5a5a…5a5a) → 5,000 PEPE (fee included)');
+    expect(said([left])).toContain('⚠️ <b>Did you send this money?</b>\n\nA coin that is not on the list (0x5a5a…5a5a) left your hidden account');
     for (const r of [came, sold, swapped, left]) expect(r.text).not.toMatch(/0\.0000/);
   });
 
@@ -126,7 +126,7 @@ describe('a coin that the bot has not heard of yet', () => {
     wait(50_000);
     account.trade(['USDT', 10], [ADDRESS, asRead(1234)], 0.05);
     wait(130_000);
-    expect(said(await look())).toContain(elsewhere('purchase', '10.05 USDT', 'a coin that is not on the list (0x5a5a…5a5a5a)'));
+    expect(said(await look())).toContain(elsewhere('purchase', '10.05 USDT', 'a coin that is not on the list (0x5a5a…5a5a)'));
     expect(store.user(7).going!.find((g) => g.id === 'pepe')!.state).toBe('going');
     // The other way round it is the same: the bot knows what came in, and it is not what the phone speaks of.
     engine.onStep(7, { id: 'moon', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 20 }, got: { symbol: 'MOONER', amount: 1234 }, leaves: 20.05 });
@@ -201,7 +201,7 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     await say('tell me when pepe goes up 30%');
     expect(store.user(7).alerts).toHaveLength(1);
     traded(false, 'PEPE');
-    prices.set('PEPE', PRACTICE_PRICES.PEPE * 1.6);
+    prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.6);
     const words = await engine.tick();
     expect(words.map((w) => w.about.split(' ')[0]).sort()).toEqual(['alert', 'line']);
     for (const { reply } of words) {
@@ -282,7 +282,7 @@ describe('a coin that comes in without a trade', () => {
     expect(await comes(500)).toMatch(COUNTED);
     account.pay('PEPE', 1000);
     await look();
-    const price = PRACTICE_PRICES.PEPE;
+    const price = MADE_UP_PRICES.PEPE;
     prices.set('PEPE', undefined as never);
     expect(await comes(500)).toMatch(UNKNOWN);
     // With a price again, the first ones still have none, and so has the whole.

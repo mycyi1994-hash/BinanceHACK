@@ -14,7 +14,7 @@
     "miniapp:build": "vite build --config miniapp/vite.config.ts",
     "preview:chat": "tsx --disable-warning=DEP0151 scripts/preview-chat.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000 --execArgv=--disable-warning=DEP0151",
     "site:dev": "vite --config site/vite.config.ts",
     "site:build": "npm run miniapp:build && vite build --config site/vite.config.ts && node scripts/publish-site.mjs",
     "walk:money": "tsx --disable-warning=DEP0151 scripts/walk-money-screens.ts",

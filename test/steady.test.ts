@@ -9,19 +9,19 @@ import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { signInitData } from '../src/bot/telegram-auth.js';
 import { Lines } from '../src/bot/turns.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { plain, tailOf } from '../src/core/format.js';
 import { PRACTICE_FEE } from '../src/core/practice.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { type Position, DEFAULT_RULES, recovered } from '../src/core/rules.js';
 import { asksAt } from '../src/core/schedule.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
-import { signInitData } from '../src/core/telegram-auth.js';
 import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf, signed } from './played-phone.js';
@@ -41,7 +41,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   let now = Date.UTC(2026, 11, 22, 3);
   const store = new Store();
   const sealer = new Sealer();
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test', now: () => now, ...extra });
   const newAccount = () => {
     const seed = newSeed();
@@ -337,7 +337,7 @@ describe('two orders at once', () => {
     account.trade(...phone.trade(buy));
     const news = text(await look(1));
     expect(news).toContain(receipt('purchase', '20 USDT', '2,000,000 PEPE'));
-    expect(news).toContain(receipt('sale', '1 TSLAB', `${PRACTICE_PRICES.TSLAB} USDT`));
+    expect(news).toContain(receipt('sale', '1 TSLAB', `${MADE_UP_PRICES.TSLAB} USDT`));
     // Only what is bought uses up the day's limit.
     expect(bought(store.user(1))).toBe(20);
   });
@@ -955,7 +955,7 @@ describe('what the bot says by itself', () => {
       words.forEach((x) => x.told());
       return words.length;
     };
-    const px = PRACTICE_PRICES.PEPE;
+    const px = MADE_UP_PRICES.PEPE;
     expect([await round(px * 0.88), await round(px * 0.85), await round(px * 0.97), await round(px * 0.88)]).toEqual([1, 0, 0, 1]);
     // A new line is a new wish.
     await engine.onButton(1, 'set:stopLossPct:5');
