@@ -30,7 +30,7 @@ describe('mini app server', () => {
   const store = new Store();
   const sealer = new Sealer();
   const sent: Array<{ userId: number; replies: Reply[] }> = [];
-  const marks = [{ at: Date.now() - 60_000, total: 11_650 }, { at: Date.now(), total: 11_659 }];
+  const marks = [{ at: Date.now() - 60_000, total: 11_650, there: { USDT: 1840 } }, { at: Date.now(), total: 11_659, there: { USDT: 1840, NVDAB: 11 } }];
   const looked: string[][] = [];
   const engine = new Engine({
     store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },

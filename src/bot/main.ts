@@ -1,5 +1,6 @@
 // Starts the bot: Telegram on one side, the conversation engine on the other. What can be set is
 // listed in settings.ts.
+import { existsSync } from 'node:fs';
 import { type RequestListener, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -47,6 +48,7 @@ function made<T>(make: () => T): T {
 const { token, mode, miniAppUrl, port, dataFile, dataKey, gasFunder, operatorChatId, telegramRoot, aiOrders } = made(() => readSettings(process.env));
 const sealer = made(() => new Sealer(dataKey));
 const inBuild = (path: string) => fileURLToPath(new URL(`../../miniapp/dist/${path}`, import.meta.url));
+if (miniAppUrl && !existsSync(inBuild('index.html'))) console.error('The phone screens are not built yet, so no button of this bot opens anything. Run this once and start the bot again: npm run miniapp:build');
 
 // The host stops the old copy of the bot when a new one goes up. What was begun is finished first,
 // and what the bot knows is written down. `finish` is there once there is something to finish.
@@ -96,7 +98,7 @@ const engine = new Engine({
   lookUp: foundIn,
   onTrouble: (what, why) => operator.report(what, why),
 });
-const { bot, announce, idle } = createBot(token, engine, store, {
+const { bot, announce, idle, moved } = createBot(token, engine, store, {
   operator,
   miniAppUrl,
   apiRoot: telegramRoot,
@@ -189,10 +191,12 @@ const ending = new AbortController();
 const listening = listen(bot, {
   stop: ending.signal,
   onReady: () => {
+    console.log(`Telegram answers. The bot is here: https://t.me/${bot.botInfo.username}`);
     void operator.greet();
     if (store.notice) operator.report('The data file could not be read', store.notice);
     void helper?.check();
     pulse.until(HOUR, 'The bot’s page in Telegram is not set in full yet', () => setProfile(bot, miniAppUrl, inBuild('logo.jpg')));
+    pulse.until(HOUR, 'The button next to the message box still opens an old address in some chats', moved);
   },
   onTrouble: trouble('A message could not be answered'),
   onTwin: () => operator.report('A second program uses this bot’s token', 'Telegram gives each message to only one of them. Stop the other one, or get a new token from @BotFather.'),

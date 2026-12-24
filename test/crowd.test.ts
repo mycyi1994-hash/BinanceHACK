@@ -36,6 +36,15 @@ describe('the question to a public node', () => {
     expect(first).toEqual(['latest', ...blocksAt(HEAD)]);
   });
 
+  it('is about all coins there are, now and once a day, and about the cash in between: never about those that somebody has', async () => {
+    const { reader, asked } = world();
+    await reader().read();
+    const all = chain.tokens.map((t) => t.symbol);
+    for (const { blocks, coins } of asked) blocks.forEach((b, i) => expect(coins[i], `block ${b}`).toEqual(b === 'latest' || b % 192_000 === 0 ? all : ['USDT']));
+    // How much there is at one address alone, and that is AnomaPay's.
+    expect(new Set(asked.flatMap((a) => a.whose))).toEqual(new Set([chain.forwarderAddress.toLowerCase()]));
+  });
+
   it('tells the time of the newest block each time a node names it, and only then', async () => {
     const heard: number[] = [];
     const { reader, pass, now } = world();
@@ -163,6 +172,35 @@ describe('the question to a public node', () => {
   });
 });
 
+describe('the money that lies there', () => {
+  it('comes with the count: the cash at every mark, every coin at the newest and at one a day', async () => {
+    const lies = (symbol: string, block: number) => (symbol === 'USDT' ? 1838.627302938 : symbol === 'NVDAB' ? (block > HEAD - 400_000 ? 10.991 : 0) : symbol === 'XAUM' ? undefined : 0.0005);
+    const { fetchFn } = nodes({ head: () => HEAD, at: (b) => T0 + (b - HEAD) * PACE, total: (b) => Math.floor(b / 1000), there: lies });
+    const marks = await new CrowdReader(chain, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now: () => T0 }).read();
+    // Five figures are plenty.
+    expect(new Set(marks.map((m) => m.there!.USDT))).toEqual(new Set([1838.6]));
+    const whole = marks.filter((m) => 'NVDAB' in m.there!);
+    expect([whole.length, whole.at(-1)!.at]).toEqual([36, T0]);
+    expect(whole.slice(1).every((m, i) => m.at - whole[i].at <= DAY)).toBe(true);
+    // Nothing of it is nothing, which is not the same as a coin that does not answer.
+    expect([whole[0].there!.NVDAB, whole.at(-1)!.there!.NVDAB, 'XAUM' in whole.at(-1)!.there!]).toEqual([0, 10.991, false]);
+    expect(Object.keys(whole.at(-1)!.there!)).toHaveLength(chain.tokens.length - 1);
+  });
+
+  it('is counted anew when AnomaPay moves it to another address', async () => {
+    const { asked, fetchFn, now, pass } = world();
+    const moving = { ...chain };
+    const r = new CrowdReader(moving, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now });
+    await r.read();
+    asked.length = 0;
+    pass(10 * MIN);
+    moving.forwarderAddress = `0x${'cd'.repeat(20)}`;
+    await r.read();
+    expect(blocksOf(asked).length).toBeGreaterThan(100);
+    expect(new Set(asked.flatMap((a) => a.whose))).toEqual(new Set([`0x${'cd'.repeat(20)}`]));
+  });
+});
+
 describe('the count', () => {
   it('gives the total, the last day and the last week, never more than there were', async () => {
     const { reader } = world();
@@ -259,7 +297,7 @@ describe('the count', () => {
 
   it('starts anew when AnomaPay moves to another contract', async () => {
     const { asked, fetchFn, now, pass } = world();
-    const moving = { protocolAdapterAddress: chain.protocolAdapterAddress };
+    const moving = { ...chain };
     const r = new CrowdReader(moving, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now });
     await r.read();
     asked.length = 0;

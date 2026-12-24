@@ -11,7 +11,7 @@ import { Limiter } from './limiter.js';
 import { HOLD_S } from './listen.js';
 import { Operator } from './operator.js';
 import type { Announce } from './post.js';
-import type { Records } from './records.js';
+import type { Records, UserRecord } from './records.js';
 import { WORDS } from './texts.js';
 import { Gate, Lines } from './turns.js';
 
@@ -174,16 +174,32 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   // Money talk belongs in a private chat only: groups and channels are ignored.
   const chat = bot.chatType('private');
   /**
-   * The button next to the message box speaks the person's language too. It is English until told
-   * otherwise. `was`: what it spoke before. For somebody who is forgotten it goes back to that of a stranger.
+   * The button next to the message box speaks the person's language too. Until then it is the one that every chat
+   * has, in English, see `setProfile`. One of its own opens the address it was made with, so it is made anew when
+   * the bot has moved. `was`: what this chat had. For somebody who is forgotten it goes back to that of a stranger.
    */
-  const nameWalletButton = async (id: number, was: Lang = 'en'): Promise<void> => {
-    if (!o.miniAppUrl) return;
-    if (!store.has(id)) return was === 'en' ? undefined : void (await bot.api.setChatMenuButton({ chat_id: id }));
+  const nameWalletButton = async (id: number, was: Pick<UserRecord, 'buttonLang' | 'buttonUrl'>): Promise<void> => {
+    const url = o.miniAppUrl;
+    if (!url) return;
+    if (!store.has(id)) return was.buttonLang && void (await bot.api.setChatMenuButton({ chat_id: id }));
     const { lang = 'en' } = store.user(id);
-    if (lang === was) return;
-    await bot.api.setChatMenuButton({ chat_id: id, menu_button: walletButton(lang, o.miniAppUrl) });
-    store.update(id, (x) => (x.buttonLang = lang));
+    if (was.buttonLang ? was.buttonLang === lang && was.buttonUrl === url : lang === 'en') return;
+    await bot.api.setChatMenuButton({ chat_id: id, menu_button: walletButton(lang, url) });
+    store.update(id, (x) => void Object.assign(x, { buttonLang: lang, buttonUrl: url }));
+  };
+  /**
+   * The same for everybody whose button still opens an address that the bot has left, whether they write or not.
+   * Rejects when Telegram did not answer. Whoever has closed the chat gets theirs once they write again.
+   */
+  const moved = async (): Promise<void> => {
+    for (const { id, buttonLang, buttonUrl, blocked } of store.users()) {
+      if (!buttonLang || buttonUrl === o.miniAppUrl || blocked) continue;
+      await gate.pass(false);
+      // In their turn, and as they are by then: they may just have chosen another language, or be forgotten.
+      await updates.run(id, () => insist(() => nameWalletButton(id, store.user(id)), false)).catch((e) => {
+        if (!isRefusal(e)) throw e;
+      });
+    }
   };
 
   chat.use(async (ctx, next) => {
@@ -196,9 +212,9 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
         // In their turn as well: what was written after "forget me" comes from somebody new.
         engine.see(id, language_code);
         o.onHere?.(id);
-        const { buttonLang } = store.user(id);
+        const { buttonLang, buttonUrl } = store.user(id);
         await job();
-        await nameWalletButton(id, buttonLang);
+        await nameWalletButton(id, { buttonLang, buttonUrl });
       }).catch(notAnswered);
     };
     const written = ctx.message ?? ctx.editedMessage;
@@ -254,7 +270,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     await updates.idle();
     await answers.idle();
   };
-  return { bot, send, announce, idle };
+  return { bot, send, announce, idle, moved };
 }
 
 const walletButton = (lang: Lang, url: string) => ({ type: 'web_app' as const, text: WORDS[lang].profile.menuButton, web_app: { url: `${url}/` } });

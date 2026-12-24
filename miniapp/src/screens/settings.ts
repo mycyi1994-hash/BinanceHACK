@@ -14,7 +14,7 @@ import { Trouble } from '../trouble';
 import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
-import { onlyThis } from './deposit';
+import { gate, onlyThis } from './deposit';
 import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
 import { toWatching } from './watching';
@@ -114,8 +114,8 @@ export function settings(): void {
       buzz('pick');
       drawRules();
     },
-    account: () => addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress),
-    address: () => addressSheet(w.address, onlyThis(), wallet!.depositAccount.address),
+    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress) : go(gate)),
+    address: () => (wordsChecked() ? addressSheet(w.address, onlyThis(), wallet!.depositAccount.address) : go(gate)),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     second: secondSheet,
     restore: () => go(restore()),

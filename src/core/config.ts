@@ -188,7 +188,7 @@ export function tradableTokens(chain: ChainSettings): TokenInfo[] {
   return chain.tokens.filter((t) => t.swapProviders.length > 0);
 }
 
-export function cashToken(chain: ChainSettings): TokenInfo {
+export function cashToken(chain: Pick<ChainSettings, 'chain' | 'tokens'>): TokenInfo {
   const t = chain.tokens.find((x) => x.symbol === CASH_SYMBOL);
   if (!t) throw new Error(`${CASH_SYMBOL} is not listed on ${chain.chain}`);
   return t;

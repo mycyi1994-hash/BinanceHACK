@@ -179,14 +179,14 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   function orderCard(u: UserRecord, order: Order, text: string): Reply {
     const { b } = words(u);
     const webApp = screen(`?order=${order.id}`);
-    const warning = ahead(u, order);
+    const eye = ahead(u, order);
     return {
-      text: bookTag(u, order.practice === true) + text + (warning?.text ?? ''),
+      text: bookTag(u, order.practice === true) + text + (eye?.text ?? ''),
       card: order.id,
       buttons: [
         [webApp ? { text: b.approveOnPhone, webApp, style: 'success' } : { text: b.approve, data: `ok:${order.id}`, style: 'success' }],
-        ...(warning?.better === 'wait' ? [[{ text: b.waitCrowd, data: `wait:${order.id}` }]] : []),
-        ...(warning?.better === 'less' && order.side === 'sell' && canKeepSome(u, order) ? [[{ text: b.keepSome, data: `less:${order.id}` }]] : []),
+        ...(eye?.better === 'wait' ? [[{ text: b.waitCrowd, data: `wait:${order.id}` }]] : []),
+        ...(eye?.better === 'less' && order.side === 'sell' && canKeepSome(u, order) ? [[{ text: b.keepSome, data: `less:${order.id}` }]] : []),
         [{ text: b.cancel, data: `no:${order.id}` }],
       ],
     };
@@ -257,7 +257,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
       x.practice = deal.book;
       if (order.side === 'buy') countBuy(x.practice, given);
     });
-    return { ok: true, received: deal.received, reply: done(u, order.side, order.symbol, deal.paid, deal.received, { practice: true, first, cost: order.cost }) };
+    return { ok: true, received: deal.received, reply: done(u, order.side, order.symbol, deal.paid, deal.received, { fee: deal.fee, first, cost: order.cost }) };
   }
 
   function cancel(u: UserRecord, orderId: string | undefined): Reply {
@@ -285,17 +285,18 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   /**
    * A trade is done. What was traded comes first, then what the public record shows of it.
    * `cost`: what the coins of a sale had cost.
+   * `fee`: of a practice trade, in the coin that was given. A real one is told on the phone, before the yes and after it.
    * `elsewhere`: neither the chat nor the phone has told of it. So the bot asks whether it was the
    * person at all. What was given is then only known together with AnomaPay's fee.
    */
-  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { practice?: boolean; first?: boolean; hash?: string; cost?: number; elsewhere?: boolean }): Reply {
+  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { fee?: number; first?: boolean; hash?: string; cost?: number; elsewhere?: boolean }): Reply {
     const w = words(u);
-    const practice = o.practice === true;
+    const practice = o.fee !== undefined;
     const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
     const cash = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
     const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
     const receipt = [
-      `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(u.practice!.cash) : ''}${w.inPublic(practice)}`,
+      `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice)}`,
       ...(o.first ? [w.whoseBar] : []),
     ].join('\n');
     return {

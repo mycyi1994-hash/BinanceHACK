@@ -16,11 +16,13 @@ import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { createMiniAppServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
 import { signInitData } from '../../src/bot/telegram-auth.js';
+import { haveOf } from '../../src/bot/under-way.js';
 import type { ViewKeys } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
 import { NETWORK, SNAPSHOT, chainOf, numberOf, tokenCalled } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
+import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
 import { fromWire, judge, outOfTime } from './judge.js';
 import { HiddenRecords, type Request, START } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
@@ -35,9 +37,6 @@ const units = (n: number, decimals: number) => BigInt(Math.round(n * 1e6)) * 10n
 const PRICES: Record<string, [price: number, day: number, hour?: number]> = {
   PEPE: [0.000004, 6.7, 0.8], TSLAB: [421.1, -1.2, 0.3], FLOKI: [0.0000512, 3.1, -0.4], NVDAB: [181.4, 0.8, 0.1], WBNB: [871.2, 1.4, -0.2], $BANANA: [0.0121, 12.4, 2.1], TUT: [0.0187, -7.9],
 };
-
-/** Hidden records on the chain now, and how many of them came in a day. As counted on 2026-12-22. */
-const COUNTED = { total: 11_659, perDay: 18 };
 
 type Some = [symbol: string, amount: string];
 /** What BNB Chain says about an address that somebody looks up on the web page. */
@@ -226,6 +225,9 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   const known = (address: string): Known => world.known[address.toLowerCase()] ?? { holds: [], sent: 0, deeds: [] };
   /** `symbol` in the smallest unit. BNB is a coin like the others here, and what a contract has paid out of it since `block` is not there yet. */
   const held = (address: string, symbol: string, block: number): bigint => {
+    const token = chain.tokens.find((t) => t.symbol === symbol);
+    // Everybody's money in AnomaPay lies at one address, that of the phones in this world among it.
+    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !world.known[address.toLowerCase()]) return units(lying(symbol, world.records.sumOf(token)), token.decimals);
     const sum = (of: Some[]) => of.filter(([s]) => s === symbol).reduce((n, [, a]) => n + units(Number(a), symbol === 'BNB' ? 18 : chain.tokens.find((t) => t.symbol === symbol)!.decimals), 0n);
     const { holds, deeds } = known(address);
     return sum(holds) - (symbol === 'BNB' ? sum(deeds.flatMap((d) => (blockOf(d.ago) > block && d.got ? [d.got] : []))) : 0n);
@@ -266,7 +268,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
               : callData.startsWith('0x4d2301cc') ? word(held(whom, 'BNB', block))
               : callData.startsWith('0x70a08231') ? word(held(whom, tokenAt(target).symbol, block))
               // The only other question to a contract is how many hidden records there are.
-              : word(BigInt(Math.round(world.crowd.total - (world.crowd.perDay * (HEAD - block) * 0.45) / 86_400)));
+              : word(BigInt(countedAgo(((HEAD - block) * 0.45) / 3600, world.crowd)));
           })],
         })
       : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(world.deposit.token)
@@ -392,9 +394,11 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const post = (to: number, replies: Reply[]) => replies.forEach((r) => sent.push({ to, text: r.text, links: (r.buttons ?? []).flat().flatMap((b) => ('url' in b && b.url ? [b.url] : [])), reply: r }));
   /** The transactions the bot was asked to read, each with the addresses to search it for. */
   const lookedUp: string[][] = [];
+  /** Whose money lies in AnomaPay besides that of the others, when the bot counts it. */
+  let counting: number | undefined;
   const engine = new Engine({
     store, sealer, chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now,
-    crowd: { get marks() { return [168, 24, 12, 2, 1.5, 1, 0.5, 0].map((h) => ({ at: now() - h * 3600_000, total: Math.round(COUNTED.total - (h * COUNTED.perDay) / 24) })); } },
+    crowd: { get marks() { return marksAgo(now(), [168, 24, 12, 2, 1.5, 1, 0.5, 0], counting === undefined ? undefined : haveOf(store.user(counting))); } },
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
@@ -416,6 +420,8 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   return {
     web: `http://localhost:${ports.web}/`,
     engine, store, sent, lookedUp, gas, news,
+    /** From now on the money of this person is part of what the bot finds at AnomaPay's address. */
+    countIn: (id: number) => void (counting = id),
     /** The same, and it says it in the chat. */
     async look(id: number, world: World): Promise<string[]> {
       const replies = await news(id, world);

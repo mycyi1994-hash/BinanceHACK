@@ -7,7 +7,7 @@
 // that deposit, and what was sold there is what was bought here. A chain is as strong as its links.
 import { type Leg, CASH_SYMBOL } from './config.js';
 import { type Mark, type Stretch, around } from './crowd.js';
-import { ALONE, CLUES, type Given, type Level, RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE, SOON, type Tie, amountTie, restTie, timeTie } from './hiding.js';
+import { ALONE, CLUES, type Given, type Level, RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE, SOON, type Tie, ableToGive, amountTie, mostTie, restTie, timeTie } from './hiding.js';
 
 export interface Step {
   /**
@@ -90,6 +90,30 @@ export function company(marks: Mark[], from: number, to: number, own: Step[]): n
   return outer && added(outer) - mine(outer, -LAG) < ALONE ? 0 : undefined;
 }
 
+/** By how much a step changed what the account has of a coin. */
+const change = (s: Step, symbol: string) => (s.got?.symbol === symbol ? s.got.amount : 0) - (s.paid?.symbol === symbol ? s.paid.amount : 0);
+/** Of every coin: what the steps add up to. */
+export const addedUp = (steps: Step[]) => (symbol: string): number => steps.reduce((n, s) => n + change(s, symbol), 0);
+
+/**
+ * How much of a coin all others together had in AnomaPay at a moment, going by the marks: what lay
+ * there without one's own. `have`: what is one's own now. `own`: the own steps that are on the chain.
+ */
+export function othersHad(marks: Mark[], symbol: string, at: number, own: Step[], have: number): number | undefined {
+  const told = marks.filter((m) => m.there?.[symbol] !== undefined);
+  // The one before and the one after know it best, and the one that says less is believed.
+  const rests = [told.findLast((m) => m.at <= at), told.find((m) => m.at >= at)].flatMap((m) => {
+    if (!m) return [];
+    // A step that may lie just before or just after the mark is counted the way that leaves less to the others.
+    const since = own.filter((s) => s.at - LAG > m.at || (s.at > m.at && change(s, symbol) < 0));
+    const mine = have - addedUp(since)(symbol);
+    const rest = m.there![symbol] - mine;
+    // There cannot lie less than one's own. Whoever says so is mistaken, and then nothing is known.
+    return rest < -0.01 * mine ? [] : [Math.max(0, rest)];
+  });
+  return rests.length ? Math.min(...rests) : undefined;
+}
+
 /** Two steps, and what ties the later one to the earlier one. */
 export interface Link {
   later: Step;
@@ -98,11 +122,18 @@ export interface Link {
 }
 
 type Others = (from: number, to: number) => number | undefined;
+/** How much of a coin all others had there at a moment. */
+type Rest = (symbol: string, at: number) => number | undefined;
+/** How many others can have given what this step gave, at most. */
+const ableAt = ({ paid, at }: Step, rest: Rest): number | undefined => {
+  const all = paid && rest(paid.symbol, at);
+  return all === undefined ? undefined : ableToGive(paid!.amount, all);
+};
 const sum = (legs: Array<Leg | undefined>) => legs.reduce((n, l) => n + (l?.amount ?? 0), 0);
 const cashIn = (s: Step) => [s.paid, s.got].find((l) => l?.symbol === CASH_SYMBOL)?.amount;
 
 /** Everything in the public record that ties a step to the ones before it. */
-function linksOf(s: Step, before: Step[], others: Others): Link[] {
+function linksOf(s: Step, before: Step[], others: Others, had: Rest): Link[] {
   const found: Link[] = [];
   const link = (earlier: Step | undefined, tieOf: (minutes: number) => Omit<Tie, 'minutes'> | undefined) => {
     if (!earlier || !inTheOpen(earlier)) return;
@@ -133,6 +164,17 @@ function linksOf(s: Step, before: Step[], others: Others): Link[] {
   // Many people trade in cash, so sums that happen to fit are common there. In one coin there are few.
   if (rest) for (const a of [...brought, ...gave]) link(a, () => ({ ...rest, level: symbol === CASH_SYMBOL ? 'possible' : 'easy' }));
   if (symbol !== CASH_SYMBOL) for (const a of brought) link(a, () => ({ level: 'possible', clue: 'coin' }));
+
+  // Who else can have had that much? Somebody who has more than all others together gave himself away when it came in, too.
+  const able = ableAt(s, had);
+  const most = able === undefined ? undefined : mostTie(able);
+  if (most) {
+    const open = brought.filter(inTheOpen);
+    const enough = (group: Step[]) => group.length > 0 && sum(group.map((a) => a.got)) >= Math.min(amount, had(symbol, s.at)!);
+    const [put, traded] = [open.filter((a) => a.kind === 'in'), open.filter((a) => a.kind !== 'in')];
+    const groups = [put, ...traded.map((a) => [a])].filter(enough);
+    for (const a of (groups.length ? groups : [open].filter(enough)).flat()) link(a, () => most);
+  }
   return found;
 }
 
@@ -144,17 +186,19 @@ export interface Trail {
   way: Link[];
   /** For a step that a stranger can easily tie to one with an address: what leads from it to an earlier one. */
   clues: Map<Step, Link>;
-  /** The same number stands in the step in question and in another one. That can be seen even where it leads to no address. */
+  /** One and the same person made the step in question and this other one: the same number stands in both, or nobody else has that much. That can be seen even where it leads to no address. */
   twin?: Link;
   /** How many trades besides those on the way are easily tied, too. */
   more: number;
+  /** So many others can have had what was given in the step in question, at most. Nothing when nobody could tell. */
+  able?: number;
 }
 
 const strength = ({ tie }: Link) => ({ easy: 0, possible: 10, hard: 20 })[tie.level] + CLUES.indexOf(tie.clue);
 
 /** Goes from a step to the next as a stranger would, until one names an address. `steps`: in order of time. */
-export function follow(steps: Step[], asked: Step, others: Others): Trail {
-  const links = steps.flatMap((s, i) => (inTheOpen(s) ? linksOf(s, steps.slice(0, i), others) : [])).sort((a, b) => strength(a) - strength(b));
+export function follow(steps: Step[], asked: Step, others: Others, had: Rest = () => undefined): Trail {
+  const links = steps.flatMap((s, i) => (inTheOpen(s) ? linksOf(s, steps.slice(0, i), others, had) : [])).sort((a, b) => strength(a) - strength(b));
   const at = new Map<Step, Link[]>(steps.map((s) => [s, []]));
   for (const l of links) for (const s of [l.later, l.earlier]) at.get(s)!.push(l);
   const beyond = (l: Link, s: Step) => (l.later === s ? l.earlier : l.later);
@@ -188,8 +232,8 @@ export function follow(steps: Step[], asked: Step, others: Others): Trail {
   const verdict = (level: Level, way: Link[]): Trail => {
     for (const l of way) if (l.tie.level !== 'hard') clues.set(l.later, l);
     const told = new Set([asked, ...way.flatMap((l) => [l.later, l.earlier])]);
-    const twin = at.get(asked)!.find((l) => l.tie.level === 'easy' && l.tie.clue === 'number');
-    return { asked, level, way, clues, twin, more: [...exposed].filter((s) => s.kind === 'trade' && !told.has(s)).length };
+    const twin = at.get(asked)!.find((l) => l.tie.level === 'easy' && (l.tie.clue === 'number' || l.tie.clue === 'most'));
+    return { asked, level, way, clues, twin, more: [...exposed].filter((s) => s.kind === 'trade' && !told.has(s)).length, able: ableAt(asked, had) };
   };
 
   const easy = wayWith(0);
@@ -209,10 +253,12 @@ export interface Verdict extends Trail {
   unsure: Array<'in' | 'out'>;
   /** Money came in from another AnomaPay account, where nobody can see it. When it was put into that one, its past here does not say. */
   within?: boolean;
+  /** So many minutes before the step in question money last came in, unless that is what gives it away. */
+  since?: number;
 }
 
-/** As much of a verdict as is worth keeping: how easily, and whether that depends on what was at the other end of the money. */
-export type Found = Pick<Verdict, 'level' | 'unsure'>;
+/** As much of a verdict as is worth keeping: how easily, whether that depends on what was at the other end of the money, and how long that had been in. */
+export type Found = Pick<Verdict, 'level' | 'unsure' | 'since'>;
 
 export interface Circumstances {
   /** How many hidden records there were at certain moments. */
@@ -221,6 +267,8 @@ export interface Circumstances {
   practice?: boolean;
   /** A step that is only being thought of: the question is about it, whatever was done before. */
   plan?: Pick<Step, 'kind' | 'paid' | 'got'>;
+  /** What the account has of a coin now. Left out: what its steps add up to. */
+  have?: (symbol: string) => number;
 }
 
 /** What would be better than a step that can easily be tied to the person, or to an earlier step. `wait`: the same at another time. `less`: not quite all there is. */
@@ -230,24 +278,30 @@ export function betterThan({ level, way, twin }: Verdict): Better | undefined {
   if (!link) return undefined;
   const { clue, part } = link.tie;
   if (clue === 'number') return part === 1 || part === 'rest' ? 'less' : undefined;
-  return 'wait';
+  // Neither helps somebody who has more than all others together.
+  return clue === 'most' ? undefined : 'wait';
 }
 
 /** Further back a phone does not look. */
 const FAR = 300;
 
 /** How easily could a stranger tie the last trade, or a step that is being thought of, to an address of this person? */
-export function assess(trail: Step[], now: number, { marks, practice, plan }: Circumstances = {}): Verdict | undefined {
+export function assess(trail: Step[], now: number, { marks, practice, plan, have = addedUp(trail) }: Circumstances = {}): Verdict | undefined {
   const steps = recent(trail, FAR);
   const open = steps.filter(inTheOpen);
   if (!plan && open.length === 0) return undefined;
-  const since = open.slice(open.findLastIndex((s) => s.kind === 'in') + 1);
-  const last = plan ? undefined : (lastTrade(since) ?? since.at(-1));
+  const later = open.slice(open.findLastIndex((s) => s.kind === 'in') + 1);
+  const last = plan ? undefined : (lastTrade(later) ?? later.at(-1));
   const asked: Step = last ?? { kind: 'trade', ...plan, at: now };
-  const others: Others = (from, to) => marks && company(marks, from, to, practice ? [] : steps);
-  const found = follow(last ? steps : [...steps, asked], asked, others);
+  // Nothing of a practice is among what was counted.
+  const real = practice ? [] : steps;
+  const others: Others = (from, to) => marks && company(marks, from, to, real);
+  const had: Rest = (symbol, at) => marks && othersHad(marks, symbol, at, real, practice ? 0 : have(symbol));
+  const found = follow(last ? steps : [...steps, asked], asked, others, had);
   const past = [...found.way.flatMap((l) => [l.earlier, l.later]), asked].filter((s) => s !== asked || last);
   const unsure = practice ? [] : (['in', 'out'] as const).filter((kind) => past.some((s) => s.kind === kind && isUnsure(s)));
   const within = steps.some((s) => s.kind === 'in' && s.open === false);
-  return { about: !last ? 'now' : last.kind === 'trade' ? 'trade' : 'payment', unsure, within, ...found };
+  const put = steps.findLast((s) => s.kind === 'in' && s.at <= asked.at);
+  const since = put && !found.way.some((l) => l.tie.clue === 'soon' && l.earlier === put) ? Math.round((asked.at - put.at) / 60_000) : undefined;
+  return { about: !last ? 'now' : last.kind === 'trade' ? 'trade' : 'payment', unsure, within, since, ...found };
 }

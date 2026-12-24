@@ -27,8 +27,7 @@ const BOT_PAYS_MS = 45_000;
 export async function deposit(): Promise<void> {
   if (state.practice) return pretend();
   if (underWay() && job()?.what.kind === 'add') return turnInto(outcome);
-  // Where the key can get lost with a browser's storage, there must be another way back to the money.
-  if (state.kept === 'browser' && !wordsChecked()) return gate();
+  if (!wordsChecked()) return gate();
   // The balance was read a moment ago, so AnomaPay opens here.
   const chain = lastLook()?.chain;
   if (chain) return (chain.enabled ? where : blocked(t().deposit.pausedSub))();
@@ -49,9 +48,13 @@ function pretend(): void {
   });
 }
 
-const gate: Screen = () => {
+/**
+ * The key can get lost: with the phone, with a browser's storage, and inside Telegram with the bot, for no other
+ * can open the drawer that it lies in. So nobody gets an address to send money to before there is another way back.
+ */
+export const gate: Screen = () => {
   const w = t().deposit;
-  message({ head: w.gate, sub: w.gateSub, mark: ['pen', 'calm'], ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
+  message({ head: w.gate, sub: w.gateSub[state.kept === 'browser' ? 'browser' : 'telegram'], mark: ['pen', 'calm'], ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
 };
 
 /** Nothing can be moved in from here right now, or nothing at all. */

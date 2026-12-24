@@ -13,8 +13,8 @@ import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { toChainConfig } from '../../src/core/account.js';
 import { AnomaPayIndexer } from '../../src/core/anomapay.js';
 import { type Account, type ReadKeys, loadSettled } from '../../src/core/balance.js';
-import { SNAPSHOT, chainOf, toUnits, tokenCalled } from '../../src/core/config.js';
-import type { Step } from '../../src/core/trail.js';
+import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits, tokenCalled } from '../../src/core/config.js';
+import { type Step, addedUp } from '../../src/core/trail.js';
 import { fromWire, markOf, publicKey } from './judge.js';
 import { sealed } from './seal.js';
 
@@ -35,6 +35,9 @@ interface Kept {
   /** As it stands on the chain. */
   written: Hex;
   made: Moment;
+  /** What only its owner can read there. */
+  token: Hex;
+  quantity: bigint;
 }
 export interface Request {
   id: string;
@@ -122,6 +125,12 @@ export class HiddenRecords {
     return { ...account, steps: [...before, ...account.steps.filter((s) => s.hash !== START)] };
   }
 
+  /** How much of a coin all accounts here have together: what their records hold, or what they say they have come to, if that is more. */
+  sumOf({ address, decimals, symbol }: TokenInfo): number {
+    const mine = this.kept.filter((r) => r.token.toLowerCase() === address.toLowerCase() && !this.used.has(r.name));
+    return Math.max(numberOf(mine.reduce((n, r) => n + r.quantity, 0n), { decimals }), addedUp(this.before)(symbol));
+  }
+
   /** Why the chain would not take this request. `open`: the requests whose end is not known yet. */
   wrongWith(body: any, open: Request[]): string | undefined {
     const sums = new Map<string, bigint>();
@@ -162,6 +171,6 @@ export class HiddenRecords {
   private write(r: EncodedResource, token: Hex, finder: Hex, to: Uint8Array, made: Moment): void {
     const fits = (forwarder: Hex) => Buffer.from(calculateLabelRef(forwarder, token).toBytes()).toString('base64') === r.labelRef;
     const written = sealed(r, { forwarder: fits(NEXT_FORWARDER) ? NEXT_FORWARDER : forwarderAddress, token }, to);
-    this.kept.push({ name: nameOf(r), finder, written, made });
+    this.kept.push({ name: nameOf(r), finder, written, made, token, quantity: BigInt(r.quantity) });
   }
 }

@@ -84,9 +84,12 @@ function crowdBehind({ way }: Verdict): number | undefined {
   return clue === 'alone' || clue === 'few' || clue === 'crowd' || (clue === 'soon' && Number(others) < ALONE) ? others : undefined;
 }
 
-/** Which of the rules in `tips` would have helped against a clue. A number that was found again was either typed in cash, or it was what somebody had of a coin. */
-const RULE: Partial<Record<Clue, number>> = { soon: 0, alone: 0, few: 0, size: 1 };
-const ruleFor = ({ tie, later }: Link) => (tie.clue === 'number' ? (later.paid?.symbol === CASH_SYMBOL ? 1 : 2) : RULE[tie.clue]);
+/** Which of the rules in `tips` would have helped against a clue. An amount was either typed, in cash, or it was what somebody had of a coin. */
+const RULE: Partial<Record<Clue, number | { cash: number; coin: number }>> = { soon: 0, alone: 0, few: 0, size: 1, number: { cash: 1, coin: 3 }, most: { cash: 2, coin: 4 } };
+function ruleFor({ tie, later }: Link): number | undefined {
+  const rule = RULE[tie.clue];
+  return typeof rule === 'object' ? rule[later.paid?.symbol === CASH_SYMBOL ? 'cash' : 'coin'] : rule;
+}
 
 /** First what was missed this time, going by what gives the step away. The other rules are one tap away. */
 function tips(by: Link[], all?: boolean): string {
@@ -136,7 +139,8 @@ function judged(verdict: Verdict): string {
 export function countedSheet({ marks }: Findings): void {
   const w = t().eye;
   const all = marks && crowdOf(marks);
-  sheet(`<h2>${w.howCounted}</h2>${all ? `<p class="crowd">${w.crowd(count(all.total), count(all.day))}</p>` : ''}${w.counting.map((x) => `<p class="sub">${x}</p>`).join('')}`, w.howCounted);
+  const cash = marks?.at(-1)?.there?.[CASH_SYMBOL];
+  sheet(`<h2>${w.howCounted}</h2>${all ? `<p class="crowd">${w.crowd(count(all.total), count(all.day), cash ? leg(Math.round(cash), CASH_SYMBOL) : undefined)}</p>` : ''}${w.counting.map((x) => `<p class="sub">${x}</p>`).join('')}`, w.howCounted);
 }
 const count = (n: number) => n.toLocaleString('en-US');
 
@@ -255,24 +259,25 @@ export interface Foresight {
  */
 export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>, practice: boolean, marks: Mark[] | undefined): Foresight | undefined {
   const verdict = assess(inPublic(past), now(), { marks, practice, plan })!;
-  const { level, way, twin, unsure } = verdict;
+  const { level, way, twin, unsure, since } = verdict;
   if (!way.length && !twin) return undefined;
   const say = SHARED[state.lang].eye;
+  const unreal = practice ? say.unreal(since) : '';
   const better = betterThan(verdict);
   // The bot can only count for somebody whose account it watches, and it needs to be asked once.
   const canWait = !practice && inTelegram && botWatches() && !state.me?.waiting;
   const [head, why] = say.short(verdict);
   return {
-    html: `<button class="short" data-do="explain">${way.length ? meter(level) : ''}<span>${practice ? `<small>${say.unreal}</small>` : ''}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
+    html: `<button class="short" data-do="explain">${way.length ? meter(level) : ''}<span>${unreal && `<small>${unreal}</small>`}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
     better: better === 'wait' && !canWait ? undefined : better,
-    found: way.length ? { level, unsure } : undefined,
+    found: way.length ? { level, unsure, since } : undefined,
     explain: () => {
       const w = t().eye;
       // A number that stands in two records is worth a word, even if it leads to nobody yet.
       const same = twin && level !== 'easy' ? [twin] : [];
       const by = [...(level === 'hard' ? [] : way), ...same];
       sheet(
-        `<h2>${w.could}</h2>${practice ? `<p class="said">${say.unreal}</p>` : ''}${way.length ? judged(verdict) : ''}
+        `<h2>${w.could}</h2>${unreal && `<p class="said">${unreal}</p>`}${way.length ? judged(verdict) : ''}
         <p>${[say.why(verdict), ...same.map(say.twin)].join(' ')}</p>${wayBack(verdict)}${by.length ? tips(by, true) : ''}<p class="said">${w.rule}</p>`,
         w.could,
       );

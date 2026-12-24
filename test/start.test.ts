@@ -238,6 +238,17 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(await until(() => heard(42).length), bot.out).toBe(true);
   });
 
+  it('says where it is once Telegram has answered, and that the phone screens are missing when nobody has built them', async () => {
+    refusals.getMe = [[502, 'Bad Gateway']];
+    const bot = start({ BOT_TOKEN: TOKEN, MINIAPP_URL: 'https://example.test' });
+    expect(await until(() => /https:\/\/t\.me\/played_bot$/m.test(bot.out)), bot.out).toBe(true);
+    const lines = bot.out.trim().split('\n');
+    const at = (part: RegExp) => lines.findIndex((x) => part.test(x));
+    expect(at(/^Telegram answers\. The bot is here: /)).toBeGreaterThan(at(/^Telegram does not answer: /));
+    // Whether this machine has them depends on what was run here before.
+    expect(at(/^The phone screens are not built yet, .*npm run miniapp:build$/) >= 0).toBe(!existsSync(here('../miniapp/dist/index.html')));
+  });
+
   it('listens at once, although Telegram does not let it set its own page yet, and greets whoever runs it', async () => {
     refusals.setMyDescription = [[429, 'Too Many Requests: retry after 3600']];
     refusals.setMyCommands = [[500, 'Internal Server Error']];
