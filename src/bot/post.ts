@@ -2,10 +2,13 @@
 // while, and people block a bot and come back. What has happened to somebody's money is told once.
 // So it is kept with the person until it stands in their chat, also over a restart. Alerts and
 // other things of the moment are worked out anew in every round until they have been told.
+// Such a message may pop up on a locked phone, in front of others. So coins and amounts in it are
+// covered until they are tapped, unless the person wants to read them at once.
 import { zoneOf } from '../core/lang.js';
+import { newsFor } from './covers.js';
 import type { Records, Unsaid } from './records.js';
 import type { Reply, Word } from './reply.js';
-import { WORDS, dateText } from './texts.js';
+import { WORDS, momentText } from './texts.js';
 
 /**
  * Brings one message into a chat. `first`: ahead of what others are told at the same moment.
@@ -29,6 +32,8 @@ export class Post {
   private bringing = new Set<number>();
   /** The words of the moment that are on their way. */
   private saying = new Set<string>();
+  /** Who is being told just now why something is covered. */
+  private explaining = new Set<number>();
   private jobs = new Set<Promise<void>>();
 
   constructor(
@@ -109,9 +114,13 @@ export class Post {
   }
 
   private async hand(userId: number, reply: Reply, first: boolean, wanted: () => boolean): Promise<boolean> {
+    const u = this.store.user(userId);
+    const { text, explains } = newsFor({ ...u, coverTold: u.coverTold || this.explaining.has(userId) }, reply.text);
+    if (explains) this.explaining.add(userId);
     try {
-      const there = await this.announce(userId, reply, first, wanted);
+      const there = await this.announce(userId, { ...reply, text }, first, wanted);
       this.failed.delete(userId);
+      if (there && explains) this.store.update(userId, (x) => (x.coverTold = true));
       return there;
     } catch (e) {
       // Several messages that fail at the same moment are one failure.
@@ -121,14 +130,17 @@ export class Post {
       }
       this.onTrouble(e);
       return false;
+    } finally {
+      if (explains) this.explaining.delete(userId);
     }
   }
 
-  /** Read hours later, "bought" would sound like a moment ago. */
+  /** Read hours later, "bought" would sound like a moment ago. So the time stands right below the title. Such news need not ring any more, unless it is an alarm. */
   private dated(userId: number, { at, reply }: Unsaid): Reply {
     if (this.now() - at < LATE_MS) return reply;
-    const { lang = 'en', tz = zoneOf(lang) } = this.store.user(userId);
-    return { ...reply, text: `${reply.text}\n\n${WORDS[lang].late(dateText(at, tz, lang))}` };
+    const { lang = 'en', tz } = this.store.user(userId);
+    const late = WORDS[lang].late(momentText(at, tz ?? (lang === 'ko' ? zoneOf(lang) : undefined), lang));
+    return { ...reply, text: reply.text.replace(/<\/b>|$/, (end) => `${end}\n${late}`), quiet: reply.quiet ?? true };
   }
 
   private run(job: () => Promise<void>): void {

@@ -691,7 +691,7 @@ describe('the phone wallet against stand-in servers', () => {
       const e = await again.swap(usdt, pepe, p.amount, p.quote, theirs.unspent, step, { shownFee: p.fee }).catch((x) => x);
       expect(e).toBeInstanceOf(PendingError);
       // Whether AnomaPay has it is not known, and so not claimed.
-      expect(explain(e, 'en')).toMatch(/It may have reached AnomaPay or not\. .*do not do the same thing again now/);
+      expect(explain(e, 'en')).toMatch(/It may or may not have reached AnomaPay\. .*do not do the same thing again now/);
       expect(again.usable(theirs.unspent)).toEqual({ usable: [], settling: true });
     }
     expect(taken).toBe(0);
@@ -850,7 +850,7 @@ describe('the phone wallet against stand-in servers', () => {
       expect([world.quoteAsked.length, world.questions.length, world.submitted.length, world.rawSent.length]).toEqual([...before, 0, 0]);
       // Looking is not signing: the balance is there.
       await expect(stranger.balances()).resolves.toMatchObject({ of: stranger.payAddress });
-      expect(explain(stranger.objection(await stranger.chain()), 'en')).toMatch(/contracts that this version of the app does not know/);
+      expect(explain(stranger.objection(await stranger.chain()), 'en')).toMatch(/new programs to hold your money, and this version of the app does not know them/);
 
       stranger.agree(`forwarderAddress ${first}`);
       await expect(stranger.prepareSwap(usdt, pepe, toUnits('3', 18), bal)).resolves.toMatchObject({ amount: toUnits('3', 18) });
@@ -882,7 +882,7 @@ describe('the phone wallet against stand-in servers', () => {
       await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
       const look = () => wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
       await expect(look()).rejects.toMatchObject(refusal('paused'));
-      expect(explain(await look().catch((e) => e), 'ko')).toMatch(/닫아 두었습니다\. 돈은 그대로 있습니다/);
+      expect(explain(await look().catch((e) => e), 'ko')).toMatch(/멈춰 두었습니다\. 돈은 그대로 있습니다/);
       world.settings = SNAPSHOT;
       await expect(look()).rejects.toMatchObject(refusal('paused'));
       vi.setSystemTime(Date.now() + 61_000);
@@ -902,7 +902,7 @@ describe('the phone wallet against stand-in servers', () => {
       world.settings = { configurations: [{ ...SNAPSHOT.configurations[0], tokens: [] }] };
       expect(await wallet.chain()).toBe(first);
       const lost = await new Wallet(newSeed()).chain().catch((e) => e);
-      expect([explain(lost, 'en'), explain(lost, 'ko')]).toEqual([expect.stringMatching(/something this app cannot use\. Your money is where it was/), expect.stringMatching(/쓸 수 없는 답/)]);
+      expect([explain(lost, 'en'), explain(lost, 'ko')]).toEqual([expect.stringMatching(/something this app cannot read\. Your money is where it was/), expect.stringMatching(/응답을 읽을 수 없습니다\. 돈은 그대로 있습니다/)]);
       // A page that says "back soon" instead of an answer.
       vi.stubGlobal('fetch', async () => new Response('<h1>Back soon</h1>', { status: 200 }));
       expect(explain(await new Wallet(newSeed()).chain().catch((e) => e), 'en')).toMatch(/AnomaPay’s server has a problem right now/);
@@ -1036,7 +1036,7 @@ describe('the phone wallet against stand-in servers', () => {
       kept.set(note, JSON.stringify({ made: 5, used: 2 }));
       const no = await wallet.balances().catch((e) => e);
       expect(no).toMatchObject(refusal('forgetful'));
-      expect([explain(no, 'en'), explain(no, 'ko')]).toEqual([expect.stringMatching(/shows less of your account than it did before\..* Your money is where it was\./), expect.stringMatching(/전보다 적게 보여 줍니다\..* 돈은 그대로 있습니다\./)]);
+      expect([explain(no, 'en'), explain(no, 'ko')]).toEqual([expect.stringMatching(/not showing all of your account right now\. Nothing is lost\. Your money is where it was\./), expect.stringMatching(/내역을 다 보여 주지 않습니다\. 없어진 것은 없습니다\. 돈은 그대로 있습니다\./)]);
       expect(JSON.parse(kept.get(note)!)).toEqual({ made: 5, used: 2, lessSince: now() });
       // After a day it is taken for the truth.
       vi.setSystemTime(Date.now() + 23 * 3600_000);

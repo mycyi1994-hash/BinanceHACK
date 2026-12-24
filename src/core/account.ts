@@ -74,7 +74,7 @@ export function viewKeysOf(keyring: UserKeyring): ViewKeys {
   };
 }
 
-/** Whether these see-only keys are the ones of this account. Its address holds the public half of each of them. */
+/** Whether these view-only keys are the ones of this account. Its address holds the public half of each of them. */
 export function viewKeysFit(payAddress: string, keys: ViewKeys): boolean {
   const secret = (hex: Hex) => hexToBytes(hex) as Uint8Array<ArrayBuffer>;
   try {

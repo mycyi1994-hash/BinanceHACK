@@ -1,4 +1,4 @@
-// Which account the bot watches. Its see-only keys show everything that ever happens in it, to the
+// Which account the bot watches. Its view-only keys show everything that ever happens in it, to the
 // bot and to whoever that Telegram account belongs to. So the screens here say whose it is, and ask.
 import { shortAddress } from '../../../src/core/format';
 import { type Screen, back, go, hasBelow, needsArrow, restart, show, turnInto } from '../nav';

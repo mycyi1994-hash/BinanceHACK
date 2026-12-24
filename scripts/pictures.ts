@@ -17,6 +17,7 @@ import { message } from '../site/src/message.js';
 import { SITE } from '../site/src/texts.js';
 import { WORDS } from '../src/bot/texts.js';
 import { coinOf } from '../src/core/coins.js';
+import { uncover } from '../src/core/html.js';
 import type { Lang } from '../src/core/lang.js';
 import type { Step } from '../src/core/trail.js';
 import { ROOT, newWorld, openStage } from './walk/stage.js';
@@ -28,6 +29,8 @@ const CHAT = `${ROOT}/miniapp/public`;
 for (const dir of [SHOTS, WIDE, CHAT]) mkdirSync(dir, { recursive: true });
 
 const stage = await openStage({ web: 5211, api: 8811 });
+/** What the bot says when a purchase is done, without what follows below it. */
+const bought = (lang: Lang, paid: string, got: string) => `${WORDS[lang].done('buy')}\n${uncover(WORDS[lang].receipt({ paid, got }))}`;
 
 // ---------- the phone ----------
 
@@ -241,7 +244,6 @@ async function keys(): Promise<void> {
 /** 1200 × 630, read at the size of a stamp: a few big words, one slip of glass, one short talk. */
 async function preview(): Promise<void> {
   const p = await window_(1200, 630, 1);
-  const bot = WORDS.en;
   await css(p, `
     .og { position: relative; display: grid; grid-template-columns: 704px 496px; height: 630px; overflow: hidden; }
     .og .out { padding: 40px 0 0 56px; }
@@ -265,7 +267,7 @@ async function preview(): Promise<void> {
       await p.locator('.name').first().innerHTML(),
       slip('en', { ...EXAMPLE_SLIP, note: '' }),
       'buy 3 PEPE',
-      message(bot.bought(coinOf('PEPE', 'en'), 742_500, 3).split('\n')[0], 'hidden'),
+      message(bought('en', '3 USDT', '742,500 PEPE'), SITE.en.paper),
       wall('', FROG),
     ],
   );
@@ -322,12 +324,11 @@ async function hello(lang: Lang): Promise<void> {
     .hello .m.me { justify-self: end; }
     .hello .m.bot { background: #fff; }`);
   const { eyes } = SITE[lang];
-  const bought = WORDS[lang].bought(coinOf('PEPE', lang), 2_500_000, 10).split('</b>')[0];
   await p.evaluate(
     ([out, mine, wall, paper, me, said]: string[]) => {
       document.body.innerHTML = `<div class="hello"><section><h2>${out}</h2></section><section><h2>${mine}</h2></section>${wall}<div class="slips">${paper}</div><div class="said"><div class="m me">${me}</div><div class="m bot">${said}</div></div></div>`;
     },
-    [eyes.others, eyes.mine, wall('', FROG), slip(lang, { time: '', paid: '10 USDT', got: '2,500,000 PEPE', note: '' }), lang === 'ko' ? '페페 10달러 사' : 'buy 10 PEPE', message(`${bought}</b>`, '')],
+    [eyes.others, eyes.mine, wall('', FROG), slip(lang, { time: '', paid: '10 USDT', got: '2,500,000 PEPE', note: '' }), lang === 'ko' ? '페페 10달러 사' : 'buy 10 PEPE', message(bought(lang, '10 USDT', '2,500,000 PEPE'), SITE[lang].paper)],
   );
   await p.waitForTimeout(700);
   await p.screenshot({ path: `${CHAT}/hello-${lang}.jpg`, type: 'jpeg', quality: 88 });

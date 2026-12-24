@@ -9,6 +9,7 @@ import type { Mark } from '../src/core/crowd.js';
 import { PRACTICE_PRICES } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { PlayedAccount } from './played-account.js';
+import { told } from './told.js';
 
 const chain = chainOf(SNAPSHOT);
 const MINUTE = 60_000;
@@ -45,7 +46,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   const round = async (taken = true) => {
     const words = [...(await engine.tick()), ...engine.moments()];
     if (taken) for (const w of words) w.told();
-    return words.map((w) => `${w.userId} ${w.about}: ${w.reply.text}`);
+    return words.map((w) => `${w.userId} ${w.about}: ${told([w.reply])}`);
   };
   return { engine, store, gaps, prices, trouble, person, round, wait: (ms: number) => (now += ms), at: () => now };
 }
@@ -88,7 +89,7 @@ describe('a coin whose price stays away while all the others have one', () => {
     wait(29 * MINUTE);
     expect(await round()).toEqual([]);
     wait(MINUTE);
-    const TOLD = [expect.stringMatching(/^1 blind: ⚠️ <b>I have had no price for PEPE since Dec 22, 03:00<\/b>\n\nUntil it is back, I cannot tell you when an alert, a stop line or a profit line is reached\./)];
+    const TOLD = [expect.stringMatching(/^1 blind: ⚠️ <b>I cannot watch some prices<\/b>\nPEPE\n\nNo price has come in since <tg-time [^>]+>Dec 22, 03:00 UTC<\/tg-time>\. Until it is back, I cannot send you price alerts or tell you when a coin you bought has fallen or risen a lot\./)];
     expect(await round(false)).toEqual(TOLD);
     expect(await round()).toEqual(TOLD);
     wait(5 * HOUR);
@@ -96,7 +97,7 @@ describe('a coin whose price stays away while all the others have one', () => {
     // They begin to rely on another coin that is missing since the very same moment.
     gaps.set('TSLAB', gaps.get('PEPE')!);
     store.update(1, (u) => u.positions.push({ symbol: 'TSLAB', amount: 1, cost: 400 }));
-    expect(await round()).toEqual([expect.stringMatching(/^1 blind: .*no price for PEPE, Tesla since Dec 22, 03:00/), expect.stringMatching(/^2 blind: .*no price for Tesla since/)]);
+    expect(await round()).toEqual([expect.stringMatching(/^1 blind: .*\nPEPE, Tesla\n\nNo price has come in since .*Dec 22, 03:00/), expect.stringMatching(/^2 blind: .*\nTesla\n\nNo price has come in since .*Dec 22, 03:00/)]);
     expect(await round()).toEqual([]);
     gaps.delete('TSLAB');
     // It comes back, and goes again.
@@ -106,7 +107,7 @@ describe('a coin whose price stays away while all the others have one', () => {
     wait(29 * MINUTE);
     expect(await round()).toEqual([]);
     wait(MINUTE);
-    expect(await round()).toEqual([expect.stringMatching(/no price for PEPE since Dec 22, 08:30/)]);
+    expect(await round()).toEqual([expect.stringMatching(/\nPEPE\n\nNo price has come in since .*Dec 22, 08:30/)]);
   });
 
   it('concerns only those who have set something to be watched for it', async () => {
@@ -136,12 +137,12 @@ describe('a coin whose price stays away while all the others have one', () => {
     wait(10 * MINUTE);
     gaps.set('TSLAB', at());
     wait(30 * MINUTE);
-    expect(await round()).toEqual([expect.stringContaining('I have had no price for PEPE, FLOKI, CHEEMS and 2 more since Dec 22, 03:10</b>')]);
+    expect(await round()).toEqual([expect.stringMatching(/\nPEPE, FLOKI, CHEEMS and 2 more\n\nNo price has come in since .*Dec 22, 03:10/)]);
     // In Korean, by the clock of somebody in Seoul, and for somebody who came back after being forgotten.
     await engine.onButton(1, 'forget:yes');
     await person(1, 'PEPE');
     store.update(1, (u) => (u.lang = 'ko'));
-    expect(await round()).toEqual([expect.stringMatching(/12월 22일 12:00부터 PEPE 가격이 들어오지 않습니다/)]);
+    expect(await round()).toEqual([expect.stringMatching(/가격을 볼 수 없는 코인이 있습니다<\/b>\nPEPE\n\n12월 22일 12:00부터 가격이 들어오지 않습니다\./)]);
   });
 
   it('is said with its time when somebody asks for a trade', async () => {
@@ -152,7 +153,7 @@ describe('a coin whose price stays away while all the others have one', () => {
     wait(9 * MINUTE);
     for (const text of ['buy 10 pepe', 'sell half my pepe', 'tell me when pepe goes up 30%']) expect(await asked(text), text).toBe('I could not get a price for Pepe (PEPE) just now. Please try again in a moment.');
     wait(2 * MINUTE);
-    for (const text of ['buy 10 pepe', 'sell half my pepe', 'tell me when pepe goes up 30%']) expect(await asked(text), text).toBe('I have had no price for Pepe (PEPE) since Dec 22, 03:00. Please try again later.');
+    for (const text of ['buy 10 pepe', 'sell half my pepe', 'tell me when pepe goes up 30%']) expect(await asked(text), text).toMatch(/^I have had no price for Pepe \(PEPE\) since <tg-time unix="1797908400" format="Dt">Dec 22, 03:00 UTC<\/tg-time>\. Please try again later\.$/);
     expect((await engine.onText(1, 'balance'))[0].text).toContain('no price right now');
     // The time is that of the person's own clock.
     store.update(1, (u) => (u.tz = 'Asia/Seoul'));
@@ -170,7 +171,7 @@ describe('a count of hidden records that nobody can give', () => {
     wait(23 * HOUR);
     expect(await round()).toEqual([]);
     wait(HOUR);
-    const TOLD = [expect.stringMatching(/^1 crowd: 👁️ <b>I cannot tell you when it is a better moment<\/b>[^]*since Dec 22, 03:00 no public server has told me\. I keep asking/)];
+    const TOLD = [expect.stringMatching(/^1 crowd: 👁️ <b>I cannot tell yet when you will be better hidden<\/b>\n\nSince .*Dec 22, 03:00.* no public server has answered me[^]*I keep trying/)];
     expect(await round(false)).toEqual(TOLD);
     expect(await round()).toEqual(TOLD);
     wait(40 * HOUR);
@@ -181,14 +182,14 @@ describe('a count of hidden records that nobody can give', () => {
     await person(1);
     await engine.onButton(1, 'wait');
     store.update(1, (u) => (u.tz = 'Asia/Seoul'));
-    expect(await round()).toEqual([expect.stringContaining('since Dec 22, 12:00 no public server')]);
+    expect(await round()).toEqual([expect.stringContaining('Since Dec 22, 12:00 no public server')]);
     store.update(1, (u) => (u.tz = 'UTC'));
     // Counted once in between, then silence again.
     crowd.countedAt = at();
     wait(23 * HOUR);
     expect(await round()).toEqual([]);
     wait(2 * HOUR);
-    expect(await round()).toEqual([expect.stringMatching(/since Dec 24, 19:00 no public server/)]);
+    expect(await round()).toEqual([expect.stringMatching(/Since Dec 24, 19:00 no public server/)]);
     // And when it can be counted, they hear what they have waited for.
     crowd.marks = Array.from({ length: 20 }, (_, i) => ({ at: START - (10 - i) * 12 * HOUR, total: 11_000 + Math.max(0, i - 9) * 300 }));
     crowd.marks.push({ at: at(), total: 20_000 });

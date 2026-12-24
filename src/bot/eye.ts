@@ -4,11 +4,10 @@ import { CASH_SYMBOL } from '../core/config.js';
 import { crowdOf } from '../core/crowd.js';
 import { GOOD_COMPANY } from '../core/hiding.js';
 import type { Leg } from '../core/outside.js';
-import { type Better, type Step, assess, betterThan, inTheOpen, lastTrade } from '../core/trail.js';
+import { type Better, type Step, assess, betterThan, inTheOpen, isUnsure, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Order, UserRecord } from './records.js';
-import { type Reply, within } from './reply.js';
-import { dateText } from './texts.js';
+import { type Button, type Reply, within } from './reply.js';
 import { pastOf } from './under-way.js';
 
 /** So many of the newest steps are listed. */
@@ -21,7 +20,7 @@ const LINGER_MS = 12 * 3600_000;
 const UNCOUNTED_MS = 86_400_000;
 
 export function eyeView(desk: Desk) {
-  const { bookTag, clock, hasAccount, lang, o, practising, random, screen, some, store, toMenu, words, zone } = desk;
+  const { bookTag, clock, hasAccount, moment, o, practising, random, screen, some, store, toDeposit, toMenu, words } = desk;
 
   /** The last trade with real money that can be looked up. */
   const lastRecord = (u: UserRecord): string | undefined => (o.lookUp && !practising(u) && hasAccount(u) ? lastTrade(pastOf(u))?.hash : undefined);
@@ -38,22 +37,28 @@ export function eyeView(desk: Desk) {
     const steps = open.filter((s, i) => i >= open.length - NEWEST || spoken.has(s)).reverse();
     const atAddress = practice ? 0 : Number(u.waitingTold ?? 0);
     const leg = (l?: Leg) => (l ? some(u, l) : '?');
-    const when = (at: number) => dateText(at, zone(u), lang(u));
     const line = (s: Step) => {
       const clue = verdict?.clues.get(s);
-      return (s.kind === 'in' ? e.in(when(s.at), leg(s.got)) : s.kind === 'out' ? e.out(when(s.at), leg(s.paid)) : e.trade(when(s.at), { paid: leg(s.paid), got: leg(s.got) })) + (clue ? ` <i>(${e.clue(clue)})</i>` : '');
+      const unsure = !practice && isUnsure(s);
+      const what = s.kind === 'in' ? e.in(leg(s.got), unsure) : s.kind === 'out' ? e.out(leg(s.paid), unsure) : e.trade({ paid: leg(s.paid), got: leg(s.got) }, s.withFee === true);
+      const more = [...(unsure ? [e.onlyIf[s.kind]] : []), ...(clue ? [e.clue(clue)] : [])];
+      return e.line(moment(u, s.at), what + (more.length ? ` <i>(${more.join(', ')})</i>` : ''));
     };
-    const list = [...(atAddress >= 0.01 ? [e.atAddress(atAddress)] : []), ...steps.map(line), ...(open.length > steps.length ? [e.left(open.length - steps.length)] : [])];
+    const list = [...(atAddress >= 0.01 ? [e.line(e.now, e.atAddress(atAddress))] : []), ...steps.map(line), ...(open.length > steps.length ? [e.left(open.length - steps.length)] : [])];
+    const title = bookTag(u, practice) + e.title;
+    if (!list.length) return { text: `${title}\n\n${e.nothing}`, buttons: [[toDeposit(u)], toMenu(u)] };
+
+    // The answer first, then what it rests on.
     const phone = screen('?screen=eye');
+    const others = verdict?.way[0]?.tie;
+    const counted = others?.clue === 'few' || others?.clue === 'crowd' ? others.others : undefined;
+    const answer = verdict && `<b>${e.verdict[verdict.about][verdict.level]}</b>\n${e.why(verdict)}${verdict.more ? ` ${e.more(verdict.more)}` : ''}\n${e.estimate(counted)}\n\n`;
+    const further: Button[] = [...(lastRecord(u) ? [{ text: w.b.search, data: 'search' }] : []), ...(phone ? [{ text: w.b.eyeOnPhone, webApp: phone }] : [])];
     return {
-      text:
-        bookTag(u, practice) + e.head +
-        (list.length ? (practice ? e.practice : e.canFind) + list.join('') : e.nothing) +
-        (verdict ? `\n\n<b>${e.ask[verdict.about]}</b>\n${e.level[verdict.level]} ${e.why(verdict)}${verdict.more ? ` ${e.more(verdict.more)}` : ''}${verdict.level === 'hard' ? '' : e.better}${e.rule}` : ''),
+      text: `${title}\n\n${answer ?? ''}<b>${practice ? e.couldFind : e.canFind}</b>${list.join('')}${e.hidden}${practice ? e.practice : ''}${verdict && verdict.level !== 'hard' ? `\n${e.better}` : ''}`,
       buttons: [
-        ...(phone ? [[{ text: w.b.eyeOnPhone, webApp: phone }]] : []),
-        ...(!practice && !u.waitForCrowd && waitingHelps(u) ? [[{ text: w.b.waitCrowd, data: 'wait' }]] : []),
-        ...(lastRecord(u) ? [[{ text: w.b.search, data: 'search' }]] : []),
+        ...(practice ? [] : u.waitForCrowd ? [[{ text: w.b.stopWaiting, data: 'unwait' }]] : waitingHelps(u) ? [[{ text: w.b.waitCrowd, data: 'wait', style: 'primary' as const }]] : []),
+        ...(further.length ? [further] : []),
         toMenu(u),
       ],
     };
@@ -73,7 +78,7 @@ export function eyeView(desk: Desk) {
     const w = words(u);
     const result = await search(u);
     return {
-      text: w.search.head + (result ? w.search.result(result.found) : w.search.silent),
+      text: result ? w.search.result(result.found) : w.search.silent,
       buttons: [
         [result ? { text: w.b.publicRecord, url: `https://bscscan.com/tx/${result.hash}` } : { text: w.b.again, data: 'search' }],
         [{ text: w.b.back, data: 'eye' }],
@@ -82,22 +87,41 @@ export function eyeView(desk: Desk) {
   }
 
   /**
-   * For the card of an order: a warning when a stranger could easily tie it to this person, and
-   * what would be better. `wait`: the same at another time. `less`: not quite all of it.
+   * For the card of an order: a warning when a stranger could easily tie it to this person, or at
+   * least to an earlier step, and what would be better. `wait`: the same at another time. `less`:
+   * not quite all of it.
    */
   function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): { text: string; better?: Better } | undefined {
     const [paid, got] = [Number(sellAmount), Number(expected)].map((n, i) => ({ symbol: (side === 'buy') === (i === 0) ? CASH_SYMBOL : symbol, amount: n }));
     const verdict = assess(practice ? (u.practice?.trail ?? []) : pastOf(u), clock(), { marks: o.crowd?.marks, practice, plan: { kind: 'trade', paid, got } })!;
-    if (verdict.level !== 'easy') return undefined;
+    const { level, twin } = verdict;
+    if (level !== 'easy' && !twin) return undefined;
     const e = words(u).eye;
     const better = betterThan(verdict);
-    return { text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}<b>${e.ahead.easy}</b> ${e.why(verdict)}`, better: better === 'wait' && (practice || u.waitForCrowd) ? undefined : better };
+    return {
+      text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}${level === 'easy' ? `<b>${e.ahead.easy}</b> ${e.why(verdict)}` : `<b>${e.twin(twin!)}</b>`}`,
+      better: better === 'wait' && (practice || u.waitForCrowd) ? undefined : better,
+    };
   }
 
   function waitForCrowd(u: UserRecord): Reply {
+    const { b, waitCrowdSet } = words(u);
     store.update(u.id, (x) => (x.waitForCrowd = true));
-    const marks = o.crowd?.marks;
-    return { text: words(u).waitCrowdSet(marks && crowdOf(marks).day), buttons: [toMenu(u)] };
+    return { text: waitCrowdSet(hoursToWait(u)), buttons: [[{ text: b.stopWaiting, data: 'unwait' }], toMenu(u)] };
+  }
+
+  function stopWaiting(u: UserRecord): Reply {
+    const { b, notWaiting } = words(u);
+    store.update(u.id, (x) => (x.waitForCrowd = undefined));
+    return { text: notWaiting, buttons: [[{ text: b.eye, data: 'eye' }, ...toMenu(u)]] };
+  }
+
+  /** How long it takes at most, at the pace of the last day, until the bot calls a moment good. Nothing if there is no pace to go by. */
+  function hoursToWait(u: UserRecord): number | undefined {
+    const day = o.crowd?.marks && crowdOf(o.crowd.marks).day;
+    if (!day) return undefined;
+    const missing = Math.max(0, GOOD_COMPANY - (forNow(u)?.way[0]?.tie.others ?? 0));
+    return (missing / day) * 24 + LINGER_MS / 3600_000;
   }
 
   /** How a trade would be hidden that is made right now. */
@@ -118,7 +142,7 @@ export function eyeView(desk: Desk) {
       // They hold back a trade because of this. So they are not left waiting for something that may never come.
       const since = o.crowd?.countedAt ?? clock();
       if (clock() - since < UNCOUNTED_MS || heard.get(u.id) === since) return undefined;
-      return { reply: { text: words(u).noCount(dateText(since, zone(u), lang(u))), buttons: [[{ text: words(u).b.eye, data: 'eye' }], toMenu(u)] }, told: () => void heard.set(u.id, since) };
+      return { reply: { text: words(u).noCount(moment(u, since)), buttons: [[{ text: words(u).b.stopWaiting, data: 'unwait' }], toMenu(u)], quiet: true }, told: () => void heard.set(u.id, since) };
     }
     const now = forNow(u);
     const others = now?.way[0]?.tie.others;
@@ -131,10 +155,10 @@ export function eyeView(desk: Desk) {
     if (Number(u.waitForCrowd) > clock()) return undefined;
     const w = words(u);
     return {
-      reply: { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.eye, data: 'eye' }]] },
+      reply: { text: w.goodMoment(others), buttons: [[{ text: w.b.buy, data: 'buy' }, { text: w.b.eye, data: 'eye' }]], quiet: true },
       told: (x) => (x.waitForCrowd = undefined),
     };
   }
 
-  return { eye, ahead, search, searched, waitForCrowd, betterMoment };
+  return { eye, ahead, search, searched, waitForCrowd, stopWaiting, betterMoment };
 }

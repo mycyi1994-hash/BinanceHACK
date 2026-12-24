@@ -193,14 +193,14 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
   const others = othersIn(WAITS[wait], c);
   const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
   const trade: Step = { kind: 'trade', at: WAITS[wait] * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size] } };
-  const v: Verdict = { about: 'trade', ...follow([came, trade], trade, () => others) };
+  const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => others) };
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
   const made = stepsIn(others);
   const each = Math.max(1, Math.ceil(made / 900));
   const text = w.dots(many(others), made, each);
   return {
-    say: `<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><div class="meter" data-level="${v.level}"><i></i><i></i><i></i></div><p>${bot.why(v, true)}</p>`,
+    say: `<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><div class="meter" data-level="${v.level}"><i></i><i></i><i></i></div><p>${bot.why(v)}</p>`,
     dots: text,
     crowd: crowd(made, each, text),
     counted: (counted ? w.counted : w.older)(many(c.total), many(c.day), many(c.week)),
@@ -302,7 +302,7 @@ const first = (lang: Lang): string => {
 <section class="first">
   <div class="wrap split">
     <div><h2>${w.head}</h2><p class="lead">${w.sub}</p><p class="small">${w.note}</p></div>
-    <ul class="notes">${said.map(([time, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${time}</time></span><p>${message(text.replace(/\n+/g, '\n'), SITE[lang].paper.hidden)}</p></li>`).join('')}</ul>
+    <ul class="notes">${said.map(([time, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${time}</time></span><p>${message(text.replace(/\n+/g, '\n'), SITE[lang].paper)}</p></li>`).join('')}</ul>
   </div>
   <div class="wrap shelf">
     <div class="two"><h3>${w.shelf(all.reduce((n, s) => n + s.coins.length, 0))}</h3><p>${w.shelfSub}</p></div>

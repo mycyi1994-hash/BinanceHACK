@@ -5,7 +5,7 @@ import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amo
 import { wishOf } from '../miniapp/src/links.js';
 import { finishedWordsIn, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
-import { held } from '../src/core/format.js';
+import { cash, held } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
 
 const usdt = findToken(chainOf(SNAPSHOT), 'USDT')!;
@@ -99,10 +99,14 @@ describe('an amount', () => {
     expect([a.text, a.units]).toEqual(['', 0n]);
   });
 
+  it('of money is written the way money is: whole, or with two decimals', () => {
+    expect([10, 19.9, 0.5, 1234.5, 2.999, 0.001].map(cash)).toEqual(['10', '19.90', '0.50', '1,234.50', '3', '0']);
+  });
+
   it('that somebody has is never shown as more, and one that is needed never as less', () => {
     expect([held.cash(9.999), held.dollars(9.999), held.amount(1.99999), held.amount(0.0123456), held.amount(1234.9)]).toEqual(['9.99', '$9.99', '1.9999', '0.01234', '1,234']);
     // Computers get such sums slightly wrong.
-    expect([held.cash(0.1 + 0.2), held.cash(1.1 + 2.2)]).toEqual(['0.3', '3.3']);
+    expect([held.cash(0.1 + 0.2), held.cash(1.1 + 2.2)]).toEqual(['0.30', '3.30']);
     expect([atLeast(units('0.0101'), 18, 2), atLeast(units('0.01'), 18, 2), atLeast(1n, 18, 4)]).toEqual(['0.02', '0.01', '0.0001']);
     expect(parseAmount(atLeast(units('0.123456'), 18, 4), 18)).toBeGreaterThanOrEqual(units('0.123456'));
   });

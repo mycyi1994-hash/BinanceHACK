@@ -29,6 +29,8 @@ export interface Order {
   sellAmount: string;
   /** What the preview promised, in the other token. Informational only. */
   expected: string;
+  /** Of a sale: what these coins had cost, if that is known. When the news of its end comes, the holding may already be gone. */
+  cost?: number;
   /**
    * `handed`: one phone has been given it and is handing it over at this moment. `sent`: AnomaPay
    * took it, and needs about a minute to finish. `unknown`: the phone could not learn how it
@@ -118,6 +120,10 @@ export interface UserRecord extends Money {
   waitForCrowd?: true | number;
   /** The language of the button next to the message box, once it was changed from English. */
   buttonLang?: Lang;
+  /** The person wants to read coins and amounts at once in what the bot says by itself. Otherwise they are covered until a tap. */
+  openly?: boolean;
+  /** They have been told why something is covered. */
+  coverTold?: boolean;
   /** May a sentence that the bot cannot read go to Claude? Nothing here: the person has not been asked yet. */
   askClaude?: boolean;
   /** Telegram says this person has blocked the bot. Cleared when they write again. */

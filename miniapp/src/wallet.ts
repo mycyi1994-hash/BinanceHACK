@@ -116,7 +116,7 @@ export class Wallet implements Purse {
     this.seen = `seen-v1-${mine}`;
   }
 
-  /** What the bot server may know: the two addresses and the see-only keys. */
+  /** What the bot server may know: the two addresses and the view-only keys. */
   forServer() {
     return { payAddress: this.payAddress, depositAddress: this.depositAccount.address, viewKeys: viewKeysOf(this.keyring) };
   }

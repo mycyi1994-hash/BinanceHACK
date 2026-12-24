@@ -77,7 +77,7 @@ export class HiddenRecords {
   /** `holds`: what every account that turns up starts with; a coin that is on no list goes by its contract. `before`: what it did to get there. */
   constructor(private holds: Array<[symbol: string, amount: string]>, private before: Step[]) {}
 
-  /** What a reading with the see-only keys gives. */
+  /** What a reading with the view-only keys gives. */
   async account(payAddress: string): Promise<Account> {
     const { builder } = await ready();
     const receiver = decodePayAddress(payAddress);

@@ -53,7 +53,7 @@ export type Intent =
 
 const SCREENS: Array<[RegExp, Screen]> = [
   [/^(잔고|잔액|내\s*잔고|내\s*계좌|지갑|손익|수익률?|(\S+\s+)?얼마나?\s*(있|남|벌|잃|가지고|갖고)\S*|(내\s*)?(손익|수익)(은|이)?\s*얼마\S*|(my\s+)?(balance|portfolio|holdings|wallet|profit|pnl)|what\s+do\s+i\s+have|(how\s+(much|many)|what)\b.*\bi\s+(have|own|hold))$/, 'balance'],
-  [/^(남의\s*눈|남의\s*눈으로\s*보기|남들\s*눈|남|누가\s*(봐|볼|보)\S*(\s*수\s*있\S*)?|who can see\b.*|(the\s+)?stranger|strangers?('s)?\s*view|what\s*(do\s*)?(others|strangers)\s*see|eye)$/, 'eye'],
+  [/^(남(이|들이)\s*보는\s*(것|거|걸|나|내\s*모습)|남에게\s*보이는\s*(것|거)|남(의|들)\s*눈(으로\s*보기)?|남|누가\s*(봐|볼|보)\S*(\s*수\s*있\S*)?|who can see\b.*|(the\s+)?stranger|strangers?('s)?\s*view|others(\s+see)?|what\s*(do\s*)?(others|strangers)\s*see(\s+of\s+me)?|eye)$/, 'eye'],
   [/^(입금|충전|입금\s*주소|돈\s*넣기|deposit(\s+address)?|add\s*(money|funds)|top\s*up)$/, 'deposit'],
   [/^(출금|인출|송금|보내기|돈\s*빼기|withdraw(al)?|send|send\s*out|send\s*money)$/, 'withdraw'],
   [/^(규칙|한도|내\s*한도|설정|rules|(my\s+)?limits|settings)$/, 'rules'],
@@ -170,7 +170,8 @@ export function parseIntent(chain: ChainSettings, raw: string, asked?: Question)
   function buy(known?: Question): Intent {
     const { spend = trade ? undefined : known?.spend, sure } = amount();
     const { token, no } = coin(known?.token);
-    if (no) return no;
+    // "Buy 10 USDT": they have named the money, and what it is to buy can be asked.
+    if (no && !(spend && no.kind === 'unknown' && no.reason === 'cash-token')) return no;
     if (!token) return { kind: 'pick', purpose: 'buy', ...(spend && { spend }), ...(has('memes') ? { shelf: 'meme' as const } : has('stocks') ? { shelf: 'stock' as const } : {}) };
     return spend ? sureOf({ kind: 'buy', token, spend }, sure || known?.spend === spend) : { kind: 'pick', purpose: 'buy', token };
   }

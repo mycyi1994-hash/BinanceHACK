@@ -26,6 +26,8 @@ export interface Button {
 export interface Reply {
   /** Telegram HTML. */
   text: string;
+  /** Only the reason in it, for a phone screen that has a heading of its own. */
+  why?: string;
   /** Address of a picture that is shown above the text. */
   picture?: string;
   buttons?: Button[][];
@@ -43,6 +45,8 @@ export interface Reply {
   wipeAlso?: number[];
   /** When it happened, if this tells of something that may be over for a while. */
   happened?: number;
+  /** Arrives without a sound: nothing about it is urgent. */
+  quiet?: boolean;
 }
 
 /** Something the bot says by itself, without having been asked. */
@@ -53,6 +57,20 @@ export interface Word {
   reply: Reply;
   /** To be called once the message has reached the chat. Until then the bot says it again next time. */
   told: () => void;
+}
+
+/** How much room a text takes on a button. A Korean sign and a picture are twice as wide as a Latin letter. */
+export const widthOf = (text: string): number => [...text].reduce((n, c) => n + (/\p{Script=Hangul}|\p{Extended_Pictographic}/u.test(c) ? 2 : 1), 0);
+
+/** Two in a row where both can be read in full there, otherwise one. */
+export function rowsThatFit(buttons: Button[]): Button[][] {
+  const rows: Button[][] = [];
+  for (const b of buttons) {
+    const last = rows.at(-1);
+    if (last?.length === 1 && [...last, b].every((x) => widthOf(x.text) <= 18)) last.push(b);
+    else rows.push([b]);
+  }
+  return rows;
 }
 
 /** Lays buttons out in rows of so many. */

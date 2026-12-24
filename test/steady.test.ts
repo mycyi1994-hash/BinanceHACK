@@ -25,9 +25,10 @@ import { signInitData } from '../src/core/telegram-auth.js';
 import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf, signed } from './played-phone.js';
+import { receipt, told } from './told.js';
 
 const chain = chainOf(SNAPSHOT);
-const text = (r: Reply[]) => r.map((x) => x.text).join('\n---\n');
+const text = told;
 const folders: string[] = [];
 const folder = () => {
   const dir = mkdtempSync(join(tmpdir(), 'anomaeasy-'));
@@ -206,7 +207,7 @@ describe('orders', () => {
     expect(engine.openOrder(1, first)).toMatchObject({ order: { id: first }, left: 180_000 });
     phone.send(first);
     const opened = engine.openOrder(1, second) as { refused: Reply };
-    expect(opened.refused.text).toContain('You set a limit of 100 USDT per day. You have spent 60 USDT today');
+    expect(opened.refused.text).toMatch(/^No order was made\. Your limit is 100 USDT per day\. You have spent 60 USDT today/);
     expect(store.order(second)!.status).toBe('cancelled');
     expect(engine.openOrder(2, first)).toBeUndefined();
   });
@@ -228,7 +229,7 @@ describe('orders', () => {
     const [card] = await engine.onText(1, 'buy 10 pepe');
     const approve = card.buttons![0][0].data!;
     const both = await Promise.all([engine.onButton(1, approve), engine.onButton(1, approve)]);
-    expect(both.map(text).filter((t) => t.includes('You bought'))).toHaveLength(1);
+    expect(both.map(text).filter((t) => t.includes('Your purchase is done'))).toHaveLength(1);
     expect(store.user(1).practice!.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
     expect(bought(store.user(1).practice!)).toBe(10);
   });
@@ -313,12 +314,12 @@ describe('two orders at once', () => {
     account.trade(...phone.trade(a));
     const news = await look(1);
     expect(news).toHaveLength(1);
-    expect(news[0].text).toContain('You bought 5,000,000 PEPE');
+    expect(text(news)).toContain(receipt('purchase', '50 USDT', '5,000,000 PEPE'));
     expect([a, b].map((id) => store.order(id)!.status)).toEqual(['filled', 'sent']);
     account.trade(...phone.trade(b));
     const rest = await look(1);
     expect(rest).toHaveLength(1);
-    expect(rest[0].text).toContain('You bought 4,900,000 PEPE');
+    expect(text(rest)).toContain(receipt('purchase', '50 USDT', '4,900,000 PEPE'));
     expect(store.awaits(1)).toBe(false);
     expect(store.user(1).trail!.filter((s) => s.kind === 'trade')).toHaveLength(2);
     expect(bought(store.user(1))).toBe(100);
@@ -335,8 +336,8 @@ describe('two orders at once', () => {
     account.trade(...phone.trade(sell));
     account.trade(...phone.trade(buy));
     const news = text(await look(1));
-    expect(news).toContain('You bought 2,000,000 PEPE</b> for 20 USDT');
-    expect(news).toContain(`You sold 1 TSLAB</b> for ${PRACTICE_PRICES.TSLAB} USDT`);
+    expect(news).toContain(receipt('purchase', '20 USDT', '2,000,000 PEPE'));
+    expect(news).toContain(receipt('sale', '1 TSLAB', `${PRACTICE_PRICES.TSLAB} USDT`));
     // Only what is bought uses up the day's limit.
     expect(bought(store.user(1))).toBe(20);
   });
@@ -350,7 +351,7 @@ describe('two orders at once', () => {
     phone.send(twelve);
     wait(60_000);
     account.trade(...phone.trade(twelve));
-    expect(text(await look(1))).toContain('for 12 USDT');
+    expect(text(await look(1))).toMatch(/Your purchase is done<\/b>\n12 USDT → /);
     expect([ten, twelve].map((id) => store.order(id)!.status)).toEqual(['pending', 'filled']);
     // Somebody buys just what the open card says, with another program.
     const { sellAmount, expected } = store.order(ten)!;
@@ -422,11 +423,11 @@ describe('two orders at once', () => {
     const old = store.user(1).account!.payAddress;
     expect(engine.onAccount(1, newAccount())).toEqual({ other: old });
     expect(store.awaits(1)).toBe(true);
-    expect(engine.onAccount(1, newAccount(), { swap: true })).toMatchObject({ say: [{ text: expect.stringContaining('I look after another account now') }] });
+    expect(engine.onAccount(1, newAccount(), { swap: true })).toMatchObject({ say: [{ text: expect.stringContaining('Did you switch accounts?') }] });
     expect(store.awaits(1)).toBe(false);
     // An order that was made for the old account cannot be approved with the new one.
     expect([store.order(open), store.order(id), engine.openOrder(1, open)]).toEqual([undefined, undefined, undefined]);
-    // The new account is empty: that is not "you sold", and later not "nothing of it on the chain".
+    // The new account is empty: that is no sale, and later nothing is missing on the chain.
     expect(await engine.onBalances(1, {}, [])).toEqual([]);
     wait(11 * 60_000);
     expect(await engine.onBalances(1, {}, [])).toEqual([]);
@@ -439,7 +440,7 @@ describe('two orders at once', () => {
     phone.take(id, { brings: 1_000_000 });
     wait(50_000);
     account.trade(...phone.trade(id));
-    expect(text(await look(1))).toContain('You bought 1,000,000 PEPE');
+    expect(text(await look(1))).toContain(receipt('purchase', '10 USDT', '1,000,000 PEPE'));
     expect(phone.say(id, { state: 'going' })).toEqual([]);
     expect(store.order(id)!.status).toBe('filled');
     wait(11 * 60_000);
@@ -500,11 +501,11 @@ describe('steps under way', () => {
     wait(10 * MINUTE);
     expect([await said(), states()]).toEqual(['', ['handed', 'going', 'unknown', 'done']]);
     wait(1000);
-    expect((await said()).match(/Sending 10 USDT: nothing of it on the chain after 10 minutes/g)).toHaveLength(2);
+    expect((await said()).match(/No sign of it after 10 minutes<\/b>\nSending 10 USDT\n/g)).toHaveLength(2);
     expect(states()).toEqual(['lost', 'lost', 'unknown', 'done']);
     wait(20 * MINUTE);
     // Of the one that the phone called done, nothing is said: the phone has seen it, and the chain has the last word on the balance.
-    expect((await said()).match(/nothing of it on the chain after/g)).toHaveLength(1);
+    expect((await said()).match(/No sign of it after/g)).toHaveLength(1);
     expect(states()).toEqual(['lost', 'lost', 'lost', 'lost']);
     // The phone is opened again and asks AnomaPay, which still does not know. That is no news.
     engine.onStep(1, { ...paying, id: 'a', state: 'going' });
@@ -522,16 +523,16 @@ describe('steps under way', () => {
       wait(MINUTE);
       account.pay('USDT', 10, 0.05);
       wait(5000);
-      expect(await said(), state).toEqual(waits ? '' : expect.stringContaining('10 USDT has been sent'));
+      expect(await said(), state).toEqual(waits ? '' : expect.stringContaining('Your payment went through</b>\n10 USDT\n'));
       wait(10_000);
-      expect(await said(), state).toEqual(waits ? expect.stringContaining('10 USDT has been sent') : '');
+      expect(await said(), state).toEqual(waits ? expect.stringContaining('Your payment went through</b>\n10 USDT\n') : '');
     }
     // Money that has come in is worth a word at once.
     const { engine, account, wait, said } = await somebody();
     engine.onStep(1, { id: 'add', ago: 0, got: { symbol: 'USDT', amount: 20 }, state: 'going' });
     wait(MINUTE);
     account.receive('USDT', 20);
-    expect(await said()).toContain('20 USDT is in your hidden account');
+    expect(await said()).toContain('in your hidden account</b>\n20 USDT. ');
   });
 
   it('from before the bot looked after the account are taken over without a word, but not one that is on its way just then', async () => {
@@ -548,9 +549,9 @@ describe('steps under way', () => {
     // The clock of the chain may be a little behind.
     account.receive('USDT', 7, at() - 40_000);
     const said = text(await engine.onBalances(1, ...account.look()));
-    expect(said).toContain('You bought 1,063,000 PEPE</b> for 10 USDT');
-    expect(said).toContain('7 USDT is in your hidden account');
-    expect(said).not.toMatch(/2,000,000 PEPE|500 USDT is in/);
+    expect(said).toContain(receipt('purchase', '10 USDT', '1,063,000 PEPE'));
+    expect(said).toContain('in your hidden account</b>\n7 USDT. ');
+    expect(said).not.toMatch(/2,000,000 PEPE|\b500 USDT/);
     expect(store.user(1).trail).toMatchObject([{ kind: 'in' }, { kind: 'trade' }, { kind: 'trade', hash: mine }, { kind: 'in' }]);
     wait(11 * MINUTE);
     expect(await engine.onBalances(1, ...account.look())).toEqual([]);
@@ -566,12 +567,12 @@ describe('steps under way', () => {
     account.pay('USDT', 10, 0.05);
     wait(3 * MINUTE);
     const others = await said();
-    expect([others.match(/not through me/g)!.length, others.match(/10.05 USDT left your hidden account/g)!.length]).toEqual([2, 1]);
+    expect([others.match(/not through me/g)!.length, others.match(/<\/b>\n\n10.05 USDT left your hidden account/g)!.length]).toEqual([2, 1]);
     expect(entry('s1')!.state).toBe('going');
     // This is the one. The last figure of a sum may be rounded on the way. What is kept is what the chain shows.
     const hash = account.trade(['USDT', 10], ['PEPE', 1_063_000.004], 0.0500001);
     wait(MINUTE);
-    expect(await said()).toContain('You bought 1,063,000 PEPE</b> for 10 USDT');
+    expect(await said()).toContain(receipt('purchase', '10 USDT', '1,063,000 PEPE'));
     expect(entry('s1')).toMatchObject({ state: 'seen', hash });
     expect(u().trail!.at(-1)).toMatchObject({ hash, at: at() - MINUTE, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1_063_000.004 } });
   });
@@ -584,7 +585,7 @@ describe('steps under way', () => {
       wait(5 * MINUTE);
       account.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05, began + from);
       if (from > 0) wait(from);
-      expect(await said(), String(from)).toContain(mine ? 'for 10 USDT' : 'not through me');
+      expect(await said(), String(from)).toContain(mine ? 'is done</b>\n10 USDT → ' : 'not through me');
       expect(entry('s1')!.state === 'seen', String(from)).toBe(mine);
     }
   });
@@ -601,7 +602,7 @@ describe('steps under way', () => {
     // The phone has the first word on its own steps.
     expect(await said()).toBe('');
     wait(20_000);
-    expect((await said()).match(/10 USDT has been sent/g)).toHaveLength(1);
+    expect((await said()).match(/Your payment went through<\/b>\n10 USDT\n/g)).toHaveLength(1);
     expect([entry('a')!.state, entry('b')!.state]).toEqual(['going', 'seen']);
     const shown = u().trail!.at(-1);
     // The phone knows better: it was the first. So the second is still open, and nothing is told twice.
@@ -613,7 +614,7 @@ describe('steps under way', () => {
     expect(await look(1)).toEqual([]);
     const two = account.pay('USDT', 10, 0.05);
     wait(20_000);
-    expect((await said()).match(/10 USDT has been sent/g)).toHaveLength(1);
+    expect((await said()).match(/Your payment went through<\/b>\n10 USDT\n/g)).toHaveLength(1);
     expect(entry('b')).toMatchObject({ state: 'seen', hash: two });
     expect(u().trail!.filter((s) => s.kind === 'out').map((s) => s.hash)).toEqual([one, two]);
 
@@ -661,13 +662,13 @@ describe('steps under way', () => {
     phone.send(b, { brings: 1_000_000 });
     wait(MINUTE);
     const hash = account.trade(...phone.trade(a));
-    expect(text(await look(1))).toContain('You bought 1,000,000 PEPE');
+    expect(text(await look(1))).toContain(receipt('purchase', '10 USDT', '1,000,000 PEPE'));
     expect([a, b].map((id) => store.order(id)!.status)).toEqual(['sent', 'filled']);
     expect(phone.say(a, { state: 'done', hash })).toEqual([]);
     expect([a, b].map((id) => store.order(id)!.status)).toEqual(['filled', 'unknown']);
     expect(store.order(a)!.txHash).toBe(hash);
     account.trade(...phone.trade(b));
-    expect(text(await look(1))).toContain('You bought 1,000,000 PEPE');
+    expect(text(await look(1))).toContain(receipt('purchase', '10 USDT', '1,000,000 PEPE'));
     expect(store.order(b)!.status).toBe('filled');
   });
 
@@ -684,19 +685,19 @@ describe('steps under way', () => {
       wait(3 * MINUTE);
       return said();
     };
-    expect(await pay()).toContain('10 USDT has been sent');
+    expect(await pay()).toContain('Your payment went through</b>\n10 USDT\n');
     expect([entry('a')!.state, entry('b')!.state]).toEqual(['seen', 'failed']);
     // There is none but the failed one left. So the word that it failed was wrong.
-    expect(await pay()).toContain('10 USDT has been sent');
+    expect(await pay()).toContain('Your payment went through</b>\n10 USDT\n');
     expect(entry('b')!.state).toBe('seen');
-    expect(await pay()).toContain('10.05 USDT left your hidden account');
+    expect(await pay()).toContain('Did you send this money?</b>\n\n10.05 USDT left your hidden account');
   });
 
   it('are not taken for something just like them that the phone did not do', async () => {
     const { engine, account, wait, said, entry, u } = await somebody();
     // 20 USDT come in from somebody, and seconds later the phone puts in 20 USDT itself.
     const theirs = account.receive('USDT', 20);
-    expect(await said()).toContain('20 USDT is in your hidden account');
+    expect(await said()).toContain('in your hidden account</b>\n20 USDT. ');
     wait(5000);
     const adding = { id: 'add', ago: 0, got: { symbol: 'USDT', amount: 20 } };
     engine.onStep(1, { ...adding, state: 'handed' });
@@ -704,7 +705,7 @@ describe('steps under way', () => {
     expect(entry('add')!.state).toBe('going');
     const mine = account.receive('USDT', 20);
     engine.onStep(1, { ...adding, id: 'add2', state: 'done', hash: mine });
-    expect(await said()).toContain('20 USDT is in your hidden account');
+    expect(await said()).toContain('in your hidden account</b>\n20 USDT. ');
     expect([entry(theirs)!.unasked, entry('add2')!.hash]).toEqual([true, mine]);
 
     // Two payments that the bot heard nothing of, two hours apart. The phone speaks of the first: that is the one from back then.
@@ -726,7 +727,7 @@ describe('steps under way', () => {
       const { engine, account, wait, said, u, entry } = await somebody();
       const hash = account.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
       wait(3 * MINUTE);
-      expect(await said()).toContain('10.05 USDT, fee included');
+      expect(await said()).toMatch(/By you\?<\/b>\n10\.05 USDT → [^\n]* \(fee included\)/);
       // A phone that only hands something over now cannot mean this one: its own is still to come.
       engine.onStep(1, { ...buying, id: 'later', ago: 1000, state: 'handed' });
       engine.onStep(1, { ...buying, id: 'later', ago: 1000, state: 'failed' });
@@ -894,9 +895,12 @@ describe('what the bot says by itself', () => {
     account.trade(...phone.trade(again));
     wait(60_000);
     await engine.onBalances(1, ...account.look());
+    const when = new Date(store.order(again)!.createdAt).toISOString().slice(11, 16);
+    wait(2 * 3600_000);
     const done = await engine.offer(1, { plan });
     expect(done.order).toBeUndefined();
-    expect(done.reply.text).toContain('This scheduled buy is already done:');
+    // It says when it was, not what time it is now.
+    expect(done.reply.text).toMatch(new RegExp(`This scheduled buy is already done: .*${when}`));
     // Who does want it twice has a button for that, and it is an order like any other.
     expect(text(await engine.onButton(1, done.reply.buttons![0][0].data!))).toContain('5 USDT');
     // The next day's question is a new one, and one that came to nothing may be answered again.

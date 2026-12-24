@@ -3,14 +3,14 @@
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { type LineHit, lineHits, recovered } from '../core/rules.js';
 import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
-import { ROUND_AMOUNTS } from '../core/hiding.js';
+import { ROUND_AMOUNTS, asTyped } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { planButton } from './choosing.js';
 import { type Desk, GAP_MS } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
 import { type UserRecord, newShortId } from './records.js';
-import { type Button, type Reply, type Word, rowsOf } from './reply.js';
-import { dateText } from './texts.js';
+import { type Button, type Reply, type Word, rowsThatFit } from './reply.js';
+import { zoneName } from './texts.js';
 
 /** A scheduled buy that is later than this waits for its next turn. The bot was off, or had been blocked in the chat. */
 const PLAN_TOO_LATE_MS = 6 * 3600_000;
@@ -28,7 +28,7 @@ interface Gap {
 }
 
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
-  const { bookTag, clock, coin, hasAccount, lang, leadsNowhere, markOf, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, knownZone, lang, leadsNowhere, markOf, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
 
@@ -129,7 +129,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const w = words(u);
     // From the last of these times on, it is true for all of them.
     const since = Math.max(...gaps.map((g) => g.since));
-    return { text: w.blind(gaps.map((g) => coin(u, g.symbol)), dateText(since, zone(u), lang(u))), buttons: [[{ text: w.b.alerts, data: 'alerts' }], toMenu(u)] };
+    return { text: w.blind(gaps.map((g) => coin(u, g.symbol)), moment(u, since)), buttons: [[{ text: w.b.alerts, data: 'alerts' }], toMenu(u)] };
   }
 
   /** Run whenever the hidden records were counted anew. */
@@ -159,9 +159,15 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
   function alerts(u: UserRecord): Reply {
     const w = words(u);
     const list = u.alerts ?? [];
+    const { stopLossPct: fall, takeProfitPct: rise } = u.rules;
     return {
-      text: w.alerts(list.map((a, i) => `${i + 1}. ${w.alertLine(coin(u, a.symbol), a.when, a.price)}`)),
-      buttons: [...rowsOf(list.map((a, i) => ({ text: `✕ ${i + 1}`, data: `alert:del:${a.id}` })), 5), [{ text: w.b.newAlert, data: 'pick:alert' }], toMenu(u)],
+      text: w.alerts(list.map((a) => w.alertLine(coin(u, a.symbol), a.when, a.price)), fall, rise),
+      buttons: [
+        ...rowsThatFit(list.map((a) => ({ text: `✕ ${w.alertShort(coin(u, a.symbol), a.when, a.price)}`, data: `alert:del:${a.id}` }))),
+        [{ text: w.b.newAlert, data: 'pick:alert' }],
+        ...(fall === null && rise === null ? [] : [[{ text: w.b.lines, data: 'rules' }]]),
+        toMenu(u),
+      ],
     };
   }
 
@@ -183,8 +189,8 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
 
   const isFar = (target: number, px: number) => target > px * FAR || target < px / FAR;
 
-  /** `sure`: the person has confirmed a price that is far away. */
-  async function setAlert(u: UserRecord, ask: Line, sure = false): Promise<Reply> {
+  /** `sure`: the person has confirmed a price that is far away. `head`: what comes first once it is set. */
+  async function setAlert(u: UserRecord, ask: Line, sure = false, head = words(u).alertHead): Promise<Reply> {
     const w = words(u);
     const { token } = ask;
     const c = coin(u, token.symbol);
@@ -202,7 +208,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const alert: PriceAlert = kept ?? { id: newShortId(), symbol: token.symbol, when, price: target, from: px, setAt: clock() };
     if (!kept) store.update(u.id, (x) => (x.alerts = [...(x.alerts ?? []), alert]));
     return {
-      text: w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (ask.odd ? w.oddWords(ask.odd) : ''),
+      text: head + w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (ask.odd ? w.oddWords(ask.odd) : ''),
       buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.menu, data: 'menu' }]],
     };
   }
@@ -212,7 +218,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const px = await priceOf(ask.token.symbol);
     // "Buy PEPE at 10 USDT": nobody waits for a million times the price. They mean the amount.
     if (ask.side === 'buy' && px !== undefined && ask.price !== undefined && !ask.when && isFar(ask.price, px)) return { guess: { kind: 'buy', token: ask.token, spend: String(ask.price) } };
-    const set = await setAlert(u, ask);
+    const set = await setAlert(u, ask, false, '');
     return { ...set, text: `${words(u).notAlone}\n\n${set.text}` };
   }
 
@@ -236,8 +242,8 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const w = words(u);
     const list = u.plans ?? [];
     return {
-      text: w.plans(list.map((p, i) => `${i + 1}. ${w.planLine(coin(u, p.symbol), p.amount, w.when(p))}${p.practice ? ' 🧪' : ''}`)),
-      buttons: [...rowsOf(list.map((p, i) => ({ text: `✕ ${i + 1}`, data: `plan:del:${p.id}` })), 5), [{ text: w.b.newPlan, data: 'pick:plan' }], toMenu(u)],
+      text: w.plans(list.map((p) => `${w.planLine(coin(u, p.symbol), p.amount, w.when(p))}${p.practice ? ' 🧪' : ''}`)),
+      buttons: [...list.map((p) => [{ text: `✕ ${w.planShort(coin(u, p.symbol), p.amount, p)}`, data: `plan:del:${p.id}` }]), [{ text: w.b.newPlan, data: 'pick:plan' }], toMenu(u)],
     };
   }
 
@@ -284,7 +290,14 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const same = (u.plans ?? []).find((p) => p.symbol === token.symbol && p.amount === spend && p.every === every && p.hour === hour && p.minute === minute && p.weekday === weekday && p.monthday === monthday && (p.practice === true) === practice);
     if (same) return planIsSet(u, same);
     if ((u.plans ?? []).length >= MAX_PLANS) return { text: w.tooManyPlans, buttons: [[{ text: w.b.plans, data: 'plans' }]] };
-    if (u.rules.maxPerTrade !== null && spend > u.rules.maxPerTrade) return { text: w.overTrade(u.rules.maxPerTrade, spend), buttons: [[{ text: w.b.limits, data: 'rules' }]] };
+    const { maxPerTrade } = u.rules;
+    if (maxPerTrade !== null && spend > maxPerTrade) {
+      const fits = asTyped(maxPerTrade, false, true);
+      return {
+        text: bookTag(u, practice) + w.noPlan + w.overTrade(maxPerTrade, spend),
+        buttons: [...(fits >= 1 ? [[{ text: w.planFor(fits), data: planButton(token.symbol, fits, time, markOf(practice)) }]] : []), [{ text: w.b.changeLimit, data: 'rules' }, ...toMenu(u)]],
+      };
+    }
     const plan: Plan = { id: newShortId(), symbol: token.symbol, amount: spend, every, hour, minute, weekday, monthday, ...nextTime(u, time), ...(practice ? { practice } : {}) };
     store.update(u.id, (x) => (x.plans = [...(x.plans ?? []), plan]));
     return planIsSet(u, plan);
@@ -292,8 +305,11 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
 
   function planIsSet(u: UserRecord, plan: Plan): Reply {
     const w = words(u);
+    const known = knownZone(u);
     return {
-      text: bookTag(u, plan.practice === true) + w.planSet(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan)), dateText(plan.nextAt, zone(u), lang(u)), zone(u)),
+      text:
+        bookTag(u, plan.practice === true) +
+        w.planSet(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan)), moment(u, plan.nextAt), known && zoneName(plan.nextAt, known, lang(u)), known || !screen('') ? '' : w.countInUtc),
       buttons: [[{ text: w.b.plans, data: 'plans' }, { text: w.b.menu, data: 'menu' }]],
     };
   }
@@ -301,7 +317,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
   /** Nobody could be asked when it was due. To ask now, hours later, could surprise. */
   function planMissed(u: UserRecord, plan: Plan): Reply {
     const w = words(u);
-    return { text: bookTag(u, plan.practice === true) + w.planMissed(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan)), dateText(plan.nextAt, zone(u), lang(u))), buttons: [[{ text: w.b.plans, data: 'plans' }]] };
+    return { text: bookTag(u, plan.practice === true) + w.planMissed(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan)), moment(u, plan.nextAt)), buttons: [[{ text: w.b.plans, data: 'plans' }]], quiet: true };
   }
 
   function planDue(u: UserRecord, plan: Plan, px: number | undefined): Reply {
@@ -312,7 +328,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     const webApp = screen(`?plan=${plan.id}${practice ? '&practice=1' : ''}`);
     return {
       text: bookTag(u, practice) + w.planDue(coin(u, plan.symbol), plan.amount, w.when(plan), px),
-      buttons: [[webApp ? { text: w.b.approveOnPhone, webApp, style: 'success' } : { text: w.b.buy, data: `plan:go:${plan.id}`, style: 'success' }], [{ text: w.b.skip, data: `plan:skip:${plan.id}` }, stop]],
+      buttons: [[webApp ? { text: w.b.approveOnPhone, webApp, style: 'success' } : { text: w.b.buyNow, data: `plan:go:${plan.id}`, style: 'success' }], [{ text: w.b.skip, data: `plan:skip:${plan.id}` }, stop]],
     };
   }
 
@@ -331,7 +347,7 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
       if (made.status === 'pending' && clock() <= made.expiresAt) return { order: made, reply: buyCard(u, made) };
       if (isOnItsWay(made)) return { reply: { text: w.planGoing, buttons: [toMenu(u)] } };
       const more = { text: w.b.onceMore, data: `buy:a:${plan.symbol}:${plan.amount}:${markOf(plan.practice === true)}` };
-      if (made.status === 'filled') return { reply: { text: bookTag(u, plan.practice === true) + w.planDone(dateText(made.createdAt, zone(u), lang(u))), buttons: [[more], toMenu(u)] } };
+      if (made.status === 'filled') return { reply: { text: bookTag(u, plan.practice === true) + w.planDone(moment(u, made.createdAt)), buttons: [[more], toMenu(u)] } };
     }
     const offer = await makeBuy(u, token, plan.amount, plan.practice === true);
     if (offer.order) store.update(u.id, () => (plan.order = offer.order!.id));

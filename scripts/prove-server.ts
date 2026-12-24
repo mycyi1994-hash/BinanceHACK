@@ -105,7 +105,7 @@ const seed = newSeed();
 const phone = new Wallet(seed);
 await api('/api/me');
 const opened = await api('/api/account', { ...phone.forServer(), replace: false });
-check('The phone makes its keys and tells the server two addresses and its see-only keys', opened.status === 200 && store.user(USER).account?.payAddress === phone.payAddress);
+check('The phone makes its keys and tells the server two addresses and its view-only keys', opened.status === 200 && store.user(USER).account?.payAddress === phone.payAddress);
 
 /** A hidden record as it stands on the chain: encrypted for the account's own key. */
 const maker = (await TransferBuilder.init(chain.transferLogicVerifyingKey)).client;
@@ -166,7 +166,7 @@ note('its data file, its passwords, and all that those passwords open.');
 
 const spellings = (secret: Uint8Array | string) => (typeof secret === 'string' ? [secret, secret.split(' ').slice(0, 3).join(' ')] : (['hex', 'base64', 'base64url', 'latin1'] as const).map((how) => Buffer.from(secret).toString(how).replace(/=+$/, '')));
 const isIn = (text: string, secret: Uint8Array | string) => spellings(secret).some((form) => text.toLowerCase().includes(form.toLowerCase()));
-check('The search works: it finds the see-only keys', isIn(loot, hexToBytes(viewKeys.nullifierKey)) && isIn(loot, hexToBytes(viewKeys.encryptionPrivateKey)));
+check('The search works: it finds the view-only keys', isIn(loot, hexToBytes(viewKeys.nullifierKey)) && isIn(loot, hexToBytes(viewKeys.encryptionPrivateKey)));
 check('It does not find the key that signs payments', !isIn(loot, phone.keyring.authorityKeyPair.privateKey));
 check('It does not find the secret that all keys are made from, nor the 24 backup words', !isIn(loot, seed) && !isIn(loot, seedToWords(seed)));
 

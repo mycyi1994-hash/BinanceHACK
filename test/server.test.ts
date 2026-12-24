@@ -20,6 +20,7 @@ import { initSdkNode } from '../src/core/sdk-node.js';
 import { signInitData } from '../src/core/telegram-auth.js';
 import { bought } from './bought.js';
 import { signed } from './played-phone.js';
+import { receipt, told } from './told.js';
 
 const BOT_TOKEN = '123456:TEST-TOKEN';
 /** So many questions the server under test takes from one person. */
@@ -92,7 +93,7 @@ describe('mini app server', () => {
     expect((await fetch(`${base}/api/me`, { headers: as(7) })).status).toBe(200);
   });
 
-  it('registers an account made on the phone: address and see-only keys, sealed at rest, and tells the chat', async () => {
+  it('registers an account made on the phone: address and view-only keys, sealed at rest, and tells the chat', async () => {
     const a = account();
     const res = await fetch(`${base}/api/account`, { method: 'POST', headers: as(7), body: JSON.stringify(a.body) });
     expect(res.status).toBe(200);
@@ -103,7 +104,7 @@ describe('mini app server', () => {
     // The signing key was never part of what the phone sent.
     expect(JSON.stringify(a.body)).not.toContain(Buffer.from(a.keyring.authorityKeyPair.privateKey).toString('hex'));
     expect(sent.at(-1)).toMatchObject({ userId: 7 });
-    expect(sent.at(-1)!.replies[0].text).toContain('Step 1 of 3 done: your account is open');
+    expect(sent.at(-1)!.replies[0].text).toContain('Your account is open (step 1 of 3)');
   });
 
   it('accepts the same account again quietly, and a different one only when the phone says "replace"', async () => {
@@ -168,7 +169,7 @@ describe('mini app server', () => {
     changed.length = 0;
     const chats = sent.length;
     expect((await say(7, id, done)).status).toBe(200);
-    expect(sent.at(-1)!.replies[0].text).toContain('You bought 3,000,000 PEPE');
+    expect(told(sent.at(-1)!.replies)).toContain(receipt('purchase', '30 USDT', '3,000,000 PEPE'));
     expect(store.order(id)).toMatchObject({ status: 'filled', txHash: `0x${'ab'.repeat(32)}` });
     // A phone cannot change the balance the bot shows: that is read from the chain, which is asked right away.
     expect(store.user(7)).toMatchObject({ cash: 100, positions: [] });
@@ -193,10 +194,12 @@ describe('mini app server', () => {
     // A plain failure is still a failure.
     const id2 = await ordered(7, 'buy 20 pepe');
     await take(7, id2);
-    await say(7, id2, { state: 'failed', reason: '<b>slippage</b>' });
+    await say(7, id2, { state: 'failed', reason: `<b>slippage</b>${'x'.repeat(1000)}` });
     expect(store.order(id2)!.status).toBe('failed');
     // Said in the phone's words, but as plain text.
     expect(sent.at(-1)!.replies[0].text).toContain('&#60;b&#62;slippage');
+    // What has become of the money stands in it, too, so it is long. But it is no letter.
+    expect(/x*$/.exec(textOf(sent.at(-1)!.replies[0].text))![0]).toHaveLength(400 - '<b>slippage</b>'.length);
   });
 
   it('hears from the phone that AnomaPay took an order: the chat is told at once and the chain is watched closely', async () => {
@@ -219,7 +222,7 @@ describe('mini app server', () => {
     expect(sent.length).toBe(chats + 1);
     await say(7, id, { state: 'done', got: { symbol: 'PEPE', amount: 1_000_000 }, hash: `0x${'12'.repeat(32)}` });
     expect(store.order(id)!.status).toBe('filled');
-    expect(sent.at(-1)!.replies[0].text).toContain('You bought 1,000,000 PEPE');
+    expect(told(sent.at(-1)!.replies)).toContain(receipt('purchase', '10 USDT', '1,000,000 PEPE'));
   });
 
   it('gives an order to one phone only, and to that one again if it asks again', async () => {
@@ -306,10 +309,11 @@ describe('mini app server', () => {
     const { spent, rules } = structuredClone(store.user(7));
     store.update(7, (u) => (u.rules.maxPerDay = bought(u) + 13));
     const no = await take(7, over);
-    expect(no).toMatchObject({ status: 409, body: { error: 'refused', text: expect.stringContaining('You set a limit of') } });
+    // The screen has a heading of its own, so it gets the reason alone.
+    expect(no).toMatchObject({ status: 409, body: { error: 'refused', text: expect.stringMatching(/^Your limit is \d+ USDT per day\. You have spent /) } });
     expect(store.order(over)!.status).toBe('cancelled');
     // The card in the chat says the same.
-    expect(sent.at(-1)).toMatchObject({ userId: 7, replies: [{ replaces: over, text: expect.stringContaining('You set a limit of') }] });
+    expect(sent.at(-1)).toMatchObject({ userId: 7, replies: [{ replaces: over, text: expect.stringMatching(/^No order was made\. Your limit is \d+ USDT per day\. You have spent /) }] });
     expect(store.user(7).spent).toEqual(spent);
     store.update(7, (u) => (u.rules = rules));
   });
@@ -331,7 +335,7 @@ describe('mini app server', () => {
     await say(7, id, { state: 'done', hash: '0xabc' });
     expect(store.order(id)!.status).toBe('filled');
     expect(store.order(id)!.txHash).toBeUndefined();
-    expect(sent.at(-1)!.replies[0].text).toMatch(/You bought [\d,]+ PEPE<\/b> for 10 USDT/);
+    expect(told(sent.at(-1)!.replies)).toMatch(/Your purchase is done<\/b>\n10 USDT → [\d,]+ PEPE\n/);
   });
 
   it('tells the phone about its account: language, limits, what holdings cost, but no key', async () => {
@@ -346,6 +350,13 @@ describe('mini app server', () => {
   it('changes language and limits for the caller only, and refuses limits that make no sense', async () => {
     expect((await call(72, 'settings', { lang: 'ko', rules: { maxPerTrade: 30, stopLossPct: null } })).body).toMatchObject({ lang: 'ko', rules: { maxPerTrade: 30, stopLossPct: null, maxPerDay: 300 } });
     for (const rules of [{ maxPerTrade: -5 }, { maxPerTrade: 'lots' }, { cash: 5 }, { constructor: 5 }]) expect((await call(72, 'settings', { rules })).status).toBe(400);
+    // Coins and amounts in what the bot says by itself are covered until somebody says otherwise.
+    const covered = async (body?: object) => (await call(72, body ? 'settings' : 'me', body)).body.covered;
+    expect([await covered(), await covered({ covered: false }), await covered(), await covered({ covered: 'no' }), await covered({ covered: 0 }), await covered({ lang: 'ko' })]).toEqual([true, false, false, false, false, false]);
+    expect(store.user(72).openly).toBe(true);
+    // Not even the switch, if something else in the same words is wrong.
+    expect([(await call(72, 'settings', { covered: true, rules: { cash: 5 } })).status, await covered()]).toEqual([400, false]);
+    expect([await covered({ covered: true }), store.user(72).openly]).toEqual([true, undefined]);
     expect(store.user(72).rules).toMatchObject({ maxPerTrade: 30 });
     expect(store.user(7).lang).toBe('en');
   });
@@ -354,10 +365,10 @@ describe('mini app server', () => {
     await call(174, 'settings', { lang: 'en', rules: { maxPerTrade: 30, maxPerDay: 40 } });
     const over = async (spend: unknown, practice?: boolean) => (await call(174, 'limit', { spend, practice })).body;
     expect(await over(30)).toEqual({});
-    expect(await over(30.5)).toEqual({ over: 'You set a limit of 30 USDT per buy, and this one is 30.5 USDT.' });
+    expect(await over(30.5)).toEqual({ over: 'Your limit is 30 USDT per buy, and this one is 30.50 USDT.' });
     await call(174, 'practice', { do: 'on' });
     await call(174, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 25 });
-    expect(await over(20, true)).toEqual({ over: 'You set a limit of 40 USDT per day. You have spent 25 USDT today, and this buy would make it 45 USDT.' });
+    expect(await over(20, true)).toEqual({ over: 'Your limit is 40 USDT per day. You have spent 25 USDT today, and this buy would make it 45 USDT.' });
     expect(await over(20, false)).toEqual({});
     // Nonsense goes over nothing, and somebody without pretend money has no limits on it.
     for (const spend of ['lots', -5, null]) expect(await over(spend)).toEqual({});
@@ -409,7 +420,7 @@ describe('mini app server', () => {
     const order = await ordered(83, 'buy 10 pepe');
     expect((await call(83, 'wait', { order })).body.waiting).toBe(true);
     expect(store.order(order)!.status).toBe('cancelled');
-    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, text: expect.stringContaining('I will tell you once enough other people') }] });
+    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, text: expect.stringContaining('I will tell you</b>') }] });
     // An order of somebody else, one that is on its way or none at all: only the wish itself counts.
     const going = await ordered(83, 'buy 10 pepe');
     await take(83, going);
@@ -598,26 +609,26 @@ describe('mini app server', () => {
     // Nor by hanging their own keys or deposit address on the address of the owner.
     expect((await call(77, 'account', { ...second, payAddress: first.payAddress }, hourOld)).status).toBe(400);
     expect(store.user(77).account).toMatchObject({ payAddress: first.payAddress, depositAddress: first.depositAddress });
-    expect(chat()).toEqual(['✅ Step 1 of 3 done: your account is open']);
+    expect(chat()).toEqual(['✅ Your account is open (step 1 of 3)']);
     // The same signature is good enough for everything else, and for the account that is known.
     expect((await call(77, 'me', undefined, hourOld)).status).toBe(200);
     expect((await call(77, 'account', first, hourOld)).body).toEqual({ ok: true, known: true });
     expect((await call(77, 'account', { ...second, replace: true })).status).toBe(200);
     expect(store.user(77).account!.payAddress).toBe(second.payAddress);
-    expect(chat().at(-1)).toBe('🔄 I look after another account now');
+    expect(chat().at(-1)).toBe('🔄 Did you switch accounts?');
     // Going back to the first one is a change like any other.
     expect((await call(77, 'account', first)).status).toBe(409);
     // After "stop watching" the next account is news, too, and whoever did not do it reads what to do.
     expect((await call(77, 'unwatch', {})).body).toMatchObject({ hasAccount: false });
     await call(77, 'account', first);
-    expect(chat().at(-1)).toBe('✅ I look after this account from now on');
+    expect(chat().at(-1)).toBe('✅ I am now watching this account');
     expect(sent.at(-1)!.replies[0].text).toContain('If this was not you');
   });
 
   it('sends nobody to 24 words that they have just typed or have shown to know', async () => {
     const buttons = () => sent.at(-1)!.replies[0].buttons!.flat().map((b) => b.text);
     await call(85, 'account', { ...account().body, backedUp: true });
-    expect(sent.at(-1)!.replies[0].text).toContain('I look after this account from now on');
+    expect(sent.at(-1)!.replies[0].text).toContain('I am now watching this account');
     expect(buttons()).toEqual(['Add money', '← Menu']);
     await call(85, 'account', { ...account().body, replace: true });
     expect(buttons()).toEqual(['Write down my 24 words', 'Add money', '← Menu']);
@@ -636,7 +647,7 @@ describe('mini app server', () => {
     expect(said.length).toBeGreaterThan(15);
     expect(JSON.stringify(said).toLowerCase()).not.toContain(body.depositAddress.toLowerCase().slice(2));
     // Every way to add or send money leads to the phone, which knows the address from its own key.
-    const ways = said.flatMap((r) => r.buttons?.flat() ?? []).filter((b) => /^(Add money|Send out|Open the deposit screen|Open the send screen)$/.test(b.text));
+    const ways = said.flatMap((r) => r.buttons?.flat() ?? []).filter((b) => /^(Add money|Send|Open the deposit screen|Open the send screen)$/.test(b.text));
     expect(new Set(ways.map((b) => b.webApp))).toEqual(new Set(['https://example.test/?screen=deposit', 'https://example.test/?screen=withdraw']));
   });
 

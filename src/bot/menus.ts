@@ -1,6 +1,6 @@
 // The menu and the pages behind it: first contact, language, practice, balance, money in and out,
-// and the person's own limits.
-import { isNameless } from '../core/config.js';
+// and the settings.
+import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
 import { newBook, topUp } from '../core/practice.js';
@@ -9,6 +9,10 @@ import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
 import { type Button, type Reply, within } from './reply.js';
+import { pastOf } from './under-way.js';
+
+/** What the phone calls done shows up in the account within a minute. After this long nobody should be told that it is about to. */
+const SOON_MS = 10 * 60_000;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, words } = desk;
@@ -62,17 +66,32 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const { b, menu } = words(u);
     const practice = practising(u);
     const wallet = screen('');
-    const real = mode === 'live' ? screen('?screen=create') : undefined;
+    const create = mode === 'live' ? screen('?screen=create') : undefined;
+    const real: Button | undefined = hasAccount(u) ? { text: b.practiceOff, data: 'practice:off' } : create ? { text: b.openReal, webApp: create } : undefined;
     return {
       text: `${bookTag(u, practice)}${first ? `${first}\n\n` : ''}${menu}`,
       buttons: [
-        [{ text: b.buy, data: 'buy', style: 'primary' }, { text: b.sell, data: 'sell' }],
+        [{ text: b.buy, data: 'buy' }, { text: b.sell, data: 'sell' }],
         [{ text: b.balance, data: 'bal' }, { text: b.eye, data: 'eye' }],
-        practice ? [{ text: b.add, data: 'dep' }, { text: b.out, data: 'wd' }] : [toDeposit(u), toSend(u)],
         [{ text: b.alerts, data: 'alerts' }, { text: b.plans, data: 'plans' }],
-        ...(wallet ? [[{ text: b.wallet, webApp: wallet }]] : []),
-        [{ text: b.limits, data: 'rules' }, { text: b.help, data: 'help' }, { text: b.otherLang, data: 'lang' }],
-        ...(practice && !hasAccount(u) ? (real ? [[{ text: b.openReal, webApp: real }]] : []) : [[practice ? { text: b.practiceOff, data: 'practice:off' } : { text: b.practiceOn, data: 'practice:on' }]]),
+        practice ? [{ text: b.add, data: 'dep' }, { text: b.out, data: 'wd' }] : [toDeposit(u), toSend(u)],
+        [...(wallet ? [{ text: b.wallet, webApp: wallet }] : []), { text: b.more, data: 'more' }],
+        ...(practice && real ? [[real]] : []),
+      ],
+    };
+  }
+
+  /** What is not needed every day. */
+  function more(u: UserRecord): Reply {
+    const { b, more } = words(u);
+    const practice = practising(u);
+    return {
+      text: more(practice),
+      buttons: [
+        [{ text: b.settings, data: 'rules' }, { text: b.help, data: 'help' }],
+        [{ text: b.otherLang, data: 'lang' }, ...(practice ? [] : [{ text: b.practiceOn, data: 'practice:on' }])],
+        [{ text: b.myData, data: 'forget' }],
+        toMenu(u),
       ],
     };
   }
@@ -81,7 +100,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const w = words(u);
     const claude = u.askClaude === true;
     const change = o.understand ? [[{ text: claude ? w.b.claudeOff : w.b.claudeOn, data: claude ? 'claude:off' : 'claude:on' }]] : [];
-    return { text: w.help + (o.understand ? w.helpClaude(claude) : ''), buttons: [...change, toMenu(u)] };
+    return { text: w.help(o.understand ? w.helpClaude(claude) : ''), buttons: [...change, toMenu(u)] };
   }
 
   /** "I did not understand that", with the question whether Claude may read it. */
@@ -96,16 +115,20 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function secretSeen(u: UserRecord, what: 'words' | 'key', earlier: number[] = []): Reply {
     const { secret } = words(u);
     const several = earlier.length > 0;
-    return { text: secret(what, true, several), wipe: secret(what, false, several), wipeAlso: earlier, buttons: [...toWallet(u), toMenu(u)] };
+    return { text: secret(what, true, several), wipe: secret(what, false, several), wipeAlso: earlier, buttons: [...toWallet(u, 'primary'), toMenu(u)] };
   }
 
   /** A few words that all stand in the list of the 24 and make no sense together: somebody may have begun to type theirs. */
   const maybeWords = (u: UserRecord): Reply => ({ text: words(u).maybeWords, buttons: [...toWallet(u), toMenu(u)] });
 
-  function toWallet(u: UserRecord): Button[][] {
+  function toWallet(u: UserRecord, style?: Button['style']): Button[][] {
     const wallet = screen('');
-    return wallet ? [[{ text: words(u).b.wallet, webApp: wallet }]] : [];
+    return wallet ? [[{ text: words(u).b.wallet, webApp: wallet, ...(style && { style }) }]] : [];
   }
+
+  /** The answer to "Was that you?", when the account did something that nobody has told the bot of. */
+  const wasMe = (u: UserRecord): Reply => ({ text: words(u).wasMe, buttons: [toMenu(u)] });
+  const notMe = (u: UserRecord): Reply => ({ text: words(u).notMe, buttons: toWallet(u, 'primary') });
 
   function unknown(u: UserRecord, reason: Reason, word?: string): Reply {
     const w = words(u);
@@ -151,16 +174,19 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       isNameless(p.symbol) ? w.nameless(coin(u, p.symbol)) : w.holding(coin(u, p.symbol), p.amount, value, value !== undefined && p.cost > 0 ? (value / p.cost - 1) * 100 : undefined);
     const lines = [w.cashLine(m.cash), ...rows.map(line)];
     const age = practice ? 0 : Math.round((clock() - u.syncedAt!) / 60_000);
+    // Done, as the phone says, but not in here yet.
+    const coming = practice ? undefined : u.going?.findLast((g) => g.state === 'done' && g.paid && g.got && clock() - g.since < SOON_MS)?.got;
+    const soon = coming && (coming.symbol === CASH_SYMBOL ? w.soonSold : w.soonBought(coin(u, coming.symbol)));
     return {
-      text: bookTag(u, practice) + w.balance(total, lines, rows.some((r) => r.value === undefined), age > 2 ? age : undefined),
-      buttons: [[{ text: w.b.buy, data: 'buy' }, { text: w.b.sell, data: 'sell' }], [{ text: w.b.eye, data: 'eye' }], toMenu(u)],
+      text: bookTag(u, practice) + w.balance(total, lines, rows.some((r) => r.value === undefined), age > 2 ? age : undefined, soon),
+      buttons: [[{ text: w.b.buy, data: 'buy' }, { text: w.b.sell, data: 'sell' }], [{ text: w.b.eye, data: 'eye' }, ...toMenu(u)]],
     };
   }
 
   function deposit(u: UserRecord): Reply {
     const w = words(u);
     if (practising(u)) return { text: bookTag(u, true) + w.depositPractice, buttons: [[{ text: w.b.topUp, data: 'practice:top', style: 'primary' }], toMenu(u)] };
-    return { text: w.deposit, buttons: [[{ ...toDeposit(u), text: w.b.openDeposit, style: 'primary' }], toMenu(u)] };
+    return { text: w.deposit(!pastOf(u).some((s) => s.kind === 'in')), buttons: [[{ ...toDeposit(u), text: w.b.openDeposit, style: 'primary' }], toMenu(u)] };
   }
 
   function withdraw(u: UserRecord): Reply {
@@ -170,14 +196,26 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return { text: bookTag(u, practice) + (practice ? w.withdrawPractice : w.withdraw), buttons: [...(webApp ? [[{ text: w.b.openSend, webApp, style: 'primary' as const }]] : []), toMenu(u)] };
   }
 
-  function rules(u: UserRecord): Reply {
+  /** `changed`: what was just pressed has been done. */
+  function settings(u: UserRecord, changed = ''): Reply {
     const w = words(u);
     const r = u.rules;
+    const covered = !u.openly;
     const line = (n: number | null, sign: string) => (n === null ? w.offWord : `${sign}${n}%`);
     return {
-      text: w.rules({ trade: w.limit(r.maxPerTrade), day: w.limit(r.maxPerDay), fall: line(r.stopLossPct, '−'), rise: line(r.takeProfitPct, '+') }),
-      buttons: [[{ text: w.b.perTrade, data: 'rule:maxPerTrade' }, { text: w.b.perDay, data: 'rule:maxPerDay' }], [{ text: w.b.fall, data: 'rule:stopLossPct' }, { text: w.b.rise, data: 'rule:takeProfitPct' }], toMenu(u)],
+      text: changed + w.settings({ trade: w.limit(r.maxPerTrade), day: w.limit(r.maxPerDay), fall: line(r.stopLossPct, '−'), rise: line(r.takeProfitPct, '+'), covered }),
+      buttons: [
+        [{ text: w.b.perTrade, data: 'rule:maxPerTrade' }, { text: w.b.perDay, data: 'rule:maxPerDay' }],
+        [{ text: w.b.fall, data: 'rule:stopLossPct' }, { text: w.b.rise, data: 'rule:takeProfitPct' }],
+        [covered ? { text: w.b.uncover, data: 'cover:off' } : { text: w.b.cover, data: 'cover:on' }],
+        toMenu(u),
+      ],
     };
+  }
+
+  /** Whether coins and amounts are covered in what the bot says by itself. */
+  function setCover(u: UserRecord, on: boolean): void {
+    store.update(u.id, (x) => (x.openly = on ? undefined : true));
   }
 
   function ruleChoices(u: UserRecord, rule: keyof Rules): Reply {
@@ -216,18 +254,18 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** Takes out everything kept about this person. Their money is not touched: its key was never here. */
   function forget(u: UserRecord): Reply {
     const { forgotten } = words(u);
-    return { text: forgotten(store.remove(u.id)) };
+    return { text: forgotten(store.remove(u.id)), buttons: toWallet(u) };
   }
 
-  /** The person switched the bot's watching off on the phone: the see-only keys and what was read with them go. */
+  /** The person switched the bot's watching off on the phone: the view-only keys and what was read with them go. */
   function stopWatching(u: UserRecord): Reply[] {
     if (!hasAccount(u)) return [];
     store.update(u.id, (x) => {
       x.hadAccount = true;
       x.plans = x.plans?.filter((p) => p.practice);
     });
-    return [{ text: words(u).notWatching(store.dropAccount(u.id)) }];
+    return [{ text: words(u).notWatching(store.dropAccount(u.id)), buttons: toWallet(u) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, help, offerClaude, claudeSet, secretSeen, maybeWords, unknown, balance, deposit, withdraw, rules, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, more, help, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

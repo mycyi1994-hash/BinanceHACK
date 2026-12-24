@@ -9,7 +9,7 @@ import { limitBroken } from '../core/rules.js';
 import { type Better, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
-import { BELOW, type Reply } from './reply.js';
+import { BELOW, type Button, type Reply } from './reply.js';
 
 /** "Most of it" is this share, made a round number that leaves enough for the fee. */
 export const MOST = 0.97;
@@ -37,7 +37,7 @@ export const ORDER_LIFETIME_MS = 3 * 60_000;
 
 /** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
-  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, markOf, miniAppUrl, money, noPrice, practising, priceOf, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, markOf, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -47,14 +47,22 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return broken && (broken.rule === 'maxPerTrade' ? w.overTrade(broken.limit, spend) : w.overDay(broken.limit, spent, spent + spend));
   }
 
-  /** Why this buy is not possible now: one of the person's own limits says no, or the money is not there. */
-  function refusedBuy(u: UserRecord, spend: number, practice: boolean): Reply | undefined {
+  /** Why this buy is not possible now: one of the person's own limits says no, or the money is not there. One button buys as much as is possible. */
+  function refusedBuy(u: UserRecord, symbol: string, spend: number, practice: boolean): Reply | undefined {
     const w = words(u);
     const over = overLimit(u, spend, practice);
     const { cash } = money(u, practice);
     if (!over && spend <= cash) return undefined;
-    const more = practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
-    return { text: bookTag(u, practice) + (over ?? w.tooLittle(cash, spend)) + w.noOrder, buttons: [[over ? { text: w.b.limits, data: 'rules' } : more], toMenu(u)] };
+    // With both against it, what is said is the one that matters: a higher limit does not help where the money is not there.
+    const short = !over || roomFor(u, practice) === cash;
+    const why = short ? w.tooLittle(cash, spend) : over;
+    const fits = mostFor(u, practice);
+    const change = !short ? { text: w.b.changeLimit, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
+    return {
+      text: bookTag(u, practice) + w.noOrder + why,
+      why,
+      buttons: [...(fits >= 1 ? [[{ text: w.buyFor(fits), data: `buy:a:${symbol}:${fits}:${markOf(practice)}` }]] : []), [change, ...toMenu(u)]],
+    };
   }
 
   /** Why there can be no order at this moment, whatever it is for. The button asks for the same again. */
@@ -68,7 +76,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const same = { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice } as const;
     // Pretend money needs nothing of AnomaPay.
     if (!practice && !chain.enabled) return notNow(u, words(u).paused, same);
-    const refusal = refusedBuy(u, spend, practice);
+    const refusal = refusedBuy(u, token.symbol, spend, practice);
     if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const px = await priceOf(token.symbol);
     if (px === undefined) return notNow(u, noPrice(u, token.symbol), same);
@@ -97,13 +105,16 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     if (px === undefined) return notNow(u, noPrice(u, token.symbol), same(units));
     const expected = units * px;
     const cost = held.cost * share;
-    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice);
-    return { order, reply: orderCard(u, order, w.sellCard(c, units, share, expected, cost > 0 ? (expected / cost - 1) * 100 : undefined, Boolean(miniAppUrl))) };
+    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, cost > 0 ? cost : undefined);
+    return { order, reply: orderCard(u, order, w.sellCard(c, units, share, expected, changeOf(expected, order.cost), Boolean(miniAppUrl))) };
   }
 
-  function newOrder(userId: number, side: Order['side'], symbol: string, sellAmount: number, expected: number, practice: boolean): Order {
+  /** What a sale brings against what its coins had cost, in percent. */
+  const changeOf = (brings: number, cost: number | undefined) => (cost ? (brings / cost - 1) * 100 : undefined);
+
+  function newOrder(userId: number, side: Order['side'], symbol: string, sellAmount: number, expected: number, practice: boolean, cost?: number): Order {
     const now = clock();
-    const order: Order = { id: newOrderId(), userId, side, symbol, sellAmount: plain(sellAmount), expected: plain(expected), status: 'pending', createdAt: now, expiresAt: now + ORDER_LIFETIME_MS, ...(practice ? { practice } : {}) };
+    const order: Order = { id: newOrderId(), userId, side, symbol, sellAmount: plain(sellAmount), expected: plain(expected), ...(cost && { cost }), status: 'pending', createdAt: now, expiresAt: now + ORDER_LIFETIME_MS, ...(practice ? { practice } : {}) };
     store.putOrder(order);
     return order;
   }
@@ -170,7 +181,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     // The account it was made for is no longer looked at, or this copy of the bot is for practice only.
     if (order.practice ? !u.practice : !hasAccount(u)) return undefined;
     if (order.status === 'pending' && order.side === 'buy') {
-      const refused = refusedBuy(u, Number(order.sellAmount), order.practice === true);
+      const refused = refusedBuy(u, order.symbol, Number(order.sellAmount), order.practice === true);
       if (refused) {
         store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
         return { refused };
@@ -203,7 +214,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
         x.practice = book;
         if (order.side === 'buy') countBuy(x.practice, given);
       });
-      return { ok: true, received, reply: done(u, order.side, order.symbol, paid, received, { practice: true, first }) };
+      return { ok: true, received, reply: done(u, order.side, order.symbol, paid, received, { practice: true, first, cost: order.cost }) };
     } catch {
       store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
       return { ok: false, reply: { text: bookTag(u, true) + w.orderChanged, buttons: [toMenu(u)] } };
@@ -233,31 +244,37 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   }
 
   /**
-   * "You bought …", followed by the same trade as everybody else sees it.
-   * `onChain`: the bot itself saw the trade in the account, so the balance already includes it.
-   * `elsewhere`: neither the chat nor the phone has told of it. What was given is then only known
-   * together with AnomaPay's fee. The public record shows the two apart, so what a stranger reads
-   * cannot be told exactly and is left out.
+   * A trade is done. What was traded comes first, then what the public record shows of it.
+   * `cost`: what the coins of a sale had cost.
+   * `elsewhere`: neither the chat nor the phone has told of it. So the bot asks whether it was the
+   * person at all. What was given is then only known together with AnomaPay's fee.
    */
-  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { practice?: boolean; first?: boolean; hash?: string; onChain?: boolean; elsewhere?: boolean }): Reply {
+  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { practice?: boolean; first?: boolean; hash?: string; cost?: number; elsewhere?: boolean }): Reply {
     const w = words(u);
-    const c = coin(u, symbol);
+    const practice = o.practice === true;
     const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
-    const money = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
-    const line = side === 'buy' ? { paid: money, got: coins } : { paid: coins, got: money };
+    const cash = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
+    const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
+    const receipt = [
+      `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(u.practice!.cash) : ''}${w.inPublic(practice)}`,
+      ...(o.first ? [w.whoseBar] : []),
+    ].join('\n');
     return {
-      text:
-        bookTag(u, o.practice === true) +
-        (side === 'buy' ? w.bought(c, received, given) : w.sold(c, given, received)) +
-        (o.practice ? w.cashLeft(u.practice!.cash) : o.elsewhere ? w.elsewhere(side) : o.onChain ? '' : w.soonInBalance) +
-        (o.elsewhere ? '' : w.record(line, o.practice === true, o.first === true)) +
-        (o.hash ? w.recordNote : ''),
-      buttons: [
-        [{ text: w.b.eye, data: `${BELOW}eye` }],
-        ...(o.hash ? [[{ text: w.b.publicRecord, url: `https://bscscan.com/tx/${o.hash}` }]] : []),
-        [{ text: w.b.menu, data: `${BELOW}menu` }],
-      ],
+      text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash ? `\n\n${w.recordNote}` : ''),
+      buttons: receiptButtons(u, o.hash, o.elsewhere),
+      // An alarm rings, however late it comes.
+      ...(o.elsewhere && { quiet: false }),
     };
+  }
+
+  /** What can be done below the news of a trade. It stays in the chat. `asks`: it says that this may have been somebody else. */
+  function receiptButtons(u: UserRecord, hash: string | undefined, asks = false): Button[][] {
+    const { b } = words(u);
+    return [
+      ...(asks ? [[{ text: b.notMe, data: `${BELOW}notme` }]] : []),
+      [{ text: b.eye, data: `${BELOW}eye` }, ...(hash ? [{ text: b.publicRecord, url: `https://bscscan.com/tx/${hash}` }] : [])],
+      [{ text: b.menu, data: `${BELOW}menu` }],
+    ];
   }
 
   // ---------- practice on the phone screens ----------
@@ -306,7 +323,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return makeSell(u, token, share / 100, ask.practice === true);
   }
 
-  return { overLimit, makeBuy, buyCard, makeSell, sellLess, sameAgain, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, buyCard, makeSell, sellLess, sameAgain, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

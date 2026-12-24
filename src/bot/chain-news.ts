@@ -1,7 +1,8 @@
-// What the chain shows of an account, read with its see-only keys, and what the bot makes of it.
+// What the chain shows of an account, read with its view-only keys, and what the bot makes of it.
 // Every step of the account comes from its own records, one transaction each, so nothing has to be
 // guessed from how a balance changed.
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
+import { costsOf } from '../core/history.js';
 import { holdingsOf } from '../core/ledger.js';
 import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
@@ -15,29 +16,35 @@ const PHONE_FIRST_MS = 15_000;
 /** A step nobody has announced: the phone may only be late with its word. */
 const UNASKED_MS = 2 * 60_000;
 
-export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
+export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: UnderWay) {
   const { clock, coin, hasAccount, pricesOf, screen, some, store, words } = desk;
 
   /** What happened to the money stays in the chat: the menu comes below it. */
   const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: `${BELOW}menu` }];
 
-  /** What there is to say about a step the chain has shown. `announced`: the phone has told of it. */
-  function sayStep(u: UserRecord, step: Step, announced: boolean, first: boolean): Reply {
+  /** What the coins of a sale had cost, going by everything the account did before it. */
+  function costOf(sale: Step, before: Step[]): number | undefined {
+    const held = costsOf(before).find((p) => p.symbol === sale.paid!.symbol);
+    return held && held.cost * (sale.paid!.amount / held.amount);
+  }
+
+  /** What there is to say about a step the chain has shown. `announced`: the phone has told of it. `before`: what the account did until then. */
+  function sayStep(u: UserRecord, step: Step, announced: boolean, first: boolean, before: Step[]): Reply {
     const w = words(u);
     const [paid, got] = [step.paid!, step.got!];
     if (step.kind === 'in') {
       const counted = u.positions.some((p) => p.symbol === got.symbol && p.cost > 0);
-      if (got.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, got), isNameless(got.symbol) ? 'nothing' : counted ? 'price' : 'name'), buttons: [menuBelow(u)] };
-      return { text: w.arrived(got.amount, u.cash, first), buttons: [[{ text: w.b.waitCrowd, data: `${BELOW}wait`, style: 'primary' }], [{ text: w.b.buy, data: `${BELOW}buy` }]] };
+      if (got.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, got), isNameless(got.symbol) ? 'nothing' : counted ? 'price' : 'name'), buttons: [menuBelow(u)], quiet: true };
+      return { text: w.arrived(got.amount, u.cash, first, announced), buttons: [[{ text: w.b.waitCrowd, data: `${BELOW}wait`, style: 'primary' }], [{ text: w.b.buy, data: `${BELOW}buy` }]] };
     }
     const wallet = screen('');
     if (step.kind === 'out') {
-      if (announced) return { text: w.sentOut(some(u, paid), step.open === true), buttons: [menuBelow(u)] };
-      return { text: w.leftUnasked(some(u, paid)), buttons: wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' }]] : undefined };
+      if (announced) return { text: w.sentOut(some(u, paid), step.open === true), buttons: [menuBelow(u)], quiet: true };
+      return { text: w.leftUnasked(some(u, paid)), buttons: [...(wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' as const }]] : []), [{ text: w.b.wasMe, data: `${BELOW}wasme` }]], quiet: false };
     }
     const side = sideOf(step);
-    if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped(some(u, paid), some(u, got)), buttons: [menuBelow(u)] };
-    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, onChain: true, elsewhere: !announced });
+    if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }), buttons: receiptButtons(u, step.hash, true), quiet: false };
+    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: side === 'sell' ? costOf(step, before) : undefined, elsewhere: !announced });
   }
 
   /** "Buying PEPE", "Sending 5 USDT", "Moving 20 USDT into your hidden account" */
@@ -77,7 +84,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
       if (g && s.kind === 'in') store.update(u.id, (x) => (x.waitingTold = undefined));
       // The person knows already that this is done. Money coming in is always worth a word.
       if (from === 'done' && s.kind !== 'in') return [];
-      return [{ ...sayStep(u, step, g !== undefined, first), ...cardOf(g, from), happened: s.at }];
+      return [{ ...sayStep(u, step, g !== undefined, first, steps.slice(0, steps.indexOf(s))), ...cardOf(g, from), happened: s.at }];
     });
   }
 
@@ -106,7 +113,7 @@ export function chainNews(desk: Desk, { done }: Ordering, way: UnderWay) {
     const w = words(u);
     const news = hearSteps(u, steps);
     for (const { g, from, minutes } of way.giveUp(u)) {
-      news.push({ text: w.lost(nameOf(u, g), minutes), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]], ...cardOf(g, from) });
+      news.push({ text: w.lost(nameOf(u, g), minutes), buttons: [[{ text: w.b.balance, data: `${BELOW}bal` }, ...menuBelow(u)]], ...cardOf(g, from) });
     }
     return news;
   }

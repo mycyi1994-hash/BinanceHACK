@@ -30,7 +30,7 @@ type Answer = [status: number, data: unknown] | 'silence' | 'down';
 const chain = chainOf(SNAPSHOT);
 const usdt = findToken(chain, 'USDT')!;
 const rules: Me['rules'] = { maxPerTrade: 100, maxPerDay: 300, takeProfitPct: null, stopLossPct: null };
-const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, waiting: false, paysGas: false, practice: null, ...part });
+const me = (part: Partial<Me> = {}): Me => ({ mode: 'live', lang: 'en', practising: false, hasAccount: false, payAddress: null, rules, covered: true, waiting: false, paysGas: false, practice: null, ...part });
 
 let kept: Map<string, string>;
 let page: { lang?: string };
@@ -423,7 +423,7 @@ describe('a page that another bot has opened', () => {
 describe('what the bot may watch', () => {
   const linked = (q: Asked): [number, unknown] => (q.path === '/api/account' ? [200, { ok: true }] : [200, me()]);
 
-  it('is this account, with see-only keys and never the one that signs', async () => {
+  it('is this account, with view-only keys and never the one that signs', async () => {
     bot.answer = linked;
     const app = await open();
     await app.meet();

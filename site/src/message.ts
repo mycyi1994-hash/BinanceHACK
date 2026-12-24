@@ -1,14 +1,22 @@
-// The bot writes in Telegram's small HTML. The web page shows the very same text: bold, slanted,
-// example commands and the framed public record are let through, anything else is shown as it is.
+// The bot writes in Telegram's small HTML. The web page shows the very same text, with a look of
+// its own for everything that Telegram has a look for. Whatever else is in it is shown as it is.
 import { barOf, esc, kv } from '../../miniapp/src/marks';
 import { textOf } from '../../src/core/html';
 
 /** How a button of the bot looks here, by what it does: lime moves money, black is the next step, red cannot be undone. */
 export const KEY = { success: 'go', primary: 'next', danger: 'alarm', plain: '' } as const;
 
-const PART = /(<\/?[bi]>|<code>[\s\S]*?<\/code>|<blockquote>[\s\S]*?<\/blockquote>)/;
-const inside = (part: string) => part.replace(/^<\w+>|<\/\w+>$/g, '');
-const words = (s: string, hidden: string) =>
+/** What is said to those who cannot see them: of the black bars in a record, and of a cover that a tap takes away. */
+export interface Unseen {
+  hidden: string;
+  covered: string;
+}
+
+const BLOCK = /(<blockquote(?: expandable)?>[\s\S]*?<\/blockquote>)/;
+const MARK = /(<\/?(?:b|i|tg-spoiler)>|<\/?tg-time[^>]*>|<code>[\s\S]*?<\/code>)/;
+const inside = (part: string) => part.replace(/^<[^>]*>|<\/[^>]*>$/g, '');
+
+const words = (s: string, say: Unseen) =>
   s
     // What the bot has written as a sign's number, such as the "&" of S&P 500, stays that sign.
     .replace(/&(?!(?:amp|lt|gt|#\d+);)/g, '&amp;')
@@ -16,33 +24,58 @@ const words = (s: string, hidden: string) =>
     .replace(/>/g, '&gt;')
     // Korean goes on right after the sign, and no line may end between the two.
     .replace(/%(?=\p{L})/gu, '%\u2060')
-    .replace(/█+/g, (run) => barOf(hidden, run.length * 0.62));
+    .replace(/█+/g, (run) => barOf(say.hidden, run.length * 0.62));
 
-/** "Paid  10 USDT" and the lines after it, as a small page of the public record. */
-const record = (text: string, hidden: string) =>
+function marked(text: string, say: Unseen, tap: boolean): string {
+  const one = (part: string): string => {
+    if (part === '<tg-spoiler>') return `<button type="button" class="veil" aria-label="${esc(say.covered)}"><span>`;
+    if (part === '</tg-spoiler>') return '</span></button>';
+    // Around a moment that Telegram would tell in the reader's own time. The page knows that time and never needs it.
+    if (/^<\/?tg-time/.test(part)) return '';
+    if (/^<\/?[bi]>$/.test(part)) return part;
+    if (!part.startsWith('<code>')) return words(part, say);
+    const said = inside(part);
+    return tap ? `<button type="button" class="say" data-say="${esc(textOf(said))}">${words(said, say)}</button>` : `<code>${words(said, say)}</code>`;
+  };
+  return text.split(MARK).map(one).join('');
+}
+
+/** "Trader: ███" and the lines around it, as a small page of the public record. */
+const record = (text: string, say: Unseen) =>
   `<div class="paper s draw">${text
     .split('\n')
-    .map((line) => line.split(/ {2,}/))
-    .map(([label, ...value]) => kv(words(label, hidden), words(value.join(' '), hidden)))
+    .map((line) => line.split(/ {2,}|: /))
+    .map(([label, ...value]) => kv(marked(label, say, false), marked(value.join(' '), say, false)))
     .join('')}</div>`;
 
+/** A list that stays folded until somebody wants to know. Its first line says what is in it. */
+function fold(text: string, say: Unseen): string {
+  const [head, ...list] = text.split('\n');
+  return `<details class="fold"><summary><span class="t">${marked(head, say, false)}</span></summary><span class="t">${marked(list.join('\n'), say, false)}</span></details>`;
+}
+
 /** `tap`: example commands become buttons that send themselves. */
-export function message(text: string, hidden: string, tap = false): string {
-  let out = '';
-  let run = '';
-  const close = () => {
-    if (run.trim()) out += `<span class="t">${run.replace(/^\n+|\n+$/g, '')}</span>`;
-    run = '';
-  };
-  for (const part of text.split(PART)) {
-    if (part.startsWith('<blockquote>')) {
-      close();
-      out += record(inside(part), hidden);
-    } else if (part.startsWith('<code>')) {
-      const said = inside(part);
-      run += tap ? `<button type="button" class="say" data-say="${esc(textOf(said))}">${words(said, hidden)}</button>` : `<code>${words(said, hidden)}</code>`;
-    } else run += /^<\/?[bi]>$/.test(part) ? part : words(part, hidden);
-  }
-  close();
-  return out;
+export const message = (text: string, say: Unseen, tap = false): string =>
+  text
+    .split(BLOCK)
+    .map((part) => {
+      if (part.startsWith('<blockquote>')) return record(inside(part), say);
+      if (part.startsWith('<blockquote')) return fold(inside(part), say);
+      const run = part.replace(/^\n+|\n+$/g, '');
+      return run.trim() ? `<span class="t">${marked(run, say, tap)}</span>` : '';
+    })
+    .join('');
+
+/** One tap takes away all covers of a message. Whoever went by keyboard goes on at what they have uncovered. */
+export function uncoverAll(shown: Element): void {
+  const here = shown.contains(document.activeElement);
+  shown.querySelectorAll('.veil').forEach((veil, i) => {
+    const seen = document.createElement('span');
+    seen.className = 'seen';
+    seen.append(...veil.firstElementChild!.childNodes);
+    veil.replaceWith(seen);
+    if (i || !here) return;
+    seen.tabIndex = -1;
+    seen.focus({ preventScroll: true });
+  });
 }

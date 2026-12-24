@@ -29,13 +29,13 @@ export function timeOf(code: string | undefined): PlanTime | undefined {
 export const planButton = (symbol: string, spend: string | number | undefined, time: PlanTime | undefined, mark: 'p' | 'r'): string => `plan:s:${symbol}:${spend ?? ''}:${codeOf(time)}:${mark}`;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
     // No line may end between a coin's picture and its name.
     const shelf = (s: Shelf) => shelfOf(chain, s, lang(u)).map((c) => `${c.emoji}\u00a0${esc(coinLabel(c)).replaceAll(' ', '\u00a0')}`).join('  ');
-    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: ready(u) ? [[{ text: b.buy, data: 'buy', style: 'primary' }, { text: b.menu, data: 'menu' }]] : [toMenu(u)] };
+    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: ready(u) ? [[{ text: b.buy, data: 'buy' }, { text: b.menu, data: 'menu' }]] : [toMenu(u)] };
   }
 
   /** What is already known of the wish, such as "for 10 USDT", goes into every button and is not asked again. */
@@ -59,13 +59,6 @@ export function choosing(desk: Desk) {
     };
   }
 
-  /** The most a buy may spend right now: what is there, and what the limits still allow. */
-  function roomFor(u: UserRecord, practice: boolean): number {
-    const { maxPerTrade, maxPerDay } = u.rules;
-    const m = money(u, practice);
-    return Math.min(m.cash, maxPerTrade ?? Infinity, maxPerDay === null ? Infinity : maxPerDay - spentToday(u, m));
-  }
-
   async function pickAmount(u: UserRecord, token: TokenInfo): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
@@ -76,7 +69,7 @@ export function choosing(desk: Desk) {
     const m = money(u, practice);
     const { maxPerDay } = u.rules;
     const usedUp = amounts.length === 0 && maxPerDay !== null && m.cash >= 1;
-    const more = usedUp ? { text: w.b.limits, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
+    const more = usedUp ? { text: w.b.changeLimit, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
     return {
       text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(coin(u, token.symbol), maxPerDay, spentToday(u, m)) : w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), m.cash)),
       buttons: [
@@ -97,7 +90,7 @@ export function choosing(desk: Desk) {
       const wallet = held.length ? screen('') : undefined;
       return {
         text: bookTag(u, practice) + (held.length ? w.noneTraded : w.nothingToSell),
-        buttons: wallet ? [[{ text: w.b.wallet, webApp: wallet }], toMenu(u)] : [[{ text: w.b.buy, data: 'buy', style: 'primary' }, { text: w.b.menu, data: 'menu' }]],
+        buttons: wallet ? [[{ text: w.b.wallet, webApp: wallet }], toMenu(u)] : [[{ text: w.b.buy, data: 'buy' }, { text: w.b.menu, data: 'menu' }]],
       };
     }
     const prices = await pricesOf(positions.map((p) => p.symbol));

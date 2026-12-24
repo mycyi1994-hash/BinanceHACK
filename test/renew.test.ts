@@ -199,7 +199,7 @@ describe('coins that this version did not come with', () => {
     expect((['en', 'ko'] as const).map((lang) => quantity(5e-12, coinOf(there.symbol, lang)))).toEqual(['a coin that is not on the list (0xabab…ababab)', '목록에 없는 코인 (0xabab…ababab)']);
     expect(coinLabel(coinOf(there.symbol, 'en'))).toBe('0xabab…ababab');
     expect(quantity(1_234_000, coinOf('PEPE'))).toBe('1,234,000 PEPE');
-    expect(quantity(1234.5, coinOf('USDT'))).toBe('1,234.5 USDT');
+    expect(quantity(1234.5, coinOf('USDT'))).toBe('1,234.50 USDT');
     // Once AnomaPay has named it, it has a name.
     expect(tokenAt(heard, OTHER.toUpperCase().replace('X', 'x'))).toEqual(NEW);
     expect(tokenCalled(heard, OTHER)).toEqual(NEW);

@@ -8,7 +8,7 @@ import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
 import type { Account, Order } from './records.js';
-import type { Reply } from './reply.js';
+import { BELOW, type Button, type Reply } from './reply.js';
 import { type UnderWay, type Word, pastOf } from './under-way.js';
 
 /** What the phone says of a step it has the person's yes for. */
@@ -32,7 +32,7 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
   const { clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
 
   /**
-   * The phone brings the account it holds: the addresses and the see-only keys, never the signing
+   * The phone brings the account it holds: the addresses and the view-only keys, never the signing
    * key. `swap`: the person wants this one looked after instead of the one so far. `backedUp`: they
    * have its 24 words already.
    */
@@ -57,10 +57,12 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
     });
     const w = words(u);
     const backup = backedUp ? undefined : screen('?screen=backup');
+    const isNew = !old && !hadAccount && !backedUp;
     return {
       say: [{
         // Any but a first new account comes with a warning: it may have been somebody else.
-        text: old ? w.accountChanged : hadAccount || backedUp ? w.accountHere : w.accountOpen,
+        text: old ? w.accountChanged : isNew ? w.accountOpen : w.accountHere,
+        ...(isNew && { quiet: true }),
         buttons: [...(backup ? [[{ text: w.b.words, webApp: backup, style: 'primary' as const }]] : []), [toDeposit(u), ...toMenu(u)]],
       }],
     };
@@ -100,7 +102,7 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
     const over = order.side === 'buy' ? overLimit(u, Number(order.sellAmount), false) : undefined;
     if (over) {
       close('cancelled');
-      return { refused: { text: over + words(u).noOrder, buttons: [[{ text: words(u).b.limits, data: 'rules' }], desk.toMenu(u)] } };
+      return { refused: { text: words(u).noOrder + over, why: over, buttons: [[{ text: words(u).b.changeLimit, data: 'rules' }, ...desk.toMenu(u)]] } };
     }
     return way.hear(u, { ...ofOrder(order, word), state: 'handed' }) ? undefined : 'order-taken';
   }
@@ -130,13 +132,14 @@ export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, 
     // The card in the chat still asks for an approval until something takes its place.
     const open = from === 'handed';
     const card = open ? { replaces: orderId } : {};
+    const onwards: Button[] = [{ text: w.b.balance, data: `${BELOW}bal` }, { text: w.b.menu, data: `${BELOW}menu` }];
     switch (word.state) {
       case 'unknown':
-        return [{ text: w.unknownOutcome(c, arrived), ...card }];
+        return [{ text: w.unknownOutcome(c, order.side, arrived), buttons: [onwards], ...card }];
       case 'failed':
-        return [{ text: w.failed(reason), buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], [{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]], ...card }];
+        return [{ text: w.failed(c, order.side, reason), buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], onwards], ...card }];
       case 'done':
-        return [{ ...done(u, order.side, order.symbol, said.paid!.amount, said.got!.amount, { first, hash: word.hash }), ...card }];
+        return [{ ...done(u, order.side, order.symbol, said.paid!.amount, said.got!.amount, { first, hash: word.hash, cost: order.cost }), ...card }];
       default:
         // Found again after a long silence: the chat has been told before that it is on its way.
         return open ? [{ text: w.sent(c, order.side), ...card }] : [];

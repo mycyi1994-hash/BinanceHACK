@@ -300,7 +300,7 @@ describe('what a person wants gone', () => {
 
   it('so are the keys and addresses of an account that is no longer watched, or that gave way to another one', async () => {
     const off = await running();
-    expect(text(off.engine.stopWatching(HER))).toContain('I deleted its see-only keys');
+    expect(text(off.engine.stopWatching(HER))).toContain('I deleted its view-only keys');
     const swapped = await running();
     const next = newAccount();
     swapped.engine.onAccount(HER, next, { swap: true });

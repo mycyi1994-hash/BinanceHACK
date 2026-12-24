@@ -43,7 +43,7 @@ describe('a sentence the bot is not sure about', () => {
     const asked = await say('buy 10 pepe pronto');
     expect(said(asked)).toContain('Did I read that right?');
     expect(said(asked)).toContain('Buy Pepe (PEPE) for 10 USDT');
-    expect(said(asked)).toContain('What I do not know: “pronto”');
+    expect(said(asked)).toContain('Words I do not know: “pronto”');
     expect(waiting(store)).toEqual([]);
     expect(said(await press('drop'))).toContain('Cancelled');
     expect(waiting(store)).toEqual([]);
@@ -173,7 +173,7 @@ describe('what is never made into an order', () => {
     const { store, say } = await talk();
     const px = PRACTICE_PRICES.WBNB;
     for (const text of [`buy bnb at ${Math.round(px * 0.9)}`, `sell bnb when it is above ${Math.round(px * 1.2)}`, 'buy pepe if it drops 10%']) {
-      expect(said(await say(text)), text).toMatch(/I never trade by myself[\s\S]+(I will tell you|Alert)/);
+      expect(said(await say(text)), text).toMatch(/^I never trade by myself\. I tell you as soon as the price is there, and then you decide\.\n\n(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n/);
     }
     expect(store.user(ME).alerts).toHaveLength(3);
     expect(waiting(store)).toEqual([]);
@@ -191,7 +191,7 @@ describe('what is never made into an order', () => {
   it('a second order, another currency, another day, a wish to be traded for', async () => {
     const { store, say } = await talk();
     expect(said(await say('buy 5 pepe and 10 tesla'))).toContain('One order at a time');
-    expect(said(await say('buy 5000 won of pepe'))).toContain('I count in USDT');
+    expect(said(await say('buy 5000 won of pepe'))).toContain('All amounts are in USDT');
     expect(said(await say('buy 10 pepe tomorrow'))).toContain('every day, every week or every month');
     expect(said(await say('trade for me'))).toContain('I never trade by myself');
     expect(waiting(store)).toEqual([]);

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Engine } from '../src/bot/engine.js';
+import { Engine, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
@@ -267,7 +267,7 @@ describe('telegram wiring', () => {
     expect(order.messageId).toBe(card.id);
     await hear(tap(buttons()[0].callback_data, card.id));
     expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: card.id } });
-    expect(calls.at(-1)!.payload.text).toContain('You bought');
+    expect(calls.at(-1)!.payload.text).toContain('Your purchase is done');
   });
 
   it('speaks Korean to someone whose Telegram is Korean, and starts practice straight from a link', async () => {
@@ -341,7 +341,7 @@ describe('telegram wiring', () => {
       u.cash = 100;
     });
     await hear(text('buy 50 tesla'));
-    expect(buttons()[0]).toMatchObject({ text: 'Approve on my phone', style: 'success' });
+    expect(buttons()[0]).toMatchObject({ text: 'Approve in my wallet', style: 'success' });
     expect(buttons()[0].web_app.url).toMatch(/^https:\/\/example\.test\/\?order=[A-Za-z0-9_-]+$/);
     await hear(text('deposit'));
     expect(buttons()[0]).toEqual({ text: 'Open the deposit screen', web_app: { url: 'https://example.test/?screen=deposit' }, style: 'primary' });
@@ -550,7 +550,7 @@ describe('telegram wiring', () => {
       const { message_id } = Object.values(update as object)[1];
       expect(calls.map((c) => c.method), name).toEqual(['deleteMessage', 'sendMessage']);
       expect(calls[0].payload, name).toEqual({ chat_id: 5, message_id });
-      expect(calls[1].payload.text, name).toContain('That looked like the secret words of an account');
+      expect(calls[1].payload.text, name).toContain('That looked like secret words. I deleted your message');
     }
     for (let i = 0; i < 25; i++) await hear(text('menu'));
     expect(sent().at(-1)!.payload.text).toContain('a lot at once');
@@ -651,6 +651,12 @@ describe('telegram wiring', () => {
     expect(quiet.sent()).toEqual([]);
   });
 
+  it('lets what can wait arrive without a sound', async () => {
+    const { announce, sent } = setup();
+    for (const quiet of [true, false, undefined]) await announce(5, { text: 'x', quiet }, true, () => true);
+    expect(sent().map((c) => c.payload.disable_notification)).toEqual([true, undefined, undefined]);
+  });
+
   it('answers every command it lists', async () => {
     const { bot, hear, calls, engine, sent } = setup();
     await engine.onStart(5, 'practice');
@@ -664,6 +670,20 @@ describe('telegram wiring', () => {
 });
 
 describe('what the bot sends on its own', () => {
+  it('goes out with its covers, and the answer to whoever is looking at the chat without any', async () => {
+    const { hear, announce, send, sent } = setup();
+    const half: Reply = { text: 'Come in: <tg-spoiler>5 <b>USDT</b></tg-spoiler>, and <tg-spoiler>1 PEPE</tg-spoiler>' };
+    await announce(5, half, true, () => true);
+    expect(sent().at(-1)!.payload.text).toBe(half.text);
+    await send(5, [half, half]);
+    expect(sent().slice(-2).map((c) => c.payload.text)).toEqual(Array(2).fill('Come in: 5 <b>USDT</b>, and 1 PEPE'));
+    // The receipt of a trade that was approved right here, in the chat.
+    await hear(text('/start practice'));
+    await hear(text('buy 10 pepe'));
+    await hear(tap(sent().at(-1)!.payload.reply_markup.inline_keyboard[0][0].callback_data));
+    expect(sent().at(-1)!.payload.text).toMatch(/Your purchase is done<\/b>\n10 USDT → [\d,]+ PEPE\n/);
+  });
+
   it('turns the order’s own message into “on its way” and then into the result', async () => {
     const { hear, send, engine, store, calls, buttons } = setup({ miniAppUrl: 'https://example.test', mode: 'live' });
     engine.see(5, 'en');
@@ -681,7 +701,7 @@ describe('what the bot sends on its own', () => {
     // The result is news, so it comes as a message of its own and makes the phone ring.
     await send(5, phone.say(id, { state: 'done' }));
     expect(calls.at(-1)!.method).toBe('sendMessage');
-    expect(calls.at(-1)!.payload.text).toContain('You bought');
+    expect(calls.at(-1)!.payload.text).toContain('Your purchase is done');
 
     // An order put together with buttons stands in the message that was pressed.
     await hear(tap('buy:a:PEPE:10:r', 77));

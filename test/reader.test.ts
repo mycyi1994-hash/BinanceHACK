@@ -44,6 +44,7 @@ describe('reading an order', () => {
       ['get me 10 dollars of tesla', 'buy TSLAB 10'],
       ['ape 25 into floki!', 'buy FLOKI 25'],
       ['buy 20 bucks of NVDA', 'buy NVDAB 20'],
+      ['buy NVDA with 20 tether', 'buy NVDAB 20'],
       ['buy 1,000 usdt of bnb', 'buy WBNB 1000'],
       ['buy s&p 500 for 10', 'buy SPYB 10'],
       ['buy 10 $PEPE', 'buy PEPE 10'],

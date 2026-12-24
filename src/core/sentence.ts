@@ -152,7 +152,7 @@ const PHRASES: Array<[RegExp, string]> = [
   [/(\d) ?\/ ?(day|week|month)\b/g, '$1 §$2 '],
   // A number and its unit are one word.
   [/\$ (?=\d)/g, '$'],
-  [/(\d) (?=(?:달러|달라|딸라|불|usdt|usd|dollars?|bucks?|테더|%|퍼센트|프로|percent|pct|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|위안|파운드|shares?|coins?|tokens?|pieces?|units?)(?![a-z\d]))/g, '$1'],
+  [/(\d) (?=(?:달러|달라|딸라|불|usdt|usd|dollars?|bucks?|tether|테더|%|퍼센트|프로|percent|pct|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|위안|파운드|shares?|coins?|tokens?|pieces?|units?)(?![a-z\d]))/g, '$1'],
   [/(\d) (?=\$(?![\p{L}\d]))/gu, '$1'],
   [/(\d) (?=(?:개|주|원)(?=\s|어치|씩|만|을|를|으로|$))/g, '$1'],
   [/(\d) (?=(?:만|천|백)\s?(?:원|달러|불))/g, '$1'],
@@ -243,7 +243,7 @@ function tidy(raw: string): { text: string; broken: boolean } {
 // ---------- one word ----------
 
 const UNITS: Array<['cash' | 'percent' | 'count' | 'foreign', string]> = [
-  ['cash', '달러|달라|딸라|불|usdt|usd|dollars?|bucks?|테더|\\$'],
+  ['cash', '달러|달라|딸라|불|usdt|usd|dollars?|bucks?|tether|테더|\\$'],
   ['percent', '%|퍼센트|퍼|프로|percent|pct'],
   ['foreign', '(?:만|천|백)*원|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|엔|위안|파운드|€|£|¥|₩'],
   ['count', '개|주|k|m|shares?|coins?|tokens?|pieces?|units?|만(?:달러|불)?|천(?:달러|불)?|백(?:달러|불)?'],

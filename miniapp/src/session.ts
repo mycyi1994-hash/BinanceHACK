@@ -112,6 +112,7 @@ function tellLang(): void {
 }
 
 export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
+export const setCovered = (covered: boolean): Promise<void> => learn('/api/settings', { covered });
 
 let wishes = 0;
 /**
@@ -260,7 +261,7 @@ export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, [..
 
 // ---------- what the bot may watch ----------
 
-/** For each account of this phone the person whose bot was given the see-only keys. `off`: they do not want it to watch. */
+/** For each account of this phone the person whose bot was given the view-only keys. `off`: they do not want it to watch. */
 type Links = Record<string, { user: string; off: boolean }>;
 const links = () => (memory.read(LINKED_KEY) ?? {}) as Links;
 const linkOf = (wallet: Wallet) => links()[tail(wallet)];
@@ -288,7 +289,7 @@ export function otherWatched(): string | undefined {
 export type Link = 'none' | 'linked' | 'other';
 
 /**
- * Gives the bot what it needs to watch this account: its two addresses and the see-only keys.
+ * Gives the bot what it needs to watch this account: its two addresses and the view-only keys.
  * Whoever this Telegram belongs to sees everything that happens in it from then on, so it is only
  * called where the person was told that before, or has said yes to it. When the bot already watches
  * another account, nothing is replaced unless `replace` says so. Throws when the bot did not take it.

@@ -21,7 +21,7 @@ export function secretsOf(key: string): Record<string, string[]> {
     'the 24 words': [' ', ',', ', ', '","', '\\n'].flatMap((between) => Array.from({ length: 6 }, (_, i) => words.slice(i * 4, i * 4 + 4).join(between))),
   };
 }
-/** The see-only keys, which the bot is given. A search that does not find these finds nothing. */
+/** The view-only keys, which the bot is given. A search that does not find these finds nothing. */
 export const seeOnlyOf = (key: string): string[] => Object.values(viewKeysOf(keyringFromSeed(Uint8Array.from(Buffer.from(key.slice(2), 'hex')))));
 
 /** One request, all of it as text: the address, also as it was meant, what stands above, and the body byte by byte. */

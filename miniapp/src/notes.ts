@@ -35,7 +35,7 @@ export const noteOf = (hash: string | undefined): Note | undefined => (hash ? al
 
 /**
  * The past as the public record shows it, as far as this phone knows more of it than the account's
- * own records tell: what was paid without the fee, and whether it went to an ordinary address.
+ * own records tell: what was paid without the fee, and whether an ordinary address was at the other end.
  */
 export function inPublic(past: Step[]): Step[] {
   const notes = all();
@@ -44,7 +44,8 @@ export function inPublic(past: Step[]): Step[] {
     if (!n) return s;
     const { withFee, ...rest } = s;
     const paid = s.paid && typeof n.paid === 'number' ? { paid: { ...s.paid, amount: n.paid } } : { withFee };
-    return { ...rest, ...paid, ...(s.kind === 'out' && { open: n.kind !== 'hidden' }) };
+    // Money that another account on this phone has sent here was noted as a hidden payment.
+    return { ...rest, ...paid, ...(s.kind !== 'trade' && { open: n.kind !== 'hidden' }) };
   });
 }
 
