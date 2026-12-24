@@ -587,6 +587,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .limits h2 { font-size: min(2.6rem, 23vw); }
   .limits dt { font-size: min(1.4118rem, 11.4vw); }
   .cases dt { font-size: min(1.8rem, 12.6vw); }
+  /* The conversation keeps its share of the window, and the frame around it grows. */
+  .chat { height: auto; max-height: none; }
+  .log { flex: none; height: 62svh; }
   .chat-top b { font-size: min(1rem, 7vw); }
   .slips .paper .kv small { display: block; margin: 0; }
   .answer .paper .kv { flex-direction: column; gap: 2px; align-items: stretch; }
@@ -595,7 +598,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .questions summary, .else { gap: 12px; font-size: min(1.1176rem, 9vw); }
   .fine p + p { white-space: normal; }
   .keys button { flex: 1 0 auto; }
-  .chips button { max-width: 62vw; padding-block: 6px; white-space: normal; text-align: left; line-height: 1.2; }
+  .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; line-height: 1.2; }
   .row > div, .first .few > div { grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 50%), 1fr)); }
   tbody th { font-size: min(1.1765rem, 10vw); }
   tr > :last-child:not(:first-child) { display: none; }

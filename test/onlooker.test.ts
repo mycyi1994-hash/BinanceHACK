@@ -159,6 +159,19 @@ describe('looking up an address', () => {
     expect((await look()).past!.came.map((d) => d.got[0].amount)).toEqual([5, 4, 3]);
   });
 
+  it('says how many transfers it has read when there may be older ones, for each direction by itself', async () => {
+    // Strangers send coins to every address that is known. Sixty of them, and the first money is out of sight.
+    const gifts = (n: number) => Array.from({ length: n }, () => ({ from: SHOP, moves: [get(CAKE, 1, SHOP, { name: 'visit-us.example' })] }));
+    const first = { from: SHOP, moves: [get(contract('USDT'), 100)] };
+    const paid = { moves: [pay(contract('USDT'), 40)] };
+    expect((await world([first, paid, ...gifts(60)]).look()).past).toMatchObject({ came: [], cameOf: 60 });
+    expect((await world([first, paid, ...gifts(60)]).look()).past).not.toHaveProperty('didOf');
+    const few = (await world([first, paid, ...gifts(58)]).look()).past!;
+    expect([few.came.length, few.cameOf, few.didOf]).toEqual([1, undefined, undefined]);
+    const many = (await world(Array.from({ length: 60 }, () => paid)).look()).past!;
+    expect([many.did.length, many.cameOf, many.didOf]).toEqual([3, undefined, 60]);
+  });
+
   it('tells nothing of the crumbs that a trade leaves behind', async () => {
     const crumbs = [get(contract('USDT'), 0.00001), get(contract('WBNB'), 0.00001)];
     const { look } = world([{ moves: [pay(contract('USDC'), 25), get(CAKE, 8.1, SHOP, { name: 'CAKE' }), ...crumbs] }, { moves: crumbs }]);

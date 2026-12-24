@@ -115,7 +115,19 @@ describe('the receipt of a sale', () => {
     // Nothing of it is on the chain, so there is no record to open.
     expect(labels(await trade('buy 50 pepe'))).toEqual([['What others see'], ['← Menu']]);
     w.prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.2);
-    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What the public record would show of a real trade\n/);
+    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What the public record would show of a real trade\n/);
+  });
+
+  it('leaves no gap between what was there, what was given and what is left', async () => {
+    const w = await chatOf();
+    await w.say('practice');
+    const trade = async (words: string) => said((await w.engine.approvePractice(7, (await w.say(words))[0].card!)).reply);
+    const n = (text: string, what: RegExp) => Number(what.exec(text)![1].replace(/,/g, ''));
+    const bought = await trade('buy 10 pepe');
+    expect(n(bought, /\n([\d.]+) USDT → /) + n(bought, /fee: ([\d.]+) USDT/) + n(bought, /to spend: ([\d.]+) USDT/)).toBeCloseTo(100, 6);
+    const sold = await trade('sell all pepe');
+    const all = n(sold, /\n([\d,]+) PEPE → /) + n(sold, /fee: ([\d,]+) PEPE/);
+    expect(Math.abs(all - n(bought, / → ([\d,]+) PEPE/))).toBeLessThanOrEqual(1);
   });
 
   it('shows below it what the public record shows: the person is a black bar', async () => {
@@ -410,24 +422,23 @@ describe('an order that repeats a number', () => {
     await w.read();
     w.news();
     const [all] = await w.say('sell all pepe');
-    expect(said(all)).toContain('👁️ <b>This is exactly as much as was bought, so a stranger can match the two records.</b>');
-    expect(said(all)).not.toContain('could easily link this to you');
+    expect(said(all)).toContain('👁️ <b>Hard to link to you.</b> But this is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.');
     expect(labels(all)).toEqual([['Approve in my wallet'], ['Sell nearly all instead'], ['Cancel']]);
     const [most] = await w.press(presses(all)[1]!);
     expect(w.store.order(most.card!)).toMatchObject({ side: 'sell', sellAmount: '2500000' });
-    expect(said(most)).not.toContain('👁️');
+    expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
     // Two trades one after the other also belong together, but as long as nothing leads to the person there is nothing to warn of.
     w.account.trade(['USDT', 30], ['WBNB', 0.04]);
     await w.read();
     w.wait(3 * MINUTE);
     await w.read();
-    expect(said((await w.say('buy 10 tesla'))[0])).not.toContain('👁️');
-    // Nor of spending all the cash that is left: so many people trade in USDT that such a sum fits by chance.
+    expect(said((await w.say('buy 10 tesla'))[0])).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
+    // Spending all the cash that is left is worth a word. So many people trade in USDT that such a sum also fits by chance.
     w.engine.setRule(7, 'maxPerTrade', null);
     w.engine.setRule(7, 'maxPerDay', null);
     const [rest] = await w.say('buy 944 tesla');
     expect(said(rest)).toContain('<b>Buy Tesla');
-    expect(said(rest)).not.toContain('👁️');
+    expect(said(rest)).toMatch(/👁️ <b>A lucky guess could link it to you\.<\/b> .*All that was left of what came in\.$/);
   });
 });
 
@@ -460,7 +471,8 @@ describe('what others see', () => {
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait a while after you add money.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Do not sell or send exactly what you bought, or exactly half of it.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
+        'To hide better', '• Wait a while after you add money. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
+        '• Do not sell or send exactly what you bought, or exactly half of it.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
     });

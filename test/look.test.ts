@@ -46,6 +46,13 @@ describe('an address that somebody looks up', () => {
     expect(told({ sent: 3 }, {}, 'ko')).toMatch(/들어온 돈 찾은 것 없음 거래와 송금 찾은 것 없음 지금 가진 것 찾은 것 없음 /);
   });
 
+  it('where only the newest transfers were read, it does not say that there is nothing', () => {
+    const past = { since: NOW - 40 * DAY, did: [], came: [] };
+    expect(told({ past: { ...past, cameOf: 60 } })).toMatch(/Money in None in the last 60 transfers Trades and payments None found /);
+    expect(told({ past: { ...past, didOf: 60 } }, {}, 'ko')).toMatch(/들어온 돈 찾은 것 없음 거래와 송금 최근 이체 60건에는 없음 /);
+    expect(told({ past: { ...past, cameOf: 60, came: [{ at: NOW - DAY, paid: [], got: [{ symbol: 'USDT', amount: 5 }] }] } })).not.toMatch(/transfers/);
+  });
+
   it('dollars are written like money, and coins as they are counted', () => {
     expect(told({ holds: [{ symbol: 'USDT', amount: 57.3 }, { symbol: 'PEPE', amount: 1_000_000 }] })).toMatch(/Holds now 57\.30 USDT 1,000,000 PEPE Worth At least \$61\.30 /);
   });

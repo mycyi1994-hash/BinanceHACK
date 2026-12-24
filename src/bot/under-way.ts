@@ -4,7 +4,7 @@
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
 import { type Leg, CASH_SYMBOL, isNameless } from '../core/config.js';
-import { type Step, missingIn, recent } from '../core/trail.js';
+import { type Step, addedUp, missingIn, recent } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Going, Order, Stand, UserRecord } from './records.js';
 
@@ -52,8 +52,13 @@ const stepOf = (g: Going, shown?: Step): Step => ({
   ...(g.open !== undefined ? { open: g.open } : !g.paid && !g.unasked ? { open: true } : {}),
 });
 
-/** The real account's past: what the chain has shown, and what the phone says is done and the chain will show in a moment. */
-export const pastOf = (u: UserRecord): Step[] => recent([...(u.trail ?? []), ...(u.going ?? []).filter((g) => g.state === 'done').map((g) => stepOf(g))]);
+/** What the phone says is done and the chain will show in a moment. */
+const soonShown = (u: UserRecord): Step[] => (u.going ?? []).filter((g) => g.state === 'done').map((g) => stepOf(g));
+/** The real account's past: what the chain has shown, and what it will show in a moment. */
+export const pastOf = (u: UserRecord): Step[] => recent([...(u.trail ?? []), ...soonShown(u)]);
+/** What it has of a coin after all that. */
+export const haveOf = (u: UserRecord) => (symbol: string): number =>
+  (symbol === CASH_SYMBOL ? u.cash : (u.positions.find((p) => p.symbol === symbol)?.amount ?? 0)) + addedUp(soonShown(u))(symbol);
 
 export function underWay({ chain, clock, countBuy, store }: Desk) {
   /** A coin the bot does not know: the phone, which has AnomaPay's list of now, may call it by its name. */

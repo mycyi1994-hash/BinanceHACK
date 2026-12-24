@@ -1,13 +1,13 @@
-// How many hidden records AnomaPay holds on BNB Chain, now and at fixed moments before. AnomaPay's
-// contract counts them in the open, so anyone can read this without a key. More records means more
-// company to hide in.
+// How many hidden records AnomaPay holds on BNB Chain, now and at fixed moments before, and how much
+// money lies there. AnomaPay's contract counts the records in the open, and the money lies at one
+// address, so anyone can read both without a key. More of them means more company to hide in.
 //
 // Whoever runs the node that answers must not learn from the question whom it is about. All of
 // AnomaPay sees some fifteen steps a day, so asking "how many were there at 12:10, and how many at
 // 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
 // moments, whatever they did, and what was added between two of them is worked out here.
-import type { ChainSettings } from './config.js';
-import { type Fetch, MULTICALL, RECORD_NODES, TIME, apart, askNode, together } from './nodes.js';
+import { type ChainSettings, cashToken, numberOf } from './config.js';
+import { type Fetch, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
 
 /** How many blocks each node lets one question name. The second one lets nobody read everything twice in a row. */
 const NODES = [
@@ -19,10 +19,11 @@ const NODES = [
  * comes about every 0.45 seconds, so that is every half hour for a day, every two hours for a week
  * and every day for five weeks.
  */
+const A_DAY = 192_000;
 const GRID = [
   { every: 4_000, times: 48 },
   { every: 16_000, times: 84 },
-  { every: 192_000, times: 35 },
+  { every: A_DAY, times: 35 },
 ];
 /** The newest blocks are left out. A node that is a little behind the others does not know them yet. */
 const MARGIN = 200;
@@ -37,6 +38,8 @@ export function blocksAt(head: number): number[] {
 export interface Mark {
   at: number;
   total: number;
+  /** What everybody together had in AnomaPay then, by the names of the coins: the cash at every mark, and all coins at the newest and at one a day. */
+  there?: Record<string, number>;
 }
 
 const DAY = 86_400_000;
@@ -65,18 +68,25 @@ export function around(marks: Mark[], from: number, to: number): { inner?: Stret
   };
 }
 
-/** One question gives both: how many records AnomaPay's contract holds, its commitmentCount(), and the time of the block. */
-const question = (adapter: string) => together([[adapter, 'c44956d1'], [MULTICALL, TIME]]);
+type Asked = Pick<ChainSettings, 'chain' | 'protocolAdapterAddress' | 'forwarderAddress' | 'tokens'>;
+type Block = number | 'latest';
+/** The coins to ask for: now and once a day all of them, whatever anybody holds, and in between the cash alone. */
+const coinsAt = (chain: Asked, block: Block) => (block === 'latest' || block % A_DAY === 0 ? chain.tokens : [cashToken(chain)]);
+/** One question gives all of it: how many records AnomaPay's contract holds, its commitmentCount(), the time of the block, and how much lies there. */
+const question = (chain: Asked, block: Block) => together([[chain.protocolAdapterAddress, 'c44956d1'], [MULTICALL, TIME], ...coinsAt(chain, block).map((t) => balanceAt(t.address, chain.forwarderAddress))]);
 /** What there was at one block. No mark: AnomaPay's contract was not there yet. */
 interface Reading {
   block: number;
   mark?: Mark;
 }
-function read(answer: unknown): Reading {
-  const { block, said: [total, at] } = apart(answer, 2);
+function read(answer: unknown, chain: Asked, asked: Block): Reading {
+  const coins = coinsAt(chain, asked);
+  const { block, said: [total, at, ...sums] } = apart(answer, 2 + coins.length);
   if (!total) return { block };
   if (total.length !== 64 || at.length !== 64) throw new Error('a node answered with something else');
-  return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`) } };
+  // A coin that was not there yet has nothing to say. Then nothing is known of it. Five figures are plenty, and quickly sent to a phone.
+  const there = coins.flatMap((t, i) => (sums[i].length === 64 ? [[t.symbol, Number(numberOf(BigInt(`0x${sums[i]}`), t).toPrecision(5))] as const] : []));
+  return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`), there: Object.fromEntries(there) } };
 }
 
 /** The counts are read again when they are older than this: a clock that strikes every ten minutes always finds them so. */
@@ -95,7 +105,7 @@ export interface CrowdReaderOptions {
 }
 
 export class CrowdReader {
-  /** What was counted before, and of which contract. The past does not change, so it is asked for once. */
+  /** What was counted before, and of which contracts. The past does not change, so it is asked for once. */
   private known = new Map<number, Mark | undefined>();
   private of = '';
   private last?: { marks: Mark[]; at: number };
@@ -106,7 +116,7 @@ export class CrowdReader {
   private nodes: typeof NODES;
   private now: () => number;
 
-  constructor(private chain: Pick<ChainSettings, 'protocolAdapterAddress'>, private o: CrowdReaderOptions = {}) {
+  constructor(private chain: Asked, private o: CrowdReaderOptions = {}) {
     this.fetchFn = o.fetchFn ?? ((input, init) => fetch(input, init));
     this.nodes = o.nodes ?? NODES;
     this.now = o.now ?? Date.now;
@@ -156,9 +166,10 @@ export class CrowdReader {
   private async count(): Promise<Mark[]> {
     const given = await this.handed();
     if (given) return given;
-    // AnomaPay may move to a new contract while the bot runs.
-    if (this.of !== this.chain.protocolAdapterAddress) this.known.clear();
-    this.of = this.chain.protocolAdapterAddress;
+    // AnomaPay may move to new contracts while the bot runs.
+    const of = `${this.chain.protocolAdapterAddress} ${this.chain.forwarderAddress}`;
+    if (this.of !== of) this.known.clear();
+    this.of = of;
     const [{ block: head, mark: newest }] = await this.ask(['latest']);
     if (!newest) throw new Error('there is no such contract');
     this.o.onTime?.(newest.at);
@@ -177,7 +188,7 @@ export class CrowdReader {
   }
 
   /** The same node answers for all of these blocks, or the next one does. */
-  private async ask(blocks: Array<number | 'latest'>): Promise<Reading[]> {
+  private async ask(blocks: Block[]): Promise<Reading[]> {
     let failure: unknown;
     for (const { url, most } of this.nodes) {
       const parts = Array.from({ length: Math.ceil(blocks.length / most) }, (_, i) => blocks.slice(i * most, (i + 1) * most));
@@ -190,11 +201,10 @@ export class CrowdReader {
     throw failure;
   }
 
-  private async askNode(url: string, blocks: Array<number | 'latest'>): Promise<Reading[]> {
-    const data = question(this.chain.protocolAdapterAddress);
-    const answers = await askNode(url, blocks.map((b) => ({ method: 'eth_call', params: [{ to: MULTICALL, data }, b === 'latest' ? b : `0x${b.toString(16)}`] })), this.fetchFn);
+  private async askNode(url: string, blocks: Block[]): Promise<Reading[]> {
+    const answers = await askNode(url, blocks.map((b) => ({ method: 'eth_call', params: [{ to: MULTICALL, data: question(this.chain, b) }, b === 'latest' ? b : `0x${b.toString(16)}`] })), this.fetchFn);
     return blocks.map((block, i) => {
-      const reading = read(answers[i]);
+      const reading = read(answers[i], this.chain, block);
       // A node without the past answers for the present and does not say so.
       if (block !== 'latest' && reading.block !== block) throw new Error('a node answered for another block');
       return reading;

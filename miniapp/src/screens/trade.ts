@@ -6,8 +6,8 @@ import { lastTrade } from '../../../src/core/trail';
 import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
 import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
-import { type Look, marketOf } from '../session';
-import { state, t } from '../state';
+import { type Look, countFor, marketOf } from '../session';
+import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
 import { blank, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
@@ -110,6 +110,8 @@ export function trade(first: Side, wanted?: string): Screen {
       }),
     );
     page.on('add', () => go(deposit));
+    // So that whoever is quick reads, too, how well they are hidden. With real money no public node may learn that a trade is near.
+    if (state.practice) void countFor(purse());
     page.on('see', () => go(review({ side, symbol, wanted: wantedOf(entry), shown: numberOf(entry.amount.units, giving), practice: !!state.practice })));
     if (!costs) {
       void marketOf(chain, [symbol]).then((m) => {

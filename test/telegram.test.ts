@@ -48,11 +48,11 @@ const refusal = (method: string, { text, parse_mode, reply_markup }: any): Answe
   return why ? { ok: false, error_code: 400, description: `Bad Request: ${why}` } : undefined;
 };
 
-function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
-  const store = new Store();
+function setup(o: { store?: Store; miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
+  const store = o.store ?? new Store();
   const prices = new MadeUpPrices();
   const engine = new Engine({ store, sealer: new Sealer(), chain: chainOf(SNAPSHOT), prices, mode: o.mode ?? 'practice', miniAppUrl: o.miniAppUrl });
-  const { bot, send, announce, idle } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: o.apartMs ?? 0 });
+  const { bot, send, announce, idle, moved } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: o.apartMs ?? 0 });
   /** Something arrives from Telegram, and everything it leads to is done. */
   const hear = async (update: unknown) => {
     await bot.handleUpdate(update as never);
@@ -70,7 +70,7 @@ function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: L
     return (special ?? { ok: true, result: call.id ? { message_id: call.id } : true }) as never;
   });
   const buttons = () => (calls.filter((c) => c.payload.reply_markup).at(-1)?.payload.reply_markup.inline_keyboard ?? []).flat() as any[];
-  return { bot, hear, idle, send, announce, calls, store, engine, prices, buttons, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') };
+  return { bot, hear, idle, moved, send, announce, calls, store, engine, prices, buttons, sent: () => calls.filter((c) => c.method === 'sendMessage' || c.method === 'editMessageText') };
 }
 
 describe('a Telegram that does not answer', () => {
@@ -456,6 +456,61 @@ describe('telegram wiring', () => {
     const english = setup({ miniAppUrl: 'https://example.test' });
     await english.hear(text('/start'));
     expect(english.calls.some((c) => c.method === 'setChatMenuButton')).toBe(false);
+  });
+
+  describe('when the bot has moved to another address, the wallet button of a chat', () => {
+    const [OLD, NEW] = ['https://old.test', 'https://new.test'];
+    /** Three people have a button of their own. The third has gone back to English, and a fourth never had one. */
+    const before = async () => {
+      const w = setup({ miniAppUrl: OLD });
+      await w.hear(text('/start', { lang: 'ko' }));
+      for (const id of [6, 7, 8]) w.engine.see(id, 'en');
+      for (const [id, lang] of [[6, 'ko'], [7, 'en']] as const) w.store.update(id, (x) => void Object.assign(x, { lang, buttonLang: lang, buttonUrl: OLD }));
+      return w.store;
+    };
+    const buttonsOf = (w: ReturnType<typeof setup>) => w.calls.filter((c) => c.method === 'setChatMenuButton').map((c) => [c.payload.chat_id, c.payload.menu_button.text, c.payload.menu_button.web_app.url]);
+
+    it('is made anew for everybody, also for those who write nothing, once', async () => {
+      const w = setup({ miniAppUrl: NEW, store: await before() });
+      await w.moved();
+      const all = [[5, '지갑', `${NEW}/`], [6, '지갑', `${NEW}/`], [7, 'Wallet', `${NEW}/`]];
+      expect(buttonsOf(w)).toEqual(all);
+      await w.moved();
+      await w.hear(text('/start', { lang: 'ko' }));
+      expect(buttonsOf(w)).toEqual(all);
+    });
+
+    it('is made anew with the next word of somebody, too', async () => {
+      const w = setup({ miniAppUrl: NEW, store: await before() });
+      await w.hear(text('/start', { lang: 'ko' }));
+      expect(buttonsOf(w)).toEqual([[5, '지갑', `${NEW}/`]]);
+    });
+
+    it('is not held up by a chat that is closed, and waits for those who have blocked the bot', async () => {
+      const store = await before();
+      store.update(7, (x) => (x.blocked = true));
+      const w = setup({ miniAppUrl: NEW, store, answer: (method, p) => (method === 'setChatMenuButton' && p.chat_id === 5 ? { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } : undefined) });
+      await w.moved();
+      expect(buttonsOf(w).map(([id]) => id)).toEqual([5, 6]);
+      expect(store.user(6).buttonUrl).toBe(NEW);
+      expect(store.user(5).buttonUrl).toBe(OLD);
+    });
+
+    it('is tried again later when Telegram does not answer', async () => {
+      const w = setup({ miniAppUrl: NEW, store: await before(), answer: (method, _, nth) => (method === 'setChatMenuButton' && nth === 1 ? { ok: false, error_code: 502, description: 'Bad Gateway' } : undefined) });
+      await expect(w.moved()).rejects.toThrow('Bad Gateway');
+      await w.moved();
+      expect(buttonsOf(w).map(([id]) => id)).toEqual([5, 6, 6, 7]);
+    });
+
+    it('does not bring somebody back who is forgotten in the meantime', async () => {
+      const w = setup({ miniAppUrl: NEW, store: await before() });
+      const going = w.moved();
+      w.store.remove(6);
+      await going;
+      expect(buttonsOf(w).map(([id]) => id)).toEqual([5, 7]);
+      expect(w.store.has(6)).toBe(false);
+    });
   });
 
   it('gives the wallet button its first name back when somebody is forgotten, and meets them anew with their next word', async () => {

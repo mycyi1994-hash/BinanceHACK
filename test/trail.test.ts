@@ -343,11 +343,16 @@ describe('the words for it', () => {
     // Hidden well, but the same number stands in two records. That is worth a word also then.
     const twice = [before(8 * 24 * 60, 60, true), { ...five, at: NOW - 3 * DAY }];
     expect(ahead(twice, { kind: 'trade', paid: five.got, got: usdt(5.4) }, { marks: counts(100) })).toEqual([
-      ['Hard to link to you.', 'This is exactly as much as was bought, so a stranger can match the two records.'], ['누가 했는지 알기 어렵습니다.', '산 수량과 똑같은 수량입니다. 그래서 남이 두 기록을 맞춰 볼 수 있습니다.'],
+      ['Hard to link to you.', 'But this is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.'],
+      ['누가 했는지 알기 어렵습니다.', '다만 산 수량과 똑같은 수량이라서, 산 사람과 판 사람이 같다는 것은 누구나 알 수 있습니다.'],
     ]);
     // Selling just what was bought leads to that purchase, and from there to nobody: no money is known to have come in.
     const same = ahead([{ ...five, at: NOW - 5 * DAY }], { kind: 'trade', paid: five.got, got: usdt(5.4) });
-    expect(same).toEqual([['This is exactly as much as was bought, so a stranger can match the two records.', ''], ['산 수량과 똑같은 수량입니다. 그래서 남이 두 기록을 맞춰 볼 수 있습니다.', '']]);
+    expect(same).toEqual([['This is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.', ''], ['산 수량과 똑같은 수량이라서, 산 사람과 판 사람이 같다는 것은 누구나 알 수 있습니다.', '']]);
+    // Exactly what a sale has brought is traded on, or sent to somebody: one person did both, whoever that is.
+    const sale = [{ kind: 'trade' as const, at: NOW - 3 * DAY, paid: pepe(4_612_345), got: usdt(19.87) }];
+    expect(ahead(sale, { ...five, paid: usdt(19.87) }).map(([head]) => head)).toEqual(['This is exactly as much as the sale brought, so everyone can tell that both trades are by the same person.', '판 돈과 똑같은 금액이라서, 두 거래를 같은 사람이 했다는 것은 누구나 알 수 있습니다.']);
+    expect(ahead(sale, { kind: 'out', paid: usdt(19.87) }).map(([head]) => head)).toEqual(['This is exactly as much as the sale brought, so everyone can tell that the payment and that trade are by the same person.', '판 돈과 똑같은 금액이라서, 그 거래를 한 사람이 보냈다는 것은 누구나 알 수 있습니다.']);
   });
 
   it('say what a verdict rests on, one way or the other or both', () => {

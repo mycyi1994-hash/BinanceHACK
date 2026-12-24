@@ -1,4 +1,6 @@
 // Stand-ins for the count of hidden records.
+import { type Hex, decodeFunctionData, encodeFunctionResult, pad, parseAbi, toHex } from 'viem';
+import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
 
 const HALF_AN_HOUR = 1_800_000;
@@ -13,25 +15,44 @@ export const counter = (now: () => number, since: number, perHour: number): { re
   },
 });
 
-const word = (n: number) => n.toString(16).padStart(64, '0');
+const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
+const { tokens } = chainOf(SNAPSHOT);
+const number = (n: number | bigint): Hex => pad(toHex(BigInt(n)), { size: 32 });
 
 /**
  * Nodes of a chain whose newest block is `head()`, with a time and a count for every block; no count
- * where AnomaPay's contract was not there yet. Notes who was asked for which blocks.
+ * where AnomaPay's contract was not there yet. `there`: how much of a coin lies in AnomaPay at a
+ * block, a million of each unless it says so. Notes who was asked for which blocks, for which coins
+ * at each of them, and whose.
  */
-export function nodes(o: { head: () => number; at: (block: number) => number; total: (block: number) => number | undefined }) {
-  const asked: Array<{ url: string; contract: string; blocks: Array<number | 'latest'> }> = [];
+export function nodes(o: { head: () => number; at: (block: number) => number; total: (block: number) => number | undefined; there?: (symbol: string, block: number) => number | undefined }) {
+  const asked: Array<{ url: string; contract: string; blocks: Array<number | 'latest'>; coins: string[][]; whose: string[] }> = [];
   const down = new Set<string>();
   /** Nodes that keep only the newest state: they answer for that and do not say so. */
   const forgetful = new Set<string>();
   const fetchFn = (async (url: string, init: { body: string }) => {
-    const calls = JSON.parse(init.body) as Array<{ id: number; method: string; params: [{ to: string; data: string }, string] }>;
-    asked.push({ url, contract: `0x${calls[0].params[0].data.slice(10 + 64 * 4 + 24, 10 + 64 * 5)}`, blocks: calls.map(({ params }) => (params[1] === 'latest' ? 'latest' : Number(params[1]))) });
+    const calls = (JSON.parse(init.body) as Array<{ id: number; method: string; params: [{ to: string; data: Hex }, string] }>).map(({ id, params: [{ data }, at] }) => {
+      const parts = decodeFunctionData({ abi: TOGETHER, data }).args[0].map(({ target, callData }) => ({ target: target.toLowerCase(), callData, coin: tokens.find((t) => t.address.toLowerCase() === target.toLowerCase()) }));
+      return { id, parts, asked: at === 'latest' ? at : Number(at) };
+    });
+    const parts = calls.flatMap((c) => c.parts);
+    asked.push({
+      url,
+      contract: parts.find((p) => p.callData === '0xc44956d1')!.target,
+      blocks: calls.map((c) => c.asked as number | 'latest'),
+      coins: calls.map((c) => c.parts.flatMap((p) => p.coin?.symbol ?? [])),
+      whose: [...new Set(parts.filter((p) => p.coin).map((p) => `0x${p.callData.slice(34)}`))],
+    });
     if (down.has(url)) return new Response('busy', { status: 503 });
-    const answers = calls.map(({ id, params }) => {
-      const block = params[1] === 'latest' || forgetful.has(url) ? o.head() : Number(params[1]);
-      const [total, at] = [o.total(block), Math.floor(o.at(block) / 1000)];
-      return { id, result: `0x${(total === undefined ? [block, 64, 2, 64, 96, 0, 32, at] : [block, 64, 2, 64, 128, 32, total, 32, at]).map(word).join('')}` };
+    const answers = calls.map((c) => {
+      const block = c.asked === 'latest' || forgetful.has(url) ? o.head() : Number(c.asked);
+      const said = c.parts.map(({ callData, coin }): Hex => {
+        if (callData === '0x0f28c97d') return number(Math.floor(o.at(block) / 1000));
+        if (!coin) return o.total(block) === undefined ? '0x' : number(o.total(block)!);
+        const lies = o.there ? o.there(coin.symbol, block) : 1e6;
+        return lies === undefined ? '0x' : number(BigInt(Math.round(lies * 1e4)) * 10n ** BigInt(coin.decimals - 4));
+      });
+      return { id: c.id, result: encodeFunctionResult({ abi: TOGETHER, result: [BigInt(block), said] }) };
     });
     // The answers of a batch may come in any order, and one alone without a list, as bsc.api.pocket.network does it.
     return new Response(JSON.stringify(answers.length === 1 && url !== 'http://two' ? answers[0] : answers.reverse()));

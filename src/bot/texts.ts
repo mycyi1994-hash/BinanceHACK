@@ -132,7 +132,7 @@ const en = {
   accountOpen:
     '✅ <b>Your account is open (step 1 of 3)</b>\n\n' +
     'The key that moves money is on this phone and nowhere else. I hold view-only keys. They show me everything that happens in this account, so I can warn you in time, but I can never spend your money.\n\n' +
-    '<b>Next:</b> write down your 24 words. If you lose this phone, they are the only way back to your money. Then put in a little USDT.',
+    '<b>Next:</b> write down your 24 words. If this phone or this bot is ever gone, they are the only way back to your money. Then put in a little USDT.',
   accountHere:
     '✅ <b>I am now watching this account</b>\n\n' +
     'It is the one that is open in your wallet. I hold view-only keys. They show me everything that happens in it, so I can warn you in time, but I can never spend your money.\n\n' +
@@ -235,7 +235,7 @@ const en = {
       '<b>Who can use it?</b>\n\nAdults (18+), for personal use, wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.\n\n' +
       'Nobody asks for a name, an email or papers.',
     gone:
-      '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. With your 24 words the wallet opens in any browser, without me.\n\n' +
+      '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. Your 24 words open the same account in any browser, without me. Without them it would be out of reach, because inside Telegram only this bot can get at the key on your phone.\n\n' +
       'If AnomaPay stops: nobody can trade or take money out until it runs again. In November 2026 it froze accounts for a time while a fault was being repaired. Put in only what you can wait for.',
     stocks:
       '<b>Are the stock tokens real shares?</b>\n\nNo. Each is a token made to follow the share price, not the share itself.\n\n' +
@@ -309,7 +309,8 @@ const en = {
   done: (side: 'buy' | 'sell') => `✅ <b>Your ${side === 'buy' ? 'purchase' : 'sale'} is done</b>`,
   /** `change`: of a sale, against what the coins had cost. */
   receipt: (r: RecordLine, change?: number) => cover(swapOf(r) + (change === undefined ? '' : `, ${percent(change)} compared with what you paid`)),
-  cashLeft: (money: number) => `\nLeft to spend: ${cover(have(money))}`,
+  /** `fee`: without it the numbers would not add up. */
+  cashLeft: (fee: string, money: number) => `\nAnomaPay fee: ${cover(fee)}\nLeft to spend: ${cover(have(money))}`,
   /** What everybody can read of it. */
   inPublic: (practice: boolean) => `\n\n👁️ ${practice ? 'What the public record would show of a real trade' : 'What the public record shows'}\n<blockquote>Coin, amount, time: public\nTrader: ${bar('hidden')}</blockquote>`,
   whoseBar: 'With an ordinary trading bot, your wallet address would be where the black bar is.',
@@ -385,9 +386,7 @@ const en = {
     left: (n: number) => `\n… and ${n} more. The wallet shows them all.`,
     hidden: `\n\nTrader, balance: ${bar('hidden')}`,
     practice: '\n\n<i>The first pretend money counts as put in a week ago. Practice never reaches the public record.</i>',
-    /** Said of an order before it is made. */
-    ahead: 'A stranger could easily link this to you.',
-    better: '<blockquote expandable><b>To hide better</b>\n• Wait a while after you add money.\n• Trade round amounts such as 5, 10, 25 or 50.\n• Do not sell or send exactly what you bought, or exactly half of it.\n• Never send money back to the wallet it came from.\n\nI count records, not people: one busy person can leave many.</blockquote>',
+    better: '<blockquote expandable><b>To hide better</b>\n• Wait a while after you add money. Once is enough, not before every trade.\n• Trade round amounts such as 5, 10, 25 or 50.\n• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.\n• Do not sell or send exactly what you bought, or exactly half of it.\n• Choose coins that other users have in AnomaPay, too.\n• Never send money back to the wallet it came from.\n\nI count records, not people: one busy person can leave many.</blockquote>',
   },
   /** Is the person's own address in the public record of their last trade? */
   search: {
@@ -548,7 +547,7 @@ const ko: Words = {
   accountOpen:
     '✅ <b>계좌가 생겼습니다 (3단계 중 1단계)</b>\n\n' +
     '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 움직일 수는 없습니다.\n\n' +
-    '<b>다음:</b> 24개 단어를 적어 두세요. 폰을 잃어버리면 이 단어로만 돈을 되찾을 수 있습니다. 그다음 USDT를 조금 넣어 보세요.',
+    '<b>다음:</b> 24개 단어를 적어 두세요. 폰이나 이 봇이 없어지면 이 단어로만 돈을 되찾을 수 있습니다. 그다음 USDT를 조금 넣어 보세요.',
   accountHere:
     '✅ <b>이제부터 이 계좌를 지켜봅니다</b>\n\n' +
     '지금 지갑에 열려 있는 계좌입니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 움직일 수는 없습니다.\n\n' +
@@ -646,7 +645,7 @@ const ko: Words = {
       '<b>누가 쓸 수 있나요?</b>\n\n만 18세 이상이 개인 용도로 쓸 수 있고, AnomaPay가 서비스하는 곳이어야 합니다. 예를 들어 미국에서는 안 됩니다. 연습은 어디서나 됩니다.\n\n' +
       '이름도, 이메일도, 신분증도 묻지 않습니다.',
     gone:
-      '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 지갑을 열 수 있습니다.\n\n' +
+      '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 같은 계좌를 엽니다. 단어가 없으면 돈을 꺼낼 수 없습니다. 텔레그램 안에서는 이 봇만 폰에 있는 열쇠를 꺼낼 수 있기 때문입니다.\n\n' +
       'AnomaPay가 멈추면: 다시 돌 때까지는 아무도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치는 동안 한동안 계좌를 멈춘 일이 있었습니다. 기다릴 수 있는 돈만 넣으세요.',
     stocks:
       '<b>주식 토큰은 진짜 주식인가요?</b>\n\n아닙니다. 주가를 따라가도록 만든 토큰이지, 주식 그 자체는 아닙니다.\n\n' +
@@ -714,7 +713,7 @@ const ko: Words = {
     `⚠️ <b>${minutes}분이 지나도 확인되지 않습니다</b>\n${cover(step)}\n\n안 된 것으로 보고 그만 기다립니다. 실제로 가진 것은 잔고에서 볼 수 있습니다.`,
   done: (side) => `✅ <b>${side === 'buy' ? '구매' : '판매'}가 끝났습니다</b>`,
   receipt: (r, change) => cover(swapOf(r) + (change === undefined ? '' : `, 산 값보다 ${percent(change)}`)),
-  cashLeft: (money) => `\n남은 돈 ${cover(have(money))}`,
+  cashLeft: (fee, money) => `\nAnomaPay 수수료 ${cover(fee)}\n남은 돈 ${cover(have(money))}`,
   inPublic: (practice) => `\n\n👁️ ${practice ? '진짜 거래였다면 공개 기록에 남을 것' : '공개 기록에 남은 것'}\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: ${bar('가려짐')}</blockquote>`,
   whoseBar: '보통 거래 봇이었다면 검은 줄 자리에 지갑 주소가 적혔을 것입니다.',
   recordNote: '<i>공개 기록을 열면, 이 거래를 본 IP 주소를 BscScan이 알게 됩니다.</i>',
@@ -777,8 +776,7 @@ const ko: Words = {
     left: (n) => `\n… 그 밖에 ${n}개. 지갑에서 모두 볼 수 있습니다.`,
     hidden: `\n\n거래한 사람과 잔고: ${bar('가려짐')}`,
     practice: '\n\n<i>처음 받은 가짜 돈은 일주일 전에 넣은 것으로 쳤습니다. 연습은 공개 기록에 남지 않습니다.</i>',
-    ahead: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.',
-    better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',
+    better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요. 거래할 때마다가 아니라 한 번이면 됩니다.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 금액을 작게 하세요. AnomaPay에 코인마다 모두 얼마가 있는지는 누구나 봅니다.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 다른 이용자들도 AnomaPay에 가지고 있는 코인을 고르세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',
   },
   search: {
     result: (found) =>

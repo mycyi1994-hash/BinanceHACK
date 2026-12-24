@@ -3,7 +3,7 @@
 // All of it comes from public nodes, which answer the same to everybody.
 import { type ChainSettings, type Leg, isNameless, numberOf } from './config.js';
 import { inOnePiece } from './format.js';
-import { ADDRESS_NODES, BNB_OF, Busy, type Fetch, MULTICALL, PAST_NODE, type Question, apart, askNode, together, word } from './nodes.js';
+import { ADDRESS_NODES, BNB_OF, Busy, type Fetch, MULTICALL, PAST_NODE, type Question, apart, askNode, balanceAt, together, word } from './nodes.js';
 import { pause } from './patience.js';
 
 // ---------- what somebody has put into the field ----------
@@ -49,6 +49,9 @@ export interface Found {
     did: Deed[];
     /** And those in which money only came in. */
     came: Deed[];
+    /** So many transfers in that direction were read, and there may be older ones. Missing: all of them were. */
+    didOf?: number;
+    cameOf?: number;
   };
 }
 
@@ -146,7 +149,7 @@ function deedsIn(out: Transfer[], into: Transfer[], own: Set<string>, chain: Cha
 
 /** What lies there now: the questions, and what the answers to them mean. */
 function present(me: string, chain: ChainSettings) {
-  const coins: Array<[to: string, data: string]> = chain.tokens.map((t) => [t.address, `70a08231${word(me)}`]);
+  const coins = chain.tokens.map((t) => balanceAt(t.address, me));
   const questions: Question[] = [
     { method: 'eth_call', params: [{ to: MULTICALL, data: together([[MULTICALL, BNB_OF + word(me)], ...coins]) }, 'latest'] },
     { method: 'eth_getTransactionCount', params: [me, 'latest'] },
@@ -189,7 +192,17 @@ async function withPast(me: string, chain: ChainSettings, fetchFn: Fetch): Promi
   });
   const since = Math.min(...ends.map((t) => timeOf(t[0])).filter(Number.isFinite));
   const plain = ({ at, paid, got }: Deed): Deed => ({ at, paid, got });
-  return { ...now.read(answers), past: { ...(Number.isFinite(since) && { since }), did: did.map(plain), came: told.filter((d) => !d.paid.length).slice(0, LAST).map(plain) } };
+  const came = told.filter((d) => !d.paid.length).slice(0, LAST);
+  return {
+    ...now.read(answers),
+    past: {
+      ...(Number.isFinite(since) && { since }),
+      did: did.map(plain),
+      came: came.map(plain),
+      ...(out.length >= READ && { didOf: READ }),
+      ...(into.length >= READ && { cameOf: READ }),
+    },
+  };
 }
 
 /**

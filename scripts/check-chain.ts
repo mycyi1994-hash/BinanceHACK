@@ -80,7 +80,7 @@ async function stopsAt(o: { by?: Hex; caller?: Hex; asks?: bigint; into?: Hex } 
   }
 }
 const right = await stopsAt();
-check('the real Permit2 contract takes the signature this app makes for a deposit', right === 'TRANSFER_FROM_FAILED', right);
+check('the real Permit2 contract takes the signature this app makes for a deposit, and stops only because the made-up address holds no money', right === 'TRANSFER_FROM_FAILED', right);
 const other = await privateKeyToAccount(generatePrivateKey()).signTypedData(permit);
 for (const [what, o, wanted] of [
   ['signed with another key', { by: other }, 'InvalidSigner'],
@@ -107,10 +107,14 @@ for (const t of listed) {
 }
 check(`all ${listed.length} listed coins, stocks and dollars: name and decimal places are what their contracts say`, !wrong.length, wrong.join(', '));
 
-// ---------- the count of hidden records ----------
+// ---------- the count of hidden records, and the money ----------
 
-const { total, day, week } = crowdOf(await new CrowdReader(chain).read());
+const marks = await new CrowdReader(chain).read();
+const { total, day, week } = crowdOf(marks);
 check('the count of hidden records can be read, today and for the past', total > 0 && day >= 0 && day <= week && week <= total, `${total} in all, ${day} in a day, ${week} in a week`);
+const there = marks.at(-1)!.there!;
+const lying = chain.tokens.filter((t) => there[t.symbol] > 0).map((t) => `${there[t.symbol]} ${t.symbol}`);
+check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying.join(', '));
 
 asTheReadmeSays('check:chain');
 conclude();

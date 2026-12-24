@@ -140,14 +140,18 @@ describe('the answer to who made it', () => {
     const rules = (html: string) => [...html.matchAll(/<h3 class="tipshead">(.*?)<\/h3><ul class="tips( hit)?">(.*?)<\/ul>/g)].map(([, head, hit, rows]) => [head, Boolean(hit), textOf(rows.replaceAll('</li>', ' | '))]);
     const back = [...past, sell(HOUR, 1_156_000, 5.2)];
     // Sold just what was bought, a few days after the deposit: two rules were missed.
-    expect(rules(await panel(back, 300))).toEqual([['Next time', true, 'Wait a while after you add money. | Do not sell or send exactly what you bought, or exactly half of it. | ']]);
-    expect(textOf(await panel(back, 300))).toContain('2 more ways to hide better');
-    expect(rules(await panel(back, 300, true)).map(([head, hit, rows]) => [head, hit, count(String(rows), ' | ')])).toEqual([['Next time', true, 2], ['Also', false, 2]]);
+    expect(rules(await panel(back, 300))).toEqual([['Next time', true, 'Wait a while after you add money. Once is enough, not before every trade. | Do not sell or send exactly what you bought, or exactly half of it. | ']]);
+    expect(textOf(await panel(back, 300))).toContain('4 more ways to hide better');
+    expect(rules(await panel(back, 300, true)).map(([head, hit, rows]) => [head, hit, count(String(rows), ' | ')])).toEqual([['Next time', true, 2], ['Also', false, 4]]);
     // An amount like the one that came in.
     expect(rules(await panel([came(4 * DAY, 137.42), buy(DAY, 137.36, 31_780_000)], 300))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
     // Nearly all of what came in, and only a few minutes later.
     expect(rules(await panel([came(4 * DAY, 100), buy(DAY, 95, 21_900_000)], 3000))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
-    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait a while after you add money. | ');
+    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait a while after you add money. Once is enough, not before every trade. | ');
+    // More than all others have there, in cash and in a coin.
+    const lying = (there: Record<string, number>) => marks(3000).map((m) => ({ ...m, there }));
+    expect(rules(await panel([came(9 * DAY, 5000), buy(DAY, 2000, 460e6)], lying({ USDT: 3000 + 1840 })))[0][2]).toBe('Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all. | ');
+    expect(rules(await panel([came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), sell(DAY, 500_000, 2.2)], lying({ PEPE: 656_000 })))[0][2]).toBe('Wait a while after you add money. Once is enough, not before every trade. | Choose coins that other users have in AnomaPay, too. | ');
     // Well hidden: nothing was missed, so nothing is preached.
     expect(await panel(past, 1000)).not.toMatch(/tipshead|ways to hide better/);
   });
@@ -159,7 +163,7 @@ describe('the answer to who made it', () => {
     expect(blind).toContain('class="level" data-level="possible"');
     // Then nobody can say either that there were too few of them, or draw them.
     expect(blind).not.toMatch(/class="places"|Next time/);
-    expect(textOf(blind)).toContain('4 ways to hide better');
+    expect(textOf(blind)).toContain('6 ways to hide better');
   });
 
   it('lists what a stranger can find, each with the address that can be read from it, or with when one can', async () => {
@@ -219,7 +223,7 @@ describe('what a stranger will make of a step, before the yes', () => {
     expect([count(f.html, 'data-do="explain"'), f.found, f.better]).toEqual([1, { level: 'easy', unsure: ['in'] }, undefined]);
     f.explain();
     expect(shown.sheets).toHaveLength(1);
-    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.Next timeWait a while after you add money\.Also/s);
+    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.Next timeWait a while after you add money\. Once is enough, not before every trade\.Also/s);
     // The way back is drawn only where it has more than one step.
     expect(shown.sheets[0]).not.toContain('class="line way"');
     const far = (await ahead([came(4 * DAY, 60), buy(4 * DAY - 9 * MIN, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
@@ -227,7 +231,7 @@ describe('what a stranger will make of a step, before the yes', () => {
     expect(textOf(shown.sheets[1].match(/class="line way">(.*?)<\/ol>/s)![1])).toMatch(/^A trade right now.*Bought PEPE.*Received/s);
     // What gives it away is that the number stands in two records. That is the reason already, and is not said a second time.
     expect(count(textOf(shown.sheets[1]), /xactly as much as was bought/)).toBe(2);
-    expect(textOf(shown.sheets[1])).not.toContain('can match the two records');
+    expect(textOf(shown.sheets[1])).not.toContain('so everyone can tell');
   });
 
   it('says nothing where there is nothing to hold it against', async () => {
@@ -241,7 +245,7 @@ describe('what a stranger will make of a step, before the yes', () => {
   it('warns of a number that stands in two records, and says that not all of it would be better', async () => {
     const f = (await ahead([buy(4 * DAY, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
     // It leads to nobody yet, so there is no level: nothing for the meter, and nothing for the receipt.
-    expect(drawn(f.html)).toEqual([undefined, ['possible', 'This is exactly as much as was bought, so a stranger can match the two records.'], []]);
+    expect(drawn(f.html)).toEqual([undefined, ['possible', 'This is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.'], []]);
     expect([f.found, f.better]).toEqual([undefined, 'less']);
     f.explain();
     expect(sheetText()).toContain('Do not sell or send exactly what you bought, or exactly half of it.');
@@ -254,6 +258,10 @@ describe('what a stranger will make of a step, before the yes', () => {
     expect(f.found).toEqual({ level: 'easy', unsure: [] });
     f.explain();
     expect(sheetText()).toContain('If this were real money:');
+    // What the time was that the answer counts from, unless that is the reason for it.
+    const later = (await ahead([came(7 * DAY, 60)], { practice: true, marks: marks(3000) }))!;
+    expect(drawn(later.html)).toEqual(['hard', ['hard', 'Hard to link to you.'], ['If this were real money, put in 7 days ago:']]);
+    expect(later.found).toEqual({ level: 'hard', unsure: [], since: 7 * 24 * 60 });
   });
 
   it('keeps quiet about what to do better when it is hidden well', async () => {

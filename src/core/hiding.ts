@@ -1,8 +1,9 @@
 // How easily could a stranger tell that a step was yours? The public record of an AnomaPay trade
 // carries no name, but it does carry the time and the amounts. A trade minutes after your deposit,
-// or a sale of exactly what was bought, can be put together by anybody who looks. Here two steps
-// are held against each other the way a stranger would do it; trail.ts goes on from step to step.
-// It is a rule of thumb, not a proof, and every place that shows it says so.
+// a sale of exactly what was bought, or more money than all others have there: anybody who looks can
+// put that together. Here two steps are held against each other the way a stranger would do it;
+// trail.ts goes on from step to step. It is a rule of thumb, not a proof, and every place that shows
+// it says so.
 
 /** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
 export const RECORDS_PER_DEPOSIT = 1;
@@ -23,15 +24,18 @@ export const CROWD = 100;
 export const SOON = 30;
 /** And a step so many minutes after a deposit is, when nobody knows whether anybody else was there. */
 const SOON_ALONE = 360;
+/** Fewer others than this who can have had that much are too few: one of a handful of guesses is right. */
+export const FEW = 10;
 
 export type Level = 'easy' | 'possible' | 'hard';
 
 /** What ties two steps together, the most telling first. The last two say what stands between them. */
-export const CLUES = ['number', 'soon', 'alone', 'size', 'coin', 'few', 'crowd'] as const;
+export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'coin', 'few', 'crowd'] as const;
 /**
- * `number`: the same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`:
- * hardly anybody else was there in between. `size`: about the same amount. `coin`: only the same
- * coin. `few`: not many others were there, or nobody could count them. `crowd`: many others were.
+ * `most`: hardly anybody else has so much of it there, and no waiting changes that. `number`: the
+ * same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`: hardly anybody
+ * else was there in between. `size`: about the same amount. `coin`: only the same coin. `few`: not
+ * many others were there, or nobody could count them. `crowd`: many others were.
  */
 export type Clue = (typeof CLUES)[number];
 
@@ -47,6 +51,17 @@ export interface Tie {
   others?: number;
   /** For `number`. */
   part?: Part;
+  /** For `most`: so many others can have had that much, at most. */
+  able?: number;
+}
+
+/**
+ * All money in AnomaPay lies at one address, where everybody sees how much there is of each coin. So
+ * no more than so many others can have given `amount`, if all of them together have `rest`.
+ */
+export const ableToGive = (amount: number, rest: number): number => Math.floor(rest / amount + 1e-9);
+export function mostTie(able: number): Omit<Tie, 'minutes'> | undefined {
+  return able < FEW ? { level: able ? 'possible' : 'easy', clue: 'most', able } : undefined;
 }
 
 /** What the time between a step and one with an address gives away. `others`: the hidden records other people added in it, if known. */

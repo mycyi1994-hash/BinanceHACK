@@ -5,20 +5,18 @@
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Records } from '../src/bot/records.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import type { Mark } from '../src/core/crowd.js';
 import { textOf } from '../src/core/html.js';
 import { langOf } from '../src/core/lang.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { asksAt } from '../src/core/schedule.js';
+import { marksAgo } from './walk/counted.js';
 
 const ME = 1;
 const lang = langOf(process.argv[2]);
 const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);
 let now = Date.UTC(2026, 11, 22, 3);
 const prices = new MadeUpPrices();
-/** As counted on 2026-12-22: 18 new hidden records in a day. */
-const mark = (hoursAgo: number): Mark => ({ at: now - hoursAgo * 3600_000, total: 11_659 - Math.round(hoursAgo * 0.75) });
-const crowd = { get marks() { return [24, 12, 1, 0.5, 0].map(mark); } };
+const crowd = { get marks() { return marksAgo(now, [24, 12, 1, 0.5, 0]); } };
 const store = new Records();
 const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 

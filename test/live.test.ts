@@ -617,13 +617,13 @@ describe('the conversation in live mode', () => {
     expect(await round(engine)).toEqual([]);
   });
 
-  it('says on the card of an order when a stranger could easily tie it to the person, and what would be better', async () => {
+  it('says on the card of an order how easily a stranger could tie it to the person, and what would be better', async () => {
     const others = counter(() => at(), Date.UTC(2026, 11, 21, 3), 40);
     const { store, engine, phone, played, look, open, tick, at } = liveEngine({ crowd: others });
     await open(['USDT', 100]);
     tick(4 * 60_000);
     const soon = await engine.onText(7, 'buy 30 pepe');
-    expect(text(soon)).toContain('👁️ <b>A stranger could easily link this to you.</b> The money went in only 4 minutes ago.');
+    expect(text(soon)).toMatch(/👁️ <b>Easy to link to you\.<\/b> That is if your money came from an ordinary address\. The money went in only 4 minutes ago\.$/);
     expect(soon[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Tell me when I am better hidden', 'Cancel']);
     // Waiting takes the place of the order.
     const wait = await engine.onButton(7, soon[0].buttons![1][0].data!);
@@ -635,21 +635,44 @@ describe('the conversation in live mode', () => {
     expect(now[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Cancel']);
     phone.send(orderIn(now), { brings: 3_123_456 });
 
-    // Many hours and many others later there is nothing to warn of.
+    // Many hours and many others later it is hidden.
     played.trade(...phone.trade(orderIn(now)));
     await look();
     tick(20 * 3600_000);
-    expect(text(await engine.onText(7, 'buy 30 pepe'))).not.toContain('👁️');
-    // Except for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
+    expect(text(await engine.onText(7, 'buy 30 pepe'))).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
+    // Not for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
     const all = await engine.onText(7, 'sell all my pepe');
-    expect(text(all)).toMatch(/👁️ <b>A stranger could easily link this to you\.<\/b> It would be exactly as much as was bought, and that purchase/);
+    expect(text(all)).toMatch(/👁️ <b>Easy to link to you\.<\/b> That is if your money came from an ordinary address\. Exactly as much as was bought\.$/);
     expect(all[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Sell nearly all instead', 'Cancel']);
     const [most] = await engine.onButton(7, all[0].buttons![1][0].data!);
     expect(most.text).toContain('Sell 96% of your Pepe (PEPE)</b>\n\n🐸 3,000,000 PEPE (rounded)\n');
-    expect(most.text).not.toContain('👁️');
+    expect(most.text).toMatch(/👁️ <b>A lucky guess could link it to you\.<\/b> .*About as much as was bought\.$/);
     expect(store.order(orderIn(all))!.status).toBe('cancelled');
     expect(store.order(most.card!)).toMatchObject({ status: 'pending', sellAmount: '3000000' });
-    for (const share of ['half', '25%', '75%', '97%']) expect(text(await engine.onText(7, `sell ${share} pepe`)), share).not.toContain('👁️');
+    for (const share of ['half', '25%', '75%', '97%']) expect(text(await engine.onText(7, `sell ${share} pepe`)), share).toContain('👁️ <b>A lucky guess could link it to you.</b>');
+  });
+
+  it('knows on that card what is the person’s own of all that lies in AnomaPay, also of a step the chain has not shown yet', async () => {
+    let lies = 1840 + 3000;
+    const others = counter(() => at(), Date.UTC(2026, 11, 21, 3), 40);
+    const { store, engine, phone, open, tick, at } = liveEngine({ crowd: { get marks() { return others.marks.map((m) => ({ ...m, there: { USDT: lies, PEPE: 0 } })); } } });
+    await open(['USDT', 3000]);
+    for (const rule of ['maxPerTrade', 'maxPerDay'] as const) engine.setRule(7, rule, null);
+    tick(5 * 86_400_000);
+    // A list that has forgotten where most of the money came from does not matter: the bot goes by the balance.
+    store.update(7, (u) => (u.trail![0].got!.amount = 50));
+    const last = async (words: string) => text(await engine.onText(7, words)).split('👁️ ')[1];
+    expect(await last('buy 2000 pepe')).toBe('<b>Hard to link to you.</b> All other users together have less USDT than this in AnomaPay.');
+    store.update(7, (u) => (u.trail![0].got!.amount = 3000));
+    expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> That is if your money came from an ordinary address. All other users together have less USDT than this in AnomaPay.');
+    expect(await last('buy 100 pepe')).toBe('<b>Hard to link to you.</b> At most 18 other people can have that much USDT in AnomaPay.');
+    // 1,000 of it are gone, says the phone. The count knows that already, and the last reading of the account does not.
+    const order = orderIn(await engine.onText(7, 'buy 1000 pepe'));
+    phone.send(order, { fee: 0 });
+    lies -= 1000;
+    phone.say(order, { state: 'done' });
+    expect(store.user(7).cash).toBe(3000);
+    expect(text(await engine.onText(7, 'eye'))).toContain('At most 1 other person can have had that much USDT in AnomaPay.');
   });
 
   it('waits on while nobody can count', async () => {

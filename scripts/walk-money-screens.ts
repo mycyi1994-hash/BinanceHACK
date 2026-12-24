@@ -15,7 +15,7 @@ import { privateKeyToAddress } from 'viem/accounts';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf } from '../src/core/account.js';
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT } from '../src/core/config.js';
-import { shortAddress } from '../src/core/format.js';
+import { shortAddress, tailOf } from '../src/core/format.js';
 import { heard, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
@@ -141,15 +141,14 @@ async function ordered(id: number, words: string): Promise<{ id: string; open: s
   const { search, searchParams } = new URL(card.buttons!.flat().find((x) => x.webApp)!.webApp!);
   return { id: searchParams.get('order')!, open: `${web}${search}${signedIn(id)}` };
 }
-/** Opens the settings, reads this account's AnomaPay address there, and comes home again. */
+/** The AnomaPay address of the account that is open: of the key on this phone, and the same one in the settings. */
 async function accountOf(p: any): Promise<string> {
+  const { hidden } = addressesOf(keyOf(await keyIn(p)));
   await p.locator('[data-do=settings]').click();
-  await p.locator('[data-do=account]').click();
-  const address = (await p.locator('.sheet .long').innerText()).trim();
-  await p.locator('#closesheet').click();
+  const said = await text(p, '[data-do=account]');
   await goBack(p);
   await home(p);
-  return address;
+  return said.includes(shortAddress(hidden)) ? hidden : `another one in the settings: ${said}`;
 }
 /** The key on this phone, whichever of the three places it lies in. */
 const keyIn = (p: any): Promise<{ browser: string | null; secure: string | null; device: string | null }> =>
@@ -157,6 +156,7 @@ const keyIn = (p: any): Promise<{ browser: string | null; secure: string | null;
     const [secure, device] = ['telegram-secure', 'telegram-device'].map((drawer) => JSON.parse(localStorage.getItem(drawer) ?? '{}')['seed-v1'] ?? null);
     return { browser: localStorage.getItem('seed-v1'), secure, device };
   });
+const keyOf = ({ browser, secure, device }: Awaited<ReturnType<typeof keyIn>>) => secure ?? device ?? browser;
 const seedOf = (key: string | null) => Uint8Array.from(Buffer.from(key!.slice(2), 'hex'));
 const wordsOf = (key: string | null) => seedToWords(seedOf(key));
 /** The two addresses of the account that a key opens: worked out here, not read off a screen. */
@@ -192,6 +192,11 @@ async function wordsKept(p: any): Promise<void> {
   await proveWords(p);
   await p.locator('#home').click();
   await home(p);
+}
+/** The same in one step, for those with whom something else is looked at: what the app notes once the three words were right. */
+async function wordsNoted(p: any): Promise<void> {
+  const { hidden } = addressesOf(keyOf(await keyIn(p)));
+  await p.evaluate((x: string) => localStorage.setItem('words-checked-v1', x), tailOf(hidden));
 }
 
 const acts: Record<string, () => Promise<void>> = {
@@ -1108,6 +1113,17 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#practise').click();
     await p.locator('.ribbon').waitFor();
     await p.locator('[data-do=leave]').click();
+    // Whoever has an address can be sent money. So none is given out before there is a way back to it, wherever somebody asks.
+    await p.locator('[data-do=settings]').click();
+    const gates: string[] = [];
+    for (const which of ['address', 'account']) {
+      await p.locator(`[data-do=${which}]`).click();
+      await p.locator('#words').waitFor();
+      gates.push(await text(p));
+      await goBack(p);
+    }
+    await goBack(p);
+    check('settings: neither address of the account is given out before the 24 words are written down', gates.length === 2 && gates.every((x) => /먼저 24개 단어부터/.test(x) && !/0x[0-9a-f]{4}/i.test(x)), gates.join(' | '));
     await p.locator('#fill').click();
     await p.locator('#words').waitFor();
     check('deposit: in a browser the 24 words come first', /먼저 24개 단어부터/.test(await text(p)) && (await p.locator('.qr').count()) === 0, (await text(p)).slice(0, 120));
@@ -1322,17 +1338,24 @@ const acts: Record<string, () => Promise<void>> = {
 
   async 'who pays the one fee of a deposit address'() {
     // Each of them has an account and has just put money into its ordinary address, which has no BNB.
-    const arrived = async (id: number) => {
+    const arrived = async (id: number, noted = true) => {
       const world = newOne({ holds: [] });
       const p = await stage.phone(world);
       await open(p, `${web}?screen=create${signedIn(id)}`);
+      if (noted) await wordsNoted(p);
       world.deposit = { token: usdt(20), gas: 0n, allowance: 0n };
       const again = () => visit(p, `${web}?screen=deposit${signedIn(id)}`);
       await again();
       return { world, p, again };
     };
     const asked = (id: number) => stage.gas.asked.filter((x) => x === id).length;
-    const { world, p, again } = await arrived(9494);
+    const { world, p, again } = await arrived(9494, false);
+    await p.locator('#words').waitFor();
+    const gate = await text(p);
+    check('deposit: inside Telegram the 24 words come first as well, for only this bot reaches the key there', /먼저 24개 단어부터 .*열쇠는 이 폰에 있고, 이 봇으로만 꺼낼 수 있습니다\. .*폰이나 봇이 없어져도/.test(gate) && !/브라우저/.test(gate) && (await p.locator('.qr').count()) === 0, gate);
+    await p.locator('#words').click();
+    await proveWords(p);
+    await p.locator('#add').click();
     await p.locator('#bot').waitFor();
     check('fee: the bot offers to pay it and says what everybody can see then; it pays nothing by itself', /20 USDT가 도착했습니다/.test(await text(p)) && /첫 수수료는 누가 낼까요\? .* 봇이 내기 바로 이어집니다\. 다만 공개 기록에 남아서.* 내가 BNB 보내기 /.test(await text(p, '#state')) && asked(9494) === 0, await text(p, '#state'));
     await shot(p, 'fee-choice');
@@ -1388,6 +1411,7 @@ const acts: Record<string, () => Promise<void>> = {
     const quiet = newOne({ holds: [] });
     const empty = await stage.phone(quiet);
     await open(empty, `${web}?screen=create${signedIn(9696)}`);
+    await wordsNoted(empty);
     await visit(empty, `${web}?screen=deposit${signedIn(9696)}`);
     await until(async () => /아직/.test(await text(empty, '#only')));
     check('fee: before the first money comes, it says that the bot can pay the first fee', /처음 한 번 드는 네트워크 수수료는 봇이 대신 낼 수 있습니다\.$/.test(await text(empty, '#usdt')), await text(empty, '#usdt'));

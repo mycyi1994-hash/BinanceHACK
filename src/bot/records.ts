@@ -120,8 +120,9 @@ export interface UserRecord extends Money {
   plans?: Plan[];
   /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */
   waitForCrowd?: true | number;
-  /** The language of the button next to the message box, once it was changed from English. */
+  /** The button next to the message box, once this chat has one of its own: its language, and the address that it opens. */
   buttonLang?: Lang;
+  buttonUrl?: string;
   /** The person wants to read coins and amounts at once in what the bot says by itself. Otherwise they are covered until a tap. */
   openly?: boolean;
   /** They have been told why something is covered. */

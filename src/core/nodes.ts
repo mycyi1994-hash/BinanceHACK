@@ -8,7 +8,7 @@ import { inTime } from './patience.js';
 export const ADDRESS_NODES = ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.binance.org'];
 /** Asked about addresses too, and only by the web page: it also knows what every address ever sent and got. */
 export const PAST_NODE = 'https://bnb-mainnet.g.alchemy.com/public';
-/** Asked about trades, and how many of them there are. They keep old transactions too and take questions from a web page. */
+/** Asked about trades, how many of them there are, and how much lies in AnomaPay in all. They keep old transactions too and take questions from a web page. */
 export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'];
 
 export interface Question {
@@ -51,8 +51,12 @@ export const BNB_OF = '4d2301cc';
 /** A number or an address, as long as contracts want it. */
 export const word = (hex: string | number): string => (typeof hex === 'number' ? hex.toString(16) : hex.replace(/^0x/, '').toLowerCase()).padStart(64, '0');
 
-/** Each call: a contract, and what it is asked, written the way it wants that (without 0x). */
-export function together(calls: Array<[to: string, data: string]>): string {
+/** A contract, and what it is asked, written the way it wants that (without 0x). */
+type Call = [to: string, data: string];
+/** How much of a coin somebody has. */
+export const balanceAt = (coin: string, whom: string): Call => [coin, `70a08231${word(whom)}`];
+
+export function together(calls: Call[]): string {
   const parts = calls.map(([to, data]) => word(to) + word(64) + word(data.length / 2) + data.padEnd(Math.ceil(data.length / 64) * 64, '0'));
   let at = 32 * parts.length;
   const places = parts.map((part) => {

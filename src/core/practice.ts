@@ -58,7 +58,7 @@ function practiceFit(have: number, wanted: number, fee: number): number {
 }
 
 /** Books a practice trade. `amount` is cash for a buy and coins for a sell; the fee comes on top. */
-export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', symbol: string, amount: number, price: number, at: number): { book: B; paid: number; received: number } {
+export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', symbol: string, amount: number, price: number, at: number): { book: B; paid: number; fee: number; received: number } {
   const giving = side === 'buy' ? CASH_SYMBOL : symbol;
   const fee = practiceFee(side === 'buy' ? 1 : price);
   const paid = practiceFit(held(book, giving), amount, fee);
@@ -67,6 +67,7 @@ export function practiceTrade<B extends Book>(book: B, side: 'buy' | 'sell', sym
   const sold = side === 'sell' ? book.positions.find((p) => p.symbol === symbol) : undefined;
   return {
     paid,
+    fee,
     received,
     book: {
       ...book,

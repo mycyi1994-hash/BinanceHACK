@@ -3,11 +3,11 @@
 import { type Leg, CASH_SYMBOL } from '../core/config.js';
 import { crowdOf } from '../core/crowd.js';
 import { GOOD_COMPANY } from '../core/hiding.js';
-import { type Better, type Step, assess, betterThan, inTheOpen, isUnsure, lastTrade } from '../core/trail.js';
+import { type Better, type Circumstances, type Step, assess, betterThan, inTheOpen, isUnsure, lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Order, UserRecord } from './records.js';
 import { type Button, type Reply, within } from './reply.js';
-import { pastOf } from './under-way.js';
+import { haveOf, pastOf } from './under-way.js';
 
 /** So many of the newest steps are listed. */
 const NEWEST = 5;
@@ -21,6 +21,10 @@ const UNCOUNTED_MS = 86_400_000;
 export function eyeView(desk: Desk) {
   const { bookTag, clock, hasAccount, moment, o, practising, random, screen, some, store, toDeposit, toMenu, words } = desk;
 
+  const trailOf = (u: UserRecord, practice: boolean): Step[] => (practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : []);
+  /** What a stranger could make of that, or of a step that is only being thought of. */
+  const judge = (u: UserRecord, practice: boolean, plan?: Circumstances['plan'], trail = trailOf(u, practice)) => assess(trail, clock(), { marks: o.crowd?.marks, practice, plan, have: haveOf(u) });
+
   /** The last trade with real money that can be looked up. */
   const lastRecord = (u: UserRecord): string | undefined => (o.lookUp && !practising(u) && hasAccount(u) ? lastTrade(pastOf(u))?.hash : undefined);
 
@@ -28,8 +32,8 @@ export function eyeView(desk: Desk) {
     const w = words(u);
     const e = w.eye;
     const practice = practising(u);
-    const trail = practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : [];
-    const verdict = assess(trail, clock(), { marks: o.crowd?.marks, practice });
+    const trail = trailOf(u, practice);
+    const verdict = judge(u, practice, undefined, trail);
     // The newest ones, and in any case the last deposit and whatever the answer below speaks of.
     const open = trail.filter(inTheOpen);
     const spoken = new Set([open.findLast((s) => s.kind === 'in'), ...(verdict?.way ?? []).flatMap((l) => [l.later, l.earlier])]);
@@ -87,20 +91,20 @@ export function eyeView(desk: Desk) {
   }
 
   /**
-   * For the card of an order: a warning when a stranger could easily tie it to this person, or at
-   * least to an earlier step, and what would be better. `wait`: the same at another time. `less`:
-   * not quite all of it.
+   * For the card of an order: how easily a stranger could tie it to this person, or at least to an
+   * earlier step, and what would be better. `wait`: the same at another time. `less`: not quite all
+   * of it. Nothing where there is nothing to hold it against.
    */
   function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): { text: string; better?: Better } | undefined {
     const [given, wanted] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
     const [paid, got] = [{ symbol: given, amount: Number(sellAmount) }, { symbol: wanted, amount: Number(expected) }];
-    const verdict = assess(practice ? (u.practice?.trail ?? []) : pastOf(u), clock(), { marks: o.crowd?.marks, practice, plan: { kind: 'trade', paid, got } })!;
-    const { level, twin } = verdict;
-    if (level !== 'easy' && !twin) return undefined;
+    const verdict = judge(u, practice, { kind: 'trade', paid, got })!;
+    if (!verdict.way.length && !verdict.twin) return undefined;
     const e = words(u).eye;
+    const [head, why] = e.short(verdict);
     const better = betterThan(verdict);
     return {
-      text: `\n\n👁️ ${practice ? `${e.unreal} ` : ''}${level === 'easy' ? `<b>${e.ahead}</b> ${e.why(verdict)}` : `<b>${e.twin(twin!)}</b>`}`,
+      text: `\n\n👁️ ${practice ? `${e.unreal(verdict.since)} ` : ''}<b>${head}</b>${why && ` ${why}`}`,
       better: better === 'wait' && (practice || u.waitForCrowd) ? undefined : better,
     };
   }
@@ -126,7 +130,7 @@ export function eyeView(desk: Desk) {
   }
 
   /** How a trade would be hidden that is made right now. */
-  const forNow = (u: UserRecord) => assess(pastOf(u), clock(), { marks: o.crowd?.marks, plan: TRADE });
+  const forNow = (u: UserRecord) => judge(u, false, TRADE);
   /** Whether it would be hidden better later on. */
   function waitingHelps(u: UserRecord): boolean {
     const now = hasAccount(u) ? forNow(u) : undefined;

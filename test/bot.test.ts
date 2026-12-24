@@ -171,7 +171,7 @@ describe('trying it with pretend money', () => {
     // As with AnomaPay the fee comes on top: 25 USDT are turned into coins, a little more is paid.
     const coins = 25 / MADE_UP_PRICES.PEPE;
     expect(said(r)).toContain('Your purchase is done');
-    expect(said(r)).toMatch(/<\/b>\n25 USDT → [\d,]+ PEPE\nLeft to spend: 74\.97 USDT\n/);
+    expect(said(r)).toMatch(/<\/b>\n25 USDT → [\d,]+ PEPE\nAnomaPay fee: 0\.03 USDT\nLeft to spend: 74\.97 USDT\n/);
     // Nothing of it stands in the public record, so there is nothing to open there either.
     expect(said(r)).not.toContain('BscScan');
     // The same trade as everyone else would see it: all of it, and a bar for the name.
@@ -568,17 +568,18 @@ describe('the stranger’s view', () => {
     // The first pretend money counts as put in a week ago, or everybody who tries it out would hear the same.
     expect(await eye()).toMatch(/<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 15, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>The first pretend money counts as put in a week ago\./);
     expect(await eye()).toMatch(/<b>If you trade now, time and amount alone hardly tell that it was you\.<\/b>\nSince the money went in, other users have made about 1,176 deposits, payments and trades\.[^\n]*\n<i>A rule of thumb from 2,352 hidden records of others\. It can be wrong\.<\/i>/);
+    // The card of an order says it, too, and what it counts from.
     const first = await engine.onText(1, 'buy 10 pepe');
-    expect(said(first)).not.toContain('👁️');
+    expect(said(first)).toMatch(/\n\n👁️ If this were real money, put in 7 days ago: <b>Hard to link to you\.<\/b>$/);
     await press(first, 'Approve');
     // The answer first, then what stands in the record, the newest on top.
     expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users made about 1,176 [^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
 
-    // What is added later counts from then on, and the card of the next order says so before the yes.
+    // What is added later counts from then on.
     await engine.onButton(1, 'practice:top');
     tick(3 * 60_000);
     const second = await engine.onText(1, 'buy 10 pepe');
-    expect(said(second)).toContain('👁️ If this were real money: <b>A stranger could easily link this to you.</b> The money went in only 3 minutes ago.');
+    expect(said(second)).toContain('👁️ If this were real money: <b>Easy to link to you.</b> The money went in only 3 minutes ago.');
     // Nobody is told later about a better moment for pretend money.
     expect(second[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve', 'Cancel']);
     await press(second, 'Approve');

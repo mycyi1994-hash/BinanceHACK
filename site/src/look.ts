@@ -119,13 +119,15 @@ export function whatIsThere(lang: Lang, address: string, found: Found, prices: R
   const link = explorer(address, w.found.link);
   const since = past?.since === undefined ? undefined : datesIn(lang, { year: 'numeric', month: 'long' }).format(past.since);
   const came = (past?.came ?? []).map((d) => ({ at: dayOf(d.at, lang), text: all(d.got, lang) }));
+  /** Strangers send coins to every address that is known. Where they fill what was read, older money is not seen, and that is not the same as none. */
+  const none = (of?: number) => [{ text: of === undefined ? w.none : w.noneOf(of) }];
   const did = (past?.did ?? []).map((d: Deed) => ({ at: dayOf(d.at, lang), text: d.got.length ? `${all(d.paid, lang)} → ${all(d.got, lang)}` : w.gone(all(d.paid, lang)) }));
   return {
     title: shortAddress(address),
     text: past ? w.found.text(since, sent?.toLocaleString('en-US'), link) : w.found.present(link),
     heads: [w.anyone, w.here],
     rows: [
-      ...(past ? [{ label: w.in, lines: came.length ? came : [{ text: w.none }], left: w.into() }, { label: w.did, lines: did.length ? did : [{ text: w.none }] }] : []),
+      ...(past ? [{ label: w.in, lines: came.length ? came : none(past.cameOf), left: w.into() }, { label: w.did, lines: did.length ? did : none(past.didOf) }] : []),
       ...holding(found, prices, w, lang),
     ],
     notes: [`<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, `<p>${w.sameNote}</p>`],

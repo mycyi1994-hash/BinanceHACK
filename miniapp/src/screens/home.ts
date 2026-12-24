@@ -141,12 +141,12 @@ function noticesOf(error: unknown, easy: boolean): string[] {
     if (l?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
     // An empty account says it in larger letters, see `firstStep`.
     if (toMoveIn() > 0n && !isEmpty(l, error)) out.push(note('down', cameIn(), { sub: w.waitingSub, act: 'deposit' }));
-    if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub, act: 'words' }));
+    if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub[inTelegram ? 'bot' : 'phone'], act: 'words' }));
     if (unwatchedNote()) out.push(unwatchedNote());
     if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
   // The coin of that trade as others get to see it: without a face.
-  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
+  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal()} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
   return out;
 }
 
