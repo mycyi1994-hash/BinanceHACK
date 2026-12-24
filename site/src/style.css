@@ -246,16 +246,18 @@ h2 + .lead { margin-top: 22px; }
 .whose h3 { font-size: clamp(1.4118rem, 2.5vw, 1.8824rem); margin-bottom: 6px; }
 .whose p { max-width: 72em; color: var(--grey); text-wrap: pretty; }
 .whose a { font-weight: 700; color: var(--ink); }
+.facts { display: block; }
 /* Line by line next to each other: both cards share the heights of their rows. There are four at most. */
 .answers { display: grid; grid-template: auto repeat(4, auto) auto / minmax(0, 1fr) minmax(0, 1fr); gap: 0 24px; }
 .answer { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: 1 / -1; grid-template-rows: subgrid; }
 .answer .paper { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: 2 / -2; grid-template-rows: subgrid; margin: 14px 0; padding: 10px 26px; font-size: 1rem; }
 .answer .paper .kv { padding: 13px 0; align-items: baseline; }
+:lang(ko) .answer .kv > :first-child { white-space: nowrap; }
 .answer .kv + .kv { border-top: 1px solid #ffffff2e; }
 .answer .naked .kv + .kv { border-color: #ffffff59; }
 .answer .kv > :last-child span { display: block; }
 .answer .kv small { margin-right: 4px; font-weight: 500; font-size: .7647rem; color: inherit; }
-.answer .naked .kv:last-child > :last-child { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.03em; }
+.answer .sum { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.03em; }
 @media (min-width: 60.0625em) {
   .answer.hidden .kv { align-items: stretch; }
   .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; border-radius: 6px; }
@@ -545,6 +547,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .field { padding-inline: 10px; gap: 10px; }
   .field input { height: 50px; }
   .find .pill { min-height: 50px; }
+  .facts { min-height: 2lh; }
   .answer .paper { padding: 8px 18px; font-size: .9412rem; }
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }

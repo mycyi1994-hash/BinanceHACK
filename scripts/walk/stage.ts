@@ -24,6 +24,7 @@ import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js'
 import type { Step } from '../../src/core/trail.js';
 import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
 import { fromWire, judge, outOfTime } from './judge.js';
+import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 
@@ -44,7 +45,7 @@ export interface Known {
   holds: Some[];
   /** How many transactions it has sent itself. A contract sends none. */
   sent?: number;
-  /** What it did, newest first: how many hours ago, what it gave and what it got. BNB is always paid out by a contract, which leaves no transfer behind. */
+  /** What it did last, newest first: how many hours ago, what it gave and what it got. BNB is always paid out by a contract, which writes it down nowhere. */
   deeds: Array<{ ago: number; gave?: Some; got?: Some }>;
 }
 
@@ -210,6 +211,35 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
 }
 
 const HEAD = 100_000_000;
+const blockOf = (hoursAgo: number) => HEAD - Math.round((hoursAgo * 3600) / 0.45);
+const lives = new WeakMap<Known, Ledger>();
+/** All that somebody known has ever done: their last deeds, and before those as many transactions that moved nothing, and whatever had to be there for it. */
+function lifeOf(me: string, { holds, sent = 0, deeds }: Known): Ledger {
+  const ROUTER = `0x${'5'.repeat(40)}`;
+  const start = blockOf((deeds.at(-1)?.ago ?? 1) + 1);
+  const gave = deeds.filter((d) => d.gave).length;
+  const quiet = Math.max(0, sent - gave);
+  const until = blockOf((deeds.findLast((d) => d.gave)?.ago ?? 0) + 24);
+  const some = ([symbol, n]: Some) => ({ coin: symbol === 'BNB' ? '' : tokenCalled(chain, symbol)!.address.toLowerCase(), units: units(Number(n), symbol === 'BNB' ? 18 : tokenCalled(chain, symbol)!.decimals) });
+  const first = new Map([['', FEE * BigInt(quiet + gave)]]);
+  const need = (of: Some | undefined, sign: bigint) => of && first.set(some(of).coin, (first.get(some(of).coin) ?? 0n) + sign * some(of).units);
+  for (const h of holds) need(h, 1n);
+  for (const d of deeds) (need(d.gave, 1n), need(d.got, -1n));
+  const { '': bnb, ...coins } = Object.fromEntries(first);
+  return new Ledger(me, [
+    { block: start, from: ROUTER, to: me, bnb, moves: Object.entries(coins).map(([coin, units]) => ({ coin, from: ROUTER, to: me, units })) },
+    ...Array.from({ length: quiet }, (_, i) => ({ block: start + 1 + Math.floor(((until - start) * i) / quiet), from: me, to: ROUTER })),
+    ...deeds.map(({ ago, gave, got }) => {
+      const [out, into] = [gave && some(gave), got && some(got)];
+      return {
+        block: blockOf(ago), from: gave ? me : ROUTER, to: gave ? ROUTER : me,
+        bnb: gave ? (out!.coin ? 0n : out!.units) : into!.coin ? 0n : into!.units,
+        back: gave && into && !into.coin ? into.units : 0n,
+        moves: [...(out?.coin ? [{ ...out, from: me, to: ROUTER }] : []), ...(into?.coin ? [{ ...into, from: ROUTER, to: me }] : [])],
+      };
+    }),
+  ]);
+}
 const NODES = new Set([...ADDRESS_NODES, PAST_NODE, ...RECORD_NODES].map((url) => new URL(url).hostname));
 /** Multicall3, which asks several contracts about one and the same block. */
 const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
@@ -221,33 +251,19 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   const past = req.url() === PAST_NODE;
   if (past && world.forgetful) return refuse(world, route, 'Too Many Requests', 429);
   const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
-  const blockOf = (ago: number) => HEAD - Math.round((ago * 3600) / 0.45);
-  const known = (address: string): Known => world.known[address.toLowerCase()] ?? { holds: [], sent: 0, deeds: [] };
-  /** `symbol` in the smallest unit. BNB is a coin like the others here, and what a contract has paid out of it since `block` is not there yet. */
-  const held = (address: string, symbol: string, block: number): bigint => {
-    const token = chain.tokens.find((t) => t.symbol === symbol);
-    // Everybody's money in AnomaPay lies at one address, that of the phones in this world among it.
-    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !world.known[address.toLowerCase()]) return units(lying(symbol, world.records.sumOf(token)), token.decimals);
-    const sum = (of: Some[]) => of.filter(([s]) => s === symbol).reduce((n, [, a]) => n + units(Number(a), symbol === 'BNB' ? 18 : chain.tokens.find((t) => t.symbol === symbol)!.decimals), 0n);
-    const { holds, deeds } = known(address);
-    return sum(holds) - (symbol === 'BNB' ? sum(deeds.flatMap((d) => (blockOf(d.ago) > block && d.got ? [d.got] : []))) : 0n);
+  const known = (address: string): Known | undefined => world.known[address.toLowerCase()];
+  const life = (address: string): Ledger => {
+    const it = known(address) ?? { holds: [], deeds: [] };
+    return lives.get(it) ?? lives.set(it, lifeOf(address.toLowerCase(), it)).get(it)!;
   };
-  /** Somebody's transfers in one direction, as the one node tells them that keeps them all. */
-  const transfers = ({ fromAddress, toAddress, category, order, maxCount, excludeZeroValue }: any) => {
-    const me: string = fromAddress ?? toAddress;
-    const all = known(me).deeds.flatMap(({ ago, gave, got }) => {
-      const block = blockOf(ago);
-      const about = { blockNum: `0x${block.toString(16)}`, hash: keccak256(stringToHex(`${me} ${ago}`)), from: fromAddress ?? `0x${'5'.repeat(40)}`, to: toAddress ?? `0x${'5'.repeat(40)}`, metadata: { blockTimestamp: new Date(timeOf(block) * 1000).toISOString() } };
-      const some = fromAddress ? gave : got?.[0] === 'BNB' ? undefined : got;
-      const token = chain.tokens.find((t) => t.symbol === some?.[0]);
-      return [
-        // Whoever gives a coin sends a transaction to a contract, with no BNB in it.
-        ...(fromAddress && gave && token ? [{ ...about, category: 'external', asset: 'BNB', value: 0, rawContract: { value: '0x0', address: null } }] : []),
-        ...(some ? [{ ...about, category: token ? 'erc20' : 'external', asset: some[0], value: Number(some[1]), rawContract: { value: `0x${units(Number(some[1]), token?.decimals ?? 18).toString(16)}`, address: token?.address ?? null } }] : []),
-      ];
-    });
-    const wanted = all.filter((t) => category.includes(t.category) && (t.value || !excludeZeroValue));
-    return { transfers: (order === 'desc' ? wanted : wanted.reverse()).slice(0, Number(maxCount)) };
+  /** Everybody whose transactions stand in the blocks of this world. */
+  const everybody = Object.keys(world.known).map(life);
+  /** `symbol` in the smallest unit, BNB like the coins. */
+  const held = (address: string, symbol: string, block: number): bigint => {
+    const token = tokenCalled(chain, symbol);
+    // Everybody's money in AnomaPay lies at one address, that of the phones in this world among it.
+    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !known(address)) return units(lying(symbol, world.records.sumOf(token)), token.decimals);
+    return token ? life(address).coin(token.address, block) : life(address).bnb(block);
   };
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
@@ -256,9 +272,8 @@ async function chainNode(world: World, route: any): Promise<unknown> {
     const result =
       r.method === 'eth_chainId' ? '0x38'
       : r.method === 'eth_gasPrice' ? '0x2faf080'
-      : r.method === 'alchemy_getAssetTransfers' && past ? transfers(r.params[0])
-      : r.method === 'eth_getCode' ? (known(r.params[0]).sent === undefined ? '0x6080' : '0x')
-      : r.method === 'eth_getTransactionCount' ? `0x${(known(r.params[0]).sent ?? 0).toString(16)}`
+      : r.method === 'eth_getCode' ? (known(r.params[0]) && known(r.params[0])!.sent === undefined ? '0x6080' : '0x')
+      : r.method === 'eth_getTransactionCount' ? `0x${life(r.params[0]).count(block).toString(16)}`
       : r.method === 'eth_getBalance' ? `0x${(past ? held(r.params[0], 'BNB', block) : world.deposit.gas).toString(16)}`
       : r.method === 'eth_call' && data.startsWith('0x252dba42') ? encodeFunctionResult({
           abi: TOGETHER,
@@ -276,11 +291,11 @@ async function chainNode(world: World, route: any): Promise<unknown> {
       : r.method === 'eth_estimateGas' ? '0xb3b0'
       : r.method === 'eth_maxPriorityFeePerGas' ? '0x0'
       : r.method === 'eth_blockNumber' ? `0x${HEAD.toString(16)}`
-      : r.method === 'eth_getBlockByNumber' ? { number: `0x${at.toString(16)}`, hash: word(16n), parentHash: word(15n), timestamp: `0x${timeOf(at).toString(16)}`, baseFeePerGas: '0x0', gasLimit: '0x5f5e100', gasUsed: '0x0', transactions: [] }
+      : r.method === 'eth_getBlockByNumber' ? { number: `0x${at.toString(16)}`, hash: word(16n), parentHash: word(15n), timestamp: `0x${timeOf(at).toString(16)}`, baseFeePerGas: '0x0', gasLimit: '0x5f5e100', gasUsed: '0x0', transactions: everybody.flatMap((l) => l.sentIn(at)).map((t) => (r.params[1] ? t : t.hash)) }
       : r.method === 'eth_sendRawTransaction' ? (world.rawSent.push(r.params[0]), (world.deposit.allowance = maxUint256), keccak256(r.params[0]))
       : r.method === 'eth_getTransactionByHash' && !world.rawSent.length ? { input: world.written, hash: r.params[0] }
       : r.method === 'eth_getTransactionReceipt'
-        ? { transactionHash: r.params[0], status: '0x1', blockNumber: `0x${HEAD.toString(16)}`, blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: `0x${'0'.repeat(40)}`, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
+        ? everybody.map((l) => l.slip(r.params[0])).find((slip) => slip) ?? { transactionHash: r.params[0], status: '0x1', blockNumber: `0x${HEAD.toString(16)}`, blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: `0x${'0'.repeat(40)}`, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
       : undefined;
     return result === undefined ? { jsonrpc: '2.0', id: r.id, error: { code: -32601, message: `no stand-in for ${r.method}` } } : { jsonrpc: '2.0', id: r.id, result };
   };

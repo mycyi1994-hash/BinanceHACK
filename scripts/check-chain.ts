@@ -14,6 +14,7 @@ import { SNAPSHOT, cashToken, chainOf, toUnits, tradableTokens } from '../src/co
 import { CrowdReader, crowdOf } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { ADDRESS_NODES } from '../src/core/nodes.js';
+import { lookUp } from '../src/core/onlooker.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -115,6 +116,17 @@ check('the count of hidden records can be read, today and for the past', total >
 const there = marks.at(-1)!.there!;
 const lying = chain.tokens.filter((t) => there[t.symbol] > 0).map((t) => `${there[t.symbol]} ${t.symbol}`);
 check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying.join(', '));
+
+// ---------- what the web page finds out about an address ----------
+
+// The address that put PancakeSwap on the chain in 2020. Everybody knows whose it is.
+const PANCAKE = '0x0F9399FC81DaC77908A2Dde54Bb87Ee2D17a3373';
+const began = Date.now();
+const took = { present: 0, all: 0 };
+const { sent = 0, past } = await lookUp(PANCAKE, chain, { first: () => (took.present = Date.now() - began) });
+took.all = Date.now() - began;
+const since = new Date(past?.since ?? 0).toISOString().slice(0, 10);
+check('the past of an address can be read: since when it is in use, the last things it did, and what came in', since.startsWith('2020-09') && past?.did.length === 3 && past.came.length === 3, `in use since ${since}, ${sent} transactions sent; what lies there after ${took.present} ms, all of it after ${took.all} ms`);
 
 asTheReadmeSays('check:chain');
 conclude();

@@ -6,7 +6,7 @@ import { inTime } from './patience.js';
 
 /** Asked about addresses: what lies at a deposit address, and what anybody finds at one. */
 export const ADDRESS_NODES = ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed.bnbchain.org', 'https://bsc-dataseed1.binance.org'];
-/** Asked about addresses too, and only by the web page: it also knows what every address ever sent and got. */
+/** Asked about addresses too, and only by the web page: it keeps every block there ever was, so it also knows what lay somewhere at any time. */
 export const PAST_NODE = 'https://bnb-mainnet.g.alchemy.com/public';
 /** Asked about trades, how many of them there are, and how much lies in AnomaPay in all. They keep old transactions too and take questions from a web page. */
 export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'];
@@ -17,7 +17,7 @@ export interface Question {
 }
 export type Fetch = typeof fetch;
 
-/** Too much was asked at the moment. The same question may be answered a little later. */
+/** Too much was asked at the moment, or something that has not got around yet. The same question may be answered a little later. */
 export class Busy extends Error {}
 
 /** Several questions to one node in one go, answered in the order they were asked in. One answer that is missing makes all of them worthless. */
@@ -31,8 +31,10 @@ export async function askNode(url: string, questions: Question[], fetchFn: Fetch
     // One question alone may be answered without a list around it.
     return [(await res.json()) as Answer | Answer[]].flat();
   });
-  // Some say so in the answer instead, for one question or for all of them.
-  if (answers.some((a) => a?.error && (a.error.code === 429 || /rate.limit/i.test(String(a.error.message))))) throw new Busy('a node refused: 429');
+  // Some say so in the answer instead, for one question or for all of them. And behind one address
+  // stand many machines: one of them tells the newest block, and the next has not heard of it.
+  const busy = answers.find((a) => a?.error && (a.error.code === 429 || /rate.limit|header not found/i.test(String(a.error.message))));
+  if (busy) throw new Busy(busy.error!.message);
   return questions.map((_, id) => {
     const answer = answers.find((a) => a?.id === id);
     if (!answer?.result) throw new Error(answer?.error?.message ?? 'a node left an answer out');
