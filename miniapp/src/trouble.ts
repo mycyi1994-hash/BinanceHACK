@@ -45,6 +45,12 @@ export const isTrouble = (e: unknown, ...codes: Array<Problem['code']>): e is Tr
 /** The contracts that somebody has to say yes to first, if that is what stands in the way. */
 export const contractsIn = (e: unknown): string | undefined => (e instanceof Trouble && e.problem.code === 'newContracts' ? e.problem.contracts : undefined);
 
+/** Every request is good for a certain time only. For a trade, that is as long as its price holds. */
+const ranOut = (e: unknown): e is Trouble => e instanceof Trouble && e.problem.code === 'failed' && /slippage|expired|deadline/i.test(e.problem.reason);
+const stepOf = ({ problem: p }: Trouble) => (p.code === 'failed' ? p.step : undefined);
+/** A trade whose price no longer held when AnomaPay got to it. A new price is then all it needs. */
+export const priceGone = (e: unknown): boolean => ranOut(e) && !['add', 'send'].includes(stepOf(e) ?? '');
+
 /** An error of this kind anywhere in the row of errors that led to this one. */
 const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) => x instanceof kind) !== null;
 
@@ -55,8 +61,7 @@ export function explain(e: unknown, lang: Lang): string {
     const p = e.problem;
     switch (p.code) {
       case 'listed': return t.listed(esc(p.coin));
-      // Every request is good for a certain time only. For a trade, that is as long as its price holds.
-      case 'failed': return !/slippage|expired|deadline/i.test(p.reason) || p.step === 'send' ? t.failed : p.step === 'add' ? t.failedDeposit : t.failedPrice;
+      case 'failed': return priceGone(e) ? t.failedPrice : ranOut(e) && p.step === 'add' ? t.failedDeposit : t.failed;
       case 'notEnough': return t.notEnough(esc(p.coin), p.have);
       case 'feeShort': return t.feeShort(esc(p.fee));
       case 'manyPieces': return t.manyPieces(esc(p.most ?? ''));
@@ -82,6 +87,9 @@ export function explain(e: unknown, lang: Lang): string {
   return t.other;
 }
 
+/** What is tied up in another step, or gone with it, is not where it was. And nobody knows it of what may have been handed over. */
+const unsettling = (e: unknown): boolean => e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken');
+
 /**
  * The same for somebody who may fear for their money. What has become of it comes first, unless the
  * explanation says so itself: nothing, both after a step that failed and after a `look` that did.
@@ -89,9 +97,18 @@ export function explain(e: unknown, lang: Lang): string {
 export function reassure(e: unknown, lang: Lang, after: 'step' | 'look', practice: boolean): string {
   const { said, ...w } = PHONE[lang].failed.money;
   const why = explain(e, lang);
-  // Pretend money needs no such word. What is tied up in another step, or gone with it, is not where
-  // it was. And nobody knows it of what may have been handed over.
-  return practice || said.test(why) || e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken') ? why : `${w[after]} ${why}`;
+  // Pretend money needs no such word.
+  return practice || said.test(why) || unsettling(e) ? why : `${w[after]} ${why}`;
+}
+
+/** The same in two parts, for the screen that tells of a failed step: what has become of the money, as far as there is something to say, and why it failed. */
+export function aftermath(e: unknown, lang: Lang, practice: boolean): { money: string; why: string } {
+  const { safe, there } = PHONE[lang].failed;
+  const why = explain(e, lang);
+  if (practice || unsettling(e)) return { money: '', why };
+  const sentences = why.split(/(?<=\.)\s+/);
+  const own = sentences.find((s) => there.test(s));
+  return { money: own ?? safe, why: sentences.filter((s) => s !== own).join(' ') };
 }
 
 /** The same failure for the log: what kind it is and what it said, without what the person typed. */

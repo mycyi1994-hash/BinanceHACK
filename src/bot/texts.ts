@@ -13,7 +13,7 @@ import { cover, esc } from '../core/html.js';
 import { type Level, stepsIn } from '../core/hiding.js';
 import type { Lang } from '../core/lang.js';
 import type { PlanTime } from '../core/schedule.js';
-import { type Link, type Verdict, sideOf } from '../core/trail.js';
+import { type Found, type Link, type Verdict, sideOf } from '../core/trail.js';
 import { widthOf } from './reply.js';
 
 /** What stands where a stranger would look for a name. */
@@ -41,7 +41,7 @@ const gapEn = (minutes: number) => {
 const gapKo = (minutes: number) => (minutes < 90 ? `${Math.max(1, minutes)}분` : minutes < 2880 ? `${Math.round(minutes / 60)}시간` : `${Math.round(minutes / 1440)}일`);
 const pad = (n: number) => String(n).padStart(2, '0');
 /** Where an answer rests on money of which nobody knows what was at its other end: which way it went. */
-const unsureWay = ({ unsure, level }: Verdict) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
+const unsureWay = ({ unsure, level }: Found) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
 /** A sentence may begin with "a coin that is not on the list". */
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** How large a change is, without its sign. */
@@ -386,6 +386,27 @@ const en = {
     ahead: { easy: 'A stranger could easily link this to you.', possible: 'With a lucky guess, a stranger could link this to you.', hard: 'Hard for a stranger to link this to you.' } as Record<Level, string>,
     /** Nothing leads to the person, but the same number stands in two records. */
     twin: (l: Link): string => `This is ${en.eye.clue(l)}, so a stranger can match the two records.`,
+    /** A step before it is made, where there is room for two short lines: how well it would be hidden, and what speaks against that the most. */
+    short: (v: Verdict): [head: string, why: string] => {
+      const { level, way, twin } = v;
+      const twins = twin && level !== 'easy' ? en.eye.twin(twin) : '';
+      if (!way.length) return [twins, ''];
+      const head = { easy: 'Easy to link to you.', possible: 'A lucky guess could link it to you.', hard: 'Hard to link to you.' }[level];
+      return [head, [en.eye.provided(v), twins || (level === 'hard' ? '' : en.eye.brief(way[0]))].filter(Boolean).join(' ')];
+    },
+    /** Behind an answer that only holds if there was an ordinary address at the other end of the money. */
+    provided: (f: Found): string => {
+      const way = unsureWay(f);
+      return way ? { in: 'That is if your money came from an ordinary address.', out: 'That is if the money went to an ordinary address.', both: 'That is if ordinary addresses were at the other end.' }[way] : '';
+    },
+    /** What ties a step to an earlier one, in a sentence of its own. */
+    brief: (l: Link): string => {
+      const { earlier, tie } = l;
+      if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${cap(en.eye.clue(l))}.`;
+      if (tie.clue === 'soon') return `The money went in only ${gapEn(tie.minutes)} ago.`;
+      if (tie.clue === 'alone') return 'Almost nobody else has used AnomaPay since the money went in.';
+      return tie.others === undefined ? 'How many other users were active since is not known right now.' : `Only about ${countOf(tie.others)} steps by other users since the money went in.`;
+    },
     unreal: 'If this were real money:',
     better: '<blockquote expandable><b>To hide better</b>\n• Wait a while after you add money.\n• Trade round amounts such as 5, 10, 25 or 50.\n• Do not sell or send exactly what you bought, or exactly half of it.\n• Never send money back to the wallet it came from.\n\nI count records, not people: one busy person can leave many.</blockquote>',
   },
@@ -779,6 +800,24 @@ const ko: Words = {
     more: (n) => `다른 거래 ${n}건은 누가 했는지 쉽게 알 수 있습니다.`,
     ahead: { easy: '이대로 하면 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '이대로 하면 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '이대로 해도 누가 했는지 남이 알기 어렵습니다.' },
     twin: (l) => `${ko.eye.clue(l)}입니다. 그래서 남이 두 기록을 맞춰 볼 수 있습니다.`,
+    short: (v) => {
+      const { level, way, twin } = v;
+      const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : '';
+      if (!way.length) return [twins, ''];
+      const head = { easy: '누가 했는지 쉽게 알 수 있습니다.', possible: '누가 했는지 짐작으로 맞힐 수도 있습니다.', hard: '누가 했는지 알기 어렵습니다.' }[level];
+      return [head, [ko.eye.provided(v), twins || (level === 'hard' ? '' : ko.eye.brief(way[0]))].filter(Boolean).join(' ')];
+    },
+    provided: (f) => {
+      const way = unsureWay(f);
+      return way ? { in: '보통 주소에서 온 돈이라면 그렇습니다.', out: '보통 주소로 보낸 돈이라면 그렇습니다.', both: '보통 주소와 주고받은 돈이라면 그렇습니다.' }[way] : '';
+    },
+    brief: (l) => {
+      const { earlier, tie } = l;
+      if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${ko.eye.clue(l)}입니다.`;
+      if (tie.clue === 'soon') return `돈이 들어간 지 ${gapKo(tie.minutes)}밖에 안 됐습니다.`;
+      if (tie.clue === 'alone') return '돈이 들어간 뒤로 다른 이용자가 거의 없습니다.';
+      return tie.others === undefined ? '그 뒤로 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자들이 한 일은 ${countOf(tie.others)}건쯤뿐입니다.`;
+    },
     unreal: '진짜 돈이라면:',
     better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',
   },

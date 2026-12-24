@@ -34,6 +34,12 @@ export function titleOf(w: What): string {
   return w.kind === 'buy' ? p.buying(nameOf(w.got)) : w.kind === 'sell' ? p.selling(nameOf(w.paid)) : w.kind === 'add' ? p.adding : p.sending(nameOf(w.sent));
 }
 
+/** "PEPE was not bought" */
+export function failedOf(w: What): string {
+  const f = t().failed;
+  return w.kind === 'buy' ? f.buy(nameOf(w.got)) : w.kind === 'sell' ? f.sell(nameOf(w.paid)) : w.kind === 'add' ? f.add : f.send(nameOf(w.sent));
+}
+
 /** "Bought PEPE", for one line at the bottom of the screen. */
 export function saidOf(w: What): string {
   const r = t().records;

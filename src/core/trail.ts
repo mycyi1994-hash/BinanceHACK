@@ -210,6 +210,9 @@ export interface Verdict extends Trail {
   within?: boolean;
 }
 
+/** As much of a verdict as is worth keeping: how easily, and whether that depends on what was at the other end of the money. */
+export type Found = Pick<Verdict, 'level' | 'unsure'>;
+
 export interface Circumstances {
   /** How many hidden records there were at certain moments. */
   marks?: Mark[];

@@ -306,14 +306,14 @@ describe('a money step that goes wrong', () => {
     await s.accept();
     await s.not(new app.Trouble({ code: 'failed', reason: 'slippage <b>' }));
     expect(words()).toEqual(['handed', 'going', 'failed']);
-    expect(bot.heard[2].body.reason).toBe('차례가 왔을 때는 그 가격으로 더는 거래할 수 없었습니다. 돈은 그대로 있습니다.');
+    expect(bot.heard[2].body.reason).toBe('처리하는 사이에 가격이 달라져서 거래하지 않았습니다. 돈은 그대로 있습니다.');
     expect(slips()).toEqual([]);
   });
 
   it('is explained by what was done when its time had run out, also when that is only found out later', async () => {
     const amount = { symbol: 'USDT', amount: 5 };
     for (const [what, sentence] of [
-      [buy, 'the price no longer held, so it was not carried out. Your money is where it was.'],
+      [buy, 'the price no longer held, so nothing was traded. Your money is where it was.'],
       [{ kind: 'add', amount }, 'The permission for this had run out before AnomaPay got to it. Your money is still at your deposit address.'],
       [{ kind: 'send', sent: amount, to: { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' } }, 'AnomaPay says that this did not go through. Your money is where it was.'],
     ] as Array<[Plan['what'], string]>) {
@@ -340,6 +340,21 @@ describe('a money step that goes wrong', () => {
         expect(end.explain((ended as { error: unknown }).error, 'en'), `${what.kind} ${how}`).toContain(sentence);
       }
     }
+  });
+
+  it('keeps what was said of it before the yes, for the receipt, also when that comes only after the app was closed', async () => {
+    const app = await open();
+    const found = { level: 'easy' as const, unsure: ['in' as const] };
+    const s = await handmade(app, { found });
+    await s.handOver();
+    await s.accept();
+    expect([app.job()!.found, slips()[0].found]).toEqual([found, found]);
+    // Closed and opened again.
+    const later = await open();
+    later.wallet.outcome.mockImplementation(() => new Promise(() => undefined));
+    later.resume();
+    await settled();
+    expect(later.job()!.found).toEqual(found);
   });
 
   it('and whose outcome nobody knows stays written down, and is never called failed', async () => {

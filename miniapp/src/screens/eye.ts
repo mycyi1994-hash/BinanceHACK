@@ -6,7 +6,7 @@ import { type Mark, crowdOf } from '../../../src/core/crowd';
 import { dollars, shortAddress } from '../../../src/core/format';
 import { ALONE, CROWD, type Clue, type Level, SOON, stepsIn } from '../../../src/core/hiding';
 import { fetchRecord } from '../../../src/core/outside';
-import { type Better, type Link, type Step, type Verdict, assess, betterThan, inTheOpen, lastTrade } from '../../../src/core/trail';
+import { type Better, type Found, type Link, type Step, type Verdict, assess, betterThan, inTheOpen, lastTrade } from '../../../src/core/trail';
 import { ask } from '../bot';
 import { now } from '../clock';
 import { discreet } from '../discreet';
@@ -74,7 +74,7 @@ function gauge(others: number): string {
     <p class="legend" aria-hidden="true"><span><i class="on"></i>${w.others(n)}</span><span><i class="me"></i>${w.me}</span><span class="num">${ENOUGH}</span></p>
     <p class="tiny sub">${w.enough(ENOUGH)}</p>`;
 }
-const meter = (level: Level) => `<div class="meter" data-level="${level}" aria-hidden="true"><i></i><i></i><i></i></div>`;
+const meter = (level?: Level) => `<span class="meter"${level ? ` data-level="${level}"` : ''} aria-hidden="true"><i></i><i></i><i></i></span>`;
 
 /**
  * The hidden records of others in between, where it is their number that gives a step away or hides
@@ -90,12 +90,11 @@ function crowdBehind({ way }: Verdict): number | undefined {
 const RULE: Partial<Record<Clue, number>> = { soon: 0, alone: 0, few: 0, size: 1 };
 const ruleFor = ({ tie, later }: Link) => (tie.clue === 'number' ? (later.paid?.symbol === CASH_SYMBOL ? 1 : 2) : RULE[tie.clue]);
 
-/** First what was missed this time. The other rules are one tap away. */
-function tips({ level, way }: Verdict, all?: boolean): string {
-  if (level === 'hard') return '';
+/** First what was missed this time, going by what gives the step away. The other rules are one tap away. */
+function tips(by: Link[], all?: boolean): string {
   const w = t().eye;
   // Where nobody could count the others, nobody can say that there were too few.
-  const missed = new Set(way.filter(({ tie }) => tie.clue !== 'few' || tie.others !== undefined).map(ruleFor));
+  const missed = new Set(by.filter(({ tie }) => tie.clue !== 'few' || tie.others !== undefined).map(ruleFor));
   const [hit, also] = [w.tips.filter((_, i) => missed.has(i)), w.tips.filter((_, i) => !missed.has(i))];
   const list = (head: string, rows: string[], as = '') => `<h3 class="tipshead">${head}</h3><ul class="tips${as}">${rows.map((x) => `<li>${x}</li>`).join('')}</ul>`;
   return `${hit.length ? list(w.missed, hit, ' hit') : ''}${all ? list(hit.length ? w.also : w.tipsHead, also) : `<button class="link" data-do="tips">${w.tipsMore(also.length, hit.length > 0)}${icon('dn', 18)}</button>`}`;
@@ -106,8 +105,9 @@ function wayBack({ asked, about, way }: Verdict): string {
   if (way.length < 2) return '';
   const w = t().eye;
   let at = asked;
+  const name = about === 'now' && asked.kind === 'out' ? w.asked.sending : w.asked[about];
   const rows = way.map((l) => {
-    const row = `<li data-level="${l.tie.level}">${at === asked ? w.asked[about] : titleOf(at)}<small>${WORDS[state.lang].eye.clue(l)}</small></li>`;
+    const row = `<li data-level="${l.tie.level}">${at === asked ? name : titleOf(at)}<small>${WORDS[state.lang].eye.clue(l)}</small></li>`;
     at = l.later === at ? l.earlier : l.later;
     return row;
   });
@@ -122,12 +122,16 @@ function answer(verdict: Verdict | undefined, counted: boolean, f: Findings): st
   const question = `<h2 class="part">${say.ask[verdict.about]}</h2>`;
   // The answer may change with the count. As long as that is on its way, nothing is said.
   if (!counted) return `${question}<div class="card" aria-busy="true"><p class="level">${wait(7)}</p><p>${wait(15)}</p></div>`;
-  const { level, more } = verdict;
-  const crowd = crowdBehind(verdict);
-  const picture = crowd === undefined ? `<p class="tiny sub">${w.howWell}</p>${meter(level)}` : gauge(crowd);
-  return `${question}<div class="card"><p class="level" data-level="${level}">${say.level[level]}</p>${picture}
-      <p>${say.why(verdict)}${more ? ` ${say.more(more)}` : ''}</p>${wayBack(verdict)}${tips(verdict, f.tips)}</div>
+  const { more } = verdict;
+  return `${question}<div class="card">${judged(verdict)}
+      <p>${say.why(verdict)}${more ? ` ${say.more(more)}` : ''}</p>${wayBack(verdict)}${verdict.level === 'hard' ? '' : tips(verdict.way, f.tips)}</div>
     <div class="rule"><p class="said">${w.rule}</p><button class="link" data-do="counted">${w.howCounted}</button></div>`;
+}
+/** The answer itself, and the picture of it. */
+function judged(verdict: Verdict): string {
+  const { level } = verdict;
+  const crowd = crowdBehind(verdict);
+  return `<p class="level" data-level="${level}">${WORDS[state.lang].eye.level[level]}</p>${crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd)}`;
 }
 
 /** How the others were counted, for whoever wants to know. */
@@ -231,35 +235,48 @@ export function giveaway(l: Look, marks?: Mark[]): Step | undefined {
 
 /** A step before it is made: how easily a stranger could tell that it is this person's, and what would be better. */
 export interface Foresight {
+  /** Two short lines that lead to the rest. */
   html: string;
   better?: Better;
+  /** For the receipt, when the step is done. */
+  found?: Found;
+  /** Everything there is to say about it. */
+  explain: () => void;
 }
 
 /**
- * Stands right over the button that says yes, while there is still time to think again. Nothing
- * when no money is known to have come in and no number stands in two records: then there is
- * nothing to hold the step against.
+ * Stands with what others will see, while there is still time to think again. Nothing when no
+ * money is known to have come in and no number stands in two records: then there is nothing to
+ * hold the step against.
  */
 export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>, practice: boolean, marks: Mark[] | undefined): Foresight | undefined {
   const verdict = assess(inPublic(past), now(), { marks, practice, plan })!;
-  const { level, way, twin } = verdict;
+  const { level, way, twin, unsure } = verdict;
   if (!way.length && !twin) return undefined;
   const say = WORDS[state.lang].eye;
   const better = betterThan(verdict);
   // The bot can only count for somebody whose account it watches, and it needs to be asked once.
   const canWait = !practice && inTelegram && botWatches() && !state.me?.waiting;
-  const unreal = practice ? `${say.unreal} ` : '';
-  // A number that stands in two records is worth a word, even if it leads to nobody yet.
-  const twins = twin && level !== 'easy' ? `<b data-level="possible">${say.twin(twin)}</b>` : '';
+  const [head, why] = say.short(verdict);
   return {
-    html: way.length
-      ? `${meter(level)}<p>${unreal}<b data-level="${level}">${say.ahead[level]}</b>${level === 'hard' ? '' : ` ${say.why(verdict)}`}${twins && ` ${twins}`}</p>`
-      : `<p>${unreal}${twins}</p>`,
+    html: `<button class="short" data-do="explain"><span>${way.length ? meter(level) : ''}${practice ? `<small>${say.unreal}</small>` : ''}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
     better: better === 'wait' && !canWait ? undefined : better,
+    found: way.length ? { level, unsure } : undefined,
+    explain: () => {
+      const w = t().eye;
+      // A number that stands in two records is worth a word, even if it leads to nobody yet.
+      const same = twin && level !== 'easy' ? [twin] : [];
+      const by = [...(level === 'hard' ? [] : way), ...same];
+      sheet(
+        `<h2>${w.could}</h2>${practice ? `<p class="said">${say.unreal}</p>` : ''}${way.length ? judged(verdict) : ''}
+        <p>${[say.why(verdict), ...same.map(say.twin)].join(' ')}</p>${wayBack(verdict)}${by.length ? tips(by, true) : ''}<p class="said">${w.rule}</p>`,
+        w.could,
+      );
+    },
   };
 }
 /** The same while the others are still being counted. */
-export const foretelling = (): string => `<div class="meter" aria-hidden="true"><i></i><i></i><i></i></div><p>${wait(17)}</p>`;
+export const foretelling = (): string => `<div class="short"><span>${meter()}<b>${wait(9)}</b><small>${wait(14)}</small></span></div>`;
 
 // ---------- finding out ----------
 

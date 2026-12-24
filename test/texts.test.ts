@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PHONE } from '../miniapp/src/texts';
-import { type Problem, Trouble, explain, reassure } from '../miniapp/src/trouble';
+import { type Problem, Trouble, aftermath, explain, priceGone, reassure } from '../miniapp/src/trouble';
 import { message } from '../site/src/message';
 import { SITE } from '../site/src/texts';
 import { WORDS } from '../src/bot/texts.js';
@@ -95,5 +95,32 @@ describe('what a failure says about the money', () => {
     expect((['step', 'look'] as const).map((after) => reassure(busy, lang, after, false))).toEqual([step, look].map((word) => `${word} ${PHONE[lang].trouble.crowded}`));
     // It may have been sent, or it may not.
     for (const id of ['', 'x']) expect(reassure(new PendingError(id), lang, 'step', false)).toBe(explain(new PendingError(id), lang));
+  });
+
+  /** Where the money is, said once: right under the headline of a step that did not go through. */
+  const where = { en: /Your money is [^.]*\./g, ko: /돈은 (?:그대로|아직|입금)[^.]*\./g };
+  for (const lang of ['en', 'ko'] as const) it(`${lang}: where a step has failed, it stands on a line of its own and not in the reason as well`, () => {
+    for (const [name, e] of errors) {
+      const { money, why } = aftermath(e, lang, false);
+      const nobodyKnows = ['busy', 'tied', 'overtaken'].includes(name);
+      expect(money.match(where[lang])?.[0] ?? '', `${name}: ${money}`).toBe(money);
+      expect([Boolean(money), why.match(where[lang])], `${name}: ${money} | ${why}`).toEqual([!nobodyKnows, null]);
+      // Nothing of the reason is lost, and it still says something without that sentence.
+      const own = explain(e, lang);
+      expect(why.length, name).toBeGreaterThan(8);
+      expect(own.includes(money) ? own.replace(money, '').replace(/\s+/g, ' ').trim() : own, name).toBe(why);
+      // Pretend money is nowhere to begin with.
+      expect(aftermath(e, lang, true), name).toEqual({ money: '', why: own });
+    }
+    // More exact than "where it was": it never left the deposit address.
+    const late = new Trouble({ code: 'failed', reason: 'Deadline expired', step: 'add' });
+    expect(aftermath(late, lang, false).money).toBe({ en: 'Your money is still at your deposit address.', ko: '돈은 입금 주소에 그대로 있습니다.' }[lang]);
+    expect(aftermath(new PendingError('x'), lang, false)).toEqual({ money: '', why: explain(new PendingError('x'), lang) });
+  });
+
+  it('a new price helps only where the price was what it failed on', () => {
+    const failed = (reason: string, step?: 'buy' | 'sell' | 'send' | 'add') => new Trouble({ code: 'failed', reason, step });
+    expect((['buy', 'sell', 'send', 'add', undefined] as const).map((step) => priceGone(failed('Slippage too high', step)))).toEqual([true, true, false, false, true]);
+    expect([failed('proof rejected', 'buy'), new Trouble({ code: 'offline' }), new ApiError('/x', 503, 'deadline'), new Error('slippage')].map(priceGone)).toEqual([false, false, false, false]);
   });
 });

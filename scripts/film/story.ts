@@ -136,7 +136,7 @@ const deposit: Play = async (c) => {
 
 const write: Play = async (c) => {
   await c.skip(20);
-  await c.until('#tellme, #buy');
+  await c.until('#tellme, #when');
   // The new screen is all there before it goes down.
   for (const ms of [0, 400]) await c.film('step', ms, ms);
   await c.stage.look(ID, c.world);

@@ -7,7 +7,7 @@ import { dollars, held, percent, price, tailOf } from '../../../src/core/format'
 import { type Step, lastTrade } from '../../../src/core/trail';
 import { WORDS } from '../../../src/bot/texts';
 import { ago } from '../clock';
-import { dealOf, givenOf, saidOf, titleOf } from '../closing';
+import { dealOf, failedOf, givenOf, saidOf, titleOf } from '../closing';
 import { discreet, mine, setDiscreet } from '../discreet';
 import { type Holding, type Quoted, isTraded, moversOf } from '../holdings';
 import { type Job, clearJob, hear, job, watch } from '../job';
@@ -123,7 +123,7 @@ function noticesOf(error: unknown, easy: boolean): string[] {
   const out: string[] = [];
   const j = job();
   if (j && !j.end) out.push(onItsWay(j));
-  else if (j?.end && !j.end.ok) out.push(j.end.pending ? note('alert', t().pending.head, { sub: t().pending.warn, kind: 'warn', act: 'job' }) : note('alert', t().failed.head, { sub: explain(j.end.error, state.lang), kind: 'bad', act: 'job' }));
+  else if (j?.end && !j.end.ok) out.push(j.end.pending ? note('alert', t().pending.head, { sub: t().pending.warn, kind: 'warn', act: 'job' }) : note('alert', failedOf(j.what), { sub: explain(j.end.error, state.lang), kind: 'bad', act: 'job' }));
   // Its server for payments may be silent while the records can still be read.
   const l = lastLook();
   const silent = l?.bal.silent;

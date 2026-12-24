@@ -106,6 +106,7 @@ const where: Screen = () => {
   };
   page.acts({
     move: () => move?.(),
+    later: back,
     agree: () => (wallet.agree(contracts!), again()),
     log: logSheet,
     own: () => ((fee = 'own'), again()),
@@ -119,7 +120,7 @@ const where: Screen = () => {
   /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
   const lastWord = (sum: string): string => {
     const [r, p] = [t().review, t().paper];
-    return `${group([kv(p.amount, sum), kv(r.fee, w.free), kv(r.takes, r.minute)])}<h2 class="part">${r.seen}</h2>${paperToBe([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]])}<p class="said below">${w.moveNote}</p>`;
+    return `${group([kv(p.amount, sum), kv(r.fee, w.free)])}<p class="said below">${r.takes}</p><h2 class="part">${p.seen}</h2>${paperToBe([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]])}<p class="said below">${w.moveNote}</p>`;
   };
 
   /** What the last look that got through has shown: how much is there, and what was said about it. */
@@ -134,7 +135,7 @@ const where: Screen = () => {
     // "Only USDT" would contradict the word on the BNB that has to follow it.
     page.el('only').classList.toggle('gone', !!arrived);
     page.el('second').classList.toggle('gone', !!arrived);
-    page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('agree', t().review.sure, 'soft') : offered ? pill('bot', w.gasBot) + pill('own', w.gasOwn, 'soft') : '');
+    page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : offered ? pill('bot', w.gasBot) + pill('own', w.gasOwn, 'soft') : '');
   };
   const look = async (): Promise<number> => {
     try {

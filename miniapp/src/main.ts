@@ -12,7 +12,7 @@ import { type Screen, back, end, redraw, restart, toast, whenBroken } from './na
 import { words } from './screens/backup';
 import { deposit } from './screens/deposit';
 import { home, startWithOthers } from './screens/home';
-import { message, toAccount, toLog } from './screens/message';
+import { message, toAccount } from './screens/message';
 import { gone, offer, order } from './screens/order';
 import { send } from './screens/send';
 import { trade } from './screens/trade';
@@ -64,7 +64,7 @@ keepFitting();
 openFrame(back);
 ownLang();
 whenForeign(() => end(otherBot));
-whenBroken((e) => message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, toAccount(), toLog()] })());
+whenBroken((e) => message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, toAccount()], log: true })());
 
 if (cutOff) restart(cutFromTelegram, undefined, 'none');
 // Telegram's web versions show this app inside their own page. Anybody else who does so has something in mind.

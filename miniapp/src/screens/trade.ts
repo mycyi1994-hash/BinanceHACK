@@ -61,8 +61,8 @@ export function trade(first: Side, wanted?: string): Screen {
 
     if (!token) {
       const others = usable.holdings.some((h) => h.symbol !== CASH_SYMBOL);
-      const [head, sub] = side === 'buy' ? [w.none, ''] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
-      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1>${sub && `<p class="sub">${sub}</p>`}</div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
+      const [head, sub] = side === 'buy' ? [w.noOffer, w.noOfferSub] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
+      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1><p class="sub">${sub}</p></div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
       attach(page);
       page.on('other', () => turn('buy'));
       return page;
@@ -87,7 +87,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const page = show(
       `${top()}<h1 class="quiet">${buying ? t().buy : t().sell}</h1>${entryHtml(entry, {
         name: buying ? CASH_SYMBOL : label(c),
-        title: t().review.pays,
+        title: buying ? t().review.pays : t().review.sells,
         token: buying ? cash : chosen,
         get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<button id="flip" class="flip" aria-label="${w.flip}">${icon('swap', 22, 2.4)}</button>`,
         next: w.see,
@@ -121,19 +121,25 @@ export function trade(first: Side, wanted?: string): Screen {
   return draw;
 }
 
+type Kind = 'all' | Exclude<Coin['shelf'], 'cash'>;
+
 /** The list to choose from: everything that can be bought, or what there is to sell. */
 export function picker(l: Look, side: Side, now: string, choose: (symbol: string) => void): void {
   const w = t().trade;
+  const buying = side === 'buy';
   const mine = new Map(l.usable.holdings.map((h) => [h.symbol, h]));
   const owns = l.usable.holdings.filter(isTraded).map((h) => coin(h.symbol, h.token));
-  const shelves: Array<[string, Coin[]]> =
-    side === 'sell' ? [['', owns]] : [[w.memes, shelfOf(l.chain, 'meme', state.lang)], [w.stocks, shelfOf(l.chain, 'stock', state.lang)], [w.coins, shelfOf(l.chain, 'coin', state.lang)]];
-  const all = shelves.flatMap(([, list]) => list);
+  const shelf = (kind: Exclude<Kind, 'all'>, name: string) => ({ kind: kind as Kind, name, list: shelfOf(l.chain, kind, state.lang) });
+  const shelves = buying ? [shelf('meme', w.memes), shelf('stock', w.stocks), shelf('coin', w.coins)].filter((s) => s.list.length > 0) : [{ kind: 'all', name: '', list: owns }];
+  const all = shelves.flatMap(({ list }) => list);
   const long = all.length > 6;
-  const head = side === 'buy' ? w.pickBuy : w.pickSell;
+  const head = buying ? w.pickBuy : w.pickSell;
+  /** One shelf alone, or all of them. */
+  let only: Kind = 'all';
   const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
+  const kinds = shelves.length > 1 ? `<div id="kinds" class="chips" role="group" aria-label="${head}"></div>` : '';
   // The question and the search stay in sight while the list goes by below them.
-  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find : ''}</div><div id="shelves"></div>`, head, long ? 'tall' : '');
+  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}</div><div id="shelves"></div>`, head, long ? 'tall' : '');
 
   let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {
@@ -151,10 +157,16 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name].map((x) => x.toLowerCase());
   const draw = () => {
     const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
-    const found = shelves.map(([name, list]) => ({ name, list: list.filter((c) => names(c).some((x) => x.includes(query))) })).filter((s) => s.list.length > 0);
+    // Whoever types a name does not know on which shelf it stands.
+    if (query) only = 'all';
+    page.fill('kinds', (['all', ...shelves.map((s) => s.kind)] as Kind[]).map((k) => `<button class="chip" data-do="kind" data-with="${k}" aria-pressed="${k === only}">${w.kinds[k]}</button>`).join(''));
+    // What somebody has already comes first, and then stands on no other shelf.
+    const first = buying && !query && only === 'all' ? owns.filter((c) => all.some((x) => x.symbol === c.symbol)) : [];
+    const has = new Set(first.map((c) => c.symbol));
+    const found = [{ name: t().home.have, list: first }, ...shelves.filter((s) => only === 'all' || s.kind === only).map(({ name, list }) => ({ name, list: list.filter((c) => !has.has(c.symbol) && names(c).some((x) => x.includes(query))) }))].filter((s) => s.list.length > 0);
     // Over the first shelf it says what the small numbers mean.
     const html = found.map(({ name, list }, i) => `${name ? `<h3 class="shelf">${name}${i ? '' : `<span>${t().coin.day}</span>`}</h3>` : ''}${group(list.map(row))}`).join('');
-    page.fill('shelves', html || `<p class="sub nothing">${w.none}</p>`);
+    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${buying ? w.noneSub : w.noneMine}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
     const clear = page.has('clear');
     if (clear) clear.hidden = !query;
   };
@@ -166,6 +178,14 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
       field.value = '';
       field.focus();
       draw();
+    },
+    kind: (which) => {
+      buzz('pick');
+      only = which as Kind;
+      const field = page.has<HTMLInputElement>('find');
+      if (field) field.value = '';
+      draw();
+      page.root.querySelector('.inner')!.scrollTop = 0;
     },
     choose: (symbol) => {
       buzz('pick');
