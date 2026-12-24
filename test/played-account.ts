@@ -30,7 +30,7 @@ export class PlayedAccount {
     return this.spend(symbol, amount + fee, at);
   }
 
-  /** What a reading with the see-only keys gives: what the account holds, and what it did to get there. */
+  /** What a reading with the view-only keys gives: what the account holds, and what it did to get there. */
   look(): [seen: Record<string, number>, steps: Step[]] {
     const seen: Record<string, number> = {};
     for (const r of this.unspent()) seen[r.symbol] = (seen[r.symbol] ?? 0) + r.amount;

@@ -13,7 +13,7 @@ import { log } from './log';
 import { writeNote } from './notes';
 import { askBot, balancesChanged, botWatches, moneyMovedIn } from './session';
 import { state, t } from './state';
-import { Trouble, explain, isTrouble, raw } from './trouble';
+import { Trouble, isTrouble, raw, reassure } from './trouble';
 import { coin, label, leg, small } from './ui';
 
 const nameOf = (l: Leg) => label(coin(l.symbol));
@@ -131,7 +131,7 @@ export function reportEnd(j: Job): void {
   if (isTrouble(error, 'vanished')) return;
   // AnomaPay has said no at once.
   if (j.order && !pending && !j.accepted && !isTrouble(error, 'overtaken')) return giveBack(j);
-  quietly(tell(j, { state: pending ? 'unknown' : 'failed', arrived: j.accepted, reason: textOf(explain(error, state.lang)) }));
+  quietly(tell(j, { state: pending ? 'unknown' : 'failed', arrived: j.accepted, reason: textOf(reassure(error, state.lang, 'step', false)) }));
 }
 
 /** What the chain cannot give back later: the fee, the seconds, and who it was sent to. Pretend money has no transaction to note it of. */

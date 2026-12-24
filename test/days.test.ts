@@ -364,10 +364,10 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
   // What was said, and when.
   const said = (m: { at: number; text: string }) => `${time(m.at)} "${m.text.slice(0, 50)}"`;
   for (const d of buys) {
-    const times = chat.filter((m) => m.text.includes(`You bought ${shown(d.brings)} PEPE`));
+    const times = chat.filter((m) => m.text.includes(`→ ${shown(d.brings)} PEPE`));
     // Of a step that the phone has shown to its end the chat may stay silent. An order's end is always told there.
     fault(times.length > 1 || (!times.length && (d.order !== undefined || d.elsewhere === true)), `that ${d.id} went through was said ${times.length} times`);
-    for (const m of times) fault(/^✅ .* fee included/.test(m.text) !== (d.heard === undefined || d.heard > m.at), `${said(m)}, and it was ${d.id}`);
+    for (const m of times) fault(/^❓ .* By you\?/.test(m.text) !== (d.heard === undefined || d.heard > m.at), `${said(m)}, and it was ${d.id}`);
   }
   /** Each of these messages speaks of another step than the others, and it has to be one of these. */
   const eachOf = (what: RegExp, may: (d: Deed, at: number) => boolean) => {
@@ -378,9 +378,9 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
       else faults.push(`${said(m)}, and there was no such step`);
     }
   };
-  eachOf(/^✅ You bought/, (d, at) => d.at! <= at && d.kind === 'buy');
+  eachOf(/^(✅ Your purchase is done|❓ A purchase was made)/, (d, at) => d.at! <= at && d.kind === 'buy');
   // Nothing that has gone through by then is said to be missing.
-  eachOf(/nothing of it on the chain/, (d, at) => d.heard! <= at && (d.at === undefined || d.at > at - 10 * SECOND));
+  eachOf(/No sign of it after/, (d, at) => d.heard! <= at && (d.at === undefined || d.at > at - 10 * SECOND));
   // The alarm that money has left the account is only for what the bot had not heard of.
   eachOf(/left your hidden account/, (d, at) => d.kind === 'pay' && d.at! <= at && (d.heard === undefined || d.heard > at));
   for (const m of chat) {

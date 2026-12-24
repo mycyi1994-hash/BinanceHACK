@@ -1,4 +1,4 @@
-// What an account holds and what that cost. The amounts are the chain's, read with the see-only
+// What an account holds and what that cost. The amounts are the chain's, read with the view-only
 // keys. The costs are replayed from the account's own past, as long as that adds up to what is there.
 import { CASH_SYMBOL } from './config.js';
 import { costsOf } from './history.js';

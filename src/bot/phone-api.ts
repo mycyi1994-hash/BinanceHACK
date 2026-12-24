@@ -87,7 +87,7 @@ function wordOf(b: Record<string, unknown>): StepWord | undefined {
 }
 
 /**
- * The account a phone wants looked after: two addresses and the see-only keys. The signing key is
+ * The account a phone wants looked after: two addresses and the view-only keys. The signing key is
  * never asked for. Whoever brings an account has to hold its keys, so nobody can report somebody
  * else's with a deposit address of their own.
  */
@@ -104,7 +104,7 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
 }
 
 export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
-  const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.text) }];
+  const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.why ?? reply.text) }];
   /** An order was closed just now, because of a limit. Its card in the chat must not go on asking for a yes. */
   const closed = (userId: number, id: string, reply: Reply): Answer => {
     tell(userId, [{ ...reply, replaces: id }]);
@@ -118,6 +118,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     hasAccount: engine.hasAccount(u),
     payAddress: engine.hasAccount(u) ? u.account!.payAddress : null,
     rules: u.rules,
+    covered: !u.openly,
     waiting: !!u.waitForCrowd,
     paysGas: !!payGas,
     coins: engine.coins(),
@@ -191,6 +192,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       meet(q);
       if (body.lang === 'en' || body.lang === 'ko') engine.setLang(userId, body.lang);
       for (const [rule, value] of rules) engine.setRule(userId, rule, value as number | null);
+      if (typeof body.covered === 'boolean') engine.setCover(userId, body.covered);
       return me(userId);
     },
 
@@ -317,14 +319,14 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     }),
 
     // How an order of the chat is going. The phone's word is used for the message in the chat only:
-    // the balance the bot shows is read from the chain with the see-only keys.
+    // the balance the bot shows is read from the chain with the view-only keys.
     'POST /api/order/:id/result': aboutOrder((q, practice) => {
       if (practice) return [409, { error: 'practice-order' }];
       const word = wordOf(q.body);
       if (!word || word.state === 'handed') return [400, { error: 'bad-request' }];
       const other = elsewhere(q);
       if (other) return other;
-      tell(q.userId, engine.onOrder(q.userId, q.id, { ...word, reason: stringOf(q.body.reason, 200), arrived: q.body.arrived !== false }));
+      tell(q.userId, engine.onOrder(q.userId, q.id, { ...word, reason: stringOf(q.body.reason, 400), arrived: q.body.arrived !== false }));
       onChanged?.(q.userId);
       return [200, { ok: true }];
     }),

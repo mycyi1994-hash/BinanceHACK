@@ -99,7 +99,7 @@
         if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}`);
       }
     // What lies under glass is not meant to be read.
-    if (el.closest('button:disabled, [aria-disabled=true], .secret, .cover, .shut .chat')) continue;
+    if (el.closest('button:disabled, [aria-disabled=true], .secret, .cover, .veil, .shut .chat')) continue;
     const ratio = poorest(s.color, el);
     if (tooFaint(ratio, s)) found.add(`faint: ${name(el)} has ${ratio.toFixed(2)} : 1`);
   }

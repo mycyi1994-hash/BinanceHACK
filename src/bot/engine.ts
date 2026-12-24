@@ -257,7 +257,7 @@ export class Engine {
       case 'withdraw':
         return [this.menus.withdraw(u)];
       case 'rules':
-        return [this.menus.rules(u)];
+        return [this.menus.settings(u)];
       case 'alerts':
         return [this.standing.alerts(u)];
       case 'plans':
@@ -315,6 +315,10 @@ export class Engine {
       case 'claude':
         if (this.desk.o.understand) return this.setClaude(u, a);
         break;
+      case 'wasme':
+        return this.menus.wasMe(u);
+      case 'notme':
+        return this.menus.notMe(u);
       default:
     }
     if (!this.desk.ready(u)) return this.menus.welcome(u, w.noAccount);
@@ -324,12 +328,16 @@ export class Engine {
     // that, whatever the person has switched to since.
     const bookOf = (mark?: string): boolean | undefined => (mark === 'p' && u.practice ? true : mark === 'r' && this.desk.hasAccount(u) ? false : undefined);
     switch (action) {
+      case 'more':
+        return this.menus.more(u);
       case 'bal':
         return this.menus.balance(u);
       case 'eye':
         return this.look.eye(u);
       case 'wait':
         return this.waitForCrowd(u.id, a);
+      case 'unwait':
+        return this.look.stopWaiting(u);
       case 'search':
         return this.look.searched(u);
       case 'dep':
@@ -384,12 +392,15 @@ export class Engine {
         }
         break;
       case 'rules':
-        return this.menus.rules(u);
+        return this.menus.settings(u);
       case 'rule':
         return this.menus.ruleChoices(u, a as keyof Rules);
       case 'set':
-        if (this.menus.setRule(u, a, b === 'off' ? null : Number(b))) return { ...this.menus.rules(u), text: w.ruleSet + this.menus.rules(u).text };
+        if (this.menus.setRule(u, a, b === 'off' ? null : Number(b))) return this.menus.settings(u, w.ruleSet);
         break;
+      case 'cover':
+        this.menus.setCover(u, a !== 'off');
+        return this.menus.settings(u, w.ruleSet);
       case 'ok':
         return (await this.orders.approvePractice(u.id, a)).reply;
       case 'no':
@@ -427,6 +438,7 @@ export class Engine {
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
   setRule = (userId: number, rule: string, value: number | null): boolean => this.menus.setRule(this.desk.store.user(userId), rule, value);
+  setCover = (userId: number, on: boolean): void => this.menus.setCover(this.desk.store.user(userId), on);
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);
   approvePractice: Ordering['approvePractice'] = (userId, orderId) => this.orders.approvePractice(userId, orderId);
   /** For a buy made on the phone's own screens: which of the person's limits it goes over, in words. */

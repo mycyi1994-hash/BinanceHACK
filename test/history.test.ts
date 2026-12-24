@@ -14,6 +14,7 @@ import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/co
 import { type Moment, type OwnRecord, costsOf, historyOf, momentOf } from '../src/core/history.js';
 import { PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
+import { elsewhere, receipt, told } from './told.js';
 
 const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
 vi.mock('@anomaorg/anoma-app-sdk', async (original) => ({ ...(await original<object>()), deserializeResourcesPayload: async () => opened.records }));
@@ -101,7 +102,7 @@ describe('the past of an account, from its own records', () => {
   });
 });
 
-describe('reading an account with its see-only keys', () => {
+describe('reading an account with its view-only keys', () => {
   beforeAll(initSdkNode);
 
   it('tells unspent records from spent ones and gives back both the balance and the past', async () => {
@@ -155,7 +156,7 @@ describe('reading an account with its see-only keys', () => {
     const named = { ...chain, tokens: [...chain.tokens, { ...cashToken(chain), symbol: 'NEW', address: unknown, decimals: 0 }] };
     expect(balancesOf(unspent as AppResource[], named).get('NEW')).toBe(12n);
 
-    // The same through the bot's own round, from the see-only keys it was given to what it keeps.
+    // The same through the bot's own round, from the view-only keys it was given to what it keeps.
     const [store, sealer, told] = [new Store(), new Sealer(), [] as string[]];
     const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', now: () => at(500) });
     engine.see(7, 'en');
@@ -224,7 +225,7 @@ describe('a step of which the reading server shows only what it brought, and not
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
     let used: unknown[] = [];
     const indexer = { records: async () => [], spent: async () => used, syncStatus: async () => [{ chain_id: 56, synced: true }] } as unknown as AnomaPayIndexer;
-    const post = { tell: (_user: number, replies: Reply[]) => void chat.push(...replies.map((r) => r.text)), say: () => undefined };
+    const post = { tell: (_user: number, replies: Reply[]) => void chat.push(...replies.map((r) => told([r]))), say: () => undefined };
     const watcher = new Watcher({ store, sealer, engine, chain, indexer, post, now: () => now, onTrouble: (text) => void trouble.push(text) });
     /** So many minutes later the account is read once more. Returns whether the reading was taken, and the cash the chat goes by. */
     const read = async (minutes = 0) => {
@@ -267,7 +268,7 @@ describe('a step of which the reading server shows only what it brought, and not
       marks();
       expect(await read(1), name).toEqual([true, 39.95]);
       expect(store.user(7), name).toMatchObject({ positions: [{ symbol: 'PEPE', amount: 2_300_000, cost: expect.closeTo(10.05, 6) }], trail: [{ kind: 'in' }, { kind: 'trade', paid: { amount: 10 } }], going: [{ unasked: true }, { id: 'step-1', state: 'seen' }] });
-      expect(chat.filter((t) => t.includes('came into')), name).toEqual([]);
+      expect(chat.filter((t) => /came in/.test(t)), name).toEqual([]);
     }
   });
 
@@ -278,7 +279,7 @@ describe('a step of which the reading server shows only what it brought, and not
     // The first ten minutes are not counted: until then it may just not be written down yet.
     for (const minutes of [0, 10, 24 * 60 - 1]) expect(await read(minutes)).toEqual([false, 50]);
     expect(await read(1)).toEqual([true, 89.95]);
-    expect(chat).toEqual([expect.stringContaining('You bought 2,300,000 PEPE')]);
+    expect(chat).toEqual([expect.stringContaining(receipt('purchase', '10 USDT', '2,300,000 PEPE'))]);
     for (const minutes of [1, 60, 30 * 60]) expect(await read(minutes)).toEqual([true, 89.95]);
     expect(chat).toHaveLength(1);
   });
@@ -290,11 +291,11 @@ describe('a step of which the reading server shows only what it brought, and not
     expect([chat, trouble]).toEqual([[], []]);
     // Two gifts in one transaction would look the same. Nobody else is to decide for long what the chat shows.
     expect(await read(2)).toEqual([true, 89.95]);
-    expect(chat).toEqual([expect.stringContaining('2,300,000 PEPE came into your hidden account')]);
+    expect(chat).toEqual([expect.stringContaining('A coin has arrived</b>\n2,300,000 PEPE\n')]);
     expect(trades()).toBe(0);
     marks();
     for (const minutes of [1, 1, 60]) expect(await read(minutes)).toEqual([true, 39.95]);
-    expect(chat.slice(1)).toEqual([expect.stringMatching(/You bought 2,300,000 PEPE.* for 10.05 USDT, fee included.*not through me/s)]);
+    expect(chat.slice(1)).toEqual([expect.stringContaining(elsewhere('purchase', '10.05 USDT', '2,300,000 PEPE'))]);
     expect(trades()).toBe(1);
     expect(store.user(7)).toMatchObject({ positions: [{ symbol: 'PEPE', cost: expect.closeTo(10.05, 6) }], trail: [{ kind: 'in' }, { kind: 'trade' }], going: [{ paid: undefined }, { hash: tx(2).hash, paid: { symbol: 'USDT' } }] });
   });
@@ -316,7 +317,7 @@ describe('a step of which the reading server shows only what it brought, and not
     word({ paid: undefined, leaves: undefined, got: { symbol: 'USDT', amount: 7 } });
     gift();
     expect(await read(1)).toEqual([true, 57]);
-    expect(chat).toEqual([expect.stringContaining('7 USDT is in your hidden account')]);
+    expect(chat).toEqual([expect.stringContaining('in your hidden account</b>\n7 USDT. You have 57 USDT to spend.\n')]);
   });
 
   it('is also seen from a request of one’s own: what that used up is gone, in the same transaction', async () => {
@@ -353,7 +354,7 @@ describe('a step of which the reading server shows only what it brought, and not
     expect(await read(1)).toEqual([true, 57]);
     expect(chat).toEqual([]);
     expect(await read(2)).toEqual([true, 57]);
-    expect(chat).toEqual([expect.stringContaining('7 USDT is in your hidden account')]);
+    expect(chat).toEqual([expect.stringContaining('in your hidden account</b>\n7 USDT. You have 57 USDT to spend.\n')]);
   });
 });
 

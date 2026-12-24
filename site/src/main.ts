@@ -7,6 +7,7 @@ import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat, still } from './chat';
+import { uncoverAll } from './message';
 import { type Bot, type Seen, START_WAIT, answers, chain, film, hiding, page, rooms, slip } from './page';
 import { SITE } from './texts';
 
@@ -269,6 +270,7 @@ function begin(): void {
   makeRoom();
   walkSlider();
 
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.notes .veil')) b.onclick = () => uncoverAll(b.closest('li')!);
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {
       shut(false);

@@ -10,6 +10,7 @@ import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { asksAt } from '../src/core/schedule.js';
 import { PlayedAccount } from './played-account.js';
+import { elsewhere, receipt, told } from './told.js';
 
 /** What AnomaPay has added: the phone knows it, the bot does not yet. */
 const ADDRESS = `0x${'5a'.repeat(20)}`;
@@ -17,7 +18,7 @@ const MOONER: TokenInfo = { symbol: 'MOONER', name: 'Mooner', address: ADDRESS, 
 /** Six digits after the point read as if there were eighteen. That is all a reader without the list can say. */
 const asRead = (n: number) => n * 1e-12;
 
-const said = (replies: Reply[]) => replies.map((r) => r.text).join('\n---\n');
+const said = told;
 const buttons = (r: Reply) => (r.buttons ?? []).flat();
 const labels = (r: Reply) => buttons(r).map((b) => b.text);
 
@@ -64,12 +65,12 @@ describe('a coin that the bot has not heard of yet', () => {
     await open();
     buysMooner();
     const news = said(await look());
-    expect(news).toContain('You bought 1,234 MOONER</b> for 10 USDT');
-    expect(news).not.toMatch(/not through me|⚠️|0x5a/);
+    expect(news).toContain(receipt('purchase', '10 USDT', '1,234 MOONER'));
+    expect(news).not.toMatch(/not made through me|⚠️|0x5a/);
     expect(await look()).toEqual([]);
     expect(store.user(7).going!.find((g) => g.id === 'moon')!.state).toBe('seen');
     // The bot goes on calling it so where it speaks of this very trade.
-    expect((await say('stranger')).text).toContain('someone swapped 10 USDT for 1,234 MOONER');
+    expect((await say('stranger')).text).toMatch(/\n• [^\n]* {2}10 USDT → 1,234 MOONER/);
   });
 
   it('is in the balance, without an amount, a worth or a gain', async () => {
@@ -90,16 +91,16 @@ describe('a coin that the bot has not heard of yet', () => {
     await open();
     account.receive(ADDRESS, asRead(500));
     const [came] = await look();
-    expect(came.text).toMatch(/A coin that is not on the list \(0x5a5a…5a5a5a\) came into your hidden account[^]*I cannot say what it is called, how much it is or what it is worth\. If you do not know where it came from, leave it alone\./);
+    expect(said([came])).toMatch(/An unknown coin has arrived<\/b>\nA coin that is not on the list \(0x5a5a…5a5a5a\)\n[^]*I cannot say what it is called, how much it is or what it is worth\. If you do not know where it came from, leave it alone\./);
     wait(60_000);
     account.trade([ADDRESS, asRead(200)], ['USDT', 12]);
     account.trade([ADDRESS, asRead(100)], ['PEPE', 5000]);
     account.pay(ADDRESS, asRead(200));
     wait(130_000);
     const [sold, swapped, left] = await look();
-    expect(sold.text).toContain('You sold a coin that is not on the list (0x5a5a…5a5a5a)</b> for 12 USDT');
-    expect(swapped.text).toContain('A coin that is not on the list (0x5a5a…5a5a5a) became 5,000 PEPE');
-    expect(left.text).toContain('⚠️ <b>A coin that is not on the list (0x5a5a…5a5a5a) left your hidden account');
+    expect(said([sold])).toContain(elsewhere('sale', 'A coin that is not on the list (0x5a5a…5a5a5a)', '12 USDT'));
+    expect(said([swapped])).toContain('Coins were swapped. By you?</b>\nA coin that is not on the list (0x5a5a…5a5a5a) → 5,000 PEPE (fee included)');
+    expect(said([left])).toContain('⚠️ <b>Did you send this money?</b>\n\nA coin that is not on the list (0x5a5a…5a5a5a) left your hidden account');
     for (const r of [came, sold, swapped, left]) expect(r.text).not.toMatch(/0\.0000/);
   });
 
@@ -113,8 +114,8 @@ describe('a coin that the bot has not heard of yet', () => {
     account.trade([ADDRESS, asRead(100)], ['USDT', 2], asRead(0.5));
     wait(20_000);
     const news = said(await look());
-    expect(news).toContain('You sold 100 MOONER</b> for 2 USDT');
-    expect(news).not.toMatch(/not through me|0x5a/);
+    expect(news).toContain(receipt('sale', '100 MOONER', '2 USDT'));
+    expect(news).not.toMatch(/not made through me|0x5a/);
   });
 
   it('is not taken for a coin that the bot does know', async () => {
@@ -125,14 +126,14 @@ describe('a coin that the bot has not heard of yet', () => {
     wait(50_000);
     account.trade(['USDT', 10], [ADDRESS, asRead(1234)], 0.05);
     wait(130_000);
-    expect(said(await look())).toMatch(/You bought a coin that is not on the list \(0x5a5a…5a5a5a\)<\/b> for 10\.05 USDT[^]*not through me/);
+    expect(said(await look())).toContain(elsewhere('purchase', '10.05 USDT', 'a coin that is not on the list (0x5a5a…5a5a5a)'));
     expect(store.user(7).going!.find((g) => g.id === 'pepe')!.state).toBe('going');
     // The other way round it is the same: the bot knows what came in, and it is not what the phone speaks of.
     engine.onStep(7, { id: 'moon', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 20 }, got: { symbol: 'MOONER', amount: 1234 }, leaves: 20.05 });
     wait(50_000);
     account.trade(['USDT', 20], ['FLOKI', 1234], 0.05);
     wait(130_000);
-    expect(said(await look())).toMatch(/You bought 1,234 FLOKI<\/b> for 20\.05 USDT[^]*not through me/);
+    expect(said(await look())).toContain(elsewhere('purchase', '20.05 USDT', '1,234 FLOKI'));
     expect(store.user(7).going!.find((g) => g.id === 'moon')!.state).toBe('going');
   });
 
@@ -171,7 +172,7 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     const { open, say, traded } = setup();
     await open({ PEPE: 1_000_000, FLOKI: 100_000 });
     traded(false, 'PEPE');
-    expect((await say('balance')).text).toMatch(/💰 <b>116\.5 USDT<\/b>\n\n[^]*PEPE: 9\.4 USDT/);
+    expect((await say('balance')).text).toMatch(/💰 <b>116\.50 USDT<\/b>\n\n[^]*PEPE: 9\.40 USDT/);
     expect(labels(await say('sell')).join()).toMatch(/^(?!.*PEPE).*FLOKI/);
     traded(false, 'FLOKI');
     expect((await say('sell')).text).toContain('What you have cannot be sold through me right now');
@@ -220,7 +221,7 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     const [due, ...more] = await engine.tick();
     expect(more).toEqual([]);
     expect(due.reply.text).toMatch(/Time for your scheduled buy, but it is not possible right now[^]*PEPE[^]*AnomaPay does not trade this coin at the moment\. I will ask again next time\./);
-    expect(labels(due.reply)).toEqual(['Stop this plan']);
+    expect(labels(due.reply)).toEqual(['Stop these buys']);
     due.told();
     expect(await engine.tick()).toEqual([]);
     traded(true, 'PEPE');
@@ -236,7 +237,7 @@ describe('while AnomaPay has BNB Chain switched off', () => {
     const { chain, store, engine, open, say, press } = setup();
     await open({ PEPE: 1_000_000 });
     chain.enabled = false;
-    const off = /^AnomaPay has switched BNB Chain off for now\. Your money is where it was\./;
+    const off = /^AnomaPay has paused its service on BNB Chain for now\. Your money is where it was\./;
     const [buy, sell, half, over] = [await say('buy 10 pepe'), await say('sell all pepe'), await say('sell 25% of my pepe'), await say('buy 90000 pepe')];
     for (const r of [buy, sell, half, over]) {
       expect(r.text).toMatch(off);
@@ -249,7 +250,7 @@ describe('while AnomaPay has BNB Chain switched off', () => {
     await say('buy 5 pepe every day at 9');
     expect((await engine.offer(7, { plan: store.user(7).plans![0].id })).reply.text).toMatch(off);
     // A look is always possible.
-    expect((await say('balance')).text).toMatch(/109\.4 USDT[^]*PEPE: 9\.4 USDT/);
+    expect((await say('balance')).text).toMatch(/109\.40 USDT[^]*PEPE: 9\.40 USDT/);
     chain.enabled = true;
     expect((await press('buy:a:PEPE:10:r')).card).toBe(store.pending(7)[0].id);
     expect((await press('sell:f:PEPE:25:r')).card).toBe(store.pending(7)[1].id);
@@ -276,7 +277,7 @@ describe('a coin that comes in without a trade', () => {
     const { account, look, open, prices, wait } = setup();
     await open();
     const comes = async (n: number) => (account.receive('PEPE', n), wait(60_000), said(await look()));
-    const [COUNTED, UNKNOWN] = [/500 PEPE came into your hidden account[^]*I count it as bought at the price of this moment/, /500 PEPE came into your hidden account[^]*I could not get a price for it just now, so I cannot tell you about gain and loss/];
+    const [COUNTED, UNKNOWN] = [/A coin has arrived<\/b>\n500 PEPE\n[^]*I count it as bought at the price of this moment/, /A coin has arrived<\/b>\n500 PEPE\n[^]*I could not get a price for it just now, so I cannot tell you about gain and loss/];
     expect(await comes(500)).toMatch(COUNTED);
     expect(await comes(500)).toMatch(COUNTED);
     account.pay('PEPE', 1000);

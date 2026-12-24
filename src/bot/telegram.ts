@@ -2,6 +2,7 @@
 import { Bot, GrammyError, InlineKeyboard, InputFile } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
 import { secretIn } from '../core/backup.js';
+import { uncover } from '../core/html.js';
 import type { Lang } from '../core/lang.js';
 import { inTime } from '../core/patience.js';
 import type { Button, Engine, Reply } from './engine.js';
@@ -119,7 +120,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
         return /not modified/i.test(String(e));
       },
     ));
-    const id = stands ? over : (await insist(() => bot.api.sendMessage(chatId, r.text, look(r)), patient)).message_id;
+    const id = stands ? over : (await insist(() => bot.api.sendMessage(chatId, r.text, { ...look(r), ...(r.quiet && { disable_notification: true }) }), patient)).message_id;
     if (r.card) store.updateOrder(r.card, (x) => (x.messageId = id));
   };
 
@@ -143,9 +144,13 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     }
     return true;
   };
-  /** Answers go out in the order they were given, whoever gives them. */
+  /**
+   * Answers go out in the order they were given, whoever gives them. Nothing in them is covered:
+   * whoever has just written or pressed something is looking at the chat.
+   */
   const send = async (chatId: number, replies: Reply[], pressed?: number): Promise<void> => {
-    if (replies.length) await answers.run(chatId, () => deliver(chatId, replies, { first: true, patient: true, pressed }));
+    const open = replies.map((r) => ({ ...r, text: uncover(r.text) }));
+    if (open.length) await answers.run(chatId, () => deliver(chatId, open, { first: true, patient: true, pressed }));
   };
   /** What the bot says by itself is not insisted on here: it comes again (see post.ts). */
   const announce: Announce = (chatId, reply, first, wanted) => news.run(chatId, () => deliver(chatId, [reply], { first, patient: false, wanted }));

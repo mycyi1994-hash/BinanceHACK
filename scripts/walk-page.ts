@@ -162,11 +162,22 @@ const acts: Record<string, () => Promise<void>> = {
     const before = await p.locator('#log .msg').count();
     await p.locator('#chips .special').click();
     await p.locator('#log .msg').nth(before).waitFor();
-    const alert = await text(p, '#log .msg:last-child');
-    check('the price falls: the bot speaks first, and sells nothing by itself', /is down 12/.test(alert) && /Nothing is sold until you approve/.test(alert), alert.slice(0, 160));
+    // What can be read without a tap, as somebody would who looks at the phone in passing.
+    const open = () => p.locator('#log .msg').last().evaluate((e: HTMLElement) => {
+      const seen = e.cloneNode(true) as HTMLElement;
+      for (const veil of seen.querySelectorAll('.veil')) veil.remove();
+      return seen.textContent!.replace(/\s+/g, ' ');
+    });
+    const alert = await open();
+    check('the price falls: the bot speaks first, sells nothing by itself, and which coin it is lies under a cover', /A coin is down/.test(alert) && /Nothing is sold until you approve/.test(alert) && /I cover coins and amounts/.test(alert) && !/pepe|usdt/i.test(alert) && (await p.locator('#log .veil').count()) === 1, alert.slice(0, 160));
+    const tall = () => p.locator('#log .msg').last().evaluate((e: HTMLElement) => e.offsetHeight);
+    const height = await tall();
+    await p.locator('#log .veil').focus();
+    await p.keyboard.press('Enter');
+    check('one press takes the cover away, nothing else moves, and whoever goes by keyboard is there', /is down 12/.test(await open()) && (await p.locator('#log .veil').count()) === 0 && (await tall()) === height && (await p.evaluate(() => document.activeElement?.className === 'seen')), await open());
 
     await p.locator('#eyes [data-at="1"]').click();
-    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /how much of it a stranger sees/.test(await text(p, '#own')) && (await until(() => p.locator('#in .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
+    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /see nothing of this side/.test(await text(p, '#own')) && (await until(() => p.locator('#in .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
     await shot(p, 'others');
     await p.locator('[data-coin="TSLAB"]').click();
     const asked = await until(async () => /Tesla/.test(await text(p, '#log .msg:last-child')));
@@ -194,11 +205,13 @@ const acts: Record<string, () => Promise<void>> = {
     await type('limits');
     await type('balance');
     const spoken = async (): Promise<string[]> => (await lines.allInnerTexts()).slice(already);
-    check('two lines in one breath: both are answered, one after the other', (await until(async () => (await spoken()).length === 4)) && /^limits\|balance\|.*My limits.*\|.*A stranger sees/s.test((await spoken()).join('|')), (await spoken()).join(' | ').replace(/\s+/g, ' '));
+    check('two lines in one breath: both are answered, one after the other', (await until(async () => (await spoken()).length === 4)) && /^limits\|balance\|.*Settings.*Cover coins and amounts: on.*\|.*USDT/s.test((await spoken()).join('|')), (await spoken()).join(' | ').replace(/\s+/g, ' '));
+    await type('what others see');
+    check('what others see: the answer first, then what a stranger can find', await until(async () => /What others see .*your last trade is hard to link to you\. .* With real money, a stranger could find .*10 USDT → 2,500,000 PEPE/.test(await last())), await last());
     // By keyboard: a pressed button is replaced by the next ones, and the place is kept.
     await p.locator('#chips button').first().focus();
     await p.keyboard.press('Enter');
-    await until(async () => (await spoken()).length === 6);
+    await until(async () => (await spoken()).length === 8);
     check('by keyboard: after an answer one is still at the same place', await p.evaluate(() => document.activeElement?.parentElement?.id === 'chips'));
 
     // Another language in the middle of it: what was done stays done.
@@ -221,6 +234,39 @@ const acts: Record<string, () => Promise<void>> = {
     check('and no trade has two slips', (await text(p, '#slips')).match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
     await p.locator('#again').click();
     check('start over: a new chat and the example again', await until(async () => (await p.locator('#slips .paper').count()) === 0 && /This is an example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1));
+  },
+
+  async 'a trade right after the money came in'() {
+    const { p } = await visitor({ lang: 'en' });
+    await arrive(p);
+    const type = async (words: string) => {
+      await p.locator('#line').fill(words);
+      await p.locator('#line').press('Enter');
+    };
+    const last = p.locator('#log .msg').last();
+    await type('add money');
+    await last.locator('button', { hasText: '+100 pretend' }).click();
+    await type('buy 10 pepe');
+    await last.locator('.go').click();
+    await p.locator('#slips .paper').first().waitFor();
+    await type('what others see');
+    // Now there is something to do better: it stands folded below the answer, and a press opens it.
+    const advice = last.locator('.fold');
+    await advice.waitFor();
+    const says = (await last.innerText()).replace(/\s+/g, ' ');
+    const folded = !(await advice.locator(':scope > .t').isVisible());
+    await advice.locator('summary').click();
+    check('a trade right after the money came in: the chat says that it is easy to guess, and how to hide better unfolds', folded && /could easily link your last trade to you/.test(says) && (await advice.locator(':scope > .t').isVisible()) && /Trade round amounts/.test(await advice.innerText()), says);
+  },
+
+  async 'the three messages'() {
+    const { p } = await visitor({ lang: 'en' });
+    await arrive(p);
+    const veils = () => p.locator('.notes li').evaluateAll((all: Element[]) => all.map((li) => li.querySelectorAll('.veil').length));
+    const before = await veils();
+    await p.locator('.notes .veil').first().click();
+    const after = await veils();
+    check('two of its three messages are about coins one has, and covered; a tap opens the one that was tapped', before.join() === '1,1,0' && after.join() === '0,1,0' && /Pepe \(PEPE\) is down 11\.4%/.test(await text(p, '.notes li:first-child')), `${before} then ${after}`);
   },
 
   async 'the film'() {

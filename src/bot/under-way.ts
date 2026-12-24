@@ -1,6 +1,6 @@
 // Real trades, payments and deposits, from the moment the bot hears of them until the chain has
 // shown them. Two sides tell of them: the phone says what it is handing over and how that ended,
-// and the chain is read with the see-only keys. Their words come in any order, twice, late or not
+// and the chain is read with the view-only keys. Their words come in any order, twice, late or not
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
@@ -41,7 +41,7 @@ const same = (a: Leg | undefined, b: Leg | undefined) => a?.symbol === b?.symbol
  * The step as it is kept and shown. What was paid stays the amount without the fee, because that is
  * what a stranger reads; only of a step nobody announced the fee is still in it. Time, transaction
  * and what came back are the chain's once it shows them, and the phone's as long as only the phone
- * knows what coin that is.
+ * knows what coin that is. What the phone moves in comes from the deposit address, in the open.
  */
 const stepOf = (g: Going, shown?: Step): Step => ({
   kind: !g.paid ? 'in' : g.got ? 'trade' : 'out',
@@ -50,7 +50,7 @@ const stepOf = (g: Going, shown?: Step): Step => ({
   got: shown?.got && !(g.got && isNameless(shown.got.symbol)) ? shown.got : g.got,
   hash: g.hash,
   ...(g.unasked && g.paid ? { withFee: true } : {}),
-  ...(g.open === undefined ? {} : { open: g.open }),
+  ...(g.open !== undefined ? { open: g.open } : !g.paid && !g.unasked ? { open: true } : {}),
 });
 
 /** The real account's past: what the chain has shown, and what the phone says is done and the chain will show in a moment. */

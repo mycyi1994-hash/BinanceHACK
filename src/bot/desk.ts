@@ -3,6 +3,7 @@
 import { type Coin, coinOf, quantity } from '../core/coins.js';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
+import { asTyped, nearlyAll } from '../core/hiding.js';
 import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
 import type { Leg, PublicRecord } from '../core/outside.js';
@@ -10,11 +11,11 @@ import type { PriceSource } from '../core/prices.js';
 import { dayBegan } from '../core/schedule.js';
 import type { Money, Records, UserRecord } from './records.js';
 import type { Button, Reply } from './reply.js';
-import { WORDS, type Words, dateText } from './texts.js';
+import { WORDS, type Words, momentText } from './texts.js';
 
 export interface EngineOptions {
   store: Records;
-  /** Encrypts the see-only keys before they are kept. */
+  /** Encrypts the view-only keys before they are kept. */
   sealer: { seal(plain: string): string };
   chain: ChainSettings;
   prices: PriceSource;
@@ -52,6 +53,10 @@ export function openDesk(o: EngineOptions) {
   const lang = (u: UserRecord): Lang => u.lang ?? 'en';
   const words = (u: UserRecord): Words => WORDS[lang(u)];
   const zone = (u: UserRecord): string => u.tz ?? zoneOf(lang(u));
+  /** The same, once it is known. The phone tells it; for somebody who writes Korean it is taken for granted. */
+  const knownZone = (u: UserRecord): string | undefined => u.tz ?? (lang(u) === 'ko' ? zoneOf('ko') : undefined);
+  /** A moment in words, on the person's own clock. */
+  const moment = (u: UserRecord, at: number): string => momentText(at, knownZone(u), lang(u));
   const coin = (u: UserRecord, symbol: string): Coin => coinOf(symbol, lang(u), chain.tokens.find((t) => t.symbol === symbol));
   const some = (u: UserRecord, leg: Leg): string => quantity(leg.amount, coin(u, leg.symbol));
   const tokenOf = (symbol: string | undefined): TokenInfo | undefined => tradableTokens(chain).find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
@@ -82,7 +87,7 @@ export function openDesk(o: EngineOptions) {
   /** Says that there is no price to go by, and since when if that is not only for the moment. */
   const noPrice = (u: UserRecord, symbol: string): string => {
     const since = unpricedSince(symbol, GAP_MS);
-    return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : dateText(since, zone(u), lang(u)));
+    return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : moment(u, since));
   };
   const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: 'menu' }];
   /**
@@ -98,6 +103,19 @@ export function openDesk(o: EngineOptions) {
     return m.spent.reduce((sum, s) => (s.at >= midnight ? sum + s.amount : sum), 0);
   }
 
+  /** The most a buy may spend right now: what is there, and what the limits still allow. */
+  function roomFor(u: UserRecord, practice: boolean): number {
+    const { maxPerTrade, maxPerDay } = u.rules;
+    const m = money(u, practice);
+    return Math.min(m.cash, maxPerTrade ?? Infinity, maxPerDay === null ? Infinity : maxPerDay - spentToday(u, m));
+  }
+
+  /** The same as an amount that somebody could have typed, with enough left over for AnomaPay's fee. */
+  function mostFor(u: UserRecord, practice: boolean): number {
+    const { cash } = money(u, practice);
+    return Math.min(asTyped(roomFor(u, practice), false, true), nearlyAll(cash, false, cash));
+  }
+
   /** Notes a buy made at `at`, or takes one back. Sells do not count. */
   function countBuy(m: Money, spend: number, at = clock()): void {
     const quarter = at - (at % QUARTER_MS);
@@ -106,7 +124,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

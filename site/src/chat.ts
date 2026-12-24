@@ -2,16 +2,18 @@
 // runs, here in the visitor's browser, with pretend money and live prices. Nothing is sent to a
 // server of ours, and everything is forgotten when the page is closed.
 import { esc } from '../../miniapp/src/marks';
+import { newsFor } from '../../src/bot/covers';
 import { type Button, Engine, type Reply } from '../../src/bot/engine';
 import { Records } from '../../src/bot/records';
 import { coinLabel, coinOf } from '../../src/core/coins';
 import type { CrowdReader } from '../../src/core/crowd';
+import { uncover } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { DexScreenerPrices } from '../../src/core/market';
 import { type PriceSource, PracticePrices } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
 import { lastTrade } from '../../src/core/trail';
-import { KEY, message } from './message';
+import { KEY, message, uncoverAll } from './message';
 import { chain } from './page';
 import { SITE } from './texts';
 
@@ -163,7 +165,10 @@ export class Chat {
     const said = await this.engine.tick().catch(() => []);
     if (this.over) return;
     for (const { reply, told } of said) {
-      this.put(reply);
+      // As on a real phone: nobody has asked for this, so it comes covered.
+      const { text, explains } = newsFor(this.store.user(ME), reply.text);
+      if (explains) this.store.update(ME, (u) => (u.coverTold = true));
+      this.put({ ...reply, text });
       told();
     }
     if (said.length) this.after();
@@ -227,7 +232,7 @@ export class Chat {
     }
     dots.remove();
     if (this.over) return;
-    for (const r of replies) this.put(r, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined);
+    for (const r of replies) this.put({ ...r, text: uncover(r.text) }, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined);
     this.after();
   }
 
@@ -243,7 +248,8 @@ export class Chat {
     if (reply.card) this.store.updateOrder(reply.card, (o) => (o.messageId = Number(el.dataset.id)));
     const text = document.createElement('div');
     text.className = 'm bot';
-    text.innerHTML = message(reply.text, SITE[this.lang].paper.hidden, true);
+    text.innerHTML = message(reply.text, SITE[this.lang].paper, true);
+    for (const b of text.querySelectorAll<HTMLButtonElement>('.veil')) b.onclick = () => uncoverAll(text);
     for (const b of text.querySelectorAll<HTMLButtonElement>('.say')) b.onclick = () => void this.say(b.dataset.say!);
     el.append(text);
     if (reply.buttons?.length) el.append(this.keys(reply.buttons, el));

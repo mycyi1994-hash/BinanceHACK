@@ -24,7 +24,7 @@ export interface Step {
   got?: Leg;
   /** The transaction on BNB Chain, when it is known. */
   hash?: string;
-  /** For `out`, when it is known: whether it went to an ordinary address, in the open. */
+  /** Of money that came in or left, when it is known: whether an ordinary address is at the other end, in the open. */
   open?: boolean;
   /** Hidden records of own steps between this one and the next that the list has forgotten. */
   gone?: number;
@@ -62,10 +62,12 @@ export function missingIn(trail: Step[], steps: Step[]): Step[] {
 export const sideOf = (s: Step): 'buy' | 'sell' => (s.paid?.symbol === CASH_SYMBOL ? 'buy' : 'sell');
 export const lastTrade = (trail: Step[]): Step | undefined => trail.findLast((s) => s.kind === 'trade');
 
-/** Whether the public record shows this step with its amounts. A payment inside AnomaPay leaves nothing to read. */
-export const inTheOpen = (s: Step): boolean => s.kind !== 'out' || s.open !== false;
+/** Whether the public record shows this step with its amounts. Money that goes from one AnomaPay account to another leaves nothing to read. */
+export const inTheOpen = (s: Step): boolean => s.kind === 'trade' || s.open !== false;
 /** A step that names an ordinary address: it is where a stranger's search begins, or ends. */
 const names = (s: Step) => s.kind !== 'trade';
+/** Money came in or left, and nobody knows whether an ordinary address was at the other end. With another AnomaPay account there, a stranger sees nothing of it. */
+export const isUnsure = (s: Step): s is Step & { kind: 'in' | 'out' } => names(s) && s.open === undefined;
 
 /** The time that stands with a step may be the moment the bot heard of it, a little after the chain. */
 const LAG = 120_000;
@@ -141,6 +143,8 @@ export interface Trail {
   way: Link[];
   /** For a step that a stranger can easily tie to one with an address: what leads from it to an earlier one. */
   clues: Map<Step, Link>;
+  /** The same number stands in the step in question and in another one. That can be seen even where it leads to no address. */
+  twin?: Link;
   /** How many trades besides those on the way are easily tied, too. */
   more: number;
 }
@@ -183,7 +187,8 @@ export function follow(steps: Step[], asked: Step, others: Others): Trail {
   const verdict = (level: Level, way: Link[]): Trail => {
     for (const l of way) if (l.tie.level !== 'hard') clues.set(l.later, l);
     const told = new Set([asked, ...way.flatMap((l) => [l.later, l.earlier])]);
-    return { asked, level, way, clues, more: [...exposed].filter((s) => s.kind === 'trade' && !told.has(s)).length };
+    const twin = at.get(asked)!.find((l) => l.tie.level === 'easy' && l.tie.clue === 'number');
+    return { asked, level, way, clues, twin, more: [...exposed].filter((s) => s.kind === 'trade' && !told.has(s)).length };
   };
 
   const easy = wayWith(0);
@@ -199,6 +204,10 @@ export function follow(steps: Step[], asked: Step, others: Others): Trail {
 export interface Verdict extends Trail {
   /** `trade`, `payment`: about the last one. `now`: nothing was done since money came in, or a step is only being thought of. */
   about: 'trade' | 'payment' | 'now';
+  /** The answer rests on money that came in, or left, in a way that is seen only if an ordinary address was at the other end. */
+  unsure: Array<'in' | 'out'>;
+  /** Money came in from another AnomaPay account, where nobody can see it. When it was put into that one, its past here does not say. */
+  within?: boolean;
 }
 
 export interface Circumstances {
@@ -210,11 +219,12 @@ export interface Circumstances {
   plan?: Pick<Step, 'kind' | 'paid' | 'got'>;
 }
 
-/** What would be better than a step that can easily be tied. `wait`: the same at another time. `less`: not quite all there is. */
+/** What would be better than a step that can easily be tied to the person, or to an earlier step. `wait`: the same at another time. `less`: not quite all there is. */
 export type Better = 'wait' | 'less';
-export function betterThan({ level, way: [first] }: Verdict): Better | undefined {
-  if (level !== 'easy' || !first) return undefined;
-  const { clue, part } = first.tie;
+export function betterThan({ level, way, twin }: Verdict): Better | undefined {
+  const link = level === 'easy' ? way[0] : twin;
+  if (!link) return undefined;
+  const { clue, part } = link.tie;
   if (clue === 'number') return part === 1 || part === 'rest' ? 'less' : undefined;
   return 'wait';
 }
@@ -231,5 +241,9 @@ export function assess(trail: Step[], now: number, { marks, practice, plan }: Ci
   const last = plan ? undefined : (lastTrade(since) ?? since.at(-1));
   const asked: Step = last ?? { kind: 'trade', ...plan, at: now };
   const others: Others = (from, to) => marks && company(marks, from, to, practice ? [] : steps);
-  return { about: !last ? 'now' : last.kind === 'trade' ? 'trade' : 'payment', ...follow(last ? steps : [...steps, asked], asked, others) };
+  const found = follow(last ? steps : [...steps, asked], asked, others);
+  const past = [...found.way.flatMap((l) => [l.earlier, l.later]), asked].filter((s) => s !== asked || last);
+  const unsure = practice ? [] : (['in', 'out'] as const).filter((kind) => past.some((s) => s.kind === kind && isUnsure(s)));
+  const within = steps.some((s) => s.kind === 'in' && s.open === false);
+  return { about: !last ? 'now' : last.kind === 'trade' ? 'trade' : 'payment', unsure, within, ...found };
 }

@@ -158,7 +158,7 @@ describe('the practice account inside Telegram', () => {
       return new Response(JSON.stringify(answer[1]), { status: answer[0] });
     });
     const books = new ServerBooks();
-    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, waiting: false, paysGas: false };
+    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, covered: true, waiting: false, paysGas: false };
     answer = [200, { ...me, practice: { cash: 42, positions: [], trail: [] } }];
     expect((await purse(books as never).balances()).bySymbol.get('USDT')).toBeGreaterThan(toUnits('41.999999', 18));
     answer = [200, { ...me, practice: null }];
@@ -185,7 +185,7 @@ describe('the practice account inside Telegram', () => {
   it('goes by what the bot has heard of coins that this version does not know, or knows otherwise', async () => {
     const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
     const mooner = { ...pepe, symbol: 'MOONER', name: 'Mooner', address: `0x${'5a'.repeat(20)}`, decimals: 9 };
-    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, waiting: false, paysGas: false };
+    const me = { mode: 'live', lang: 'en', practising: true, hasAccount: false, payAddress: null, rules: DEFAULT_RULES, covered: true, waiting: false, paysGas: false };
     let coins: unknown = [mooner, { ...pepe, swapProviders: [] }];
     const booked: object[] = [];
     vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {

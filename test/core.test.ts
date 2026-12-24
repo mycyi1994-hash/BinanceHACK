@@ -210,16 +210,16 @@ describe('following a request on AnomaPay', () => {
   });
 });
 
-describe('the key that encrypts stored see-only keys', () => {
+describe('the key that encrypts stored view-only keys', () => {
   it('may be 32 random bytes in base64 or a typed phrase, and what one seals only the same one opens', async () => {
     const { Sealer } = await import('../src/bot/store.js');
     const { randomBytes } = await import('node:crypto');
     const base64 = randomBytes(32).toString('base64');
     const phrase = 'a phrase typed into a settings page, long enough';
     for (const secret of [base64, phrase]) {
-      const sealed = new Sealer(secret).seal('see-only keys');
-      expect(sealed).not.toContain('see-only');
-      expect(new Sealer(secret).open(sealed)).toBe('see-only keys');
+      const sealed = new Sealer(secret).seal('view-only keys');
+      expect(sealed).not.toContain('view-only');
+      expect(new Sealer(secret).open(sealed)).toBe('view-only keys');
       expect(() => new Sealer(`${secret}x`).open(sealed)).toThrow();
     }
     // A key of 32 random bytes is used as it is. A phrase is stretched, with the salt that stands in front.

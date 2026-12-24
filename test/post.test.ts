@@ -134,7 +134,7 @@ describe('what has happened to somebody’s money', () => {
     const { post, telegram, store, said, asked, rounds } = setup();
     store.update(6, (u) => Object.assign(u, { lang: 'ko' }));
     telegram.is = 'closed';
-    for (const id of [5, 6]) post.tell(id, news('sold <b>all</b>'));
+    for (const id of [5, 6]) post.tell(id, news('<b>Sold</b>\nall of it'));
     await soon();
     await rounds(20);
     // Nobody knocks at a closed door.
@@ -148,9 +148,9 @@ describe('what has happened to somebody’s money', () => {
       post.here(id);
     }
     await soon();
-    // Ten minutes later "sold" would sound like just now. What has happened since then needs no time.
-    expect(said(5)).toEqual(['sold <b>all</b>\n\n<i>That was on Dec 23, 05:05. I could not tell you sooner.</i>', 'and bought']);
-    expect(said(6)).toEqual(['sold <b>all</b>\n\n<i>12월 23일 14:05에 있었던 일입니다. 이제야 알려 드립니다.</i>']);
+    // Ten minutes later "sold" would sound like just now, so the time stands right below it. What has happened since then needs none.
+    expect(said(5)).toEqual(['<b>Sold</b>\n<i>That was on <tg-time unix="1798002300" format="Dt">Dec 23, 05:05 UTC</tg-time>. I could not tell you sooner.</i>\nall of it', 'and bought']);
+    expect(said(6)).toEqual(['<b>Sold</b>\n<i>12월 23일 14:05에 있었던 일입니다. 이제야 알려 드립니다.</i>\nall of it']);
   });
 
   it('says when it was also if the bot itself has learned of it late', async () => {
@@ -158,7 +158,7 @@ describe('what has happened to somebody’s money', () => {
     store.update(5, (u) => (u.tz = 'Europe/Paris'));
     post.tell(5, [{ text: 'a', happened: NOW - 3 * 60 * MINUTE }, { text: 'b', happened: NOW - 9 * MINUTE }]);
     await soon();
-    expect(said()).toEqual(['a\n\n<i>That was on Dec 23, 03:05. I could not tell you sooner.</i>', 'b']);
+    expect(said()).toEqual(['a\n<i>That was on Dec 23, 03:05. I could not tell you sooner.</i>', 'b']);
   });
 
   it('comes at once when the person writes, however long the bot would still have waited', async () => {
@@ -338,7 +338,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
     };
     await read();
     await rounds(1);
-    expect(chat.join()).toContain('100 USDT is in your hidden account');
+    expect(chat.join()).toContain('Now in your hidden account\n100 USDT\n');
     chat.length = 0;
     const write = async (text: string) => {
       const answered = bot.handleUpdate({ update_id: 1, message: { message_id: 1, date: 0, chat: { id: 7, type: 'private' }, from: { id: 7, is_bot: false, first_name: 'M', language_code: 'en' }, text } } as never).then(idle);
@@ -356,7 +356,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
     await rounds(6);
     telegram.is = 'well';
     await rounds(8);
-    expect(chat).toEqual([expect.stringMatching(/40 USDT left your hidden account/)]);
+    expect(chat).toEqual([expect.stringMatching(/Did you send this money\?\n\n40 USDT left your hidden account/)]);
   });
 
   it('tells of an order that was filled and of money that came in, one after the other', async () => {
@@ -371,7 +371,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
     expect([chat, store.order(order)!.status]).toEqual([[], 'filled']);
     telegram.is = 'well';
     await rounds(4);
-    expect(chat).toEqual([expect.stringMatching(/You bought/), expect.stringMatching(/50 USDT/)]);
+    expect(chat).toEqual([expect.stringMatching(/Your purchase is done/), expect.stringMatching(/Now in your hidden account\n50 USDT\. /)]);
   });
 
   it('tells of money at the deposit address, but not of money that has moved on by then', async () => {
@@ -381,7 +381,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
     await rounds(4);
     telegram.is = 'well';
     await rounds(6);
-    expect(chat).toEqual([expect.stringMatching(/50 USDT has arrived at your deposit address/)]);
+    expect(chat).toEqual([expect.stringMatching(/Your deposit has arrived\n\n50 USDT is still/)]);
     telegram.is = 'down';
     holds(70n);
     await rounds(4);
@@ -422,7 +422,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
     expect(chat).toEqual([]);
     await write('menu');
     expect(chat).toHaveLength(2);
-    expect(chat.find((t) => t.includes('7 USDT'))).toMatch(/That was on Dec 23, 05:05\. I could not tell you sooner\.$/);
+    expect(chat.find((t) => t.includes('7 USDT'))).toMatch(/^💵 Now in your hidden account\nThat was on Dec 23, 05:05 UTC\. I could not tell you sooner\.\n7 USDT\. /);
   });
 });
 

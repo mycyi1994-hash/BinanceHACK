@@ -5,7 +5,7 @@
 //   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens).
 //                      On Railway it may be left out: the generated domain is used.
 //   PORT               port of the web server (default 8787)
-//   DATA_FILE          where people, their orders and the see-only keys are kept (default ./data/store.json)
+//   DATA_FILE          where people, their orders and the view-only keys are kept (default ./data/store.json)
 //   DATA_KEY           encrypts that file (required in live mode): 32 random bytes in base64, or any
 //                      phrase of 20 characters or more
 //   GAS_FUNDER_KEY     optional, live: private key of an ordinary address with a few dollars of BNB; the bot

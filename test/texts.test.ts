@@ -49,13 +49,16 @@ describe('texts', () => {
     for (const lang of ['en', 'ko'] as const) for (const { symbol } of chainOf(SNAPSHOT).tokens) {
       const c = coinOf(symbol, lang);
       const said = WORDS[lang].pickPlanEvery(c, 5);
-      const shown = message(said, '', true);
+      const shown = message(said, SITE[lang].paper, true);
       expect(textOf(shown)).toContain(textOf(said).split('\n')[0]);
       // The example that sends itself says what is written on it.
       expect(textOf(/data-say="([^"]*)"/.exec(shown)![1])).toBe(textOf(/<code>(.*?)<\/code>/.exec(said)![1]));
     }
+    // The public record's slip has a name on the left and what stands there on the right, whichever way the bot sets them apart.
+    const rows = (text: string) => [...message(`<blockquote>${text}</blockquote>`, SITE.en.paper).matchAll(/<div class="kv[^"]*">([^]*?)<\/div>/g)].map(([, row]) => [...row.matchAll(/<(span|b)[^>]*>([^<]*)/g)].map(([, , part]) => part.trim()).filter(Boolean));
+    expect(rows('Coin, amount, time: public\nTrader  Ada')).toEqual([['Coin, amount, time', 'public'], ['Trader', 'Ada']]);
     // What a stranger to the program could put in stays text.
-    expect(message('&#60;img src=x onerror=1&#62; <img src=x> &bad;', '')).toBe('<span class="t">&#60;img src=x onerror=1&#62; &lt;img src=x&gt; &amp;bad;</span>');
+    expect(message('&#60;img src=x onerror=1&#62; <img src=x> &bad;', SITE.en.paper)).toBe('<span class="t">&#60;img src=x onerror=1&#62; &lt;img src=x&gt; &amp;bad;</span>');
   });
 
   it('every coin that can be held or bought has a sign of its own, and so has a coin without a description', () => {

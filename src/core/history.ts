@@ -1,7 +1,7 @@
 // What an account has done, worked out again from its own hidden records. AnomaPay's indexer says
 // in which transaction each record was made and in which one it was spent. Added up per
 // transaction, that gives back every deposit, trade and payment, on any phone that has the 24
-// words, and on the bot's server with the see-only keys. Nobody else can do the same.
+// words, and on the bot's server with the view-only keys. Nobody else can do the same.
 import { CASH_SYMBOL } from './config.js';
 import type { Leg } from './outside.js';
 import { type Position, applyFill } from './rules.js';

@@ -12,9 +12,9 @@ export const plain = (n: number): string => n.toLocaleString('en-US', { useGroup
 /** Cuts off instead of rounding. The hair on top is for sums such as 0.1 + 0.2, which computers get slightly wrong. */
 const down = (n: number, decimals: number) => Math.floor(n * 10 ** decimals * (1 + 1e-12)) / 10 ** decimals;
 
-/** Cash amounts: at most two decimals. */
+/** Cash amounts, written the way money is: 10, but 19.90. */
 export function cash(n: number): string {
-  return commas(trim(n.toFixed(2)));
+  return commas(n.toFixed(2).replace(/\.00$/, ''));
 }
 
 /** Money with a dollar sign: always two decimals, so a column of them lines up. */

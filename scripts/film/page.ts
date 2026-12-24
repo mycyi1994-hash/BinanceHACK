@@ -7,8 +7,10 @@ import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
 import type { Reply } from '../../src/bot/engine';
 import { WORDS } from '../../src/bot/texts';
 import { coinOf } from '../../src/core/coins';
+import { uncover } from '../../src/core/html';
 import { chain, hiding, slip } from '../../site/src/page';
 import { KEY, message } from '../../site/src/message';
+import { SITE } from '../../site/src/texts';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -94,7 +96,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       ${big('approve', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
       ${big('proof', ['A proof,', 'without a name.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. It takes about a minute.' })}
       ${big('done', ['The public record', 'says just this.'], { out: 'flip' })}
-      ${big('flip', ['Now look', 'as a stranger.'], { out: 'ordinary' })}
+      ${big('flip', ['Now see', 'what others see.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'], { out: 'honest' })}
       ${big('honest', ['It tells you', 'when a guess', 'is easy.'])}
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
@@ -120,7 +122,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
     on: 'mine',
     html: `
       ${big('start', ['It speaks first.'])}<div class="second">${big('alone', ['It never', 'trades alone.'])}</div>
-      <ul class="notes">${SAID.map(([cue, time, text]) => `<li ${at(cue, { how: 'pop' })}><span class="who-says">${logo(24)}AnomaEASY<time>${time}</time></span><p>${message(text.replace(/\n+/g, '\n'), 'hidden')}</p></li>`).join('')}</ul>
+      <ul class="notes">${SAID.map(([cue, time, text]) => `<li ${at(cue, { how: 'pop' })}><span class="who-says">${logo(24)}AnomaEASY<time>${time}</time></span><p>${message(text.replace(/\n+/g, '\n'), SITE.en.paper)}</p></li>`).join('')}</ul>
       <p class="fine-print" ${at('start')}>Real messages of the bot, with example numbers.</p>`,
   },
   prove: {
@@ -301,7 +303,7 @@ const film = {
     p.style.transform = `translate(${toX - x * scale}px, ${toY - y * scale}px) scale(${scale})`;
   },
   me: (text: string) => put(`<span class="t">${esc(text)}</span>`, 'm me'),
-  bot: (r: Reply) => put(`<div class="m bot">${message(r.text, 'hidden')}</div>${r.buttons?.length ? `<div class="keys">${r.buttons.map((line) => `<div>${line.map((b) => `<button${b.webApp ? ' data-app="yes"' : ''} class="${KEY[b.style ?? 'plain']}"><span class="t">${esc(b.text)}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`, 'msg', r.card ?? r.replaces, r.replaces),
+  bot: (r: Reply) => put(`<div class="m bot">${message(uncover(r.text), SITE.en.paper)}</div>${r.buttons?.length ? `<div class="keys">${r.buttons.map((line) => `<div>${line.map((b) => `<button${b.webApp ? ' data-app="yes"' : ''} class="${KEY[b.style ?? 'plain']}"><span class="t">${esc(b.text)}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`, 'msg', r.card ?? r.replaces, r.replaces),
   typing(yes: boolean) {
     if (yes) put('<i></i><i></i><i></i>', 'm bot typing');
     else document.querySelector('.typing')?.remove();

@@ -1,7 +1,7 @@
-// The part of the bot that looks without being asked. With each account's see-only keys it reads
+// The part of the bot that looks without being asked. With each account's view-only keys it reads
 // the hidden balance from the chain, and it reads the ordinary deposit addresses like anyone can.
 // That is how the bot can say "money arrived" or "your order went through" on its own. It cannot
-// move money: the only keys it ever holds for an account are see-only.
+// move money: the only keys it ever holds for an account are view-only.
 import type { Hex } from 'viem';
 import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';

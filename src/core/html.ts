@@ -6,6 +6,14 @@ export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.ch
 
 const NAMED: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', nbsp: ' ' };
 
+/**
+ * For what is nobody else's business: which coin, and how much of it. Telegram covers it in the
+ * chat, in the list of chats and on a locked screen, until the person taps it.
+ */
+export const cover = (html: string): string => `<tg-spoiler>${html}</tg-spoiler>`;
+export const isCovered = (html: string): boolean => html.includes('<tg-spoiler>');
+export const uncover = (html: string): string => html.replace(/<\/?tg-spoiler>/g, '');
+
 /** A sentence as it is read, without the marks. */
 export const textOf = (html: string): string =>
   html

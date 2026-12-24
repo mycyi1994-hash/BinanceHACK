@@ -1,9 +1,8 @@
 // Everything that is set once and then left alone.
 import { depositKeyFromSeed } from '../../../src/core/account';
-import { shortAddress } from '../../../src/core/format';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, openWallet, otherAccounts, removeAccount, secondAccount, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
+import { botWatches, openWallet, otherAccounts, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
@@ -26,13 +25,16 @@ const onOff = (act: string, title: string, on: boolean, sub = '') =>
 
 function ruleText(rule: keyof Rules, value: number | null | undefined): string {
   const w = t().settings;
-  if (value === null || value === undefined) return rule.startsWith('max') ? w.none : w.off;
+  if (value === null || value === undefined) return isLimit(rule) ? w.none : w.off;
   return rule === 'stopLossPct' ? `−${value}%` : rule === 'takeProfitPct' ? `+${value}%` : `${value} USDT`;
 }
 const nameOf = (rule: keyof Rules): string => {
   const w = t().settings;
   return { maxPerTrade: w.perBuy, maxPerDay: w.perDay, stopLossPct: w.fall, takeProfitPct: w.rise }[rule];
 };
+/** Enough of an address to tell one from another; a press shows all of it. */
+const startOf = (address: string) => `${address.slice(0, address.startsWith('0x') ? 6 : 4)}…${address.slice(-4)}`;
+const isLimit = (rule: keyof Rules) => rule.startsWith('max');
 const RULES = Object.keys(RULE_CHOICES) as Array<keyof Rules>;
 
 export function settings(): void {
@@ -47,10 +49,10 @@ export function settings(): void {
       real ? onOff('practice', w.practice, !!practice) : '',
       real && !wallet ? row('open', w.open) : '',
     ])}</div>
-    ${me ? `<h2 class="part">${w.limits}</h2><div id="rules"></div><p class="said below">${w.limitsNote}</p>` : ''}
+    ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
-      row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
-      row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
+      row('account', w.account, { sub: w.accountSub, value: startOf(wallet.payAddress) }),
+      row('address', w.address, { sub: w.addressSub, value: startOf(wallet.depositAccount.address) }),
       inTelegram && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
     ])}
     <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
@@ -59,13 +61,19 @@ export function settings(): void {
     <h2 class="part">${w.aboutHead}</h2>${group([row('log', w.log, { sub: w.logSub }), `<button class="row" data-do="source"><span><b>${w.source}</b></span>${icon('out', 18)}</button>`])}
     <p class="said below">${t().unofficial}</p><div class="foot"></div>`);
 
-  const drawRules = () => page.fill('rules', group(RULES.map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, state.me?.rules[rule]), with: rule }))));
+  /** What the bot does with orders from the chat, and what it says by itself. */
+  const drawRules = () => {
+    const now = state.me;
+    const rows = (limits: boolean) => RULES.filter((rule) => isLimit(rule) === limits).map((rule) => row('rule', nameOf(rule), { value: ruleText(rule, now?.rules[rule]), with: rule }));
+    page.fill('rules', `<h2 class="part">${w.limits}</h2>${group(rows(true))}<p class="said below">${w.limitsNote}</p>
+      <h2 class="part">${w.news}</h2>${group([...rows(false), onOff('cover', w.cover, !!now?.covered, w.coverSub)])}`);
+  };
   drawRules();
   let others: Wallet[] = [];
   if (wallet) {
     void otherAccounts().then((found) => {
       others = found.wallets;
-      const rows = [...others.map((x, i) => row('other', shortAddress(x.payAddress), { with: String(i) })), found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : ''];
+      const rows = [...others.map((x, i) => row('other', startOf(x.payAddress), { with: String(i) })), found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : ''];
       if (rows.some(Boolean)) page.fill('others', `<h2 class="part">${w.others}</h2>${group(rows)}${others.length ? `<p class="said below">${w.othersSub}</p>` : ''}`);
     }, () => undefined);
   }
@@ -83,6 +91,11 @@ export function settings(): void {
     practice: () => (practice ? leavePractice() : toPractice(page)),
     open: () => go(welcomeAgain),
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
+    cover: async () => {
+      await setCovered(!state.me!.covered);
+      buzz('pick');
+      drawRules();
+    },
     account: () => addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress),
     address: () => addressSheet(w.address, t().deposit.only, wallet!.depositAccount.address),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),

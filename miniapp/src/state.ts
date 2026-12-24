@@ -17,6 +17,8 @@ export interface Me {
   hasAccount: boolean;
   payAddress: string | null;
   rules: Rules;
+  /** In what the bot says by itself, coins and amounts are covered until they are tapped. */
+  covered: boolean;
   /** The bot is going to say when it is a better moment to trade. */
   waiting: boolean;
   /** The bot can pay the one network fee of a deposit address, if the person wants that. */

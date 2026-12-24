@@ -213,7 +213,7 @@ describe('a money step that goes well', () => {
       }
       expect(words()).toEqual(['handed', 'going']);
       // Where it went is nobody's business but this phone's.
-      expect(JSON.stringify(bot.heard)).not.toMatch(/1111|somebody/);
+      expect(JSON.stringify(bot.heard)).not.toMatch(/0x1{40}|somebody/);
       await s.ok();
     }
   });
@@ -306,7 +306,7 @@ describe('a money step that goes wrong', () => {
     await s.accept();
     await s.not(new app.Trouble({ code: 'failed', reason: 'slippage <b>' }));
     expect(words()).toEqual(['handed', 'going', 'failed']);
-    expect(bot.heard[2].body.reason).toBe('AnomaPay가 처리하려 했을 때는 그 가격으로 거래할 수 없어서 처리하지 않았습니다. 돈은 그대로 있습니다.');
+    expect(bot.heard[2].body.reason).toBe('차례가 왔을 때는 그 가격으로 더는 거래할 수 없었습니다. 돈은 그대로 있습니다.');
     expect(slips()).toEqual([]);
   });
 

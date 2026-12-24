@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { WORDS } from '../src/bot/texts.js';
 import type { Mark } from '../src/core/crowd.js';
-import { type Step, type Verdict, assess, betterThan, company, follow, missingIn, recent, remember } from '../src/core/trail.js';
+import { type Step, type Verdict, assess, betterThan, company, follow, inTheOpen, isUnsure, missingIn, recent, remember } from '../src/core/trail.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -16,7 +16,7 @@ const pepe = (amount: number) => ({ symbol: 'PEPE', amount });
 const came = (at: number, n: number): Step => ({ kind: 'in', at: T0 + at, got: usdt(n) });
 const buy = (at: number, n: number, units = n * 231_190.37): Step => ({ kind: 'trade', at: T0 + at, paid: usdt(n), got: pepe(units) });
 const sell = (at: number, units: number, n: number): Step => ({ kind: 'trade', at: T0 + at, paid: pepe(units), got: usdt(n) });
-const out = (at: number, n: number, open: boolean | undefined = true): Step => ({ kind: 'out', at: T0 + at, paid: usdt(n), open });
+const out = (at: number, n: number, open: boolean | 'unknown' = true): Step => ({ kind: 'out', at: T0 + at, paid: usdt(n), ...(open !== 'unknown' && { open }) });
 
 /** Other people add so many hidden records a day. */
 const others = (perDay: number) => (from: number, to: number) => Math.floor(((to - from) / DAY) * perDay);
@@ -78,7 +78,7 @@ describe('the trail that a stranger can follow', () => {
     // Another AnomaPay account gets it: nothing to see, and nothing that leads anywhere.
     expect(said([...steps.slice(0, 3), out(6 * DAY + HOUR, 7.08, false)], 40, steps[2]).level).toBe('hard');
     // Nobody knows where it went: then it is taken for an address.
-    expect(said([...steps.slice(0, 3), out(6 * DAY + HOUR, 7.08, undefined)], 40, steps[2]).level).toBe('easy');
+    expect(said([...steps.slice(0, 3), out(6 * DAY + HOUR, 7.08, 'unknown')], 40, steps[2]).level).toBe('easy');
   });
 
   it('ties a payment to the deposit it came from', () => {
@@ -128,6 +128,61 @@ describe('the trail that a stranger can follow', () => {
     expect(said([buy(0, 10)])).toMatchObject({ level: 'possible', way: [] });
     expect(assess([], NOW)).toBeUndefined();
     expect(assess([out(0, 5, false)], NOW)).toBeUndefined();
+  });
+});
+
+describe('money of which nobody knows what was at its other end', () => {
+  const sure = (s: Step): Step => ({ ...s, open: true });
+  const unsure = (steps: Step[], o: Parameters<typeof assess>[2] = {}) => assess(steps, NOW, o)!.unsure;
+
+  it('is named where the answer rests on it, and only there', () => {
+    const [in50, paid] = [came(0, 50), out(40 * MIN, 49.9, 'unknown')];
+    expect(unsure([in50, buy(2 * MIN, 25)])).toEqual(['in']);
+    expect(unsure([sure(in50), buy(2 * MIN, 25)])).toEqual([]);
+    // The last payment itself may have been one that nobody sees.
+    expect([unsure([in50, paid]), unsure([sure(in50), paid]), unsure([in50, sure(paid)])]).toEqual([['in', 'out'], ['out'], ['in']]);
+    // The way leads over the purchase to the money that came in. What was paid out days later has no part in it.
+    expect(unsure([sure(in50), buy(2 * MIN, 25), { ...paid, at: T0 + 5 * DAY }])).toEqual([]);
+  });
+
+  it('is something else than money that is known to have gone between two AnomaPay accounts', () => {
+    const [seen, hidden, guess] = [out(0, 5), out(0, 5, false), out(0, 5, 'unknown')];
+    expect([seen, hidden, guess, buy(0, 5)].map((s) => [inTheOpen(s), isUnsure(s)])).toEqual([[true, false], [false, false], [true, true], [true, false]]);
+    // Sent here by another account: nobody saw it, so nothing leads from the trade to it, however soon it was.
+    const moved: Step = { ...came(0, 50), open: false };
+    expect(inTheOpen(moved)).toBe(false);
+    const verdict = assess([moved, buy(2 * MIN, 25)], NOW)!;
+    expect(verdict).toMatchObject({ level: 'possible', way: [], unsure: [], within: true });
+    expect([WORDS.en.eye.why(verdict), WORDS.ko.eye.why(verdict)]).toEqual(['Your money came from another AnomaPay account. When it was put into that one cannot be seen from here.', '다른 AnomaPay 계좌에서 온 돈입니다. 그 계좌에 언제 들어갔는지는 여기서 알 수 없습니다.']);
+    expect(WORDS.en.eye.why(assess([buy(0, 5)], NOW)!)).toBe('I have not seen money come in, so I cannot compare.');
+    expect(assess([moved], NOW)).toBeUndefined();
+    // Neither money that came in otherwise nor a hidden payment to somebody else makes it so.
+    expect([came(0, 50), sure(came(0, 50)), hidden].map((s) => assess([s, buy(2 * MIN, 25)], NOW)!.within)).toEqual([false, false, false]);
+  });
+
+  it('is no question for a step that is only being thought of, nor while practising', () => {
+    expect(unsure([sure(came(0, 50))], { plan: { kind: 'out', paid: usdt(49.9) } })).toEqual([]);
+    expect(unsure([came(0, 50)], { plan: { kind: 'trade', paid: usdt(49.9) } })).toEqual(['in']);
+    expect(unsure([came(0, 50), buy(2 * MIN, 25)], { practice: true })).toEqual([]);
+  });
+
+  it('is said behind the reason, unless the answer is “hard” anyway', () => {
+    const say = (steps: Step[], lang: 'en' | 'ko') => WORDS[lang].eye.why(assess(steps, NOW)!);
+    const [soon, later] = [buy(2 * MIN, 25), (open: boolean | 'unknown') => out(5 * MIN, 7.7, open)];
+    expect(say([came(0, 50), soon], 'en')).toBe('It came only 2 minutes after the money went in. If your money came from another AnomaPay account, a stranger cannot see that it came in.');
+    expect(say([came(0, 50), soon], 'ko')).toBe('돈이 들어가고 겨우 2분 뒤였습니다. 다른 AnomaPay 계좌에서 온 돈이라면, 들어온 것이 남에게 보이지 않습니다.');
+    // Paid out right after a trade: an address is named only where one is known.
+    expect([say([soon, later(true)], 'en'), say([soon, later('unknown')], 'en')]).toEqual(['3 minutes later money was paid out to an address.', '3 minutes later money was paid out. If the money went to another AnomaPay account, a stranger cannot see that it left.']);
+    expect([say([soon, later(true)], 'ko'), say([soon, later('unknown')], 'ko')]).toEqual(['3분 뒤에 어떤 주소로 돈이 나갔습니다.', '3분 뒤에 돈이 나갔습니다. 다른 AnomaPay 계좌로 보낸 돈이라면, 나간 것이 남에게 보이지 않습니다.']);
+    // The same, where the payment gave itself away by its amount.
+    const sold = [soon, sell(30 * MIN, 1_000_000, 7.7), out(9 * HOUR, 7.7, 'unknown')];
+    const about = (lang: 'en' | 'ko', open?: boolean) => WORDS[lang].eye.why({ about: 'trade', unsure: open ? [] : ['out'], ...follow(sold.map((s) => (s.kind === 'out' && open ? { ...s, open } : s)), sold[1], others(40)) });
+    expect([about('en', true), about('ko', true)]).toEqual(['What it brought was paid out to an address afterwards.', '그 거래로 받은 돈이 그 뒤 어떤 주소로 나갔습니다.']);
+    expect([about('en'), about('ko')]).toEqual([expect.stringMatching(/^What it brought was paid out afterwards\. If the money went/), expect.stringMatching(/^그 거래로 받은 돈이 그 뒤에 나갔습니다\. 다른 AnomaPay/)]);
+    expect([say([came(0, 50), later('unknown')], 'en'), say([came(0, 50), later('unknown')], 'ko')]).toEqual([expect.stringMatching(/If the money only went between AnomaPay accounts, a stranger cannot see that\.$/), expect.stringMatching(/AnomaPay 계좌끼리 주고받은 돈이라면 남에게 보이지 않습니다\.$/)]);
+    const marks: Mark[] = Array.from({ length: 24 * 9 + 1 }, (_, i) => ({ at: T0 + i * HOUR, total: 1000 + i * 40 }));
+    const hard = assess([came(0, 50), buy(6 * DAY, 25)], NOW, { marks })!;
+    expect([hard.level, hard.unsure, WORDS.en.eye.why(hard)]).toEqual(['hard', ['in'], expect.not.stringContaining('another AnomaPay account')]);
   });
 });
 
@@ -236,15 +291,15 @@ describe('a busy person in an empty pool', () => {
 });
 
 describe('the words for it', () => {
-  const say = (steps: Step[], lang: 'en' | 'ko', perDay = 40, asked = steps.at(-1)!) => WORDS[lang].eye.why({ about: 'trade', ...follow(steps, asked, others(perDay)) });
+  const say = (steps: Step[], lang: 'en' | 'ko', perDay = 40, asked = steps.at(-1)!) => WORDS[lang].eye.why({ about: 'trade', unsure: [], ...follow(steps, asked, others(perDay)) });
 
   it('name what ties the trade, and where it leads', () => {
     const sold = [came(0, 9.945), buy(2 * MIN, 9.89, 2_288_781.27), sell(7 * DAY, 2_277_221.75, 11.2)];
-    expect(say(sold, 'en')).toBe('It was as much as was bought, and that purchase is easy to tie to you.');
-    expect(say(sold, 'ko')).toBe('산 양 그대로입니다. 그 구매는 나와 잇기 쉽습니다.');
-    expect(say(sold.slice(0, 2), 'en')).toMatch(/^It took as much as came in\. A number like that/);
+    expect(say(sold, 'en')).toBe('It was exactly as much as was bought, and that purchase is easy to link to you.');
+    expect(say(sold, 'ko')).toBe('산 수량과 똑같은 수량입니다. 그 구매는 누가 했는지 쉽게 알 수 있습니다.');
+    expect(say(sold.slice(0, 2), 'en')).toMatch(/^It took exactly as much as came in\. A number like that/);
     expect(say([came(0, 10), buy(2 * MIN, 5)], 'en', 4000)).toBe('It came only 2 minutes after the money went in.');
-    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toMatch(/at least 120 hidden records in between, about 60 deposits, payments and trades\. Only those that could be mistaken for yours hide you\.$/);
+    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toBe('In between, other users made about 60 deposits, payments and trades. Only those that could be mistaken for yours hide you.');
   });
 
   it('are there in both languages for every clue, and never show a hole', () => {
@@ -258,7 +313,7 @@ describe('the words for it', () => {
         for (const perDay of [0, 40]) {
           const trail = follow(steps, steps.at(-1)!, others(perDay));
           for (const about of ['trade', 'payment', 'now'] as const) {
-            const text = `${WORDS[lang].eye.why({ about, ...trail })} ${[...trail.clues.values()].map((l) => WORDS[lang].eye.clue(l)).join(' ')}`;
+            const text = `${WORDS[lang].eye.why({ about, unsure: [], ...trail })} ${[...trail.clues.values()].map((l) => WORDS[lang].eye.clue(l)).join(' ')}`;
             expect(text, `${lang} ${about}`).not.toMatch(/undefined|NaN|null|\[object/);
           }
         }

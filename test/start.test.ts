@@ -364,7 +364,7 @@ describe('a day in its life', { timeout: 30_000 }, () => {
       const bot = start({ ...live, NODE_OPTIONS: LATER });
       expect(await until(() => heard(42).length), bot.out).toBe(true);
       await new Promise((ok) => setTimeout(ok, 500));
-      expect(heard(42)).toEqual([expect.stringMatching(/I cannot tell you when it is a better moment/)]);
+      expect(heard(42)).toEqual([expect.stringMatching(/I cannot tell yet when you will be better hidden/)]);
       bot.run.kill('SIGTERM');
       expect(await bot.over).toBe(0);
       expect(kept().waitForCrowd).toBe(true);
