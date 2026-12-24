@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.dexscreener.com https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network; base-uri 'none'; form-action 'none'; object-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://api.dexscreener.com https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network https://bnb-mainnet.g.alchemy.com/public https://bsc-rpc.publicnode.com https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f5ecec" media="(prefers-color-scheme: light)" />
@@ -24,8 +24,8 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' fill='%23c4fc50'/%3E%3Cpath d='M17 22h30a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5v-2a5 5 0 0 1 5-5z' fill='%23131313'/%3E%3C/svg%3E" />
     <link rel="apple-touch-icon" href="./app/touch.png" />
     <script src="./forward.js"></script>
-    <script type="module" crossorigin src="./assets/index-BpA5bYWG.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BSvbtcgo.css">
+    <script type="module" crossorigin src="./assets/index-DNDZ0CMf.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-C6VNlyy9.css">
   </head>
   <body>
     <div id="page"><a class="strip gone" id="have" href="./app/"><span>Your wallet is in this browser.</span><b>Open it<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:16;stroke-width:2.4"><path d="M9 6l6 6-6 6"/></svg></b></a>
@@ -66,10 +66,15 @@
 <ul class="key bleed"><li class="mine">Yours</li><li class="naked">Exposed</li><li class="glass">Hidden</li></ul><main>
 <section class="look night" id="seen">
   <div class="wrap">
-    <div class="two"><h2>Now look yourself up</h2><p class="lead">Anyone can search any address on BNB Chain. No login, no permission, and you never find out who did.</p></div>
-    <div class="find"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:26;stroke-width:2"><path d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4"/></svg><span class="num">0x1234567890abcdef1234567890abcdef12345678</span><small>example address</small></div>
-    <p class="whose" id="whose">This is an example. Make a trade in the chat above, and your own will be here.</p>
-    <div class="answers" id="answers"><div class="answer naked"><h3>With an ordinary trading bot</h3><div class="paper naked"><div class="kv"><span>Money in</span><span><span class="open">100 USDT</span></span></div><div class="kv"><span>Trades</span><span><span class="open"><small>18:42</small>3 USDT → 742,500 PEPE</span><span class="open"><small>09:15</small>25 USDT → 0.0621 Tesla</span></span></div><div class="kv"><span>Holds now</span><span><span class="open">742,500 PEPE</span><span class="open">0.0621 Tesla</span><span class="open">72 USDT</span></span></div><div class="kv"><span>Profit or loss</span><span><span class="open">+4.2%</span></span></div></div><p>Whoever finds this address sees all of it, forever, and can copy each trade as it happens.</p><p class="small">Copying is automatic by now. <a href="https://www.quicknode.com/guides/quicknode-products/streams/copytrading-bot" rel="noopener" target="_blank">Quicknode’s public guide</a> builds a BNB Chain bot that repeats the purchases of any wallet you point it at.</p></div><div class="answer hidden"><h3>With AnomaEASY</h3><div class="paper"><div class="kv"><span>Money in</span><span><span>100 USDT into AnomaPay</span></span></div><div class="kv"><span>Trades</span><span><i class="bar" role="img" aria-label="hidden" style="width:12em"></i></span></div><div class="kv"><span>Holds now</span><span><i class="bar" role="img" aria-label="hidden" style="width:8em"></i></span></div><div class="kv"><span>Profit or loss</span><span><i class="bar" role="img" aria-label="hidden" style="width:4em"></i></span></div></div><p>They see that money went into AnomaPay. The trades after that do not carry this address.</p></div></div>
+    <div class="two"><h2>Now look yourself up</h2><p class="lead">Anyone can look up any address on BNB Chain: no login, no permission, and you never find out who did. Try it with yours.</p></div>
+    <form class="find" id="find" role="search" autocomplete="off">
+      <label class="field"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:26;stroke-width:2"><path d="M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4"/></svg><input id="address" type="search" maxlength="600" enterkeyhint="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="Your wallet address, 0x…" aria-label="Your wallet address" aria-describedby="oops told"></label>
+      <button class="pill" id="go">Look it up</button>
+    </form>
+    <p class="oops gone" id="oops" role="alert"></p>
+    <div class="under small"><p id="told">When you press, a public server run by Alchemy gets this address and your IP address. It would be no different on any other site. This page keeps nothing.</p><button type="button" class="linky" id="pot">No address at hand? Look up AnomaPay’s own.</button></div>
+    <div class="whose" id="whose" aria-live="polite"><h3>An example</h3><p>This is made up. <button type="button" class="linky" id="tryit">Buy 10 PEPE in the <span class="whole">chat<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:15;stroke-width:2.6"><path d="M12 20V5m0 0-6.5 6.5M12 5l6.5 6.5"/></svg></span></button> and your own trade stands here.</p></div>
+    <div class="answers" id="answers" style="--n:4"><div class="answer naked"><h3>With an ordinary trading bot</h3><div class="paper naked"><div class="kv"><span>Money in</span><span><span class="open">100 USDT</span></span></div><div class="kv"><span>Trades</span><span><span class="open"><small>18:42</small> 3 USDT → 742,500 PEPE</span><span class="open"><small>09:15</small> 25 USDT → 0.0621 Tesla</span></span></div><div class="kv"><span>Holds now</span><span><span class="open">742,500 PEPE</span><span class="open">0.0621 Tesla</span><span class="open">72 USDT</span></span></div><div class="kv"><span>Profit or loss</span><span><span class="open">+4.2%</span></span></div></div><div class="notes-of"><p>Whoever finds this address sees all of it, forever, and can copy each trade as it happens.</p><p class="small">Copying is automatic by now. <a href="https://www.quicknode.com/guides/quicknode-products/streams/copytrading-bot" rel="noopener" target="_blank">Quicknode’s public guide</a> builds a BNB Chain bot that repeats the purchases of any wallet you point it at.</p></div></div><div class="answer hidden"><h3>With AnomaEASY</h3><div class="paper"><div class="kv"><span>Money in</span><span><span>100 USDT into AnomaPay</span></span></div><div class="kv"><span>Trades</span><span><i class="bar" role="img" aria-label="hidden" style="width:15em"></i></span></div><div class="kv"><span>Holds now</span><span><i class="bar" role="img" aria-label="hidden" style="width:7em"></i></span></div><div class="kv"><span>Profit or loss</span><span><i class="bar" role="img" aria-label="hidden" style="width:4em"></i></span></div></div><div class="notes-of"><p>They see that money went into AnomaPay. The trades after that do not carry this address.</p></div></div></div>
   </div>
 </section>
 <section class="hide" id="hidden">

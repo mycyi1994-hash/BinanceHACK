@@ -1,0 +1,187 @@
+// The part "Now look yourself up" as HTML: what everybody finds at an address, and next to it what
+// is left of that with AnomaEASY. Like page.ts it touches no browser; stranger.ts fills it.
+import { barOf, esc, icon, kv } from '../../miniapp/src/marks';
+import { dateText } from '../../src/bot/texts';
+import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
+import { CASH_SYMBOL, isNameless } from '../../src/core/config';
+import { amount, cash, dollars, shortAddress } from '../../src/core/format';
+import type { Lang } from '../../src/core/lang';
+import type { Deed, Found } from '../../src/core/onlooker';
+import type { Leg } from '../../src/core/outside';
+import { SITE } from './texts';
+
+/** One line of a row: "Dec 24, 07:18", and then what happened. */
+interface Line {
+  at?: string;
+  text: string;
+}
+/** What it is about, what everybody reads there, and what is left of it with AnomaEASY: nothing, unless `left` says so. */
+interface Row {
+  label: string;
+  lines: Line[];
+  left?: string;
+}
+/** What stands in this part at the moment. */
+export interface Seen {
+  /** Over both cards: whose this is. Both are HTML. */
+  title: string;
+  text: string;
+  heads: [open: string, hidden: string];
+  rows: Row[];
+  /** Rows that the hidden card has instead of those. */
+  instead?: string[];
+  notes: [open: string, hidden: string];
+}
+
+/** "0.0621 Tesla", "3 USDT": the coin the way people call it. */
+const some = (l: Leg, lang: Lang): string => {
+  const c: Coin = coinOf(l.symbol, lang);
+  return isNameless(l.symbol) ? `${c.name} (${c.short})` : `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coinLabel(c)}`;
+};
+const all = (legs: Leg[], lang: Lang): string => legs.map((l) => some(l, lang)).join(' + ');
+
+/** A link that leads somewhere else, or up to the chat. The arrow never stands alone in a new line. */
+const withArrow = (text: string, arrow: 'out' | 'up'): string => {
+  const words = text.split(' ');
+  return `${[...words.slice(0, -1), ''].join(' ')}<span class="whole">${words.at(-1)}${icon(arrow, 15, 2.6)}</span>`;
+};
+/** The short form of an address, never torn in two. */
+const inOne = (address: string) => `<span class="whole">${shortAddress(address)}</span>`;
+const explorer = (address: string, text: string) => `<a href="https://bscscan.com/address/${address}" rel="noopener noreferrer" target="_blank">${withArrow(text, 'out')}</a>`;
+
+// ---------- what can stand there ----------
+
+export function example(lang: Lang): Seen {
+  const w = SITE[lang].look;
+  const tesla = `0.0621 ${coinLabel(coinOf('TSLAB', lang))}`;
+  return {
+    title: w.example.title,
+    text: w.example.text(`<button type="button" class="linky" id="tryit">${withArrow(w.example.link, 'up')}</button>`),
+    heads: [w.ordinary, w.here],
+    rows: [
+      { label: w.in, lines: [{ text: '100 USDT' }], left: w.into('100 USDT') },
+      { label: w.trades, lines: [{ at: '18:42', text: '3 USDT → 742,500 PEPE' }, { at: '09:15', text: `25 USDT → ${tesla}` }] },
+      { label: w.holds, lines: ['742,500 PEPE', tesla, '72 USDT'].map((text) => ({ text })) },
+      { label: w.result, lines: [{ text: '+4.2%' }] },
+    ],
+    notes: [`<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, `<p>${w.hereNote}</p>`],
+  };
+}
+
+/** The visitor's own practice trades, newest first. */
+export interface Own {
+  came: number;
+  trades: Array<{ at: string; paid: Leg; got: Leg }>;
+  holds: Leg[];
+  change: string;
+}
+const MOST = 4;
+export function ownTrades(lang: Lang, own: Own): Seen {
+  const w = SITE[lang].look;
+  const more = own.trades.length > MOST ? [{ text: w.more(own.trades.length - MOST) }] : [];
+  return {
+    ...example(lang),
+    title: w.own.title,
+    text: w.own.text,
+    rows: [
+      { label: w.in, lines: [{ text: `${own.came} USDT` }], left: w.into(`${own.came} USDT`) },
+      { label: w.trades, lines: [...own.trades.slice(0, MOST).map((t) => ({ at: t.at, text: `${some(t.paid, lang)} → ${some(t.got, lang)}` })), ...more] },
+      { label: w.holds, lines: own.holds.map((l) => ({ text: some(l, lang) })) },
+      { label: w.result, lines: [{ text: own.change }] },
+    ],
+  };
+}
+
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+const inWords = (at: number, lang: Lang, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', o).format(at);
+/** "Dec 24, 07:18" in the last months, "Mar 3, 2023" before that. */
+const dayOf = (at: number, lang: Lang): string => (Date.now() - at < 300 * 86_400_000 ? dateText(at, zone(), lang) : inWords(at, lang, { year: 'numeric', month: 'short', day: 'numeric' }));
+
+/** The largest first; what has no price stands at the end, in the order of the list. */
+function holding(found: Found, prices: Record<string, number>, w: (typeof SITE)[Lang]['look'], lang: Lang): Row[] {
+  // Prices are in USDT. Without any, the USDT alone would pass for all there is.
+  const worth = (l: Leg) => (l.symbol === CASH_SYMBOL && Object.keys(prices).length ? 1 : (prices[l.symbol] ?? 0)) * l.amount;
+  const holds = [...found.holds].sort((a, b) => worth(b) - worth(a));
+  const sum = holds.reduce((n, l) => n + worth(l), 0);
+  const lines = holds.slice(0, MOST).map((l) => ({ text: some(l, lang) }));
+  if (holds.length > MOST) lines.push({ text: w.more(holds.length - MOST) });
+  return [
+    { label: w.holds, lines: lines.length ? lines : [{ text: w.none }] },
+    // Coins that are not on AnomaPay's list are not counted, so it is this much or more.
+    ...(sum >= 0.01 ? [{ label: w.worth, lines: [{ text: w.atLeast(dollars(sum)) }] }] : []),
+  ];
+}
+
+/** An address that somebody has put in, and what BNB Chain says about it. */
+export function whatIsThere(lang: Lang, address: string, found: Found, prices: Record<string, number>): Seen {
+  const w = SITE[lang].look;
+  const { past, sent } = found;
+  const link = explorer(address, w.found.link);
+  const since = past?.since === undefined ? undefined : inWords(past.since, lang, { year: 'numeric', month: 'long' });
+  const came = (past?.came ?? []).map((d) => ({ at: dayOf(d.at, lang), text: all(d.got, lang) }));
+  const did = (past?.did ?? []).map((d: Deed) => ({ at: dayOf(d.at, lang), text: d.got.length ? `${all(d.paid, lang)} → ${all(d.got, lang)}` : w.gone(all(d.paid, lang)) }));
+  return {
+    title: shortAddress(address),
+    text: past ? w.found.text(since, sent?.toLocaleString('en-US'), link) : w.found.present(link),
+    heads: [w.anyone, w.here],
+    rows: [
+      ...(past ? [{ label: w.in, lines: came.length ? came : [{ text: w.none }], left: w.into() }, { label: w.did, lines: did.length ? did : [{ text: w.none }] }] : []),
+      ...holding(found, prices, w, lang),
+    ],
+    notes: [`<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, `<p>${w.sameNote}</p>`],
+  };
+}
+
+/** The one address where the money of everybody lies who uses AnomaPay. Only the sum is shown: single payments would be other people's. */
+export function commonPot(lang: Lang, address: string, found: Found, prices: Record<string, number>): Seen {
+  const w = SITE[lang].look;
+  return {
+    title: w.pot.title,
+    text: w.pot.text(inOne(address), explorer(address, w.found.link)),
+    heads: [w.anyone, w.nowhere],
+    rows: holding(found, prices, w, lang),
+    instead: w.pot.whose,
+    notes: [`<p>${w.pot.openNote}</p>`, `<p>${w.pot.note}</p>`],
+  };
+}
+
+/** There is nothing to show: this says why, and the example stands below it. */
+export const nothing = (lang: Lang, title: string, text: string): Seen => ({ ...example(lang), title, text });
+export const neverUsed = (lang: Lang, address: string): Seen => nothing(lang, SITE[lang].look.never.title, SITE[lang].look.never.text(inOne(address)));
+export const noAnswer = (lang: Lang, address: string): Seen => nothing(lang, SITE[lang].look.silent.title, SITE[lang].look.silent.text(explorer(address, SITE[lang].look.silent.link)));
+
+// ---------- drawing it ----------
+
+/** Two answers to the same search, line by line next to each other. */
+export function cards(lang: Lang, s: Seen): string {
+  const bar = (width: number) => barOf(SITE[lang].paper.hidden, width);
+  const open = (lines: Line[]) => lines.map((l) => `<span class="open">${l.at ? `<small>${esc(l.at)}</small> ` : ''}${esc(l.text)}</span>`).join('');
+  /** About as wide as what it covers. Side by side it is as high as well: nobody learns how many lines there are. */
+  const over = (lines: Line[]) => bar(Math.min(15, Math.max(4, ...lines.map((l) => Math.round((l.text.length + (l.at?.length ?? 0) * 0.8) * 0.56)))));
+  const card = (kind: 'naked' | 'hidden', head: string, rows: string[], note: string) =>
+    `<div class="answer ${kind}"><h3>${head}</h3><div class="paper${kind === 'naked' ? ' naked' : ''}">${rows.join('')}</div><div class="notes-of">${note}</div></div>`;
+  return (
+    card('naked', s.heads[0], s.rows.map((r) => kv(r.label, open(r.lines))), s.notes[0]) +
+    card('hidden', s.heads[1], s.instead?.map((label) => kv(label, bar(8))) ?? s.rows.map((r) => kv(r.label, r.left ? `<span>${esc(r.left)}</span>` : over(r.lines))), s.notes[1])
+  );
+}
+export const caption = (s: Seen): string => `<h3>${s.title}</h3><p>${s.text}</p>`;
+
+export const look = (lang: Lang): string => {
+  const w = SITE[lang].look;
+  const first = example(lang);
+  return `
+<section class="look night" id="seen">
+  <div class="wrap">
+    <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
+    <form class="find" id="find" role="search" autocomplete="off">
+      <label class="field">${icon('search', 26)}<input id="address" type="search" maxlength="600" enterkeyhint="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.label}" aria-describedby="oops told"></label>
+      <button class="pill" id="go">${w.go}</button>
+    </form>
+    <p class="oops gone" id="oops" role="alert"></p>
+    <div class="under small"><p id="told">${w.told}</p><button type="button" class="linky" id="pot">${w.pot.link}</button></div>
+    <div class="whose" id="whose" aria-live="polite">${caption(first)}</div>
+    <div class="answers" id="answers" style="--n:${first.rows.length}">${cards(lang, first)}</div>
+  </div>
+</section>`;
+};

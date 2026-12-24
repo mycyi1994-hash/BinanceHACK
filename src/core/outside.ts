@@ -3,16 +3,9 @@
 // person asking: does any address of mine appear anywhere in this record?
 import type { ChainSettings } from './config.js';
 import { exactUnits, isNameless, tokenAt } from './config.js';
+import { type Fetch, RECORD_NODES } from './nodes.js';
 import { inTime } from './patience.js';
 
-type Fetch = typeof fetch;
-
-/**
- * Public nodes that keep old transactions too and take questions from a web page. They are never
- * asked about a deposit address (chain.ts asks others for that): whoever runs a node learns which
- * address somebody has or which trade somebody looks at, not both.
- */
-export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'];
 /** Transfer(address,address,uint256) */
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 

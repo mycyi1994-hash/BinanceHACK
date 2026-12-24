@@ -900,7 +900,11 @@ const acts: Record<string, () => Promise<void>> = {
     const field = await to.evaluate((f: HTMLTextAreaElement) => ({ cut: f.scrollHeight - f.clientHeight, free: document.getElementById('paste')!.getBoundingClientRect().top - (f.getBoundingClientRect().bottom - parseFloat(getComputedStyle(f).paddingBottom)) }));
     check('send: all of a long address can be read in its field, above the button', field.cut <= 1 && field.free >= -1, JSON.stringify(field));
     check('send: an AnomaPay account is said to stay hidden from strangers, but not from AnomaPay', /남에게 보이지 않습니다\. AnomaPay는 볼 수 있습니다/.test(await text(p, '#kind')) && !/피하세요/.test(await text(p, '#kind')), await text(p, '#kind'));
+    // Whoever leaves the field has it measured once more, in the middle of the press on the button below.
+    await p.setViewportSize({ width: 320, height: 568 });
     await p.locator('#next').click();
+    check('send: on a small phone, where the page is scrolled, one press on "Next" is enough', await until(() => amount.isVisible(), 3_000));
+    await p.setViewportSize({ width: 390, height: 844 });
     await p.locator('[data-key="5"]').click();
     await p.locator('#see').click();
     await p.locator('#go:not([disabled])').click();

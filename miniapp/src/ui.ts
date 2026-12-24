@@ -120,8 +120,13 @@ export function fit(box: HTMLElement): void {
 }
 /** As high as what stands in it, so that nothing in it ever lies behind what is in its corners. */
 export function grow(field: HTMLTextAreaElement): void {
+  // The page around it stays as long as it is until the field is measured. Shorter for a moment, it
+  // would jump to its top, and the button that a finger lies on would no longer be under it.
+  const around = field.parentElement!;
+  around.style.minHeight = `${around.offsetHeight}px`;
   field.style.height = '';
   field.style.height = `${field.scrollHeight}px`;
+  around.style.minHeight = '';
 }
 /** A font that comes late or a phone that is turned changes what fits. */
 export function keepFitting(): void {

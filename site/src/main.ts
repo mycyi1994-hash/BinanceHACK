@@ -1,14 +1,15 @@
 import './style.css';
-import { coinLabel, coinOf } from '../../src/core/coins';
+import { coinOf } from '../../src/core/coins';
 import { CASH_SYMBOL } from '../../src/core/config';
 import { type Crowd, CrowdReader, crowdOf } from '../../src/core/crowd';
-import { amount, cash, percent } from '../../src/core/format';
+import { amount, cash } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
-import { Chat, still } from './chat';
+import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
-import { type Bot, type Seen, START_WAIT, answers, chain, film, hiding, page, rooms, slip } from './page';
+import { type Bot, START_WAIT, chain, film, hiding, page, rooms, slip } from './page';
+import { Stranger } from './stranger';
 import { SITE } from './texts';
 
 const root = document.documentElement;
@@ -85,36 +86,21 @@ function newChat(before?: Chat): void {
   };
   chat = new Chat({ log: el('log'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
     printed(true);
-    void lookUp();
+    if (chat.book) void stranger.traded(chat.book, chat.worth, clock);
   }, before);
   printed(false);
   void chat.start();
 }
 
-// ---------- the visitor's own practice trades, looked up by a stranger ----------
-
-let looked = 0;
-async function lookUp(): Promise<void> {
-  const me = ++looked;
-  const { book } = chat;
-  const trades = tradesOf(chat).reverse();
-  if (!book || !trades.length) return;
-  const prices = await chat.worth(book.positions.map((p) => p.symbol));
-  // Something has happened in the meantime, and is being looked up itself.
-  if (me !== looked) return;
-  const came = book.given!;
-  const worth = book.cash + book.positions.reduce((sum, p) => sum + p.amount * (prices[p.symbol] ?? 0), 0);
-  const seen: Seen = {
-    own: true,
-    came,
-    trades: trades.map((s) => ({ at: clock(s.at), paid: leg(s.paid), got: leg(s.got) })),
-    holds: [...book.positions.map((p) => `${amount(p.amount)} ${coinLabel(coinOf(p.symbol, lang))}`), `${cash(book.cash)} USDT`],
-    change: percent((worth / came - 1) * 100),
-  };
-  el('answers').innerHTML = answers(lang, seen);
-  el('whose').textContent = SITE[lang].look.yours;
-  drawLater();
+/** Up to the chat, which is opened if it was struck out. */
+function toChat(): void {
+  shut(false);
+  el('try').scrollIntoView({ block: 'center' });
 }
+const stranger = new Stranger(live, () => {
+  toChat();
+  void chat.say(SITE[lang].chat.first[0]);
+}, drawLater);
 
 // ---------- the film ----------
 
@@ -223,10 +209,7 @@ function begin(): void {
   el('again').onclick = () => {
     el('slips').innerHTML = '';
     el('outcap').textContent = SITE[lang].hero.out;
-    el('answers').innerHTML = answers(lang);
-    el('whose').textContent = SITE[lang].look.example;
-    drawLater();
-    looked++;
+    stranger.forget();
     chat.stop();
     newChat();
   };
@@ -273,11 +256,10 @@ function begin(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.notes .veil')) b.onclick = () => uncoverAll(b.closest('li')!);
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {
-      shut(false);
-      el('try').scrollIntoView({ block: 'center' });
+      toChat();
       void chat.pick(b.dataset.coin!);
     };
-  drawLater();
+  stranger.begin(lang);
   newChat(chat);
 }
 

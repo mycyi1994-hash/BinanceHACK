@@ -17,6 +17,9 @@ import { KEY, message, uncoverAll } from './message';
 import { chain } from './page';
 import { SITE } from './texts';
 
+/** The prices as they are. */
+export const live = new DexScreenerPrices(chain);
+
 /** The visitor's number in this chat. There is only one person here. */
 const ME = 1;
 const pause = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms));
@@ -28,7 +31,6 @@ export const still = matchMedia('(prefers-reduced-motion: reduce)');
  * price the first time gets an example price and keeps it, so that it never jumps on its own.
  */
 class Prices implements PriceSource {
-  private live = new DexScreenerPrices(chain);
   private made = new PracticePrices();
   private last = new Map<string, number>();
   private example = new Set<string>();
@@ -42,7 +44,7 @@ class Prices implements PriceSource {
 
   /** Asks for the whole list ahead of the first question, which is then answered at once. */
   async warm(): Promise<void> {
-    const now = await this.live.prices(chain.tokens.map((t) => t.symbol)).catch(() => ({}));
+    const now = await live.prices(chain.tokens.map((t) => t.symbol)).catch(() => ({}));
     this.reached = Object.keys(now).length > 0;
   }
 
@@ -52,7 +54,7 @@ class Prices implements PriceSource {
 
   async prices(symbols: string[]): Promise<Record<string, number>> {
     const none: Record<string, number> = {};
-    const now = await Promise.race([this.live.prices(symbols).catch(() => none), pause(4_000).then(() => none)]);
+    const now = await Promise.race([live.prices(symbols).catch(() => none), pause(4_000).then(() => none)]);
     const made = await this.made.prices(symbols);
     const out: Record<string, number> = {};
     for (const s of symbols) {
