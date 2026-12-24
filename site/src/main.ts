@@ -1,5 +1,5 @@
 import './style.css';
-import { icon } from '../../miniapp/src/marks';
+import { bound, icon } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL } from '../../src/core/config';
@@ -58,7 +58,7 @@ function shut(on: boolean): void {
   if (on) chat.others();
   slide(el('eyes'), on ? '1' : '0');
   el('in').classList.toggle('shut', on);
-  el('own').textContent = SITE[lang].hero[on ? 'shut' : 'own'];
+  el('own').textContent = bound(SITE[lang].hero[on ? 'shut' : 'own']);
   // Nothing on that side can be pressed while it is struck out; a press opens it again.
   for (const part of ['log', 'guide', 'chips', 'ask']) el(part).inert = on;
 }
@@ -69,8 +69,8 @@ function print(step: Step, isNew = true): void {
   const slips = el('slips');
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
-  el('outcap').textContent = w.outYours;
-  el('outnote').innerHTML = `<a href="#seen">${w.found}${icon('down', 16, 2.6)}</a>`;
+  el('outcap').textContent = bound(w.outYours);
+  el('outnote').innerHTML = `<a href="#seen">${bound(w.found)}${icon('down', 16, 2.6)}</a>`;
   // "Just now" is true for a minute.
   const now = slips.lastElementChild!.querySelector('small');
   setTimeout(() => now?.remove(), 60_000);
@@ -234,8 +234,8 @@ function begin(): void {
   };
   el('again').onclick = () => {
     el('slips').innerHTML = '';
-    el('outcap').textContent = SITE[lang].hero.out;
-    el('outnote').textContent = SITE[lang].hero.outNote;
+    el('outcap').textContent = bound(SITE[lang].hero.out);
+    el('outnote').textContent = bound(SITE[lang].hero.outNote);
     stranger.forget();
     chat.stop();
     newChat();

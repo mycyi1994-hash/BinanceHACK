@@ -11,7 +11,6 @@ import { type AddressInfo, connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Parameters, type UserKeyring, KeyPair, NullifierKeyPair, TransferBuilder, decodePayAddress, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
-import { Ciphertext, PublicKey, SecretKey } from '@anomaorg/arm-bindings';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
@@ -32,6 +31,7 @@ import { signedBy } from '../src/core/request.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
 import { judge } from './walk/judge.js';
 import { inReadme } from './walk/report.js';
+import { sealed } from './walk/seal.js';
 
 type Bytes = Uint8Array<ArrayBuffer>;
 const random = () => crypto.getRandomValues(new Uint8Array(32));
@@ -107,15 +107,11 @@ await api('/api/me');
 const opened = await api('/api/account', { ...phone.forServer(), replace: false });
 check('The phone makes its keys and tells the server two addresses and its view-only keys', opened.status === 200 && store.user(USER).account?.payAddress === phone.payAddress);
 
-/** A hidden record as it stands on the chain: encrypted for the account's own key. */
 const maker = (await TransferBuilder.init(chain.transferLogicVerifyingKey)).client;
 function hiddenRecord(amount: string): Hex {
-  const r = maker.createTransferResource({ forwarderAddress: network.forwarderAddress, quantity: toUnits(amount, usdt.decimals), receiverPublicKeys: getUserPublicKeysFromKeyring(phone.keyring), token: usdt.address as Hex }).encode();
-  const number = (n: bigint, bytes: number) => Buffer.from(Array.from({ length: bytes }, (_, i) => Number((n >> BigInt(8 * i)) & 0xffn)));
-  const digest = (s: string) => Buffer.from(s, 'base64');
-  const address = (hex: string) => Buffer.concat([number(20n, 8), Buffer.from(hexToBytes(hex as Hex))]);
-  const plain = Buffer.concat([digest(r.logicRef), digest(r.labelRef), number(BigInt(r.quantity), 16), digest(r.valueRef), number(r.isEphemeral ? 1n : 0n, 1), digest(r.nonce), digest(r.nkCommitment), digest(r.randSeed), address(network.forwarderAddress), address(usdt.address)]);
-  return bytesToHex(Ciphertext.encrypt(new Uint8Array(plain), new PublicKey(phone.keyring.encryptionKeyPair.publicKey), SecretKey.random()).inner());
+  const [names, receiver] = [{ forwarder: network.forwarderAddress, token: usdt.address as Hex }, getUserPublicKeysFromKeyring(phone.keyring)];
+  const r = maker.createTransferResource({ forwarderAddress: names.forwarder, quantity: toUnits(amount, usdt.decimals), receiverPublicKeys: receiver, token: names.token });
+  return sealed(r.encode(), names, receiver.encryptionPublicKey);
 }
 held.push({ payload: hiddenRecord('25'), transactionHash: bytesToHex(random()), transactionTimestamp: Math.floor(Date.now() / 1000), chainId: chain.chainId });
 await watcher.syncUser(USER);
@@ -160,7 +156,7 @@ const wasSent = Buffer.concat(line).toString('latin1');
 store.flush();
 const onDisk = readFileSync(file, 'utf8');
 const readable = new Sealer(DATA_KEY).open(onDisk);
-const loot = [wasSent, onDisk, readable, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
+const loot = [wasSent, onDisk, readable, DATA_KEY, BOT_TOKEN, ...everythingIn(store, engine, sealer, watcher, watcher['opened'].get(saved), held, viewKeys, unspent, decodePayAddress(saved.payAddress))].join('\n');
 note(`They get every byte the phone ever sent (${wasSent.length}), all that the server remembers,`);
 note('its data file, its passwords, and all that those passwords open.');
 

@@ -5,7 +5,7 @@ import { type Mark, crowdOf } from '../../../src/core/crowd';
 import { EXAMPLE_ADDRESS, held, shortAddress } from '../../../src/core/format';
 import { ALONE, CROWD, type Clue, type Level, SOON, stepsIn } from '../../../src/core/hiding';
 import { foundIn } from '../../../src/core/outside';
-import { SHARED } from '../../../src/core/shared-words';
+import { SHARED, cap } from '../../../src/core/shared-words';
 import { type Better, type Found, type Link, type Step, type Verdict, assess, betterThan, inTheOpen, lastTrade } from '../../../src/core/trail';
 import { ask } from '../bot';
 import { now } from '../clock';
@@ -17,7 +17,7 @@ import { type Look, arrived, botWatches, sourcesOf } from '../session';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { raw } from '../trouble';
-import { bar, blank, esc, flat, group, icon, leg, open, wait, whenOf } from '../ui';
+import { bar, blank, esc, flat, group, icon, leg, open, sentences, wait, whenOf } from '../ui';
 import { titleOf } from './records';
 
 /** The address that an ordinary bot would have left behind, for a deal with real or with pretend money. */
@@ -105,7 +105,7 @@ function wayBack({ asked, about, way }: Verdict): string {
   let at = asked;
   const name = about === 'now' && asked.kind === 'out' ? w.asked.sending : w.asked[about];
   const rows = way.map((l) => {
-    const row = `<li data-level="${l.tie.level}">${at === asked ? name : titleOf(at)}<small>${SHARED[state.lang].eye.clue(l)}</small></li>`;
+    const row = `<li data-level="${l.tie.level}">${at === asked ? name : titleOf(at)}<small>${cap(SHARED[state.lang].eye.clue(l))}</small></li>`;
     at = l.later === at ? l.earlier : l.later;
     return row;
   });
@@ -157,7 +157,7 @@ function trace(s: Step, clue?: Link): string {
   if (s.kind === 'trade') {
     const trader = `${t().paper.trader} ${bar(5)}`;
     // It leaves a coin without a face: that there was one is in the open, whose it was is not.
-    return line(blank(), `${paid} → ${got}`, whenOf(s.at), s.withFee ? [trader, t().records.withFee] : [trader], clue);
+    return line(blank(), `${paid} → ${got}`, whenOf(s.at), s.withFee ? [cap(t().records.withFee), trader] : [trader], clue);
   }
   const came = s.kind === 'in';
   const address = addressIn(s);
@@ -165,7 +165,7 @@ function trace(s: Step, clue?: Link): string {
   return line(flat(came ? 'down' : 'out'), came ? w.in(got) : w.out(paid), whenOf(s.at), [who], clue);
 }
 function line(picture: string, what: string, when: string, more: string[], clue?: Link): string {
-  const why = clue ? `<span class="clue" data-level="${clue.tie.level}">${SHARED[state.lang].eye.clue(clue)}</span>` : '';
+  const why = clue ? `<span class="clue" data-level="${clue.tie.level}">${cap(SHARED[state.lang].eye.clue(clue))}</span>` : '';
   const below = `<span class="sub parts"><span class="num">${when}</span>${more.map((x) => `<span>${x}</span>`).join('')}</span>`;
   return `<div class="coin">${picture}<span><b class="num">${what}</b>${below}${why}</span></div>`;
 }
@@ -227,7 +227,7 @@ export function eyePanel(l: Look, f: Findings): string {
   const past = inPublic(l.seen.past);
   const counted = f.marks !== undefined;
   const verdict = assess(past, now(), { marks: f.marks ?? undefined, practice: !!state.practice });
-  return `<p class="said below">${t().eye.hereNote}</p>${answer(verdict, counted, f)}${traces(l.chain, past, counted ? verdict : undefined, f)}${helpers()}`;
+  return `<p class="said below">${sentences(t().eye.hereNote)}</p>${answer(verdict, counted, f)}${traces(l.chain, past, counted ? verdict : undefined, f)}${helpers()}`;
 }
 
 /** Whether a stranger could easily tell who made the last trade. While nobody has counted the others, only if no count could change that. */
@@ -263,7 +263,7 @@ export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>
   const canWait = !practice && inTelegram && botWatches() && !state.me?.waiting;
   const [head, why] = say.short(verdict);
   return {
-    html: `<button class="short" data-do="explain"><span>${way.length ? meter(level) : ''}${practice ? `<small>${say.unreal}</small>` : ''}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
+    html: `<button class="short" data-do="explain">${way.length ? meter(level) : ''}<span>${practice ? `<small>${say.unreal}</small>` : ''}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
     better: better === 'wait' && !canWait ? undefined : better,
     found: way.length ? { level, unsure } : undefined,
     explain: () => {
@@ -280,7 +280,7 @@ export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>
   };
 }
 /** The same while the others are still being counted. */
-export const foretelling = (): string => `<div class="short"><span>${meter()}<b>${wait(9)}</b><small>${wait(14)}</small></span></div>`;
+export const foretelling = (): string => `<div class="short">${meter()}<span><b>${wait(9)}</b><small>${wait(14)}</small></span></div>`;
 
 // ---------- finding out ----------
 

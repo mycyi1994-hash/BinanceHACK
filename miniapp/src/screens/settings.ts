@@ -4,14 +4,14 @@ import { CASH_SYMBOL } from '../../../src/core/config';
 import { held, price, shortAddress } from '../../../src/core/format';
 import { HOME_PAGE, SOURCE } from '../../../src/core/places';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
-import { SHARED } from '../../../src/core/shared-words';
+import { SHARED, cap } from '../../../src/core/shared-words';
 import { mine } from '../discreet';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { Trouble } from '../trouble';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, topRow } from '../ui';
+import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
 import { onlyThis } from './deposit';
@@ -47,11 +47,12 @@ export function settings(): void {
   // A bot that was started for practice only has nothing to do with real money.
   const real = me?.mode !== 'practice';
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-    ${wallet || real ? `<div class="stack">${group([
+    <div class="stack">${group([
       wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
       real ? onOff('practice', w.practice, !!practice) : '',
       real && !wallet ? row('open', w.open) : '',
-    ])}</div>` : ''}
+      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
+    ])}</div>
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
@@ -63,10 +64,9 @@ export function settings(): void {
     <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div>` : ''}
     <h2 class="part">${w.aboutHead}</h2>${group([
       outside('page', w.page),
+      row('log', w.log, { sub: w.logWhen }),
       outside('source', w.source),
       outside('licences', w.licences),
-      row('log', w.log, { sub: w.logWhen }),
-      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
     ])}
     <p class="said below">${t().unofficial}</p><div class="foot"></div>`);
 
@@ -169,9 +169,9 @@ function plannedSheet(id: string, changed: () => void): void {
   const name = label(coin(what.symbol));
   const title = plan ? w.planOf(name) : w.alertOf(name);
   const rows = plan
-    ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, SHARED[state.lang].when(plan)), kv(w.next, w.within(momentOf(plan.nextAt)))]
+    ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, cap(SHARED[state.lang].when(plan))), kv(w.next, w.within(momentOf(plan.nextAt)))]
     : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`))];
-  const s = sheet(`<h2>${title}</h2><p class="said">${plan ? w.planText : w.alertText}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
+  const s = sheet(`<h2>${title}</h2><p class="said">${sentences(plan ? w.planText : w.alertText)}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
   s.on('drop', async () => {
     await dropPlanned(id);
     buzz('pick');
@@ -244,7 +244,7 @@ function secondSheet(): void {
 
 function otherSheet(other: Wallet): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.othersSub}</p><p class="card">${ends(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
+  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.openThisSub}</p><p class="card">${ends(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
   s.on('openthis', async () => {
     await openWallet(other.seed);
     opened('other');

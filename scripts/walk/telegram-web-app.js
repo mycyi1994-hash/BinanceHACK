@@ -26,7 +26,7 @@
     return run(...args);
   };
 
-  /** `asked[name]`: undefined, 'silent' (never answers), 'broken', or 'asleep' (an earlier installation left something). */
+  /** `asked[name]`: undefined, 'silent' (never answers), 'broken', 'asleep' (an earlier installation left something), or 'withheld' (that, and it does not come back). */
   const storage = (name) => {
     const drawer = `telegram-${name}`;
     const all = () => JSON.parse(localStorage.getItem(drawer) ?? '{}');
@@ -45,7 +45,7 @@
       })),
       getItem: since('9.0', name, (key, callback) => answer(callback, () => {
         const value = all()[key] ?? null;
-        const asleep = asked[name] === 'asleep' && value !== null && !sessionStorage.getItem(`${drawer}-awake-${key}`);
+        const asleep = ['asleep', 'withheld'].includes(asked[name]) && value !== null && !sessionStorage.getItem(`${drawer}-awake-${key}`);
         callback?.(null, asleep ? null : value, asleep);
       })),
       removeItem: since('9.0', name, (key, callback) => answer(callback, () => {
@@ -53,7 +53,7 @@
         put(rest);
         callback?.(null, true);
       })),
-      ...(name === 'secure' ? { restoreItem: since('9.0', name, (key, callback) => answer(callback, () => (wake(key), callback?.(null, all()[key] ?? null)))) } : {}),
+      ...(name === 'secure' ? { restoreItem: since('9.0', name, (key, callback) => answer(callback, () => (asked[name] === 'withheld' ? callback?.('NOT_RESTORED') : (wake(key), callback?.(null, all()[key] ?? null))))) } : {}),
     };
   };
 

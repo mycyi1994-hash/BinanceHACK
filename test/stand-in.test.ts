@@ -1,51 +1,103 @@
 // The walk through the phone's screens (scripts/walk-money-screens.ts) plays AnomaPay and the chain.
-// A wallet that offers the same money twice has to fail there as it would with real money, so what
-// is played must say no wherever the chain does.
-import type { AppResource } from '@anomaorg/anoma-app-sdk';
+// A wallet that offers the same money twice, or that writes a record which nobody can open, has to
+// fail there as it would with real money, so what is played must say no wherever the chain does.
+import type { AppResource, UserKeyring } from '@anomaorg/anoma-app-sdk';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { HiddenRecords, type Request } from '../scripts/walk/records';
 import { initSdkNode } from '../src/bot/sdk-node';
-import { keyringFromSeed, newSeed, payAddressOf } from '../src/core/account';
+import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account';
+import { toWire } from '../src/core/anomapay';
+import { balancesOf } from '../src/core/balance';
+import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config';
+import { signedBy } from '../src/core/request';
+import { transferRequestBuilder } from '../src/core/transfer';
+
+const chain = chainOf(SNAPSHOT);
+const usdt = cashToken(chain);
+const NOW = Date.UTC(2026, 11, 24, 12);
 
 beforeAll(initSdkNode);
 
-const somebody = () => payAddressOf(keyringFromSeed(newSeed()));
+function somebody() {
+  const keyring = keyringFromSeed(newSeed());
+  const keys = { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) };
+  return { keyring, keys, reads: async (records: HiddenRecords) => {
+    const { unspent, steps } = await records.read(keys, NOW);
+    return { unspent, steps, usdt: Number(balancesOf(unspent, chain).get('USDT') ?? 0n) / 1e18 };
+  } };
+}
 
-const onTheWire = (r: AppResource, more: object = {}) => ({ is_ephemeral: false, quantity: String(r.quantity), logic_ref: r.logicRef, label_ref: r.labelRef, value_ref: r.valueRef, nonce: r.nonce, rand_seed: r.randSeed, nk_commitment: r.nkCommitment, ...more });
-/** Uses up a record and makes a new one of the same amount. */
-const passOn = (r: AppResource, id: string, more: object = {}): Request => ({
-  id, hash: `0x${id}`, body: { resources: [{ consumed: { resource: onTheWire(r) } }, { created: { resource: onTheWire(r, { nonce: id, rand_seed: id, ...more }) } }] },
-});
+/** A payment as the phone hands it over, with a fee of 0.05 USDT. */
+async function payment(from: UserKeyring, resources: AppResource[], payAddress: string, amount: string, id: string): Promise<Request> {
+  const build = await transferRequestBuilder({ chain, token: usdt, amount: toUnits(amount, 18), to: { kind: 'anomapay', payAddress }, resources, keyring: from });
+  const wire = toWire(signedBy(from.authorityKeyPair.privateKey, build(toUnits('0.05', 18))));
+  return { id, hash: `0x${id.repeat(32)}`, body: JSON.parse(JSON.stringify(wire, (_, v) => (typeof v === 'bigint' ? String(v) : v))) };
+}
 
 describe('the played AnomaPay', () => {
-  it('takes a record once: not in two requests at a time, and not again before the indexer has read of it', async () => {
+  it('takes a record once: not in two requests at a time, and not again before its reading server knows of it', async () => {
     const records = new HiddenRecords([['USDT', '50']], []);
-    const mine = somebody();
-    const { unspent } = await records.account(mine);
+    const [mine, friend] = [somebody(), somebody()];
+    const { unspent } = await mine.reads(records);
     expect(unspent).toHaveLength(1);
-    const first = passOn(unspent[0], 'a1');
-    const second = passOn(unspent[0], 'b2');
+    const [first, second] = await Promise.all(['a1', 'b2'].map((id) => payment(mine.keyring, unspent, friend.keys.payAddress, '10', id)));
     expect(records.wrongWith(first.body, [])).toBeUndefined();
     expect(records.wrongWith(second.body, [first])).toMatch(/in another request already/);
 
     records.behind = true;
-    expect(records.finish(first, 1_000)).toBe(0n);
-    expect((await records.account(mine)).unspent[0].nonce).toBe(unspent[0].nonce);
+    expect(records.finish(first, NOW)).toBe(0n);
+    expect(await mine.reads(records)).toMatchObject({ usdt: 50, steps: [] });
     expect(records.wrongWith(second.body, [])).toMatch(/spent before/);
 
     records.behind = false;
-    const after = await records.account(mine);
-    expect([after.unspent.map((r) => r.nonce), after.records!.map((r) => Boolean(r.spent))]).toEqual([['a1'], [true, false]]);
+    const after = await mine.reads(records);
+    expect(after).toMatchObject({ usdt: 39.95, steps: [{ kind: 'out', at: NOW, hash: first.hash, paid: { symbol: 'USDT', amount: expect.closeTo(10.05) } }] });
+    // Whoever is paid before anybody has seen them starts with what they were paid.
+    expect((await friend.reads(records)).usdt).toBe(10);
     expect(records.wrongWith(second.body, [])).toMatch(/spent before/);
-    expect(records.wrongWith(passOn(after.unspent[0], 'c3').body, [])).toBeUndefined();
+    expect(records.wrongWith((await payment(mine.keyring, after.unspent, friend.keys.payAddress, '1', 'c3')).body, [])).toBeUndefined();
   });
 
   it('takes nothing that was never there, and nothing that does not add up', async () => {
     const records = new HiddenRecords([['USDT', '50']], []);
-    const { unspent: [r] } = await records.account(somebody());
-    expect(records.wrongWith(passOn({ ...r, nonce: 'made up' }, 'a1').body, [])).toMatch(/does not exist/);
-    expect(records.wrongWith(passOn(r, 'a1', { quantity: String(r.quantity + 1n) }).body, [])).toMatch(/does not add up/);
-    expect(records.wrongWith(passOn(r, 'a1', { quantity: String(r.quantity - 1n) }).body, [])).toMatch(/does not add up/);
-    expect(records.wrongWith(passOn(r, 'a1', { label_ref: 'another coin' }).body, [])).toMatch(/does not add up/);
+    const mine = somebody();
+    const { body } = await payment(mine.keyring, (await mine.reads(records)).unspent, somebody().keys.payAddress, '10', 'a1');
+    const paid = body.resources.find((r: any) => r.created?.resource.quantity === String(toUnits('10', 18))).created.resource;
+    const used = body.resources.find((r: any) => r.consumed && !r.consumed.resource.is_ephemeral).consumed.resource;
+    const but = (r: any, more: object) => {
+      const was = { ...r };
+      Object.assign(r, more);
+      return [records.wrongWith(body, []), Object.assign(r, was)][0];
+    };
+    expect(records.wrongWith(body, [])).toBeUndefined();
+    expect(but(used, { nonce: Buffer.alloc(32, 7).toString('base64') })).toMatch(/does not exist/);
+    expect(but(paid, { quantity: String(BigInt(paid.quantity) + 1n) })).toMatch(/does not add up/);
+    expect(but(paid, { quantity: String(BigInt(paid.quantity) - 1n) })).toMatch(/does not add up/);
+    expect(but(paid, { label_ref: Buffer.alloc(32, 7).toString('base64') })).toMatch(/does not add up/);
+    expect(records.wrongWith(body, [])).toBeUndefined();
+  });
+
+  it.each([['nothing', 60], ['receiverEncryptionPublicKey', 50], ['receiverDiscoveryPublicKey', 50], ['tokenContractAddress', 50]])('loses the money of a wallet that names a wrong one here: %s', async (name, has) => {
+    const records = new HiddenRecords([['USDT', '50']], []);
+    const [mine, friend, other] = [somebody(), somebody(), somebody()];
+    expect((await friend.reads(records)).usdt).toBe(50);
+    const { unspent } = await mine.reads(records);
+    const [request, elsewhere] = await Promise.all([friend, other].map(({ keys }) => payment(mine.keyring, unspent, keys.payAddress, '10', 'a1')));
+    const [right, wrong] = [request, elsewhere].map(({ body }) => body.resources.find((r: any) => r.created?.resource.quantity === String(toUnits('10', 18))).created.witnessData.TokenTransferPersistent);
+    wrong.tokenContractAddress = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    if (name !== 'nothing') right[name] = wrong[name];
+    records.finish(request, NOW);
+    expect((await friend.reads(records)).usdt).toBe(has);
+  });
+
+  it('says what it has only to whoever has handed over the right key', async () => {
+    const records = new HiddenRecords([['USDT', '50']], []);
+    const [mine, other] = [somebody().keys, somebody().keys];
+    await records.meet(mine.payAddress);
+    expect(await records.says('/tags', mine.discoveryPrivateKey)).toBeUndefined();
+    await expect(records.says('/add_key', null, { public_key: other.discoveryPublicKey, secret_key: mine.discoveryPrivateKey })).rejects.toThrow(/do not belong together/);
+    await records.says('/add_key', null, { public_key: mine.discoveryPublicKey, secret_key: mine.discoveryPrivateKey });
+    expect(await records.says('/tags', mine.discoveryPrivateKey)).toMatchObject({ resources: [{ chain: 56, resources: [{}] }] });
+    expect(await records.says('/tags', other.discoveryPrivateKey)).toBeUndefined();
   });
 });

@@ -34,8 +34,29 @@ const PATHS = {
   scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16',
 } as const;
 export type Icon = keyof typeof PATHS;
-/** What Korean adds to a word stays with it: browsers would end the line after a quotation mark, a bracket or a percent sign. */
-export const bound = (html: string): string => html.replace(/([”’)%])(?=\p{Script=Hangul})/gu, '$1\u2060');
+
+/** Korean words of one syllable that lean on the one before them, as in "할 수", "본 것", "산 뒤에". All others go with the next, unless that is a number: "한 번", "안 됩니다", "더 보기". Before a number only "만 18세" does. */
+const LEANS = /^(?:수(?:는|도|만)?|때(?:는|도|만|마다|까지)?|뒤(?:에|로)?|번(?:에|만|째)?|데|지|중|것\S*)[.,]?$/;
+const together = (a: string, b: string): boolean => LEANS.test(b) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !LEANS.test(a) && (a === '만' || !/^\d/.test(b))) || (/\d$/.test(a) && /^\p{L}/u.test(b));
+/** So wide a group may get, as a multiple of the size of its letters. More would not fit on the line of somebody who has made the text as large as it gets. */
+const WIDEST = 7;
+const widthOf = (text: string): number => [...text].reduce((n, c) => n + (/\p{Script=Hangul}/u.test(c) ? 0.87 : /\p{Lu}/u.test(c) ? 0.72 : /[\p{Ll}\d]/u.test(c) ? 0.63 : 0.3), 0);
+/** `goesOn`: the text begins with the rest of a word, as after "<b>승인</b>". */
+function held(text: string, goesOn: boolean): string {
+  const words = text.split(' ');
+  let group = words[0];
+  return words.reduce((all, word, i) => {
+    const stays = together(goesOn && i === 1 ? '' : words[i - 1], word) && widthOf(`${group} ${word}`) <= WIDEST;
+    group = stays ? `${group} ${word}` : word;
+    return `${all}${stays ? '\u00a0' : ' '}${word}`;
+  });
+}
+/**
+ * What belongs together stays on one line: what Korean adds to a word (browsers would end the line after a quotation
+ * mark, a bracket or a percent sign), its many words of one syllable, and a number and what is counted.
+ */
+export const bound = (html: string): string =>
+  html.replace(/(<[^>]*>|^)([^<]+)/g, (_, tag: string, text: string) => tag + held(text, tag.startsWith('</')).replace(/([”’)%])(?=\p{Script=Hangul})/gu, '$1\u2060'));
 
 /** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
 export const icon = (name: Icon, size = 24, stroke = 2) =>

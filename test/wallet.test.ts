@@ -3,7 +3,7 @@
 // wallet's steps fit together (amounts, fees, "all", error messages). It cannot show that the
 // real servers accept the requests: that needs a real-money run from an allowed region.
 import { type AppResource, InsufficientResourcesError, TransferBuilder, getCreatedResources, getOwnedCreatedResources, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
-import { NullifierKey, Resource } from '@anomaorg/arm-bindings';
+import { NullifierKey, Resource, ResourceWithLabel } from '@anomaorg/arm-bindings';
 import { type Hex, decodeFunctionData, erc20Abi, hexToBytes, keccak256, maxUint256, parseTransaction, recoverTransactionAddress } from 'viem';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkClock, now } from '../miniapp/src/clock.js';
@@ -15,6 +15,7 @@ import { Wallet } from '../miniapp/src/wallet.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { recordId } from '../src/core/balance.js';
 import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
+import { sealed } from '../scripts/walk/seal.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { PERMIT2 } from '../src/core/chain.js';
@@ -22,10 +23,6 @@ import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { FeeRose } from '../src/core/request.js';
 import { quoteIsFresh } from '../src/core/swap.js';
-
-/** The account's records as they are once opened. Only AnomaPay's side can encrypt one, so that step is left out. */
-const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
-vi.mock('@anomaorg/anoma-app-sdk', async (original) => ({ ...(await original<object>()), deserializeResourcesPayload: async () => opened.records }));
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -66,7 +63,8 @@ const world = {
   /** The indexer: keys it was handed, and the key each read came with. */
   keysAdded: [] as Array<{ public_key: string; secret_key: string }>,
   readWith: [] as string[],
-  /** Which records it says are used up. */
+  /** The records it lists, still encrypted, and which of them it says are used up. */
+  listed: [] as unknown[],
   used: [] as Array<{ tag: string; transaction_hash: string; timestamp: number }>,
   /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
   rawSent: [] as Hex[],
@@ -83,7 +81,7 @@ const world = {
 const fresh = () => ({
   settings: SNAPSHOT as unknown, settingsHeld: undefined, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], listed: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -155,7 +153,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     const key = new Headers(request?.headers ?? init?.headers).get('x-discovery-key') ?? '';
     const known = world.keysAdded.some((k) => k.secret_key === key);
     if (url.pathname === '/add_key') return world.keysAdded.push(JSON.parse(body)), json({ status: 'ok' });
-    if (url.pathname === '/tags') return world.readWith.push(key), known ? json({ resources: [] }) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
+    if (url.pathname === '/tags') return world.readWith.push(key), known ? json({ resources: world.listed.length ? [{ chain: 56, resources: world.listed }] : [] }) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
     if (url.pathname === '/nullifying-transactions') return json([{ chain_id: 56, nullifiers: world.used }]);
     if (url.pathname === '/sync-status') return known ? json([{ chain_id: 56, synced: false, delay: 100 }]) : json({ errors: { detail: 'invalid or missing discovery key' } }, 401);
   }
@@ -815,7 +813,8 @@ describe('the phone wallet against stand-in servers', () => {
       expect(await wallet.chain()).toBe(first);
       vi.setSystemTime(Date.now() + 61_000);
       world.settingsStatus = 200;
-      expect(await wallet.chain()).not.toBe(first);
+      await wallet.chain();
+      vi.setSystemTime(Date.now() + 59 * 60_000);
       await wallet.chain();
       expect(world.settingsAsked).toBe(4);
       // A clock that was ahead and is put right does not keep old ones alive.
@@ -918,7 +917,6 @@ describe('the phone wallet against stand-in servers', () => {
   describe('looking at the balance', () => {
     let kept: Map<string, string>;
     beforeEach(() => {
-      opened.records = [];
       kept = new Map();
       vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
       vi.useFakeTimers();
@@ -1030,6 +1028,36 @@ describe('the phone wallet against stand-in servers', () => {
       await expect(wallet.balances()).rejects.toMatchObject({ regionBlocked: true });
     });
 
+    it('is asked for at the same time as the settings where AnomaPay has answered this phone before, and only after them where it has not', async () => {
+      let say = () => {};
+      const asked = async () => {
+        world.settingsHeld = new Promise((ok) => (say = ok));
+        world.readWith = [];
+        const looked = new Wallet(newSeed()).balances();
+        await vi.advanceTimersByTimeAsync(50);
+        const early = world.readWith.length > 0;
+        say();
+        await vi.advanceTimersByTimeAsync(50);
+        return [early, (await looked).silent, world.readWith.length > 0];
+      };
+      // It may be turning this place away. Then nothing else is wanted from it.
+      expect(await asked()).toEqual([false, undefined, true]);
+      expect(await asked()).toEqual([true, undefined, true]);
+    });
+
+    it('keeps the settings as they are while AnomaPay says the same, with all that was found out by them', async () => {
+      const first = await new Wallet(newSeed()).chain();
+      const wallet = new Wallet(newSeed());
+      const { likely } = wallet;
+      expect(likely).toEqual(first);
+      expect(await wallet.chain()).toBe(likely);
+      world.settings = withNew;
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      const next = await wallet.chain();
+      expect(findToken(next, 'NEWCOIN')).toBeDefined();
+      expect(wallet.likely).toBe(next);
+    });
+
     it('does not believe a reading that shows less of the account than one before', async () => {
       const wallet = new Wallet(newSeed());
       const note = `seen-v1-${wallet.payAddress.slice(-12)}`;
@@ -1057,8 +1085,8 @@ describe('the phone wallet against stand-in servers', () => {
     describe('when the reading server shows what a trade has made, and not what it has used up', () => {
       const MINUTE = 60_000;
       const units = (b: Balances) => Object.fromEntries(b.bySymbol);
-      /** A record as the reading server lists it: with the transaction that made it. */
-      const lists = (encoded: AppResource, token: TokenInfo, hash: string, at: number) => ({ resource: Resource.decode(encoded), encoded, forwarder: encoded.forwarder, erc20TokenAddress: token.address, transactionHash: hash, transactionTimestamp: at / 1000, chainId: 56 });
+      /** A record as the reading server lists it: encrypted for its account, and with the transaction that made it. */
+      const lists = (wallet: Wallet, r: AppResource, hash: string | undefined, at: number) => ({ resource_payload: { blob: sealed(r, { forwarder: r.forwarder as Hex, token: r.erc20TokenAddress as Hex }, wallet.keyring.encryptionKeyPair.publicKey) }, transaction_hash: hash, transaction_timestamp: at / 1000 });
       const marks = (wallet: Wallet, r: AppResource, hash: string, at: number) => ({ tag: Resource.decode(r).nullifier(new NullifierKey(hexToBytes(viewKeysOf(wallet.keyring).nullifierKey))).toHex(), transaction_hash: hash, timestamp: at / 1000 });
 
       /** An account with 50 USDT buys PEPE for 10. What the trade has made is listed, and nothing is marked as used. */
@@ -1067,7 +1095,7 @@ describe('the phone wallet against stand-in servers', () => {
         const wallet = new Wallet(seed);
         wallet.patience = { total: 5000, pause: 1 };
         const coin = await owned(wallet, usdt, '50');
-        opened.records = [lists(coin, usdt, 'a1', Date.now() - 60 * MINUTE)];
+        world.listed = [lists(wallet, coin, 'a1', Date.now() - 60 * MINUTE)];
         const before = await wallet.balances();
         expect(units(before)).toEqual({ USDT: toUnits('50', 18) });
         vi.useRealTimers();
@@ -1078,7 +1106,7 @@ describe('the phone wallet against stand-in servers', () => {
         const arrives = () => {
           for (const { resource } of getOwnedCreatedResources(getCreatedResources(fromWire(world.submitted[0])), wallet.keyring.encryptionKeyPair.publicKey)) {
             const token = resource.labelRef === coin.labelRef ? usdt : pepe;
-            opened.records.push(lists({ ...coin, ...resource, erc20TokenAddress: token.address as Hex }, token, 'b2', at));
+            world.listed.push(lists(wallet, { ...coin, ...resource, erc20TokenAddress: token.address as Hex }, 'b2', at));
           }
         };
         const got = BigInt(p.quote.minBuyAmount);
@@ -1104,13 +1132,24 @@ describe('the phone wallet against stand-in servers', () => {
         expect(units(await new Wallet(seed).balances())).toEqual(right);
       });
 
+      it('opens no record twice, however often it looks', async () => {
+        const { wallet, arrives, right } = await bought();
+        arrives();
+        const opens = vi.spyOn(ResourceWithLabel, 'fromEncrypted');
+        // Two are new: the coin, and what was left of the money. What there was before the trade is known.
+        for (const _ of [1, 2, 3]) {
+          expect(units(await wallet.balances())).toEqual(right);
+          expect(opens).toHaveBeenCalledTimes(2);
+        }
+      });
+
       it('names no cost for a coin of which there is more than its past tells', async () => {
         const { wallet, at, arrives } = await bought();
         arrives();
         vi.setSystemTime(at + 11 * MINUTE);
         expect((await wallet.balances()).costs.get('PEPE')).toBeCloseTo(10.05, 9);
         // One more record of it. The server does not say which transaction it came with.
-        opened.records.push({ ...lists(await owned(wallet, pepe, '1000'), pepe, '', at), transactionHash: undefined });
+        world.listed.push(lists(wallet, await owned(wallet, pepe, '1000'), undefined, at));
         const bal = await wallet.balances();
         expect(bal.unspent).toHaveLength(3);
         expect(bal.costs.has('PEPE')).toBe(false);

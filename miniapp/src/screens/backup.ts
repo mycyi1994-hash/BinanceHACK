@@ -5,7 +5,7 @@ import { type Screen, back, go, needsArrow, readOut, restart, show } from '../na
 import { openWallet, setWordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { esc, fit, grow, icon, pill, remark, topRow } from '../ui';
+import { bound, esc, fit, grow, icon, pill, remark, sentences, topRow } from '../ui';
 import { deposit } from './deposit';
 import { home } from './home';
 import { opened } from './welcome';
@@ -25,7 +25,7 @@ export const words = (first = false): Screen => () => {
     show: () => {
       buzz('tap');
       page.el('list').innerHTML = list(seedToWords(state.wallet!.seed).split(' '));
-      page.el('foot').innerHTML = pill('wrote', w.wrote) + (first ? pill('later', t().later, 'bare') : '');
+      page.el('foot').innerHTML = bound(pill('wrote', w.wrote) + (first ? pill('later', t().later, 'bare') : ''));
       fit(page.root.querySelector('ol')!);
       readOut(page.root.querySelector('ol'));
     },
@@ -53,8 +53,8 @@ const quiz = (first: boolean): Screen => () => {
   const draw = () => {
     const right = all[asked[at]];
     const answers = pickSome([right, ...pickSome([...new Set(all)].filter((x) => x !== right), 3)], 4);
-    page.el('ask').innerHTML = `<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${w.ask(asked[at] + 1)}</h1><p class="sub">${w.askSub}</p>
-      <div class="choices">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+    page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${w.ask(asked[at] + 1)}</h1><p class="sub">${w.askSub}</p>
+      <div class="choices">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
   };
   /** The next question, after the answer was seen for a moment. Taps in between count for nothing. */
   const next = (go: () => void) => {
@@ -74,7 +74,7 @@ const quiz = (first: boolean): Screen => () => {
       const wrong = word !== all[asked[at]];
       buzz(wrong ? 'error' : 'pick');
       button.classList.add(wrong ? 'shake' : 'right');
-      page.el('hint').textContent = wrong ? w.wrong(asked[at] + 1) : '';
+      page.fill('hint', wrong ? w.wrong(asked[at] + 1) : '');
       if (wrong) {
         [asked, at] = [ask(), 0];
         next(again);
@@ -93,7 +93,7 @@ const quiz = (first: boolean): Screen => () => {
 const right = (first: boolean): Screen => () => {
   const w = t().backup;
   buzz('success');
-  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${w.okHead}</h1><p class="sub">${w.okSub}</p></div>
+  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${w.okHead}</h1><p class="sub">${sentences(w.okSub)}</p></div>
     <div class="foot">${first ? pill('add', t().created.addMoney) + pill('home', t().created.home, 'bare') : pill('home', t().done)}</div>`, 'saying');
   page.on('home', () => restart(home));
   page.on('add', () => restart(home, deposit, 'forward'));
@@ -115,10 +115,7 @@ export function restore(): Screen {
       <p id="hint" class="hint below" role="alert"></p><div id="near" class="chips" role="group" aria-label="${w.near}"></div>
       <div class="foot">${pill('go', w.go)}</div>`);
     const field = page.el<HTMLTextAreaElement>('words');
-    // Said once: a line that is written again and again is read out again and again.
-    const say = (what: string) => {
-      if (page.el('hint').textContent !== what) page.el('hint').textContent = what;
-    };
+    const say = (what: string) => page.fill('hint', esc(what));
     /** Names the first slip of the pen, and lies the words to choose from below. False when there is no slip. */
     const help = (text: string): boolean => {
       const slip = oddWord(finishedWordsIn(text));
@@ -131,7 +128,7 @@ export function restore(): Screen {
       typed = field.value;
       grow(field);
       const n = wordsIn(typed).length;
-      page.el('count').textContent = w.count(n);
+      page.fill('count', w.count(n));
       // A slip is named as soon as the word is finished, not after all 24.
       help(typed);
       page.el<HTMLButtonElement>('go').disabled = n !== 24;

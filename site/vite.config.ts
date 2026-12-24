@@ -35,16 +35,26 @@ const write = (): Plugin => {
     configResolved: (config) => void (built = config.command === 'build'),
     transformIndexHtml: {
       order: 'post',
-      handler: (html) => {
+      handler: (html, { bundle }) => {
         const { title, about } = SITE.en;
         const bot = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html);
         if (!bot) throw new Error('index.html does not say whether the bot is there');
         const tag = (name: string, content: string, key = 'property') => `<meta ${key}="${name}" content="${content}" />`;
+        // The letters are named as well. Otherwise the browser would learn of them only from the finished page, and that would jump when they come.
+        const letters = (name: string) => {
+          const file = Object.keys(bundle!).find((x) => x.includes(`/${name}-`));
+          if (!file) throw new Error(`The build has no letters called ${name}`);
+          return `./${file}`;
+        };
+        const latin = built ? `<link rel="preload" as="font" type="font/woff2" crossorigin href="${letters('nata-sans')}">` : '';
+        const more = built ? ` data-en="${letters('wanted-few')}" data-ko="${letters('wanted-sans')}"` : '';
         const locks = built ? `\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />` : '';
         const marks: Array<[mark: string, instead: string]> = [
           // Link previews need full addresses.
           ['<!--about-->', [tag('description', about, 'name'), tag('og:type', 'website'), tag('og:url', HOME_PAGE), tag('og:title', title), tag('og:description', about), tag('og:image', `${HOME_PAGE}og.png`), tag('og:image:width', '1200'), tag('og:image:height', '630'), tag('og:image:alt', title), tag('twitter:card', 'summary_large_image', 'name'), `<link rel="canonical" href="${HOME_PAGE}" />`].join('\n    ')],
-          ['<!--forward-->', '<script src="./forward.js"></script>'],
+          ['<!--letters-->', latin],
+          // Behind the names of all the other files, so that none of them waits for this one.
+          ['</head>', `  <script src="./forward.js"${more}></script>\n  </head>`],
           ['<!--page-->', page('en', { on: bot[1] === 'yes', link: bot[2] })],
           [FIRST, FIRST + locks],
         ];
@@ -73,7 +83,8 @@ export default defineConfig({
   // Not shared with the phone app's development server, which often runs at the same time.
   cacheDir: '../node_modules/.vite-site',
   plugins: [write(), neighbours(), licences()],
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
+  // No file is written into another, however small: letters may come only from the page's own address.
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
   // The page uses the bot's own code from src/ and the design of the phone app from miniapp/.
   server: { fs: { allow: ['..'] } },
 });

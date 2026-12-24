@@ -37,6 +37,8 @@ await new Promise<void>((ok) => server.listen(PORT, ok));
 
 const browser = await openBrowser(COARSE);
 const worlds: World[] = [];
+/** With plain spaces, whatever holds the words together. */
+const plain = (x: string) => x.replace(/\s+/g, ' ').trim();
 /** A visitor's browser window, and every host it talks to. `outside`: how the world there differs from the usual one. */
 async function visitor(o: Look, outside: Partial<World> = {}): Promise<{ p: any; hosts: Set<string>; world: World }> {
   const world = newWorld(outside);
@@ -51,6 +53,15 @@ async function arrive(p: any, at = HOME): Promise<void> {
   await p.goto(at);
   await p.locator('#log .keys').first().waitFor();
 }
+/** How the app has come into this window: the parts of it that its page had not named, so that they were asked for late, and how far things have jumped by themselves. */
+const opening = (p: any): Promise<{ late: string[]; jumps: number[] }> =>
+  p.evaluate(`new Promise((ok) => {
+    const parts = performance.getEntriesByType('resource').filter((r) => r.name.includes('/app/assets/'));
+    const first = parts.find((r) => r.name.includes('/index-')).responseEnd;
+    const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first : r.initiatorType !== 'link')).map((r) => r.name.split('/').pop().replace(/-[\\w-]{8}\\./, '.'));
+    new PerformanceObserver((l) => ok({ late, jumps: l.getEntries().filter((e) => !e.hadRecentInput).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
+    setTimeout(() => ok({ late, jumps: [] }), 500);
+  })`);
 /** Goes down the whole page, one window after the other, and measures each. */
 async function down(p: any, name: string): Promise<void> {
   await p.evaluate(() => (document.documentElement.style.scrollBehavior = 'auto'));
@@ -179,11 +190,11 @@ const acts: Record<string, () => Promise<void>> = {
 
   async 'with the bot switched on, and off'() {
     const { p } = await visitor({ lang: 'en' });
-    const ways = async () => (await p.locator('.hero .ways a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => `${a.innerText.trim()} ${a.getAttribute('href')}`))).join(' | ');
+    const ways = async () => (await p.locator('.hero .ways a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => `${a.innerText} ${a.getAttribute('href')}`))).map(plain).join(' | ');
     for (const lang of ['en', 'ko']) {
       await arrive(p, `${HOME}on/?lang=${lang}`);
       const on = await ways();
-      const bar = () => p.locator('#bar a.later').evaluate((a: HTMLAnchorElement) => `${a.textContent!.trim()} ${a.getAttribute('href')}`);
+      const bar = async () => plain(await p.locator('#bar a.later').evaluate((a: HTMLAnchorElement) => `${a.textContent} ${a.getAttribute('href')}`));
       const barOn = await bar();
       check(`${lang}, on: Telegram comes first, the app second, and nothing says that the server is off`, /^(Open in Telegram|텔레그램에서 열기) https:\/\/t\.me\/\w+\?start=practice \| (Open the app|앱 열기) \.\/app\/ \|/.test(on) && (await p.locator('.hero .note').count()) === 0, on);
       await arrive(p, `${HOME}off/?lang=${lang}`);
@@ -310,8 +321,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('looked up: since when it is in use, how often it was used, and where to read on', /In use since \w+ 202\d\. It has sent 1,284 transactions\. This was read from BNB Chain just now\./.test(await whose()) && (await p.locator('#whose a').getAttribute('href')) === `https://bscscan.com/address/${SOMEBODY}`, await whose());
     const all = await naked();
     check('looked up: what came in, what was traded and paid, also a sale for BNB that leaves no transfer', /Money in .*500 USDT/.test(all) && /25 USDT → 0\.0591 Tesla .*1,000,000 PEPE → 0\.0045 BNB .*300 USDT sent/.test(all), all);
-    check('looked up: what lies there, the most valuable first, and what it is worth at least', /Holds now 1\.5 BNB 2 Tesla 40 USDT 2,500,000 PEPE and 2 more Worth at least \$2,199\.05$/.test(all), all.slice(-120));
-    check('next to it what would be left with AnomaEASY: that money went in, and nothing else', /Money in into AnomaPay Trades and payments Holds now Worth$/.test(await hidden()) && (await p.locator('.answer.hidden .bar').count()) === 3, await hidden());
+    check('looked up: what lies there, the most valuable first, and what it is worth at least', /Holds now 1\.5 BNB 2 Tesla 40 USDT 2,500,000 PEPE And 2 more Worth At least \$2,199\.05$/.test(all), all.slice(-120));
+    check('next to it what would be left with AnomaEASY: that money went in, and nothing else', /Money in Into AnomaPay Trades and payments Holds now Worth$/.test(await hidden()) && (await p.locator('.answer.hidden .bar').count()) === 3, await hidden());
     /** How far below its card's upper edge each line begins, on the left and on the right. */
     const rows = (q = p): Promise<string[]> => q.locator('.answer').evaluateAll((all: Element[]) => all.map((card) => [...card.querySelectorAll('.kv')].map((e) => Math.round(e.getBoundingClientRect().top - card.getBoundingClientRect().top)).join()));
     const [left, right] = await rows();
@@ -359,7 +370,7 @@ const acts: Record<string, () => Promise<void>> = {
     const [open, closed] = [await naked(), await hidden()];
     const two = await rows();
     check('two lines are enough there, and they stand side by side too', two[0] === two[1] && two[0].split(',').length === 2, two.join(' and '));
-    check('AnomaPay\'s own address: how much lies there, and that nobody can say whose it is', /^Holds now 1,800 USDT 3 NVIDIA 30,000 XAN Worth at least \$2,344\.20$/.test(open) && /^Who owns how much now Who made which trade$/.test(closed) && (await p.locator('.answer.hidden .bar').count()) === 2, `${open} | ${closed}`);
+    check('AnomaPay\'s own address: how much lies there, and that nobody can say whose it is', /^Holds now 1,800 USDT 3 NVIDIA 30,000 XAN Worth At least \$2,344\.20$/.test(open) && /^Who owns how much now Who made which trade$/.test(closed) && (await p.locator('.answer.hidden .bar').count()) === 2, `${open} | ${closed}`);
     check('AnomaPay\'s own address: single payments are neither shown nor asked for', !/PEPE|77/.test(open) && !world.requests.some((r) => r.includes('alchemy_getAssetTransfers') && r.toLowerCase().includes(POT.slice(2))), open);
     await field.fill(NOBODY);
     await field.press('Enter');
@@ -471,7 +482,7 @@ const acts: Record<string, () => Promise<void>> = {
     // Pressed twice in one breath.
     await p.evaluate(() => (['', ''] as const).forEach(() => document.getElementById('fall')!.click()));
     await p.locator('#log .go').waitFor();
-    const said = (await p.locator('#log .me').allInnerTexts()).join('|');
+    const said = (await p.locator('#log .me').allInnerTexts()).map(plain).join('|');
     check('pressed twice, it leads to the chat and orders once; the line there says why, and nobody but the visitor can say yes', said === '/start|buy 10 PEPE' && (await underBar(p, '#in')) && /^Something has to be bought before it can fall: press “Approve”$/.test(await guide()) && (await p.waitForTimeout(2_500), await slips()) === 1, `${said}, ${await guide()}`);
     await p.locator('#fall').click();
     await p.waitForTimeout(700);
@@ -508,7 +519,7 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(r);
     await type(r, 'buy 10 pepe');
     await r.locator('#log .go').click();
-    const offers = (q: any) => q.locator('#chips .special').allInnerTexts();
+    const offers = async (q: any): Promise<string[]> => (await q.locator('#chips .special').allInnerTexts()).map(plain);
     const offered = await until(async () => (await offers(r)).join() === 'Make PEPE fall 12%');
     await type(r, 'limits');
     for (const press of ['When it falls', 'Off']) await r.locator('#log .msg').last().locator('button', { hasText: press }).click();
@@ -530,7 +541,7 @@ const acts: Record<string, () => Promise<void>> = {
     await type(s, 'balance');
     const forgotten = await until(async () => !/Approve/.test(await guide(s)));
     await s.locator('#fall').click();
-    check('an order whose time is over waits for nobody: a new one comes when the button is pressed again', forgotten && (await until(async () => (await s.locator('#log .me').allInnerTexts()).filter((x: string) => x === 'buy 10 PEPE').length === 2)) && (await until(async () => /^Something has to be bought/.test(await guide(s)))), await guide(s));
+    check('an order whose time is over waits for nobody: a new one comes when the button is pressed again', forgotten && (await until(async () => (await s.locator('#log .me').allInnerTexts()).filter((x: string) => plain(x) === 'buy 10 PEPE').length === 2)) && (await until(async () => /^Something has to be bought/.test(await guide(s)))), await guide(s));
     await s.locator('#log .go').last().click();
     // Bought. It will fall by itself in a moment, and somebody is faster.
     await s.locator('#chips .special').click();
@@ -551,9 +562,9 @@ const acts: Record<string, () => Promise<void>> = {
     const { p } = await visitor({ lang: 'en' });
     await arrive(p);
     const guide = (q = p) => text(q, '#guide');
-    const later = (q = p): Promise<string> => q.locator('#bar .later').evaluateAll((all: Element[]) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => e.textContent!.trim()).join('|'));
+    const later = async (q = p): Promise<string> => plain(await q.locator('#bar .later').evaluateAll((all: Element[]) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => e.textContent!.trim()).join('|')));
     /** The first of the chips, if it is the one the line above them speaks of. */
-    const offered = (q = p) => q.locator('#chips button.now').allInnerTexts();
+    const offered = async (q = p): Promise<string[]> => (await q.locator('#chips button.now').allInnerTexts()).map(plain);
     check('the line above the chips says what to try first, and that chip stands out', (await guide()) === 'Try it: press “buy 10 PEPE”' && (await offered()).join() === 'buy 10 PEPE', `${await guide()} ${await offered()}`);
     await p.locator('#chips .now').click();
     await p.locator('#log .go').waitFor();
@@ -581,19 +592,19 @@ const acts: Record<string, () => Promise<void>> = {
       q.evaluate(() => {
         const out: string[] = [];
         for (const all = document.createTreeWalker(document.getElementById('try')!, NodeFilter.SHOW_TEXT); all.nextNode(); ) {
-          const [words, e] = [all.currentNode.textContent!.trim(), all.currentNode.parentElement!];
+          const [words, e] = [all.currentNode.textContent!.replace(/\s+/g, ' ').trim(), all.currentNode.parentElement!];
           if (words && e.checkVisibility({ visibilityProperty: true }) && !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).color)) out.push(words);
         }
         const field = document.querySelector<HTMLInputElement>('#line')!;
         if (!/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(field, '::placeholder').color)) out.push(field.placeholder);
         return out.join(' | ');
       });
-    const plain = await readable(p);
+    const inSight = await readable(p);
     await p.locator('#eyes [data-at="1"]').click();
     const byDay = await until(async () => !(await readable(p)), 4_000);
     await p.emulateMedia({ colorScheme: 'dark' });
     const byNight = await until(async () => (await p.evaluate(() => document.documentElement.dataset.theme === 'dark')) && !(await readable(p)), 4_000);
-    check('"Others see": not one word of the chat can be read any more, by day or by night', /buy 10 PEPE/.test(plain) && byDay && byNight, `${byDay} ${byNight} ${await readable(p)}`);
+    check('"Others see": not one word of the chat can be read any more, by day or by night', /buy 10 PEPE/.test(inSight) && byDay && byNight, `${byDay} ${byNight} ${await readable(p)}`);
     const shut = () => p.evaluate(() => ['log', 'guide', 'chips', 'ask'].filter((id) => document.getElementById(id)!.inert).join());
     const buttons = await p.locator('#again, #ask button, #guide').filter({ visible: true }).count();
     check('and nothing in it can be pressed, or looks as if it could', (await shut()) === 'log,guide,chips,ask' && !buttons, `${await shut()}, ${buttons} in sight`);
@@ -712,6 +723,11 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(p);
     const english = (await text(p, '#page')).replace('한국어', '');
     check('English: no Korean anywhere on the page', !/[가-힣]/.test(english), /.{20}[가-힣].{20}/.exec(english)?.[0]);
+    /** The letters that were sent for before anything was drawn with them, and those that came only then and made the page jump. */
+    const letters = (w: any): Promise<string> =>
+      w.evaluate(`((names) => names('link') + ' then ' + names('css'))((as) => performance.getEntriesByType('resource').filter((r) => r.name.endsWith('.woff2') && r.initiatorType === as).map((r) => r.name.split('/').pop().replace(/-[\\w-]{8}[.]woff2$/, '')).sort().join())`);
+    await until(async () => (await letters(p)).includes('coin-faces'));
+    const forEnglish = await letters(p);
     await p.locator('#lang').click();
     await p.locator('#log .keys').first().waitFor();
     check('one tap: page, title and bot are Korean', /거래는 보여도/.test(await text(p, 'h1')) && /거래는 보여도/.test(await p.title()) && /연습을 시작합니다/.test(await text(p, '#log')) && !/Everyone|You see/.test(await text(p, '#page')));
@@ -732,6 +748,9 @@ const acts: Record<string, () => Promise<void>> = {
     const { p: q } = await visitor({ lang: 'ko', width: 390, height: 844 });
     await arrive(q);
     check('a Korean browser gets Korean at once', /거래는 보여도/.test(await text(q, 'h1')));
+    await until(async () => (await letters(q)).includes('coin-faces'));
+    const forKorean = await letters(q);
+    check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', forEnglish === 'nata-sans,wanted-few then coin-faces' && forKorean === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
     await q.locator('#chips button').first().click();
     await q.locator('.keys .go').click();
     await q.locator('#slips .paper').nth(1).waitFor({ state: 'attached' });
@@ -770,6 +789,9 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#open').click();
     await p.locator('.stampmark').waitFor();
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
+    const english = await opening(p);
+    // The calculating part comes on its own, behind the first screen: whoever is new here needs it a little later.
+    check('the published app: every part of it is asked for ahead, and nothing jumps while it opens', english.late.join() === 'index_bg.wasm' && english.jumps.length === 0, JSON.stringify(english));
     check('without the bot, Telegram never hears of it', ![...hosts].some((h) => /telegram/.test(h)), [...hosts].join(' '));
     // Each of the two builds has written down whose code went into it.
     await p.locator('#home').click();
@@ -786,6 +808,10 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#have').click();
     await p.locator('.homebar').waitFor();
     check('and one tap opens it', new URL(p.url()).pathname === `${PATH}app/`);
+    // Now there is an account, and it wants to be opened: nothing at all comes late any more.
+    await until(async () => /\d/.test(await text(p, '#total')));
+    const again = await opening(p);
+    check('with an account in it, the calculating part is asked for ahead as well', again.late.length === 0 && again.jumps.length === 0, JSON.stringify(again));
     // Where the app used to be: the page now stands there.
     await p.goto(`${HOME}?screen=deposit`);
     await p.getByText('First, your 24 words').waitFor();

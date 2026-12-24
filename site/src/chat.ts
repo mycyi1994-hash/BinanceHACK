@@ -24,6 +24,8 @@ export const live = new DexScreenerPrices(chain);
 
 /** The visitor's number in this chat. There is only one person here. */
 const ME = 1;
+/** A text as it stands in a bubble or on a button. */
+const written = (text: string) => `<span class="t">${bound(esc(text))}</span>`;
 /** Set on this device: nothing on a page should move without need. */
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -241,7 +243,7 @@ export class Chat {
     if (text !== '/start') this.use();
     const el = document.createElement('div');
     el.className = 'm me come';
-    el.innerHTML = `<span class="t">${esc(text)}</span>`;
+    el.innerHTML = written(text);
     this.show(this.add(el));
     return el;
   }
@@ -250,7 +252,7 @@ export class Chat {
   private aside(text: string): HTMLElement {
     const el = document.createElement('p');
     el.className = 'aside come';
-    el.innerHTML = `<span class="t">${esc(text)}</span>`;
+    el.innerHTML = written(text);
     return this.add(el);
   }
 
@@ -328,7 +330,7 @@ export class Chat {
         const key = document.createElement('button');
         key.type = 'button';
         key.className = KEY[b.style ?? 'plain'];
-        key.innerHTML = `<span class="t">${esc(b.text)}</span>`;
+        key.innerHTML = written(b.text);
         key.onclick = () => {
           // One press for each message at a time: the second one of a double click asks for nothing new.
           if (box.dataset.pressed) return;
@@ -401,7 +403,7 @@ export class Chat {
     const chip = (text: string, act: () => void, kind = '') => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = text;
+      b.textContent = bound(text);
       b.className = kind;
       b.onclick = act;
       return b;

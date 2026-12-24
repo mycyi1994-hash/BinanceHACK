@@ -22,5 +22,8 @@
   root.lang = /^ko/i.test(asked.get('lang') || kept || navigator.language) ? 'ko' : 'en';
   // The file holds the English page. Keep it out of sight until the Korean one is drawn.
   if (root.lang === 'ko') root.classList.add('hold');
+  // The letters that only one of the two languages needs. While one works on the page they have no name yet.
+  var letters = document.currentScript.dataset[root.lang];
+  if (letters) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: letters }));
   root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 })();

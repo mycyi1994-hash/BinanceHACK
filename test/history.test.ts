@@ -1,28 +1,51 @@
-// The account's past, worked out from its own records. The records are opened by the toolkit; the
-// one step replaced here is the decryption, because only AnomaPay's side can encrypt a record.
-import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
-import { NullifierKey } from '@anomaorg/arm-bindings';
+// The account's past, worked out from its own records. They are encrypted for it, as on the chain.
+import { type AppResource, type UserKeyring, TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
+import { type EncodedResource, NullifierKey, ResourceWithLabel } from '@anomaorg/arm-bindings';
 import { type Hex, hexToBytes } from 'viem';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { sealed } from '../scripts/walk/seal.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
-import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
-import { type Extent, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../src/core/balance.js';
+import { type AnomaPayIndexer, type IndexedRecord, ApiError } from '../src/core/anomapay.js';
+import { type Extent, type Opened, balancesOf, halfWritten, loadAccount, loadSettled, recordId, weigh } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
+import { pause } from '../src/core/patience.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { elsewhere, receipt, told } from './told.js';
-
-const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
-vi.mock('@anomaorg/anoma-app-sdk', async (original) => ({ ...(await original<object>()), deserializeResourcesPayload: async () => opened.records }));
 
 const chain = chainOf(SNAPSHOT);
 const at = (n: number) => 1_780_000_000_000 + n * 1000;
 const tx = (n: number) => momentOf(String(n).padStart(64, '0'), at(n));
 const record = (symbol: string, amount: number, made: number, spent?: number): OwnRecord => ({ symbol, amount, made: tx(made), spent: spent === undefined ? undefined : tx(spent) });
+
+interface Made extends IndexedRecord {
+  encoded: EncodedResource;
+  /** What stands on the chain once it is used up, in the form in which the official app asks for it. */
+  tag: string;
+}
+/** Makes records of an account as the reading server lists them, `n` seconds in. `o`: what is not as it should be about one. */
+async function minting(keyring: UserKeyring) {
+  const { forwarderAddress } = toChainConfig(chain);
+  const { client } = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+  const mine = getUserPublicKeysFromKeyring(keyring);
+  const key = new NullifierKey(hexToBytes(viewKeysOf(keyring).nullifierKey));
+  return (coin: string, amount: string, n: number, o: { when?: number; to?: typeof mine; forwarder?: Hex; token?: Hex; claims?: Hex; program?: string } = {}): Made => {
+    const token = findToken(chain, coin) ?? { address: coin, decimals: 0 };
+    const [forwarder, address] = [o.forwarder ?? forwarderAddress, token.address as Hex];
+    const resource = client.createTransferResource({ forwarderAddress: forwarder, quantity: toUnits(amount, token.decimals), receiverPublicKeys: o.to ?? mine, token: o.token ?? address });
+    const encoded = { ...resource.encode(), ...(o.program && { logicRef: o.program }) };
+    const payload = sealed(encoded, { forwarder: o.claims ?? forwarder, token: address }, mine.encryptionPublicKey);
+    return { payload, transactionHash: tx(n).hash.slice(2), transactionTimestamp: (o.when ?? at(n)) / 1000, chainId: 56, encoded, tag: resource.nullifier(key).toHex() };
+  };
+}
+
+/** AnomaPay's reading server, as far as an account needs it. It has caught up with the chain, and nothing is used up, unless `o` says otherwise. */
+const serving = (o: Partial<Record<keyof AnomaPayIndexer, unknown>>): AnomaPayIndexer =>
+  ({ spent: async () => [], syncStatus: async () => [{ chain_id: 56, synced: true }], ...o }) as unknown as AnomaPayIndexer;
 
 describe('the past of an account, from its own records', () => {
   it('finds a deposit, a buy with change, a sale of everything and a payment', () => {
@@ -115,30 +138,24 @@ describe('reading an account with its view-only keys', () => {
 
   it('tells unspent records from spent ones and gives back both the balance and the past', async () => {
     const keyring = keyringFromSeed(newSeed());
-    const cfg = toChainConfig(chain);
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-    const [usdt, pepe] = [cashToken(chain), findToken(chain, 'PEPE')!];
-    const make = (token: typeof usdt, amount: string, made: number) => {
-      const resource = builder.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: token.address as Hex });
-      return { resource, encoded: resource.encode(), forwarder: cfg.forwarderAddress, erc20TokenAddress: token.address, transactionHash: tx(made).hash.slice(2), transactionTimestamp: at(made) / 1000, chainId: 56 };
-    };
-    const [came, change, bought] = [make(usdt, '50', 1), make(usdt, '39.95', 2), make(pepe, '2300000', 2)];
-    opened.records = [came, change, bought];
-    const tag = came.resource.nullifier(new NullifierKey(hexToBytes(viewKeysOf(keyring).nullifierKey))).toHex();
+    const make = await minting(keyring);
+    const [came, change, bought] = [make('USDT', '50', 1), make('USDT', '39.95', 2), make('PEPE', '2300000', 2)];
     const asked: string[] = [];
-    const indexer = {
-      records: async () => [{ payload: '0x00', transactionHash: '0x00', transactionTimestamp: 0, chainId: 56 }],
+    const indexer = serving({
+      records: async () => [came, change, bought, { ...came, payload: '0x00' }, { ...make('USDT', '7', 3), chainId: 1 }],
       spent: async (tags: string[]) => {
         asked.push(...tags);
-        return [{ tag: tag.toUpperCase().replace('0X', '0x'), transaction_hash: tx(2).hash, timestamp: at(2) / 1000 }];
+        return [{ tag: `0x${came.tag.toUpperCase()}`, transaction_hash: tx(2).hash, timestamp: at(2) / 1000 }];
       },
-    } as unknown as AnomaPayIndexer;
+    });
 
     const account = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain);
     const { unspent, steps } = account;
     expect(weigh(account, undefined, 0)).toEqual({ extent: { made: 3, used: 1 }, whole: true });
-    expect(asked).toHaveLength(3);
-    expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([['USDT', toUnits('39.95', 18)], ['PEPE', toUnits('2300000', pepe.decimals)]]));
+    // What does not open, and what lies on another network, is not asked about.
+    expect(asked).toEqual([came, change, bought].map((r) => r.tag));
+    expect(asked[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([['USDT', toUnits('39.95', 18)], ['PEPE', toUnits('2300000', 18)]]));
     expect(steps).toMatchObject([
       { kind: 'in', at: at(1), got: { symbol: 'USDT', amount: 50 } },
       { kind: 'trade', at: at(2), got: { symbol: 'PEPE', amount: 2_300_000 }, hash: tx(2).hash },
@@ -148,14 +165,12 @@ describe('reading an account with its view-only keys', () => {
 
   it('takes an account for empty whose key was handed over a moment ago and is not known yet, but no trouble for that', async () => {
     const keyring = keyringFromSeed(newSeed());
-    opened.records = [];
     const read = (...refusals: number[]) => {
       const handed: string[] = [];
-      const indexer = {
+      const indexer = serving({
         records: async () => { throw new ApiError('GET /tags failed', refusals.shift()!, null); },
         addKeys: async (_: string, secret: string) => void handed.push(secret),
-        spent: async () => [],
-      } as unknown as AnomaPayIndexer;
+      });
       return { handed, account: loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain) };
     };
     for (const unknown of [401, 404]) {
@@ -168,15 +183,10 @@ describe('reading an account with its view-only keys', () => {
 
   it('finds a coin that is on no list, too, and calls it by its contract', async () => {
     const keyring = keyringFromSeed(newSeed());
-    const cfg = toChainConfig(chain);
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const make = await minting(keyring);
     const unknown = `0x${'5A'.repeat(20)}`;
-    const make = (token: string, quantity: bigint, n: number) => {
-      const resource = builder.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity, receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: token as Hex });
-      return { resource, encoded: resource.encode(), forwarder: cfg.forwarderAddress, erc20TokenAddress: token, transactionHash: tx(n).hash.slice(2), transactionTimestamp: at(n) / 1000, chainId: 56 };
-    };
-    opened.records = [make(unknown, 7n, 1), make(unknown.toLowerCase(), 5n, 2), make(cashToken(chain).address, toUnits('10', 18), 3)];
-    const indexer = { records: async () => [], spent: async () => [] } as unknown as AnomaPayIndexer;
+    const listed = [make(unknown, '7', 1), make(unknown.toLowerCase(), '5', 2), make('USDT', '10', 3)];
+    const indexer = serving({ records: async () => listed });
     const { unspent, steps } = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain);
     expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([[unknown.toLowerCase(), 12n], ['USDT', toUnits('10', 18)]]));
     expect(steps).toHaveLength(3);
@@ -190,8 +200,7 @@ describe('reading an account with its view-only keys', () => {
     engine.see(7, 'en');
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
     const watcher = new Watcher({
-      store, sealer, engine, chain,
-      indexer: { ...indexer, syncStatus: async () => [{ chain_id: 56, synced: true }] } as unknown as AnomaPayIndexer,
+      store, sealer, engine, chain, indexer,
       post: { tell: (_user: number, replies: Reply[]) => void told.push(...replies.map((r) => r.text)), say: () => undefined },
       now: () => at(500),
     });
@@ -202,30 +211,136 @@ describe('reading an account with its view-only keys', () => {
 
   it('counts only its own real money: not a record that merely opens with its key', async () => {
     const [me, stranger] = [keyringFromSeed(newSeed()), keyringFromSeed(newSeed())];
-    const cfg = toChainConfig(chain);
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-    const usdt = cashToken(chain);
-    const mine = getUserPublicKeysFromKeyring(me);
+    const make = await minting(me);
     const elsewhere = '0x9999999999999999999999999999999999999999' as Hex;
-    const make = (amount: string, o: { to?: typeof mine; forwarder?: Hex; claims?: Hex; token?: Hex } = {}) => {
-      const token = usdt.address as Hex;
-      const resource = builder.client.createTransferResource({ forwarderAddress: o.forwarder ?? cfg.forwarderAddress, quantity: toUnits(amount, 18), receiverPublicKeys: o.to ?? mine, token: o.token ?? token });
-      return { resource, encoded: resource.encode(), forwarder: o.claims ?? o.forwarder ?? cfg.forwarderAddress, erc20TokenAddress: token, transactionHash: tx(1).hash.slice(2), transactionTimestamp: at(1) / 1000, chainId: 56 };
-    };
-    const real = make('10');
-    opened.records = [
+    const real = make('USDT', '10', 1);
+    const listed = [
       real,
       real, // the same one, listed twice
-      make('500', { to: { ...mine, authorityPublicKey: getUserPublicKeysFromKeyring(stranger).authorityPublicKey } }), // somebody else could spend it
-      make('1000000', { forwarder: elsewhere }), // held by a contract that is not AnomaPay's
-      make('1000000', { forwarder: elsewhere, claims: cfg.forwarderAddress }), // the same, and lying about it
-      make('1000000', { token: elsewhere }), // another token that calls itself USDT
-      { ...make('700'), encoded: { ...make('700').encoded, logicRef: btoa('x'.repeat(32)) } }, // made by another program
+      make('USDT', '500', 1, { to: { ...getUserPublicKeysFromKeyring(me), authorityPublicKey: getUserPublicKeysFromKeyring(stranger).authorityPublicKey } }), // somebody else could spend it
+      make('USDT', '1000000', 1, { forwarder: elsewhere }), // held by a contract that is not AnomaPay's
+      make('USDT', '1000000', 1, { forwarder: elsewhere, claims: toChainConfig(chain).forwarderAddress }), // the same, and lying about it
+      make('USDT', '1000000', 1, { token: elsewhere }), // another token that calls itself USDT
+      make('USDT', '700', 1, { program: btoa('x'.repeat(32)) }), // made by another program
     ];
-    const indexer = { records: async () => [], spent: async () => [] } as unknown as AnomaPayIndexer;
-    const { unspent, steps } = await loadAccount(indexer, { ...viewKeysOf(me), payAddress: payAddressOf(me) }, chain);
-    expect(balancesOf(unspent as AppResource[], chain)).toEqual(new Map([['USDT', toUnits('10', 18)]]));
-    expect(steps).toHaveLength(1);
+    const indexer = serving({ records: async () => listed });
+    const [keys, opened] = [{ ...viewKeysOf(me), payAddress: payAddressOf(me) }, new Map() as Opened];
+    // The second time from what was kept of the first.
+    for (const time of ['first', 'second']) {
+      const { unspent, steps } = await loadAccount(indexer, keys, chain, { opened });
+      expect(balancesOf(unspent as AppResource[], chain), time).toEqual(new Map([['USDT', toUnits('10', 18)]]));
+      expect(steps, time).toHaveLength(1);
+    }
+  });
+});
+
+describe('an account that is read again and again', () => {
+  beforeAll(initSdkNode);
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** An account of which the server lists what it is told to. `opens`: how many records have been opened since it was asked last. */
+  async function setup() {
+    const keyring = keyringFromSeed(newSeed());
+    const make = await minting(keyring);
+    const keys = { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) };
+    const server = { listed: [] as IndexedRecord[] };
+    const indexer = serving({ records: async () => server.listed });
+    const spy = vi.spyOn(ResourceWithLabel, 'fromEncrypted');
+    const opens = () => [spy.mock.calls.length, spy.mockClear()][0];
+    const opened: Opened = new Map();
+    const read = async (settings = chain) => {
+      const { unspent, steps } = await loadAccount(indexer, keys, settings, { opened });
+      return { has: balancesOf(unspent as AppResource[], settings).get('USDT') ?? 0n, steps };
+    };
+    return { keyring, keys, make, server, indexer, spy, opens, opened, read };
+  }
+  const USDT = (n: number) => toUnits(String(n), 18);
+
+  it('has each of its records opened once', async () => {
+    const { make, server, opens, opened, read } = await setup();
+    server.listed = [make('USDT', '10', 1), make('USDT', '20', 2)];
+    expect([(await read()).has, opens()]).toEqual([USDT(30), 2]);
+    expect([(await read()).has, opens()]).toEqual([USDT(30), 0]);
+    server.listed = [...server.listed, make('USDT', '5', 3)];
+    expect([(await read()).has, opens()]).toEqual([USDT(35), 1]);
+    // Kept are plain values. An object of the toolkit's would hold on to a place in its memory.
+    for (const kept of opened.values()) expect(Object.keys(kept!).sort()).toEqual(['encoded', 'erc20TokenAddress', 'forwarder', 'tag']);
+    // Whoever keeps nothing gets the same.
+    server.listed = server.listed.slice(1);
+    expect([(await read()).has, opens()]).toEqual([USDT(25), 0]);
+  });
+
+  it('does not lose sight of money because opening it went wrong once', async () => {
+    const { make, server, spy, opens, read } = await setup();
+    server.listed = [make('USDT', '10', 1), make('USDT', '20', 2)];
+    spy.mockImplementationOnce(() => { throw new Error('out of memory'); });
+    expect((await read()).has).toBe(USDT(20));
+    opens();
+    expect([(await read()).has, opens()]).toEqual([USDT(30), 1]);
+  });
+
+  it('takes from the newest list what may change: when it happened and in which transaction', async () => {
+    const { make, server, read } = await setup();
+    const came = make('USDT', '10', 1);
+    server.listed = [came];
+    expect((await read()).steps).toMatchObject([{ hash: tx(1).hash, at: at(1) }]);
+    // A block was replaced on the chain, and the same transaction stands in a later one.
+    server.listed = [{ ...came, transactionHash: tx(4).hash, transactionTimestamp: at(4) / 1000 }];
+    expect((await read()).steps).toMatchObject([{ hash: tx(4).hash, at: at(4) }]);
+  });
+
+  it('judges anew with every reading whether contract and program are AnomaPay’s', async () => {
+    const { make, server, opens, read } = await setup();
+    const next: Hex = `0x${'77'.repeat(20)}`;
+    server.listed = [make('USDT', '10', 1, { forwarder: next })];
+    expect([(await read()).has, opens()]).toEqual([0n, 1]);
+    // AnomaPay has moved to a new contract, and says so only now.
+    expect([(await read({ ...chain, forwarderAddress: next })).has, opens()]).toEqual([USDT(10), 0]);
+  });
+
+  it('gives way in between when there is much to open', async () => {
+    const { make, server, read } = await setup();
+    server.listed = Array.from({ length: 6 }, (_, i) => make('USDT', '1', i));
+    // Every look at the clock finds it 8 milliseconds on: 20 are over with every third record.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 8));
+    const later = vi.spyOn(globalThis, 'setTimeout');
+    expect((await read()).has).toBe(USDT(6));
+    expect(later.mock.calls.map(([, ms]) => ms)).toEqual([0, 0]);
+  });
+
+  it('is asked last of all how far it is by whoever is going to act on it, and along the way by whoever only looks', async () => {
+    const { make, server, indexer, keys } = await setup();
+    // One of the two lies on another network: it counts for how far the list has come, and for nothing else.
+    server.listed = [make('USDT', '10', 1), { ...make('USDT', '7', 2), chainId: 1 }];
+    const said: string[] = [];
+    const slow = serving({
+      records: async () => (said.push('records'), server.listed),
+      spent: async () => (said.push('marks?'), await pause(5), said.push('marks!'), []),
+      syncStatus: async (key: string) => (said.push('how far?'), indexer.syncStatus(key)),
+    });
+    expect(await loadAccount(slow, keys, chain)).toMatchObject({ steps: [{ got: { amount: 10 } }], synced: true });
+    expect(said.splice(0)).toEqual(['records', 'marks?', 'how far?', 'marks!']);
+    // A trade may go through in between: then "caught up" has to be true for a time after the marks were read, and the list the same after that.
+    expect(await loadSettled(slow, keys, chain, at(500))).toMatchObject({ steps: [{ got: { amount: 10 } }] });
+    expect(said).toEqual(['records', 'marks?', 'marks!', 'how far?', 'records']);
+  });
+
+  it('is kept by the bot in between, and forgotten with the account', async () => {
+    const { keyring, keys, make, server, indexer, opens } = await setup();
+    server.listed = [make('USDT', '10', 1), make('USDT', '20', 2)];
+    const [store, sealer] = [new Store(), new Sealer()];
+    const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => at(500) });
+    engine.see(7, 'en');
+    const given = () => void engine.onAccount(7, { payAddress: keys.payAddress, depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer, post: { tell: () => undefined, say: () => undefined }, now: () => at(500) });
+    given();
+    expect([await watcher.tick(), store.user(7).cash, opens()]).toEqual([{ read: 1, unread: 0 }, 30, 2]);
+    expect([await watcher.tick(), opens()]).toEqual([{ read: 1, unread: 0 }, 0]);
+    // The person ends it and hands the account over again. Nothing of the first time is left.
+    store.dropAccount(7);
+    given();
+    expect([await watcher.tick(), store.user(7).cash, opens()]).toEqual([{ read: 1, unread: 0 }, 30, 2]);
   });
 });
 
@@ -239,20 +354,15 @@ describe('a step of which the reading server shows only what it brought, and not
    */
   async function setup(what: 'buys' | 'pays' = 'buys') {
     const keyring = keyringFromSeed(newSeed());
-    const cfg = toChainConfig(chain);
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const mint = await minting(keyring);
     let now = at(0);
-    const make = (symbol: string, amount: string, n: number, when = now) => {
-      const token = findToken(chain, symbol)!;
-      const resource = builder.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: token.address as Hex });
-      return { resource, encoded: resource.encode(), forwarder: cfg.forwarderAddress, erc20TokenAddress: token.address, transactionHash: tx(n).hash.slice(2), transactionTimestamp: when / 1000, chainId: 56 };
-    };
+    const make = (symbol: string, amount: string, n: number) => mint(symbol, amount, n, { when: now });
     const [store, sealer, chat, trouble] = [new Store(), new Sealer(), [] as string[], [] as string[]];
     const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => now });
     engine.see(7, 'en');
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
-    let used: unknown[] = [];
-    const indexer = { records: async () => [], spent: async () => used, syncStatus: async () => [{ chain_id: 56, synced: true }] } as unknown as AnomaPayIndexer;
+    let [listed, used] = [[] as Made[], [] as unknown[]];
+    const indexer = serving({ records: async () => listed, spent: async () => used });
     const post = { tell: (_user: number, replies: Reply[]) => void chat.push(...replies.map((r) => told([r]))), say: () => undefined };
     const watcher = new Watcher({ store, sealer, engine, chain, indexer, post, now: () => now, onTrouble: (text) => void trouble.push(text) });
     /** So many minutes later the account is read once more. Returns whether the reading was taken, and the cash the chat goes by. */
@@ -262,7 +372,7 @@ describe('a step of which the reading server shows only what it brought, and not
       return [(await watcher.tick()).read === 1, Number(store.user(7).cash.toFixed(6))];
     };
     const came = make('USDT', '50', 1);
-    opened.records = [came];
+    listed = [came];
     expect(await read(1)).toEqual([true, 50]);
     chat.length = 0;
     now += 60 * MINUTE;
@@ -273,9 +383,9 @@ describe('a step of which the reading server shows only what it brought, and not
     return {
       store, chat, trouble, read, word,
       trades: () => engine.totals().trades,
-      gift: () => (opened.records = [came, make('USDT', '7', 3)]),
-      arrives: () => (opened.records = [came, ...made]),
-      marks: () => (used = [{ tag: came.resource.nullifier(new NullifierKey(hexToBytes(viewKeysOf(keyring).nullifierKey))).toHex(), transaction_hash: tx(2).hash, timestamp: began / 1000 }]),
+      gift: () => (listed = [came, make('USDT', '7', 3)]),
+      arrives: () => (listed = [came, ...made]),
+      marks: () => (used = [{ tag: came.tag, transaction_hash: tx(2).hash, timestamp: began / 1000 }]),
     };
   }
 
@@ -350,19 +460,11 @@ describe('a step of which the reading server shows only what it brought, and not
 
   it('is also seen from a request of one’s own: what that used up is gone, in the same transaction', async () => {
     const keyring = keyringFromSeed(newSeed());
-    const cfg = toChainConfig(chain);
-    const builder = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-    const make = (symbol: string, amount: string, n: number) => {
-      const token = findToken(chain, symbol)!;
-      const resource = builder.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, token.decimals), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: token.address as Hex });
-      return { resource, encoded: resource.encode(), forwarder: cfg.forwarderAddress, erc20TokenAddress: token.address, transactionHash: tx(n).hash.slice(2), transactionTimestamp: at(n) / 1000, chainId: 56 };
-    };
+    const make = await minting(keyring);
     const [came, other, change, coin] = [make('USDT', '50', 1), make('USDT', '3', 2), make('USDT', '39.95', 5), make('PEPE', '2300000', 5)];
     const [a, b, c, d] = [came, other, change, coin].map((r) => recordId(r.encoded));
-    const nobodyMarks = { records: async () => [], spent: async () => [] } as unknown as AnomaPayIndexer;
-    const look = async (shows: unknown[], handed: Array<{ used: string[]; made: string[] }>) => {
-      opened.records = shows;
-      const { unspent, steps, records } = await loadAccount(nobodyMarks, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain, { handed });
+    const look = async (shows: Made[], handed: Array<{ used: string[]; made: string[] }>) => {
+      const { unspent, steps, records } = await loadAccount(serving({ records: async () => shows }), { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain, { handed });
       return { open: unspent.map(recordId), kinds: steps.map((s) => s.kind), spent: records.map((r) => r.spent) };
     };
     const request = { used: [a], made: [c, d] };

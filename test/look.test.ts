@@ -42,17 +42,17 @@ describe('an address that somebody looks up', () => {
   });
 
   it('where nothing is found, each line says so, and no worth is told', () => {
-    expect(told({ sent: 3 })).toMatch(/Money in none found Trades and payments none found Holds now none found Whoever finds/);
+    expect(told({ sent: 3 })).toMatch(/Money in None found Trades and payments None found Holds now None found Whoever finds/);
     expect(told({ sent: 3 }, {}, 'ko')).toMatch(/들어온 돈 찾은 것 없음 거래와 송금 찾은 것 없음 지금 가진 것 찾은 것 없음 /);
   });
 
   it('dollars are written like money, and coins as they are counted', () => {
-    expect(told({ holds: [{ symbol: 'USDT', amount: 57.3 }, { symbol: 'PEPE', amount: 1_000_000 }] })).toMatch(/Holds now 57\.30 USDT 1,000,000 PEPE Worth at least \$61\.30 /);
+    expect(told({ holds: [{ symbol: 'USDT', amount: 57.3 }, { symbol: 'PEPE', amount: 1_000_000 }] })).toMatch(/Holds now 57\.30 USDT 1,000,000 PEPE Worth At least \$61\.30 /);
   });
 
   it('what is worth less than a cent is not put in dollars', () => {
     expect(told({ holds: [{ symbol: 'PEPE', amount: 2000 }] })).toMatch(/Holds now 2,000 PEPE Whoever finds/);
-    expect(told({ holds: [{ symbol: 'PEPE', amount: 2500 }] })).toMatch(/Holds now 2,500 PEPE Worth at least \$0\.01 /);
+    expect(told({ holds: [{ symbol: 'PEPE', amount: 2500 }] })).toMatch(/Holds now 2,500 PEPE Worth At least \$0\.01 /);
   });
 
   it('a day of the last months stands without its year, and an older one with it', () => {

@@ -43,8 +43,8 @@ describe('texts', () => {
     expect(all.filter(([, text]) => count(text, /<[a-z-]+(?=[\s>])/g) !== count(text, /<\/[a-z-]+>/g))).toEqual([]);
   });
 
-  // What scripts/fonts.py has cut in: letters in the first line, the signs of the coins in the second.
-  const [letters, signs] = readFileSync(new URL('../miniapp/src/fonts/glyphs.txt', import.meta.url), 'utf8').split('\n').map((line) => new Set(line));
+  // What scripts/fonts.py has cut in: all letters in the first line, the signs of the coins in the second, and in the third what an English screen can draw.
+  const [letters, signs, english] = readFileSync(new URL('../miniapp/src/fonts/glyphs.txt', import.meta.url), 'utf8').split('\n').map((line) => new Set(line));
 
   it('the cut-down fonts have every letter that the phone app, the web page with its chat and the film can show', () => {
     const coins = chainOf(SNAPSHOT).tokens.flatMap((t) => (['en', 'ko'] as const).flatMap((lang) => { const c = coinOf(t.symbol, lang); return [c.short, c.name]; }));
@@ -53,6 +53,10 @@ describe('texts', () => {
     // Emoji, arrows and Chinese coin names come from the phone's own fonts.
     const needed = [...new Set(shown)].filter((c) => /[\u0020-\u024f\uac00-\ud7a3\u2013-\u2026]/.test(c));
     expect(needed.filter((c) => !letters.has(c))).toEqual([]);
+    // An English screen has no Korean letters at hand, apart from those of the word 한국어.
+    const inEnglish = new Set([PHONE.en, SITE.en, WORDS.en].flatMap((words) => flat(words).map(([, text]) => text)).join(''));
+    expect(needed.filter((c) => inEnglish.has(c) && !english.has(c))).toEqual([]);
+    expect([[...'→≈한국어'].filter((c) => !english.has(c)), [...'계좌가'].filter((c) => english.has(c))]).toEqual([[], []]);
   });
 
   it('the time between two steps is told in minutes, then in hours, then in days', () => {
@@ -70,13 +74,14 @@ describe('texts', () => {
       const c = coinOf(symbol, lang);
       const said = WORDS[lang].pickPlanEvery(c, 5);
       const shown = message(said, SITE[lang].paper, true);
-      expect(textOf(shown)).toContain(textOf(said).split('\n')[0]);
+      // What stays on one line there has another kind of space, see `bound`.
+      expect(textOf(shown).replaceAll('\u00a0', ' ')).toContain(textOf(said).split('\n')[0]);
       // The example that sends itself says what is written on it.
       expect(textOf(/data-say="([^"]*)"/.exec(shown)![1])).toBe(textOf(/<code>(.*?)<\/code>/.exec(said)![1]));
     }
-    // The public record's slip has a name on the left and what stands there on the right, whichever way the bot sets them apart.
+    // The public record's slip has a name on the left and what stands there on the right, whichever way the bot sets them apart. By itself, a word has a capital letter.
     const rows = (text: string) => [...message(`<blockquote>${text}</blockquote>`, SITE.en.paper).matchAll(/<div class="kv[^"]*">([^]*?)<\/div>/g)].map(([, row]) => [...row.matchAll(/<(span|b)[^>]*>([^<]*)/g)].map(([, , part]) => part.trim()).filter(Boolean));
-    expect(rows('Coin, amount, time: public\nTrader  Ada')).toEqual([['Coin, amount, time', 'public'], ['Trader', 'Ada']]);
+    expect(rows('Coin, amount, time: public\nTrader  Ada')).toEqual([['Coin, amount, time', 'Public'], ['Trader', 'Ada']]);
     // What a stranger to the program could put in stays text.
     expect(message('&#60;img src=x onerror=1&#62; <img src=x> &bad;', SITE.en.paper)).toBe('<span class="t">&#60;img src=x onerror=1&#62; &lt;img src=x&gt; &amp;bad;</span>');
   });

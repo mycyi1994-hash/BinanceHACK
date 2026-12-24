@@ -1,5 +1,6 @@
 // The stranger on this page, who looks things up: first a made-up example, then the visitor's own
 // practice trades from the chat, and for whoever puts an address in, what BNB Chain says about it.
+import { bound } from '../../miniapp/src/marks';
 import { CASH_SYMBOL } from '../../src/core/config';
 import { inOnePiece, percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
@@ -97,7 +98,7 @@ export class Stranger {
   }
 
   private complain(text: string): void {
-    el('oops').textContent = text;
+    el('oops').textContent = bound(text);
     el('address').setAttribute('aria-invalid', String(!!text));
   }
 

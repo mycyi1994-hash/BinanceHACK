@@ -18,7 +18,7 @@ import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
-import { blank, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, signed, wait, whenOf } from '../ui';
+import { blank, bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
 import { type Findings, countOthers, countedSheet, eyePanel, giveaway, helperSheet, lookUpLastTrade, versus } from './eye';
@@ -121,7 +121,7 @@ const cameIn = () => t().home.waiting(mine(fromUnits(toMoveIn(), 18, 2), 2));
 
 /** A step on its way: what it does, how long it has been at it, and how far the light has gone round its coin. */
 function onItsWay({ what: w }: Job): string {
-  return `<button id="going" class="note" data-do="job">${disc(coin((w.kind === 'buy' ? w.got : givenOf(w)).symbol), 's filling')}<span><b>${titleOf(w)} · <span id="clock" class="num"></span></b><small class="num">${mine(dealOf(w), 9)}</small></span>${icon('chev', 18)}</button>`;
+  return `<button id="going" class="note" data-do="job">${disc(coin((w.kind === 'buy' ? w.got : givenOf(w)).symbol), 's filling')}<span><b>${dotted(titleOf(w), '<span id="clock" class="num"></span>')}</b><small class="num">${mine(dealOf(w), 9)}</small></span>${icon('chev', 18)}</button>`;
 }
 
 /** What needs a word right now, the most pressing first. `easy`: a stranger could easily tell who made the last trade. */
@@ -140,13 +140,13 @@ function noticesOf(error: unknown, easy: boolean): string[] {
   if (!state.practice) {
     if (l?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
     // An empty account says it in larger letters, see `firstStep`.
-    if (toMoveIn() > 0n && !(l && isEmpty(l))) out.push(note('down', cameIn(), { sub: w.waitingSub, act: 'deposit' }));
+    if (toMoveIn() > 0n && !isEmpty(l, error)) out.push(note('down', cameIn(), { sub: w.waitingSub, act: 'deposit' }));
     if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub, act: 'words' }));
     if (unwatchedNote()) out.push(unwatchedNote());
     if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
   // The coin of that trade as others get to see it: without a face.
-  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
+  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
   return out;
 }
 
@@ -165,21 +165,25 @@ const noteSeen = (l: Look) => {
 
 // ---------- the parts of the screen ----------
 
-/** Nothing in it, and nothing known to be on its way into it. */
-const isEmpty = ({ picture, bal }: Look) => picture.holdings.length === 0 && !bal.settling && bal.synced;
+/** Nothing in it, and nothing known to be on its way into it. While the answer is on its way, that is as this phone saw it last, so that nothing jumps when it is there. When none comes, nobody can say. */
+function isEmpty(l: Look | undefined, error: unknown): boolean {
+  if (l) return l.picture.holdings.length === 0 && !l.bal.settling && l.bal.synced;
+  const was = error || state.practice ? undefined : state.wallet!.extent;
+  return !!was && was.made === was.used;
+}
 
 const WAYS = ['buy', 'sell', 'deposit', 'send'] as const;
 const SIGNS = { buy: 'plus', sell: 'minus', deposit: 'down', send: 'out' } as const;
 const waysOn = () => `<div class="acts">${WAYS.map((way) => `<button class="act" data-do="${way}">${icon(SIGNS[way])}${way === 'deposit' ? t().add : t()[way]}</button>`).join('')}</div>`;
 
 /** With nothing in the account there is one thing to do, and it stands where the four ways on would be. */
-function firstStep(l: Look): string {
+function firstStep(l?: Look): string {
   const w = t().home;
-  const card = (head: string, sub: string, ways: string) => `<div class="empty"><h2>${head}</h2><p class="sub">${sub}</p>${ways}</div>`;
+  const card = (head: string, sub: string, ways: string) => `<div class="empty"><h2>${head}</h2><p class="sub">${sentences(sub)}</p>${ways}</div>`;
   if (movingIn()) return '';
   if (state.practice) return card(w.emptyNow, w.emptyPractice, pill('top', t().deposit.more));
   if (toMoveIn() > 0n) return card(cameIn(), w.waitingSub, pill('fill', t().deposit.move));
-  if (l.seen.past.length) return card(w.emptyNow, w.emptyNowSub, pill('fill', t().created.addMoney));
+  if (l ? l.seen.past.length : state.wallet!.extent?.made) return card(w.emptyNow, w.emptyNowSub, pill('fill', t().created.addMoney));
   return card(w.empty, w.emptySub, pill('fill', t().created.addMoney) + pill('practise', w.tryFirst, 'bare'));
 }
 
@@ -240,7 +244,7 @@ export function home(): void {
   let quiet: ReturnType<typeof setTimeout> | undefined;
   const tell = (l?: Look) => {
     if (others) return;
-    const all = [...(l ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' · ')[0])];
+    const all = [...(l ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' ·')[0])];
     const news = known && all.filter((x) => !known!.includes(x));
     known = all;
     if (!news?.length) return;
@@ -264,9 +268,9 @@ export function home(): void {
     const notices = noticesOf(error, Boolean(l && unseen(l) && giveaway(l, marks)));
     const more = notices.length - NOTICES;
     // On the other side of the switch only what is about the picture itself.
-    page.fill('ways', others ? '' : l && isEmpty(l) ? firstStep(l) : waysOn());
+    page.fill('ways', others ? '' : isEmpty(l, error) ? firstStep(l) : waysOn());
     page.fill('notices', others && l ? '' : allNotices || more <= 0 ? notices.join('') : `${notices.slice(0, NOTICES).join('')}<button class="link" data-do="notices">${w.came(more)}</button>`);
-    const rest = others ? [] : l ? restOf(l) : error ? [] : ['', ghosts()];
+    const rest = others ? [] : l ? restOf(l) : error || isEmpty(l, error) ? [] : ['', ghosts()];
     BOXES.forEach((id, i) => page.fill(id, rest[i] ?? ''));
     page.fill('eye', others && l ? eyePanel(l, found) : '');
     page.fill('head', others ? w.others : w.balance);
@@ -278,7 +282,7 @@ export function home(): void {
     const j = job();
     const row = page.has('going');
     if (!j || !row) return;
-    page.el('clock').textContent = t().home.going(Math.round(ago(j.startedAt) / 1000));
+    page.el('clock').textContent = bound(t().home.going(Math.round(ago(j.startedAt) / 1000)));
     row.style.setProperty('--full', lightOf(j));
   };
 
@@ -324,10 +328,10 @@ export function home(): void {
     page.el('eyes').dataset.at = to ? '1' : '0';
     page.el('purse').classList.toggle('turned', to);
     page.root.querySelectorAll('#eyes button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === Number(to))));
-    body.classList.remove('come');
+    body.classList.remove('swap');
     draw();
     void body.offsetWidth;
-    body.classList.add('come');
+    body.classList.add('swap');
     study();
   };
   page.el('eyes').addEventListener('click', (e) => {

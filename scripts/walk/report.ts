@@ -1,6 +1,7 @@
 // What the scripts that check something share: one printed line for each check, how a walk through
 // the screens runs, and how they end.
 import { mkdirSync, readFileSync } from 'node:fs';
+import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
 
 const shotsAt = process.argv.indexOf('--shots');
@@ -19,13 +20,19 @@ const RESTS = `Promise.race([
 ]).then(() => undefined)`;
 /** Scrolls to a place in the screen that is open, or in the sheet above it, and tells where it has come to. */
 const scroll = (to: string) => `(() => { const s = document.querySelector('.over .inner') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
+/** Words that belong together and may come to stand on two lines, because the place that wrote them forgot `bound`. */
+async function unbound(p: any): Promise<string[]> {
+  const written: string = await p.evaluate(`[...document.querySelectorAll('#app, #page, #toast, body > .over')].map((e) => e.innerHTML).join('<hr>').replaceAll('&nbsp;', '\u00a0')`);
+  const [is, should] = [written, bound(written)].map((html) => html.split(/<[^>]*>/));
+  return is.flatMap((text, i) => (text === should[i] ? [] : [`unbound: “${text.slice(0, 80)}”`]));
+}
 /** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in what one only sees after scrolling. */
 export async function measure(p: any, down = true): Promise<string[]> {
   // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
   await p.evaluate(RESTS);
   // Only after a key does a browser draw the ring around what has the keyboard.
   await p.keyboard.press('Shift');
-  const found = new Set<string>(await p.evaluate(LOOKS));
+  const found = new Set<string>([...(await p.evaluate(LOOKS)), ...(await unbound(p))]);
   if (!down) return [...found];
   const first: number = await p.evaluate(scroll('at'));
   for (let at = first, last = -1; at !== last; ) {

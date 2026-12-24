@@ -2,6 +2,7 @@
 // its own for everything that Telegram has a look for. Whatever else is in it is shown as it is.
 import { barOf, bound, esc, kv } from '../../miniapp/src/marks';
 import { textOf } from '../../src/core/html';
+import { cap } from '../../src/core/shared-words';
 
 /** How a button of the bot looks here, by what it does: lime moves money, black is the next step, red cannot be undone. */
 export const KEY = { success: 'go', primary: 'next', danger: 'alarm', plain: '' } as const;
@@ -17,7 +18,7 @@ const MARK = /(<\/?(?:b|i|tg-spoiler)>|<\/?tg-time[^>]*>|<code>[\s\S]*?<\/code>)
 const inside = (part: string) => part.replace(/^<[^>]*>|<\/[^>]*>$/g, '');
 
 const words = (s: string, say: Unseen) =>
-  bound(s)
+  s
     // What the bot has written as a sign's number, such as the "&" of S&P 500, stays that sign.
     .replace(/&(?!(?:amp|lt|gt|#\d+);)/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -44,7 +45,7 @@ const record = (text: string, say: Unseen) =>
   `<div class="paper s draw">${text
     .split('\n')
     .map((line) => line.split(/ {2,}|: /))
-    .map(([label, ...value]) => kv(marked(label, say, false), marked(value.join(' '), say, false)))
+    .map(([label, ...value]) => kv(marked(label, say, false), marked(value.map(cap).join(' '), say, false)))
     .join('')}</div>`;
 
 /** A list that stays folded until somebody wants to know. Its first line says what is in it. */
@@ -55,15 +56,17 @@ function fold(text: string, say: Unseen): string {
 
 /** `tap`: example commands become buttons that send themselves. */
 export const message = (text: string, say: Unseen, tap = false): string =>
-  text
-    .split(BLOCK)
-    .map((part) => {
-      if (part.startsWith('<blockquote>')) return record(inside(part), say);
-      if (part.startsWith('<blockquote')) return fold(inside(part), say);
-      const run = part.replace(/^\n+|\n+$/g, '');
-      return run.trim() ? `<span class="t">${marked(run, say, tap)}</span>` : '';
-    })
-    .join('');
+  bound(
+    text
+      .split(BLOCK)
+      .map((part) => {
+        if (part.startsWith('<blockquote>')) return record(inside(part), say);
+        if (part.startsWith('<blockquote')) return fold(inside(part), say);
+        const run = part.replace(/^\n+|\n+$/g, '');
+        return run.trim() ? `<span class="t">${marked(run, say, tap)}</span>` : '';
+      })
+      .join(''),
+  );
 
 /** One tap takes away all covers of a message. Whoever went by keyboard goes on at what they have uncovered. */
 export function uncoverAll(shown: Element): void {

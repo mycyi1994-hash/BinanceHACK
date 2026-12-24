@@ -7,7 +7,7 @@ import { type AppResource, type Parameters, type UserKeyring, getConsumedResourc
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
-import { type Extent, type Handed, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
+import { type Extent, type Handed, type Opened, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
 import { type ChainSettings, type Heard, type TokenInfo, checkedSettings, fromUnits, keptSettings, numberOf, tokenCalled } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
@@ -101,8 +101,9 @@ export class Wallet implements Purse {
   private requests: Handed[] = [];
   /** Under this name they stand in the browser. */
   private handed: string;
-  /** Under this name stands how much of the account there was to read so far (`Extent`). */
+  /** Under this name stands how much of the account there was to read so far. */
   private seen: string;
+  private opened: Opened = new Map();
   /** How long to keep asking AnomaPay how a transaction ended, and how often (milliseconds). */
   patience = { total: 300_000, pause: 2000 };
 
@@ -117,6 +118,16 @@ export class Wallet implements Purse {
     this.seen = `seen-v1-${mine}`;
   }
 
+  /** How much of it this phone has read so far. Nothing, if it never has. */
+  get extent(): Extent | undefined {
+    return extentIn(memory.read(this.seen));
+  }
+  /** Its key was made a moment ago, so nothing can have happened in it yet. */
+  isNew(): this {
+    memory.write(this.seen, { made: 0, used: 0 } satisfies Extent);
+    return this;
+  }
+
   /** What the bot server may know: the two addresses and the view-only keys. */
   forServer() {
     return { payAddress: this.payAddress, depositAddress: this.depositAccount.address, viewKeys: viewKeysOf(this.keyring) };
@@ -128,8 +139,10 @@ export class Wallet implements Purse {
     if (old && ago(old.at) < old.good) return old.chain;
     const next = { at: now(), good: SETTINGS_MS, chain: this.backend.settings().then((s) => checkedSettings(s, this.known)) };
     next.chain = next.chain.then(
-      (chain) => {
+      (said) => {
         this.silent = undefined;
+        // The same settings stay the same object: what was found out with them, such as prices, holds on to it.
+        const chain = this.known && JSON.stringify(said) === JSON.stringify(this.known) ? this.known : said;
         if (chain.enabled) memory.write(SETTINGS_KEY, { at: now(), chain: (this.known = chain) } satisfies Heard);
         else next.good = SETTINGS_SOON_MS;
         return chain;
@@ -165,6 +178,10 @@ export class Wallet implements Purse {
     ]);
   }
 
+  get likely(): ChainSettings | undefined {
+    return this.known;
+  }
+
   /** What keeps this app from moving money with these settings of AnomaPay, if anything does. */
   objection(chain: ChainSettings): Trouble | undefined {
     if (!chain.enabled) return new Trouble({ code: 'paused' });
@@ -196,17 +213,18 @@ export class Wallet implements Purse {
   }
 
   async balances(): Promise<Balances> {
-    const chain = await this.forLooking();
     const v = viewKeysOf(this.keyring);
     // Of two readings at the same time, the older one must not look as if something were missing.
-    const before = extentIn(memory.read(this.seen));
-    const found = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, chain, { handed: [...requestsIn(memory.read(this.handed)), ...this.requests] });
+    const before = this.extent;
+    const handed = [...requestsIn(memory.read(this.handed)), ...this.requests];
+    const settings = this.forLooking();
+    // Whom AnomaPay has never answered yet, it may be turning away: then nothing else of it is asked.
+    const found = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, this.known ? settings : await settings, { handed, opened: this.opened });
+    const chain = await settings;
     const { extent, whole } = weigh(found, before, now());
     memory.write(this.seen, extent);
     if (!whole) throw new Trouble({ code: 'forgetful' });
     const { unspent, steps, records } = found;
-    const status = await this.indexer.syncStatus(v.discoveryPrivateKey).catch(() => []);
-    const here = status.find((s) => s.chain_id === chain.chainId);
     const { usable, settling, torn } = this.usable(unspent);
     const bySymbol = balancesOf(usable, chain);
     const owned = balancesOf(unspent, chain);
@@ -217,7 +235,7 @@ export class Wallet implements Purse {
     };
     const costs = new Map(costsOf(steps).filter(adds).map((p) => [p.symbol, p.cost]));
     // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
-    const synced = here ? here.synced : owned.size > 0;
+    const synced = found.synced ?? owned.size > 0;
     // Another phone with the same 24 words may have traded a moment ago. This one knows nothing of it.
     const half = halfWritten(records, now());
     return {

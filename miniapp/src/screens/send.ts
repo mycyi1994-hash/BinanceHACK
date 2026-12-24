@@ -187,7 +187,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   };
   const page = show(`${titled(needsArrow(), w.review(label(c)), practice)}
     <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
-      <div class="card whom"><p class="said">${w.to} · ${to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account}</p>
+      <div class="card whom"><p class="said">${dotted(w.to, to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account)}</p>
         <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
         <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
     <div id="warn" class="notices" aria-live="assertive"></div>

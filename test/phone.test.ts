@@ -322,6 +322,17 @@ describe('the account on this phone', () => {
     expect(kept.get('seed-v1')).toMatch(/^0x[0-9a-f]{64}$/);
   });
 
+  it('is known to be empty when its key was made here, and not when its 24 words were typed in', async () => {
+    const app = await open();
+    const first = await app.newAccount();
+    expect(first.extent).toEqual({ made: 0, used: 0 });
+    // Another window finds the account that is here by now, with all that is known of it.
+    kept.set(`seen-v1-${first.payAddress.slice(-12)}`, '{"made":3,"used":1}');
+    expect((await (await open()).newAccount()).extent).toEqual({ made: 3, used: 1 });
+    expect((await app.secondAccount()).extent).toEqual({ made: 0, used: 0 });
+    expect((await app.openWallet(newSeed())).extent).toBeUndefined();
+  });
+
   it('is called "silent", never "none", when the place for keys does not answer', async () => {
     vi.useFakeTimers();
     const mute = () => undefined;
@@ -727,6 +738,12 @@ describe('the balance on the screen', () => {
       seen.push(asked.join(' '));
     }
     expect(new Set(seen).size).toBe(1);
+    // While the account is still being read, too, where this phone knows already what can be traded.
+    const early = await open();
+    Object.assign(played(early), { likely: chain, balances: () => new Promise(() => undefined) });
+    asked.length = 0;
+    void early.look();
+    await vi.waitFor(() => expect(asked.join(' ')).toBe(seen[0]));
     // Nobody waits for prices that nothing on the screen needs.
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     const app = await open();

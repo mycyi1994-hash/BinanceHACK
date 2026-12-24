@@ -1,38 +1,104 @@
-// What Korean adds to a word stays with it. Browsers may end the line between a closing quotation mark, a bracket
-// or a percent sign and the ending that belongs to it: "을 누르세요" would then begin a line of its own.
+// What belongs together stays on one line. A browser may end a line in front of what Korean adds to a word ("을 누르세요"
+// would then begin a line of its own), after a word of one syllable ("한 / 번"), and between a number and what is counted.
 import { describe, expect, it } from 'vitest';
 import { bound } from '../miniapp/src/marks';
+import { PHONE } from '../miniapp/src/texts';
 import { caption, cards, whatIsThere } from '../site/src/look';
 import { message } from '../site/src/message';
 import { FALL, fallText, fewOthers, hiding, page } from '../site/src/page';
 import { SITE } from '../site/src/texts';
+import { SHARED } from '../src/core/shared-words';
 
 const JOINED = '\u2060';
 const LOOSE = /[”’)%]\p{Script=Hangul}/u;
+/** With "~" where a line cannot end. */
+const shown = (html: string) => bound(html).replaceAll('\u00a0', '~');
 
 describe('endings of Korean words', () => {
   it('are held to a quotation mark, a bracket and a percent sign', () => {
     expect(bound('“승인”을, ‘승인’은, 테슬라(TSLAB)를 10%까지')).toBe(`“승인”${JOINED}을, ‘승인’${JOINED}은, 테슬라(TSLAB)${JOINED}를 10%${JOINED}까지`);
   });
 
-  it('are the only thing that is held: the next word may stand on the next line, and English stays as it is', () => {
+  it('are not mistaken for the next word: that may stand on the next line, and so may every English one', () => {
     for (const text of ['“승인” 다음에', '10% 이상', 'Press “Approve”, then (once) 10%.', '승인을']) expect(bound(text)).toBe(text);
   });
+});
 
-  it('are held everywhere on the web page', () => {
+describe('words that belong together', () => {
+  it('a Korean word of one syllable stays with the next one, or with the one it leans on', () => {
+    expect(shown('두 번 될 수 있습니다')).toBe('두~번 될~수 있습니다');
+    expect(shown('같은 것을 다시 하지 마세요')).toBe('같은~것을 다시 하지 마세요');
+    expect(shown('몇 분 뒤 다시, 안 됐다면 그대로')).toBe('몇~분~뒤 다시, 안~됐다면 그대로');
+    expect(shown('끝날 때까지 기다리는 중입니다')).toBe('끝날~때까지 기다리는 중입니다');
+    expect(shown('“이 폰의 다른 계좌”')).toBe('“이~폰의 다른 계좌”');
+    expect(shown('아직 모르는 것입니다. 내 AnomaPay 주소')).toBe('아직 모르는~것입니다. 내~AnomaPay 주소');
+    expect(shown('만 18세 이상만 됩니다. 값 10이 넘으면')).toBe('만~18세 이상만 됩니다. 값 10이 넘으면');
+  });
+
+  it('a number stays with what is counted, in both languages', () => {
+    expect(shown('With the 24 words you get everything back. 10 USDT → 0.01136 BNB')).toBe('With the 24~words you get everything back. 10~USDT → 0.01136~BNB');
+    expect(shown('10 USDT가 도착했습니다')).toBe('10~USDT가 도착했습니다');
+    // And not with the word before it, or the two would not fit on the line of large text together.
+    expect(shown('산 값 10 USDT, 지금 값 8 USDT')).toBe('산~값 10~USDT, 지금 값 8~USDT');
+    // A list of numbers, and a sign behind one, are no such pair.
+    expect(shown('5, 10, 25 → 50')).toBe('5, 10, 25 → 50');
+  });
+
+  it('a tag ends nothing: what follows a closing one may be the rest of a word', () => {
+    expect(shown('<b>승인</b>을 누르세요')).toBe('<b>승인</b>을 누르세요');
+    expect(shown('<b>움직일</b> 수 있습니다')).toBe('<b>움직일</b>~수 있습니다');
+    expect(shown('<p>이 화면</p>')).toBe('<p>이~화면</p>');
+  });
+
+  it('what stands inside a tag is never touched', () => {
+    const tag = '<button data-with="이 폰 10 USDT" aria-label="한 번 더, “승인”을">';
+    expect(bound(`${tag}이 폰</button>`)).toBe(`${tag}이\u00a0폰</button>`);
+  });
+
+  it('nothing changes when it is done twice, and nothing but the spaces', () => {
+    for (const text of ['두 번 될 수 있습니다. “승인”을 한 번 더 누르세요.', '한 번 더 해 볼 수 있습니다']) {
+      expect(bound(bound(text))).toBe(bound(text));
+      expect(bound(text).replaceAll('\u00a0', ' ').replaceAll(JOINED, '')).toBe(text);
+    }
+  });
+
+  it('no group gets so wide that it would not fit on the line of somebody who has made the text as large as it gets', () => {
+    // How wide the letters of the app's fonts are at their heaviest, as a multiple of their size.
+    const wide = (text: string) => [...text].reduce((n, c) => n + (/\p{Script=Hangul}/u.test(c) ? 0.871 : /\p{Lu}/u.test(c) ? 0.741 : /\p{Ll}/u.test(c) ? 0.696 : /\d/.test(c) ? 0.643 : 0.321), 0);
+    // A card on a phone 390 wide: 16 stay free on each side of it, and 16 within. The largest text is a ninth of that phone.
+    const line = (390 - 4 * 16) / (390 / 9);
+    const groups = new Set<string>();
+    const look = (table: unknown): void => {
+      if (typeof table === 'object') return Object.values(table as object).forEach(look);
+      for (const [group] of bound(String(table)).matchAll(/[^\s<>]+(?:\u00a0[^\s<>]+)+/g)) groups.add(group);
+    };
+    [PHONE, SITE, SHARED].forEach(look);
+    expect(groups.size).toBeGreaterThan(200);
+    expect([...groups].filter((g) => wide(g.replaceAll('\u2060', '')) > line)).toEqual([]);
+    expect(Math.max(...[...groups].map(wide))).toBeGreaterThan(6.5);
+  });
+});
+
+describe('on the web page', () => {
+  it('everything is held together: what it begins with, and what is written into it later', () => {
     const none = { did: [], came: [] };
     const found = whatIsThere('ko', `0x${'ab'.repeat(20)}`, { holds: [], sent: 3, past: none }, {});
     const drawn = [
       page('ko', { on: true, link: 'https://t.me/x' }),
       page('ko', { on: false, link: 'https://t.me/x' }),
       caption(found) + cards('ko', found),
-      Object.values(hiding('ko', 0, 0)).join(' ') + Object.values(hiding('ko', 6, 1)).join(' '),
+      ...[hiding('ko', 0, 0), hiding('ko', 6, 1)].flatMap((h) => [h.say, h.dots, h.counted]),
       fallText('ko', FALL) + fallText('ko', undefined) + fewOthers('ko'),
-      message('“승인”을 누르세요. 10%까지', SITE.ko.paper, true),
+      message('“승인”을 누르세요. 한 번 더, 10%까지', SITE.ko.paper, true),
     ];
-    for (const html of drawn) expect(LOOSE.exec(html)).toBeNull();
+    for (const html of drawn) {
+      expect(LOOSE.exec(html)).toBeNull();
+      // Doing it once more finds nothing left to hold.
+      expect(bound(html)).toBe(html);
+    }
     // There is something to hold.
     expect(drawn[0]).toContain(`”${JOINED}`);
     expect(drawn.at(-1)).toContain(`”${JOINED}을`);
+    expect(drawn.at(-1)).toContain('한\u00a0번');
   });
 });

@@ -43,7 +43,7 @@ const CANNOT = [
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
 const entry = (who: string, className = '') =>
-  `<div class="paper${className}"><div class="cap"><span>BNB Chain public record</span><span>anyone can read</span></div>${kv('Time', '18:42:07')}${kv('Paid', '3 USDT')}${kv('Got', '742,500 PEPE')}${kv('Trader', who, 'who')}</div>`;
+  `<div class="paper${className}"><div class="cap"><span>BNB Chain public record</span><span>Anyone can read it</span></div>${kv('Time', '18:42:07')}${kv('Paid', '3 USDT')}${kv('Got', '742,500 PEPE')}${kv('Trader', who, 'who')}</div>`;
 
 /** The colours a scene can stand on, and the wall that passes before it has that colour behind it. */
 export type Ground = 'night' | 'cream' | 'mine' | 'naked' | 'end';
@@ -276,7 +276,7 @@ const film = {
   },
   /** Whoever taps a message sees what lay under its cover. */
   reveal: (selector: string) => uncoverAll(document.querySelector(selector)!),
-  text: (inApp: boolean) => ((inApp ? inside() : document).body.innerText || '').slice(0, 600),
+  text: (inApp: boolean) => ((inApp ? inside() : document).body.innerText || '').replace(/\u00a0/g, ' ').slice(0, 600),
   there: (selector: string, inApp: boolean) => Boolean(find(selector, inApp)?.getClientRects().length),
   click: (selector: string, inApp: boolean) => find(selector, inApp)!.click(),
   write(selector: string, text: string) {
