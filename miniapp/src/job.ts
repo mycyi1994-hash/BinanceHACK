@@ -38,6 +38,8 @@ export interface Plan {
   fee?: number;
   /** How easily a stranger could tell who made it, as far as that was known when the person said yes. */
   found?: Found;
+  /** Of a sale: what the coins had cost. Missing where that is not known for certain. */
+  cost?: number;
   /** The hidden account it is done with. Practice has none. */
   account?: string;
   /** The last look before it, for another try after something went wrong. */
@@ -79,6 +81,7 @@ interface Slip {
   order?: string;
   fee?: number;
   found?: Found;
+  cost?: number;
   at: number;
   used: string[];
   made: string[];
@@ -201,7 +204,7 @@ async function handing(j: Job, { used, made, fee }: Signed): Promise<void> {
   j.handed = true;
   j.fee = fee ?? j.fee;
   if (!j.account) return;
-  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, found: j.found, at: j.startedAt, used, made });
+  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, found: j.found, cost: j.cost, at: j.startedAt, used, made });
   if (!j.order) reportHanding(j);
 }
 
@@ -276,7 +279,7 @@ function finish(j: Job, end: End, shown = false): void {
 
 /** A step as it was written down. Until somebody says how it ended, nobody knows. */
 const jobOf = (slip: Slip, account: string): Job => ({
-  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, account, slip,
+  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, cost: slip.cost, account, slip,
   stage: 'pending', startedAt: slip.at, expect: slip.expect ?? 0, since: slip.since ?? 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
   end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
 });

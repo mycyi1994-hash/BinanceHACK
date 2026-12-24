@@ -3,17 +3,18 @@
 import { renderSVG } from 'uqr';
 import type { DepositState } from '../../../src/core/chain';
 import { type TokenInfo, CASH_SYMBOL, atLeast, fromUnits, numberOf } from '../../../src/core/config';
-import { shortAddress } from '../../../src/core/format';
+import { shortAddress, tailOf } from '../../../src/core/format';
 import { ask } from '../bot';
 import { ago, now } from '../clock';
 import { job, start, underWay } from '../job';
 import { log } from '../log';
 import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, toast, turnInto } from '../nav';
+import { movedIn } from '../notes';
 import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { contractsIn, raw } from '../trouble';
-import { coin, disc, group, grouped, icon, kv, note, open, paperToBe, pill, remark, topRow, wait } from '../ui';
+import { coin, disc, group, grouped, icon, kv, note, nums, open, paperToBe, pill, remark, topRow, wait } from '../ui';
 import { words } from './backup';
 import { home, toPractice } from './home';
 import { logSheet, message } from './message';
@@ -66,20 +67,28 @@ const blocked = (why: string): Screen => () => {
   })();
 };
 
+/** The bot can pay the first fee, if the person wants that. */
+const botPays = (): boolean => botWatches() && !!state.me?.paysGas;
+/** What may be sent to the address. `given`: the permission that costs a fee was given already. */
+export const onlyThis = (given = movedIn(tailOf(state.wallet!.payAddress))): string => {
+  const w = t().deposit;
+  return given ? w.only : `${w.only} ${botPays() ? w.onlyBot : w.onlyFee}`;
+};
+
 /** The address, and what has arrived there. */
 const where: Screen = () => {
   const w = t().deposit;
   const wallet = state.wallet!;
   const { address } = wallet.depositAccount;
   const page = show(`${topRow({ back: needsArrow() })}
-    <h1 id="head">${w.head}</h1><p id="sub" class="sub">${w.how}</p>
+    <h1 id="head">${w.head}</h1><div id="sub" class="sub"></div>
     <div id="state" class="state" aria-live="polite"></div>
     <div id="where" class="where">
       <div class="qr" role="img" aria-label="${address}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
       <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
     </div>
-    <div id="only" class="notices">${remark('alert', w.only, 'warn')}<p id="looking" class="looking said" role="status"></p></div>
+    <div id="only" class="notices"><div id="usdt"></div><p id="looking" class="looking said" role="status"></p></div>
     <div id="second"><h2 class="part">${w.second}</h2><div class="card"><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div></div>
     <div class="foot" id="foot"></div>`);
   page.on('copy', () => copyText(address));
@@ -89,8 +98,8 @@ const where: Screen = () => {
   let contracts: string | undefined;
   /** Something still has to be sent to the address: the money, or the BNB for its fee. */
   let needed = true;
-  /** The person can say who pays that fee. */
-  let offered = false;
+  /** Whether the permission is there that costs a fee. The next look says it for certain. */
+  let given: boolean | undefined;
   /**
    * A coin is moved out of an ordinary address only with its permission, and giving that costs a
    * fee once, in BNB. A bot with a gas helper can pay it. But then everybody can see that this
@@ -98,11 +107,12 @@ const where: Screen = () => {
    */
   let fee: 'open' | 'own' | 'refused' | { paidAt: number } = 'open';
   const feeNote = (s: DepositState): string => {
-    if (fee === 'open' && !(botWatches() && state.me?.paysGas)) fee = 'own';
+    if (fee === 'open' && !botPays()) fee = 'own';
     if (typeof fee === 'object' && ago(fee.paidAt) > BOT_PAYS_MS) fee = 'refused';
-    if (fee === 'open') return remark('wait', w.gasOffer, 'warn');
-    if (typeof fee === 'object') return remark('wait', w.gasSent, 'warn');
-    return remark('wait', `${fee === 'refused' ? `${w.gasNot} ` : ''}${w.gas(atLeast(s.approvalCost * 2n, 18, 6))}`, 'warn');
+    if (typeof fee === 'object') return note('wait', w.gasSent, { sub: w.gasSentSub });
+    if (fee !== 'open') return note('wait', fee === 'refused' ? w.gasNot : w.gasHead, { sub: w.gas(atLeast(s.approvalCost * 2n, 18, 6)), kind: 'warn' });
+    const way = (id: string, title: string, sub: string) => `<button id="${id}" class="row"><span><b>${title}</b><small>${sub}</small></span>${icon('chev', 18)}</button>`;
+    return `<h2 class="part">${w.gasAsk}</h2><p class="said">${w.gasWhy}</p>${group([way('bot', w.gasBot, w.gasBotSub), way('own', w.gasOwn, w.gasOwnSub)])}`;
   };
   page.acts({
     move: () => move?.(),
@@ -130,12 +140,13 @@ const where: Screen = () => {
     seen = { arrived, html };
     page.fill('state', trouble + html);
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
-    page.fill('sub', arrived ? w.still : w.how);
+    page.fill('sub', arrived ? w.still : nums([w.how, w.then]));
+    page.fill('usdt', remark('alert', onlyThis(given), 'warn'));
     page.el('where').classList.toggle('gone', !needed);
     // "Only USDT" would contradict the word on the BNB that has to follow it.
     page.el('only').classList.toggle('gone', !!arrived);
     page.el('second').classList.toggle('gone', !!arrived);
-    page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : offered ? pill('bot', w.gasBot) + pill('own', w.gasOwn, 'soft') : '');
+    page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : '');
   };
   const look = async (): Promise<number> => {
     try {
@@ -151,7 +162,7 @@ const where: Screen = () => {
       const html = !there ? '' : no ? failure(no) : short ? feeNote(s) : lastWord(`${arrived} ${CASH_SYMBOL}`);
       page.fill('looking', `<i></i>${w.nothing}`);
       contracts = contractsIn(no);
-      offered = short && !no && fee === 'open';
+      given = s.allowance > 0n;
       needed = !there || (short && !no && (fee === 'own' || fee === 'refused'));
       move = there && !short && !no ? () => moveIn(token, s.tokenBalance, permission) : undefined;
       draw({ arrived, html });
@@ -167,6 +178,7 @@ const where: Screen = () => {
     // Soon again while the fee is on its way.
     return typeof fee === 'object' && !move ? 2000 : 7000;
   };
+  draw(seen);
   const again = repeat(page, look);
 };
 

@@ -11,7 +11,7 @@ import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { initSdkNode } from '../src/core/sdk-node.js';
 import { signedBy } from '../src/core/request.js';
-import { isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
+import { addressInCode, isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -95,6 +95,22 @@ describe('sending out of the hidden account', () => {
     expect(parseDestination('0x55d3')).toBeNull();
     expect(parseDestination(pay.slice(0, -2))).toBeNull();
     expect(parseDestination('hello')).toBeNull();
+  });
+
+  it('finds the address in a QR code, however the wallet of the other person writes it', () => {
+    const [to, coin] = ['0x1111111111111111111111111111111111111111', usdt.address];
+    for (const code of [to, ` ${to}\n`, ` ethereum:${to}@56\n`, `ethereum:${to}`, `ethereum:pay-${to}`, `ethereum:${to}@56`, `ethereum:${to}@0x38`, `ETHEREUM:${to}@56?value=1e18`, `ethereum:${coin}@56/transfer?address=${to}&uint256=5e18`, `ethereum:${coin}/transfer?uint256=1&address=${to}`]) {
+      expect(addressInCode(code, 56), code).toBe(to);
+    }
+    const pay = payAddressOf(keyringFromSeed(newSeed()));
+    expect(addressInCode(pay, 56)).toBe(pay);
+  });
+
+  it('takes no address out of a code that means something else: another chain, another call, another thing', () => {
+    const [to, coin] = ['0x1111111111111111111111111111111111111111', usdt.address];
+    for (const code of [`ethereum:${to}@1`, `ethereum:${to}@bnb`, `ethereum:${coin}@1/transfer?address=${to}`, `ethereum:${coin}@56/approve?address=${to}&uint256=1`, `ethereum:${coin}@56/transfer?uint256=1`, `https://example.org/?a=${to}`, 'bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', '']) {
+      expect([addressInCode(code, 56), parseDestination(addressInCode(code, 56))], code).toEqual([code, null]);
+    }
   });
 
   it('knows the addresses that never give money back', () => {

@@ -361,6 +361,25 @@ describe('mini app server', () => {
     expect(store.user(7).lang).toBe('en');
   });
 
+  it('shows the phone what was planned in the chat, and calls off just one of it for whoever asked for it', async () => {
+    await call(183, 'account', account().body);
+    await call(184, 'account', account().body);
+    for (const words of ['buy 5 pepe every day at 9', 'buy 10 bnb every monday at 18:30', 'tell me when bnb hits 1000']) await engine.onText(183, words);
+    await engine.onText(184, 'buy 5 pepe every day at 9');
+    const { plans, alerts } = (await call(183, 'me')).body;
+    expect([plans.map((p: any) => [p.symbol, p.amount]), alerts]).toEqual([[['PEPE', 5], ['WBNB', 10]], [{ id: expect.any(String), symbol: 'WBNB', when: 'above', price: 1000 }]]);
+    // By how much the bot is late each time is what hides the rhythm. It stays there.
+    expect(JSON.stringify(plans)).not.toMatch(/late|askedAt|order/);
+    const drop = async (id: unknown, who = 183) => {
+      const { status, body } = await call(who, 'planned', { drop: id });
+      return [status, body.plans.length, body.alerts.length];
+    };
+    // Somebody else's, one that never was, and no name at all.
+    expect([await drop(plans[0].id, 184), await drop('nothing'), await drop(undefined), await drop({ id: plans[0].id })]).toEqual([[200, 1, 0], [200, 2, 1], [200, 2, 1], [200, 2, 1]]);
+    expect([await drop(plans[0].id), await drop(plans[0].id), await drop(alerts[0].id)]).toEqual([[200, 1, 1], [200, 1, 1], [200, 1, 0]]);
+    expect([store.user(183).plans!.map((p) => p.symbol), store.user(183).alerts, store.user(184).plans!.length]).toEqual([['WBNB'], [], 1]);
+  });
+
   it('says which of the person’s own limits a buy on the phone would go over, for each kind of money by itself', async () => {
     await call(174, 'settings', { lang: 'en', rules: { maxPerTrade: 30, maxPerDay: 40 } });
     const over = async (spend: unknown, practice?: boolean) => (await call(174, 'limit', { spend, practice })).body;

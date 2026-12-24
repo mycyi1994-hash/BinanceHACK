@@ -49,6 +49,20 @@ export function inPublic(past: Step[]): Step[] {
   });
 }
 
+/** Where money was sent from this phone, the latest first, each place once with its last time. Older notes have hidden accounts only in short, and nothing can be sent there. */
+export function paidBefore(past: Step[]): Array<{ to: string; step: Step }> {
+  const notes = all();
+  const found = new Map<string, { to: string; step: Step }>();
+  for (const step of [...past].reverse()) {
+    const to = step.hash && notes[plain(step.hash)]?.to;
+    if (to && !to.includes('…') && !found.has(to.toLowerCase())) found.set(to.toLowerCase(), { to, step });
+  }
+  return [...found.values()];
+}
+
+/** Whether this phone has moved money out of the ordinary address of this account before. The permission for that is given once. */
+export const movedIn = (of: string): boolean => Object.values(all()).some((n) => n?.kind === 'deposit' && n.of === of);
+
 /** Forgets what was noted about the steps of one account, and what does not say whose it was. */
 export function dropNotes(of: string): void {
   memory.write(KEY, Object.fromEntries(Object.entries(all()).filter(([, n]) => n?.of && n.of !== of)));

@@ -1,5 +1,5 @@
 // What an account holds at the prices of now: the figures behind the balance on the home screen.
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, tokenCalled, tradableTokens } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, numberOf, tokenCalled, tradableTokens } from '../../src/core/config';
 import type { Market } from '../../src/core/market';
 import type { Balances } from './purse';
 
@@ -28,6 +28,12 @@ export const moversOf = (chain: ChainSettings, market: Record<string, Market>, m
     .flatMap((token) => (token.symbol !== CASH_SYMBOL && market[token.symbol]?.day !== undefined ? [{ symbol: token.symbol, token, ...market[token.symbol] }] : []))
     .sort((a, b) => Math.abs(b.day!) - Math.abs(a.day!))
     .slice(0, most);
+
+/** What so much of a coin has cost, the fee for buying it included. Nothing where that is not known for certain. */
+export function costOf({ costs, owned }: Pick<Balances, 'owned' | 'costs'>, token: TokenInfo, much: number): number | undefined {
+  const all = costs.get(token.symbol);
+  return all && all * Math.min(1, much / numberOf(owned.get(token.symbol) ?? 0n, token));
+}
 
 export interface Picture {
   /** Cash first, then the most valuable. */

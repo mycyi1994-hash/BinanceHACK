@@ -2,6 +2,7 @@
 import type { Lang } from '../../src/core/lang';
 import type { Book } from '../../src/core/practice';
 import type { Rules } from '../../src/core/rules';
+import type { Plan, PriceAlert } from '../../src/core/schedule';
 import type { Kept } from './keys';
 import type { PracticeWallet } from './practice';
 import type { Purse } from './purse';
@@ -21,6 +22,9 @@ export interface Me {
   covered: boolean;
   /** The bot is going to say when it is a better moment to trade. */
   waiting: boolean;
+  /** What was asked for in the chat: buys that the bot proposes when their time comes, and prices at which it writes. */
+  plans?: Array<Omit<Plan, 'late' | 'askedAt' | 'order'>>;
+  alerts?: Array<Pick<PriceAlert, 'id' | 'symbol' | 'when' | 'price'>>;
   /** The bot can pay the one network fee of a deposit address, if the person wants that. */
   paysGas: boolean;
   /** Coins that AnomaPay has put on its list, or taken off it, since this version was made. See `withCoins`. */

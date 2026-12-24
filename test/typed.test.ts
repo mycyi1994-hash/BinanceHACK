@@ -1,9 +1,10 @@
 // What people type, paste and tap on the phone: amounts, links from the chat, the 24 words. The
 // rule for all of it is that nothing is guessed, and that what is shown is what is used.
 import { describe, expect, it } from 'vitest';
-import { Amount, sharesOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
+import { wordlist } from '@scure/bip39/wordlists/english';
+import { Amount, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { wishOf } from '../miniapp/src/links.js';
-import { finishedWordsIn, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
+import { finishedWordsIn, proposed, putWord, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
 import { cash, held, price } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
@@ -87,6 +88,15 @@ describe('an amount', () => {
     expect(shares(units('0.05'), usdt)[2]).toEqual(['Nearly all', '0']);
   });
 
+  it('of money is offered in round sums that half the world types, and all of it where that makes sense', () => {
+    const sums = (all?: bigint) => sumsOf(usdt, all).map((q) => [q.n, q.text, exactUnits(q.units, usdt.decimals)]);
+    const round = [[5, '5', '5'], [10, '10', '10'], [25, '25', '25'], [50, '50', '50']];
+    expect(sums()).toEqual(round);
+    expect(sums(units('33.95'))).toEqual([...round, [100, 'All', '33.95']]);
+    // Even when there is nothing: then all of it is nothing.
+    expect(sums(0n).at(-1)).toEqual([100, 'All', '0']);
+  });
+
   it('means everything when somebody types all they have, because the fee has to come out of it', () => {
     const entry = (keys: string) => ({ amount: typed(keys), have: units('50'), quick: [], about: () => '' });
     expect(wantedOf(entry('50'))).toBe('all');
@@ -154,6 +164,44 @@ describe('the 24 words', () => {
     expect(['', 'ab', 'abandn', 'above abandn', '1. above 2. bridg'].map(slip)).toEqual(Array(5).fill(undefined));
     for (const text of ['abandn ', 'abandn,', 'abandn\n', 'abandn 2', 'abandn/', '"abandn"']) expect(slip(text), text).toEqual({ place: 1, word: 'abandn' });
     expect(slip('1. above 2. abandn 3. c')).toEqual({ place: 2, word: 'abandn' });
+  });
+
+  it('need not be typed to their end: from the third letter on there are words to choose from', () => {
+    expect(['ab', 'abo', 'act', '1. above 2. brid', 'ABOVE BRIG', 'above', 'above '].map((x) => proposed(x))).toEqual([
+      { place: 1, words: [] }, { place: 1, words: ['about', 'above'] }, { place: 1, words: ['action', 'actor', 'actress'] }, { place: 2, words: ['bridge'] }, { place: 2, words: ['bright'] }, { place: 1, words: [] }, { place: 1, words: [] },
+    ]);
+    // Many note the first four letters only. They tell all words of the list apart.
+    const long = wordlist.filter((w) => w.length > 4);
+    expect(long.filter((w) => proposed(w.slice(0, 4)).words[0] !== w)).toEqual([]);
+  });
+
+  it('are proposed for the word at the cursor, wherever that is', () => {
+    expect(proposed('above bri candy', 9)).toEqual({ place: 2, words: ['brick', 'bridge', 'brief'] });
+    // Inside a word, between two of them and behind one that is finished, nobody is waiting for one.
+    expect([proposed('above bridge candy', 9), proposed('above  candy', 6), proposed('act ')].map((p) => p.words)).toEqual([[], [], []]);
+  });
+
+  it('are proposed for a slip of the pen: what somebody may have meant, the likeliest first', () => {
+    for (const [typed, meant] of [['brigde ', 'bridge'], ['abandn ', 'abandon'], ['recieve ', 'receive'], ['zebraa ', 'zebra'], ['canddy ', 'candy'], ['vandy ', 'candy'], ['reciev', 'receive']]) expect(proposed(typed).words[0], typed).toBe(meant);
+    // A short word is like very many others, so there only one slip is forgiven.
+    expect([proposed('zzo ').words, proposed('ovn ').words]).toEqual([['zoo'], ['oven', 'own']]);
+    // What begins like it comes first, and nothing is proposed twice.
+    expect([proposed('acti ').words, proposed('abov ').words]).toEqual([['action', 'act'], ['above']]);
+    // The first slip comes before the word that is just being typed.
+    expect(proposed('above abandn bri')).toEqual({ place: 2, words: ['abandon'] });
+    // Nothing is like this, and it takes no time to find that out.
+    expect([proposed('xyzzyx ').words, proposed(`${'a'.repeat(200_000)} `).words]).toEqual([[], []]);
+  });
+
+  it('go in place of what was typed, and the cursor stands ready for the next one', () => {
+    /** The text with the cursor in it. */
+    const put = (typed: string, place: number, word: string) => {
+      const { text, cursor } = putWord(typed, place, word);
+      return `${text.slice(0, cursor)}|${text.slice(cursor)}`;
+    };
+    expect([put('1. above 2. brigde ', 2, 'bridge'), put('above bri', 2, 'bridge'), put('above bri\ncandy', 2, 'bridge'), put('abv, bridge', 1, 'above')]).toEqual(['1. above 2. bridge |', 'above bridge |', 'above bridge\n|candy', 'above,| bridge']);
+    // Letters as a Japanese keyboard writes them count as one word each, as they do when they are read.
+    expect(put('ａｂｏｖｅ brig', 2, 'bridge')).toBe('above bridge |');
   });
 });
 

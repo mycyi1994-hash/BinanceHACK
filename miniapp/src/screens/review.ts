@@ -11,6 +11,7 @@ import { sharesOf } from '../amount';
 import { askSoon } from '../bot';
 import { now } from '../clock';
 import { orderNow, titleOf } from '../closing';
+import { costOf } from '../holdings';
 import { start, unsettled } from '../job';
 import { type OrderView, type Prepared, executeTrade, gapOf, prepareOrder, prepareTrade, renew } from '../live';
 import { log } from '../log';
@@ -21,7 +22,7 @@ import { askToBeTold, countedFor, marketSoon, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, explain, raw, reassure } from '../trouble';
-import { type PillKind, coin, esc, figure, fit, glance, group, icon, kv, label, leg, owned, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
+import { type PillKind, coin, esc, figure, fit, glance, group, icon, kv, label, leg, outcomeOf, owned, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { logSheet, toChat } from './message';
@@ -152,6 +153,8 @@ export const review = (ask: Ask): Screen => () => {
   /** What a stranger could make of this step. */
   let found: Foresight | undefined;
 
+  /** Of a sale: what the coins had cost, those that go for the fee included. */
+  const cost = () => (p && side === 'sell' ? costOf(p.balances, p.sell, p.given + p.feeGiven) : undefined);
   const gap = () => (p && market ? gapOf(p, market) : 0);
   /** What comes back, next to what the market's price would bring. With pretend money the two are the same. */
   const against = () => {
@@ -211,7 +214,7 @@ export const review = (ask: Ask): Screen => () => {
     const none = !p && said !== '';
     page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck}</p>`);
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    page.fill('rows', none ? '' : group([kv(w.fee, p ? `${small(p.feeGiven, give)}\u00a0· ${share(p.feeGiven / p.given)}` : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5))]));
+    page.fill('rows', none ? '' : group([kv(w.fee, p ? `${small(p.feeGiven, give)}\u00a0· ${share(p.feeGiven / p.given)}` : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '']));
     page.el('paper').classList.toggle('gone', none);
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();
@@ -298,7 +301,7 @@ export const review = (ask: Ask): Screen => () => {
     start(
       {
         what: { kind: side, paid: { symbol: d.sell.symbol, amount: d.given }, got: { symbol: d.buy.symbol, amount: d.received } },
-        practice, order: order?.id, fee: d.feeGiven, found: found?.found, account: practice ? undefined : state.wallet!.payAddress, again: ask.order ? ask.again : review(ask),
+        practice, order: order?.id, fee: d.feeGiven, found: found?.found, cost: cost(), account: practice ? undefined : state.wallet!.payAddress, again: ask.order ? ask.again : review(ask),
       },
       (step, options) => (practice && order ? (money as PracticeWallet).approve(order.id, step, options) : executeTrade(money, d, step, options)),
     );

@@ -1,10 +1,9 @@
 // Buying and selling: how much, of what. The price comes on the next screen.
 import { type Coin, coinLabel, coinOf, shelfOf } from '../../../src/core/coins';
-import { CASH_SYMBOL, numberOf, toUnits, tradableTokens } from '../../../src/core/config';
+import { CASH_SYMBOL, numberOf, tradableTokens } from '../../../src/core/config';
 import { held, percent, price } from '../../../src/core/format';
-import { ROUND_AMOUNTS } from '../../../src/core/hiding';
 import { lastTrade } from '../../../src/core/trail';
-import { Amount, type Entry, attachEntry, entryHtml, sharesOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
 import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, marketOf } from '../session';
@@ -79,7 +78,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const entry: Entry = {
       amount: typed,
       have,
-      quick: buying ? ROUND_AMOUNTS.map((n) => ({ n, text: String(n), units: toUnits(String(n), giving.decimals) })) : sharesOf(have, giving, now),
+      quick: buying ? sumsOf(giving) : sharesOf(have, giving, now),
       about: (n) => (n <= 0 ? '<span class="none">0</span>' : now === undefined ? wait(3) : now === null ? '<span class="none">—</span>' : `<small>≈</small>${buying ? figure(n / now, symbol) : figure(n * now, CASH_SYMBOL)}`),
     };
     const chosen = `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;

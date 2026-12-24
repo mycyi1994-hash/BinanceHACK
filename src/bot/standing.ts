@@ -234,6 +234,14 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     return { text: w.alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100) + (tokenOf(alert.symbol) ? '' : w.untraded), buttons: tradeButtons(u, alert.symbol) };
   }
 
+  /** A price alert or a scheduled buy that is no longer wanted. */
+  function drop(u: UserRecord, id: string): void {
+    store.update(u.id, (x) => {
+      x.alerts = x.alerts?.filter((a) => a.id !== id);
+      x.plans = x.plans?.filter((p) => p.id !== id);
+    });
+  }
+
   // ---------- scheduled buys ----------
 
   const nextTime = (u: UserRecord, time: PlanTime) => ({ nextAt: nextDue(time, zone(u), clock()), late: Math.floor(random() * SPREAD_MS) });
@@ -363,5 +371,5 @@ export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering,
     return offer;
   }
 
-  return { tick, moments, alerts, pickAlertLine, setAlert, instead, plans, planNext, offerPlan };
+  return { tick, moments, alerts, pickAlertLine, setAlert, instead, drop, plans, planNext, offerPlan };
 }

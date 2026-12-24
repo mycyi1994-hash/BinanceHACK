@@ -54,6 +54,7 @@ const LOOKS: Record<string, object[]> = {
   'POST /api/wait': [{}, { order: 'x' }],
   'POST /api/record': [{}],
   'POST /api/unwatch': [{}],
+  'POST /api/planned': [{}, { drop: 'x' }],
   'POST /api/sync': [{}, { id: 'a', ago: 0, state: 'done', got: { symbol: 'USDT', amount: 50 } }],
   'POST /api/limit': [{ spend: 5000 }, { spend: 5000, practice: true }],
   'POST /api/gas': [{}],

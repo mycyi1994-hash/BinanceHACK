@@ -1,11 +1,11 @@
 // The 24 words: showing them, checking that they were written down right, and typing them back in.
 // They are drawn only while they are on the screen, and never sent, copied or stored anywhere.
-import { finishedWordsIn, oddWord, seedToWords, wordsIn, wordsToSeed } from '../../../src/core/backup';
+import { finishedWordsIn, oddWord, proposed, putWord, seedToWords, wordsIn, wordsToSeed } from '../../../src/core/backup';
 import { type Screen, back, go, needsArrow, readOut, restart, show } from '../nav';
 import { openWallet, setWordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
-import { esc, fit, icon, pill, remark, topRow } from '../ui';
+import { esc, fit, grow, icon, pill, remark, topRow } from '../ui';
 import { deposit } from './deposit';
 import { home } from './home';
 import { opened } from './welcome';
@@ -16,8 +16,8 @@ export const words = (first = false): Screen => () => {
   // Under the glass there is nothing: the words come into the page when somebody asks for them.
   const list = (known?: string[]) => `<div class="words"><ol${known ? '' : ' aria-hidden="true"'}>${Array.from({ length: 24 }, (_, i) => `<li><i class="num">${i + 1}</i><span>${known ? esc(known[i]) : '·····'}</span></li>`).join('')}</ol>
     ${known ? '' : `<button class="veil" data-do="show">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub} ${w.only}</p>
-    <div id="list">${list()}</div>
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
+    <div id="list">${list()}</div><p class="said below">${w.only}</p>
     <div class="foot" id="foot">${pill('show', w.show)}${first ? pill('later', t().later, 'bare') : ''}</div>`);
   const later = () => restart(home, undefined, 'forward');
   page.acts({
@@ -99,41 +99,65 @@ const right = (first: boolean): Screen => () => {
   page.on('add', () => restart(home, deposit, 'forward'));
 };
 
-/** Typing 24 words back in. What was typed stays while the person looks something up, and goes with this screen. */
+/**
+ * Typing 24 words back in. What was typed stays while the person looks something up, and goes with
+ * this screen. All of the words come from one list, so they need not be typed to the end, and for a
+ * slip of the pen there is a guess at what was meant.
+ */
 export function restore(): Screen {
   let typed = '';
   return () => {
     const w = t().restore;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
       ${state.wallet ? `<div class="notices">${remark('alert', w.aside, 'warn')}<button id="see" class="link">${w.seeWords}${icon('chev', 16)}</button></div>` : ''}
-      <textarea id="words" class="field below" rows="6" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>
-      <p class="said below num" id="count"></p><p id="hint" class="hint below" role="alert"></p>
+      <div class="ask counted"><textarea id="words" class="field" rows="6" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>
+        <p class="said num" id="count"></p></div>
+      <p id="hint" class="hint below" role="alert"></p><div id="near" class="chips" role="group" aria-label="${w.near}"></div>
       <div class="foot">${pill('go', w.go)}</div>`);
     const field = page.el<HTMLTextAreaElement>('words');
     // Said once: a line that is written again and again is read out again and again.
     const say = (what: string) => {
       if (page.el('hint').textContent !== what) page.el('hint').textContent = what;
     };
-    const odd = (list: string[]) => {
-      const one = oddWord(list);
-      return one ? w.badWord(one.place, one.word) : '';
+    /** Names the first slip of the pen, and lies the words to choose from below. False when there is no slip. */
+    const help = (text: string): boolean => {
+      const slip = oddWord(finishedWordsIn(text));
+      const { place, words: near } = proposed(text, field.selectionStart);
+      say(slip ? `${w.badWord(slip.place, slip.word)}\n${near.length ? w.meant : w.spell}` : '');
+      page.fill('near', near.map((x) => `<button class="chip" data-do="take" data-with="${place} ${x}">${x}</button>`).join(''));
+      return !!slip;
     };
     const count = () => {
       typed = field.value;
+      grow(field);
       const n = wordsIn(typed).length;
       page.el('count').textContent = w.count(n);
-      // A slip of the pen is named as soon as the word is finished, not after all 24.
-      say(odd(finishedWordsIn(typed)));
+      // A slip is named as soon as the word is finished, not after all 24.
+      help(typed);
       page.el<HTMLButtonElement>('go').disabled = n !== 24;
     };
     field.addEventListener('input', count);
     count();
+    // The keyboard stays where it is while a word is taken.
+    page.el('near').addEventListener('pointerdown', (e) => e.preventDefault());
+    page.acts({
+      take: (what) => {
+        const [place, word] = what.split(' ');
+        const { text, cursor } = putWord(field.value, Number(place), word);
+        field.value = text;
+        field.focus();
+        field.setSelectionRange(cursor, cursor);
+        buzz('pick');
+        count();
+      },
+    });
     page.on('see', () => go(words()));
     page.on('go', async () => {
       const seed = wordsToSeed(field.value);
       if (!seed) {
         buzz('error');
-        say(odd(wordsIn(field.value)) || w.bad);
+        // The last word counts now, even with nothing behind it.
+        if (!help(`${field.value} `)) say(w.bad);
         return;
       }
       await openWallet(seed);

@@ -50,6 +50,58 @@ export function oddWord(words: string[]): { place: number; word: string } | unde
   return at < 0 ? undefined : { place: at + 1, word: words[at] };
 }
 
+/** How many slips of the pen lie between two words: a letter too many, one too few, another one, or two that changed places. */
+function slips(a: string, b: string): number {
+  let before: number[] = [];
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+    }
+    [before, row] = [row, next];
+  }
+  return row[b.length];
+}
+
+const MOST = 3;
+/**
+ * Words of the list that somebody may mean by one that is not in it. First those that begin like
+ * it: some note only the first four letters, which are enough to tell all of the words apart.
+ */
+function meant(word: string): string[] {
+  const within = word.length < 5 ? 1 : 2;
+  // By length first: what was pasted may be one endless word.
+  const close = wordlist.filter((w) => Math.abs(w.length - word.length) <= within).map((w) => ({ w, off: slips(word, w) })).filter((x) => x.off <= within).sort((a, b) => a.off - b.off);
+  return [...new Set([...beginning(word), ...close.map((x) => x.w)])].slice(0, MOST);
+}
+const beginning = (start: string): string[] => wordlist.filter((w) => w !== start && w.startsWith(start));
+
+/**
+ * What to propose to somebody who is typing their words in, and for which of them (from 1). A word
+ * that is in no list comes first. Otherwise it is the one in front of the cursor, from its third
+ * letter on.
+ */
+export function proposed(text: string, cursor = text.length): { place: number; words: string[] } {
+  const slip = oddWord(finishedWordsIn(text));
+  if (slip) return { place: slip.place, words: meant(slip.word) };
+  const [before, after] = [text.slice(0, cursor), text.slice(cursor)];
+  const typed = wordsIn(before);
+  const word = /\p{L}$/u.test(before) && !/^\p{L}/u.test(after) ? typed.at(-1)! : '';
+  if (word.length < 3) return { place: typed.length, words: [] };
+  const words = beginning(word).slice(0, MOST);
+  return { place: typed.length, words: words.length || KNOWN.has(word) ? words : meant(word) };
+}
+
+/** The text with another word in that place, and where the cursor goes then: behind it, ready for the next one. */
+export function putWord(typed: string, place: number, word: string): { text: string; cursor: number } {
+  const text = typed.normalize('NFKC');
+  const old = [...text.matchAll(/\p{L}+/gu)][place - 1];
+  const rest = text.slice(old.index + old[0].length) || ' ';
+  return { text: text.slice(0, old.index) + word + rest, cursor: old.index + word.length + 1 };
+}
+
 /** Returns the seed, or null when the words are not a valid 24-word backup. */
 export function wordsToSeed(text: string): Uint8Array<ArrayBuffer> | null {
   const words = wordsIn(text);

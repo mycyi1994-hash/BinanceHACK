@@ -22,6 +22,8 @@ export interface Step {
   /** What was paid includes AnomaPay's fee: that is all the account's own records tell. */
   withFee?: boolean;
   got?: Leg;
+  /** Of a practice sale: what the coins had cost. A real account works that out from all its records, see `costOfSold`. */
+  cost?: number;
   /** The transaction on BNB Chain, when it is known. */
   hash?: string;
   /** Of money that came in or left, when it is known: whether an ordinary address is at the other end, in the open. */

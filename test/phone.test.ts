@@ -330,8 +330,13 @@ describe('the account on this phone', () => {
     const app = await open();
     const a = await app.newAccount();
     app.setWordsChecked();
+    expect(app.lastOpen(a)).toBeUndefined();
+    const change = Date.now();
     const b = await app.secondAccount();
     expect(b.payAddress).not.toBe(a.payAddress);
+    // Addresses tell nobody which account is which. The day each was open last does.
+    expect(app.lastOpen(a)).toBeGreaterThanOrEqual(change);
+    expect(app.lastOpen(b)).toBeUndefined();
     expect(app.wordsChecked()).toBe(false);
     app.setWordsChecked();
     const rest = async () => (await app.otherAccounts()).wallets;
@@ -345,8 +350,14 @@ describe('the account on this phone', () => {
     for (const w of [a, b]) app.expectMoney(w.payAddress);
     for (const name of ['spent', 'coming', 'handed', 'seen', 'on-its-way']) kept.set(`${name}-v1-${tail}`, '{}');
     kept.set('notes-v1', JSON.stringify({ one: { kind: 'trade', at: 1, of: tail }, two: { kind: 'trade', at: 2, of: others }, old: { kind: 'trade', at: 0 } }));
+    expect(app.lastOpen(b)).toBeGreaterThanOrEqual(app.lastOpen(a)!);
     await app.removeAccount(a);
     expect(app.state.wallet).toBeNull();
+    expect([app.lastOpen(a), typeof app.lastOpen(b)]).toEqual([undefined, 'number']);
+    const noted = kept.get('put-aside-v1')!;
+    kept.set('put-aside-v1', noted.replace(/:\d+/, ':"soon"'));
+    expect([kept.get('put-aside-v1'), app.lastOpen(b)]).toEqual([expect.stringContaining('soon'), undefined]);
+    kept.set('put-aside-v1', noted);
     expect([...kept].filter(([name, value]) => `${name}${value}`.includes(tail))).toEqual([]);
     expect(Object.keys(JSON.parse(kept.get('notes-v1')!))).toEqual(['two']);
     expect(kept.has(`expecting-v1-${others}`)).toBe(true);

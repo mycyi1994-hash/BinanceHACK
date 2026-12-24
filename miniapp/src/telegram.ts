@@ -18,11 +18,14 @@ interface TelegramWebApp {
   initData: string;
   initDataUnsafe?: { user?: { id?: number; first_name?: string; username?: string; language_code?: string } };
   colorScheme?: 'light' | 'dark';
+  platform?: string;
   isVersionAtLeast(version: string): boolean;
   ready(): void;
   expand(): void;
   close(): void;
   openLink(url: string): void;
+  /** The window closes once the answer is `true`. */
+  showScanQrPopup?(o: { text?: string }, read: (text: string) => boolean): void;
   onEvent(event: string, fn: () => void): void;
   setHeaderColor(color: string): void;
   setBackgroundColor(color: string): void;
@@ -112,6 +115,11 @@ export function openLink(url: string): void {
   if (inTelegram) tg!.openLink(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
+
+/** Telegram on a phone has a window that reads QR codes. Elsewhere a press would do nothing at all. */
+export const canScan = (): boolean => inTelegram && /^(ios|android)/.test(tg!.platform ?? '') && tg!.isVersionAtLeast('6.4') && Boolean(tg!.showScanQrPopup);
+/** Opens it. `read` gets what stands in the first code that it sees. */
+export const scanCode = (hint: string, read: (text: string) => void) => since('6.4', (t) => t.showScanQrPopup?.({ text: hint }, (text) => (read(text), true)));
 
 /** The places Telegram offers for keeping something on this phone, the better one first. Older apps have none. */
 export function telegramStores(): Array<['secure' | 'device', TelegramStorage]> {
