@@ -1,8 +1,8 @@
 // A trade before it is signed: the exact amounts, AnomaPay's real price and the fee. The trade
 // screen and an order from the chat both end up here, with real or with pretend money.
 import type { SwapQuote } from '../../src/core/anomapay';
-import { type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, toUnits } from '../../src/core/config';
-import type { Balances, Done, Purse, SendOptions, Step, Wanted } from './purse';
+import { type TokenInfo, CASH_SYMBOL, cashToken, fromUnits, numberOf, toUnits } from '../../src/core/config';
+import type { Balances, Done, Progress, Purse, SendOptions, Wanted } from './purse';
 import { Trouble } from './trouble';
 
 export interface OrderView {
@@ -40,10 +40,10 @@ export interface Prepared {
 /** The two tokens of a trade of `symbol` against cash. The balance has to be read before: in practice, the bot names with it the coins that are new to this app. */
 async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promise<{ sell: TokenInfo; buy: TokenInfo }> {
   const chain = await purse.chain();
-  const cash = purse.token(chain, CASH_SYMBOL);
-  const coin = purse.token(chain, symbol);
-  // Still on the list, or once known from it, but nobody trades it there at the moment.
-  if (!coin.swapProviders.length) throw new Trouble({ code: 'listed', coin: symbol });
+  const cash = cashToken(chain);
+  const coin = chain.tokens.find((t) => t.symbol === symbol);
+  // Gone from the list, or still on it while nobody trades it there.
+  if (!coin?.swapProviders.length) throw new Trouble({ code: 'listed', coin: symbol });
   return side === 'buy' ? { sell: cash, buy: coin } : { sell: coin, buy: cash };
 }
 
@@ -85,7 +85,7 @@ export function gapOf(p: Prepared, price: number): number {
 }
 
 /** Signs and sends. `options.accepted` is called once AnomaPay has taken it; the rest happens on AnomaPay's side. */
-export async function executeTrade(purse: Purse, p: Prepared, step: Step, options: SendOptions = {}): Promise<Done & { received: number }> {
+export async function executeTrade(purse: Purse, p: Prepared, step: Progress, options: SendOptions = {}): Promise<Done & { received: number }> {
   const done = await purse.swap(p.sell, p.buy, p.sellAmount, p.quote, p.balances.unspent, step, { shownFee: p.fee, ...options });
   return { ...done, received: done.received ?? p.received };
 }

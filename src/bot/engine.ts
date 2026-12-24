@@ -30,9 +30,7 @@ import { standing } from './standing.js';
 import { underWay } from './under-way.js';
 
 export type { EngineOptions } from './desk.js';
-export type { Ask } from './ordering.js';
-export type { OrderWord, StepWord } from './phone-news.js';
-export type { Button, Reply, Word } from './reply.js';
+export type { Button, Reply } from './reply.js';
 
 type Phone = ReturnType<typeof phoneNews>;
 

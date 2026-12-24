@@ -1,5 +1,5 @@
 // What an account holds at the prices of now: the figures behind the balance on the home screen.
-import { type ChainSettings, type TokenInfo, CASH_SYMBOL, exactUnits, numberOf, tokenCalled, tradableTokens } from '../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, numberOf, tokenCalled, tradableTokens } from '../../src/core/config';
 import type { Market } from '../../src/core/market';
 import type { Balances } from './purse';
 
@@ -52,8 +52,8 @@ export function pictureOf(chain: ChainSettings, { owned, costs }: Pick<Balances,
   const holdings = [...owned].flatMap(([symbol, units]): Holding[] => {
     const token = tokenCalled(chain, symbol);
     if (!token || units <= 0n) return [];
-    const amount = Number(exactUnits(units, token.decimals));
-    const has = { symbol, token, units, amount, free: Math.min(amount, Number(exactUnits(usable.get(symbol) ?? 0n, token.decimals))) };
+    const amount = numberOf(units, token);
+    const has = { symbol, token, units, amount, free: Math.min(amount, numberOf(usable.get(symbol) ?? 0n, token)) };
     if (symbol === CASH_SYMBOL) return [{ ...has, price: 1, value: amount }];
     const m = market[symbol];
     return [{ ...has, ...m, value: m && amount * m.price, cost: costs.get(symbol) }];

@@ -1,13 +1,16 @@
 // Typed sentences in the chat, from the words to what the bot does: what it asks back, what it
 // remembers of its own question, and what it never takes for an order.
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { planButton, timeOf } from '../src/bot/choosing.js';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { WORDS } from '../src/bot/texts.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import type { Intent } from '../src/core/orders.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
+import type { PlanTime } from '../src/core/schedule.js';
 
 const chain = chainOf(SNAPSHOT);
 const PEPE = findToken(chain, 'PEPE')!;
@@ -23,7 +26,7 @@ async function talk(o: Partial<EngineOptions> & { lang?: 'en' | 'ko'; practice?:
   let now = START;
   const { lang = 'en', practice = true, ...rest } = o;
   const store = new Store();
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', now: () => now, ...rest });
   engine.see(ME, lang);
   if (practice) await engine.onStart(ME, 'practice');
@@ -36,6 +39,41 @@ async function talk(o: Partial<EngineOptions> & { lang?: 'en' | 'ko'; practice?:
   };
   return { store, prices, engine, say, press, buy, wait: (ms: number) => (now += ms) };
 }
+
+describe('a practice order that is approved', () => {
+  it('is not made when the limits or the money no longer allow it, and says so', async () => {
+    for (const change of ['limit', 'money']) {
+      const { store, engine, say } = await talk();
+      const [card] = await say('buy 10 pepe');
+      store.update(ME, (u) => (change === 'limit' ? (u.rules.maxPerTrade = 5) : (u.practice!.cash = 2)));
+      const { ok, reply } = await engine.approvePractice(ME, card.card!);
+      expect([ok, store.order(card.card!)?.status]).toEqual([false, 'cancelled']);
+      expect(reply.text).toContain('changed after I showed this order');
+    }
+  });
+
+  it('never hides a fault of our own behind that', async () => {
+    const { store, engine, say } = await talk();
+    const [card] = await say('buy 10 pepe');
+    const broken = vi.spyOn(WORDS.en, 'receipt').mockImplementation(() => {
+      throw new TypeError('a fault');
+    });
+    await expect(engine.approvePractice(ME, card.card!)).rejects.toThrow('a fault');
+    broken.mockRestore();
+    // The trade was made, and the order does not say otherwise.
+    expect([store.order(card.card!)?.status, store.user(ME).practice!.cash < 90]).toEqual(['filled', true]);
+  });
+
+  it('is only told as "too little money" when that is the reason', async () => {
+    const { store, engine } = await talk();
+    // Two cents are there, and the fee alone is more.
+    store.update(ME, (u) => (u.practice!.cash = 0.02));
+    expect(await engine.practiceTrade(ME, 'buy', 'PEPE', 0.02)).toEqual({ error: 'not-enough' });
+    expect(await engine.practiceSend(ME, 'USDT', 0.02, true)).toEqual({ error: 'not-enough' });
+    store.update(ME, (u) => Object.assign(u.practice!, { cash: 100, positions: null }));
+    await expect(engine.practiceTrade(ME, 'buy', 'PEPE', 10)).rejects.toThrow(TypeError);
+  });
+});
 
 describe('a sentence the bot is not sure about', () => {
   it('is read back, and becomes an order only after a yes', async () => {
@@ -158,6 +196,29 @@ describe('the bot’s own question', () => {
     expect(store.user(ME).plans).toMatchObject([{ symbol: 'AAVE', amount: 7, every: 'week', weekday: 1, hour: 20 }]);
   });
 
+  it('and a button can carry any such time: every day, every week, every month', () => {
+    const at = { hour: 9, minute: 5 };
+    const times: PlanTime[] = [
+      { every: 'day', ...at },
+      ...[0, 3, 6].map((weekday): PlanTime => ({ every: 'week', weekday, ...at })),
+      ...[1, 15, 28].map((monthday): PlanTime => ({ every: 'month', monthday, ...at })),
+    ];
+    const codeOf = (time?: PlanTime) => planButton('PEPE', 10, time, 'p').split(':')[4];
+    expect(times.map(codeOf)).toEqual(['d-0905', 'w0-0905', 'w3-0905', 'w6-0905', 'm1-0905', 'm15-0905', 'm28-0905']);
+    expect(times.map((time) => timeOf(codeOf(time)))).toEqual(times);
+    // No button of the bot says any of these.
+    for (const code of [undefined, codeOf(), 'd', 'd-9', 'd0-0900', 'w-0900', 'w7-0900', 'm0-0900', 'm29-0900', 'd-2400', 'd-0960']) expect(timeOf(code), code).toBeUndefined();
+  });
+
+  it('stops at ten of them, and at twenty alerts, and says which number it was', async () => {
+    const { store, say } = await talk();
+    for (let hour = 1; hour <= 10; hour++) await say(`buy 5 pepe every day at ${hour}:00`);
+    expect(said(await say('buy 5 pepe every day at 11:00'))).toContain('up to 10 scheduled buys');
+    for (let i = 0; i < 20; i++) await say(`alert bnb ${1000 + i}`);
+    expect(said(await say('alert bnb 1100'))).toContain('up to 20');
+    expect([store.user(ME).plans!.length, store.user(ME).alerts!.length]).toEqual([10, 20]);
+  });
+
   it('about an alert takes a price or a move', async () => {
     const { store, say, press } = await talk();
     await press('alert:c:WBNB');
@@ -171,7 +232,7 @@ describe('the bot’s own question', () => {
 describe('what is never made into an order', () => {
   it('a buy "at" a price or "when" something happens: the bot sets an alert and says that it goes no further', async () => {
     const { store, say } = await talk();
-    const px = PRACTICE_PRICES.WBNB;
+    const px = MADE_UP_PRICES.WBNB;
     for (const text of [`buy bnb at ${Math.round(px * 0.9)}`, `sell bnb when it is above ${Math.round(px * 1.2)}`, 'buy pepe if it drops 10%']) {
       expect(said(await say(text)), text).toMatch(/^I never trade by myself\. I tell you as soon as the price is there, and then you decide\.\n\n(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n/);
     }
@@ -205,13 +266,33 @@ describe('an alert', () => {
     await say('tell me when bnb goes up 10 dollars');
     await say('tell me when link drops 5 dollars');
     await say('tell me when link drops to 5 dollars');
-    const near = PRACTICE_PRICES.LINK;
+    const near = MADE_UP_PRICES.LINK;
     await say(`tell me when link goes up ${Math.ceil(near * 1.5)} dollars`);
     const [bnb, link, to, up] = store.user(ME).alerts!;
-    expect(bnb.price).toBeCloseTo(PRACTICE_PRICES.WBNB + 10, 6);
+    expect(bnb.price).toBeCloseTo(MADE_UP_PRICES.WBNB + 10, 6);
     expect(link.price).toBeCloseTo(near - 5, 6);
     expect(to.price).toBe(5);
     expect(up.price).toBe(Math.ceil(near * 1.5));
+  });
+
+  it('is set once when it is asked for twice, although the price has moved a little, and twice for two different distances', async () => {
+    const { store, say, prices } = await talk();
+    const set = () => store.user(ME).alerts!.map((a) => Number((a.price - a.from).toFixed(6)));
+    await say('tell me when bnb goes up 10 dollars');
+    prices.set('WBNB', MADE_UP_PRICES.WBNB * 1.001);
+    await say('tell me when bnb goes up 10 dollars');
+    expect(set()).toEqual([10]);
+    await say('tell me when bnb goes up 12 dollars');
+    expect(set()).toEqual([10, 12]);
+    // From elsewhere it is another wish.
+    prices.set('WBNB', MADE_UP_PRICES.WBNB * 1.008);
+    await say('tell me when bnb goes up 10 dollars');
+    expect(set()).toEqual([10, 12, 10]);
+    await say('tell me when pepe goes up 10%');
+    prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.003);
+    await say('tell me when pepe goes up 10%');
+    await say('tell me when pepe goes up 10.3%');
+    expect(store.user(ME).alerts!.slice(3).map((a) => (a.price / a.from - 1).toFixed(4))).toEqual(['0.1000', '0.1030']);
   });
 
   it('asks when the price is very far away, and sets it after a yes', async () => {

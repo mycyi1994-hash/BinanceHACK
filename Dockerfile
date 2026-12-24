@@ -1,11 +1,13 @@
 # The bot server: Telegram bot + the web server that serves the phone screens.
-# It holds no key that can move money, only each account's see-only keys. DATA_KEY encrypts all it keeps.
+# It holds no key that can move money, only each account's view-only keys. DATA_KEY encrypts all it keeps.
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run miniapp:build && npm prune --omit=dev
+# 110 MB that no server needs: a compiler, and what Anoma's library brings along for iPhones and Android.
+RUN rm -rf node_modules/typescript node_modules/@anomaorg/arm-bindings/android node_modules/@anomaorg/arm-bindings/ios node_modules/@anomaorg/arm-bindings/*.xcframework
 
 FROM node:22-slim
 WORKDIR /app
@@ -15,7 +17,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/src ./src
 COPY --from=build /app/miniapp/dist ./miniapp/dist
 COPY --from=build /app/scripts/docker-start.sh ./docker-start.sh
-# Users, orders and the see-only keys live in /data: mount a volume there so they survive
+# Users, orders and the view-only keys live in /data: mount a volume there so they survive
 # restarts and new versions. (No VOLUME line: some hosts refuse images that have one.)
 RUN mkdir -p /data && chown node:node /data
 EXPOSE 8787

@@ -1,11 +1,11 @@
 // The other side of the card on the home screen: what others get to see of the account, next to
 // what an ordinary bot would have shown them, and an honest word on what can still be guessed.
-import { WORDS } from '../../../src/bot/texts';
-import { CASH_SYMBOL, fromUnits } from '../../../src/core/config';
+import { CASH_SYMBOL, type ChainSettings, cashToken, numberOf } from '../../../src/core/config';
 import { type Mark, crowdOf } from '../../../src/core/crowd';
-import { dollars, shortAddress } from '../../../src/core/format';
+import { EXAMPLE_ADDRESS, held, shortAddress } from '../../../src/core/format';
 import { ALONE, CROWD, type Clue, type Level, SOON, stepsIn } from '../../../src/core/hiding';
-import { fetchRecord } from '../../../src/core/outside';
+import { foundIn } from '../../../src/core/outside';
+import { SHARED } from '../../../src/core/shared-words';
 import { type Better, type Found, type Link, type Step, type Verdict, assess, betterThan, inTheOpen, lastTrade } from '../../../src/core/trail';
 import { ask } from '../bot';
 import { now } from '../clock';
@@ -20,8 +20,6 @@ import { raw } from '../trouble';
 import { bar, blank, esc, flat, group, icon, leg, open, wait, whenOf } from '../ui';
 import { titleOf } from './records';
 
-/** Stands where somebody's own address would be while practising. */
-export const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
 /** The address that an ordinary bot would have left behind, for a deal with real or with pretend money. */
 export const addressOf = (practice: boolean) => (practice ? EXAMPLE_ADDRESS : state.wallet!.depositAccount.address);
 /** What stands next to it as long as there is nothing of one's own to show. */
@@ -49,9 +47,8 @@ export function versus(l: Look | undefined, loading: boolean): string {
     : EXAMPLE;
   const address = addressOf(practice || !own);
   const rows: Array<[name: string, hidden: number, shown: string]> = [
-    // As few signs of it as it takes to know it again: this column has to fit next to the other one.
-    [w.address, 5.4, `${address.slice(0, 6)}…${address.slice(-4)}`],
-    [w.balance, 3.4, own && discreet() ? w.allOfIt : dollars(total)],
+    [w.address, 5.4, shortAddress(address)],
+    [w.balance, 3.4, own && discreet() ? w.allOfIt : held.dollars(total)],
     [w.coins, 4.4, w.coinsCount(coins)],
     [w.trades, 2.6, w.tradesAll(trades)],
   ];
@@ -107,7 +104,7 @@ function wayBack({ asked, about, way }: Verdict): string {
   let at = asked;
   const name = about === 'now' && asked.kind === 'out' ? w.asked.sending : w.asked[about];
   const rows = way.map((l) => {
-    const row = `<li data-level="${l.tie.level}">${at === asked ? name : titleOf(at)}<small>${WORDS[state.lang].eye.clue(l)}</small></li>`;
+    const row = `<li data-level="${l.tie.level}">${at === asked ? name : titleOf(at)}<small>${SHARED[state.lang].eye.clue(l)}</small></li>`;
     at = l.later === at ? l.earlier : l.later;
     return row;
   });
@@ -118,7 +115,7 @@ function wayBack({ asked, about, way }: Verdict): string {
 function answer(verdict: Verdict | undefined, counted: boolean, f: Findings): string {
   if (!verdict) return '';
   const w = t().eye;
-  const say = WORDS[state.lang].eye;
+  const say = SHARED[state.lang].eye;
   const question = `<h2 class="part">${say.ask[verdict.about]}</h2>`;
   // The answer may change with the count. As long as that is on its way, nothing is said.
   if (!counted) return `${question}<div class="card" aria-busy="true"><p class="level">${wait(7)}</p><p>${wait(15)}</p></div>`;
@@ -131,7 +128,7 @@ function answer(verdict: Verdict | undefined, counted: boolean, f: Findings): st
 function judged(verdict: Verdict): string {
   const { level } = verdict;
   const crowd = crowdBehind(verdict);
-  return `<p class="level" data-level="${level}">${WORDS[state.lang].eye.level[level]}</p>${crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd)}`;
+  return `<p class="level" data-level="${level}">${SHARED[state.lang].eye.level[level]}</p>${crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd)}`;
 }
 
 /** How the others were counted, for whoever wants to know. */
@@ -155,16 +152,22 @@ const onlyIf = (s: Step) => t().eye.onlyIf[s.kind === 'in' ? 'in' : 'out'];
 /** One line of what is in the open: what happened, who can be read from it, and what leads from it to another line. */
 function trace(s: Step, clue?: Link): string {
   const w = t().eye;
+  const [paid, got] = [s.paid, s.got].map((x) => (x ? leg(x.amount, x.symbol) : '?'));
+  if (s.kind === 'trade') {
+    const trader = `${t().paper.trader} ${bar(5)}`;
+    // It leaves a coin without a face: that there was one is in the open, whose it was is not.
+    return line(blank(), `${paid} → ${got}`, whenOf(s.at), s.withFee ? [trader, t().records.withFee] : [trader], clue);
+  }
+  const came = s.kind === 'in';
   const address = addressIn(s);
-  const [what, who] =
-    s.kind === 'trade'
-      ? [`${s.paid ? leg(s.paid.amount, s.paid.symbol) : '?'} → ${s.got ? leg(s.got.amount, s.got.symbol) : '?'}`, `${t().paper.trader} ${bar(5)}${s.withFee ? `</span><span>${t().records.withFee}` : ''}`]
-      : [s.kind === 'in' ? w.in(leg(s.got!.amount, s.got!.symbol)) : w.out(leg(s.paid!.amount, s.paid!.symbol)), address ? `${s.kind === 'in' ? t().paper.from : t().paper.to} ${open(address)}` : state.practice ? '' : onlyIf(s)];
-  // A trade leaves a coin without a face: that there was one is in the open, whose it was is not.
-  return line(s.kind === 'trade' ? blank() : flat(s.kind === 'in' ? 'down' : 'out'), what, whenOf(s.at), who, clue);
+  const who = address ? `${came ? t().paper.from : t().paper.to} ${open(address)}` : state.practice ? '' : onlyIf(s);
+  return line(flat(came ? 'down' : 'out'), came ? w.in(got) : w.out(paid), whenOf(s.at), [who], clue);
 }
-const line = (picture: string, what: string, when: string, who: string, clue?: Link) =>
-  `<div class="coin">${picture}<span><b class="num">${what}</b><span class="sub parts"><span class="num">${when}</span><span>${who}</span></span>${clue ? `<span class="clue" data-level="${clue.tie.level}">${WORDS[state.lang].eye.clue(clue)}</span>` : ''}</span></div>`;
+function line(picture: string, what: string, when: string, more: string[], clue?: Link): string {
+  const why = clue ? `<span class="clue" data-level="${clue.tie.level}">${SHARED[state.lang].eye.clue(clue)}</span>` : '';
+  const below = `<span class="sub parts"><span class="num">${when}</span>${more.map((x) => `<span>${x}</span>`).join('')}</span>`;
+  return `<div class="coin">${picture}<span><b class="num">${what}</b>${below}${why}</span></div>`;
+}
 
 /** Whether the bot can read the record of the last trade for this person, so that no node hears from this phone. */
 const botLooks = () => inTelegram && botWatches();
@@ -185,7 +188,7 @@ function lookup({ hash }: Step, f: Findings): string {
 const NEWEST = 3;
 
 /** What really is in the open, newest first: deposits, trades without a name, payments to ordinary addresses. */
-function traces(past: Step[], verdict: Verdict | undefined, f: Findings): string {
+function traces(chain: ChainSettings, past: Step[], verdict: Verdict | undefined, f: Findings): string {
   const w = t().eye;
   const found = past.filter(inTheOpen);
   // Whatever the answer above goes through is there from the start.
@@ -193,7 +196,7 @@ function traces(past: Step[], verdict: Verdict | undefined, f: Findings): string
   const shown = found.filter((s, i) => f.all || i >= found.length - NEWEST || spoken.has(s)).reverse();
   const last = lastTrade(past);
   const rows = shown.map((s) => trace(s, verdict?.clues.get(s)) + (s === last ? lookup(s, f) : ''));
-  if (!state.practice && arrived() > 0n) rows.unshift(line(flat('down'), w.atAddress(leg(Number(fromUnits(arrived(), 18)), CASH_SYMBOL)), w.now, open(shortAddress(addressOf(false)))));
+  if (!state.practice && arrived() > 0n) rows.unshift(line(flat('down'), w.atAddress(leg(numberOf(arrived(), cashToken(chain)), CASH_SYMBOL)), w.now, [open(shortAddress(addressOf(false)))]));
   const more = found.length - shown.length;
   if (more > 0) rows.push(`<button class="row more" data-do="traces"><b>${w.moreRows(more)}</b>${icon('dn', 18)}</button>`);
   return `<h2 class="part">${w.find}</h2>
@@ -223,14 +226,14 @@ export function eyePanel(l: Look, f: Findings): string {
   const past = inPublic(l.seen.past);
   const counted = f.marks !== undefined;
   const verdict = assess(past, now(), { marks: f.marks ?? undefined, practice: !!state.practice });
-  return `<p class="said below">${t().eye.hereNote}</p>${answer(verdict, counted, f)}${traces(past, counted ? verdict : undefined, f)}${helpers()}`;
+  return `<p class="said below">${t().eye.hereNote}</p>${answer(verdict, counted, f)}${traces(l.chain, past, counted ? verdict : undefined, f)}${helpers()}`;
 }
 
-/** The last trade, if a stranger could easily tell who made it. While nobody has counted the others, only if no count could change that. */
-export function giveaway(l: Look, marks?: Mark[]): Step | undefined {
+/** Whether a stranger could easily tell who made the last trade. While nobody has counted the others, only if no count could change that. */
+export function giveaway(l: Look, marks?: Mark[]): boolean {
   const verdict = assess(inPublic(l.seen.past), now(), { marks, practice: !!state.practice });
-  if (verdict?.about !== 'trade' || verdict.level !== 'easy') return undefined;
-  return marks || verdict.way.every(({ tie }) => tie.clue === 'number' || tie.minutes < SOON) ? verdict.asked : undefined;
+  if (verdict?.about !== 'trade' || verdict.level !== 'easy') return false;
+  return marks !== undefined || verdict.way.every(({ tie }) => tie.clue === 'number' || tie.minutes < SOON);
 }
 
 /** A step before it is made: how easily a stranger could tell that it is this person's, and what would be better. */
@@ -253,7 +256,7 @@ export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>
   const verdict = assess(inPublic(past), now(), { marks, practice, plan })!;
   const { level, way, twin, unsure } = verdict;
   if (!way.length && !twin) return undefined;
-  const say = WORDS[state.lang].eye;
+  const say = SHARED[state.lang].eye;
   const better = betterThan(verdict);
   // The bot can only count for somebody whose account it watches, and it needs to be asked once.
   const canWait = !practice && inTelegram && botWatches() && !state.me?.waiting;
@@ -292,8 +295,8 @@ export async function countOthers(l: Look, f: Findings, changed: () => void): Pr
 }
 
 /** Whether the own deposit address stands in the public record of that trade. Fails when nobody could say. */
-async function isIn(hash: string, l: Look): Promise<boolean> {
-  if (!botLooks()) return (await fetchRecord(hash, l.chain, [addressOf(false)])).mineFound;
+async function isIn(hash: string): Promise<boolean> {
+  if (!botLooks()) return foundIn(hash, [addressOf(false)]);
   const looked = await ask<{ hash: string; found: boolean }>('/api/record', {});
   // The bot learns of a trade a moment after this phone.
   if (looked.hash !== hash) throw new Error('the bot looked at an older trade');
@@ -306,7 +309,7 @@ export async function lookUpLastTrade(l: Look, f: Findings, changed: () => void)
   if (!hash) return;
   f.search = { hash, is: 'asking' };
   changed();
-  const is = await isIn(hash, l).then(
+  const is = await isIn(hash).then(
     (found) => (found ? 'found' : 'clean'),
     (e) => {
       log(`public record: ${raw(e)}`);

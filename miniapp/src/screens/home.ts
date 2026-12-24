@@ -4,8 +4,8 @@ import { coinLabel } from '../../../src/core/coins';
 import { CASH_SYMBOL, fromUnits, isNameless, tradableTokens } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, held, percent, price, tailOf } from '../../../src/core/format';
+import { SHARED } from '../../../src/core/shared-words';
 import { type Step, lastTrade } from '../../../src/core/trail';
-import { WORDS } from '../../../src/bot/texts';
 import { ago } from '../clock';
 import { dealOf, failedOf, givenOf, saidOf, titleOf } from '../closing';
 import { discreet, mine, setDiscreet } from '../discreet';
@@ -65,6 +65,15 @@ function offerRow(q: Quoted): string {
   return coinRow(c, { act: 'offer', with: q.symbol, sub: esc(c.shelf === 'stock' ? c.symbol : c.name), figure: `$${price(q.price!)}`, below: change(q.day!) });
 }
 
+/** What can be done with a coin from its sheet, as buttons. */
+function waysFor(q: Quoted | Holding): string[] {
+  const w = t().coin;
+  if (q.symbol === CASH_SYMBOL) return [pill('left', t().send, 'soft'), pill('right', t().buy)];
+  // Of a coin that is on no list nobody can say how much to send.
+  if (!isTraded(q)) return isNameless(q.symbol) ? [] : [pill('only', t().send)];
+  return 'amount' in q ? [pill('left', w.sellIt, 'soft'), pill('right', w.more)] : [pill('right', t().buy)];
+}
+
 /** A coin with its price, and what the account has of it. */
 function coinSheet(q: Quoted | Holding): void {
   const w = t().coin;
@@ -81,7 +90,7 @@ function coinSheet(q: Quoted | Holding): void {
     h.cost ? kv(w.paid, mine(dollars(h.cost), 4)) : '',
     result === undefined ? '' : kv(w.result, `${mine(signed(h.value! - h.cost!), 3)} · ${change(result)}`),
   ];
-  const ways = isCash ? [pill('left', t().send, 'soft'), pill('right', t().buy)] : !isTraded(q) ? (nameless ? [] : [pill('only', t().send)]) : h ? [pill('left', w.sellIt, 'soft'), pill('right', w.more)] : [pill('right', t().buy)];
+  const ways = waysFor(q);
   const page = sheet(
     `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : nameless ? w.unlisted : c.shelf === 'stock' ? `${esc(c.symbol)} · ${t().trade.stocks}` : esc(c.name)}</span></span></div>
      ${isCash || nameless ? '' : `<div class="big num">${q.price ? `$${price(q.price)}` : '—'}${moves.length ? `<small>${moves.join(' · ')}</small>` : ''}</div>`}
@@ -137,16 +146,21 @@ function noticesOf(error: unknown, easy: boolean): string[] {
     if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
   // The coin of that trade as others get to see it: without a face.
-  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${WORDS[state.lang].eye.unreal} ` : ''}${WORDS[state.lang].eye.verdict.trade.easy}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
+  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
   return out;
 }
 
 /** The last trade whose other side was looked at: its transaction, or in practice its time. Then there is nothing more to say of it here. */
 const seenName = () => `looked-v1-${state.practice ? 'practice' : tailOf(state.wallet!.payAddress)}`;
 const markOf = (s: Step) => s.hash ?? String(s.at);
-const noteSeen = (l: Look) => {
+/** The last trade, until this person has looked at it with a stranger's eyes. */
+const unseen = (l: Look): Step | undefined => {
   const s = lastTrade(l.seen.past);
-  if (s && memory.get(seenName()) !== markOf(s)) memory.set(seenName(), markOf(s));
+  return s && memory.get(seenName()) !== markOf(s) ? s : undefined;
+};
+const noteSeen = (l: Look) => {
+  const s = unseen(l);
+  if (s) memory.set(seenName(), markOf(s));
 };
 
 // ---------- the parts of the screen ----------
@@ -228,8 +242,7 @@ export function home(): void {
     page.fill('line', l ? underTheSum(l) : '');
     page.fill('versus', versus(l, !l && !error));
 
-    const easy = l && giveaway(l, marks);
-    const notices = noticesOf(error, Boolean(easy && memory.get(seenName()) !== markOf(easy)));
+    const notices = noticesOf(error, Boolean(l && unseen(l) && giveaway(l, marks)));
     const more = notices.length - NOTICES;
     // On the other side of the switch only what is about the picture itself.
     page.fill('ways', others ? '' : l && isEmpty(l) ? firstStep(l) : waysOn());
@@ -257,8 +270,7 @@ export function home(): void {
       movers = moversOf(l.chain, market, MOVERS);
       draw();
     });
-    const last = lastTrade(l.seen.past);
-    if (last && memory.get(seenName()) !== markOf(last))
+    if (unseen(l))
       void countedFor(l.chain, practice).then((counted) => {
         marks = counted;
         draw();

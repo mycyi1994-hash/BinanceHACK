@@ -49,17 +49,22 @@ export interface LineHit {
   changePct: number;
 }
 
+/** A tenth less than 10 is 9, but to a computer that is a hair less than a tenth. */
+const HAIR = 1e-9;
+/** A holding that has cost less than this is a crumb that a sale has left: worth less than the fee for selling it, so nobody can act on news of it. */
+const CRUMB = 0.05;
+
 /** Holdings whose value reached the stop line or the profit line and that were not told yet. */
 export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): LineHit[] {
   const hits: LineHit[] = [];
   for (const p of positions) {
     const price = priceOf(p.symbol);
-    if (price === undefined || p.amount <= 0 || p.cost <= 0) continue;
+    if (price === undefined || p.amount <= 0 || p.cost < CRUMB) continue;
     const value = p.amount * price;
     const changePct = (value / p.cost - 1) * 100;
     const at = { symbol: p.symbol, cost: p.cost, value, changePct };
-    if (rules.stopLossPct !== null && !p.alerted && changePct <= -rules.stopLossPct) hits.push({ line: 'stop', ...at });
-    else if (rules.takeProfitPct !== null && !p.cheered && changePct >= rules.takeProfitPct) hits.push({ line: 'profit', ...at });
+    if (rules.stopLossPct !== null && !p.alerted && changePct <= HAIR - rules.stopLossPct) hits.push({ line: 'stop', ...at });
+    else if (rules.takeProfitPct !== null && !p.cheered && changePct >= rules.takeProfitPct - HAIR) hits.push({ line: 'profit', ...at });
   }
   return hits;
 }

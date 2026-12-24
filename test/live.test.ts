@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import type { Going } from '../src/bot/records.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createUnderstand, intentFromAnswer } from '../src/bot/understand.js';
 import { Watcher } from '../src/bot/watcher.js';
@@ -10,8 +11,7 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKey
 import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { holdingsOf } from '../src/core/ledger.js';
-import { PRACTICE_PRICES, PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { bought } from './bought.js';
 import { counter } from './counted.js';
 import { PlayedAccount } from './played-account.js';
@@ -61,6 +61,15 @@ describe('what each holding cost, from what the chain shows', () => {
     expect(holdingsOf(holdingsOf(before, { PEPE: 1_500_000 }, [], price({})), ...her.look(), price({}))[0]).toMatchObject({ amount: 2_500_000, alerted: false });
     her.trade(['PEPE', 2_500_000], ['USDT', 30]);
     expect(holdingsOf(before, ...her.look(), price({}))).toEqual([]);
+  });
+
+  it('stays told of until more is bought, or the bot would say at every reading that it has risen or fallen', () => {
+    const before = [{ symbol: 'PEPE', amount: 1_000_000, cost: 10, alerted: true, cheered: true }];
+    const read = (amount: number, worth: Record<string, number> = {}) => holdingsOf(before, { PEPE: amount }, [], price(worth))[0];
+    for (const amount of [1_000_000, 400_000]) expect(read(amount)).toMatchObject({ alerted: true, cheered: true });
+    expect(read(1_500_000)).toMatchObject({ alerted: false, cheered: false });
+    // What came on top counts with what that part was worth: half a million at 0.00002 are 10 USDT.
+    expect(read(1_500_000, { PEPE: 0.00002 }).cost).toBeCloseTo(20, 9);
   });
 
   it('a coin somebody sent counts with what it was worth when it came, and with 0 where nobody can say', () => {
@@ -119,7 +128,7 @@ const accountFor = () => {
 function liveEngine(extra: Partial<ConstructorParameters<typeof Engine>[0]> = {}) {
   const store = new Store();
   const sealer = new Sealer();
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   let now = Date.UTC(2026, 11, 22, 3);
   const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, ...extra });
   const { keyring, account } = accountFor();
@@ -485,6 +494,44 @@ describe('the conversation in live mode', () => {
     expect(text(await engine.onButton(7, 'practice:off'))).toContain('Practice is off');
     expect(text(await engine.onText(7, 'balance'))).not.toContain('Practice');
     expect(store.user(7).practice!.cash).toBeCloseTo(89.974, 9);
+    // A real order cannot be approved in the chat, whatever is pressed there: only the phone can pay.
+    const paid = orderIn(await engine.onText(7, 'buy 10 pepe'));
+    const [status, book] = [store.order(paid)!.status, structuredClone(store.user(7).practice)];
+    expect(await engine.approvePractice(7, paid)).toMatchObject({ ok: false, reply: { text: expect.stringContaining('approved in your wallet') } });
+    expect([store.order(paid)!.status, store.user(7).practice]).toEqual([status, book]);
+  });
+
+  it('is about real money from the moment on that somebody who practises opens an account', async () => {
+    const { store, engine, open } = liveEngine();
+    engine.see(7, 'en');
+    await engine.onButton(7, 'practice');
+    expect(store.user(7).practising).toBe(true);
+    await open(['USDT', 5]);
+    expect(store.user(7).practising).toBe(false);
+    expect(text(await engine.onText(7, 'balance'))).not.toMatch(/practice/i);
+    // The pretend money is still there to go back to.
+    expect(store.user(7).practice!.cash).toBe(100);
+  });
+
+  it('books nothing of an account that was changed for another one while the prices were on their way', async () => {
+    const { store, engine, prices, open, played, look } = liveEngine();
+    await open(['USDT', 100]);
+    played.trade(['USDT', 30], ['PEPE', 3_000_000]);
+    const now = prices.prices.bind(prices);
+    let through = () => undefined as void;
+    const asked = vi.spyOn(prices, 'prices').mockImplementationOnce(async (symbols) => (await new Promise<void>((ok) => (through = ok)), now(symbols)));
+    const reading = look();
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    engine.onAccount(7, accountFor().account, { swap: true });
+    through();
+    expect(await reading).toEqual([]);
+    expect(store.user(7)).toMatchObject({ cash: 0, positions: [] });
+  });
+
+  it('knows what a coin was worth also when less than one of it came', async () => {
+    const { store, open } = liveEngine();
+    await open(['WBNB', 0.01]);
+    expect(store.user(7).positions[0].cost).toBeCloseTo(0.01 * MADE_UP_PRICES.WBNB, 9);
   });
 
   it('keeps each button to the money it was made for, whatever was switched to since', async () => {
@@ -517,9 +564,9 @@ describe('the conversation in live mode', () => {
   it('calls everything it has to say at the same moment by a name of its own, or one would keep the other from being said', async () => {
     const { store, engine, prices, open, at } = liveEngine();
     await open(['USDT', 100]);
-    const held = (symbol: string) => ({ symbol, amount: 1000, cost: 1000 * PRACTICE_PRICES[symbol] });
+    const held = (symbol: string) => ({ symbol, amount: 1e7, cost: 1e7 * MADE_UP_PRICES[symbol] });
     const plan = { symbol: 'WBNB', amount: 10, every: 'day', hour: 9, minute: 0, nextAt: at() - 1 } as const;
-    const alert = { symbol: 'PEPE', when: 'below', from: 1, setAt: 0 } as const;
+    const alert = { symbol: 'PEPE', when: 'below', from: 1 } as const;
     store.update(7, (u) => Object.assign(u, {
       practising: true,
       positions: [held('PEPE'), held('FLOKI')],
@@ -527,7 +574,7 @@ describe('the conversation in live mode', () => {
       alerts: [{ ...alert, id: 'a', price: 0.9 }, { ...alert, id: 'b', price: 0.8 }],
       plans: [{ ...plan, id: 'a' }, { ...plan, id: 'b' }],
     }));
-    for (const symbol of ['PEPE', 'FLOKI']) prices.set(symbol, PRACTICE_PRICES[symbol] * 0.5);
+    for (const symbol of ['PEPE', 'FLOKI']) prices.set(symbol, MADE_UP_PRICES[symbol] * 0.5);
     const words = await engine.tick();
     expect(words).toHaveLength(7);
     expect(new Set(words.map((w) => w.about)).size).toBe(7);
@@ -620,7 +667,7 @@ describe('the conversation in live mode', () => {
       lookUp: async (hash, mine) => {
         asked.push([hash, ...mine]);
         if (answer === 'silent') throw new Error('no node answered');
-        return { at: 1, sentBy: `0x${'9'.repeat(40)}`, mineFound: answer === 'found' };
+        return answer === 'found';
       },
     });
     await open(['USDT', 100]);
@@ -816,12 +863,12 @@ describe('the watcher: view-only keys in, notices out', () => {
     /** What the node says of the deposit addresses, and as of when. */
     const node = { lies: (_owner: string) => lies, at: 1_000_000, down: false };
     // What the stand-in indexer says: whether it has caught up, and how many records it lists.
-    const said = { synced: true, growing: false, statusDown: false };
+    const said = { synced: true, growing: false, statusDown: false, refuses: 401 };
     const indexer = {
       addKeys: async (pub: string, priv: string) => void calls.addKeys.push([pub, priv]),
       // Like the real one: a key it was never given gets 401.
       records: async () => {
-        if (calls.addKeys.length === 0) throw new ApiError('GET /tags failed: 401', 401, null);
+        if (calls.addKeys.length === 0) throw new ApiError(`GET /tags failed: ${said.refuses}`, said.refuses, null);
         return calls.records++, said.growing && calls.records % 2 === 0 ? [{ chainId: 1 }] : [];
       },
       syncStatus: async () => {
@@ -869,6 +916,21 @@ describe('the watcher: view-only keys in, notices out', () => {
     expect(store.user(7).syncedAt).toBeGreaterThan(0);
     expect(calls.deposits[0]).toEqual({ owners: [account.depositAddress], token: '0x55d398326f99059ff775485246999027b3197955' });
     expect(sent.filter((r) => ARRIVED.exec(text([r]))?.[1] === '5')).toHaveLength(1);
+  });
+
+  it('takes 404 for a key that is not known, too, and no trouble for one', async () => {
+    for (const refuses of [401, 404]) {
+      const { watcher, calls, said } = setup();
+      said.refuses = refuses;
+      expect(await watcher.tick(), `${refuses}`).toEqual({ read: 1, unread: 0 });
+      expect(calls.addKeys, `${refuses}`).toHaveLength(1);
+    }
+    for (const refuses of [429, 451, 500, 503]) {
+      const { watcher, calls, said } = setup();
+      said.refuses = refuses;
+      expect(await watcher.tick(), `${refuses}`).toEqual({ read: 0, unread: 1 });
+      expect(calls.addKeys, `${refuses}`).toEqual([]);
+    }
   });
 
   it('leaves the data file alone as long as an account does not change', async () => {
@@ -1081,7 +1143,7 @@ describe('the optional sentence helper', () => {
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: null })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: -5 })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: Number.POSITIVE_INFINITY })).toBeNull();
-    expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent: 150 })).toBeNull();
+    for (const sell_percent of [0, -5, 150, Number.NaN]) expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent }), `${sell_percent}`).toBeNull();
     expect(answer({ action: 'transfer_everything' as never, symbol: 'PEPE' })).toBeNull();
   });
 

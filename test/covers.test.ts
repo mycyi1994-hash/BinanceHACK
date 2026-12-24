@@ -4,12 +4,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Store } from '../src/bot/store.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { isCovered, textOf } from '../src/core/html.js';
 import { asksAt } from '../src/core/schedule.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { type World, chatOf } from './played-chat.js';
 
 const MINUTE = 60_000;

@@ -5,6 +5,6 @@ docs
 film
 test
 data
-.env
+.env*
 .git
 .github

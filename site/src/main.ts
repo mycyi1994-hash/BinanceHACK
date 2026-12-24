@@ -1,11 +1,11 @@
 import './style.css';
 import { icon } from '../../miniapp/src/marks';
+import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { coinOf } from '../../src/core/coins';
-import { CASH_SYMBOL } from '../../src/core/config';
+import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { type Crowd, CrowdReader, crowdOf } from '../../src/core/crowd';
 import { amount, cash } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
-import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
@@ -183,13 +183,7 @@ function drawLater(): void {
 }
 
 /** Is there a wallet of the app in this browser? Only whether, never what. */
-function hasWallet(): boolean {
-  try {
-    return localStorage.getItem('seed-v1') !== null;
-  } catch {
-    return false;
-  }
-}
+const hasWallet = () => memory.get(SEED_KEY) !== null;
 
 /** Have the buttons of the first screen gone out of sight, up under the bar? From there on the bar has them. */
 const past = new IntersectionObserver(([ways]) => el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });
@@ -250,11 +244,8 @@ function begin(): void {
   };
   el('lang').onclick = () => {
     lang = lang === 'ko' ? 'en' : 'ko';
-    try {
-      localStorage.setItem('lang-v1', lang);
-    } catch {
-      /* The browser keeps nothing. The choice then holds until the page is closed. */
-    }
+    // The app, and the page on the next visit, are to open in the same language.
+    memory.set(LANG_KEY, lang);
     draw();
     // Drawn anew, but whoever goes by keyboard is where they were.
     el('lang').focus({ preventScroll: true });

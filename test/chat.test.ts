@@ -4,13 +4,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Reply } from '../src/bot/engine.js';
 import { rowsThatFit } from '../src/bot/reply.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { WORDS } from '../src/bot/texts.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { isCovered } from '../src/core/html.js';
-import { PRACTICE_PRICES } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MADE_UP_PRICES } from '../src/core/prices.js';
 import { counter } from './counted.js';
 import { type World, chatOf } from './played-chat.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -91,7 +91,7 @@ describe('the receipt of a sale', () => {
 
   it('says nothing about gain where nobody knows the cost, and nothing for a purchase', async () => {
     const w = await chatOf();
-    const price = PRACTICE_PRICES.FLOKI;
+    const price = MADE_UP_PRICES.FLOKI;
     w.prices.set('FLOKI', undefined as never);
     w.account.receive('FLOKI', 100_000);
     await w.read();
@@ -114,7 +114,7 @@ describe('the receipt of a sale', () => {
     const trade = async (words: string) => (await w.engine.approvePractice(7, (await w.say(words))[0].card!)).reply;
     // Nothing of it is on the chain, so there is no record to open.
     expect(labels(await trade('buy 50 pepe'))).toEqual([['What others see'], ['← Menu']]);
-    w.prices.set('PEPE', PRACTICE_PRICES.PEPE * 1.2);
+    w.prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.2);
     expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What the public record would show of a real trade\n/);
   });
 
@@ -385,6 +385,20 @@ describe('an order whose end nobody saw', () => {
 });
 
 describe('an order that repeats a number', () => {
+  it('is not offered again as something less: nearly all of two purchases can be as much as the first', async () => {
+    const w = await chatOf('en', { crowd: counter(() => START, START - 24 * HOUR, 40) });
+    w.account.trade(['USDT', 50], ['PEPE', 11_049_235]);
+    w.account.trade(['USDT', 2], ['PEPE', 441_969]);
+    await w.read();
+    w.wait(4 * 24 * HOUR);
+    await w.read();
+    w.news();
+    const [most] = await w.press('sell:f:PEPE:97:r');
+    expect(w.store.order(most.card!)).toMatchObject({ sellAmount: '11000000' });
+    expect(said(most)).toContain('as much as was bought');
+    expect(labels(most)).toEqual([['Approve in my wallet'], ['Cancel']]);
+  });
+
   it('is warned of even when it leads to nobody: two records show that they belong together', async () => {
     let now = () => START;
     const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 40) });
@@ -450,6 +464,14 @@ describe('what others see', () => {
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
     });
+  });
+
+  it('gives what is long past its year', async () => {
+    const w = await chatOf();
+    w.wait(200 * 24 * HOUR);
+    expect((await page(w)).lines).toContain('• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)');
+    w.wait(200 * 24 * HOUR);
+    expect((await page(w)).lines).toContain('• Dec 22, 2026, 03:00 UTC  1,000 USDT came in (if from an ordinary address)');
   });
 
   it('names an address at the other end only where the phone has said that there is one', async () => {
@@ -562,6 +584,13 @@ describe('waiting to be better hidden', () => {
 });
 
 describe('the balance', () => {
+  it('names what is worth most first', async () => {
+    const w = await chatOf();
+    for (const [symbol, amount] of [['FLOKI', 100_000], ['PEPE', 5_000_000], ['TSLAB', 0.05]] as const) w.account.receive(symbol, amount);
+    await w.read();
+    expect(said((await w.press('bal'))[0])).toMatch(/PEPE[^]*Tesla[^]*FLOKI/);
+  });
+
   it('tells of a trade that is done but not in here yet, for ten minutes at most', async () => {
     const w = await chatOf();
     const page = async () => said((await w.press('bal'))[0]);
@@ -652,7 +681,7 @@ describe('buttons', () => {
     for (const lang of ['en', 'ko'] as const) for (const { symbol } of tokens) {
       const c = coinOf(symbol, lang);
       const all = [
-        ...(['above', 'below'] as const).map((when) => WORDS[lang].alertShort(c, when, PRACTICE_PRICES[symbol] * 1.23456)),
+        ...(['above', 'below'] as const).map((when) => WORDS[lang].alertShort(c, when, MADE_UP_PRICES[symbol] * 1.23456)),
         ...[{ every: 'day' as const }, ...[0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ every: 'week' as const, weekday })), ...[1, 2, 3, 23, 31].map((monthday) => ({ every: 'month' as const, monthday }))]
           .map((p) => WORDS[lang].planShort(c, 1000, { hour: 23, minute: 59, ...p })),
       ];

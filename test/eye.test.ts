@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { What } from '../miniapp/src/job.js';
 import type { Look } from '../miniapp/src/session.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
-import { textOf } from '../src/core/html.js';
+import { SNAPSHOT, chainOf, toUnits } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
+import { textOf } from '../src/core/html.js';
 import type { Step } from '../src/core/trail.js';
 
 const shown = vi.hoisted(() => ({ sheets: [] as string[] }));
@@ -161,6 +162,30 @@ describe('the answer to who made it', () => {
     expect(textOf(blind)).toContain('4 ways to hide better');
   });
 
+  it('lists what a stranger can find, each with the address that can be read from it, or with when one can', async () => {
+    const app = await open();
+    const lines = (steps: Step[]) => [...app.eyePanel(looked(steps), { marks: marks(300), all: true }).split('What a stranger can find</h2>')[1].matchAll(/<div class="coin">(.*?)<\/b>(.*?)<\/div>/g)]
+      .map(([, what, more]) => [textOf(what).trim(), ...[...more.matchAll(/<span>(.*?)<\/span>/g)].map(([, x]) => textOf(x).trim())]);
+    const steps: Step[] = [
+      { ...came(6 * DAY, 60), hash: '0xa1' }, came(5 * DAY, 25), buy(4 * DAY, 5, 1_156_000), { ...buy(3 * DAY, 10, 2_000_000), withFee: true },
+      { kind: 'out', at: NOW - 2 * DAY, paid: usdt(7), hash: '0xb2' }, { kind: 'out', at: NOW - DAY, paid: usdt(8) },
+    ];
+    app.writeNote('0xa1', { kind: 'deposit', of: 'x', at: NOW - 6 * DAY });
+    app.writeNote('0xb2', { kind: 'open', of: 'x', at: NOW - 2 * DAY, to: '0x1234567890123456789012345678901234567890' });
+    expect(lines(steps)).toEqual([
+      ['8 USDT paid out', 'if it went to an ordinary address, that address shows too'],
+      ['7 USDT paid out', 'To 0x1234…7890'],
+      ['10 USDT → 2,000,000 PEPE', 'Trader', 'with fee'],
+      ['5 USDT → 1,156,000 PEPE', 'Trader'],
+      ['25 USDT put into AnomaPay', 'if it came from an ordinary address, that address shows too'],
+      ['60 USDT put into AnomaPay', 'From 0xabab…c1d2'],
+    ]);
+    // Pretend money comes from nowhere in particular, and says so above the list.
+    app.state.practice = {} as never;
+    expect(lines([came(DAY, 25)])).toEqual([['25 USDT put into AnomaPay', 'From 0x1234…5678']]);
+    expect(lines([{ kind: 'out', at: NOW - DAY, paid: usdt(8) }])).toEqual([['8 USDT paid out', '']]);
+  });
+
   it('finds nothing where everything was hidden, and says that instead of that no money has moved', async () => {
     const app = await open();
     expect(textOf(app.eyePanel(looked([{ kind: 'in', at: NOW - DAY, got: usdt(5), open: false }]), { marks: marks(300) }))).toContain('Nothing. What you have done so far cannot be seen by others.');
@@ -172,13 +197,13 @@ describe('the word on the home screen about the last trade', () => {
   it('is there where nobody has to count to know that it is easy, and for the rest only after counting', async () => {
     const { giveaway } = await open();
     const [soon, exact] = [[came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], [came(4 * DAY, 137.42), buy(DAY, 137.36, 31_780_000)]];
-    expect([giveaway(looked(soon)), giveaway(looked(exact))]).toEqual([soon[1], exact[1]]);
+    expect([giveaway(looked(soon)), giveaway(looked(exact))]).toEqual([true, true]);
     // Three hours: easy only because hardly anybody else was there.
     const alone = [came(DAY + 3 * HOUR, 60), buy(DAY, 5, 1_156_000)];
-    expect([giveaway(looked(alone)), giveaway(looked(alone), marks(300)), giveaway(looked(alone), marks(30_000))]).toEqual([undefined, alone[1], undefined]);
+    expect([giveaway(looked(alone)), giveaway(looked(alone), marks(300)), giveaway(looked(alone), marks(30_000))]).toEqual([false, true, false]);
     // A lucky guess is no news, and neither is a payment: it is no trade.
-    expect(giveaway(looked([came(4 * DAY, 60), buy(DAY, 5, 1_156_000)]), marks(300))).toBeUndefined();
-    expect(giveaway(looked([came(DAY, 60), { kind: 'out', at: NOW - DAY + 5 * MIN, paid: usdt(7), open: true }]), marks(300))).toBeUndefined();
+    expect(giveaway(looked([came(4 * DAY, 60), buy(DAY, 5, 1_156_000)]), marks(300))).toBe(false);
+    expect(giveaway(looked([came(DAY, 60), { kind: 'out', at: NOW - DAY + 5 * MIN, paid: usdt(7), open: true }]), marks(300))).toBe(false);
   });
 });
 
@@ -262,6 +287,24 @@ describe('looking the last trade up', () => {
   });
 });
 
+describe('money that lies at the ordinary address', () => {
+  it('stands with what is in the open, however much it is', async () => {
+    const app = await open();
+    const { lookForMoney } = await import('../miniapp/src/session.js');
+    const chain = chainOf(SNAPSHOT);
+    const look = { ...looked([], []), chain } as Look;
+    for (const [units, figure] of [['3', '3'], ['999.5', '999.50'], ['1000', '1,000'], ['1234.5', '1,234.50']]) {
+      // Each in an account of its own: nobody asks about the same one twice in a minute.
+      app.state.wallet = { payAddress: `account-${units}`, depositAccount: { address: MINE }, waiting: async () => ({ tokenBalance: toUnits(units, 18) }) } as unknown as Wallet;
+      await lookForMoney(look);
+      app.state.lang = 'en';
+      expect(textOf(app.eyePanel(look, {}))).toContain(`${figure} USDT at your deposit address`);
+      app.state.lang = 'ko';
+      expect(textOf(app.eyePanel(look, {}))).toContain(`입금 주소에 ${figure} USDT`);
+    }
+  });
+});
+
 describe('amounts that are covered', () => {
   it('are bars wherever they are one’s own, on this phone also the next time, until the next press', async () => {
     let app = await open();
@@ -299,7 +342,7 @@ describe('what a step is called', () => {
       { kind: 'buy', paid: usdt(10), got: { symbol: 'BNB', amount: 0.01136 } }, { kind: 'sell', paid: pepe(500_000), got: usdt(2.05) },
       { kind: 'send', sent: usdt(7), to }, { kind: 'send', sent: usdt(7), to: { kind: 'hidden', payAddress: `0x${'9'.repeat(60)}abcdef` } }, { kind: 'add', amount: usdt(30) },
     ] as unknown as What[];
-    expect(all.map(app.dealOf)).toEqual(['10 USDT → 0.01136 BNB', '500,000 PEPE → 2.05 USDT', '7 USDT → 0x1212…121212', '7 USDT → 0x9999…abcdef', '30 USDT']);
+    expect(all.map(app.dealOf)).toEqual(['10 USDT → 0.01136 BNB', '500,000 PEPE → 2.05 USDT', '7 USDT → 0x1212…1212', '7 USDT → 0x9999…cdef', '30 USDT']);
     // And if nothing came of it, what that nothing is.
     expect(all.map(app.failedOf)).toEqual(['BNB was not bought', 'PEPE was not sold', 'USDT was not sent', 'USDT was not sent', 'Your money was not moved in']);
   });
@@ -336,7 +379,7 @@ describe('what a step is called', () => {
       app.recordSheet([{ kind: 'out', at: NOW - DAY, paid: usdt(5), hash: '0xb7' }], 0);
       return shown.sheets.at(-1)!.match(/<div class="whom">(.*?)<\/div>/)![1].replace(/<[^>]*>/g, '|').split(/[|\s]+/).filter(Boolean).slice(1);
     };
-    expect(place('0x1234567890123456789012345678901234567890')).toEqual(['0x12', '3456', '7890', '1234', '5678', '9012', '3456', '7890', '1234', '5678', '90']);
+    expect(place('0x1234567890123456789012345678901234567890')).toEqual(['0x1234', '5678', '9012', '3456', '7890', '1234', '5678', '9012', '3456', '7890']);
     expect(place(`3PTvb2U9${'x'.repeat(100)}Tqz8RLDL`)).toEqual(['3PTv', 'b2U9', '…', 'Tqz8', 'RLDL']);
     // Older notes hold no more than this.
     expect(place('3PTvb2…z8RLDL')).toEqual(['3PTvb2…z8RLDL']);

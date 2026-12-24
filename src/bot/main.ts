@@ -8,8 +8,8 @@ import type { Hex } from 'viem';
 import { type ChainSettings, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
-import { fetchRecord } from '../core/outside.js';
-import { initSdkNode } from '../core/sdk-node.js';
+import { foundIn } from '../core/outside.js';
+import { pause } from '../core/patience.js';
 import { claim } from './claim.js';
 import { clockTrouble } from './clock.js';
 import { Engine } from './engine.js';
@@ -19,6 +19,7 @@ import { Operator, anonymous, reasonOf } from './operator.js';
 import { Post } from './post.js';
 import { Pulse } from './pulse.js';
 import { renewal } from './renew.js';
+import { initSdkNode } from './sdk-node.js';
 import { miniApp, startingUp } from './server.js';
 import { readSettings } from './settings.js';
 import { Sealer, Store } from './store.js';
@@ -92,7 +93,7 @@ const engine = new Engine({
   refresh: (userId) => watcher?.syncUser(userId) ?? Promise.resolve(),
   understand: helper?.read,
   crowd,
-  lookUp: (hash, mine) => fetchRecord(hash, chain, mine),
+  lookUp: foundIn,
   onTrouble: (what, why) => operator.report(what, why),
 });
 const { bot, announce, idle } = createBot(token, engine, store, {
@@ -215,8 +216,7 @@ finish = async () => {
   pulse.stop();
   web.close();
   ending.abort();
-  const patience = new Promise((ok) => setTimeout(ok, 8_000));
-  await Promise.race([listening.then(idle).then(() => post.idle()).catch(() => undefined), patience]);
+  await Promise.race([listening.then(idle).then(() => post.idle()).catch(() => undefined), pause(8_000)]);
   return written();
 };
 

@@ -1,6 +1,6 @@
 // The first screens: what this is, opening an account, and what to say when a key that should be
 // on this phone cannot be had right now.
-import { shortAddress } from '../../../src/core/format';
+import { EXAMPLE_ADDRESS, shortAddress } from '../../../src/core/format';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { botWatches, linkQuietly, newAccount, notWatched, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
 import { state, t } from '../state';
@@ -8,7 +8,6 @@ import { closeApp, inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
 import { blank, coin, disc, esc, group, icon, kv, logo, paper, pill, remark, steps, topRow } from '../ui';
 import { restore, words } from './backup';
-import { EXAMPLE_ADDRESS } from './eye';
 import { home, toPractice } from './home';
 import { type Way, message } from './message';
 import { askToWatch, toWatching, unwatchedNote } from './watching';

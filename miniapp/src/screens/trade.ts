@@ -1,13 +1,13 @@
 // Buying and selling: how much, of what. The price comes on the next screen.
 import { type Coin, coinLabel, coinOf, shelfOf } from '../../../src/core/coins';
-import { CASH_SYMBOL, numberOf, tradableTokens } from '../../../src/core/config';
+import { CASH_SYMBOL, cashToken, numberOf, tradableTokens } from '../../../src/core/config';
 import { held, percent, price } from '../../../src/core/format';
 import { lastTrade } from '../../../src/core/trail';
 import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
 import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, marketOf } from '../session';
-import { purse, state, t } from '../state';
+import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { blank, coin, disc, esc, figure, group, icon, label, pill, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
 import { deposit } from './deposit';
@@ -68,18 +68,23 @@ export function trade(first: Side, wanted?: string): Screen {
     }
     const { symbol } = token;
     picked[side] = symbol;
-    const giving = side === 'buy' ? purse().token(chain, CASH_SYMBOL) : token;
+    const giving = side === 'buy' ? cashToken(chain) : token;
     if (typed?.token.symbol !== giving.symbol) typed = new Amount(giving);
     const have = bal.bySymbol.get(giving.symbol) ?? 0n;
     const c = coin(symbol, token);
     /** What one of it costs. `null`: nobody says so right now. */
-    let now: number | null | undefined = usable.holdings.find((h) => h.symbol === symbol)?.price;
+    let costs: number | null | undefined = usable.holdings.find((h) => h.symbol === symbol)?.price;
     const buying = side === 'buy';
     const entry: Entry = {
       amount: typed,
       have,
-      quick: buying ? sumsOf(giving) : sharesOf(have, giving, now),
-      about: (n) => (n <= 0 ? '<span class="none">0</span>' : now === undefined ? wait(3) : now === null ? '<span class="none">—</span>' : `<small>≈</small>${buying ? figure(n / now, symbol) : figure(n * now, CASH_SYMBOL)}`),
+      quick: buying ? sumsOf(giving) : sharesOf(have, giving, costs),
+      about: (n) => {
+        if (n <= 0) return '<span class="none">0</span>';
+        if (costs === undefined) return wait(3);
+        if (costs === null) return '<span class="none">—</span>';
+        return `<small>≈</small>${buying ? figure(n / costs, symbol) : figure(n * costs, CASH_SYMBOL)}`;
+      },
     };
     const chosen = `<button id="pick" class="token">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;
     const cash = tokenOf(coin(CASH_SYMBOL));
@@ -97,7 +102,7 @@ export function trade(first: Side, wanted?: string): Screen {
     // A coin that is not held cannot be sold: then the other side starts with one that is.
     attach(page, side === 'sell' || mine.some((h) => h.symbol === symbol) ? symbol : undefined);
     const changed = attachEntry(page, entry);
-    const priced = () => page.fill('rate', now === undefined ? wait(7) : now === null ? t().coin.noPrice : `1 ${label(c)} = $${price(now)}`);
+    const priced = () => page.fill('rate', costs === undefined ? wait(7) : costs === null ? t().coin.noPrice : `1 ${label(c)} = $${price(costs)}`);
     priced();
     page.on('pick', () =>
       picker(l, side, symbol, (next) => {
@@ -107,9 +112,9 @@ export function trade(first: Side, wanted?: string): Screen {
     );
     page.on('add', () => go(deposit));
     page.on('see', () => go(review({ side, symbol, wanted: wantedOf(entry), shown: numberOf(entry.amount.units, giving), practice: !!state.practice })));
-    if (!now) {
+    if (!costs) {
       void marketOf(chain, [symbol]).then((m) => {
-        now = m[symbol]?.price ?? null;
+        costs = m[symbol]?.price ?? null;
         if (!page.live) return;
         priced();
         changed();

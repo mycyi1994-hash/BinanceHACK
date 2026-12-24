@@ -1,6 +1,6 @@
 // The answer about an address on the web page, "Now look yourself up": what is told about it, and in which words.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { caption, cards, whatIsThere } from '../site/src/look';
+import { caption, cards, ownTrades, whatIsThere } from '../site/src/look';
 import type { Found } from '../src/core/onlooker';
 
 const ME = '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd';
@@ -12,6 +12,13 @@ const told = (found: Partial<Found>, prices: Record<string, number> = { PEPE: 0.
   const seen = whatIsThere(lang, ME, { ...NOTHING, ...found }, prices);
   return `${caption(seen)} ${cards(lang, seen).split('answer hidden')[0]}`.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 };
+
+describe('the trades of the chat beside it', () => {
+  it('stand there with commas, and without the money that is spent', () => {
+    const own = ownTrades('en', { came: 1100, trades: [{ at: '12:00', paid: { symbol: 'USDT', amount: 1100 }, got: { symbol: 'PEPE', amount: 250_000_000 } }], holds: [{ symbol: 'PEPE', amount: 250_000_000 }, { symbol: 'USDT', amount: 0 }], change: '−0.1%' });
+    expect(cards('en', own).split('answer hidden')[0].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toMatch(/1,100 USDT .*12:00 1,100 USDT → 250,000,000 PEPE Holds now 250,000,000 PEPE [^U]*−0\.1%/);
+  });
+});
 
 describe('an address that somebody looks up', () => {
   beforeEach(() => void vi.useFakeTimers({ now: NOW }));
@@ -30,7 +37,7 @@ describe('an address that somebody looks up', () => {
     };
     for (const [who, found] of Object.entries(somebody)) {
       expect(told(found), who).not.toMatch(/never been used|An example|Nothing there/);
-      expect(told(found), who).toMatch(/^ 0xabcd…efabcd /);
+      expect(told(found), who).toMatch(/^ 0xabcd…abcd /);
     }
   });
 

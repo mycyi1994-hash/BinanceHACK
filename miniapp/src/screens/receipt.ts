@@ -1,8 +1,8 @@
 // The closing screen of a money step: what you got, and right below it, the page of the public
 // record that everybody else gets, once as it is and once as an ordinary bot would have left it.
 // What was said before the yes about how well it is hidden stands there again.
-import { WORDS } from '../../../src/bot/texts';
 import { shortAddress } from '../../../src/core/format';
+import { SHARED } from '../../../src/core/shared-words';
 import { now } from '../clock';
 import { feeOf, givenOf } from '../closing';
 import type { Job } from '../job';
@@ -49,7 +49,7 @@ function textUnder({ what: w, practice }: Job, ordinary: boolean): string {
 /** What was said of it before the yes, and the way to where all of it stands. */
 function verdict({ found, practice }: Job): string {
   if (!found) return '';
-  const say = WORDS[state.lang].eye;
+  const say = SHARED[state.lang].eye;
   const { level } = found;
   const said = [practice ? say.unreal : '', say.level[level], say.provided(found)].filter(Boolean).join(' ');
   return `<button class="row" data-do="others"><span><b>${t().eye.could}</b><small class="found" data-level="${level}">${said}</small></span>${icon('chev', 18)}</button>`;
@@ -64,7 +64,7 @@ export const receipt = (j: Job): Screen => () => {
   const facts = [isTrade ? leg(w.paid.amount, w.paid.symbol) : '', w.kind === 'add' ? r.free : fee ? r.fee(fee) : '', practice ? r.practiced : seconds ? r.took(seconds) : ''].filter(Boolean);
   // Right after a deposit a trade is easy to link to it. So the next step is to wait, and the bot knows for how long.
   const canTell = inTelegram && botWatches() && !state.me?.waiting;
-  const wait = canTell ? [pill('tellme', WORDS[state.lang].b.waitCrowd), pill('done', t().done, 'bare')] : [pill('done', t().done), pill('when', r.when, 'bare')];
+  const wait = canTell ? [pill('tellme', SHARED[state.lang].b.waitCrowd), pill('done', t().done, 'bare')] : [pill('done', t().done), pill('when', r.when, 'bare')];
   const last = j.order ? pill('chat', toChat().text) : w.kind === 'add' ? [`<p class="said">${r.addedWait}</p>`, ...wait].join('') : pill('done', t().done);
   const about = isTrade ? w.got : givenOf(w);
   const both = isTrade ? [false, true] : [false];

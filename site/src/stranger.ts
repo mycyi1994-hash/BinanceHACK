@@ -4,6 +4,7 @@ import { CASH_SYMBOL } from '../../src/core/config';
 import { percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import { lookUp, whatIsThis } from '../../src/core/onlooker';
+import { pause } from '../../src/core/patience';
 import type { PriceSource } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
 import type { Step } from '../../src/core/trail';
@@ -13,7 +14,6 @@ import { SITE } from './texts';
 
 const POT = chain.forwarderAddress.toLowerCase();
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const pause = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms));
 
 export class Stranger {
   private lang: Lang = 'en';

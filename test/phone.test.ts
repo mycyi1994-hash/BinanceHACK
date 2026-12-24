@@ -8,9 +8,9 @@ import type { Me } from '../miniapp/src/state.js';
 import type { TelegramStorage } from '../miniapp/src/telegram.js';
 import { leg } from '../miniapp/src/ui.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { newSeed } from '../src/core/account.js';
 import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 
 const phone = vi.hoisted(() => ({ inTelegram: true, user: '7', tag: 'ko-KR', stores: [] as unknown[] }));
 vi.mock('../miniapp/src/telegram.js', () => ({
@@ -75,7 +75,7 @@ beforeEach(() => {
   Object.assign(phone, { inTelegram: true, user: '7', tag: 'ko-KR', stores: [] });
   Object.assign(bot, { asked: [], answer: () => [200, me()] });
   anomaPay = 200;
-  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } });
   vi.stubGlobal('document', { documentElement: page });
   vi.stubGlobal('fetch', served);
 });
@@ -219,6 +219,22 @@ describe('opening the app', () => {
     expect(kept.has('left-practice-v1')).toBe(false);
   });
 
+  it('does not tell the bot later that practice was left when the person has gone back into it since', async () => {
+    const app = await open();
+    bot.answer = () => [200, me({ practising: true })];
+    await app.startPractising();
+    bot.answer = () => 'down';
+    app.stopPractising();
+    await vi.waitFor(() => expect(bot.asked.at(-1)?.body).toEqual({ do: 'off' }));
+    bot.answer = () => [200, me({ practising: true })];
+    await app.startPractising();
+    bot.asked = [];
+    const again = await open();
+    await again.meet();
+    expect(again.state.practice).not.toBeNull();
+    expect(paths()).toEqual(['/api/me']);
+  });
+
   it('does not change to pretend money when the person has gone on before the bot said yes, and has the bot change back', async () => {
     const app = await open();
     await app.meet();
@@ -348,7 +364,8 @@ describe('the account on this phone', () => {
     // Taking one off the phone leaves the other alone, and takes along what was noted about it.
     const [tail, others] = [a, b].map((w) => w.payAddress.slice(-12));
     for (const w of [a, b]) app.expectMoney(w.payAddress);
-    for (const name of ['spent', 'coming', 'handed', 'seen', 'on-its-way']) kept.set(`${name}-v1-${tail}`, '{}');
+    // By its tail, whatever is noted under it. So a name that is added one day goes along, too.
+    for (const name of ['spent-v1', 'coming-v1', 'on-its-way-v1', 'some-new-thing-v3']) for (const of of [tail, others]) kept.set(`${name}-${of}`, '{}');
     kept.set('notes-v1', JSON.stringify({ one: { kind: 'trade', at: 1, of: tail }, two: { kind: 'trade', at: 2, of: others }, old: { kind: 'trade', at: 0 } }));
     expect(app.lastOpen(b)).toBeGreaterThanOrEqual(app.lastOpen(a)!);
     await app.removeAccount(a);
@@ -360,7 +377,7 @@ describe('the account on this phone', () => {
     kept.set('put-aside-v1', noted);
     expect([...kept].filter(([name, value]) => `${name}${value}`.includes(tail))).toEqual([]);
     expect(Object.keys(JSON.parse(kept.get('notes-v1')!))).toEqual(['two']);
-    expect(kept.has(`expecting-v1-${others}`)).toBe(true);
+    expect(['expecting-v1', 'spent-v1', 'coming-v1', 'on-its-way-v1', 'some-new-thing-v3'].filter((name) => !kept.has(`${name}-${others}`))).toEqual([]);
     const [left] = await rest();
     await app.openWallet(left.seed);
     expect(app.state.wallet!.payAddress).toBe(b.payAddress);
@@ -611,7 +628,6 @@ describe('the balance on the screen', () => {
       payAddress,
       chain: vi.fn(async () => chain),
       balances: vi.fn(async (): Promise<Balances> => ({ ...empty, ...holds(...([['USDT', cash], ['PEPE', pepe]] as const).flatMap(([symbol, n]): Array<[string, bigint]> => (n ? [[symbol, toUnits(String(n), 18)]] : []))) })),
-      token: () => usdt,
       waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
     };
     app.state.wallet = wallet as unknown as Wallet;
@@ -739,7 +755,7 @@ describe('the balance on the screen', () => {
     await vi.waitFor(() => expect(asked.length).toBeGreaterThan(1));
     expect(asked.join(' ').toLowerCase()).not.toContain('5a5a5a5a');
     // Wherever a step with it is told, there is no number either.
-    expect([leg(7e-18, contract), leg(10, 'USDT')]).toEqual(['? 0x5a5a…5a5a5a', '10 USDT']);
+    expect([leg(7e-18, contract), leg(10, 'USDT')]).toEqual(['? 0x5a5a…5a5a', '10 USDT']);
     // Whoever looks goes by the settings that this reading was made with, not by those of another question.
     const other = { ...chain, tokens: [...chain.tokens.map((t) => (t.symbol === 'PEPE' ? { ...t, swapProviders: [] } : t)), { ...usdt, symbol: 'NEWCOIN', address: contract }] };
     wallet.balances.mockResolvedValue({ ...empty, chain: other, ...holds(['NEWCOIN', toUnits('5', 18)], ['USDT', 1n], ['PEPE', 1n], [`0x${'5b'.repeat(20)}`, 7n]) });
@@ -779,6 +795,16 @@ describe('the balance on the screen', () => {
     const poor = played(app, 0, 0, 'another-account');
     await app.lookForMoney(await app.look());
     expect(poor.waiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked for at the deposit address while the person practises', async () => {
+    const app = await open();
+    const wallet = played(app);
+    app.expectMoney(wallet.payAddress);
+    bot.answer = () => [200, me({ practising: true, practice: { cash: 100, positions: [], trail: [] } as never })];
+    await app.startPractising();
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).not.toHaveBeenCalled();
   });
 
   it('is looked at again soon after a clock was put right, and not for longer than three days because of a wrong one', async () => {

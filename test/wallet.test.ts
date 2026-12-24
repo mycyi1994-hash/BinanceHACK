@@ -12,6 +12,7 @@ import { diagnostics, log, loggedFetch } from '../miniapp/src/log.js';
 import type { Balances, Signed } from '../miniapp/src/purse.js';
 import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet } from '../miniapp/src/wallet.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { recordId } from '../src/core/balance.js';
 import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
@@ -19,7 +20,6 @@ import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { FeeRose } from '../src/core/request.js';
 import { quoteIsFresh } from '../src/core/swap.js';
 
@@ -774,9 +774,13 @@ describe('the phone wallet against stand-in servers', () => {
     // A twentieth more is still within what AnomaPay accepts: what was said yes to stays as it is.
     world.fee = toUnits('0.052', 18);
     expect(await renew(wallet, p)).toMatchObject({ sellAmount: p.sellAmount, fee: p.fee });
-    // Up to a tenth more is borne, and shown.
+    // Up to a tenth more is borne.
     world.fee = toUnits('0.054', 18);
     expect(await renew(wallet, p)).toMatchObject({ sellAmount: p.sellAmount, fee: toUnits('0.054', 18) });
+    // It rises once more before the signature. What was seen stays the measure, so this is too much.
+    const later = await renew(wallet, p);
+    world.fee = toUnits('0.059', 18);
+    await expect(executeTrade(wallet, { ...later, fee: p.fee }, step)).rejects.toBeInstanceOf(FeeRose);
     // Beyond that the person is asked again.
     world.fee = toUnits('0.2', 18);
     await expect(renew(wallet, p)).rejects.toBeInstanceOf(FeeRose);
@@ -1098,6 +1102,18 @@ describe('the phone wallet against stand-in servers', () => {
         // The server's own word, once it comes, says the same.
         world.used = [marks(wallet, coin, 'b2', at)];
         expect(units(await new Wallet(seed).balances())).toEqual(right);
+      });
+
+      it('names no cost for a coin of which there is more than its past tells', async () => {
+        const { wallet, at, arrives } = await bought();
+        arrives();
+        vi.setSystemTime(at + 11 * MINUTE);
+        expect((await wallet.balances()).costs.get('PEPE')).toBeCloseTo(10.05, 9);
+        // One more record of it. The server does not say which transaction it came with.
+        opened.records.push({ ...lists(await owned(wallet, pepe, '1000'), pepe, '', at), transactionHash: undefined });
+        const bal = await wallet.balances();
+        expect(bal.unspent).toHaveLength(3);
+        expect(bal.costs.has('PEPE')).toBe(false);
       });
 
       it('knows it in a browser that keeps nothing, as long as the app is open', async () => {

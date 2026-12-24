@@ -11,7 +11,8 @@ import type { CrowdReader } from '../../src/core/crowd';
 import { uncover } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { DexScreenerPrices } from '../../src/core/market';
-import { type PriceSource, PracticePrices } from '../../src/core/prices';
+import { pause } from '../../src/core/patience';
+import { type PriceSource, MadeUpPrices } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
 import { lastTrade } from '../../src/core/trail';
 import { KEY, message, uncoverAll } from './message';
@@ -23,7 +24,6 @@ export const live = new DexScreenerPrices(chain);
 
 /** The visitor's number in this chat. There is only one person here. */
 const ME = 1;
-const pause = (ms: number) => new Promise<void>((ok) => void setTimeout(ok, ms));
 /** Set on this device: nothing on a page should move without need. */
 export const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -32,7 +32,7 @@ export const still = matchMedia('(prefers-reduced-motion: reduce)');
  * price the first time gets an example price and keeps it, so that it never jumps on its own.
  */
 class Prices implements PriceSource {
-  private made = new PracticePrices();
+  private made = new MadeUpPrices();
   private last = new Map<string, number>();
   private example = new Set<string>();
   private pushed = new Map<string, number>();

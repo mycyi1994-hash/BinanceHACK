@@ -5,7 +5,7 @@
 // anyway; anybody else would learn from the question that somebody is about to do something.
 //
 // Every time that is written down here, or held against somebody else's, is `now()`.
-import { inTime } from '../../src/core/patience';
+import { inTime, pause } from '../../src/core/patience';
 import { log } from './log';
 
 /** How far this phone's clock is ahead of the true time (milliseconds), as far as that is known. */
@@ -57,7 +57,7 @@ export function now(): number {
 /** Waits for an answer that is on its way, `ms` at most: before something is signed that is good for a certain time only. */
 export async function sureOfTime(ms = 3_000): Promise<void> {
   now();
-  await Promise.race([asking, new Promise((ok) => setTimeout(ok, ms))]);
+  await Promise.race([asking, pause(ms)]);
 }
 
 /**

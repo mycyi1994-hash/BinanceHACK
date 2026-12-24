@@ -24,13 +24,18 @@ export function outcome(): void {
   turnInto(j.end.ok ? receipt(j) : j.end.pending ? pending : failed(j));
 }
 
-const PROOF: Stage[] = ['sending', 'pending', 'validating', 'proofGeneration'];
+/** The row a stage belongs to. Any other stage is around the signature. */
+const ROW: Partial<Record<Stage, 'allow' | 'proof' | 'chain'>> = {
+  allowing: 'allow', 'allow-seen': 'allow',
+  sending: 'proof', pending: 'proof', validating: 'proof', proofGeneration: 'proof',
+  broadcast: 'chain',
+};
 
 /** The rows of the timeline, with the one that is happening now. */
 function rowsOf(j: Job) {
   const w = t().progress;
   const permission = j.what.kind === 'add' && j.what.permission === true;
-  const now = j.stage === 'allowing' || j.stage === 'allow-seen' ? 'allow' : PROOF.includes(j.stage) ? 'proof' : j.stage === 'broadcast' ? 'chain' : 'sign';
+  const now = ROW[j.stage] ?? 'sign';
   const sub = w.sub[j.stage as keyof typeof w.sub] ?? '';
   const rows = [
     ...(permission ? [{ key: 'allow', text: w.allow, sub: w.allowSub, past: w.allowed }] : []),
@@ -41,11 +46,15 @@ function rowsOf(j: Job) {
   ];
   // "Checking" and signing come before and after the permission; the permission counts first.
   const at = permission && j.stage === 'checking' ? 0 : rows.findIndex((r) => r.key === now);
-  return rows.map((r, i) => ({ text: i < at ? r.past : r.text, sub: i === at ? r.sub : '', at: i < at ? ('done' as const) : i === at ? ('now' as const) : ('next' as const) }));
+  return rows.map((r, i) => {
+    if (i < at) return { text: r.past, sub: '', at: 'done' as const };
+    if (i > at) return { text: r.text, sub: '', at: 'next' as const };
+    return { text: r.text, sub: r.sub, at: 'now' as const };
+  });
 }
 
 /** How far round the light on the coin is: nearly there at the expected time, and never quite before the end. */
-export function fullness(seconds: number, expect: number): number {
+function fullness(seconds: number, expect: number): number {
   if (expect <= 0) return 0.04;
   return seconds <= expect ? 0.04 + (0.86 * seconds) / expect : 0.9 + 0.08 * (1 - Math.exp(-(seconds - expect) / expect));
 }

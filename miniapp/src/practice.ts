@@ -5,13 +5,15 @@
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, toUnits, tokenCalled, withCoins } from '../../src/core/config';
+import { plain } from '../../src/core/format';
 import type { Market } from '../../src/core/market';
+import { pause } from '../../src/core/patience';
 import { type Book, isBook, newBook, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
 import { askMe, insist, newName, saidNo } from './bot';
 import { now } from './clock';
 import { memory } from './memory';
-import type { Balances, Done, Priced, PricedSwap, Purse, SendOptions, Stage, Step, Wanted } from './purse';
+import type { Balances, Done, Priced, PricedSwap, Progress, Purse, SendOptions, Stage, Wanted } from './purse';
 import { Trouble } from './trouble';
 
 /** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
@@ -105,8 +107,8 @@ function settingsWith(coins: unknown): ChainSettings {
   return known.chain;
 }
 
-/** Rounded down, so that "all" is never a hair more than there is. */
-const unitsOf = (n: number, token: TokenInfo) => toUnits(Math.max(0, n * (1 - 1e-12)).toFixed(Math.min(token.decimals, 12)), token.decimals);
+/** 100 is 100: the last digits, which a computer gets slightly wrong, are rounded away. The book forgives as much (`practiceFit`). */
+const unitsOf = (n: number, token: TokenInfo) => toUnits(plain(Number(Math.max(0, n).toPrecision(13))), token.decimals);
 
 export class PracticeWallet implements Purse {
   readonly practice = true;
@@ -123,12 +125,6 @@ export class PracticeWallet implements Purse {
   }
   async chain(): Promise<ChainSettings> {
     return this.settings;
-  }
-
-  token(chain: ChainSettings, symbol: string): TokenInfo {
-    const t = chain.tokens.find((x) => x.symbol === symbol);
-    if (!t) throw new Trouble({ code: 'listed', coin: symbol });
-    return t;
   }
 
   async balances(): Promise<Balances> {
@@ -169,9 +165,9 @@ export class PracticeWallet implements Purse {
     if (asked <= 0n) throw new Trouble({ code: 'badAmount' });
     if (asked > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
     if (asked + fee <= have) return { amount: asked, fee, rest: 0n };
-    // Said yes to with a fee that was a hair smaller: the hair comes out of the amount.
     if (typeof wanted === 'bigint') throw new Trouble({ code: 'feeShort', fee: `${said(fee)} ${token.symbol}` });
     if (fee >= have) throw new Trouble({ code: 'nothingLeft' });
+    // "All", or said yes to with a fee that was a hair smaller: the fee comes out of the amount.
     return { amount: have - fee, fee, rest: 0n };
   }
 
@@ -186,12 +182,12 @@ export class PracticeWallet implements Purse {
   }
 
   /** Plays the steps; `work` is done at the moment a real request would be handed over. */
-  private async play(step: Step, options: SendOptions, work: () => Promise<number | undefined>): Promise<Done> {
+  private async play(step: Progress, options: SendOptions, work: () => Promise<number | undefined>): Promise<Done> {
     let received: number | undefined;
     step('signing', (SHOW.reduce((sum, [, ms]) => sum + ms, 0) * this.pace) / 1000);
     for (const [stage, ms] of SHOW) {
       step(stage);
-      await new Promise((ok) => setTimeout(ok, ms * this.pace));
+      await pause(ms * this.pace);
       if (stage !== 'sending') continue;
       received = await work();
       options.accepted?.('practice');
@@ -199,7 +195,7 @@ export class PracticeWallet implements Purse {
     return { received };
   }
 
-  async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, _unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
+  async swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, _unspent: AppResource[], step: Progress, options: SendOptions = {}): Promise<Done> {
     const buying = sell.symbol === CASH_SYMBOL;
     const given = numberOf(sellAmount, sell);
     const got = numberOf(BigInt(quote.minBuyAmount), buy);
@@ -208,7 +204,7 @@ export class PracticeWallet implements Purse {
   }
 
   /** An order from the chat: the bot books it and tells the result there. */
-  approve(orderId: string, step: Step, options: SendOptions = {}): Promise<Done> {
+  approve(orderId: string, step: Progress, options: SendOptions = {}): Promise<Done> {
     return this.play(step, options, async () => (await booked<{ received?: number }>(`/api/order/${encodeURIComponent(orderId)}/approve`)).received);
   }
 
@@ -216,7 +212,7 @@ export class PracticeWallet implements Purse {
     return this.fit(token, wanted, bal, await this.priceOf(token));
   }
 
-  async sendOut(token: TokenInfo, amount: bigint, to: Destination, _unspent: AppResource[], step: Step, options: SendOptions = {}): Promise<Done> {
+  async sendOut(token: TokenInfo, amount: bigint, to: Destination, _unspent: AppResource[], step: Progress, options: SendOptions = {}): Promise<Done> {
     const price = await this.priceOf(token);
     return this.play(step, options, async () => {
       await this.books.send(token.symbol, numberOf(amount, token), price, to.kind === 'wallet');

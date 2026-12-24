@@ -1,12 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
+import { licences } from '../scripts/licences';
 import { fileServer } from '../src/bot/files';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes';
+import { HOME_PAGE } from '../src/core/places';
 import { page } from './src/page';
 import { SITE } from './src/texts';
-
-/** Where the page is served. Link previews need full addresses. */
-const HOME = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 
 // The page shares its address with the wallet in app/, so it is locked down as tightly: code only
 // from itself, and questions only to the price source and to public nodes: some that it counts
@@ -43,7 +42,8 @@ const write = (): Plugin => {
         const tag = (name: string, content: string, key = 'property') => `<meta ${key}="${name}" content="${content}" />`;
         const locks = built ? `\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />` : '';
         const marks: Array<[mark: string, instead: string]> = [
-          ['<!--about-->', [tag('description', about, 'name'), tag('og:type', 'website'), tag('og:url', HOME), tag('og:title', title), tag('og:description', about), tag('og:image', `${HOME}og.png`), tag('og:image:width', '1200'), tag('og:image:height', '630'), tag('og:image:alt', title), tag('twitter:card', 'summary_large_image', 'name'), `<link rel="canonical" href="${HOME}" />`].join('\n    ')],
+          // Link previews need full addresses.
+          ['<!--about-->', [tag('description', about, 'name'), tag('og:type', 'website'), tag('og:url', HOME_PAGE), tag('og:title', title), tag('og:description', about), tag('og:image', `${HOME_PAGE}og.png`), tag('og:image:width', '1200'), tag('og:image:height', '630'), tag('og:image:alt', title), tag('twitter:card', 'summary_large_image', 'name'), `<link rel="canonical" href="${HOME_PAGE}" />`].join('\n    ')],
           ['<!--forward-->', '<script src="./forward.js"></script>'],
           ['<!--page-->', page('en', { on: bot[1] === 'yes', link: bot[2] })],
           [FIRST, FIRST + locks],
@@ -72,7 +72,7 @@ export default defineConfig({
   base: './',
   // Not shared with the phone app's development server, which often runs at the same time.
   cacheDir: '../node_modules/.vite-site',
-  plugins: [write(), neighbours()],
+  plugins: [write(), neighbours(), licences()],
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022' },
   // The page uses the bot's own code from src/ and the design of the phone app from miniapp/.
   server: { fs: { allow: ['..'] } },

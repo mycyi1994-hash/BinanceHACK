@@ -2,10 +2,10 @@
 // asks and reports (phone-api.ts). Every question must carry Telegram's signed start data, so the
 // server knows which person is calling without any login of its own.
 import { type IncomingMessage, type RequestListener, type ServerResponse, createServer } from 'node:http';
-import { verifyInitData } from '../core/telegram-auth.js';
 import { fileServer } from './files.js';
 import { Limiter } from './limiter.js';
 import { type PhoneApiOptions, phoneApi } from './phone-api.js';
+import { verifyInitData } from './telegram-auth.js';
 
 export interface ServerOptions extends PhoneApiOptions {
   botToken: string;
@@ -31,17 +31,20 @@ export interface Health {
 /** The caller's fault: a body that is cut off, far too long or not what it should be. */
 class BadRequest extends Error {}
 
-async function bodyOf(req: IncomingMessage, limit = 16_384): Promise<Record<string, unknown>> {
+/** No question from the phone is longer than this, in bytes. */
+const LONGEST = 16_384;
+
+async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   try {
     // The connection stays open if it is too much: the phone is to hear so.
     for await (const c of req.iterator({ destroyOnReturn: false })) {
       size += (c as Buffer).length;
-      if (size > limit) break;
+      if (size > LONGEST) break;
       chunks.push(c as Buffer);
     }
-    const parsed: unknown = size > limit ? undefined : JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    const parsed: unknown = size > LONGEST ? undefined : JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     if (typeof parsed === 'object' && parsed !== null) return parsed as Record<string, unknown>;
   } catch {
     // Cut off on the way, or not JSON.

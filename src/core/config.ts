@@ -201,7 +201,7 @@ const ALIASES: Record<string, string> = {
   테더: 'USDT', 달러: 'USDT',
   페페: 'PEPE', 플로키: 'FLOKI', 베이비도지: 'BABYDOGE', 침스: 'CHEEMS', 바나나: '$BANANA', banana: '$BANANA',
   무바라크: 'MUBARAK', 브로콜리: 'BROCCOLI', 튜토리얼: 'TUT',
-  하키미: '哈基米', hajimi: '哈基米', 랍스터: '龙虾', lobster: '龙虾', 바이낸스라이프: '币安人生', binancelife: '币安人生',
+  하지미: '哈基米', 하키미: '哈基米', hajimi: '哈基米', 랍스터: '龙虾', lobster: '龙虾', 바이낸스라이프: '币安人生', binancelife: '币安人生',
   금: 'XAUM', 골드: 'XAUM', gold: 'XAUM', 아노마: 'XAN', anoma: 'XAN', 월드리버티: 'WLFI', worldliberty: 'WLFI', 체인링크: 'LINK', 링크: 'LINK', 유니스왑: 'UNI', 유니: 'UNI', 에이브: 'AAVE',
   테슬라: 'TSLAB', tesla: 'TSLAB', 엔비디아: 'NVDAB', 엔비: 'NVDAB', nvidia: 'NVDAB', 애플: 'AAPLB', apple: 'AAPLB',
   스페이스x: 'SPCXB', 스페이스엑스: 'SPCXB', spacex: 'SPCXB', 서클: 'CRCLB', 써클: 'CRCLB', circle: 'CRCLB', 마이크론: 'MUB', micron: 'MUB', 게임스탑: 'GMEB', gamestop: 'GMEB',
@@ -234,11 +234,11 @@ export function toUnits(amount: string, decimals: number): bigint {
 
 /**
  * Reads an amount a person typed. "1,000" is one thousand; a dot is the decimal point.
- * Anything else (for example "2,5") is refused rather than guessed.
+ * Anything else (for example "2,5" or "0,123") is refused rather than guessed.
  */
 export function parseAmount(text: string, decimals: number): bigint {
   const t = text.trim();
-  return toUnits(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t, decimals);
+  return toUnits(/^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t, decimals);
 }
 
 /** Turns the smallest unit back into a short decimal string for people to read. */
@@ -262,6 +262,12 @@ export function exactUnits(units: bigint, decimals: number): string {
   const base = 10n ** BigInt(decimals);
   const frac = (units % base).toString().padStart(decimals, '0').replace(/0+$/, '');
   return `${units / base}${frac ? `.${frac}` : ''}`;
+}
+
+/** So much of one token, as an ordinary number. */
+export interface Leg {
+  symbol: string;
+  amount: number;
 }
 
 /** An amount as an ordinary number, for showing and comparing. Money is moved with the exact units only. */

@@ -2,7 +2,7 @@
 // moves it into the hidden account. Whoever already uses AnomaPay can send it in hidden at once.
 import { renderSVG } from 'uqr';
 import type { DepositState } from '../../../src/core/chain';
-import { type TokenInfo, CASH_SYMBOL, atLeast, fromUnits, numberOf } from '../../../src/core/config';
+import { type TokenInfo, CASH_SYMBOL, atLeast, cashToken, fromUnits, numberOf } from '../../../src/core/config';
 import { shortAddress, tailOf } from '../../../src/core/format';
 import { ask } from '../bot';
 import { ago, now } from '../clock';
@@ -151,7 +151,7 @@ const where: Screen = () => {
   const look = async (): Promise<number> => {
     try {
       const chain = await wallet.chain();
-      const token = wallet.token(chain, CASH_SYMBOL);
+      const token = cashToken(chain);
       const s = await wallet.waiting(token);
       const there = !isDust(s.tokenBalance, token);
       const arrived = there ? fromUnits(s.tokenBalance, token.decimals, 2) : '';

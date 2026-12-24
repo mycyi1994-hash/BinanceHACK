@@ -7,13 +7,13 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { type PhoneApiOptions, type Question, phoneApi } from '../src/bot/phone-api.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { PracticePrices } from '../src/core/prices.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
 import { bought } from './bought.js';
 
 const HER = 5;
@@ -26,7 +26,7 @@ const newAccount = () => {
 };
 
 function setup(o: Partial<PhoneApiOptions> = {}, store = new Store()) {
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const sealer = new Sealer();
   const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test' });
   const told: string[] = [];

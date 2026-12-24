@@ -11,8 +11,9 @@ import { createBot, setProfile } from '../src/bot/telegram.js';
 import { newSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { PracticePrices } from '../src/core/prices.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { phoneOf } from './played-phone.js';
+import { refusedBy } from './telegram-rules.js';
 
 const BOT = { id: 99, is_bot: true as const, first_name: 'bot', username: 'test_bot', can_join_groups: true, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false, has_topics_enabled: false, allows_users_to_create_topics: false };
 let updateId = 1;
@@ -39,9 +40,17 @@ const PROFILE = ['setMyCommands', 'setMyShortDescription', 'setMyDescription', '
 
 type Answer = { ok: true; result: unknown } | { ok: false; error_code: number; description: string; parameters?: { retry_after?: number } };
 
+/** What Telegram would say to a message that breaks its rules. */
+const refusal = (method: string, { text, parse_mode, reply_markup }: any): Answer | undefined => {
+  if (!/^(sendMessage|editMessageText)$/.test(method) || parse_mode !== 'HTML') return undefined;
+  const buttons = reply_markup?.inline_keyboard?.map((row: any[]) => row.map((b) => ({ text: b.text, data: b.callback_data, webApp: b.web_app?.url, url: b.url })));
+  const why = refusedBy({ text, buttons });
+  return why ? { ok: false, error_code: 400, description: `Bad Request: ${why}` } : undefined;
+};
+
 function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
   const store = new Store();
-  const prices = new PracticePrices();
+  const prices = new MadeUpPrices();
   const engine = new Engine({ store, sealer: new Sealer(), chain: chainOf(SNAPSHOT), prices, mode: o.mode ?? 'practice', miniAppUrl: o.miniAppUrl });
   const { bot, send, announce, idle } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: o.apartMs ?? 0 });
   /** Something arrives from Telegram, and everything it leads to is done. */
@@ -56,7 +65,7 @@ function setup(o: { miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: L
     const nth = calls.filter((c) => c.method === method).length;
     const call: (typeof calls)[number] = { method, payload, at: performance.now() };
     calls.push(call);
-    const special = o.answer?.(method, payload, nth);
+    const special = o.answer?.(method, payload, nth) ?? refusal(method, payload);
     if (method === 'sendMessage' && !special) call.id = nextMessage++;
     return (special ?? { ok: true, result: call.id ? { message_id: call.id } : true }) as never;
   });

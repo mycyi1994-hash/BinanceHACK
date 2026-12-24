@@ -1,4 +1,4 @@
-// Starts the AnomaPay toolkit under Node (tests and scripts). The toolkit loads its WebAssembly
+// Starts the AnomaPay toolkit under Node: for the bot's server, the scripts and the tests. The toolkit loads its WebAssembly
 // file with fetch(), which Node cannot do for files on disk, so file: addresses are read directly
 // while the toolkit starts. The browser needs none of this: the mini app calls initSdk() as is.
 import { readFileSync } from 'node:fs';

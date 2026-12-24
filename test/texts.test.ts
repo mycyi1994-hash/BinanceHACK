@@ -10,6 +10,8 @@ import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { textOf } from '../src/core/html.js';
+import { SHARED } from '../src/core/shared-words.js';
+import type { Link } from '../src/core/trail.js';
 
 /** Every text in a nested table, with its path. Texts with gaps are filled with plain stand-ins. */
 function flat(table: unknown, path = ''): Array<[path: string, text: string]> {
@@ -33,16 +35,34 @@ describe('texts', () => {
     });
   }
 
+  // Telegram sends a message with an open tag back, and then the person hears nothing at all.
+  it.each(['en', 'ko'] as const)('every text of the bot closes the tags it opens (%s)', (lang) => {
+    const count = (text: string, tag: RegExp) => text.match(tag)?.map((found) => found.replace(/[</\s>]/g, '')).sort().join() ?? '';
+    const all = flat(WORDS[lang]);
+    expect(all.filter(([, text]) => /<b>/.test(text)).length).toBeGreaterThan(40);
+    expect(all.filter(([, text]) => count(text, /<[a-z-]+(?=[\s>])/g) !== count(text, /<\/[a-z-]+>/g))).toEqual([]);
+  });
+
   // What scripts/fonts.py has cut in: letters in the first line, the signs of the coins in the second.
   const [letters, signs] = readFileSync(new URL('../miniapp/src/fonts/glyphs.txt', import.meta.url), 'utf8').split('\n').map((line) => new Set(line));
 
-  it('the cut-down fonts have every letter that the phone app, the web page and the film can show', () => {
+  it('the cut-down fonts have every letter that the phone app, the web page with its chat and the film can show', () => {
     const coins = chainOf(SNAPSHOT).tokens.flatMap((t) => (['en', 'ko'] as const).flatMap((lang) => { const c = coinOf(t.symbol, lang); return [c.short, c.name]; }));
     const film = readFileSync(new URL('../scripts/film/lines.json', import.meta.url), 'utf8');
-    const shown = [...[PHONE, SITE].flatMap((words) => flat(words).map(([, text]) => text)), ...coins, film].join('');
+    const shown = [...[PHONE, SITE, WORDS].flatMap((words) => flat(words).map(([, text]) => text)), ...coins, film].join('');
     // Emoji, arrows and Chinese coin names come from the phone's own fonts.
     const needed = [...new Set(shown)].filter((c) => /[\u0020-\u024f\uac00-\ud7a3\u2013-\u2026]/.test(c));
     expect(needed.filter((c) => !letters.has(c))).toEqual([]);
+  });
+
+  it('the time between two steps is told in minutes, then in hours, then in days', () => {
+    const after = (minutes: number): Link => {
+      const earlier = { kind: 'in' as const, at: 0, got: { symbol: 'USDT', amount: 10 } };
+      return { earlier, later: { ...earlier, at: minutes * 60_000 }, tie: { level: 'easy', clue: 'soon', minutes } };
+    };
+    const told = (['en', 'ko'] as const).map((lang) => [0, 1, 89, 90, 2879, 2880, 4000].map((minutes) => SHARED[lang].eye.clue(after(minutes))));
+    expect(told[0]).toEqual(['1 minute', '1 minute', '89 minutes', '2 hours', '48 hours', '2 days', '3 days'].map((gap) => `${gap} after the deposit`));
+    expect(told[1]).toEqual(['1분', '1분', '89분', '2시간', '48시간', '2일', '3일'].map((gap) => `입금 ${gap} 뒤`));
   });
 
   it('the web page’s chat shows what the bot wrote, letter for letter, whatever signs a coin has in its name', () => {

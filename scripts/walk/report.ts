@@ -17,20 +17,31 @@ const RESTS = `Promise.race([
   Promise.allSettled(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished)),
   new Promise((ok) => setTimeout(ok, 3000)),
 ]).then(() => undefined)`;
-/** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. */
-export async function measure(p: any): Promise<string[]> {
+/** Scrolls to a place in the screen that is open, or in the sheet above it, and tells where it has come to. */
+const scroll = (to: string) => `(() => { const s = document.querySelector('.over .sheet') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
+/** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in what one only sees after scrolling. */
+export async function measure(p: any, down = true): Promise<string[]> {
   // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
   await p.evaluate(RESTS);
-  return p.evaluate(LOOKS);
+  const found = new Set<string>(await p.evaluate(LOOKS));
+  if (!down) return [...found];
+  const first: number = await p.evaluate(scroll('at'));
+  for (let at = first, last = -1; at !== last; ) {
+    last = at;
+    at = await p.evaluate(scroll('at + s.clientHeight * 0.7'));
+    if (at !== last) for (const x of await p.evaluate(LOOKS)) found.add(x);
+  }
+  await p.evaluate(scroll(String(first)));
+  return [...found];
 }
 let looked = 0;
 const faults: string[] = [];
 /** Measures the screen that is open, and with `--shots` keeps a picture of it. */
-export async function shot(p: any, name: string): Promise<void> {
+export async function shot(p: any, name: string, down = true): Promise<void> {
   // Whatever moves has come to rest.
   await p.waitForTimeout(450);
   looked++;
-  faults.push(...(await measure(p)).map((x) => `${name}: ${x}`));
+  faults.push(...(await measure(p, down)).map((x) => `${name}: ${x}`));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 export async function until(is: () => boolean | Promise<boolean>, ms = 15_000): Promise<boolean> {

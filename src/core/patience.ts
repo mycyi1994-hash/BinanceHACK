@@ -9,6 +9,8 @@ export class NoAnswer extends Error {
   }
 }
 
+export const pause = (ms: number): Promise<void> => new Promise((ok) => void setTimeout(ok, ms));
+
 /** Does something that can be called off, and calls it off once it takes longer than `ms`, or when `also` says so. */
 export async function inTime<T>(ms: number, work: (signal: AbortSignal) => Promise<T>, also?: AbortSignal): Promise<T> {
   const stop = new AbortController();

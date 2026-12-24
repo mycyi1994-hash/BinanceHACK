@@ -4,14 +4,14 @@ import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf } 
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, shortAddress } from '../../../src/core/format';
 import { type Destination, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
-import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
 import { mine as discreetly } from '../discreet';
 import { start } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, back, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
 import { inPublic, paidBefore } from '../notes';
 import type { Balances, Priced, Wanted } from '../purse';
-import { type Look, countedFor, lastLook, otherAccounts, purseFor } from '../session';
+import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
@@ -22,7 +22,7 @@ import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
 import { outcome } from './progress';
-import { answers, failure, handedEarly, mostOf, onceMore, openBefore, staysBehind } from './review';
+import { answers, failure, handedEarly, onceMore, openBefore, staysBehind } from './review';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
@@ -42,8 +42,8 @@ function refusal(to: Destination): string {
 /** `first`: the coin that the screen for the amount starts with. */
 export function send(first = CASH_SYMBOL): Screen {
   let typed = '';
-  /** The other accounts on this phone. Not known before the place that keeps the keys has answered. */
-  let mine: string[] | undefined = state.practice ? [] : undefined;
+  /** The other accounts on this phone, each with its two addresses. Not known before the place that keeps the keys has answered. */
+  let mine: Array<{ hidden: string; open: string }> | undefined = state.practice ? [] : undefined;
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
@@ -54,13 +54,14 @@ export function send(first = CASH_SYMBOL): Screen {
     let to: To | null = null;
     const place = (address: string, title: string, sub: string) =>
       `<button class="row" data-do="to" data-with="${esc(address)}">${icon(address.startsWith('0x') ? 'eye' : 'lock')}<span><b class="num">${title}</b><small class="num">${sub}</small></span>${icon('chev', 18)}</button>`;
+    const own = (x: { hidden: string }) => place(x.hidden, w.mine, shortAddress(x.hidden));
     /** While nothing is typed: what need not be typed at all, and what a stranger will see of it. */
     const places = () => {
       // An own account stands above, not here as well. So this list waits until it is known which ones are.
-      const known = mine ? before().filter((x) => !mine!.includes(x.to)).slice(0, 3) : [];
+      const known = mine ? before().filter((x) => !mine!.some((m) => m.hidden === x.to)).slice(0, 3) : [];
       return [
         // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
-        mine?.length ? `<div class="stack">${group(mine.map((x) => place(x, w.mine, shortAddress(x))))}</div>` : '',
+        mine?.length ? `<div class="stack">${group(mine.map(own))}</div>` : '',
         known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), `${dateOf(x.step.at)} · ${discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))}`)))}` : '',
         `<h2 class="part">${w.kinds}</h2>${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}`,
       ].join('');
@@ -73,9 +74,14 @@ export function send(first = CASH_SYMBOL): Screen {
       const text = typed.trim();
       const no = to ? refusal(to) : text && (finished || text.length >= 42) ? w.bad : '';
       if (no) to = null;
-      if (to?.kind === 'anomapay' && mine?.includes(to.payAddress)) to = { ...to, mine: true };
+      const address = to && addressOf(to);
+      if (to?.kind === 'anomapay' && mine?.some((m) => m.hidden === address)) to = { ...to, mine: true };
+      // The address of an own account that was copied from its deposit screen: everybody would see what arrives there.
+      const twin = mine?.find((m) => m.open.toLowerCase() === address?.toLowerCase());
       page.fill('places', text ? '' : places());
-      const about = to && facts(to.kind === 'wallet' ? [['eye', w.isOpen, w.isOpenSub], ['alert', w.exchange, w.exchangeSub], ['again', w.notBack, w.notBackSub]] : [['lock', w.isHidden, w.hiddenSub]]);
+      const about =
+        to && twin ? facts([['eye', w.isMine, w.isMineSub]]) + group([own(twin)])
+        : to && facts(to.kind === 'wallet' ? [['eye', w.isOpen, w.isOpenSub], ['alert', w.exchange, w.exchangeSub], ['again', w.notBack, w.notBackSub]] : [['lock', w.isHidden, w.hiddenSub]]);
       page.fill('kind', no ? `<p class="hint below">${no}</p>` : about ? `<div class="stack">${about}</div>` : '');
       page.el<HTMLButtonElement>('next').disabled = !to;
     };
@@ -107,7 +113,7 @@ export function send(first = CASH_SYMBOL): Screen {
     read();
     if (!state.practice) {
       void otherAccounts().then(({ wallets }) => wallets, () => []).then((wallets) => {
-        mine = wallets.map((x) => x.payAddress);
+        mine = wallets.map((x) => ({ hidden: x.payAddress, open: x.depositAccount.address }));
         if (page.live) read();
       });
     }
@@ -223,7 +229,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
       page.fill('warn', [...openBefore(practice), handedEarly(p.early), ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
-      most = mostOf(bal.bySymbol.get(symbol), token, symbol === CASH_SYMBOL ? 1 : lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price ?? undefined);
+      const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);
+      most = nearly < p.amount ? nearly : 0n;
       ahead();
       buttons.yes(r.okSend, 'go', () => begin(p, bal));
     } catch (e) {
@@ -249,7 +256,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   page.acts({ log: logSheet, explain: () => found?.explain(), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
   void load();
   if (to.kind === 'wallet') {
-    void money.chain().then((chain) => countedFor(chain, practice)).catch(() => undefined).then((marks) => {
+    void countFor(money).then((marks) => {
       counted = { marks };
       if (page.live) ahead();
     });

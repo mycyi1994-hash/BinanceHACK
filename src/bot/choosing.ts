@@ -16,13 +16,20 @@ export const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH'
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A time in a button: "d-0900" is every day at nine, "w1-2000" every Monday at eight in the evening, "m15-0900" the 15th. */
-const codeOf = (t: PlanTime | undefined): string => (t ? `${t.every[0]}${(t.every === 'week' ? t.weekday : t.every === 'month' ? t.monthday : undefined) ?? ''}-${pad(t.hour)}${pad(t.minute)}` : '');
+function codeOf(t: PlanTime | undefined): string {
+  if (!t) return '';
+  const on = { day: '', week: t.weekday, month: t.monthday }[t.every] ?? '';
+  return `${t.every[0]}${on}-${pad(t.hour)}${pad(t.minute)}`;
+}
 
 export function timeOf(code: string | undefined): PlanTime | undefined {
-  const m = /^(?:(d)|(w)([0-6])|(m)([1-9]|1\d|2[0-8]))-([01]\d|2[0-3])([0-5]\d)$/.exec(code ?? '');
+  const m = /^(?:d|w([0-6])|m([1-9]|1\d|2[0-8]))-([01]\d|2[0-3])([0-5]\d)$/.exec(code ?? '');
   if (!m) return undefined;
-  const at = { hour: Number(m[6]), minute: Number(m[7]) };
-  return m[1] ? { every: 'day', ...at } : m[2] ? { every: 'week', weekday: Number(m[3]), ...at } : { every: 'month', monthday: Number(m[5]), ...at };
+  const [, weekday, monthday, hour, minute] = m;
+  const at = { hour: Number(hour), minute: Number(minute) };
+  if (weekday) return { every: 'week', weekday: Number(weekday), ...at };
+  if (monthday) return { every: 'month', monthday: Number(monthday), ...at };
+  return { every: 'day', ...at };
 }
 
 /** The button that adds this much to a scheduled buy. Whatever is still missing is asked next. */

@@ -5,15 +5,15 @@ import { NullifierKey } from '@anomaorg/arm-bindings';
 import { type Hex, hexToBytes } from 'viem';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
-import type { AnomaPayIndexer } from '../src/core/anomapay.js';
+import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import { type Extent, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
-import { PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { elsewhere, receipt, told } from './told.js';
 
 const opened = vi.hoisted(() => ({ records: [] as unknown[] }));
@@ -146,6 +146,26 @@ describe('reading an account with its view-only keys', () => {
     expect(steps[1].paid!.amount).toBeCloseTo(10.05, 9);
   });
 
+  it('takes an account for empty whose key was handed over a moment ago and is not known yet, but no trouble for that', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    opened.records = [];
+    const read = (...refusals: number[]) => {
+      const handed: string[] = [];
+      const indexer = {
+        records: async () => { throw new ApiError('GET /tags failed', refusals.shift()!, null); },
+        addKeys: async (_: string, secret: string) => void handed.push(secret),
+        spent: async () => [],
+      } as unknown as AnomaPayIndexer;
+      return { handed, account: loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain) };
+    };
+    for (const unknown of [401, 404]) {
+      const { handed, account } = read(unknown, unknown);
+      expect(await account, `${unknown}`).toMatchObject({ unspent: [], steps: [] });
+      expect(handed, `${unknown}`).toEqual([viewKeysOf(keyring).discoveryPrivateKey]);
+      await expect(read(unknown, 503).account, `${unknown}`).rejects.toMatchObject({ status: 503 });
+    }
+  });
+
   it('finds a coin that is on no list, too, and calls it by its contract', async () => {
     const keyring = keyringFromSeed(newSeed());
     const cfg = toChainConfig(chain);
@@ -166,7 +186,7 @@ describe('reading an account with its view-only keys', () => {
 
     // The same through the bot's own round, from the view-only keys it was given to what it keeps.
     const [store, sealer, told] = [new Store(), new Sealer(), [] as string[]];
-    const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', now: () => at(500) });
+    const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => at(500) });
     engine.see(7, 'en');
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
     const watcher = new Watcher({
@@ -177,7 +197,7 @@ describe('reading an account with its view-only keys', () => {
     });
     expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
     expect(store.user(7)).toMatchObject({ cash: 10, positions: [{ symbol: unknown.toLowerCase(), amount: 12e-18 }], extent: { made: 3, used: 0 } });
-    expect((await engine.onText(7, 'balance'))[0].text).toContain('0x5a5a…5a5a5a: not on my list of coins');
+    expect((await engine.onText(7, 'balance'))[0].text).toContain('0x5a5a…5a5a: not on my list of coins');
   });
 
   it('counts only its own real money: not a record that merely opens with its key', async () => {
@@ -228,7 +248,7 @@ describe('a step of which the reading server shows only what it brought, and not
       return { resource, encoded: resource.encode(), forwarder: cfg.forwarderAddress, erc20TokenAddress: token.address, transactionHash: tx(n).hash.slice(2), transactionTimestamp: when / 1000, chainId: 56 };
     };
     const [store, sealer, chat, trouble] = [new Store(), new Sealer(), [] as string[], [] as string[]];
-    const engine = new Engine({ store, sealer, chain, prices: new PracticePrices(), mode: 'live', now: () => now });
+    const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => now });
     engine.see(7, 'en');
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
     let used: unknown[] = [];

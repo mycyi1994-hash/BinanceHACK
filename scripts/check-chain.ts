@@ -4,18 +4,20 @@
 //
 // It only reads: nothing is sent or paid, and the keys are made up on the spot. It needs public
 // nodes to answer, so unlike the tests it does not run on every push.
-import { type Hex, BaseError, ContractFunctionRevertedError, encodeAbiParameters, erc20Abi, keccak256, parseAbi, toBytes } from 'viem';
+import { type Hex, BaseError, ContractFunctionRevertedError, createPublicClient, encodeAbiParameters, erc20Abi, fallback, http, keccak256, parseAbi, toBytes } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { bsc } from 'viem/chains';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { keyringFromSeed, newSeed } from '../src/core/account.js';
-import { PERMIT2, publicClient } from '../src/core/chain.js';
+import { PERMIT2 } from '../src/core/chain.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits, tradableTokens } from '../src/core/config.js';
 import { CrowdReader, crowdOf } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { ADDRESS_NODES } from '../src/core/nodes.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
-const node = publicClient();
+const node = createPublicClient({ chain: bsc, transport: fallback(ADDRESS_NODES.map((url) => http(url))) });
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
 
 // ---------- the contracts AnomaPay names ----------

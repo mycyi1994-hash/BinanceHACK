@@ -58,7 +58,7 @@ const en = {
     head: 'Now look yourself up',
     sub: 'Anyone can look up any address on BNB Chain: no login, no permission, and you never find out who did. Try it with yours.',
     label: 'Your wallet address', placeholder: 'Your wallet address, 0x…', go: 'Look it up',
-    told: 'When you press, a public server run by Alchemy gets this address and your IP address. It would be no different on any other site. This page keeps nothing.',
+    told: 'When you press, a public server (Alchemy’s, or another if it does not answer) gets this address and your IP address. Any other site does the same. This page keeps nothing.',
     /** What may stand in the field instead of an address. Of the first two nothing is left there. */
     odd: {
       words: 'These look like the secret words of a wallet. Never paste them into a website. Nothing was sent, and the field is empty again.',
@@ -75,7 +75,7 @@ const en = {
       /** `since`: a month. `sent`: how many transactions that address has sent itself. Either may be unknown. */
       text: (since: string | undefined, sent: string | undefined, link: string) =>
         `${[since && `In use since ${since}.`, sent && (sent === '1' ? 'It has sent one transaction.' : sent !== '0' && `It has sent ${sent} transactions.`)].filter(Boolean).join(' ')} This was read from BNB Chain just now. ${link}`.trim(),
-      present: (link: string) => `The server that knows the past does not answer right now, so this is only what lies there today. ${link}`,
+      present: (link: string) => `The server that knows the past does not answer right now. Another public one was asked instead, so this is only what lies there today. ${link}`,
       link: 'See all of it on BscScan',
     },
     never: { title: 'Nothing there yet', text: (address: string) => `${address} has never been used on BNB Chain. Below is the example again.` },
@@ -114,8 +114,8 @@ const en = {
       : steps === 1 ? 'The lime one is you. The other one is a deposit or payment by another user.'
       : `The lime one is you. The others are deposits, payments and trades by other users.${each > 1 ? ` Each dot stands for ${each} of them.` : ''}`,
     find: 'Which one is you?',
-    counted: (day: string, week: string) => `Counted on BNB Chain just now: ${day} hidden records from the last 24 hours, ${week} from the last 7 days. One deposit, payment or trade leaves about two.`,
-    older: (day: string, week: string) => `Counted on BNB Chain on December 22, 2026: ${day} hidden records from 24 hours, ${week} from 7 days. One deposit, payment or trade leaves about two.`,
+    counted: (day: string, week: string) => `Counted on BNB Chain just now: ${day} hidden records from the last 24 hours, ${week} from the last 7 days. On average, one deposit, payment or trade leaves about two.`,
+    older: (day: string, week: string) => `Counted on BNB Chain on December 22, 2026: ${day} hidden records from 24 hours, ${week} from 7 days. On average, one deposit, payment or trade leaves about two.`,
     rule: 'This is the same rule the bot uses. It is a rule of thumb and can be wrong: it counts records, not people.',
   },
 
@@ -210,6 +210,7 @@ const en = {
     unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay, Binance or Telegram. It takes no fee itself; AnomaPay does. For adults (18+) and personal use.',
     entry: 'An entry to the BNB Chain Privacy Hackathon, AnomaPay track.',
     licence: 'MIT licence',
+    others: 'Open-source licences',
   },
 };
 
@@ -267,7 +268,7 @@ const ko: SiteWords = {
     head: '이제 나를 찾아보세요',
     sub: 'BNB Chain에서는 누구나 아무 주소나 찾아볼 수 있습니다. 로그인도 허락도 필요 없고, 누가 봤는지 나는 알 수 없습니다. 내 주소로 해 보세요.',
     label: '내 지갑 주소', placeholder: '내 지갑 주소, 0x…', go: '찾아보기',
-    told: '누르면 Alchemy가 운영하는 공개 서버가 이 주소와 내 IP 주소를 받습니다. 다른 사이트에서 찾아봐도 마찬가지입니다. 이 페이지는 아무것도 저장하지 않습니다.',
+    told: '누르면 공개 서버(Alchemy, 답이 없으면 다른 곳)가 이 주소와 내 IP 주소를 받습니다. 다른 사이트도 마찬가지입니다. 이 페이지는 아무것도 저장하지 않습니다.',
     odd: {
       words: '지갑의 비밀 단어처럼 보입니다. 어떤 웹사이트에도 붙여 넣지 마세요. 아무 데도 보내지 않았고, 칸은 비웠습니다.',
       key: '지갑의 비밀 열쇠나 거래 번호와 길이가 같습니다. 열쇠는 어떤 웹사이트에도 붙여 넣지 마세요. 아무 데도 보내지 않았고, 칸은 비웠습니다. 주소는 더 짧습니다. 0x 뒤에 40자입니다.',
@@ -282,7 +283,7 @@ const ko: SiteWords = {
     found: {
       text: (since, sent, link) =>
         `${[since && `${since}부터 쓰인 주소입니다.`, sent && sent !== '0' && `이 주소가 직접 남긴 기록은 ${sent}건입니다.`].filter(Boolean).join(' ')} 방금 BNB Chain에서 읽었습니다. ${link}`.trim(),
-      present: (link) => `지난 거래를 아는 서버가 지금 답하지 않습니다. 그래서 오늘 가진 것만 보여 드립니다. ${link}`,
+      present: (link) => `지난 거래를 아는 서버가 지금 답하지 않아 다른 공개 서버에 물었습니다. 그래서 오늘 가진 것만 보여 드립니다. ${link}`,
       link: 'BscScan에서 전부 보기',
     },
     never: { title: '아직 아무것도 없습니다', text: (address) => `${address} 주소는 BNB Chain에서 쓰인 적이 없습니다. 아래는 다시 예시입니다.` },
@@ -307,7 +308,7 @@ const ko: SiteWords = {
 
   hide: {
     head: '얼마나 잘 숨었는지도<br>봇이 말해 줍니다',
-    sub: '얼마나 잘 숨는지는 그때그때 다릅니다. 돈을 넣고 1분 뒤에 거래하면 남이 나라고 짐작할 수 있습니다. 기다리면 그사이 다른 이용자들도 AnomaPay를 써서 짐작하기 어려워집니다.',
+    sub: '얼마나 잘 숨는지는 그때그때 다릅니다. 돈을 넣고 1분 뒤에 거래하면 내가 했다는 것을 남이 짐작할 수 있습니다. 기다리면 그사이 다른 이용자들도 AnomaPay를 써서 짐작하기 어려워집니다.',
     put: '100 USDT를 넣고, 거래는', later: '뒤에',
     amounts: ['10 USDT', '전부'],
     waits: ['1분', '10분', '1시간', '6시간', '하루', '3일', '일주일'],
@@ -319,8 +320,8 @@ const ko: SiteWords = {
       : steps === 1 ? '연두색이 나입니다. 다른 하나는 다른 이용자의 입금이나 송금입니다.'
       : `연두색이 나입니다. 나머지는 다른 이용자들의 입금, 송금, 거래입니다.${each > 1 ? ` 점 하나가 ${each}건입니다.` : ''}`,
     find: '어느 것이 나일까요?',
-    counted: (day, week) => `방금 BNB Chain에서 센 숫자입니다. 숨은 기록이 최근 24시간에 ${day}개, 최근 7일에 ${week}개 생겼습니다. 입금, 송금, 거래 한 건에 두 개쯤 생깁니다.`,
-    older: (day, week) => `2026년 12월 22일에 BNB Chain에서 센 숫자입니다. 숨은 기록이 24시간에 ${day}개, 7일에 ${week}개 생겼습니다. 입금, 송금, 거래 한 건에 두 개쯤 생깁니다.`,
+    counted: (day, week) => `방금 BNB Chain에서 센 숫자입니다. 숨은 기록이 최근 24시간에 ${day}개, 최근 7일에 ${week}개 생겼습니다. 입금, 송금, 거래 한 건에 평균 두 개쯤 생깁니다.`,
+    older: (day, week) => `2026년 12월 22일에 BNB Chain에서 센 숫자입니다. 숨은 기록이 24시간에 ${day}개, 7일에 ${week}개 생겼습니다. 입금, 송금, 거래 한 건에 평균 두 개쯤 생깁니다.`,
     rule: '봇도 같은 규칙을 씁니다. 사람 수가 아니라 기록 수를 센 어림짐작이라 틀릴 수 있습니다.',
   },
 
@@ -411,6 +412,7 @@ const ko: SiteWords = {
     unofficial: '비공식 오픈소스입니다. Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다. 봇이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상이 개인 용도로만 쓸 수 있습니다.',
     entry: 'BNB Chain Privacy Hackathon, AnomaPay 트랙 출품작입니다.',
     licence: 'MIT 라이선스',
+    others: '오픈소스 라이선스',
   },
 };
 

@@ -1,9 +1,8 @@
 // Everything that happened in the account, by date. It stands nowhere in public: this phone works it
 // out from the account's own keys, see src/core/history.ts, and a bot that watches does the same.
-import { CASH_SYMBOL } from '../../../src/core/config';
+import { type Leg, CASH_SYMBOL } from '../../../src/core/config';
 import { costOfSold } from '../../../src/core/history';
 import { textOf } from '../../../src/core/html';
-import type { Leg } from '../../../src/core/outside';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { mine } from '../discreet';
 import { copyText, needsArrow, sheet, show } from '../nav';

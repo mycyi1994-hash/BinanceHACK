@@ -2,11 +2,11 @@
 // What a finger types is taken digit by digit; what is pasted is taken only if it is plainly a
 // number. And what is shown is what is used.
 import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
-import { plain } from '../../src/core/format';
+import { commas, held, plain } from '../../src/core/format';
 import { ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
 import type { Page } from './nav';
 import type { Wanted } from './purse';
-import { state, t } from './state';
+import { t } from './state';
 import { buzz } from './telegram';
 import { fit, icon, owned, pill, side } from './ui';
 
@@ -23,10 +23,9 @@ export class Amount {
   /** Something was pasted that is not plainly a number. */
   odd = false;
 
-  constructor(public token: TokenInfo) {}
+  constructor(readonly token: TokenInfo) {}
 
-  clear(token = this.token): void {
-    this.token = token;
+  clear(): void {
     this.text = '';
     this.all = this.odd = false;
     this.exact = undefined;
@@ -72,9 +71,11 @@ export class Amount {
   read(raw: string): void {
     this.all = false;
     this.exact = undefined;
-    if (raw.trim() === '') return this.clear();
+    // "５９.８" is written as in Korean and Japanese texts. ".5" and "57." leave no doubt either.
+    const said = raw.normalize('NFKC').trim().replace(/^\.(?=\d)/, '0.').replace(/(?<=\d)\.$/, '');
+    if (said === '') return this.clear();
     try {
-      const text = exactUnits(parseAmount(raw, this.token.decimals), this.token.decimals);
+      const text = exactUnits(parseAmount(said, this.token.decimals), this.token.decimals);
       // Too long to be shown in full. Decimals can be cut off; a number cannot lose its last digits.
       if (text.split('.')[0].length > MAX_LENGTH) throw new Error('too long');
       this.text = text.slice(0, MAX_LENGTH).replace(/\.$/, '');
@@ -90,20 +91,21 @@ export class Amount {
   }
 }
 
-/** At most four decimals, unless the amount is so small that nothing would be left of it. */
+/**
+ * At most four decimals, but of less than one as many as a balance is written with: "You have 0.01136"
+ * must not turn into 0.0113. Of an amount so small that nothing would be left of it, all of them.
+ */
 function shown(units: bigint, token: TokenInfo): string {
-  const short = fromUnits(units, token.decimals, 4).replace(/,/g, '');
+  const n = numberOf(units, token);
+  const decimals = n < 1 && n >= 1e-4 ? held.amount(n).length - '0.'.length : 4;
+  const short = fromUnits(units, token.decimals, decimals).replace(/,/g, '');
   return Number(short) > 0 ? short : exactUnits(units, token.decimals).slice(0, MAX_LENGTH);
 }
 
-const group = (text: string) => {
-  const [whole, frac] = text.split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac === undefined ? '' : `.${frac}`);
-};
 /** Where a place in the number as it is shown ("1,234") lies in the plain one ("1234"), and the way back. */
 export const toPlain = (grouped: string, at: number) => at - (grouped.slice(0, at).match(/,/g)?.length ?? 0);
 export const toShown = (plain: string, at: number) => {
-  const grouped = group(plain);
+  const grouped = commas(plain);
   let i = 0;
   while (i < grouped.length && toPlain(grouped, i) < at) i++;
   return i;
@@ -113,7 +115,7 @@ const amountHtml = (name: string) =>
   `<div class="figure amount num"><span class="twin"><span aria-hidden="true">0</span><input id="amount" inputmode="none" autocomplete="off" aria-label="${name}" placeholder="0"></span></div>`;
 
 const keypadHtml = () =>
-  `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${k === 'del' ? ` aria-label="${state.lang === 'ko' ? '지우기' : 'Delete'}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
+  `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${k === 'del' ? ` aria-label="${t().erase}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
 
 /** Connects the number, the pad and the keyboard. Returns a function that draws the number again. */
 function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
@@ -121,7 +123,7 @@ function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
   const twin = input.previousElementSibling as HTMLElement;
   const box = input.closest<HTMLElement>('.amount')!;
   const draw = () => {
-    input.value = group(a.text);
+    input.value = commas(a.text);
     twin.textContent = input.value || '0';
     fit(box);
   };
@@ -177,13 +179,19 @@ export interface Entry {
  */
 export function sharesOf(have: bigint, token: TokenInfo, price?: number | null): Entry['quick'] {
   const all = numberOf(have, token);
-  const isCoin = token.symbol !== CASH_SYMBOL;
-  const units = (n: number) => toUnits(plain(n), token.decimals);
+  const about = (n: number) => toUnits(plain(asTyped((all * n) / 100, token.symbol !== CASH_SYMBOL)), token.decimals);
   return [
-    ...[25, 50].map((n) => ({ n, text: `≈${n}%`, units: units(asTyped((all * n) / 100, isCoin)) })),
-    { n: 97, text: t().most, units: units(nearlyAll(all, isCoin, isCoin ? price ? all * price : undefined : all)) },
+    ...[25, 50].map((n) => ({ n, text: `≈${n}%`, units: about(n) })),
+    { n: 97, text: t().most, units: mostOf(have, token, price) },
     { n: 100, text: t().all, units: have },
   ];
+}
+
+/** Not quite all of it, so that nobody recognises the number. `price`: of one, in cash. */
+export function mostOf(have: bigint, token: TokenInfo, price?: number | null): bigint {
+  const all = numberOf(have, token);
+  const isCoin = token.symbol !== CASH_SYMBOL;
+  return toUnits(plain(nearlyAll(all, isCoin, isCoin ? all * (price ?? 0) : all)), token.decimals);
 }
 
 /** Round sums of money: half the world types them, so they say nothing about anybody. `all`: everything there is can be chosen as well. */
@@ -192,8 +200,11 @@ export const sumsOf = (cash: TokenInfo, all?: bigint): Entry['quick'] => [
   ...(all === undefined ? [] : [{ n: 100, text: t().all, units: all }]),
 ];
 
-/** What was typed, for the wallet. Whoever types the very number they have means everything: the fee then comes out of it. */
-export const wantedOf = ({ amount, have }: Entry): Wanted => (amount.all || amount.units === have ? 'all' : amount.units);
+/** What was typed, for the wallet. Whoever types the very number that is shown to them means everything: the fee then comes out of it. */
+export function wantedOf({ amount, have }: Entry): Wanted {
+  const said = (units: bigint) => owned(numberOf(units, amount.token), amount.token.symbol);
+  return amount.all || said(amount.units) === said(have) ? 'all' : amount.units;
+}
 
 /**
  * `name`: what is asked, for a screen reader; `title`: the same over the number. `token`: the coin,

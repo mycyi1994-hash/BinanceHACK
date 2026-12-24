@@ -21,7 +21,7 @@ export class TooManyPieces extends Error {
 }
 
 /** Records in a request next to the pieces it uses up: what leaves, the fee, the change, and for a trade the three of the trade itself. */
-export const BESIDE = { trade: 6, payment: 3 };
+const BESIDE = { trade: 6, payment: 3 };
 /** AnomaPay's settings name the most records one request may have. The figure is from 2026-12-22, for the case that they stop naming it. */
 const MOST_RECORDS = 50;
 export const mostPieces = (chain: ChainSettings, kind: keyof typeof BESIDE): number => Math.max(1, (chain.settings?.maxResources ?? MOST_RECORDS) - BESIDE[kind]);

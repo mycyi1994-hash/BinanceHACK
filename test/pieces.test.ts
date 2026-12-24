@@ -25,11 +25,7 @@ describe('choosing pieces', () => {
     expect(choosePieces(pieces, 440n, 44)).toHaveLength(44);
     expect(() => choosePieces(pieces, 441n, 44)).toThrow(TooManyPieces);
     expect(reachOf(pieces, 44)).toBe(440n);
-    try {
-      choosePieces(pieces, 600n, 44);
-    } catch (e) {
-      expect((e as TooManyPieces).reach).toBe(440n);
-    }
+    expect(() => choosePieces(pieces, 600n, 44)).toThrow(expect.objectContaining({ reach: 440n }));
   });
 
   it('leaves room for the records AnomaPay adds itself', () => {

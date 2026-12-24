@@ -2,9 +2,8 @@
 // file (see store.ts); the project's web page runs the whole bot on this alone, inside the browser.
 // Fields added after the first version are optional, so an older file still loads.
 import type { Extent } from '../core/balance.js';
-import type { Heard } from '../core/config.js';
+import type { Heard, Leg } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
-import type { Leg } from '../core/outside.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Plan, PriceAlert } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
@@ -19,6 +18,9 @@ export interface Account {
   sealedViewKeys: string;
   createdAt: number;
 }
+
+/** An order can be approved for this long: enough to open the phone, wait for the price and read it. The price is looked up anew then. */
+export const ORDER_LIFETIME_MS = 3 * 60_000;
 
 export interface Order {
   id: string;

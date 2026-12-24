@@ -29,7 +29,7 @@ const PERMIT_TYPES = {
 } as const;
 
 /** The message the deposit address signs. It names the token, the amount, who may pull it, and the exact deposit. */
-export function permitMessage(o: { chainId: number; token: Hex; amount: bigint; spender: Hex; nonce: Uint8Array; deadline: number; actionTreeRoot: string }) {
+function permitMessage(o: { chainId: number; token: Hex; amount: bigint; spender: Hex; nonce: Uint8Array; deadline: number; actionTreeRoot: string }) {
   return {
     domain: { name: 'Permit2', chainId: o.chainId, verifyingContract: PERMIT2 },
     types: PERMIT_TYPES,

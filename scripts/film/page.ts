@@ -10,6 +10,7 @@ import { uncover } from '../../src/core/html';
 import { chain, hiding, locked, slip } from '../../site/src/page';
 import { KEY, message, uncoverAll } from '../../site/src/message';
 import { SITE } from '../../site/src/texts';
+import { EXAMPLE, showExample } from '../walk/example';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -20,7 +21,6 @@ const at = (cue: string, o: { out?: string; how?: string; i?: number } = {}) =>
 const big = (cue: string, lines: string[], o: { out?: string; sub?: string } = {}) =>
   `<div class="big-words">${lines.map((l, i) => `<h2 ${at(cue, { out: o.out, i })}>${l}</h2>`).join('')}${o.sub ? `<p ${at(cue, { out: o.out, i: lines.length + 1 })}>${o.sub}</p>` : ''}</div>`;
 
-const OWN = '0x1234…5678';
 const open = (text: string) => `<span class="open">${text}</span>`;
 const row = (label: string, value: string, cue: string) => `<div ${at(cue, { how: 'row' })}>${kv(label, value)}</div>`;
 
@@ -55,14 +55,14 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       ${big('anyone', ['Anyone can', 'look you up.'], { out: 'copy' })}
       ${big('copy', ['And copy you,', 'trade by trade.'])}
       <div class="talk"><p class="m me" ${at('asked', { out: 'anyone', how: 'pop' })}>buy 3 USDT of PEPE</p><p class="m bot" ${at('bought', { out: 'anyone', how: 'pop' })}>Bought 742,500 PEPE</p></div>
-      <div class="note-of" ${at('public', { out: 'anyone', how: 'print' })}>${entry(open(OWN), ' naked')}</div>
+      <div class="note-of" ${at('public', { out: 'anyone', how: 'print' })}>${entry(open(EXAMPLE.short), ' naked')}</div>
       <div class="search" ${at('anyone', { out: 'copy' })}>${icon('search', 28)}<span class="num" id="typed"></span></div>
       <div class="found" ${at('found', { out: 'copy' })}><div class="paper naked">
         ${row('Holds now', open('742,500 PEPE<br>0.0621 Tesla<br>72 USDT'), 'hold')}
         ${row('Trades', `${open('3 USDT → 742,500 PEPE')}${open('25 USDT → 0.0621 Tesla')}`, 'paid')}
         ${row('Profit or loss', open('+4.2%'), 'winning')}</div></div>
       <div class="copies">
-        <div class="paper naked you" ${at('copy', { how: 'pop' })}>${kv('18:42:07', open(OWN))}${kv('3 USDT', '742,500 PEPE')}</div>
+        <div class="paper naked you" ${at('copy', { how: 'pop' })}>${kv('18:42:07', open(EXAMPLE.short))}${kv('3 USDT', '742,500 PEPE')}</div>
         ${COPIES.map(([time, paid, got, who], i) => `<div class="paper" ${at('copies', { how: 'pop', i: i * 2.4 })}>${kv(time, who)}${kv(paid, got)}</div>`).join('')}
       </div>
       <p class="fine-print" ${at('start')}>Example</p>`,
@@ -71,7 +71,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
     on: 'cream',
     html: `
       <div class="papers">
-        <div class="one-paper" ${at('start', { how: 'print' })}>${entry(open(OWN), ' naked')}</div>
+        <div class="one-paper" ${at('start', { how: 'print' })}>${entry(open(EXAMPLE.short), ' naked')}</div>
         <div class="layer" ${at('strike', { how: 'cover' })}><div class="one-paper">${entry(barOf('hidden', 7))}</div></div>
       </div>
       <i class="the-wall" ${at('strike', { how: 'pass' })}></i>
@@ -191,26 +191,6 @@ function scroll(box: Element | Window, to: number, ms: number): void {
 const frame = () => document.getElementById('app') as HTMLIFrameElement | null;
 const inside = () => frame()!.contentDocument!;
 const find = (selector: string, inApp: boolean) => (inApp ? (frame()?.contentDocument ?? null) : document)?.querySelector<HTMLElement>(selector) ?? null;
-
-/**
- * Nobody has the key of an account that was made for a film, so money sent to its address would be
- * lost. And every part is filmed with an account of its own. That is why the film shows one address
- * from beginning to end, and one that is plainly an example.
- */
-const EXAMPLE = '0x1234567890abcdef1234567890abcdef12345678';
-function example(doc: Document): void {
-  let at = 0;
-  for (const part of doc.querySelectorAll('.addr i')) {
-    const text = EXAMPLE.slice(at, (at += part.textContent!.length));
-    if (part.textContent !== text) part.textContent = text;
-  }
-  const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const node = texts.currentNode as Text;
-    const text = node.data.replace(/0x[\da-f]{4}…([\da-f]{4,6})/gi, (_, end: string) => `${EXAMPLE.slice(0, 6)}…${EXAMPLE.slice(-end.length)}`);
-    if (node.data !== text) node.data = text;
-  }
-}
 
 const safe = new Map<string, string>();
 /** Telegram around the app: a way back, closing, and the phone's safe place for a secret. */
@@ -333,8 +313,8 @@ const film = {
     return new Promise<void>((ok) => {
       f.onload = () => {
         const doc = inside();
-        new MutationObserver(() => example(doc)).observe(doc, EVERYTHING);
-        example(doc);
+        new MutationObserver(() => showExample(doc, EXAMPLE)).observe(doc, EVERYTHING);
+        showExample(doc, EXAMPLE);
         watch.observe(doc, EVERYTHING);
         ok();
       };

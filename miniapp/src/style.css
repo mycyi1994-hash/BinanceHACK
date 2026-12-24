@@ -387,7 +387,7 @@ button.short:active { opacity: .7; }
 .dots span { margin-left: 6px; }
 
 /* ---------- address, fields ---------- */
-.addr { display: inline-flex; flex-wrap: wrap; gap: 2px 9px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0; justify-content: center; }
+.addr { display: inline-flex; flex-wrap: wrap; gap: 2px 7px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0; justify-content: center; }
 .addr i:first-child, .addr i:last-child { font-weight: 900; }
 .long { overflow-wrap: anywhere; word-break: break-all; font-size: .8824rem; line-height: 1.5; font-weight: 600; }
 .whom .addr { justify-content: flex-start; font-size: 1rem; }

@@ -9,17 +9,31 @@ jobs:
   code:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # What the image runs on, and what people install today.
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
       - name: Everything the bot's server has cannot move money
         run: npm run prove:server
+  # A job of its own: this one can turn red overnight without any change here.
+  weak-spots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - name: Known weak spots in what the bot and the phone app run on
         run: npm audit --omit=dev
   screens:
@@ -36,7 +50,10 @@ jobs:
       - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
       - run: npm run site:build
       - name: The published page in docs/ is built from exactly this code
-        run: git diff --exit-code --stat -- docs
+        run: |
+          git diff --stat -- docs
+          git status --short -- docs
+          test -z "$(git status --porcelain -- docs)"
       - name: The phone app, pressed through in a real browser
         run: npm run walk:money
       - name: The web page, pressed through in a real browser

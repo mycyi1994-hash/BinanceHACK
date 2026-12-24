@@ -7,13 +7,13 @@ import { Engine } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
 import { Records } from '../src/bot/records.js';
 import type { Reply, Word } from '../src/bot/reply.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createBot } from '../src/bot/telegram.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { PracticePrices } from '../src/core/prices.js';
-import { initSdkNode } from '../src/core/sdk-node.js';
+import { MadeUpPrices } from '../src/core/prices.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf } from './played-phone.js';
 
@@ -301,7 +301,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
 
   /** Person 7 with 100 USDT in the hidden account, and the parts of the bot put together as in main.ts. */
   async function whole() {
-    const [store, sealer, prices] = [new Records(), new Sealer(), new PracticePrices()];
+    const [store, sealer, prices] = [new Records(), new Sealer(), new MadeUpPrices()];
     const chain = chainOf(SNAPSHOT);
     const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test/' });
     const { bot, announce, idle } = createBot('1:TEST', engine, store, { botInfo: { id: 1, is_bot: true, first_name: 'b', username: 'b' } as never, apartMs: 0, onHere: (id) => post.here(id) });

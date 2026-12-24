@@ -7,7 +7,7 @@
 // rest on what the bot remembers of a person, who may have all of it erased: the chain itself says
 // whether an address holds a deposit and has never sent anything, and that is true only once.
 import type { Hex, PrivateKeyAccount } from 'viem';
-import { APPROVAL_GAS, type DepositState, depositState, mined, publicClient, sendGas } from '../core/chain.js';
+import { APPROVAL_GAS, type DepositState, bnbOf, depositState, mined, sendGas, sentBy } from '../core/chain.js';
 import { Limiter } from './limiter.js';
 
 /** The most for one address: 25 times what it costs these days. A node that names a wild price must not empty the helper. */
@@ -32,8 +32,8 @@ export interface Ways {
 }
 export const overNodes = (helper: PrivateKeyAccount, token: Hex): Ways => ({
   state: (owner) => depositState(owner, token),
-  sentBy: (address) => publicClient().getTransactionCount({ address }),
-  purse: () => publicClient().getBalance({ address: helper.address }),
+  sentBy,
+  purse: () => bnbOf(helper.address),
   send: (to, wei, gasPrice) => sendGas(helper, to, wei, gasPrice),
   mined,
 });
@@ -58,7 +58,10 @@ export class GasHelper {
     if (before) return before.done;
     const sent = this.queue.then(() => this.give(userId, to));
     this.queue = sent.then((hash) => (typeof hash === 'string' ? this.ways.mined(hash) : undefined)).catch(() => undefined);
-    const done = sent.then(Boolean, (e) => (this.report('The gas helper could not pay a fee', e), false));
+    const done = sent.then(Boolean, (e) => {
+      this.report('The gas helper could not pay a fee', e);
+      return false;
+    });
     this.paid.set(to, { at: this.now(), done });
     // Whoever got nothing may ask again at once.
     void done.then((ok) => ok || this.paid.delete(to));
@@ -72,9 +75,15 @@ export class GasHelper {
     if (sent > 0 || s.tokenBalance < LEAST_DEPOSIT || s.allowance >= s.tokenBalance) return false;
     // Twice what it costs right now: the price may go up until the person presses.
     const gift = s.approvalCost * 2n;
-    if (gift > MOST_PER_GIFT) return this.report('The gas helper pays nothing for now', 'The network fee on BNB Chain is far higher than usual, or a public node names a wrong one.'), false;
+    if (gift > MOST_PER_GIFT) {
+      this.report('The gas helper pays nothing for now', 'The network fee on BNB Chain is far higher than usual, or a public node names a wrong one.');
+      return false;
+    }
     if (this.now() - this.day.since >= DAY_MS) this.day = { since: this.now(), given: 0n };
-    if (this.day.given + gift > MOST_PER_DAY) return this.report('The gas helper has given all it may in one day'), false;
+    if (this.day.given + gift > MOST_PER_DAY) {
+      this.report('The gas helper has given all it may in one day');
+      return false;
+    }
     if (!this.people.take(userId)) return false;
     const hash = await this.ways.send(to, gift, s.approvalCost / APPROVAL_GAS);
     this.day.given += gift;

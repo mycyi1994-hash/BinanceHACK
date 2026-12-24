@@ -3,10 +3,9 @@
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
 import { type ViewKeys, viewKeysFit } from '../core/account.js';
-import { isCoinName } from '../core/config.js';
+import { type Leg, isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
-import type { Leg } from '../core/outside.js';
 import { isRule } from '../core/rules.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';

@@ -1,19 +1,23 @@
 // Number formatting, shared by the chat and the phone so both show the same figure the same way.
 
 const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
-const commas = (s: string) => {
+/** Sets the thousands apart: "1234.5" becomes "1,234.5", and "1234.", which somebody is still typing, "1,234.". */
+export const commas = (s: string): string => {
   const [whole, frac] = s.split('.');
-  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac ? `.${frac}` : '');
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac === undefined ? '' : `.${frac}`);
 };
 
+const PLAIN = new Intl.NumberFormat('en-US', { useGrouping: false, maximumFractionDigits: 18 });
 /** A number as a person would type it, for a machine to read back: no commas, and never like 5e-7. */
-export const plain = (n: number): string => n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 18 });
+export const plain = (n: number): string => PLAIN.format(n);
 
 /** Cuts off instead of rounding. The hair on top is for sums such as 0.1 + 0.2, which computers get slightly wrong. */
 const down = (n: number, decimals: number) => Math.floor(n * 10 ** decimals * (1 + 1e-12)) / 10 ** decimals;
 
 /** Cash amounts, written the way money is: 10, but 19.90. */
 export function cash(n: number): string {
+  // Less than a cent is not nothing.
+  if (n > 0 && n < 0.01) return trim(n.toFixed(decimalsOf(n) - 2));
   return commas(n.toFixed(2).replace(/\.00$/, ''));
 }
 
@@ -42,20 +46,23 @@ export const price = (n: number): string => exact(n).replace(/\.\d$/, '$&0');
  * is shown must not hear that it is more than there is.
  */
 export const held = {
-  cash: (n: number): string => cash(down(n, 2)),
+  cash: (n: number): string => cash(down(n, n > 0 && n < 0.01 ? decimalsOf(n) - 2 : 2)),
   amount: (n: number): string => amount(n >= 1000 || !(n > 0) ? n : down(n, n >= 1 ? 4 : decimalsOf(n))),
   dollars: (n: number): string => dollars(n >= 0.01 ? down(n, 2) : n),
 };
 
 /** A change in percent, with its sign. */
 export function percent(n: number): string {
-  const s = trim(Math.abs(n).toFixed(1));
+  const s = commas(trim(Math.abs(n).toFixed(1)));
   return s === '0' ? '0%' : `${n > 0 ? '+' : '−'}${s}%`;
 }
 
 /** The end of an account's address: enough to tell one person's accounts apart. */
 export const tailOf = (address: string): string => address.slice(-12);
 
-export function shortAddress(a: string): string {
-  return a.length > 16 ? `${a.slice(0, 6)}…${a.slice(-6)}` : a;
-}
+/** Both ends of an address, which is enough to know it again: four signs of each, not counting the "0x" that all have. */
+export const shortAddress = (a: string): string => `${a.slice(0, a.startsWith('0x') ? 6 : 4)}…${a.slice(-4)}`;
+/** Plainly made up. It stands wherever an address has to be shown and there is none to show. */
+export const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
+/** All of it, in groups of four. The first and the last one are what the short form shows. */
+export const inGroups = (a: string): string[] => a.match(/^0x.{4}|.{1,4}/g) ?? [];
