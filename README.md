@@ -288,7 +288,7 @@ Further limits:
 | Deposit and a private swap into PEPE | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
 | Selling, sending out, an order started in the Telegram chat, every other coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, but are kinder than the real ones: the fee is always the same, and what is in a block has never failed. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
-| The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 12 checks. The right signature passes; another key, caller, amount or deposit is refused |
+| The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 13 checks. The right signature passes; another key, caller, amount or deposit is refused |
 | Reading an account with view-only keys | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |

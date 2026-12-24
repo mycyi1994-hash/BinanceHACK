@@ -99,13 +99,15 @@ const last = (p: any): Promise<string> => text(p, '#log .msg >> nth=-1');
 /** Somebody with an ordinary wallet, an address that nobody uses, and the one where everybody's money in AnomaPay lies. */
 const SOMEBODY = `0x${'a1'.repeat(20)}`;
 const NOBODY = `0x${'c3'.repeat(20)}`;
+const PROGRAM = `0x${'b2'.repeat(20)}`;
 const POT = chain.forwarderAddress.toLowerCase();
 const KNOWN: Record<string, Known> = {
   [SOMEBODY]: {
-    holds: [['USDT', '40'], ['PEPE', '2500000'], ['BNB', '1.5'], ['TSLAB', '2'], ['XAN', '900'], ['FLOKI', '1000']], sent: 1284,
-    deeds: [{ ago: 2, gave: ['USDT', '25'], got: ['TSLAB', '0.0591'] }, { ago: 26, gave: ['PEPE', '1000000'], got: ['BNB', '0.0045'] }, { ago: 50, gave: ['USDT', '300'] }, { ago: 75, got: ['USDT', '500'] }, { ago: 20_000, got: ['BNB', '1'] }, { ago: 20_001, got: ['USDC', '20'] }],
+    holds: [['USDT', '215'], ['PEPE', '2500000'], ['BNB', '1.5'], ['TSLAB', '2'], ['XAN', '900'], ['FLOKI', '1000']], sent: 1284,
+    deeds: [{ ago: 2, gave: ['USDT', '25'], got: ['TSLAB', '0.0591'] }, { ago: 26, gave: ['PEPE', '1000000'], got: ['BNB', '0.0045'] }, { ago: 50, gave: ['USDT', '300'] }, { ago: 75, got: ['USDT', '500'] }, { ago: 8_000, got: ['BNB', '1'] }, { ago: 9_000, got: ['XAN', '900'] }],
   },
-  [POT]: { holds: [['USDT', '1800'], ['NVDAB', '3'], ['XAN', '30000']], deeds: [{ ago: 5, gave: ['USDT', '77'], got: ['PEPE', '19000000'] }] },
+  [PROGRAM]: { holds: [['USDT', '5']], deeds: [] },
+  [POT]: { holds: [['USDT', '1800'], ['NVDAB', '3'], ['XAN', '30000']], deeds: [{ ago: 5, gave: ['USDT', '77'], got: ['XAN', '555'] }] },
 };
 
 const acts: Record<string, () => Promise<void>> = {
@@ -327,14 +329,27 @@ const acts: Record<string, () => Promise<void>> = {
     await field.fill(` ${SOMEBODY.toUpperCase().replace('0X', '0x')} `);
     await p.waitForTimeout(600);
     check('an address in the field: nobody is asked about it before the button is pressed', heard(SOMEBODY.slice(2)).length === 0 && !world.requests.some((r) => r.startsWith(PAST_NODE)), heard(SOMEBODY.slice(2)).join(' '));
+    // What lies there now is known at once. The rest is held back here for a moment.
+    let come!: () => void;
+    const later = () => new Promise<void>((ok) => (come = ok));
+    const busy = () => p.locator('#go').getAttribute('aria-busy');
+    const places = (): Promise<string> => p.locator('.answer.naked .kv').evaluateAll((all: Element[]) => all.slice(0, 3).map((e) => Math.round(e.getBoundingClientRect().top + scrollY)).join());
+    const HOLDS = /^Holds now 1\.5 BNB 2 Tesla 215 USDT 2,500,000 PEPE And 2 more Worth At least \$2,374\.05 /;
+    world.late = [['eth_getblockbynumber', later()]];
     await p.locator('#go').click();
     await until(async () => /0xa1a1/.test(await whose()));
+    const [soon, over, turning, stood] = [await naked(), await whose(), await busy(), await places()];
+    check('looked up: what lies there now is told at once, the most valuable first, and what it is worth at least', HOLDS.test(soon) && / Money in Looking… Trades and payments Looking…$/.test(soon) && /What it did before is being read… This was read from BNB Chain just now\./.test(over) && turning === 'true', `${over} | ${soon}`);
+    await p.waitForTimeout(1_200);
+    come();
+    await until(async () => /1,284/.test(await whose()));
+    const drawn: number = await p.evaluate(() => document.querySelector('.answer.hidden')!.getAnimations({ subtree: true }).length);
+    check('looked up: then comes the rest, and nothing moves that was there already', (await places()) === stood && drawn === 0 && (await busy()) === 'false', `${await places()} instead of ${stood}, ${drawn} moving`);
     check('looked up: the field shows what was read as the address', (await field.inputValue()) === SOMEBODY, await field.inputValue());
     check('looked up: since when it is in use, how often it was used, and where to read on', /In use since \w+ 202\d\. It has sent 1,284 transactions\. This was read from BNB Chain just now\./.test(await whose()) && (await p.locator('#whose a').getAttribute('href')) === `https://bscscan.com/address/${SOMEBODY}`, await whose());
     const all = await naked();
-    check('looked up: what came in, what was traded and paid, also a sale for BNB that leaves no transfer', /Money in .*500 USDT/.test(all) && /25 USDT → 0\.0591 Tesla .*1,000,000 PEPE → 0\.0045 BNB .*300 USDT sent/.test(all), all);
-    check('looked up: what lies there, the most valuable first, and what it is worth at least', /Holds now 1\.5 BNB 2 Tesla 40 USDT 2,500,000 PEPE And 2 more Worth At least \$2,199\.05$/.test(all), all.slice(-120));
-    check('next to it what would be left with AnomaEASY: that money went in, and nothing else', /Money in Into AnomaPay Trades and payments Holds now Worth$/.test(await hidden()) && (await p.locator('.answer.hidden .bar').count()) === 3, await hidden());
+    check('looked up: what came in, what was traded and paid, also a sale for BNB, which is written down nowhere', HOLDS.test(all) && / Money in \S+ \d+, \d\d:\d\d 500 USDT Trades and payments .*25 USDT → 0\.0591 Tesla .*1,000,000 PEPE → 0\.0045 BNB .*300 USDT sent$/.test(all), all);
+    check('next to it what would be left with AnomaEASY: that money went in, and nothing else', /Holds now Worth Money in Into AnomaPay Trades and payments$/.test(await hidden()) && (await p.locator('.answer.hidden .bar').count()) === 3, await hidden());
     /** How far below its card's upper edge each line begins, on the left and on the right. */
     const rows = (q = p): Promise<string[]> => q.locator('.answer').evaluateAll((all: Element[]) => all.map((card) => [...card.querySelectorAll('.kv')].map((e) => Math.round(e.getBoundingClientRect().top - card.getBoundingClientRect().top)).join()));
     const [left, right] = await rows();
@@ -346,7 +361,7 @@ const acts: Record<string, () => Promise<void>> = {
     await until(async () => /100 USDT/.test(await last(p)));
     await p.locator('#lang').click();
     await p.locator('#log .keys').first().waitFor();
-    check('another language: the address and what was found there are still there, in Korean', (await field.inputValue()) === SOMEBODY && /0xa1a1.*부터 쓰인 주소입니다\. 이 주소가 직접 남긴 기록은 1,284건입니다/.test(await whose()) && /300 USDT 보냄/.test(await naked()), await whose());
+    check('another language: the address and what was found there are still there, in Korean', (await field.inputValue()) === SOMEBODY && /0xa1a1.*부터 쓰였습니다\. 직접 남긴 기록은 1,284건입니다/.test(await whose()) && /300 USDT 보냄/.test(await naked()), await whose());
     await p.locator('#lang').click();
     await p.locator('#log .keys').first().waitFor();
 
@@ -383,11 +398,15 @@ const acts: Record<string, () => Promise<void>> = {
     const two = await rows();
     check('two lines are enough there, and they stand side by side too', two[0] === two[1] && two[0].split(',').length === 2, two.join(' and '));
     check('AnomaPay\'s own address: how much lies there, and that nobody can say whose it is', /^Holds now 1,800 USDT 3 NVIDIA 30,000 XAN Worth At least \$2,344\.20$/.test(open) && /^Who owns how much now Who made which trade$/.test(closed) && (await p.locator('.answer.hidden .bar').count()) === 2, `${open} | ${closed}`);
-    check('AnomaPay\'s own address: single payments are neither shown nor asked for', !/PEPE|77/.test(open) && !world.requests.some((r) => r.includes('alchemy_getAssetTransfers') && r.toLowerCase().includes(POT.slice(2))), open);
+    check('AnomaPay\'s own address: single payments are neither shown nor asked for', !/555|77/.test(open) && !heard(POT.slice(2)).includes(PAST_NODE), open);
+    await field.fill(PROGRAM);
+    await field.press('Enter');
+    await until(async () => /0xb2b2/.test(await whose()));
+    check('the address of a program: only what lies there now, and why', /This is the address of a program, a smart contract\./.test(await whose()) && /^Holds now 5 USDT Worth At least \$5(\.00)?$/.test(await naked()), `${await whose()} | ${await naked()}`);
     await field.fill(NOBODY);
     await field.press('Enter');
     await until(async () => /Nothing there yet/.test(await whose()));
-    check('an address that nobody ever used: it says so, and shows the example again', /0xc3c3.*has never been used on BNB Chain/.test(await whose()) && /742,500 PEPE/.test(await naked()), await whose());
+    check('an address that nobody ever used: it says so, and shows the example again', /0xc3c3.*has never sent anything on BNB Chain, and none of AnomaPay’s coins lies there/.test(await whose()) && /742,500 PEPE/.test(await naked()), await whose());
 
     await type(p, 'buy 10 pepe');
     await p.locator('#log .keys .go').click();
@@ -401,9 +420,6 @@ const acts: Record<string, () => Promise<void>> = {
     check('looked up after a trade: it stays, whatever else is said in the chat', /0xa1a1/.test(await whose()), await whose());
 
     // Answers that come late. What counts is what was asked last, and nobody waits long for prices.
-    let come!: () => void;
-    const later = () => new Promise<void>((ok) => (come = ok));
-    const busy = () => p.locator('#go').getAttribute('aria-busy');
     world.late = [[SOMEBODY.slice(2), later()]];
     await field.press('Enter');
     const looking = await busy();
@@ -429,8 +445,9 @@ const acts: Record<string, () => Promise<void>> = {
     await q.locator('#address').press('Enter');
     await until(async () => /0xa1a1/.test(await text(q, '#whose')));
     const present = await text(q, '.answer.naked .paper');
-    check('the server that knows the past is asked too much: another one tells what lies there now, and the page says so', /지난 거래를 아는 서버가 지금 답하지 않아 다른 공개 서버에 물었습니다/.test(await text(q, '#whose')) && /^지금 가진 것 1\.5 BNB .* 모두 합쳐 \$[\d,.]+ 이상$/.test(present), present);
+    check('the server that knows the past is asked too much: another one tells what lies there now, and the page says so', /지난 거래는 지금 읽을 수 없습니다/.test(await text(q, '#whose')) && /^지금 가진 것 1\.5 BNB .* 모두 합쳐 \$[\d,.]+ 이상$/.test(present), present);
     // 56 pixels for the bar, and 24 to breathe.
+    // The past is told now, and longer than what stood there meanwhile: the card below it stays where it is.
     const inSight = await until(async () => Math.abs((await top(q, '#find')) - 80) < 4);
     check('on a phone the keyboard goes, and the answer comes into sight', inSight && (await q.evaluate(() => document.activeElement?.id !== 'address')) && (await top(q, '#whose')) < 400, `the field at ${await top(q, '#find')}, the answer at ${await top(q, '#whose')}`);
     far.forgetful = false;

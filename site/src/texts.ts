@@ -72,13 +72,16 @@ const en = {
     example: { title: 'An example', text: (link: string) => `This is made up. ${link} and your own trade stands here.`, link: 'Buy 10 PEPE in the chat' },
     own: { title: 'Your practice trades', text: 'You just made them in the chat above. With real money, this is what others would find.' },
     found: {
-      /** `since`: a month. `sent`: how many transactions that address has sent itself. Either may be unknown. */
-      text: (since: string | undefined, sent: string | undefined, link: string) =>
-        `${[since && `In use since ${since}.`, sent && (sent === '1' ? 'It has sent one transaction.' : sent !== '0' && `It has sent ${sent} transactions.`)].filter(Boolean).join(' ')} This was read from BNB Chain just now. ${link}`.trim(),
-      present: (link: string) => `The server that knows the past does not answer right now. Another public one was asked instead, so this is only what lies there today. ${link}`,
+      /** `since`: a month. `sent`: how many transactions that address has sent itself. `gave`: something has left it, whoever sent that. */
+      facts: (since: string | undefined, sent: number | undefined, gave: boolean) =>
+        [since && `In use since ${since}.`, sent ? `It has sent ${sent === 1 ? 'one transaction' : `${sent.toLocaleString('en-US')} transactions`}.` : !gave && 'Nothing was ever sent from there.'].filter(Boolean).join(' '),
+      reading: 'What it did before is being read…',
+      present: 'The past cannot be read right now, so this is only what lies there today.',
+      program: 'This is the address of a program, a smart contract. So this is only what lies there now.',
+      source: (link: string) => `This was read from BNB Chain just now. ${link}`,
       link: 'See all of it on BscScan',
     },
-    never: { title: 'Nothing there yet', text: (address: string) => `${address} has never been used on BNB Chain. Below is the example again.` },
+    never: { title: 'Nothing there yet', text: (address: string) => `${address} has never sent anything on BNB Chain, and none of AnomaPay’s coins lies there. Below is the example again.` },
     silent: { title: 'No answer right now', text: (link: string) => `No public server answers at the moment. The address can be seen by everyone all the same: ${link}. Below is the example again.`, link: 'look on BscScan' },
     pot: {
       link: 'No address at hand? Look up AnomaPay’s own.',
@@ -91,7 +94,8 @@ const en = {
     anyone: 'What anyone finds there', nowhere: 'What is not written there',
     ordinary: 'With an ordinary trading bot', here: 'With AnomaEASY',
     in: 'Money in', trades: 'Trades', did: 'Trades and payments', holds: 'Holds now', result: 'Profit or loss', worth: 'Worth',
-    into: (some = '') => (some ? `${some} into AnomaPay` : 'Into AnomaPay'), gone: (some: string) => `${some} sent`, atLeast: (sum: string) => `At least ${sum}`, more: (n: number) => `And ${n} more`, none: 'None found', noneOf: (n: number) => `None in the last ${n} transfers`,
+    into: (some = '') => (some ? `${some} into AnomaPay` : 'Into AnomaPay'), gone: (some: string) => `${some} sent`, atLeast: (sum: string) => `At least ${sum}`, more: (n: number) => `And ${n} more`, andMore: (n: number) => ` and ${n} more`,
+    looking: 'Looking…', none: 'None found', noneOf: (n: number) => `None in the last ${n} transactions`, glance: 'None where we looked',
     ordinaryNote: 'Whoever finds this address sees all of it, forever, and can copy each trade as it happens.',
     hereNote: 'They see that money went into AnomaPay. The trades after that do not carry this address.',
     sameNote: 'Had this been done inside AnomaPay, they would see that money went in. The trades after that would not carry this address.',
@@ -283,12 +287,15 @@ const ko: SiteWords = {
     example: { title: '예시입니다', text: (link) => `지어낸 거래입니다. ${link} 그 거래가 여기에 나옵니다.`, link: '채팅창에서 페페 10달러를 사 보세요' },
     own: { title: '방금 하신 연습 거래', text: '위 채팅창에서 하신 거래입니다. 진짜 돈이었다면 남이 이렇게 찾아냅니다.' },
     found: {
-      text: (since, sent, link) =>
-        `${[since && `${since}부터 쓰인 주소입니다.`, sent && sent !== '0' && `이 주소가 직접 남긴 기록은 ${sent}건입니다.`].filter(Boolean).join(' ')} 방금 BNB Chain에서 읽었습니다. ${link}`.trim(),
-      present: (link) => `지난 거래를 아는 서버가 지금 답하지 않아 다른 공개 서버에 물었습니다. 그래서 오늘 가진 것만 보여 드립니다. ${link}`,
+      facts: (since, sent, gave) =>
+        [since && `${since}부터 쓰였습니다.`, sent ? `직접 남긴 기록은 ${sent.toLocaleString('en-US')}건입니다.` : !gave && '여기서 나간 돈은 없습니다.'].filter(Boolean).join(' '),
+      reading: '지난 거래를 읽고 있습니다…',
+      present: '지난 거래는 지금 읽을 수 없습니다. 그래서 오늘 가진 것만 보여 드립니다.',
+      program: '프로그램(스마트 계약)의 주소입니다. 그래서 지금 가진 것만 보여 드립니다.',
+      source: (link) => `방금 BNB Chain에서 읽었습니다. ${link}`,
       link: 'BscScan에서 전부 보기',
     },
-    never: { title: '아직 아무것도 없습니다', text: (address) => `${address} 주소는 BNB Chain에서 쓰인 적이 없습니다. 아래는 다시 예시입니다.` },
+    never: { title: '아직 아무것도 없습니다', text: (address) => `${address} 주소는 BNB Chain에서 아무것도 보낸 적이 없고, AnomaPay에 있는 코인도 들어 있지 않습니다. 아래는 다시 예시입니다.` },
     silent: { title: '지금은 답이 없습니다', text: (link) => `공개 서버가 지금 답하지 않습니다. 그래도 이 주소는 누구나 볼 수 있습니다. ${link} 아래는 다시 예시입니다.`, link: 'BscScan에서 보기' },
     pot: {
       link: '넣을 주소가 없으면 AnomaPay의 주소를 찾아보세요',
@@ -301,7 +308,8 @@ const ko: SiteWords = {
     anyone: '누구나 여기서 찾아내는 것', nowhere: '여기에 적혀 있지 않은 것',
     ordinary: '보통 거래 봇을 썼다면', here: 'AnomaEASY를 썼다면',
     in: '들어온 돈', trades: '거래', did: '거래와 송금', holds: '지금 가진 것', result: '손익', worth: '모두 합쳐',
-    into: (some) => (some ? `AnomaPay에 ${some} 넣음` : 'AnomaPay에 넣음'), gone: (some) => `${some} 보냄`, atLeast: (sum) => `${sum} 이상`, more: (n) => `외 ${n}가지`, none: '찾은 것 없음', noneOf: (n) => `최근 이체 ${n}건에는 없음`,
+    into: (some) => (some ? `AnomaPay에 ${some} 넣음` : 'AnomaPay에 넣음'), gone: (some) => `${some} 보냄`, atLeast: (sum) => `${sum} 이상`, more: (n) => `외 ${n}가지`, andMore: (n) => ` 외 ${n}가지`,
+    looking: '찾는 중…', none: '찾은 것 없음', noneOf: (n) => `최근 기록 ${n}건에는 없음`, glance: '찾아본 곳에는 없음',
     ordinaryNote: '이 주소를 찾은 사람은 전부를 계속 볼 수 있고, 거래할 때마다 따라 할 수 있습니다.',
     hereNote: 'AnomaPay에 돈이 들어간 것까지는 보입니다. 그다음 거래에는 이 주소가 남지 않습니다.',
     sameNote: '같은 일을 AnomaPay 안에서 했다면, 돈이 들어간 것까지만 보입니다. 그다음 거래에는 이 주소가 남지 않습니다.',

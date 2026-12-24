@@ -4,7 +4,7 @@ import { bound } from '../../miniapp/src/marks';
 import { CASH_SYMBOL } from '../../src/core/config';
 import { inOnePiece, percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
-import { lookUp, whatIsThis } from '../../src/core/onlooker';
+import { type Found, lookUp, whatIsThis } from '../../src/core/onlooker';
 import { pause } from '../../src/core/patience';
 import type { Book } from '../../src/core/practice';
 import type { PriceSource } from '../../src/core/prices';
@@ -85,7 +85,8 @@ export class Stranger {
     this.show((lang) => ownTrades(lang, { came, trades: trades.map((t) => ({ ...t, at: clock(t.at) })), holds, change: percent((now / came - 1) * 100) }), true);
   }
 
-  private show(what: (lang: Lang) => Seen, own = false): void {
+  /** `more`: only what was still missing is new, so nothing is drawn as if for the first time. */
+  private show(what: (lang: Lang) => Seen, own = false, more = false): void {
     this.shown = what;
     this.own = own;
     const seen = what(this.lang);
@@ -94,7 +95,7 @@ export class Stranger {
     if (this.caption) el('whose').ariaLive = 'polite';
     if (over !== this.caption) el('whose').innerHTML = this.caption = over;
     el('answers').innerHTML = cards(this.lang, seen);
-    this.drawn();
+    if (!more) this.drawn();
   }
 
   private complain(text: string): void {
@@ -119,16 +120,21 @@ export class Stranger {
     // On a phone the keyboard goes, and the answer has room.
     if (matchMedia('(pointer: coarse)').matches) field.blur();
     this.asking(true);
-    const [found, prices] = await Promise.all([
-      lookUp(address, chain, { past: address !== POT }).catch(() => undefined),
-      // Without prices the answer lacks one line, so they are not waited for long.
-      Promise.race([this.prices.prices(chain.tokens.map((t) => t.symbol)), pause(3_000)]).then((prices) => prices ?? {}, () => ({})),
-    ]);
+    // Without prices the answer lacks one line, so they are not waited for long.
+    const priced: Promise<Record<string, number>> = Promise.race([this.prices.prices(chain.tokens.map((t) => t.symbol)), pause(3_000)]).then((prices) => prices ?? {}, () => ({}));
+    let told = false;
+    const tell = (what: (lang: Lang) => Seen) => {
+      this.show(what, false, told);
+      // Whoever has gone elsewhere since is not called back.
+      const { top, bottom } = el('find').getBoundingClientRect();
+      if (!told && bottom > 0 && top < innerHeight) el('find').scrollIntoView();
+      told = true;
+    };
+    // What lies there now is known at once. What it did before takes some seconds.
+    const first = (now: Found) => void priced.then((prices) => me === this.asked && this.busy && tell((lang) => whatIsThere(lang, address, now, prices, true)));
+    const [found, prices] = await Promise.all([lookUp(address, chain, { past: address !== POT, first }).catch(() => undefined), priced]);
     if (me !== this.asked) return;
     this.asking(false);
-    this.show((lang) => (!found ? noAnswer(lang, address) : (address === POT ? commonPot : whatIsThere)(lang, address, found, prices)));
-    // Whoever has gone elsewhere since is not called back.
-    const { top, bottom } = el('find').getBoundingClientRect();
-    if (bottom > 0 && top < innerHeight) el('find').scrollIntoView();
+    tell((lang) => (!found ? noAnswer(lang, address) : (address === POT ? commonPot : whatIsThere)(lang, address, found, prices)));
   }
 }
