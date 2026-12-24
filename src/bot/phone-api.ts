@@ -54,7 +54,8 @@ const HEX = (bytes: number) => new RegExp(`^0x[0-9a-f]{${bytes * 2}}$`, 'i');
 const HASH = HEX(32);
 const ADDRESS = HEX(20);
 
-const amountOf = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+/** No coin has more than 18 decimals, and nobody holds 10^20 of one. */
+const amountOf = (v: unknown): number | undefined => (typeof v === 'number' && v >= 1e-18 && v < 1e20 ? v : undefined);
 const stringOf = (v: unknown, most: number): string | undefined => (typeof v === 'string' && v !== '' ? v.slice(0, most) : undefined);
 const objectOf = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
@@ -295,8 +296,9 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     'POST /api/order/:id/approve': aboutOrder(
       once(async ({ userId, id }) => {
         if (!store.order(id)!.practice) return [409, { error: 'signed-on-the-phone' }];
+        const waited = store.order(id)!.status === 'pending';
         const { ok, received, reply } = await engine.approvePractice(userId, id);
-        if (!ok) return refused(reply);
+        if (!ok) return waited && store.order(id)!.status === 'cancelled' ? closed(userId, id, reply) : refused(reply);
         tell(userId, [{ ...reply, replaces: id }]);
         return [200, { ok: true, received }];
       }),
@@ -330,7 +332,8 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     'POST /api/order/:id/result': aboutOrder((q, practice) => {
       if (practice) return [409, { error: 'practice-order' }];
       const word = wordOf(q.body);
-      if (!word || word.state === 'handed') return [400, { error: 'bad-request' }];
+      // The receipt says what was given and what came of it.
+      if (!word || word.state === 'handed' || (word.state === 'done' && !(word.paid && word.got))) return [400, { error: 'bad-request' }];
       const other = elsewhere(q);
       if (other) return other;
       tell(q.userId, engine.onOrder(q.userId, q.id, { ...word, reason: stringOf(q.body.reason, 400), arrived: q.body.arrived !== false }));

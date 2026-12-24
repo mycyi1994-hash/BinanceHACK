@@ -11,9 +11,9 @@ import type { Shelf } from '../core/coins.js';
 import { type TokenInfo, changedCoins } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
 import { type Lang, langOf } from '../core/lang.js';
-import { type Intent, type Question, isLost, parseIntent } from '../core/orders.js';
+import { type Intent, LEAST_SHARE, type Question, isLost, parseIntent } from '../core/orders.js';
 import { isTopic } from '../core/questions.js';
-import type { Rules } from '../core/rules.js';
+import { type Rules, isRule, ruleIn } from '../core/rules.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 import { chainNews } from './chain-news.js';
@@ -26,7 +26,7 @@ import { menus } from './menus.js';
 import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
 import { phoneNews } from './phone-news.js';
 import type { UserRecord } from './records.js';
-import { BELOW, type Reply, type Word } from './reply.js';
+import { BELOW, type Button, type Reply, type Word } from './reply.js';
 import { standing } from './standing.js';
 import { underWay } from './under-way.js';
 
@@ -35,11 +35,23 @@ export type { Button, Reply } from './reply.js';
 
 type Phone = ReturnType<typeof phoneNews>;
 
+/** What the last answer leaves open: what it asks, which button a typed yes and no stand for, which limit a number is for, and all its buttons. */
+interface Asked {
+  question?: Question;
+  yes?: string;
+  no?: string;
+  rule?: keyof Rules;
+  buttons: Button[];
+}
+
 /** A question the bot asked waits this long for a typed answer. */
 const QUESTION_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
 /** So many words of the list, in messages that hold nothing else, are not chance any more. */
 const IN_PIECES = 10;
+
+/** A text the way it can be held against what stands on a button: without pictures and signs. */
+const bare = (text: string): string => text.toLowerCase().replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
 
 /**
  * What may be shown to the helper: one short sentence. Nothing that was copied, such as a link, an
@@ -59,8 +71,11 @@ export class Engine {
   private readonly standing: ReturnType<typeof standing>;
   private readonly phone: ReturnType<typeof phoneNews>;
   private readonly chain: ReturnType<typeof chainNews>;
-  /** What each person was asked last, and about which money: "15" then answers "How much?", and "yes" stands for a button. */
-  private readonly asked: Lately<{ question?: Question; yes?: string; practice: boolean }>;
+  /**
+   * What each person was asked last, the buttons below it, and about which money: "15" then answers
+   * "How much?", "yes" stands for one of the buttons, and so does whatever is written on one.
+   */
+  private readonly asked: Lately<Asked & { practice: boolean }>;
   /** Words of the list that came in messages of their own, and the numbers of these messages. */
   private readonly pieces: Lately<{ words: number; messages: number[] }>;
   /** The sentence that waits for the answer to "Shall I ask Claude?". */
@@ -136,6 +151,8 @@ export class Engine {
     const intent = this.read(text, this.open(u).question);
     const earlier = this.inPieces(u.id, text, intent, message);
     if (earlier) return this.asking(u, [this.menus.secretSeen(u, 'words', earlier)]);
+    const pressed = await this.typedButton(u, text, intent);
+    if (pressed) return this.asking(u, [pressed]);
     return this.asking(u, (await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)));
   }
 
@@ -162,17 +179,33 @@ export class Engine {
 
   private home = (u: UserRecord): Reply => (this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u));
 
-  /** Notes what the last of these messages asks, for the next thing the person types. */
+  /** Notes what the last of these messages asks, and its buttons, for the next thing the person types. */
   private asking(u: UserRecord, replies: Reply[]): Reply[] {
-    const { asks: question, yes } = replies.at(-1) ?? {};
-    if (question || yes) this.asked.note(u.id, { question, yes, practice: this.desk.practising(u) });
-    else this.asked.drop(u.id);
+    const { asks: question, yes, no, rule, buttons = [] } = replies.at(-1) ?? {};
+    this.asked.note(u.id, { question, yes, no, rule, buttons: buttons.flat(), practice: this.desk.practising(u) });
     return replies;
   }
 
-  private open(u: UserRecord): { question?: Question; yes?: string } {
+  private open(u: UserRecord): Asked {
     const open = this.asked.of(u.id);
-    return open?.practice === this.desk.practising(u) ? open : {};
+    return open?.practice === this.desk.practising(u) ? open : { buttons: [] };
+  }
+
+  /**
+   * What the button does whose words were typed, or a number of one's own after "What is the most one
+   * buy may spend?". Nothing is approved or deleted by typing: these two are asked once more.
+   */
+  private async typedButton(u: UserRecord, text: string, intent: Intent): Promise<Reply | undefined> {
+    const { buttons, rule } = this.open(u);
+    const own = rule && ruleIn(rule, text);
+    if (rule && own !== undefined) return isRule(rule, own) ? this.press(u, `set:${rule}:${own}`) : this.menus.ruleChoices(u, rule);
+    const said = bare(text);
+    const [button, another] = said ? buttons.filter((b) => bare(b.text) === said) : [];
+    // "Cancel", typed, is for every order that waits, and not only for the last one.
+    if (!button || another || button.data?.startsWith('no:')) return undefined;
+    if (button.style === 'success') return this.orders.typedYes(u);
+    if (button.style === 'danger') return this.menus.askForget(u, true);
+    return button.data ? this.press(u, button.data) : isLost(intent) ? { text: this.desk.words(u).pressIt, buttons: [[button]] } : undefined;
   }
 
   /**
@@ -217,12 +250,17 @@ export class Engine {
         return [this.menus.questions(u)];
       case 'about': {
         // Asked in between: what the bot itself has asked is still open afterwards.
-        const { question: asks, yes } = this.open(u);
-        return [{ ...this.menus.answer(u, intent.topic), asks, yes }];
+        const { question: asks, yes, no, rule } = this.open(u);
+        return [{ ...this.menus.answer(u, intent.topic), asks, yes, no, rule }];
       }
       case 'yes': {
-        const { question, yes } = this.open(u);
+        const { question, yes, buttons } = this.open(u);
+        if (buttons.some((b) => b.style === 'danger')) return [this.menus.askForget(u, true)];
         return [yes ? await this.press(u, yes) : question ? await this.next(u, question) : this.orders.typedYes(u)];
+      }
+      case 'no': {
+        const { question, no = question && 'drop' } = this.open(u);
+        return no ? [await this.press(u, no)] : this.orders.cancelOpen(u);
       }
       case 'tokens':
         return [this.choose.list(u)];
@@ -286,15 +324,16 @@ export class Engine {
     switch (purpose) {
       case 'buy':
         if (!token) return this.choose.pickCoin(u, { ...wish, purpose });
-        return spend ? (await this.orders.makeBuy(u, token, Number(spend), practice)).reply : this.choose.pickAmount(u, token);
+        return spend ? (await this.orders.makeBuy(u, token, Number(spend), practice, wish.bare)).reply : this.choose.pickAmount(u, token, wish.many);
       case 'sell': {
         const held = this.desk.money(u, practice).positions;
         // "Sell half": with one coin there, no need to ask which.
         const what = token ?? (fraction && held.length === 1 ? this.desk.tokenOf(held[0].symbol) : undefined);
         if (!what) return this.choose.pickHolding(u, fraction);
-        return fraction ? (await this.orders.makeSell(u, what, fraction, practice)).reply : this.choose.pickShare(u, what);
+        return fraction ? (await this.orders.makeSell(u, what, fraction, practice)).reply : this.choose.pickShare(u, what, wish);
       }
       case 'alert':
+        if (token && wish.pct) return this.standing.pickWay(u, token, wish.pct);
         return token ? this.standing.pickAlertLine(u, token) : this.choose.pickCoin(u, { ...wish, purpose });
       case 'plan':
         return token ? this.standing.planNext(u, token, spend, wish.time, practice) : this.choose.pickCoin(u, { ...wish, purpose });
@@ -304,14 +343,13 @@ export class Engine {
   /** A pressed button. The answer takes the place of the message the button was on, unless that one is to stay. */
   async onButton(userId: number, data: string): Promise<Reply[]> {
     const u = this.desk.store.meet(userId);
-    const stays = data.startsWith(BELOW);
-    const reply = await this.press(u, stays ? data.slice(BELOW.length) : data);
-    return this.asking(u, [{ ...reply, ...(!stays && { edit: true }) }]);
+    const reply = await this.press(u, data);
+    return this.asking(u, [{ ...reply, ...(!data.startsWith(BELOW) && { edit: true }) }]);
   }
 
   private async press(u: UserRecord, data: string): Promise<Reply> {
     const w = this.desk.words(u);
-    const [action, a, b, c, d, e] = data.split(':');
+    const [action, a, b, c, d, e] = data.slice(data.startsWith(BELOW) ? BELOW.length : 0).split(':');
     switch (action) {
       case 'menu':
         return this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u);
@@ -338,7 +376,7 @@ export class Engine {
     }
     if (!this.desk.ready(u)) return this.menus.welcome(u, w.noAccount);
     const token = this.desk.tokenOf(b);
-    const more = Number(c) > 0 ? c : undefined;
+    const more = Number(c) > 0 && Number.isFinite(Number(c)) ? c : undefined;
     // A button that leads to an order says which money it is about: pretend or real. It keeps to
     // that, whatever the person has switched to since.
     const bookOf = (mark?: string): boolean | undefined => (mark === 'p' && u.practice ? true : mark === 'r' && this.desk.hasAccount(u) ? false : undefined);
@@ -350,6 +388,7 @@ export class Engine {
       case 'eye':
         return this.look.eye(u);
       case 'wait':
+        if (!this.desk.hasAccount(u)) break;
         return this.waitForCrowd(u.id, a);
       case 'unwait':
         return this.look.stopWaiting(u);
@@ -371,7 +410,7 @@ export class Engine {
       case 'sell': {
         const practice = bookOf(d);
         if (!a || (a === 'c' && token)) return this.next(u, { purpose: 'sell', token });
-        if (a === 'f' && token && Number(more) <= 100 && practice !== undefined) return this.next(u, { purpose: 'sell', token, fraction: Number(more) / 100 }, practice);
+        if (a === 'f' && token && Number(more) >= 100 * LEAST_SHARE && Number(more) <= 100 && practice !== undefined) return this.next(u, { purpose: 'sell', token, fraction: Number(more) / 100 }, practice);
         break;
       }
       case 'drop':

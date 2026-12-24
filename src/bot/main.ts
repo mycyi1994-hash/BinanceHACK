@@ -70,6 +70,7 @@ const release = await claim(dataFile, {
 }).catch((e) => stopHere(`Nothing can be kept in ${dataFile} (DATA_FILE): ${e instanceof Error ? e.message : String(e)}`));
 process.on('exit', release);
 const store = made(() => new Store(dataFile, dataKey ? sealer : undefined));
+store.mine = release.mine;
 
 /** Everything looks at this one, and `renewal` keeps it up to date. */
 const chain: ChainSettings = { ...(keptSettings(store.settings) ?? chainOf(SNAPSHOT, NETWORK)) };

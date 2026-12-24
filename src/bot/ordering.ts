@@ -3,16 +3,14 @@
 // through phone-news.ts and chain-news.ts.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { plain } from '../core/format.js';
-import { asTyped, nearlyAll } from '../core/hiding.js';
+import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../core/hiding.js';
+import { LEAST_SHARE } from '../core/orders.js';
 import { NotEnough, PRACTICE_FEE, practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
 import { type Better, lastTrade } from '../core/trail.js';
 import { type Desk, markOf } from './desk.js';
 import { type Order, type UserRecord, ORDER_LIFETIME_MS, newOrderId } from './records.js';
 import { BELOW, type Button, type Reply } from './reply.js';
-
-/** "Most of it" is this share, made a round number that leaves enough for the fee. */
-export const MOST = 0.97;
 
 /** What the phone may ask an order for: what a button of the bot's own message stands for, or `less` than all in place of an order that waits. */
 export interface Ask {
@@ -95,8 +93,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   const shareOf = (amount: number, fraction: number, worth: number | undefined) =>
     fraction >= 1 ? amount : Math.min(asTyped(amount * fraction, true), nearlyAll(amount, true, worth) || Infinity);
 
-  /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. */
-  async function makeBuy(u: UserRecord, token: TokenInfo, spend: number, practice: boolean): Promise<Offer> {
+  /** Checks the limits and prices a buy. Without `order`, the reply says why there is none. `bare`: the amount had no unit. */
+  async function makeBuy(u: UserRecord, token: TokenInfo, spend: number, practice: boolean, bare = false): Promise<Offer> {
     if (!(spend > 0)) return { reply: { text: words(u).noAmount, buttons: [toMenu(u)] } };
     const same = { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice } as const;
     // Pretend money needs nothing of AnomaPay.
@@ -108,17 +106,19 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const px = await priceOf(token.symbol);
     if (px === undefined) return notNow(u, noPrice(u, token.symbol), same);
     const order = newOrder(u.id, 'buy', token.symbol, spend, spend / px, practice);
-    return { order, reply: cardOf(u, order) };
+    // "Buy 2 Tesla": less than the smallest amount on a button is more likely a number of shares.
+    const other = bare && spend < ROUND_AMOUNTS[0] && px > 2 ? words(u).orMany(coin(u, token.symbol), spend, spend * px) : '';
+    return { order, reply: cardOf(u, order, '', other) };
   }
 
   /** The card of an order that waits for a yes. */
-  function cardOf(u: UserRecord, order: Order, first = ''): Reply {
+  function cardOf(u: UserRecord, order: Order, first = '', last = ''): Reply {
     const w = words(u);
     const c = coin(u, order.symbol);
     const [gives, brings] = [Number(order.sellAmount), Number(order.expected)];
     const have = money(u, order.practice === true).positions.find((p) => p.symbol === order.symbol)?.amount ?? gives;
     const text = order.side === 'buy' ? w.buyCard(c, gives, brings, gives / brings, Boolean(miniAppUrl)) : w.sellCard(c, gives, gives / have, brings, changeOf(brings, order.cost), Boolean(miniAppUrl));
-    return orderCard(u, order, first + text);
+    return orderCard(u, order, first + text + last);
   }
 
   /** "Yes", typed. The one that counts is given on a button, so the order that waits is shown again. */
@@ -160,12 +160,17 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
 
   /** Most of a holding in place of all of it, for an order that still waits for a yes. */
   async function sellLess(u: UserRecord, orderId: string | undefined): Promise<Offer> {
+    const asked = pendingOrder(u, orderId);
+    if ('text' in asked) return { reply: asked };
+    const token = tokenOf(asked.symbol);
+    if (!token || asked.side !== 'sell') return { reply: leadsNowhere(u, asked.symbol) };
+    const offer = await makeSell(u, token, MOST, asked.practice === true);
+    // Without a price there is no other order, and the one there was still stands.
+    if (!offer.order) return offer;
+    // Looked at again after the wait for the price: a phone may have taken it by now.
     const order = pendingOrder(u, orderId);
-    if ('text' in order) return { reply: order };
-    const token = tokenOf(order.symbol);
-    if (!token) return { reply: leadsNowhere(u, order.symbol) };
-    store.updateOrder(order.id, (o) => (o.status = 'cancelled'));
-    return makeSell(u, token, MOST, order.practice === true);
+    store.updateOrder('text' in order ? offer.order.id : order.id, (o) => (o.status = 'cancelled'));
+    return 'text' in order ? { reply: order } : offer;
   }
 
   /** Whether "nearly all" is less than what this order sells. After several purchases it can still be all of one. */
@@ -354,9 +359,9 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   /** The sale that a button under one of the bot's own messages stands for, at the price of now. */
   async function offerSale(u: UserRecord, ask: Ask): Promise<Offer> {
     const token = tokenOf(ask.sell);
-    const share = ask.share ?? 100;
-    if (!token || !(share > 0 && share <= 100)) return { reply: leadsNowhere(u, ask.sell) };
-    return makeSell(u, token, share / 100, ask.practice === true);
+    const share = (ask.share ?? 100) / 100;
+    if (!token || !(share >= LEAST_SHARE && share <= 1)) return { reply: leadsNowhere(u, ask.sell) };
+    return makeSell(u, token, share, ask.practice === true);
   }
 
   return { overLimit, makeBuy, cardOf, typedYes, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };

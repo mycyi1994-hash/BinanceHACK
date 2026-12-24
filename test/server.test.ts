@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
@@ -14,11 +14,13 @@ import { Sealer, Store } from '../src/bot/store.js';
 import { signInitData } from '../src/bot/telegram-auth.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import type { Mark } from '../src/core/crowd.js';
 import { tailOf } from '../src/core/format.js';
 import { textOf } from '../src/core/html.js';
 import { PRACTICE_FEE } from '../src/core/practice.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { bought } from './bought.js';
+import { chatOf } from './played-chat.js';
 import { signed } from './played-phone.js';
 import { receipt, told } from './told.js';
 
@@ -30,7 +32,7 @@ describe('mini app server', () => {
   const store = new Store();
   const sealer = new Sealer();
   const sent: Array<{ userId: number; replies: Reply[] }> = [];
-  const marks = [{ at: Date.now() - 60_000, total: 11_650, there: { USDT: 1840 } }, { at: Date.now(), total: 11_659, there: { USDT: 1840, NVDAB: 11 } }];
+  const marks: Mark[] = [{ at: Date.now() - 60_000, total: 11_650, there: { USDT: 1840 } }, { at: Date.now(), total: 11_659, there: { USDT: 1840, NVDAB: 11 } }];
   const looked: string[][] = [];
   const engine = new Engine({
     store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },
@@ -752,5 +754,50 @@ describe('mini app server', () => {
       direct.close();
       rmSync(place, { recursive: true });
     }
+  });
+});
+
+describe('what the phone does with an order from the chat', () => {
+  beforeAll(() => initSdkNode());
+
+  /** Person 7's chat with a web server of its own. `call`: what the phone sends about an order, and the number it gets back. */
+  async function phone() {
+    const w = await chatOf();
+    const said: Reply[] = [];
+    const trouble: string[] = [];
+    const server = createMiniAppServer({
+      engine: w.engine, store: w.store, botToken: BOT_TOKEN, mode: 'live', staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
+      tell: (_, replies) => void said.push(...replies), onTrouble: (what) => void trouble.push(what),
+    });
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
+    onTestFinished(() => void server.close());
+    const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/order`;
+    const headers = { 'x-telegram-init-data': signInitData({ id: 7, language_code: 'en' }, BOT_TOKEN), 'content-type': 'application/json' };
+    const call = async (order: string, what: string, body: object = {}) => (await fetch(`${at}/${order}/${what}`, { method: 'POST', headers, body: JSON.stringify(body) })).status;
+    return { w, said, trouble, call };
+  }
+
+  it('is only taken as "done" when it says what was given and what came', async () => {
+    const { w, said, trouble, call } = await phone();
+    const order = await w.order('buy 10 pepe');
+    const word = { id: 'try', ago: 0, of: tailOf(w.store.user(7).account!.payAddress), ...signed(w.store.order(order)!) };
+    expect(await call(order, 'take', word)).toBe(200);
+    for (const lacks of [{ got: undefined }, { paid: undefined, leaves: undefined }, { paid: 0 }]) expect(await call(order, 'result', { ...word, state: 'done', ...lacks })).toBe(400);
+    expect([w.store.order(order)!.status, said.length]).toEqual(['handed', 0]);
+    expect(await call(order, 'result', { ...word, state: 'done' })).toBe(200);
+    expect([w.store.order(order)!.status, said.length, trouble]).toEqual(['filled', 1, []]);
+  });
+
+  it('closes the card of a pretend order that cannot be filled any more, and tells so once', async () => {
+    const { w, said, call } = await phone();
+    await w.press('practice:on');
+    expect(await call(await w.order('buy 50 pepe'), 'approve')).toBe(200);
+    // Typed twice, because nothing seemed to happen: two cards, and only the first can be filled.
+    const [first, second] = [await w.order('sell all pepe'), await w.order('sell all pepe')];
+    expect([await call(first, 'approve'), await call(second, 'approve')]).toEqual([200, 409]);
+    expect([w.store.order(second)!.status, said.at(-1)!.replaces]).toEqual(['cancelled', second]);
+    // Pressed once more: the card is not told again.
+    const n = said.length;
+    expect([await call(second, 'approve'), said.length]).toEqual([409, n]);
   });
 });

@@ -9,7 +9,7 @@ import { planButton } from './choosing.js';
 import { type Desk, GAP_MS, markOf } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
 import { type UserRecord, newShortId } from './records.js';
-import { type Button, type Reply, type Word, rowsThatFit } from './reply.js';
+import { type Button, type Reply, type Word, rowsThatFit, yesOrNo } from './reply.js';
 import { zoneName } from './texts.js';
 
 /** A scheduled buy that is later than this waits for its next turn. The bot was off, or had been blocked in the chat. */
@@ -180,6 +180,13 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     return { text: w.pickAlertLine(c, px), buttons: [[-20, -10, -5].map(chip), [5, 10, 20].map(chip), [{ text: w.b.back, data: 'pick:alert' }]], asks: { purpose: 'alert', token } };
   }
 
+  /** "10%" was said, and not which way. */
+  function pickWay(u: UserRecord, token: TokenInfo, pct: number): Reply {
+    const w = words(u);
+    const chip = (n: number): Button => ({ text: n > 0 ? w.b.up(pct) : w.b.down(pct), data: `alert:p:${token.symbol}:${n}` });
+    return { text: w.pickWay(coin(u, token.symbol), pct), buttons: [[chip(pct), chip(-pct)], [{ text: w.b.back, data: `alert:c:${token.symbol}` }]], asks: { purpose: 'alert', token, pct } };
+  }
+
   /** The price to wait for. "Up 10 dollars" is a distance, unless 10 dollars is about what the coin costs: then it is the price. But nothing can rise to less than it costs. */
   function targetOf({ price, pct, when, move }: Omit<Line, 'token'>, px: number): number {
     const way = when === 'below' ? -1 : 1;
@@ -201,7 +208,7 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     if (!(target > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
     if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
-    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), buttons: [[{ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }]], yes: `alert:x:${token.symbol}:${target}` };
+    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), ...yesOrNo({ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }) };
     // Pressed twice, or asked for again: one is enough. "Up 10%" and "up 10 dollars" are not quite the
     // same price a second later, but the same way from a price that has hardly moved.
     const near = (x: number, y: number, by = 1e-9) => Math.abs(x / y - 1) < by;
@@ -372,5 +379,5 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     return offer;
   }
 
-  return { tick, moments, alerts, pickAlertLine, setAlert, instead, drop, plans, planNext, offerPlan };
+  return { tick, moments, alerts, pickAlertLine, pickWay, setAlert, instead, drop, plans, planNext, offerPlan };
 }

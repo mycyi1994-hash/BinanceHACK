@@ -21,6 +21,16 @@ export const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 5
 export const isRule = (rule: string, value: unknown): rule is keyof Rules =>
   Object.hasOwn(RULE_CHOICES, rule) && (value === null || (typeof value === 'number' && value > 0 && (rule === 'stopLossPct' ? value < 100 : value <= 1_000_000)));
 
+/** A number of one's own for a limit, the way people type it: "200", "$75", "-15%". Percent are no money, and money is no percent. */
+export function ruleIn(rule: keyof Rules, text: string): number | undefined {
+  const tidy = text.normalize('NFKC').trim().toLowerCase().replace(/(?<=\d),(?=\d{3}(?!\d))/g, '');
+  const [, dollar, n, unit] = /^(?:[-+−]\s?)?(\$?)\s?(\d+(?:\.\d+)?)\s?(%|\$|usdt|usd|dollars?|bucks?|percent|pct|달러|불|퍼센트|프로)?$/.exec(tidy) ?? [];
+  if (n === undefined) return undefined;
+  const percent = unit !== undefined && /^(?:%|percent|pct|퍼센트|프로)$/.test(unit);
+  const money = dollar !== '' || (unit !== undefined && !percent);
+  return (rule === 'maxPerTrade' || rule === 'maxPerDay' ? percent : money) ? undefined : Number(n);
+}
+
 /** The limit that a buy of this size would go over, if there is one. */
 export function limitBroken(rules: Rules, spend: number, spentToday: number): { rule: 'maxPerTrade' | 'maxPerDay'; limit: number } | undefined {
   // Added up by a computer, 4.40, 64.40 and 31.20 are a hair more than 100.

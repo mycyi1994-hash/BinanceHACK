@@ -19,6 +19,8 @@ export const CLOCKS_MS = 60_000;
 const KEEP = 20;
 /** A step this long after an announcement is another one, even if everything else in it is the same. */
 const LATEST_MS = 86_400_000;
+/** For so long what a step has brought may not be listed yet, although what it used up is gone. */
+const LISTED_MS = 10 * 60_000;
 /** How long the bot waits for the chain to show a step that is in this state. */
 const PATIENCE_MS: Partial<Record<Stand, number>> = { handed: 10 * 60_000, going: 10 * 60_000, unknown: 30 * 60_000, done: 30 * 60_000 };
 /** From which states a word of the phone still moves a step on. */
@@ -183,12 +185,21 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
   }
 
   /**
-   * Whether a step is shown only with what it brought, though the phone has told that something was
-   * paid for it. Then a part of the account's past is missing in this reading, and what was paid
-   * would seem to be still there.
+   * Whether `s` shows only a part of `g`, of which the phone has told the whole: not what was paid
+   * for it, or not what came back, be it the coin or the change. (A record is used up as a whole,
+   * and what is left of it comes back as a new one.)
    */
-  const halfShown = (u: UserRecord, steps: Step[]): boolean =>
-    missingIn(u.trail ?? [], steps).some((s) => !s.paid && (u.going ?? []).some((g) => g.paid && fits({ ...s, paid: leaving(g) }, g)));
+  function partly(s: Step, g: Going): boolean {
+    const left = leaving(g);
+    if (!left || !fits({ ...s, paid: left, got: s.got ?? g.got }, g)) return false;
+    if (!s.paid) return true;
+    const noCoin = !!g.got && !s.got && s.paid.amount >= left.amount * (1 - 1e-4);
+    const noChange = g.leaves !== undefined && s.paid.amount > left.amount * (1 + 1e-4);
+    return s.paid.symbol === left.symbol && (noCoin || noChange) && g.state !== 'seen' && g.state !== 'failed' && clock() - s.at < LISTED_MS;
+  }
+
+  /** Then a part of the account's past is missing in this reading. What was paid would seem to be still there, or all of it gone. */
+  const halfShown = (u: UserRecord, steps: Step[]): boolean => missingIn(u.trail ?? [], steps).some((s) => (u.going ?? []).some((g) => partly(s, g)));
 
   /**
    * The chain shows a step, and from here on it is certain. `g`: what was announced of it. Returns

@@ -209,7 +209,7 @@ describe('sentences that are easy to misread', () => {
     table([
       ["don't buy pepe 10", 'cancel PEPE'], ['do not sell all pepe', 'cancel PEPE'], ['never buy 10 pepe', 'cancel PEPE'], ['cancel buy 10 pepe', 'cancel PEPE'],
       ['페페 10달러 사지 마', 'cancel PEPE'], ['페페 팔지마', 'cancel PEPE'], ['페페 안 사', 'cancel PEPE'], ['페페 안 살래요', 'cancel PEPE'], ['페페 사면 안돼', 'cancel PEPE'], ['사기 싫어', 'cancel'],
-      ['cancel', 'cancel'], ['no', 'cancel'], ['취소', 'cancel'], ['아니요', 'cancel'],
+      ['cancel', 'cancel'], ['no', 'no'], ['취소', 'cancel'], ['아니요', 'no'],
       ['cancel buy 10 bnb every day', 'plans'], ['매일 비앤비 5달러 취소', 'plans'], ['비앤비 1000 알림 꺼줘', 'alerts'], ['turn off all alerts', 'alerts'],
     ]);
   });
@@ -349,7 +349,128 @@ describe('an answer to the bot’s own question', () => {
     answers({ purpose: 'plan', token: pepe, time: { every: 'day', hour: 9, minute: 0 } }, [['10', 'plan PEPE 10 day 9:00']]);
   });
   it('is no answer when it is a sentence of its own', () => {
-    answers({ purpose: 'buy', token: pepe, spend: '10' }, [['sell all tesla', 'sell TSLAB 1'], ['balance', 'balance'], ['no', 'cancel'], ['취소', 'cancel'], ['buy tesla', 'pick buy TSLAB'], ['hello there', 'menu'], ['what a nice day it is', '? unclear'], ['fees?', 'about cost']]);
+    answers({ purpose: 'buy', token: pepe, spend: '10' }, [['sell all tesla', 'sell TSLAB 1'], ['balance', 'balance'], ['no', 'no'], ['취소', 'cancel'], ['buy tesla', 'pick buy TSLAB'], ['hello there', 'menu'], ['what a nice day it is', '? unclear'], ['fees?', 'about cost']]);
+  });
+});
+
+describe('an answer that says once more what is to be done', () => {
+  const [pepe, tesla] = [findToken(chain, 'PEPE')!, findToken(chain, 'TSLA')!];
+  const answers = (asked: Question, rows: Array<[string, string]>) => expect(rows.map(([said]) => [said, read(said, asked)])).toEqual(rows);
+
+  it('is about the coin that was asked about', () => {
+    answers({ purpose: 'buy', token: pepe }, [['buy 10', 'buy PEPE 10'], ['10달러 사줘', 'buy PEPE 10'], ['buy it for 10', 'buy PEPE 10'], ['buy 20 every monday', 'plan PEPE 20 week d1 9:00']]);
+    answers({ purpose: 'sell', token: pepe }, [['sell all', 'sell PEPE 1'], ['sell half of it', 'sell PEPE 0.5'], ['다 팔아줘', 'sell PEPE 1'], ['반만 팔아줘', 'sell PEPE 0.5'], ['50% 팔아줘', 'sell PEPE 0.5']]);
+    answers({ purpose: 'alert', token: tesla }, [['alert me at 500', 'alert TSLAB ? 500'], ['500 되면 알려줘', 'alert TSLAB ? 500'], ['10% 떨어지면 알려줘', 'alert TSLAB below 10%']]);
+    // Another wish, or another coin, is one of its own.
+    answers({ purpose: 'buy', token: pepe }, [['sell all', 'pick sell 1'], ['buy 10 tesla', 'buy TSLAB 10']]);
+  });
+
+  it('means coins by a number beside the name of a coin, not percent', () => {
+    answers({ purpose: 'sell', token: pepe }, [['50', 'sell PEPE 0.5'], ['50%', 'sell PEPE 0.5'], ['50 pepe', 'pick sell PEPE'], ['100 link', 'pick sell LINK'], ['1 bnb', 'pick sell WBNB']]);
+  });
+
+  it('is not passed over because an amount was named before', () => {
+    answers({ purpose: 'buy', spend: '25' }, [['pepe', 'buy PEPE 25'], ['pepe half', 'sure? buy PEPE 25'], ['1m tsla', 'sure? buy TSLAB 25'], ['테슬라 1주', 'sure? buy TSLAB 25']]);
+  });
+
+  it('gives the direction of an alert whose percentage came without one', () => {
+    answers({ purpose: 'alert', token: pepe }, [['10%', 'pick alert PEPE'], ['10% 움직이면', 'pick alert PEPE']]);
+    answers({ purpose: 'alert', token: pepe, pct: 10 }, [['up', 'alert PEPE above 10%'], ['내리면', 'alert PEPE below 10%'], ['up or down', 'pick alert PEPE'], ['20% down', 'alert PEPE below 20%']]);
+  });
+});
+
+describe('money that comes back out of a coin', () => {
+  it('is a sale, whatever the verb: what they want to have is USDT', () => {
+    table([
+      ['put 20 dollars of pepe back into usdt', 'pick sell PEPE'],
+      ['put $20 of pepe into usdt', 'pick sell PEPE'],
+      ['put 100 pepe back in usdt', 'pick sell PEPE'],
+      ['put 20 dollars of my tesla into cash', 'pick sell TSLAB'],
+      ['put all my pepe into usdt', 'sell PEPE 1'],
+      ['invest 50 bnb in usdt', 'pick sell WBNB'],
+      ['get me 50 usdt for my bnb', 'pick sell WBNB'],
+      ['get $50 for my tesla', 'pick sell TSLAB'],
+      ['buy 50 usdt with bnb', 'pick sell WBNB'],
+      ['buy back 50 usdt with tesla', 'pick sell TSLAB'],
+      ['buy usdt with all my bnb', 'sell WBNB 1'],
+      ['all pepe to usdt', 'sell PEPE 1'],
+      ['half my pepe to usdt', 'sell PEPE 0.5'],
+      ['bnb to usdt', 'pick sell WBNB'],
+      ['pepe to cash', 'pick sell PEPE'],
+      ['i want out of pepe', 'pick sell PEPE'],
+      ['swap to usdt', 'pick sell'],
+      ['convert everything to usdt', 'pick sell 1'],
+      ['swap everything back to usdt', 'pick sell 1'],
+      ['move half my pepe to usdt', 'sell PEPE 0.5'],
+      ["i'm out of tesla", 'pick sell TSLAB'],
+      ['페페 전부 달러로', 'sell PEPE 1'],
+      ['페페 다 usdt로', 'sell PEPE 1'],
+      ['페페 현금으로', 'pick sell PEPE'],
+      ['페페로 USDT 사줘', 'pick sell PEPE'],
+      ['페페에서 10달러 빼줘', 'pick sell PEPE'],
+    ]);
+  });
+
+  it('is asked back when the sentence can be meant either way', () => {
+    table([
+      ['get 50 usdt for bnb', 'sure? buy WBNB 50'],
+      ['buy 10 dollars for pepe', 'sure? buy PEPE 10'],
+    ]);
+  });
+
+  it('and money that goes into one stays a purchase', () => {
+    table([
+      ['put 10 usdt into pepe', 'buy PEPE 10'],
+      ['buy pepe with 10 usdt', 'buy PEPE 10'],
+      ['buy pepe for 10 dollars', 'buy PEPE 10'],
+      ['get 10 dollars worth of pepe', 'buy PEPE 10'],
+      ['swap 10 usdt for pepe', 'buy PEPE 10'],
+      ['invest 10 dollars in tesla', 'buy TSLAB 10'],
+      ['i am out of money', '? unclear'],
+      ['페페 10달러 사줘', 'buy PEPE 10'],
+      ['페페로 10달러 사줘', 'buy PEPE 10'],
+    ]);
+  });
+});
+
+describe('a number that may be two, or none', () => {
+  it('makes no order', () => {
+    table([
+      ['buy 10² pepe', '? no-amount'],
+      ['buy 10 010 pepe', '? no-amount'],
+      ['sell half of half my pepe', 'pick sell PEPE'],
+      ['sell 0.00000000000000000000000001% of my pepe', 'pick sell PEPE'],
+      ['buy s&p 500 100 dollars', 'buy SPYB 100'],
+    ]);
+  });
+});
+
+describe('the way people write', () => {
+  it('has the endings of a chat', () => {
+    table([
+      ['페페 10달러 사셈', 'buy PEPE 10'], ['페페 10달러 사줘여', 'buy PEPE 10'], ['페페 10달러 사주세여', 'buy PEPE 10'], ['페페 10달러 추매', 'buy PEPE 10'], ['페페 10달러 더 사줘', 'buy PEPE 10'],
+      ['페페 반 팔아줘여', 'sell PEPE 0.5'], ['페페 다 털어줘', 'sell PEPE 1'], ['가진거 다 팔아줘', 'pick sell 1'], ['페페 20% 더 떨어지면 알려줘', 'alert PEPE below 20%'],
+      ['페페 거의 다 팔아줘', 'sell PEPE 0.97'], ['sell almost all my pepe', 'sell PEPE 0.97'],
+    ]);
+  });
+
+  it('ends a loss or takes a profit by selling. With a number it is a line to be told of', () => {
+    table([
+      ['테슬라 손절해줘', 'pick sell TSLAB'], ['페페 반 익절해줘', 'sell PEPE 0.5'], ['take profit on pepe', 'pick sell PEPE'],
+      ['페페 손절 10%', 'rules'], ['페페 10% 손절해줘', 'rules'], ['stop loss on pepe', 'rules'],
+    ]);
+  });
+
+  it('asks the commonest things in many ways', () => {
+    table([
+      ['이거 안전해?', 'about safe'], ['이거 사기 아냐?', 'about safe'], ['is this legit?', 'about safe'], ['남들이 뭐 봐?', 'eye'], ['who sees my trades', 'eye'],
+      ['나 지금 얼마 벌었어', 'balance'], ['내 돈 얼마', 'balance'], ['what’s my pnl', 'balance'], ['돈 어떻게 넣어', 'deposit'], ['how do i add money', 'deposit'], ['살만한거 추천해줘', 'about advice'],
+      ['홈', 'menu'], ['back', 'menu'], ['main menu', 'menu'], ['처음으로', 'menu'],
+    ]);
+  });
+
+  it('says thanks, and no', () => {
+    table([['고맙습니다', 'thanks'], ['땡큐', 'thanks'], ['thx bro', 'thanks'], ['사지 마', 'no'], ['안살래', 'no'], ['하지 마세요', 'no'], ['나중에', 'no'], ['don’t', 'no'], ['forget it', 'no'], ['not now', 'no'], ['nvm', 'no'], ['no thanks', 'no']]);
   });
 });
 

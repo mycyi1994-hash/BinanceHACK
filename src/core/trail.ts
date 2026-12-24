@@ -50,14 +50,15 @@ export function recent(steps: Step[], keep = KEEP): Step[] {
 export const remember = (trail: Step[] | undefined, step: Step): Step[] => recent([...(trail ?? []), step]);
 
 /**
- * What the account did, by its own records, that its trail does not know yet, or knows only as
- * something that came in although something was paid for it. A full trail has dropped what is older
- * than it.
+ * What the account did, by its own records, that its trail does not know yet, or knows only by half:
+ * as something that came in although something was paid for it, or as something that left although
+ * something came back. A full trail has dropped what is older than it.
  */
 export function missingIn(trail: Step[], steps: Step[]): Step[] {
   const known = new Map(trail.map((s) => [s.hash, s]));
   const since = trail.length < KEEP ? -Infinity : trail[1].at;
-  return steps.filter((s) => s.at > since && (!known.has(s.hash) || (s.paid && !known.get(s.hash)!.paid)));
+  const half = (s: Step, before: Step) => (s.paid && !before.paid) || (s.got && !before.got);
+  return steps.filter((s) => s.at > since && (!known.has(s.hash) || half(s, known.get(s.hash)!)));
 }
 
 export const sideOf = (s: Step): 'buy' | 'sell' => (s.paid?.symbol === CASH_SYMBOL ? 'buy' : 'sell');
