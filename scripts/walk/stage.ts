@@ -67,14 +67,20 @@ export interface World {
   unread: boolean;
   /** AnomaPay is asked too much at the moment, and turns away what it is handed. */
   crowded: boolean;
+  /** What AnomaPay takes for each request (USDT). */
+  fee: number;
   /** AnomaPay names its fee only for a request that the account has signed. */
   insists: boolean;
   /** What AnomaPay says about its coins and contracts. */
   settings: unknown;
+  /** What has become of a price since: 0.8 means that the coin has lost a fifth. */
+  moved: Record<string, number>;
   /** Neither the price source nor any chain node answers. */
   down: boolean;
   /** The one node that knows what an address did in the past is asked too much, and says so. */
   forgetful: boolean;
+  /** What the price source and the chain nodes are asked with these words in it (small letters) is answered only then. */
+  late: Array<[words: string, then: Promise<unknown>]>;
   /** AnomaPay takes what it is handed, but its answer to that never arrives. */
   cut: boolean;
   /** The bot is being started anew: its host answers in its place. */
@@ -103,7 +109,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, insists: false, settings: SNAPSHOT, down: false, forgetful: false, cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -175,7 +181,7 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     if (usable) world.asked.usable++;
     else if (world.insists) return answer(route, { error: 'the owner has not signed this' }, 400);
     const t = tokenAt(feeToken);
-    return answer(route, { baseFee: units(t.symbol === 'USDT' ? 0.05 : 0.05 / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
+    return answer(route, { baseFee: units(t.symbol === 'USDT' ? world.fee : world.fee / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
     if (world.crowded) return refuse(world, route, 'Too Many Requests', 429);
@@ -278,8 +284,9 @@ const prices = (world: World, route: any) =>
   world.down ? refuse(world, route, 'down', 503) : answer(
     route,
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
-      const p = PRICES[tokenAt(address)?.symbol];
-      return p ? [{ baseToken: { address }, priceUsd: String(p[0]), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
+      const symbol = tokenAt(address)?.symbol;
+      const p = PRICES[symbol];
+      return p ? [{ baseToken: { address }, priceUsd: String(p[0] * (world.moved[symbol] ?? 1)), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
     }),
   );
 
@@ -333,8 +340,9 @@ export async function openBrowser(args: string[] = []) {
         });
         await ctx.route('https://telegram.org/js/telegram-web-app.js', (r: any) => r.fulfill({ contentType: 'text/javascript', path: `${ROOT}/scripts/walk/telegram-web-app.js` }));
         await ctx.route(/^https:\/\/(pay|galileo)\.v2\.prod\.heliax\.app\//, (r: any) => anomaPay(world, r));
-        await ctx.route((url: URL) => NODES.has(url.hostname), (r: any) => chainNode(world, r));
-        await ctx.route('https://api.dexscreener.com/**', (r: any) => prices(world, r));
+        const late = (r: any) => Promise.all(world.late.filter(([words]) => wholeOf(r.request()).toLowerCase().includes(words)).map(([, then]) => then));
+        await ctx.route((url: URL) => NODES.has(url.hostname), (r: any) => late(r).then(() => chainNode(world, r)));
+        await ctx.route('https://api.dexscreener.com/**', (r: any) => late(r).then(() => prices(world, r)));
         // The server that the page came from is asked for the time.
         await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));
         await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(502), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));

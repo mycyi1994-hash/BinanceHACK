@@ -6,7 +6,7 @@ import { CASH_SYMBOL } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
-import type { Ordering } from './ordering.js';
+import { type Ordering, sameAgain } from './ordering.js';
 import type { Account, Order } from './records.js';
 import { BELOW, type Button, type Reply } from './reply.js';
 import { type UnderWay, type Word, pastOf } from './under-way.js';
@@ -28,7 +28,7 @@ export interface OrderWord extends StepWord {
 /** From the yes on the phone until the order is ready to be handed over: the fee is asked for once more, and it is signed. */
 const SIGNING_MS = 2 * 60_000;
 
-export function phoneNews(desk: Desk, { done, overLimit, sameAgain }: Ordering, way: UnderWay) {
+export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderWay) {
   const { clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
 
   /**

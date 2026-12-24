@@ -131,7 +131,7 @@ export function settings(): void {
     },
     log: logSheet,
     source: () => openLink(SOURCE),
-    page: () => openLink(PAGE),
+    page: () => openLink(`${PAGE}#hidden`),
   });
 }
 

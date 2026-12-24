@@ -7,7 +7,7 @@ import { asTyped, nearlyAll } from '../core/hiding.js';
 import { practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
 import { type Better, lastTrade } from '../core/trail.js';
-import type { Desk } from './desk.js';
+import { type Desk, markOf } from './desk.js';
 import { type Order, type UserRecord, newOrderId } from './records.js';
 import { BELOW, type Button, type Reply } from './reply.js';
 
@@ -32,12 +32,19 @@ export interface Offer {
 /** Why a step with pretend money, made on the phone's own screens, is not carried out. */
 type NoPractice = 'not-practising' | 'not-traded' | 'no-price' | 'not-enough';
 
+/** The button that asks for the same order at a new price: the same money, and of a holding the same share. */
+export function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = false }: Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>): string {
+  if (side === 'buy') return `buy:a:${symbol}:${sellAmount}:${markOf(practice)}`;
+  const have = (practice ? u.practice : u)?.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
+  return `sell:f:${symbol}:${Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4))}:${markOf(practice)}`;
+}
+
 /** Long enough to open the phone, wait for the price and read it. The price is looked up anew at the approval. */
 export const ORDER_LIFETIME_MS = 3 * 60_000;
 
 /** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
-  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, markOf, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -144,13 +151,6 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
         [{ text: b.cancel, data: `no:${order.id}` }],
       ],
     };
-  }
-
-  /** The button that asks for the same order at a new price: the same money, and of a holding the same share. */
-  function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = false }: Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>): string {
-    if (side === 'buy') return `buy:a:${symbol}:${sellAmount}:${markOf(practice)}`;
-    const have = (practice ? u.practice : u)?.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
-    return `sell:f:${symbol}:${Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4))}:${markOf(practice)}`;
   }
 
   /** A phone has it, or AnomaPay: nobody can stop it any more, and how it ends is not known yet. */
@@ -323,7 +323,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return makeSell(u, token, share / 100, ask.practice === true);
   }
 
-  return { overLimit, makeBuy, buyCard, makeSell, sellLess, sameAgain, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, buyCard, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

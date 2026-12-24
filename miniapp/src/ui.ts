@@ -4,10 +4,10 @@ import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
 import { amount, cash, dollars, held, percent } from '../../src/core/format';
 import { now } from './clock';
-import { barOf, discOf, esc, icon, type Icon, kv, logo } from './marks';
+import { barOf, bound, discOf, esc, icon, type Icon, kv, logo } from './marks';
 import { state, t } from './state';
 
-export { esc, icon, type Icon, kv, logo };
+export { bound, esc, icon, type Icon, kv, logo };
 
 /** A value that nobody gets to read. For a screen reader it says "hidden". */
 export const bar = (width?: number) => barOf(t().paper.hidden, width);

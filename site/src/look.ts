@@ -116,6 +116,8 @@ function holding(found: Found, prices: Record<string, number>, w: (typeof SITE)[
 export function whatIsThere(lang: Lang, address: string, found: Found, prices: Record<string, number>): Seen {
   const w = SITE[lang].look;
   const { past, sent } = found;
+  // Nobody has ever sent anything there or from there. What a contract pays out in BNB leaves no transfer, and a contract itself sends nothing.
+  if (past && past.since === undefined && sent === 0 && !found.holds.length) return nothing(lang, w.never.title, w.never.text(inOne(address)));
   const link = explorer(address, w.found.link);
   const since = past?.since === undefined ? undefined : inWords(past.since, lang, { year: 'numeric', month: 'long' });
   const came = (past?.came ?? []).map((d) => ({ at: dayOf(d.at, lang), text: all(d.got, lang) }));
@@ -146,8 +148,7 @@ export function commonPot(lang: Lang, address: string, found: Found, prices: Rec
 }
 
 /** There is nothing to show: this says why, and the example stands below it. */
-export const nothing = (lang: Lang, title: string, text: string): Seen => ({ ...example(lang), title, text });
-export const neverUsed = (lang: Lang, address: string): Seen => nothing(lang, SITE[lang].look.never.title, SITE[lang].look.never.text(inOne(address)));
+const nothing = (lang: Lang, title: string, text: string): Seen => ({ ...example(lang), title, text });
 export const noAnswer = (lang: Lang, address: string): Seen => nothing(lang, SITE[lang].look.silent.title, SITE[lang].look.silent.text(explorer(address, SITE[lang].look.silent.link)));
 
 // ---------- drawing it ----------
@@ -178,10 +179,10 @@ export const look = (lang: Lang): string => {
       <label class="field">${icon('search', 26)}<input id="address" type="search" maxlength="600" enterkeyhint="search" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.label}" aria-describedby="oops told"></label>
       <button class="pill" id="go">${w.go}</button>
     </form>
-    <p class="oops gone" id="oops" role="alert"></p>
+    <p class="oops" id="oops" role="alert"></p>
     <div class="under small"><p id="told">${w.told}</p><button type="button" class="linky" id="pot">${w.pot.link}</button></div>
     <div class="whose" id="whose" aria-live="polite">${caption(first)}</div>
-    <div class="answers" id="answers" style="--n:${first.rows.length}">${cards(lang, first)}</div>
+    <div class="answers" id="answers">${cards(lang, first)}</div>
   </div>
 </section>`;
 };

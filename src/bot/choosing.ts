@@ -6,13 +6,13 @@ import { ROUND_AMOUNTS } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/orders.js';
 import type { PlanTime } from '../core/schedule.js';
-import type { Desk } from './desk.js';
+import { type Desk, markOf } from './desk.js';
 import { MOST } from './ordering.js';
 import type { UserRecord } from './records.js';
 import { type Reply, rowsOf } from './reply.js';
 
-/** First page of the coin list. */
-const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
+/** First page of the coin list, and the first row of coins on the web page. */
+export const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
 
 const pad = (n: number) => String(n).padStart(2, '0');
 /** A time in a button: "d-0900" is every day at nine, "w1-2000" every Monday at eight in the evening, "m15-0900" the 15th. */
@@ -29,7 +29,7 @@ export function timeOf(code: string | undefined): PlanTime | undefined {
 export const planButton = (symbol: string, spend: string | number | undefined, time: PlanTime | undefined, mark: 'p' | 'r'): string => `plan:s:${symbol}:${spend ?? ''}:${codeOf(time)}:${mark}`;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, markOf, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);

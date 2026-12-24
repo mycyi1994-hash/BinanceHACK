@@ -1,4 +1,5 @@
 import './style.css';
+import { icon } from '../../miniapp/src/marks';
 import { coinOf } from '../../src/core/coins';
 import { CASH_SYMBOL } from '../../src/core/config';
 import { type Crowd, CrowdReader, crowdOf } from '../../src/core/crowd';
@@ -8,7 +9,7 @@ import type { Leg } from '../../src/core/outside';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
-import { type Bot, START_WAIT, chain, film, hiding, page, rooms, slip } from './page';
+import { type Bot, START_WAIT, chain, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
 import { Stranger } from './stranger';
 import { SITE } from './texts';
 
@@ -54,11 +55,12 @@ function onSwitch(id: string, act: (at: string) => void): void {
 
 /** The other side of the page as everybody else sees it: struck out, line by line. */
 function shut(on: boolean): void {
+  if (on) chat.others();
   slide(el('eyes'), on ? '1' : '0');
   el('in').classList.toggle('shut', on);
   el('own').textContent = SITE[lang].hero[on ? 'shut' : 'own'];
   // Nothing on that side can be pressed while it is struck out; a press opens it again.
-  for (const part of ['log', 'chips', 'ask']) el(part).inert = on;
+  for (const part of ['log', 'guide', 'chips', 'ask']) el(part).inert = on;
 }
 
 /** Another slip of paper comes out. The older ones stay underneath. */
@@ -68,6 +70,7 @@ function print(step: Step, isNew = true): void {
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
   el('outcap').textContent = w.outYours;
+  el('outnote').innerHTML = `<a href="#seen">${w.found}${icon('down', 16, 2.6)}</a>`;
   // "Just now" is true for a minute.
   const now = slips.lastElementChild!.querySelector('small');
   setTimeout(() => now?.remove(), 60_000);
@@ -84,9 +87,10 @@ function newChat(before?: Chat): void {
     for (const trade of trades.slice(trades.indexOf(last!) + 1).slice(-3)) print(trade, isNew);
     last = trades.at(-1);
   };
-  chat = new Chat({ log: el('log'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
+  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
     printed(true);
-    if (chat.book) void stranger.traded(chat.book, chat.worth, clock);
+    el('fall').innerHTML = fallText(lang, chat.falls);
+    if (chat.book) stranger.traded(chat.book, chat.rates, clock);
   }, before);
   printed(false);
   void chat.start();
@@ -95,7 +99,7 @@ function newChat(before?: Chat): void {
 /** Up to the chat, which is opened if it was struck out. */
 function toChat(): void {
   shut(false);
-  el('try').scrollIntoView({ block: 'center' });
+  el('in').scrollIntoView();
 }
 const stranger = new Stranger(live, () => {
   toChat();
@@ -153,14 +157,16 @@ function measure(): void {
   el('wait').setAttribute('aria-valuetext', h.waited);
   el('wait').style.setProperty('--at', String(wait / 6));
   el('verdict').innerHTML = h.say;
+  el('meter').dataset.level = h.level;
   el('crowd').innerHTML = h.crowd;
   el('dots').textContent = h.dots;
   el('counted').textContent = h.counted;
 }
 
-/** The page is drawn with the numbers of an earlier day. With those of today its texts are a little longer or shorter. */
+/** The page is drawn with the numbers of an earlier day. With those of today its texts are others, and a little longer or shorter. */
 function makeRoom(): void {
   for (const [id, texts] of Object.entries(rooms(lang, count))) el(`${id}-room`).innerHTML = texts;
+  el('few').textContent = fewOthers(lang, count);
 }
 
 // ---------- drawing the page ----------
@@ -185,9 +191,31 @@ function hasWallet(): boolean {
   }
 }
 
+/** Have the buttons of the first screen gone out of sight, up under the bar? From there on the bar has them. */
+const past = new IntersectionObserver(([ways]) => el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });
+
+/** Where more of a box can be scrolled to, its edge fades out. */
+function fade(box: HTMLElement, across: boolean): void {
+  const tell = () => {
+    const [at, room, all] = across ? [box.scrollLeft, box.clientWidth, box.scrollWidth] : [box.scrollTop, box.clientHeight, box.scrollHeight];
+    box.classList.toggle('before', at > 2);
+    box.classList.toggle('after', at + room < all - 2);
+  };
+  box.onscroll = tell;
+  new ResizeObserver(tell).observe(box);
+  new MutationObserver(tell).observe(box, { childList: true, subtree: true, attributeFilter: ['open'] });
+}
+
 function begin(): void {
   el('have').classList.toggle('gone', !hasWallet());
-  setTimeout(() => document.querySelector('h1')?.classList.add('struck'), 1100);
+  // Long enough to be read before it goes.
+  const title = document.querySelector('h1')!;
+  void document.fonts.ready.then(() => setTimeout(() => title.classList.add('struck'), 2_600));
+  past.disconnect();
+  past.observe(document.querySelector('.hero .ways')!);
+  el('back').onclick = toChat;
+  fade(el('log'), false);
+  fade(el('chips'), true);
 
   // In a narrow window the links open from a button, right below it.
   const links = el('links');
@@ -209,6 +237,7 @@ function begin(): void {
   el('again').onclick = () => {
     el('slips').innerHTML = '';
     el('outcap').textContent = SITE[lang].hero.out;
+    el('outnote').textContent = SITE[lang].hero.outNote;
     stranger.forget();
     chat.stop();
     newChat();
@@ -245,14 +274,15 @@ function begin(): void {
     size = Number(at);
     measure();
   });
-  onSwitch('crowdeyes', (at) => {
-    el('hidden').classList.toggle('others', at === '1');
-    el('which').setAttribute('aria-hidden', String(at !== '1'));
-  });
+  onSwitch('crowdeyes', (at) => el('hidden').classList.toggle('others', at === '1'));
   measure();
   makeRoom();
   walkSlider();
 
+  el('fall').onclick = () => {
+    toChat();
+    void chat.drop();
+  };
   for (const b of document.querySelectorAll<HTMLButtonElement>('.notes .veil')) b.onclick = () => uncoverAll(b.closest('li')!);
   for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {
@@ -277,8 +307,12 @@ dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark
 
 if (lang === 'en' && el('page').childElementCount) begin();
 else draw();
-// A link that leads straight to the film.
+// A link from outside that leads straight to the film, or to a part of the page. That part has only now been
+// drawn, and its place changes once more in the first frame with the right letters. Whoever comes back or loads
+// the page anew is taken by the browser to where they were.
 if (location.hash === '#film') showFilm(false);
+else if (location.hash && performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type === 'navigate'))
+  void document.fonts.ready.then(() => requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })));
 
 /** How many hidden records there are. The bot in the chat judges by the same count. */
 async function countOthers(): Promise<void> {

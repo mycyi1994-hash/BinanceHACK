@@ -1,6 +1,6 @@
 // The bot writes in Telegram's small HTML. The web page shows the very same text, with a look of
 // its own for everything that Telegram has a look for. Whatever else is in it is shown as it is.
-import { barOf, esc, kv } from '../../miniapp/src/marks';
+import { barOf, bound, esc, kv } from '../../miniapp/src/marks';
 import { textOf } from '../../src/core/html';
 
 /** How a button of the bot looks here, by what it does: lime moves money, black is the next step, red cannot be undone. */
@@ -17,13 +17,11 @@ const MARK = /(<\/?(?:b|i|tg-spoiler)>|<\/?tg-time[^>]*>|<code>[\s\S]*?<\/code>)
 const inside = (part: string) => part.replace(/^<[^>]*>|<\/[^>]*>$/g, '');
 
 const words = (s: string, say: Unseen) =>
-  s
+  bound(s)
     // What the bot has written as a sign's number, such as the "&" of S&P 500, stays that sign.
     .replace(/&(?!(?:amp|lt|gt|#\d+);)/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    // Korean goes on right after the sign, and no line may end between the two.
-    .replace(/%(?=\p{L})/gu, '%\u2060')
     .replace(/█+/g, (run) => barOf(say.hidden, run.length * 0.62));
 
 function marked(text: string, say: Unseen, tap: boolean): string {

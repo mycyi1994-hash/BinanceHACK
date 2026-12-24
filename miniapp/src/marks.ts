@@ -34,6 +34,9 @@ const PATHS = {
   scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16',
 } as const;
 export type Icon = keyof typeof PATHS;
+/** What Korean adds to a word stays with it: browsers would end the line after a quotation mark, a bracket or a percent sign. */
+export const bound = (html: string): string => html.replace(/([”’)%])(?=\p{Script=Hangul})/gu, '$1\u2060');
+
 /** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
 export const icon = (name: Icon, size = 24, stroke = 2) =>
   `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
