@@ -6,7 +6,7 @@ import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alert
 import { ROUND_AMOUNTS, asTyped } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { planButton } from './choosing.js';
-import { type Desk, GAP_MS } from './desk.js';
+import { type Desk, GAP_MS, markOf } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
 import { type UserRecord, newShortId } from './records.js';
 import { type Button, type Reply, type Word, rowsThatFit } from './reply.js';
@@ -28,7 +28,7 @@ interface Gap {
 }
 
 export function standing(desk: Desk, { buyCard, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
-  const { bookTag, clock, coin, hasAccount, knownZone, lang, leadsNowhere, markOf, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, knownZone, lang, leadsNowhere, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
 

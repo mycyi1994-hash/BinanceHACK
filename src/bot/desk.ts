@@ -44,6 +44,9 @@ export const GAP_MS = 10 * 60_000;
 /** Longer than any day, in whatever time zone. */
 const TWO_DAYS_MS = 2 * 86_400_000;
 
+/** Which money a button is about. It stays with the button, whatever the person switches to later. */
+export const markOf = (practice: boolean): 'p' | 'r' => (practice ? 'p' : 'r');
+
 export function openDesk(o: EngineOptions) {
   const { store, sealer, chain, prices, mode } = o;
   const miniAppUrl = o.miniAppUrl?.replace(/\/$/, '');
@@ -74,8 +77,6 @@ export function openDesk(o: EngineOptions) {
   /** The person's cash, holdings and past steps: the pretend ones or the real ones. */
   const money = (u: UserRecord, practice: boolean): Money => (practice ? u.practice! : u);
   const bookTag = (u: UserRecord, practice: boolean): string => (practice ? words(u).practiceTag : '');
-  /** Which money a button is about. It stays with the button, whatever the person switches to later. */
-  const markOf = (practice: boolean): 'p' | 'r' => (practice ? 'p' : 'r');
   /** Prices in cash. A coin whose price is not to be had is left out. */
   const pricesOf = async (symbols: string[]): Promise<Record<string, number>> => (symbols.length ? prices.prices(symbols).catch(() => ({})) : {});
   const priceOf = async (symbol: string): Promise<number | undefined> => (await pricesOf([symbol]))[symbol];
@@ -124,7 +125,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, markOf, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

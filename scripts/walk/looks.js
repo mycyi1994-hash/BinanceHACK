@@ -6,7 +6,7 @@
 (() => {
   const EDGE = 14, FINGER = matchMedia('(any-pointer: coarse)').matches ? 44 : 28, SMALLEST = 11;
   /** These reach from side to side on purpose. */
-  const WIDE = 'html, body, #app, .screen, .hero, .over, .shade, .sheet, .stays, .foot, .splash, .bleed, .bleed > *, .in, .night, .steps, .first, .limits, .coins *';
+  const WIDE = 'html, body, #app, .screen, .hero, .over, .shade, .sheet, .stays, .foot, .splash, .bleed, .bleed > *, .in, .night, .steps, .first, .limits, .coins *, .bar-top, .key *';
   const W = innerWidth;
   const top = document.querySelector('.over .sheet') ?? document.querySelector('.screen') ?? document.body;
   const found = new Set();
@@ -15,6 +15,9 @@
     return `${el.id ? '#' + el.id : el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : el.localName}${said ? ` “${said}”` : ''}`;
   };
   const seen = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  /** The bar that stays at the upper edge. Everything else is scrolled away under it. */
+  const bar = document.querySelector('.bar-top');
+  const under = (el) => (bar && !bar.contains(el) ? bar.getBoundingClientRect().bottom : 0);
   /** Inside something that is pushed sideways with a finger, only part of it has to show. */
   const slides = (el) => { for (let a = el; a && a !== document.body; a = a.parentElement) if (/auto|scroll/.test(getComputedStyle(a).overflowX) && a.scrollWidth > a.clientWidth + 1) return true; return false; };
 
@@ -89,9 +92,9 @@
       if (!slides(el) && !el.closest('.coins') && (r.left < EDGE - 0.5 || r.right > W - EDGE + 0.5)) found.add(`edge: ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     }
     if (size < SMALLEST) found.add(`tiny: ${name(el)} is ${size} px`);
-    // Addresses and the log may break anywhere. A word, a name or a number may not.
+    // Addresses and the log may break anywhere. A word, a name or a number may not, and what Korean adds to a word stays with it.
     if (!el.closest('.long, .addr, pre, code'))
-      for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}/gu)) {
+      for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
         const part = document.createRange();
         part.setStart(node, word.index);
         part.setEnd(node, word.index + word[0].length);
@@ -113,7 +116,7 @@
     for (let j = i + 1; j < lines.length; j++) {
       const [a, b] = [lines[i], lines[j]];
       // The coins of the first screen stand behind its card on purpose, and older records lie under the newest.
-      if (a.node === b.node || a.el.closest('.over') !== b.el.closest('.over') || [a, b].some((x) => x.el.closest('.hero .disc, .slips > :not(:last-child)'))) continue;
+      if (a.node === b.node || a.el.closest('.over') !== b.el.closest('.over') || a.el.closest('.bar-top') !== b.el.closest('.bar-top') || [a, b].some((x) => x.el.closest('.hero .disc, .slips > :not(:last-child)'))) continue;
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       const fixed = (x) => { for (let e = x.el; e; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
       if (w > 3 && h > Math.min(a.r.height, b.r.height) * 0.45 && fixed(a) === fixed(b)) found.add(`overlap: ${name(a.el)} and ${name(b.el)}`);
@@ -135,7 +138,7 @@
     // Whatever stands in the middle of a sentence is as high as its line.
     if (getComputedStyle(el).display === 'inline' || (el.parentElement.localName !== 'div' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))) continue;
     // Half out of its window, it is waiting to be pulled in.
-    if (left(r, el.parentElement).height < r.height - 1) continue;
+    if (left(r, el.parentElement).height < r.height - 1 || r.top < under(el)) continue;
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
     const reach = (dx, dy) => { let n = 0; while (n < FINGER / 2 && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };

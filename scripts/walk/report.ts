@@ -9,7 +9,7 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. */
-export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
+export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/[\p{Extended_Pictographic}\u2060]/gu, '').replace(/\s+/g, ' ').trim();
 
 const LOOKS = readFileSync(new URL('./looks.js', import.meta.url), 'utf8');
 /** Until everything that moves once has arrived. What turns for ever is not waited for. */

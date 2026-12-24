@@ -1,5 +1,6 @@
 // Makes every picture of this project from the real screens, so that none of them can go stale:
-//   site/public/shots/*.webp   the four phone screens on the web page, in both languages
+//   site/public/shots/*.webp   the pieces of the app on the web page's four steps, in both languages, by
+//                              day and by night
 //   site/public/og.png         what a link to the page looks like in a chat or a post
 //   docs/pictures/*.png        wide pictures for the README and the hackathon page
 //   miniapp/public/*.jpg       what the bot's server hands to Telegram: the bot's own picture, and the
@@ -12,7 +13,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { renderSVG } from 'uqr';
 import { createServer } from 'vite';
 import { BUBBLE, LINE, discOf, icon, logo as logoMark } from '../miniapp/src/marks.js';
-import { EXAMPLE_SLIP, slip } from '../site/src/page.js';
+import { EXAMPLE_SLIP, PIECE, PIECES, slip } from '../site/src/page.js';
 import { message } from '../site/src/message.js';
 import { SITE } from '../site/src/texts.js';
 import { WORDS } from '../src/bot/texts.js';
@@ -20,7 +21,7 @@ import { coinOf } from '../src/core/coins.js';
 import { uncover } from '../src/core/html.js';
 import type { Lang } from '../src/core/lang.js';
 import type { Step } from '../src/core/trail.js';
-import { ROOT, newWorld, openStage } from './walk/stage.js';
+import { type Look, ROOT, newWorld, openStage } from './walk/stage.js';
 
 const PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
 const SHOTS = `${ROOT}/site/public/shots`;
@@ -40,19 +41,20 @@ const hash = (n: number) => `0x${String(n).padStart(64, '0')}` as const;
 const past: Step[] = [
   { kind: 'in', at: now - 3 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
   { kind: 'trade', at: now - 2 * DAY, paid: { symbol: 'USDT', amount: 3.75 }, got: { symbol: 'PEPE', amount: 1_000_000 }, hash: hash(2) },
-  { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.05 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
+  { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.03 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
 ];
 
-/** Goes through the app once and hands back a picture of each screen that is shown somewhere. */
-async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | 'approve' | 'others', Buffer>> {
-  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past });
-  const p = await stage.phone(world, { lang, scale: 2 });
-  const shot = async () => (await p.waitForTimeout(700), p.screenshot());
+type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others';
+/** Goes through the app once and hands over each screen that is shown somewhere, still open. */
+async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any) => Promise<unknown>): Promise<void> {
+  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
+  const p = await stage.phone(world, { scale: 2, ...look });
+  const shot = async (screen: Screen) => (await p.waitForTimeout(700), take(screen, p));
   await p.goto(stage.web);
   // First the glass goes over the address on the record.
   await p.locator('#open').waitFor();
   await p.waitForTimeout(1_800);
-  const open = await shot();
+  await shot('open');
   await p.locator('#open').click();
   await p.locator('.stampmark').waitFor();
   await p.locator('#words').click();
@@ -68,16 +70,16 @@ async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | '
   await p.locator('.stampmark').waitFor();
   await p.locator('#home').click();
   await p.locator('[data-do=coin]').first().waitFor();
-  const home = await shot();
+  await shot('home');
   await p.locator('#eyes [data-at="1"]').click();
   await p.locator('.level[data-level]').waitFor();
-  const others = await shot();
+  await shot('others');
   await p.locator('#eyes [data-at="0"]').click();
   await p.locator('[data-do=buy]').click();
   await p.locator('.chip[data-n="10"]').click();
   await p.locator('#see').click();
   await p.locator('#approve:not([disabled])').waitFor();
-  const approve = await shot();
+  await shot('approve');
   await p.locator('#back').click();
   await p.locator('#back').click();
   await p.locator('[data-do=deposit]').click();
@@ -89,9 +91,31 @@ async function phone(lang: Lang): Promise<Record<'open' | 'home' | 'deposit' | '
     qr.innerHTML = code;
     qr.nextElementSibling!.innerHTML = '<b>0x12</b> 3456 7890 abcd ef12 3456 7890 abcd ef12 3456 <b>78</b>';
   }, renderSVG(PAGE, { border: 0, ecc: 'M' }));
-  const deposit = await shot();
-  if (world.errors.length) console.log(`phone ${lang}:`, world.errors);
-  return { open, home, deposit, approve, others };
+  await shot('deposit');
+  if (world.errors.length) console.log(`phone ${look.lang}:`, world.errors);
+  await p.context().close();
+}
+
+/** What each piece on the web page begins and ends with. */
+const CUT: Record<(typeof PIECES)[number], [from: string, to: string]> = { open: ['h1', '#try'], deposit: ['#where', '#where'], approve: ['#paper', '#no'], others: ['.homebar', '#eye > .said'] };
+
+/** Those pieces, from a narrow phone, so that its words are still large enough to read on a card. */
+async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>> {
+  const cut: Record<string, Buffer> = {};
+  await phone({ lang, dark, width: PIECE.width }, async (screen, p) => {
+    if (screen === 'home') return;
+    // As high as its content and no higher: what stands at the foot of a screen follows at once.
+    await p.setViewportSize({ width: PIECE.width, height: 100 });
+    await p.setViewportSize({ width: PIECE.width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
+    await p.waitForTimeout(300);
+    const edge = async (selector: string, side: 'top' | 'bottom') => Math.round(await p.locator(selector).first().evaluate((e: Element, s: 'top' | 'bottom') => e.getBoundingClientRect()[s], side));
+    const y = await edge(CUT[screen][0], 'top');
+    const height = (await edge(CUT[screen][1], 'bottom')) + 8 - y;
+    if (height > PIECE.height) console.log(`${lang}-${screen} is ${height} high and will be drawn smaller than the others`);
+    cut[`${lang}-${screen}${dark ? '-dark' : ''}`] = await p.screenshot({ clip: { x: 0, y, width: PIECE.width, height } });
+    await p.setViewportSize({ width: PIECE.width, height: 844 });
+  });
+  return cut;
 }
 
 // ---------- the web page ----------
@@ -124,9 +148,13 @@ const inline = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}
 async function sections(): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
-    html { scroll-behavior: auto !important; }
-    main > section { height: 810px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
-    .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
+    html { scroll-behavior: auto !important; scroll-padding: 0 !important; }
+    /* A little higher than the picture, so that its last line of dots does not mix with the section below. */
+    main > section { height: 814px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
+    main > .first { align-content: end; }
+    .bar-top, .hero, .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
+    .who h2 { font-size: 48px; }
+    .who th, .who td { padding-block: 15px; }
     .find, .answers, table { margin-top: 36px; }
     .room { display: none; }
     .crowd-dots { width: 430px; }`);
@@ -186,6 +214,25 @@ async function twoEyes(home: Buffer, others: Buffer): Promise<void> {
   await p.context().close();
 }
 
+/** The way to a first trade, one whole screen for each of its four steps. */
+async function way(): Promise<void> {
+  const p = await window_(1440, 810, 4 / 3);
+  await css(p, `
+    .way { height: 810px; display: grid; grid-template-columns: repeat(4, 300px); justify-content: space-between; align-content: center; gap: 14px 0; padding: 0 72px; background: var(--panel); }
+    .way h3 { display: flex; gap: 10px; align-self: end; font-size: 22px; }
+    .way i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131313; color: #fff; font-size: 14px; }
+    .way img { display: block; width: 300px; border: 7px solid #131313; border-radius: 42px; }`);
+  await p.evaluate(
+    ([titles, shots]: string[][]) => {
+      document.body.innerHTML = `<div class="way">${titles.map((t, i) => `<h3><i>${i + 1}</i>${t}</h3>`).join('')}${shots.map((s) => `<img src="${s}">`).join('')}</div>`;
+    },
+    [SITE.en.steps.list.map(([title]) => title), PIECES.map((name) => inline(whole[name]!))],
+  );
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: `${WIDE}/8-from-start-to-trade.png` });
+  await p.context().close();
+}
+
 /** Who holds which key, and what goes from one to the other in a trade. */
 async function keys(): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
@@ -196,7 +243,7 @@ async function keys(): Promise<void> {
     .map p { font-size: 18px; line-height: 1.42; margin-top: 7px; }
     .map .yours { position: absolute; left: 72px; top: 60px; }
     .map .yours p { margin-top: 12px; }
-    .map .key-card { position: absolute; left: 72px; width: 408px; height: 116px; border-radius: 20px; padding: 0 26px; display: flex; align-items: center; gap: 20px; background: #fff; }
+    .map .key-card { position: absolute; left: 72px; width: 408px; height: 116px; border-radius: 20px; padding: 0 22px; display: flex; align-items: center; gap: 16px; background: #fff; }
     .map .key-card b { display: block; font-size: 23px; font-weight: 900; letter-spacing: -.025em; }
     .map .key-card small { display: block; font-size: 16.5px; margin-top: 5px; color: #635a5b; }
     .map .pays { background: #131313; color: #fff; }
@@ -220,18 +267,18 @@ async function keys(): Promise<void> {
       document.body.innerHTML = `<div class="map">
         <div class="yours"><h2>Your phone</h2><p>All of your keys are made here.</p></div>
         <p class="try"><code>npm run prove:server</code><br>takes all that the bot’s server has<br>and tries to pay with it.</p>
-        <div class="key-card" style="top:186px">${look}<div><b>Keys that only look</b><small>Find, open and count your records</small></div></div>
-        <div class="key-card pays" style="top:380px">${pay}<div><b>The key that pays</b><small>Never leaves this phone</small></div></div>
+        <div class="key-card" style="top:186px">${look}<div><b>View-only keys</b><small>Find, open and count your records</small></div></div>
+        <div class="key-card pays" style="top:374px;height:128px">${pay}<div><b>The key that moves money</b><small>Never leaves this phone</small></div></div>
         <div class="wall"></div>
         <div class="slit" style="top:206px;height:76px"></div><div class="slit" style="top:415px;height:46px"></div>
         <svg class="lines"><path d="M480 223H744m-9-9 9 9-9 9M744 265H480m9-9-9 9 9 9M480 438H744m-9-9 9 9-9 9M790 510v50m-9-9 9 9 9-9"/></svg>
         <div class="step" style="left:590px;top:184px"><i>1</i>“buy 3 PEPE”</div>
         <div class="step" style="left:590px;top:277px"><i>4</i>“Bought!”</div>
-        <div class="step" style="left:590px;top:399px"><i>2</i>one signature</div>
-        <div class="step" style="left:812px;top:520px"><i>3</i>a proof, without a name</div>
-        <div class="party" style="top:166px"><div><h3>The bot’s server</h3><p>Has copies of the keys that only look. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
-        <div class="party" style="top:360px"><div><h3>AnomaPay’s servers</h3><p>See each trade with its amounts, so they can add up what you have. They make the proof and pay the gas.</p></div><span class="no">Cannot change it</span></div>
-        <div class="party" style="top:574px"><div><h3>Everyone else</h3><p>Sees the trade, but not the name.</p></div>${paper}</div>
+        <div class="step" style="left:590px;top:399px"><i>2</i>your approval</div>
+        <div class="step" style="left:812px;top:520px"><i>3</i>the trade, without your address</div>
+        <div class="party" style="top:166px"><div><h3>The bot’s server</h3><p>Has copies of the view-only keys. It writes the order down, watches and tells you. Telegram carries the chat and can read it.</p></div><span class="no">Cannot pay</span></div>
+        <div class="party" style="top:360px"><div><h3>AnomaPay’s servers</h3><p>See each trade with its amounts, so they can add up what you have. They hide who did it and pay the network fee.</p></div><span class="no">Cannot change it</span></div>
+        <div class="party" style="top:574px"><div><h3>Everyone else</h3><p>Sees the trade, but not who made it.</p></div>${paper}</div>
       </div>`;
     },
     [icon('eye', 40), icon('key', 40, 2.2), slip('en', { ...EXAMPLE_SLIP, note: '' })],
@@ -335,10 +382,12 @@ async function hello(lang: Lang): Promise<void> {
   await p.context().close();
 }
 
-const phones = await Promise.all((['en', 'ko'] as const).map(async (lang) => ({ lang, ...(await phone(lang)) })));
-await Promise.all([sections(), cover(), twoEyes(phones[0].home, phones[0].others), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
+const whole: Partial<Record<Screen, Buffer>> = {};
+const cut = await Promise.all((['en', 'ko'] as const).flatMap((lang) => [false, true].map((dark) => pieces(lang, dark))));
+await phone({ lang: 'en' }, async (screen, p) => (whole[screen] = await p.screenshot()));
 const p = await window_(800, 600, 1);
-for (const { lang, ...shots } of phones) for (const name of ['open', 'deposit', 'approve', 'others'] as const) writeFileSync(`${SHOTS}/${lang}-${name}.webp`, await toWebp(p, shots[name]));
+for (const [name, png] of cut.flatMap((c) => Object.entries(c))) writeFileSync(`${SHOTS}/${name}.webp`, await toWebp(p, png));
+await Promise.all([sections(), cover(), twoEyes(whole.home!, whole.others!), way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
 
 await stage.close();
 await site.close();

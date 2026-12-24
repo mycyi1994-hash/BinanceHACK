@@ -405,7 +405,7 @@ const en = {
       if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${cap(en.eye.clue(l))}.`;
       if (tie.clue === 'soon') return `The money went in only ${gapEn(tie.minutes)} ago.`;
       if (tie.clue === 'alone') return 'Almost nobody else has used AnomaPay since the money went in.';
-      return tie.others === undefined ? 'How many other users were active since is not known right now.' : `Only about ${countOf(tie.others)} steps by other users since the money went in.`;
+      return tie.others === undefined ? 'How many other users were active since is not known right now.' : `Only about ${countOf(tie.others)} deposits, payments and trades by others since the money went in.`;
     },
     unreal: 'If this were real money:',
     better: '<blockquote expandable><b>To hide better</b>\n• Wait a while after you add money.\n• Trade round amounts such as 5, 10, 25 or 50.\n• Do not sell or send exactly what you bought, or exactly half of it.\n• Never send money back to the wallet it came from.\n\nI count records, not people: one busy person can leave many.</blockquote>',
@@ -816,7 +816,7 @@ const ko: Words = {
       if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${ko.eye.clue(l)}입니다.`;
       if (tie.clue === 'soon') return `돈이 들어간 지 ${gapKo(tie.minutes)}밖에 안 됐습니다.`;
       if (tie.clue === 'alone') return '돈이 들어간 뒤로 다른 이용자가 거의 없습니다.';
-      return tie.others === undefined ? '그 뒤로 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자들이 한 일은 ${countOf(tie.others)}건쯤뿐입니다.`;
+      return tie.others === undefined ? '그 뒤로 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others)}건쯤뿐입니다.`;
     },
     unreal: '진짜 돈이라면:',
     better: '<blockquote expandable><b>더 잘 숨으려면</b>\n• 입금하고 시간을 좀 두세요.\n• 5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.\n• 산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.\n• 돈이 온 지갑으로는 되돌려 보내지 마세요.\n\n사람 수가 아니라 기록 수를 셉니다. 한 사람이 여러 개를 남겼을 수도 있습니다.</blockquote>',

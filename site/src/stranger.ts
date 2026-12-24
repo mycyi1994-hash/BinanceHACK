@@ -3,11 +3,11 @@
 import { CASH_SYMBOL } from '../../src/core/config';
 import { percent } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
-import { type Found, lookUp, whatIsThis } from '../../src/core/onlooker';
+import { lookUp, whatIsThis } from '../../src/core/onlooker';
 import type { PriceSource } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
 import type { Step } from '../../src/core/trail';
-import { type Seen, caption, cards, commonPot, example, neverUsed, noAnswer, ownTrades, whatIsThere } from './look';
+import { type Seen, caption, cards, commonPot, example, noAnswer, ownTrades, whatIsThere } from './look';
 import { chain } from './page';
 import { SITE } from './texts';
 
@@ -23,8 +23,6 @@ export class Stranger {
   private address = '';
   private asked = 0;
   private busy = false;
-  /** The same for the trades in the chat. Whoever has asked about an address since then wants to see that. */
-  private turn = 0;
   /** When the last practice trade was made that has been shown here, and whether it still is. */
   private last?: number;
   private own = false;
@@ -73,12 +71,9 @@ export class Stranger {
   }
 
   /** Something has happened in the chat. Whatever was looked up here stays until there is a new trade. */
-  async traded(book: Book, worth: (symbols: string[]) => Promise<Record<string, number>>, clock: (at: number) => string): Promise<void> {
+  traded(book: Book, prices: Record<string, number>, clock: (at: number) => string): void {
     const trades = (book.trail ?? []).filter((s): s is Step & Required<Pick<Step, 'paid' | 'got'>> => s.kind === 'trade' && !!s.paid && !!s.got).reverse();
     if (!trades.length || (trades[0].at === this.last && !this.own)) return;
-    const me = ++this.turn;
-    const prices = await worth(book.positions.map((p) => p.symbol));
-    if (me !== this.turn) return;
     this.last = trades[0].at;
     const came = book.given!;
     const now = book.cash + book.positions.reduce((sum, p) => sum + p.amount * (prices[p.symbol] ?? 0), 0);
@@ -92,13 +87,11 @@ export class Stranger {
     const seen = what(this.lang);
     el('whose').innerHTML = caption(seen);
     el('answers').innerHTML = cards(this.lang, seen);
-    el('answers').style.setProperty('--n', String(seen.rows.length));
     this.drawn();
   }
 
   private complain(text: string): void {
     el('oops').textContent = text;
-    el('oops').classList.toggle('gone', !text);
     el('address').toggleAttribute('aria-invalid', !!text);
   }
 
@@ -114,7 +107,6 @@ export class Stranger {
     }
     const { address } = pasted;
     const me = ++this.asked;
-    this.turn++;
     this.complain('');
     field.value = this.address = address;
     // On a phone the keyboard goes, and the answer has room.
@@ -127,10 +119,9 @@ export class Stranger {
     ]);
     if (me !== this.asked) return;
     this.asking(false);
-    this.show((lang) => (!found ? noAnswer(lang, address) : address === POT ? commonPot(lang, address, found, prices) : unused(found) ? neverUsed(lang, address) : whatIsThere(lang, address, found, prices)));
-    el('find').scrollIntoView();
+    this.show((lang) => (!found ? noAnswer(lang, address) : (address === POT ? commonPot : whatIsThere)(lang, address, found, prices)));
+    // Whoever has gone elsewhere since is not called back.
+    const { top, bottom } = el('find').getBoundingClientRect();
+    if (bottom > 0 && top < innerHeight) el('find').scrollIntoView();
   }
 }
-
-/** Nobody has ever sent anything to it, nor from it. */
-const unused = ({ holds, sent, past }: Found): boolean => !holds.length && !sent && !!past && past.since === undefined;

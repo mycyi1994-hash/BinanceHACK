@@ -206,7 +206,7 @@ const ALIASES: Record<string, string> = {
   테슬라: 'TSLAB', tesla: 'TSLAB', 엔비디아: 'NVDAB', 엔비: 'NVDAB', nvidia: 'NVDAB', 애플: 'AAPLB', apple: 'AAPLB',
   스페이스x: 'SPCXB', 스페이스엑스: 'SPCXB', spacex: 'SPCXB', 서클: 'CRCLB', 써클: 'CRCLB', circle: 'CRCLB', 마이크론: 'MUB', micron: 'MUB', 게임스탑: 'GMEB', gamestop: 'GMEB',
   샌디스크: 'SNDKB', sandisk: 'SNDKB', 나스닥: 'QQQB', nasdaq: 'QQQB', 에스앤피: 'SPYB', sp500: 'SPYB', 's&p': 'SPYB', 's&p500': 'SPYB', 스트래티지: 'MSTRB', 마이크로스트래티지: 'MSTRB', strategy: 'MSTRB', microstrategy: 'MSTRB',
-  // The same stocks by their ordinary ticker, without the B that marks a Binance stock token.
+  // The same stocks by their ordinary ticker, without the B at the end.
   tsla: 'TSLAB', nvda: 'NVDAB', aapl: 'AAPLB', spcx: 'SPCXB', crcl: 'CRCLB', mu: 'MUB', gme: 'GMEB', sndk: 'SNDKB', qqq: 'QQQB', spy: 'SPYB', mstr: 'MSTRB', bnc: 'BNCB', cea: 'BNCB', cea인더스트리: 'BNCB',
 };
 

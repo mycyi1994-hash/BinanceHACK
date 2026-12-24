@@ -332,7 +332,7 @@ describe('the words for it', () => {
     // Hours in which there was hardly anybody, some others, and others whom nobody could count.
     expect(ahead([before(3 * 60, 60, true)], five, { marks: counts(4) })).toEqual([['Easy to link to you.', 'Almost nobody else has used AnomaPay since the money went in.'], ['누가 했는지 쉽게 알 수 있습니다.', '돈이 들어간 뒤로 다른 이용자가 거의 없습니다.']]);
     expect(ahead([before(24 * 60, 60, true)], five, { marks: counts(100) })).toEqual([
-      ['A lucky guess could link it to you.', 'Only about 50 steps by other users since the money went in.'], ['누가 했는지 짐작으로 맞힐 수도 있습니다.', '돈이 들어간 뒤로 다른 이용자들이 한 일은 50건쯤뿐입니다.'],
+      ['A lucky guess could link it to you.', 'Only about 50 deposits, payments and trades by others since the money went in.'], ['누가 했는지 짐작으로 맞힐 수도 있습니다.', '돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 50건쯤뿐입니다.'],
     ]);
     expect(ahead([before(24 * 60, 60, true)], five)[0]).toEqual(['A lucky guess could link it to you.', 'How many other users were active since is not known right now.']);
     // Well hidden: there is nothing to add, wherever the money came from.

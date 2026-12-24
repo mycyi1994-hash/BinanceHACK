@@ -5,7 +5,7 @@ import { log } from './log';
 import { state, t } from './state';
 import { askBeforeClosing, buzz, inTelegram, showBack } from './telegram';
 import { explain, raw } from './trouble';
-import { type PillKind, esc, icon } from './ui';
+import { type PillKind, bound, esc, icon } from './ui';
 
 export type Screen = () => void | Promise<void>;
 
@@ -116,7 +116,7 @@ function pageOf(root: HTMLElement): Page {
       if (!box || filled.get(box) === html) return;
       filled.set(box, html);
       const mark = box.contains(document.activeElement) ? markOf(document.activeElement) : '';
-      box.innerHTML = html;
+      box.innerHTML = bound(html);
       if (mark) box.querySelector<HTMLElement>(mark)?.focus({ preventScroll: true });
     },
     on: (id, fn) => {
@@ -146,7 +146,7 @@ export function show(html: string, className = ''): Page {
   closeSheet?.(true);
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
-  root.innerHTML = html;
+  root.innerHTML = bound(html);
   if (motion !== 'none') {
     settle(root);
     window.scrollTo(0, 0);
@@ -320,7 +320,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   const before = document.activeElement as HTMLElement | null;
   const root = document.createElement('div');
   root.className = 'over';
-  root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${html}</div></div>`;
+  root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${bound(html)}</div></div>`;
   settle(root);
   document.body.append(root);
   app().inert = true;
@@ -362,7 +362,7 @@ export function toast(html: string, long = false): void {
   // In the page from the start, or a screen reader would not notice that something is said here.
   const box = document.getElementById('toast');
   if (!box) return;
-  box.innerHTML = html;
+  box.innerHTML = bound(html);
   box.classList.add('up');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
