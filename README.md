@@ -9,7 +9,7 @@ leaves your wallet address on every trade, so anyone can look you up, follow you
 trades inside [AnomaPay](https://anomapay.app): the public record shows what was traded, and nothing where
 the trader would be.
 
-### [Try it in your browser](https://mycyi1994-hash.github.io/BinanceHACK/) · [Watch the film, 2:16](https://mycyi1994-hash.github.io/BinanceHACK/#film)
+### [Try it in your browser](https://mycyi1994-hash.github.io/BinanceHACK/) · [Watch the film, 2:19](https://mycyi1994-hash.github.io/BinanceHACK/#film)
 
 No wallet, no sign-up, no money, any country. The chat on that page runs the bot's real code, with live
 prices and pretend money. The bot itself is [@AnomaEASYbot](https://t.me/AnomaEASYbot); its server is not

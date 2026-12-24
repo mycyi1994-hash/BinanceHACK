@@ -402,8 +402,8 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
       return news.map((r) => r.text);
     },
     /** What Telegram adds to the address when it opens the app for this person. Before version 9.0 it kept no keys. */
-    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN) =>
-      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: 'T', language_code: lang }, token))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
+    signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN, name = 'T') =>
+      `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: name, language_code: lang }, token))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
     /** The phone app: open `web` in it. */
     async phone(world: World, o: Look = {}) {
       const page = await browser.window(o, world);

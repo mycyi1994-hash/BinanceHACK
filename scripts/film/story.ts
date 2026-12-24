@@ -17,7 +17,7 @@ const record: Play = async (c) => {
   await c.cue('start');
   for (const ms of [0, 1500]) await c.film('step', ms, 0);
   await c.cue('asked');
-  await c.run(0.7);
+  await c.run(0.55);
   let line = c.say('record');
   await line.to('Telegram');
   await c.cue('bought');
@@ -25,7 +25,7 @@ const record: Play = async (c) => {
   await c.cue('public');
   await line.to('your', 0.1);
   await c.film('toggle', '#who', 'lit');
-  await line.end(0.5);
+  await line.end(0.4);
 
   await c.cue('anyone');
   line = c.say('anyone');
@@ -39,7 +39,7 @@ const record: Play = async (c) => {
   await c.cue('paid');
   await line.to('winning', 0.3);
   await c.cue('winning');
-  await line.end(0.5);
+  await line.end(0.4);
 
   await c.cue('copy');
   line = c.say('copy');
@@ -66,7 +66,7 @@ const glass: Play = async (c) => {
   await line.end(0.4);
   await c.cue('name');
   line = c.say('what');
-  await line.end(0.7);
+  await line.end(0.55);
   await c.wipe('mine');
 };
 
@@ -80,7 +80,7 @@ async function hear(c: Camera): Promise<void> {
 }
 let visits = 0;
 /** Opens the app in the phone at an address the bot gave, or at its front door. */
-const visit = (c: Camera, ready: string, query = '') => c.load(`${c.stage.web}?${query}&visit=${++visits}${c.stage.signedIn(ID, 'en', '9.1')}`, ready);
+const visit = (c: Camera, ready: string, query = '') => c.load(`${c.stage.web}?${query}&visit=${++visits}${c.stage.signedIn(ID, 'en', '9.1', undefined, 'Mina')}`, ready);
 /** The address behind a button of the bot that opens the app. */
 const behind = (replies: Array<{ buttons?: Array<Array<{ webApp?: string }>> }>) => new URL(replies.flatMap((r) => r.buttons ?? []).flat().find((b) => b.webApp)!.webApp!).search.slice(1);
 
@@ -114,10 +114,8 @@ const deposit: Play = async (c) => {
   await c.slide(false);
   await c.run(0.45);
   await visit(c, '.qr', 'screen=deposit');
-  // Nobody has the key of an account made for a film. Money sent to its address would be lost, so
-  // the film shows an address that is plainly an example, and a code that opens the web page.
+  // The address is an example, see `example` in page.ts. The code beside it opens the web page.
   await c.film('html', '.qr', renderSVG(HOME, { border: 0, ecc: 'M' }), true);
-  await c.film('html', '.addr', '<i>0x12</i><i>3456</i><i>7890</i><i>abcd</i><i>ef12</i><i>3456</i><i>7890</i><i>abcd</i><i>ef12</i><i>3456</i><i>78</i>', true);
   await c.slide(true);
   await c.run(0.3);
   const line = c.say('deposit');
@@ -131,7 +129,7 @@ const deposit: Play = async (c) => {
   await c.look(...WHOLE, 0.5);
   await c.run(0.3);
   await c.tap('#move');
-  await c.run(0.5);
+  await c.run(0.35);
 };
 
 const write: Play = async (c) => {
@@ -245,7 +243,7 @@ const honest: Play = async (c) => {
   await c.film('on', 'night');
   await c.film('scrollApp', '.level', 230, 900);
   await c.look(1.5, 195, 380, 1080, 405, 0.9);
-  await line.end(0.8);
+  await line.end(0.65);
   await c.wipe('cream');
 };
 
@@ -266,7 +264,7 @@ const crowd: Play = async (c) => {
   await line.to('Which', 0.35);
   await c.cue('which');
   await c.film('toggle', '#crowd', 'others');
-  await line.end(1.1);
+  await line.end(0.9);
   await c.wipe('mine');
 };
 
@@ -276,15 +274,16 @@ const watch: Play = async (c) => {
   await c.cue('start');
   await c.run(0.5);
   const line = c.say('watch');
-  await line.to('watches', 0.1);
+  await line.to('This', 0.3);
+  await c.cue('phone');
+  await line.to('speaks', 0.3);
+  await c.cue('speaks');
   await c.cue('fall');
-  await line.to('price', 0.35);
-  await c.cue('price');
-  await line.to('purchase', 0.35);
-  await c.cue('due');
-  await line.to('never', 0.55);
+  await line.to('never', 0.4);
   await c.cue('alone');
-  await line.end(0.7);
+  await c.tap('#woke .veil', { inApp: false, stay: true, then: () => c.film('reveal', '#woke') });
+  await c.film('lift');
+  await line.end(1);
   await c.wipe('night');
 };
 
@@ -309,7 +308,7 @@ const prove: Play = async (c) => {
   await line.to('bot\'s', 0.2);
   await c.cue('server');
   await line.to('The', 0);
-  await line.to('pays', 0.7);
+  await line.to('moves', 0.7);
   await c.cue('pays');
   await line.end(0.6);
 
@@ -324,7 +323,7 @@ const prove: Play = async (c) => {
   }
   await line.to('cannot', 0.1);
   await c.film('print', shown(output.at(-1)!));
-  await line.end(1);
+  await line.end(0.8);
   await c.wipe('naked');
 };
 
@@ -340,7 +339,7 @@ const limits: Play = async (c) => {
   await c.cue('out');
   await line.to('crowd', 0.4);
   await c.cue('small');
-  await line.end(0.9);
+  await line.end(0.7);
   await c.wipe('end');
 };
 
@@ -351,15 +350,17 @@ const end: Play = async (c) => {
   await c.cue('start');
   await c.run(0.5);
   let line = c.say('try');
-  await line.end(0.9);
+  await line.to('Or', 0.2);
+  await c.cue('yours');
+  await line.end(0.8);
   await c.cue('look');
   await c.run(0.25);
   line = c.say('look');
   await line.to('The', 0.15);
   await c.cue('there');
-  await line.to('You', 0.15);
+  await line.to('Who', 0.15);
   await c.cue('not');
-  await line.end(3.2);
+  await line.end(2.4);
 };
 
 export const STORY: Array<{ scene: string; parts: Record<string, Play> }> = [

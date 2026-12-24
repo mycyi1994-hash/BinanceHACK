@@ -20,7 +20,7 @@ const en = {
   hero: {
     one: 'Everyone sees the trade.', two: ['Not ', 'who', ' made it.'],
     sub: 'A Telegram bot for memecoins, stock tokens and coins on BNB Chain. It trades inside <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a>, a private payment system, so your wallet address is on none of your trades.',
-    telegram: 'Open in Telegram', app: 'Open the app', film: 'Film', length: '2:16',
+    telegram: 'Open in Telegram', app: 'Open the app', film: 'Film', length: '2:19',
     /** The same in the bar at the top. On a phone, "more" is only for those who listen: next to the name it is clear what opens. */
     bar: { telegram: 'Open<span class="more"> in Telegram</span>', app: 'Open<span class="more"> the app</span>', back: 'Try it' },
     soon: 'The bot is not live on Telegram yet. The same bot runs in the chat on this page.',
@@ -231,7 +231,7 @@ const ko: SiteWords = {
   hero: {
     one: '거래는 보여도,', two: ['', '누군지', '는 안 보입니다.'],
     sub: 'BNB Chain의 밈코인, 주식 토큰, 코인을 사고파는 텔레그램 봇입니다. 거래한 사람을 가려 주는 결제 시스템 <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a> 안에서 거래해서, 어느 거래에도 내 지갑 주소가 남지 않습니다.',
-    telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상', length: '2분 16초',
+    telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상', length: '2분 19초',
     bar: { telegram: '<span class="more">텔레그램에서 </span>열기', app: '앱 열기', back: '써 보기' },
     soon: '텔레그램 봇은 아직 열지 않았습니다. 같은 봇이 이 페이지 채팅창에서 돌고 있습니다.',
     out: '공개 기록에는 이렇게 남습니다', outYours: '방금 거래하셨습니다. 진짜 돈이었다면 공개 기록에 이렇게 남습니다',

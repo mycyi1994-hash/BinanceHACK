@@ -263,10 +263,10 @@ export const fallText = (lang: Lang, fall: Fall | undefined): string => {
   return (fall ? w.fall(esc(coinLabel(coin(fall.symbol, lang))), fall.pct) : w.chat) + icon('up', 18, 2.6);
 };
 
-const first = (lang: Lang): string => {
+/** Three of the bot's own messages on a locked phone, the newest on top. The numbers are examples. */
+export const locked = (lang: Lang): string => {
   const w = SITE[lang].first;
   const bot = WORDS[lang];
-  // Three of the bot's own messages on a locked phone, the newest on top. The numbers are examples.
   const said: Array<[when: string, text: string]> = [
     [w.now, bot.stop(coin('PEPE', lang), -11.4, 10, 8.86, 10)],
     [w.yesterday('14:26'), bot.alertHit(coin('TSLAB', lang), 440, 440.6, 4.6)],
@@ -274,6 +274,14 @@ const first = (lang: Lang): string => {
   ];
   /** As much of it as a locked phone shows. */
   const start = (text: string) => text.split(/\n\n+/).slice(0, 2).join('\n');
+  return `<div class="phone"><div>
+      <p class="clock">${icon('lock', 20, 2.4)}<time>03:12</time></p>
+      <ul class="notes">${said.map(([when, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${when}</time></span><p>${message(start(text), SITE[lang].paper)}</p></li>`).join('')}</ul>
+    </div></div>`;
+};
+
+const first = (lang: Lang): string => {
+  const w = SITE[lang].first;
   const row = (coins: Coin[]) => `<div>${coins.map((c) => `<button type="button" data-coin="${esc(c.symbol)}">${discOf(c.emoji)}<span>${esc(coinLabel(c))}</span></button>`).join('')}</div>`;
   const shelves: Array<[Shelf, string]> = [['meme', w.memes], ['stock', w.stocks], ['coin', w.coins]];
   const all = shelves.map(([s, title]) => ({ title, coins: shelfOf(chain, s, lang) }));
@@ -282,10 +290,7 @@ const first = (lang: Lang): string => {
 <section class="first">
   <div class="wrap split">
     <div class="says"><h2>${w.head}</h2><p class="lead">${w.sub}</p><button type="button" class="pill" id="fall">${fallText(lang, FALL)}</button><p class="small">${w.note}</p></div>
-    <div class="phone"><div>
-      <p class="clock">${icon('lock', 20, 2.4)}<time>03:12</time></p>
-      <ul class="notes">${said.map(([when, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${when}</time></span><p>${message(start(text), SITE[lang].paper)}</p></li>`).join('')}</ul>
-    </div></div>
+    ${locked(lang)}
   </div>
   <div class="wrap shelf">
     <div class="two"><h3>${w.shelf(many)}</h3><p>${w.shelfSub}</p></div>

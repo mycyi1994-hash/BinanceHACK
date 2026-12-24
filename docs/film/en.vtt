@@ -1,142 +1,151 @@
 WEBVTT
 
-00:00:00.700 --> 00:00:03.800
+00:00:00.550 --> 00:00:03.650
 When you buy a coin with an ordinary Telegram bot,
 
-00:00:03.800 --> 00:00:07.230
+00:00:03.650 --> 00:00:07.080
 the trade goes on a public record, with your address on it.
 
-00:00:07.430 --> 00:00:09.430
+00:00:07.180 --> 00:00:09.180
 Anyone can look that address up.
 
-00:00:09.430 --> 00:00:12.210
+00:00:09.180 --> 00:00:11.960
 What you hold, what you paid, whether you are winning.
 
-00:00:12.410 --> 00:00:15.780
+00:00:12.060 --> 00:00:15.430
 And bots can copy every trade you make, as it happens.
 
-00:00:17.407 --> 00:00:20.037
+00:00:17.073 --> 00:00:19.763
 AnomaEASY puts you behind black glass.
 
-00:00:20.037 --> 00:00:22.707
-Everyone sees the trade. No one sees you.
+00:00:19.763 --> 00:00:22.163
+Everyone sees the trade. Not who made it.
 
-00:00:22.807 --> 00:00:24.847
+00:00:22.263 --> 00:00:24.303
 It is a Telegram bot for private trading,
 
-00:00:24.847 --> 00:00:28.487
+00:00:24.303 --> 00:00:27.943
 inside AnomaPay, on BNB Chain.
 
-00:00:29.930 --> 00:00:32.230
+00:00:29.230 --> 00:00:31.670
 Opening an account takes one tap.
 
-00:00:32.230 --> 00:00:35.460
-The key that pays is made on your phone, and it stays there.
+00:00:31.670 --> 00:00:34.070
+The key that moves your money is made on your phone,
 
-00:00:36.417 --> 00:00:40.057
+00:00:34.070 --> 00:00:35.330
+and it stays there.
+
+00:00:36.283 --> 00:00:39.923
 Put in USDT, from any wallet or exchange.
 
-00:00:40.057 --> 00:00:42.497
+00:00:39.923 --> 00:00:42.363
 This step is public, and the app says so.
 
-00:00:44.450 --> 00:00:46.150
+00:00:44.183 --> 00:00:45.883
 Then just write what you want.
 
-00:00:46.150 --> 00:00:48.100
+00:00:45.883 --> 00:00:47.833
 Pepe, Tesla, even gold.
 
-00:00:48.183 --> 00:00:50.063
+00:00:47.917 --> 00:00:49.797
 The bot writes the order down.
 
-00:00:50.063 --> 00:00:51.103
+00:00:49.797 --> 00:00:50.837
 You approve it on your phone,
 
-00:00:51.103 --> 00:00:54.543
+00:00:50.837 --> 00:00:54.277
 and you see what others will see, before you say yes.
 
-00:00:55.947 --> 00:00:58.667
-AnomaPay then makes a proof that the money is good,
+00:00:55.670 --> 00:00:57.660
+AnomaPay then shows that the money is good,
 
-00:00:58.667 --> 00:01:00.647
+00:00:57.660 --> 00:01:00.000
 without saying whose it is.
 
-00:01:00.647 --> 00:01:02.027
+00:01:00.000 --> 00:01:01.350
 That takes about a minute.
 
-00:01:02.483 --> 00:01:04.803
-Done. And this is all the public gets.
+00:01:01.817 --> 00:01:04.497
+Done. And this is what the public record says.
 
-00:01:04.803 --> 00:01:06.413
-The trade, without a name.
+00:01:04.497 --> 00:01:06.487
+The trade, without your address.
 
-00:01:07.683 --> 00:01:09.643
+00:01:07.750 --> 00:01:09.610
 Do not take our word for it.
 
-00:01:09.643 --> 00:01:12.693
-Flip one switch, and look at your account as a stranger.
+00:01:09.610 --> 00:01:12.100
+Flip one switch, and you see what others see.
 
-00:01:12.800 --> 00:01:15.720
+00:01:12.233 --> 00:01:15.153
 With an ordinary bot, they would see all of this.
 
-00:01:16.133 --> 00:01:19.173
+00:01:15.567 --> 00:01:18.607
 And it is honest. This trade came minutes after the deposit,
 
-00:01:19.173 --> 00:01:22.193
+00:01:18.607 --> 00:01:21.627
 so it tells you: that is easy to guess.
 
-00:01:23.700 --> 00:01:25.320
+00:01:22.967 --> 00:01:24.587
 Hiding needs a crowd.
 
-00:01:25.320 --> 00:01:28.330
+00:01:24.587 --> 00:01:27.597
 So the bot counts it for you, on BNB Chain.
 
-00:01:28.330 --> 00:01:31.010
-Wait a week, and your trade hides among dozens.
+00:01:27.597 --> 00:01:29.197
+Wait a week and use a round amount,
 
-00:01:31.010 --> 00:01:32.130
+00:01:29.197 --> 00:01:31.697
+and your trade hides among others.
+
+00:01:31.697 --> 00:01:32.807
 Which one is you?
 
-00:01:33.933 --> 00:01:36.213
-It also watches while you sleep.
+00:01:34.400 --> 00:01:37.360
+Nobody can watch a hidden balance from outside.
 
-00:01:36.213 --> 00:01:39.793
-A coin falls, a price is reached, a purchase is due.
+00:01:37.360 --> 00:01:40.200
+This bot can, with a key that only looks.
 
-00:01:39.793 --> 00:01:42.663
-The bot speaks first, but it never trades alone.
+00:01:40.200 --> 00:01:42.830
+It speaks first, but it never trades alone.
 
-00:01:44.067 --> 00:01:47.547
-It cannot. The bot's server only holds keys that look.
+00:01:44.533 --> 00:01:48.353
+It cannot. The bot's server only has view-only keys.
 
-00:01:47.547 --> 00:01:49.677
-The key that pays stays on your phone.
+00:01:48.353 --> 00:01:50.953
+The key that moves your money stays on your phone.
 
-00:01:49.977 --> 00:01:51.557
+00:01:51.253 --> 00:01:52.833
 One command checks it.
 
-00:01:51.557 --> 00:01:54.437
+00:01:52.833 --> 00:01:55.713
 It takes everything the server has, and tries to pay.
 
-00:01:54.437 --> 00:01:55.487
+00:01:55.713 --> 00:01:56.763
 It cannot.
 
-00:01:57.150 --> 00:01:59.270
+00:01:58.217 --> 00:02:00.337
 What it cannot hide, it tells you.
 
-00:01:59.270 --> 00:02:01.130
+00:02:00.337 --> 00:02:02.197
 Money going in, money going out,
 
-00:02:01.130 --> 00:02:03.080
+00:02:02.197 --> 00:02:04.147
 and a crowd that is still small.
 
-00:02:04.667 --> 00:02:06.507
+00:02:05.533 --> 00:02:07.553
 Try it now, in your browser.
 
-00:02:06.507 --> 00:02:09.357
+00:02:07.553 --> 00:02:10.173
 Pretend money, real prices, no account.
 
-00:02:10.207 --> 00:02:12.447
+00:02:10.173 --> 00:02:12.273
+Or look up your own address first.
+
+00:02:13.023 --> 00:02:15.443
 Let them look. The trade is there for everyone.
 
-00:02:12.447 --> 00:02:13.597
-You are not.
+00:02:15.443 --> 00:02:16.973
+Who made it is not.

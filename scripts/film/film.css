@@ -36,7 +36,7 @@ html, body { width: 1440px; height: 810px; overflow: hidden; }
 .fine-print { position: absolute; left: 84px; bottom: 34px; font-size: 17px; line-height: 1.45; color: var(--grey); }
 .s-record .big-words h2 { font-size: 72px; }
 .s-phone .big-words h2 { font-size: 70px; }
-.s-phone .fine-print { width: 620px; text-wrap: balance; }
+.s-phone .fine-print { width: 640px; text-wrap: balance; }
 #scene .paper { border-radius: 24px; border-width: 2.5px; }
 .the-wall { position: absolute; left: 0; top: 0; bottom: 0; width: 24px; background: var(--edge); }
 
@@ -122,19 +122,22 @@ html, body { width: 1440px; height: 810px; overflow: hidden; }
 .s-crowd .crowd-dots { position: absolute; right: 92px; top: 98px; width: 600px; margin: 0; }
 
 /* ---------- it speaks first ---------- */
-.s-watch .big-words { height: 560px; }
-.s-watch .second .big-words { top: 236px; }
-.s-watch .notes { position: absolute; right: 56px; top: 0; width: 690px; height: 810px; align-content: center; gap: 16px; }
-.s-watch .notes li { padding: 18px 26px 20px; border-radius: 24px; margin: 0 !important; color: #131313; }
-.s-watch .notes p { font-size: 19px; line-height: 1.48; }
-.s-watch .who-says { font-size: 17px; margin-bottom: 9px; }
+.s-watch .first-says .big-words { height: 560px; }
+.s-watch .second .big-words { height: 560px; top: 236px; }
+/* What the others get of a balance: black glass, with the light on its edge. */
+.unseen { position: absolute; right: 84px; top: 250px; width: 440px; padding: 34px 42px 44px; border-radius: 34px; border: 3px solid transparent; background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; color: #fff; box-shadow: 0 50px 80px -30px rgba(19, 14, 14, .55); }
+.unseen p { font-size: 26px; font-weight: 600; margin-bottom: 26px; }
+.unseen .bar { height: 88px; border-radius: 12px; background: var(--hatch); }
+/* The locked phone of the web page, nearer. The lower edge of the picture cuts it off. */
+.bedside { position: absolute; right: 104px; top: 62px; width: 404px; zoom: 1.28; }
+.bedside .notes li { color: #131313; }
 
 /* ---------- what the server can do ---------- */
 .s-prove .big-words { padding-bottom: 150px; }
 .holders { position: absolute; right: 84px; top: 0; width: 536px; height: 810px; display: grid; align-content: center; gap: 22px; }
 .holders > div { border-radius: 30px; padding: 30px 38px 32px; display: grid; grid-template-columns: auto 1fr; gap: 12px 22px; align-items: center; border: 3px solid transparent; background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
 .holders small { grid-column: 1 / -1; font-size: 22px; font-weight: 600; color: var(--on-glass-soft); }
-.holders b { font-size: 34px; font-weight: 900; letter-spacing: -.035em; }
+.holders b { font-size: 34px; font-weight: 900; letter-spacing: -.035em; line-height: 1.16; text-wrap: balance; }
 .holders .pays { background: #c4fc50; color: #131313; }
 .holders .pays small { color: inherit; }
 .lost { position: absolute; left: 84px; bottom: 56px; width: 660px; padding: 22px 30px 24px; border-radius: 24px; background: var(--naked); color: #fff; }
@@ -164,6 +167,8 @@ html, body { width: 1440px; height: 810px; overflow: hidden; }
 .qr-card #qr { background: #fff; border-radius: 30px; padding: 40px; }
 .qr-card svg { display: block; width: 100%; height: auto; }
 .qr-card p { margin-top: 24px; font-size: 22px; font-weight: 700; letter-spacing: -.015em; white-space: nowrap; }
+.s-end .yours { left: 84px; right: auto; top: 566px; width: 560px; }
+.s-end .yours span { color: #706667; font-weight: 600; }
 .let { position: absolute; left: 84px; top: 84px; }
 .let p { font-size: 40px; line-height: 1.3; letter-spacing: -.03em; font-weight: 700; }
 .let h1 { position: absolute; left: -8px; top: 338px; font-size: 172px; line-height: .94; letter-spacing: -.045em; text-wrap: nowrap; }

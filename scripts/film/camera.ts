@@ -137,7 +137,7 @@ export class Camera {
     this.pipe = undefined;
     const part: Part = { frames: this.frames, fps: this.o.fps, said: this.said };
     writeFileSync(`${PARTS}/${this.part}.json`, JSON.stringify(part));
-    console.log(`${this.part.padEnd(9)} ${(this.frames / this.o.fps).toFixed(1)} s`);
+    console.log(`${this.part.padEnd(9)} ${this.at.toFixed(1)} s`);
   }
 
   // ---------- time ----------
