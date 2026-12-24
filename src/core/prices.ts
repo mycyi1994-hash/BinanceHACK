@@ -6,6 +6,8 @@ export interface PriceSource {
   prices(symbols: string[]): Promise<Record<string, number>>;
   /** Since when there has been no price for this coin. Nothing: there is one, or nobody has asked yet. */
   noneSince?(symbol: string): number | undefined;
+  /** Which coin is traded in the pool at this address, if a price came from there. */
+  coinAt?(pool: string): string | undefined;
   /** Since when the source as a whole does not answer as it should, if it does not. */
   readonly troubledSince?: number;
 }

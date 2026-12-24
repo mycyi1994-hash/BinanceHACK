@@ -28,6 +28,7 @@ its own. Not made by Anoma, AnomaPay, Binance or Telegram.
 |---|---|
 | On [the page](https://mycyi1994-hash.github.io/BinanceHACK/), press **buy 10 PEPE**, then **Approve** | You own PEPE. On the other side of the wall a slip comes out: with real money, that is what the public record would say |
 | Press **Make PEPE fall 12%** | The bot speaks first. It asks, and sells nothing |
+| Type **can you take my money?** | It says what it holds, why it cannot pay with that, and what could still go wrong |
 | Press **Others see** | Your whole side of the page turns into black glass. **You see** brings it back |
 | Go down to **Now look yourself up** and put in an address | What anyone finds there on BNB Chain, read just now, and next to it what would be left of that inside AnomaPay |
 | Go down to **How well hidden?** and move the slider | The rule the bot uses, with numbers counted on BNB Chain just now |
@@ -290,8 +291,8 @@ Further limits:
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 1000 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 365 checks |
-| The web page | The same: `npm run walk:page`, 164 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 366 checks |
+| The web page | The same: `npm run walk:page`, 168 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
 | How Telegram draws covered amounts, coloured buttons and silent messages | By its documentation. Not yet looked at on a real phone |

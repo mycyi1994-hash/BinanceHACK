@@ -12,8 +12,8 @@ import { uncover } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { DexScreenerPrices } from '../../src/core/market';
 import { pause } from '../../src/core/patience';
-import { type PriceSource, MadeUpPrices } from '../../src/core/prices';
 import type { Book } from '../../src/core/practice';
+import { type PriceSource, MadeUpPrices } from '../../src/core/prices';
 import { lastTrade } from '../../src/core/trail';
 import { KEY, message, uncoverAll } from './message';
 import { FALL, type Fall, chain } from './page';
@@ -50,6 +50,8 @@ class Prices implements PriceSource {
     const now = await live.prices(chain.tokens.map((t) => t.symbol)).catch(() => ({}));
     this.reached = Object.keys(now).length > 0;
   }
+
+  coinAt = (pool: string): string | undefined => live.coinAt(pool);
 
   push(symbol: string, by: number): void {
     this.pushed.set(symbol, (this.pushed.get(symbol) ?? 1) * by);

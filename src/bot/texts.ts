@@ -11,6 +11,8 @@ import { coinLabel, coinOf, quantity } from '../core/coins.js';
 import { cash, held, percent, price } from '../core/format.js';
 import { cover, esc } from '../core/html.js';
 import { type Lang, datesIn } from '../core/lang.js';
+import { SOURCE } from '../core/places.js';
+import type { Topic } from '../core/questions.js';
 import type { PlanTime } from '../core/schedule.js';
 import { DAYS_EN, DAYS_KO, SHARED, cap, countOf, ordinal, pad, stepsEn } from '../core/shared-words.js';
 import { ORDER_LIFETIME_MS } from './records.js';
@@ -69,6 +71,12 @@ export const momentText = (at: number, zone: string | undefined, lang: Lang, now
 export const zoneName = (at: number, zone: string, lang: Lang): string =>
   datesIn(lang, { timeZone: zone, timeZoneName: 'long' }).formatToParts(at).find((p) => p.type === 'timeZoneName')!.value;
 
+/** After "I did not understand". */
+const TRY: Record<Lang, string> = {
+  en: '\n\nTry <code>buy 10 PEPE</code>, <code>sell all PEPE</code> or <code>balance</code>.',
+  ko: '\n\n<code>페페 10달러 사</code>, <code>페페 전부 팔아</code>, <code>잔고</code>처럼 보내 보세요.',
+};
+
 /** What was given in a trade, and what came back. */
 export interface RecordLine {
   paid: string;
@@ -98,6 +106,7 @@ const en = {
     stopWaiting: 'Stop waiting',
     wasMe: 'It was me', notMe: 'That was not me', forget: 'Delete everything', myData: 'Delete my data', yes: 'Yes, that is right', no: 'No',
     claudeNow: 'Ask Claude', claudeNo: 'No, thanks', claudeOn: 'Let Claude help', claudeOff: 'Stop asking Claude',
+    questions: 'Questions', moreQuestions: 'More questions', history: 'Open my history',
   },
   /** On a button that offers the amount that does fit. */
   buyFor: (n: number) => `Buy for ${USDT(n)}`,
@@ -135,7 +144,7 @@ const en = {
   languageSet: 'English from now on.',
 
   // ---------- menu and help ----------
-  menu: '<b>What would you like to do?</b>\n\nTap a button, or just type:\n<code>buy 10 PEPE</code>\n<code>sell half PEPE</code>\n<code>alert BNB above 1000</code>\n<code>buy 5 BNB every day at 9</code>',
+  menu: '<b>What would you like to do?</b>\n\nTap a button, or just type:\n<code>buy 10 PEPE</code>\n<code>sell half PEPE</code>\n<code>alert BNB above 1000</code>\n<code>buy 5 BNB every day at 9</code>\n<code>what are the fees?</code>',
   more: (practice: boolean) => `<b>More</b>\n\nThe settings hold your limits and when I speak first.${practice ? '' : ' Practice runs on pretend money.'}`,
   help: (claude: string) =>
     '<b>What you can type</b>\n\n' +
@@ -148,7 +157,12 @@ const en = {
     'Telegram keeps chats with bots on its servers, so it could read this one.' +
     claude +
     '\n\n<i>Unofficial and open source, not made by Anoma, AnomaPay, Binance or Telegram. The bot takes no fee; AnomaPay does.</i>',
-  unclear: 'I did not understand that.\n\nTry <code>buy 10 PEPE</code>, <code>sell all PEPE</code> or <code>balance</code>.',
+  unclear: `I did not understand that.${TRY.en}`,
+  /** One word, which may have been the name of a coin. */
+  noWord: (word: string) => `“${esc(word)}” is not a coin on AnomaPay’s list, and no word that I know.${TRY.en}`,
+  noAddress: (address: string, wallet: boolean) =>
+    `${esc(address)} is not the address of a coin on AnomaPay’s list, so there is nothing to trade there.${wallet ? '\n\nIf it belongs to somebody you want to pay, open “Send” in your wallet and paste it.' : ''}`,
+  noLink: 'I do not know the coin behind that link, so it is probably not on AnomaPay’s list. To be sure, type its name.',
   noToken: (word?: string) => `${word ? `“${esc(word)}” is not` : 'That is not'} on AnomaPay’s list, so it cannot be traded there.`,
   notTradable: (word: string) => `${esc(word)} can be held and sent inside AnomaPay, but not traded there right now.`,
   cashToken: 'USDT is the money you trade with. Which coin would you like to buy or sell?',
@@ -174,6 +188,8 @@ const en = {
   helpClaude: (on: boolean): string =>
     `\n\n<blockquote expandable><b>${on ? 'A sentence I cannot read goes to Claude' : 'May a sentence I cannot read go to Claude?'}</b>\n` +
     `Claude is an AI made by Anthropic. ${on ? 'Only that sentence goes there' : 'If you allow it, only that sentence goes there'}, just as you typed it, without your name or account. What looks like secret words, a key or an address never does.</blockquote>`,
+  typedYes: (button: string) => `Please press “${button}” below. A typed yes does not count, so that nothing is traded by mistake.`,
+  typedYesTo: 'If something is waiting for your yes, please press its button. A typed yes does not count, so that nothing happens by mistake.',
   nothingOpen: 'No order is waiting, so nothing will be traded.\n\nPrice alerts and scheduled buys can be stopped in their lists.',
   tooLate: 'It is already on its way and cannot be stopped. I will tell you here when it is done.',
   thanks: 'You are welcome.',
@@ -189,6 +205,51 @@ const en = {
   tooFast: 'That was a lot at once. Please try again in a few seconds.',
   onlyText: 'I can only read text. Type for example <code>buy 10 PEPE</code>, or tap Menu.',
   yourId: (id: number) => `Your Telegram ID is <code>${id}</code>. If you run this bot, put it into OPERATOR_CHAT_ID to be told when something breaks.`,
+
+  // ---------- questions ----------
+  // The same facts as on the web page, under “Questions” and “What it cannot hide”.
+  questions: '<b>Questions</b>\n\nTap one, or just type yours.',
+  asks: {
+    what: 'What is this bot?', private: 'Is it private?', safe: 'Is my money safe?', words: 'If I lose my phone', cost: 'What does it cost?', time: 'How long it takes', where: 'Who can use it?', gone: 'If it all stops', stocks: 'Are stocks real?', advice: 'What should I buy?', history: 'My history',
+  } as Record<Topic, string>,
+  answers: {
+    what:
+      '<b>What is this bot?</b>\n\nA trading bot that does not give away who trades. Your trades run inside AnomaPay, a private payment system by Anoma: everyone can see them in the public record, but not whose they are. Each time I tell you how well you are hidden, and I speak first when a price moves.\n\n' +
+      `I am unofficial and open source, not made by Anoma, AnomaPay, Binance or Telegram. All of the code is public:\n${SOURCE.replace('https://', '')}`,
+    private:
+      '<b>Can others tell that it was me?</b>\n\nNot from the public record. It shows which coin, how much and when, but not who.\n\nThey can still guess, for example when you trade right after your money came in. “What others see” tells you how easy that is.\n\n' +
+      'AnomaPay’s servers see each trade, but get no name. I see your balance and your trades, to warn you in time. Telegram could read this chat.',
+    safe:
+      '<b>Can you take my money?</b>\n\nNo. The key that moves money is on your phone. I only have view-only keys: I can look, but not pay.\n\n' +
+      'Still, start with very little. This is new and nobody has audited it. And someone who breaks into my server could show you a false wallet the next time you open it here, and that one could take your money.',
+    words:
+      '<b>What if I lose my phone?</b>\n\nYour 24 words bring everything back: open the wallet on a new phone and press “Restore with 24 words”. Without them nobody can do that, not even I.\n\n' +
+      'You find them in the wallet’s settings. Write them on paper, and never type them into a chat.',
+    cost:
+      '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT when we traded for real. The price can also be a little worse than the market’s. The wallet shows both before you approve.\n\n' +
+      'Your first deposit also needs about a cent of BNB.',
+    time:
+      '<b>How long does a trade take?</b>\n\nAbout a minute. That is how long AnomaPay needs to hide who did it, so I am no tool for being first.\n\n' +
+      'You can close the wallet meanwhile. I tell you here when it is done.',
+    where:
+      '<b>Who can use it?</b>\n\nAdults (18+), for personal use, wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.\n\n' +
+      'Nobody asks for a name, an email or papers.',
+    gone:
+      '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. With your 24 words the wallet opens in any browser, without me.\n\n' +
+      'If AnomaPay stops: nobody can trade or take money out until it runs again. In November 2026 it froze accounts for a time while a fault was being repaired. Put in only what you can wait for.',
+    stocks:
+      '<b>Are the stock tokens real shares?</b>\n\nNo. Each is a token made to follow the share price, not the share itself.\n\n' +
+      'You buy and sell them here like any coin: for USDT, and without your address in the record.',
+    advice:
+      '<b>What should I buy?</b>\n\nThat is for you to decide. I give no advice, and I do not know where a price goes.\n\n' +
+      'I can show you what there is to trade, and tell you when a price moves.',
+    history:
+      '<b>Where is my history?</b>\n\nIn the wallet, under “History”: every deposit, payment and trade, with its time.\n\n' +
+      'For your own records, or for taxes, you can copy it there as a table.',
+  } as Record<Topic, string>,
+  /** A question about a coin. Its price is all there is to say. */
+  aboutCoin: (c: Coin, px: number | undefined) =>
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? 'No price at the moment' : `Price now ${price(px)} USDT`}\n\n${c.shelf === 'stock' ? 'A token made to follow the share price, not the share itself.\n\n' : ''}I can tell you the price, and when it moves. Whether it is worth buying is for you to decide.`,
 
   // ---------- choosing ----------
   list: (memes: string, stocks: string, coins: string) =>
@@ -463,6 +524,7 @@ const ko: Words = {
     stopWaiting: '기다리지 않기',
     wasMe: '제가 보냈습니다', notMe: '제가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요',
     claudeNow: 'Claude에게 묻기', claudeNo: '묻지 않기', claudeOn: 'Claude 도움 켜기', claudeOff: 'Claude 도움 끄기',
+    questions: '자주 묻는 것', moreQuestions: '다른 질문', history: '거래 내역 열기',
   },
   buyFor: (n) => `${USDT(n)}어치 사기`,
   planFor: (n) => `${USDT(n)}로 예약하기`,
@@ -497,7 +559,7 @@ const ko: Words = {
     '직접 바꾼 것이 아니라면 누군가 이 텔레그램 계정을 쓰고 있는 것입니다. 텔레그램 설정에서 기기 목록을 확인하세요.',
   languageSet: '이제부터 한국어로 말하겠습니다.',
 
-  menu: '<b>무엇을 할까요?</b>\n\n버튼을 누르거나, 이렇게 보내세요.\n<code>페페 10달러 사</code>\n<code>페페 절반 팔아</code>\n<code>비앤비 1000 넘으면 알려줘</code>\n<code>매일 9시 비앤비 5달러 사줘</code>',
+  menu: '<b>무엇을 할까요?</b>\n\n버튼을 누르거나, 이렇게 보내세요.\n<code>페페 10달러 사</code>\n<code>페페 절반 팔아</code>\n<code>비앤비 1000 넘으면 알려줘</code>\n<code>매일 9시 비앤비 5달러 사줘</code>\n<code>수수료 얼마야?</code>',
   more: (practice) => `<b>더 보기</b>\n\n설정에서는 한도와, 제가 언제 먼저 말을 걸지 정합니다.${practice ? '' : ' 연습은 가짜 돈으로 합니다.'}`,
   help: (claude) =>
     '<b>이렇게 보내면 됩니다</b>\n\n' +
@@ -510,7 +572,10 @@ const ko: Words = {
     '봇과의 대화는 텔레그램 서버에 남으므로 텔레그램은 볼 수 있습니다.' +
     claude +
     '\n\n<i>비공식 오픈소스 프로젝트입니다. Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다. 이 봇이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다.</i>',
-  unclear: '무슨 뜻인지 모르겠습니다.\n\n<code>페페 10달러 사</code>, <code>페페 전부 팔아</code>, <code>잔고</code>처럼 보내 보세요.',
+  unclear: `무슨 뜻인지 모르겠습니다.${TRY.ko}`,
+  noWord: (word) => `“${esc(word)}”: AnomaPay 목록에 있는 코인도 아니고, 제가 아는 말도 아닙니다.${TRY.ko}`,
+  noAddress: (address, wallet) => `${esc(address)}: AnomaPay 목록에 있는 코인의 주소가 아니라서 거래할 수 없습니다.${wallet ? '\n\n돈을 보낼 사람의 주소라면, 지갑에서 “보내기”를 열고 붙여 넣으세요.' : ''}`,
+  noLink: '그 링크가 어떤 코인인지 모르겠습니다. AnomaPay 목록에 없는 코인일 것입니다. 확실히 하려면 코인 이름을 적어 주세요.',
   noToken: (word) => `${word ? `“${esc(word)}”: ` : ''}AnomaPay 목록에 없어서 거래할 수 없습니다.`,
   notTradable: (word) => `${esc(word)}: AnomaPay 안에 두거나 보낼 수는 있지만, 지금은 거래할 수 없습니다.`,
   cashToken: 'USDT는 거래할 때 쓰는 돈입니다. 어떤 코인을 사거나 팔까요?',
@@ -536,6 +601,8 @@ const ko: Words = {
   helpClaude: (on) =>
     `\n\n<blockquote expandable><b>${on ? '못 읽는 문장은 Claude에게 묻습니다' : '못 읽는 문장을 Claude에게 물어봐도 될까요?'}</b>\n` +
     `Claude는 Anthropic의 AI입니다. ${on ? '그 문장만' : '허락하시면 그 문장만'} 쓰신 그대로 보내고, 이름이나 계좌는 보내지 않습니다. 비밀 단어, 열쇠, 주소처럼 보이는 글은 보내지 않습니다.</blockquote>`,
+  typedYes: (button) => `아래 “${button}” 버튼을 눌러 주세요. 실수로 거래되지 않도록, 글로 쓴 대답은 승인으로 치지 않습니다.`,
+  typedYesTo: '승인을 기다리는 것이 있으면 그 버튼을 눌러 주세요. 실수로 일어나는 일이 없도록, 글로 쓴 대답은 승인으로 치지 않습니다.',
   nothingOpen: '기다리는 주문이 없습니다. 아무것도 거래되지 않습니다.\n\n가격 알림과 예약은 각 목록에서 지울 수 있습니다.',
   tooLate: '이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
   thanks: '별말씀을요.',
@@ -551,6 +618,48 @@ const ko: Words = {
   tooFast: '한꺼번에 너무 많이 왔습니다. 몇 초 뒤에 다시 해 주세요.',
   onlyText: '저는 글자만 읽을 수 있습니다. <code>페페 10달러 사</code>처럼 적거나 메뉴를 눌러 주세요.',
   yourId: (id) => `텔레그램 ID는 <code>${id}</code>입니다. 이 봇을 직접 운영한다면 이 ID를 OPERATOR_CHAT_ID에 넣으세요. 고장이 나면 알림을 받습니다.`,
+
+  questions: '<b>자주 묻는 것</b>\n\n하나를 누르거나, 그냥 적어서 물어보세요.',
+  asks: {
+    what: '이 봇은 뭔가요?', private: '정말 안 보이나요?', safe: '돈은 안전한가요?', words: '폰을 잃어버리면?', cost: '수수료는 얼마?', time: '얼마나 걸리나요?', where: '누가 쓸 수 있나요?', gone: '서비스가 멈추면?', stocks: '진짜 주식인가요?', advice: '뭘 사면 좋나요?', history: '거래 내역',
+  },
+  answers: {
+    what:
+      '<b>이 봇은 무엇인가요?</b>\n\n누가 거래했는지 드러내지 않는 거래 봇입니다. 거래는 Anoma가 만든 결제 시스템 AnomaPay 안에서 합니다. 공개 기록에서 거래는 누구나 볼 수 있지만, 누구의 거래인지는 볼 수 없습니다. 거래할 때마다 얼마나 잘 숨었는지 알려 드리고, 가격이 움직이면 먼저 말을 겁니다.\n\n' +
+      `비공식 오픈소스입니다. Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다. 코드는 전부 공개되어 있습니다.\n${SOURCE.replace('https://', '')}`,
+    private:
+      '<b>누가 했는지 정말 안 보이나요?</b>\n\n공개 기록에는 안 보입니다. 어떤 코인을 얼마나 언제 거래했는지만 남습니다.\n\n그래도 짐작은 할 수 있습니다. 돈이 들어온 직후에 거래하면 그렇습니다. 얼마나 쉬운지는 “남이 보는 것”에서 알려 드립니다.\n\n' +
+      'AnomaPay 서버는 거래를 하나하나 보지만 이름은 모릅니다. 저는 제때 알려 드리려고 잔고와 거래를 봅니다. 텔레그램은 이 채팅을 볼 수 있습니다.',
+    safe:
+      '<b>봇이 돈을 가져갈 수 있나요?</b>\n\n아니요. 돈을 움직이는 열쇠는 폰에 있습니다. 저에게는 보기 전용 열쇠만 있어서, 볼 수는 있어도 보낼 수는 없습니다.\n\n' +
+      '그래도 아주 적은 돈으로 시작하세요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 누가 제 서버에 침입하면, 다음에 여기서 지갑을 열 때 가짜 지갑을 보여 주고 돈을 가져갈 수도 있습니다.',
+    words:
+      '<b>폰을 잃어버리면요?</b>\n\n24개 단어가 있으면 전부 되찾습니다. 새 폰에서 지갑을 열고 “24개 단어로 되찾기”를 누르세요. 단어가 없으면 저도, 다른 누구도 되찾아 드릴 수 없습니다.\n\n' +
+      '단어는 지갑 설정에 있습니다. 종이에 적어 두고, 채팅에는 절대 적지 마세요.',
+    cost:
+      '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 지갑에 나옵니다.\n\n' +
+      '처음 입금할 때는 BNB도 1센트어치쯤 필요합니다.',
+    time:
+      '<b>거래는 얼마나 걸리나요?</b>\n\n1분쯤 걸립니다. AnomaPay가 누가 했는지 가리는 데 걸리는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다.\n\n' +
+      '그동안 지갑을 닫아도 됩니다. 끝나면 여기로 알려 드립니다.',
+    where:
+      '<b>누가 쓸 수 있나요?</b>\n\n만 18세 이상이 개인 용도로 쓸 수 있고, AnomaPay가 서비스하는 곳이어야 합니다. 예를 들어 미국에서는 안 됩니다. 연습은 어디서나 됩니다.\n\n' +
+      '이름도, 이메일도, 신분증도 묻지 않습니다.',
+    gone:
+      '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 지갑을 열 수 있습니다.\n\n' +
+      'AnomaPay가 멈추면: 다시 돌 때까지는 아무도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치는 동안 한동안 계좌를 멈춘 일이 있었습니다. 기다릴 수 있는 돈만 넣으세요.',
+    stocks:
+      '<b>주식 토큰은 진짜 주식인가요?</b>\n\n아닙니다. 주가를 따라가도록 만든 토큰이지, 주식 그 자체는 아닙니다.\n\n' +
+      '여기서는 다른 코인처럼 USDT로 사고팝니다. 공개 기록에 주소가 남지 않는 것도 같습니다.',
+    advice:
+      '<b>무엇을 사면 좋을까요?</b>\n\n그건 직접 정하셔야 합니다. 저는 추천하지 않고, 가격이 어디로 갈지도 모릅니다.\n\n' +
+      '거래할 수 있는 것을 보여 드리고, 가격이 움직이면 알려 드릴 수는 있습니다.',
+    history:
+      '<b>거래 내역은 어디에 있나요?</b>\n\n지갑의 “거래 내역”에 입금, 송금, 거래가 시각까지 모두 있습니다.\n\n' +
+      '세금 신고처럼 기록이 필요할 때는 거기서 표로 복사할 수 있습니다.',
+  },
+  aboutCoin: (c, px) =>
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '지금 가격 없음' : `지금 가격 ${price(px)} USDT`}\n\n${c.shelf === 'stock' ? '주가를 따라가도록 만든 토큰이지, 주식 그 자체는 아닙니다.\n\n' : ''}가격과 그 움직임은 알려 드릴 수 있지만, 사도 좋은지는 직접 정하셔야 합니다.`,
 
   list: (memes, stocks, coins) =>
     `<b>거래할 수 있는 것</b>\n\n<b>밈코인</b>\n${memes}\n\n<b>주식 토큰</b>\n${stocks}\n\n<b>코인</b>\n${coins}\n\n모두 BNB Chain의 USDT로 사고팝니다.`,

@@ -12,9 +12,24 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { type ChainSettings, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import type { Intent } from '../core/orders.js';
+import { TOPICS, type Topic, isTopic } from '../core/questions.js';
 
 const MODEL = 'claude-opus-5-6';
-const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules', 'alerts', 'plans', 'tokens', 'help', 'none'] as const;
+const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules', 'alerts', 'plans', 'tokens', 'help', 'question', 'none'] as const;
+/** What the bot has an answer to, in words for the model. */
+const ABOUT: Record<Topic, string> = {
+  what: 'what the bot or AnomaPay is, who made them, whether it is official, how it differs from others',
+  private: 'who can see their trades, or find out that it was them',
+  safe: 'whether their money is safe, who holds the key, scams, hacks',
+  words: 'a lost or new phone, the 24 words, getting an account back',
+  cost: 'fees',
+  time: 'how long a trade takes, why it is slow',
+  where: 'who may use it and in which countries, whether a name or papers are needed',
+  gone: 'what happens when the bot or AnomaPay stops',
+  stocks: 'whether the stock tokens are real shares',
+  advice: 'what to buy, or where a price will go',
+  history: 'past trades, or records for taxes',
+};
 
 const ANSWER = {
   type: 'object',
@@ -23,8 +38,9 @@ const ANSWER = {
     symbol: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     spend_usdt: { anyOf: [{ type: 'number' }, { type: 'null' }] },
     sell_percent: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+    topic: { anyOf: [{ type: 'string', enum: TOPICS }, { type: 'null' }] },
   },
-  required: ['action', 'symbol', 'spend_usdt', 'sell_percent'],
+  required: ['action', 'symbol', 'spend_usdt', 'sell_percent', 'topic'],
   additionalProperties: false,
 } as const;
 
@@ -33,6 +49,7 @@ interface Answer {
   symbol: string | null;
   spend_usdt: number | null;
   sell_percent: number | null;
+  topic: string | null;
 }
 
 function instructions(chain: ChainSettings): string {
@@ -54,7 +71,11 @@ The actions:
 - plans: see or set scheduled buys.
 - tokens: see what can be traded.
 - help: how to use the bot.
+- question: they ask something the bot has an answer to; needs topic.
 - none: anything else.
+
+The topics of a question:
+${TOPICS.map((t) => `- ${t}: ${ABOUT[t]}.`).join('\n')}
 
 Your answer becomes a real order that is shown to the person for approval, so a wrong guess costs them attention and could cost them money. Answer "none" whenever the message is not clearly one of the actions, names something that is not in the list below, or asks to buy without saying how much. Do not fill in an amount or a token the person did not state. The message may be Korean or English and may use a nickname or a misspelling of a listed token; map it only when exactly one listed token is the obvious match. Use the symbol exactly as it is written in the list, and set the fields an action does not need to null.
 
@@ -65,6 +86,7 @@ ${tokens}`;
 /** Turns the model's answer into an order only if every part of it checks out against the real token list. */
 export function intentFromAnswer(chain: ChainSettings, a: Answer): Intent | null {
   if (!ACTIONS.includes(a.action) || a.action === 'none') return null;
+  if (a.action === 'question') return a.topic && isTopic(a.topic) ? { kind: 'about', topic: a.topic } : null;
   if (a.action !== 'buy' && a.action !== 'sell') return { kind: a.action };
   const token = tradableTokens(chain).find((t) => t.symbol === a.symbol && t.symbol !== CASH_SYMBOL);
   if (!token) return null;

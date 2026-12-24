@@ -286,13 +286,16 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   return answer(route, Array.isArray(rpc) ? rpc.map(one) : one(rpc));
 }
 
+/** The made-up pool in which the coin at this address is traded, as a link to its chart names it. */
+export const poolOf = (address: string): string => `0x${[...address.slice(2)].reverse().join('')}`;
+
 const prices = (world: World, route: any) =>
   world.down ? refuse(world, route, 'down', 503) : answer(
     route,
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
       const symbol = tokenAt(address)?.symbol;
       const p = PRICES[symbol];
-      return p ? [{ baseToken: { address }, priceUsd: String(p[0] * (world.moved[symbol] ?? 1)), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
+      return p ? [{ pairAddress: poolOf(address), baseToken: { address }, priceUsd: String(p[0] * (world.moved[symbol] ?? 1)), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
     }),
   );
 

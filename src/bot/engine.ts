@@ -7,12 +7,13 @@
 // - Pretend money and real money never mix. Each person has one book for each, every order says
 //   which one it belongs to, and every message about pretend money says so.
 import { listed, secretIn } from '../core/backup.js';
-import { type Intent, type Question, parseIntent } from '../core/orders.js';
-import { type Lang, langOf } from '../core/lang.js';
-import type { Rules } from '../core/rules.js';
-import { type Shelf } from '../core/coins.js';
+import type { Shelf } from '../core/coins.js';
 import { type TokenInfo, changedCoins } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
+import { type Lang, langOf } from '../core/lang.js';
+import { type Intent, type Question, isLost, parseIntent } from '../core/orders.js';
+import { isTopic } from '../core/questions.js';
+import type { Rules } from '../core/rules.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 import { chainNews } from './chain-news.js';
@@ -58,8 +59,8 @@ export class Engine {
   private readonly standing: ReturnType<typeof standing>;
   private readonly phone: ReturnType<typeof phoneNews>;
   private readonly chain: ReturnType<typeof chainNews>;
-  /** What each person was asked last, and about which money: "15" then answers "How much?". */
-  private readonly asked: Lately<{ question: Question; practice: boolean }>;
+  /** What each person was asked last, and about which money: "15" then answers "How much?", and "yes" stands for a button. */
+  private readonly asked: Lately<{ question?: Question; yes?: string; practice: boolean }>;
   /** Words of the list that came in messages of their own, and the numbers of these messages. */
   private readonly pieces: Lately<{ words: number; messages: number[] }>;
   /** The sentence that waits for the answer to "Shall I ask Claude?". */
@@ -132,11 +133,13 @@ export class Engine {
     // Before anything else sees the text.
     const secret = secretIn(text);
     if (secret) return this.asking(u, [this.menus.secretSeen(u, secret)]);
-    const intent = parseIntent(this.desk.chain, text, this.questionTo(u));
+    const intent = this.read(text, this.open(u).question);
     const earlier = this.inPieces(u.id, text, intent, message);
     if (earlier) return this.asking(u, [this.menus.secretSeen(u, 'words', earlier)]);
     return this.asking(u, (await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)));
   }
+
+  private read = (text: string, asked?: Question): Intent => parseIntent(this.desk.chain, text, asked, (pool) => this.desk.o.prices.coinAt?.(pool));
 
   /**
    * The 24 words may come in pieces: six at a time, or one by one. So the words of messages that
@@ -161,15 +164,15 @@ export class Engine {
 
   /** Notes what the last of these messages asks, for the next thing the person types. */
   private asking(u: UserRecord, replies: Reply[]): Reply[] {
-    const question = replies.at(-1)?.asks;
-    if (question) this.asked.note(u.id, { question, practice: this.desk.practising(u) });
+    const { asks: question, yes } = replies.at(-1) ?? {};
+    if (question || yes) this.asked.note(u.id, { question, yes, practice: this.desk.practising(u) });
     else this.asked.drop(u.id);
     return replies;
   }
 
-  private questionTo(u: UserRecord): Question | undefined {
+  private open(u: UserRecord): { question?: Question; yes?: string } {
     const open = this.asked.of(u.id);
-    return open?.practice === this.desk.practising(u) ? open.question : undefined;
+    return open?.practice === this.desk.practising(u) ? open : {};
   }
 
   /**
@@ -179,8 +182,7 @@ export class Engine {
    */
   private async askHelper(u: UserRecord, text: string, intent: Intent): Promise<Reply[] | undefined> {
     const { understand } = this.desk.o;
-    const lost = intent.kind === 'unknown' && (intent.reason === 'unclear' || intent.reason === 'no-token');
-    if (!lost || !understand || u.askClaude === false || !this.desk.ready(u) || !mayBeShown(text)) return undefined;
+    if (!isLost(intent) || !understand || u.askClaude === false || !this.desk.ready(u) || !mayBeShown(text)) return undefined;
     if (!u.askClaude) {
       this.unread.note(u.id, text);
       return [this.menus.offerClaude(u, (await this.answer(u, text, intent))[0])];
@@ -198,7 +200,7 @@ export class Engine {
     this.unread.drop(u.id);
     this.desk.store.update(u.id, (x) => (x.askClaude = wish !== 'off'));
     if (!text) return this.menus.claudeSet(u, wish);
-    const intent = parseIntent(this.desk.chain, text);
+    const intent = this.read(text);
     return ((await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)))[0];
   }
 
@@ -211,6 +213,17 @@ export class Engine {
         return [{ text: w.thanks }];
       case 'help':
         return [this.menus.help(u)];
+      case 'questions':
+        return [this.menus.questions(u)];
+      case 'about': {
+        // Asked in between: what the bot itself has asked is still open afterwards.
+        const { question: asks, yes } = this.open(u);
+        return [{ ...this.menus.answer(u, intent.topic), asks, yes }];
+      }
+      case 'yes': {
+        const { question, yes } = this.open(u);
+        return [yes ? await this.press(u, yes) : question ? await this.next(u, question) : this.orders.typedYes(u)];
+      }
       case 'tokens':
         return [this.choose.list(u)];
       case 'practice':
@@ -218,7 +231,7 @@ export class Engine {
       case 'forget':
         return [this.menus.askForget(u)];
       case 'language':
-        return [this.menus.changeLang(u, /한국어|한글|korean/i.test(text) ? 'ko' : /english|영어/i.test(text) ? 'en' : undefined)];
+        return [this.menus.changeLang(u, /한국|한글|korean/i.test(text) ? 'ko' : /english|영어/i.test(text) ? 'en' : undefined)];
       case 'unknown': {
         const { words, known } = listed(text);
         if (intent.reason === 'unclear' && words >= 3 && known === words) return [this.menus.maybeWords(u)];
@@ -236,6 +249,8 @@ export class Engine {
         return [await this.next(u, intent)];
       case 'unsure':
         return [this.choose.confirm(u, intent.guess, intent.odd)];
+      case 'coin':
+        return [await this.choose.about(u, intent.token)];
       case 'alert':
         return [await this.standing.setAlert(u, intent)];
       case 'when': {
@@ -306,6 +321,8 @@ export class Engine {
         return a === 'off' ? this.menus.leavePractice(u) : a === 'top' ? this.menus.addPretendMoney(u) : this.menus.startPractice(u);
       case 'help':
         return this.menus.help(u);
+      case 'ask':
+        return isTopic(a) ? this.menus.answer(u, a) : this.menus.questions(u);
       case 'tokens':
         return this.choose.list(u);
       case 'forget':

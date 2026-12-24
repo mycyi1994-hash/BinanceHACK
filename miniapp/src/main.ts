@@ -14,6 +14,7 @@ import { deposit } from './screens/deposit';
 import { home, startWithOthers } from './screens/home';
 import { broken, toAccount } from './screens/message';
 import { gone, offer, order } from './screens/order';
+import { records } from './screens/records';
 import { send } from './screens/send';
 import { trade } from './screens/trade';
 import { cutFromTelegram, framed, otherBot } from './screens/welcome';
@@ -25,7 +26,7 @@ import { explain, raw } from './trouble';
 import { keepFitting } from './ui';
 
 /** Screens that lie on top of home and that a link can open. */
-const ABOVE: Partial<Record<Place, () => Screen>> = { deposit: () => deposit, withdraw: send, trade: () => trade('buy'), backup: () => words() };
+const ABOVE: Partial<Record<Place, () => Screen>> = { deposit: () => deposit, withdraw: send, trade: () => trade('buy'), records: () => records, backup: () => words() };
 
 /** What the link puts on top of home. An order says by itself what is missing. The other screens need an account, and the 24 words a real one. */
 function aboveOf({ place, order: id, offer: what, broken, practice }: Wish): Screen | undefined {

@@ -46,7 +46,7 @@ const ENGLISH = table<Sign | 'filler'>([
   ['sell', 'sell selling dump unload liquidate close exit'],
   ['swap', 'swap convert exchange trade turn switch'],
   ['alert', 'alert alerts notify ping remind watch warn inform'],
-  ['price', 'price prices quote'],
+  ['price', 'price prices quote chart charts'],
   ['deposit', 'deposit'],
   ['withdraw', 'withdraw send transfer'],
   ['plan', 'schedule scheduled recurring regularly regular auto automatic automatically dca'],
@@ -87,11 +87,11 @@ const GIVE = '(?:줘|줘요|줘라|주세요|주십시오|주라|주라고|줄�
 const PARTICLE = /(?:으로|이랑|에서|까지|부터|을|를|은|는|이|가|도|만|로|의|에|랑|하고|과|와|나|요)$/u;
 
 const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
-  [['buy'], new RegExp(`^(?:사(?:${GIVE}|자|자고|라|라고|봐|봐요|보자|볼게|볼래|볼까|요|죠|고|기|게|다|다줘|면|려고|려고요|두자|둬|놔|놔줘|놓자)?|살(?:래|래요|게|게요|께|께요|까|까요|거야|거예요|겁니다)?|삽니다|산다|사겠습니다|(?:매수|구매|구입)${DO}|담아${GIVE}?|담자|담을래)$`)],
-  [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|려고|려고요|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|(?:매도|판매|처분|청산|현금화|정리)${DO}|던져|던지자)$`)],
+  [['buy'], new RegExp(`^(?:사(?:${GIVE}|자|자고|라|라고|봐|봐요|보자|볼게|볼래|볼까|요|죠|고|기|게|다|다줘|면|려고|려고요|두자|둬|놔|놔줘|놓자|는)?|살(?:래|래요|게|게요|께|께요|까|까요|거야|거예요|겁니다)?|삽니다|산다|사겠습니다|(?:매수|구매|구입)${DO}|담아${GIVE}?|담자|담을래)$`)],
+  [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|려고|려고요|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|파는|(?:매도|판매|처분|청산|현금화|정리)${DO}|던져|던지자)$`)],
   [['swap'], new RegExp(`^(?:바꿔${GIVE}?|바꾸(?:자|고|기)|바꿀(?:래|게|까)요?|(?:환전|교환|스왑)${DO})$`)],
   [['alert'], new RegExp(`^(?:알려(?:${GIVE}|라|요)?|(?:알림|알람)(?:을|이|도)?${DO}|울려${GIVE}?|말해${GIVE}?|얘기해${GIVE}?|연락${DO})$`)],
-  [['price'], /^(?:가격|가격은|가격이|가격을|시세|시세는|시세가|시세를|얼마|얼마야|얼마예요|얼마에요|얼마인가요|얼마임|얼마니|얼마지|얼마죠|얼마나)$/],
+  [['price'], /^(?:가격|가격은|가격이|가격을|시세|시세는|시세가|시세를|얼마|얼마야|얼마예요|얼마에요|얼마인가요|얼마임|얼마니|얼마지|얼마죠|얼마나|차트|차트를)$/],
   [['deposit'], new RegExp(`^(?:입금|충전)${DO}$`)],
   [['withdraw'], new RegExp(`^(?:(?:출금|인출|송금|전송)${DO}|보내(?:${GIVE}|기|자|고)?)$`)],
   [['line'], new RegExp(`^(?:(?:손절|익절|손절매|스탑로스)(?:선|가)?(?:을|를)?${DO})$`)],
@@ -180,7 +180,9 @@ const PHRASES: Array<[RegExp, string]> = [
   // "Buy up to 10 USDT of PEPE" is an amount.
   [/(?<=\b(?:buy|get|spend|invest|grab|purchase) )up to (?=\$?\d)/g, ''],
   [/(사|팔아) (?=(?:놔|놓|두|둬|버려|버리)[가-힣]*(?:\s|$))/g, '$1'],
-  [/\bstop[ -]?loss(?:es)?\b|\btake[ -]?profits?\b/g, ' §line '],
+  [/\bstop[ -]?loss(?:es)?\b|\btake[ -]?profits?\b|\b(?:tp|sl)\b/g, ' §line '],
+  // "ca: 0x…", as channels write it.
+  [/(?:(?<![\p{L}\d])(?:ca|contract|token|address|contract address|token address|컨트랙트|컨트랙트 주소|토큰 주소|코인 주소|주소)) ?(?=0x[\da-f]{40}(?![\da-z]))/gu, ' '],
   [/\bget rid of\b|\bcash out\b/g, ' sell '],
   [/\b(?:to|into|for|in) (?:(?:cash|usd|dollars?|bucks)\b|\$(?!\d))/g, ' to usdt '],
   // "Get 10 dollars back from PEPE", "take everything out of PEPE". But not "out of my wallet".

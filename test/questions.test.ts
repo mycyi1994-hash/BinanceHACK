@@ -1,0 +1,394 @@
+// Questions typed into the chat, and what people paste there: which answer they get, and that none
+// of it is ever taken for an order.
+import { describe, expect, it } from 'vitest';
+import { wordlist } from '@scure/bip39/wordlists/english';
+import { SITE } from '../site/src/texts.js';
+import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
+import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
+import { Sealer, Store } from '../src/bot/store.js';
+import { WORDS } from '../src/bot/texts.js';
+import { seedToWords } from '../src/core/backup.js';
+import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
+import { textOf } from '../src/core/html.js';
+import { DexScreenerPrices } from '../src/core/market.js';
+import { type Intent, type Question, parseIntent } from '../src/core/orders.js';
+import { MadeUpPrices } from '../src/core/prices.js';
+import { TOPICS, type Topic } from '../src/core/questions.js';
+import { refusedBy } from './telegram-rules.js';
+
+const chain = chainOf(SNAPSHOT);
+const PEPE = findToken(chain, 'PEPE')!;
+/** The pool in which the price of PEPE is made, as charts show it. */
+const POOL = '0xdD82975ab85E745c84e497FD75ba409Ec02d4739';
+const STRANGER = '0x1111111111111111111111111111111111111111';
+const coinAt = (pool: string) => (pool.toLowerCase() === POOL.toLowerCase() ? 'PEPE' : undefined);
+
+/** What was understood, in a few words. */
+function line(i: Intent): string {
+  switch (i.kind) {
+    case 'about': return `about ${i.topic}`;
+    case 'coin': return `coin ${i.token.symbol}`;
+    case 'buy': return `buy ${i.token.symbol} ${i.spend}`;
+    case 'pick': return ['pick', i.purpose, i.token?.symbol].filter(Boolean).join(' ');
+    case 'unsure': return `sure? ${line(i.guess)} (${i.odd.join(' ')})`;
+    case 'unknown': return `? ${i.reason}${i.word ? ` ${i.word}` : ''}`;
+    default: return i.kind;
+  }
+}
+const read = (text: string, asked?: Question) => line(parseIntent(chain, text, asked, coinAt));
+const all = (understood: string, texts: string[]) => expect(texts.map((t) => [t, read(t)])).toEqual(texts.map((t) => [t, understood]));
+
+describe('a question', () => {
+  it.each<[Topic, string[]]>([
+    ['what', ['what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
+    ['private', ['is it really private?', 'can binance see my trades', 'can others see that I bought PEPE?', 'does the tax office know', 'is this traceable', '진짜 익명이야?', '남들이 내 거래 볼 수 있어?', '페페 산 거 남이 볼 수 있어?', '추적당해?', '내 주소 보여?']],
+    ['safe', ['is it safe?', 'can you steal my money', 'Can you spend my money?', 'is this a scam', 'what if your server gets hacked', 'who holds my keys', 'should I use a lot of money', '안전해?', '사기 아니야?', '봇이 내 돈 가져갈 수 있어?', '해킹당하면 어떻게 돼', '열쇠는 어디 있어']],
+    ['words', ['I lost my phone', 'seed phrase', 'how do I restore my account', 'i got a new phone', 'where are my 24 words?', '폰 잃어버리면', '개인키', '새 폰으로 옮기려면', '비밀번호 까먹었어']],
+    ['cost', ['fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
+    ['time', ['how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
+    ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
+    ['gone', ['what if the bot disappears', 'what happens when AnomaPay stops', 'is anomapay down?', '봇이 멈추면', '아노마페이가 망하면', '서비스 종료되면']],
+    ['stocks', ['are the stocks real?', 'do I get dividends', '진짜 주식이야?', '배당 나와?']],
+    ['advice', ['what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
+    ['history', ['history', 'my trades', 'where can I see my trades', 'taxes', '거래내역', '내 거래 보여줘', '세금 신고 어떻게 해']],
+  ])('about "%s" is known in many words', (topic, texts) => all(`about ${topic}`, texts));
+
+  it('is known in the words of the buttons, of the answers’ own headings and of the web page', () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const { asks, answers } = WORDS[lang];
+      for (const topic of TOPICS) {
+        expect(read(asks[topic]), asks[topic]).toBe(`about ${topic}`);
+        const heading = /<b>(.*?)<\/b>/.exec(answers[topic])![1];
+        expect(read(heading), heading).toBe(`about ${topic}`);
+      }
+      for (const [question] of SITE[lang].ask.list) expect(read(question), question).toMatch(/^about/);
+    }
+  });
+
+  it('about a coin gets its price and no advice, and is no order', () => {
+    all('coin PEPE', ['is PEPE safe?', 'should I buy PEPE?', 'should I sell my pepe now', 'will pepe go up?', 'what is pepe?', 'how much does pepe cost', 'is it safe to buy pepe', '페페 어때', '페페 오를까?', '페페 사도 돼?', '페페 안전하죠~', '페페가 뭐야', '페페 살까 말까', '페페 추천해?', '페페 오를 것 같아']);
+    all('coin TSLAB', ['what is tesla?', 'is tesla a good buy']);
+    // On AnomaPay's list, but with nobody who would swap it.
+    const listedOnly = { ...chain, tokens: chain.tokens.map((t) => (t.symbol === 'PEPE' ? { ...t, swapProviders: [] } : t)) };
+    for (const text of ['is PEPE safe?', 'should I buy PEPE?', 'what is pepe?']) expect(line(parseIntent(listedOnly, text)), text).toBe('? not-tradable PEPE');
+  });
+
+  it('leads to the screen that shows it, if there is one', () => {
+    all('deposit', ['my deposit did not arrive', 'my deposit didn’t arrive', 'where do I get USDT?', 'I sent USDT but it is not here', 'how do I deposit', 'which network do I send on', 'my address', '입금했는데 안 들어와', '돈이 안 들어왔어요', '어느 네트워크로 보내', '내 주소']);
+    all('withdraw', ['how do I get my money out', 'how can I withdraw', '돈 어떻게 빼', '출금하려면']);
+    all('balance', ['where is my money', '/positions', 'my open positions', 'can you show me my balance', '내 포지션', '나 얼마 벌었어']);
+    all('eye', ['am I hidden?', 'how private am I', 'who can see my trades']);
+    all('forget', ['I want to delete my account', 'stop watching me', 'how do I delete my data?', '계정 삭제', '내 계좌 지워줘']);
+    all('rules', ['max per day 500', 'tp 50% sl 10%', 'sl 5', 'how do I change my limits']);
+    all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어']);
+    all('help', ['support', 'I need help', 'can you help me', '고객센터', '도와줘요']);
+    all('questions', ['questions', 'FAQ', 'I have a question', 'can I ask you something?', 'what can I ask you?', '질문', '질문 있어요', '질문이요!', '뭐 물어봐도 돼?', '물어볼 게 있어요', '궁금한 게 있어요', '자주 묻는 질문']);
+    all('menu', ['good morning', 'hello there', 'ㅎㅇ']);
+    all('practice', ['paper trading', '모의투자']);
+    all('leave', ['real money', '진짜 돈으로 할래']);
+    all('language', ['speak korean', '한국말로 해줘']);
+    all('pick buy', ['how do I buy?', 'how to buy', '어떻게 사', '코인 사는 법']);
+    all('pick sell', ['how can I sell', '어떻게 팔아', '코인 파는 법']);
+    all('pick buy PEPE', ['how do I buy PEPE', 'chart pepe', '페페 사는 법', '페페 차트']);
+  });
+
+  it('never makes an order of its own, and never changes one', () => {
+    const orders = ['buy 10 usdt of pepe', 'sell half of my pepe', 'buy 5 bnb every day at 9', '페페 10달러 사줘', '페페 절반 팔아줘', '매일 9시 비앤비 5달러 사줘'];
+    for (const order of orders) {
+      const whole = parseIntent(chain, order);
+      for (const word of ['privately', 'safely', 'free', 'secret', 'history', 'legal', '몰래', '안전하게', '무료로', '익명으로', '추적', '기록']) {
+        const intent = parseIntent(chain, `${order} ${word}`);
+        expect(intent.kind, `${order} ${word}`).toBe('unsure');
+        if (intent.kind === 'unsure') expect(intent.guess, `${order} ${word}`).toEqual(whole);
+      }
+    }
+    all('sure? buy PEPE 10 (privately)', ['can you buy 10 pepe privately?', 'could you please buy 10 pepe privately']);
+    all('pick buy PEPE', ['can you use my usdt to buy pepe']);
+    all('coin PEPE', ['can you move my usdt to pepe']);
+    expect(read('buy 10 pepe with no fee')).toMatch(/^sure\? buy PEPE 10/);
+  });
+
+  it('is no reason to forget that everything is paid in USDT', () => all('? only-usdt', ['1000원어치', '€50', '10만원']));
+
+  it('is not seen in a name nobody knows, nor in a row of words that may be somebody’s secret', () => {
+    all('? no-token gas', ['buy 10 gas', 'sell all my gas']);
+    all('? unclear', ['private secret phone', 'risk cost history trade', 'secret phone sign identify region', 'swap abandon', 'abandon']);
+    // Nor in what says nothing by itself.
+    all('? unclear', ['what', 'why?', '왜', '뭐', '🚀', '…']);
+    // All 24 in one breath, or somebody who laughs.
+    all('? unclear', [seedToWords(new Uint8Array(32).fill(7)).replace(/ /g, ''), 'ha'.repeat(20)]);
+  });
+});
+
+describe('something pasted', () => {
+  it('names the coin of the list that lies behind an address, or in the pool behind it', () => {
+    const { address } = PEPE;
+    all('pick buy PEPE', [
+      address, address.toUpperCase().replace('0X', '0x'), `ca: ${address}`, `Contract address: ${address}`, `주소: ${address}`, POOL,
+      `https://dexscreener.com/bsc/${POOL}`, `dexscreener.com/bsc/${POOL.toLowerCase()}`, `https://bscscan.com/token/${address}?a=1`,
+      `https://pancakeswap.finance/swap?inputCurrency=${findToken(chain, 'USDT')!.address}&outputCurrency=${address}`,
+      `https://pancakeswap.finance/swap?inputCurrency=${address}&outputCurrency=${findToken(chain, 'USDT')!.address}`,
+      `https://pancakeswap.finance/swap?inputCurrency=${findToken(chain, 'WBNB')!.address}&outputCurrency=${address}`,
+      // What the app of such a site puts into the clipboard.
+      `PEPE $0.000003954 - PEPE / WBNB on BNB Chain / PancakeSwap https://dexscreener.com/bsc/${POOL}`,
+      `PEPE $0.000003954 - Pepe / USDT on BNB Chain / PancakeSwap https://dexscreener.com/bsc/${POOL}`,
+      `PEPE now $0.000003954 on PancakeSwap https://dexscreener.com/bsc/${POOL}`,
+      `look at this one!! up 40% today 🚀 https://dexscreener.com/bsc/${POOL}`,
+      `up 40% https://dexscreener.com/bsc/${POOL}`,
+      `40% 넘게 올랐네 ㄷㄷ https://dexscreener.com/bsc/${POOL}`,
+    ]);
+    all('sure? buy PEPE 10 ()', [`10 usdt https://dexscreener.com/bsc/${POOL}`, `https://dexscreener.com/bsc/${POOL} 10달러`]);
+    all('buy PEPE 10', [`buy ${address} 10`, `buy ca ${address} with 10`, `buy 10 https://dexscreener.com/bsc/${POOL}`, `이거 10달러 사줘 https://dexscreener.com/bsc/${POOL}`]);
+  });
+
+  it('answers the question which coin, whatever stands around it', () => {
+    const link = `https://dexscreener.com/bsc/${POOL}`;
+    expect([link, `this one! ${link}`, `up 40%!! ${link}`].map((text) => read(text, { purpose: 'buy', spend: '10' }))).toEqual(Array(3).fill('buy PEPE 10'));
+  });
+
+  it('is said to be unknown when it is, and shown in the short form of every address', () => {
+    all('? address 0x1111…1111', [STRANGER, `what is ${STRANGER}?`]);
+    all('? no-token 0x1111…1111', [`buy ${STRANGER}`, `buy 10 ${STRANGER}`, `${STRANGER} 10달러 사줘`]);
+    all('? address 7GCi…W2hr', ['7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr']);
+    all('? link', [`https://dexscreener.com/bsc/${STRANGER}`, `buy 10 https://dexscreener.com/bsc/${STRANGER}`, 'https://dexscreener.com/solana/7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr', `https://bscscan.com/tx/0x${'1'.repeat(64)}`]);
+    all('? unclear', ['https://t.me/somebody', 'https://example.com/a/b?c=d']);
+    // Words that were not understood, like any others.
+    expect(read('buy 10 pepe https://t.me/somebody')).toMatch(/^sure\? buy PEPE 10/);
+    // One sign too many, and it is nobody's.
+    expect(read(`buy 10 ${PEPE.address}1`)).toMatch(/^\? no-token/);
+  });
+
+  it('may have anybody’s words around it, but names one coin', () => {
+    all('pick buy PEPE', [`${PEPE.address} to the moon!!`, `gm, ${POOL} looks nice`]);
+    all('coin PEPE', [`what is ${PEPE.address}?`, `is this one good? https://dexscreener.com/bsc/${POOL}`]);
+    expect(read(`${PEPE.address} ${findToken(chain, 'FLOKI')!.address}`)).toBe('? unclear');
+    expect(read(`buy ${PEPE.address} ${findToken(chain, 'FLOKI')!.address}`)).toBe('? one-at-a-time');
+    // Two links, and one of them says nothing: which one is meant?
+    const [known, unknown] = [POOL, STRANGER].map((pool) => `https://dexscreener.com/bsc/${pool}`);
+    all('? link', [`${unknown} ${known}`, `${known} ${unknown}`]);
+  });
+
+  it('is found through the pool that the price came from, whatever became of the prices since', async () => {
+    const pair = (base: string, pool: unknown, usd = 1e6) => ({ pairAddress: pool, baseToken: { address: base }, priceUsd: '2', liquidity: { usd } });
+    let answer: unknown[] = [pair(PEPE.address, POOL), pair(PEPE.address, '0xAb'.padEnd(66, '1'), 5), pair(STRANGER, '0xCc'), pair(PEPE.address, 7)];
+    let now = 1000;
+    const prices = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.includes(PEPE.address) ? answer : []))) as unknown as typeof fetch, 20_000, () => now);
+    expect(prices.coinAt(POOL)).toBeUndefined();
+    await prices.prices(['PEPE']);
+    expect([POOL, POOL.toLowerCase(), '0xab'.padEnd(66, '1'), '0xCc', ''].map((p) => prices.coinAt(p))).toEqual(['PEPE', 'PEPE', 'PEPE', undefined, undefined]);
+    answer = [];
+    now += 30_000;
+    await prices.prices(['PEPE']);
+    expect(prices.coinAt(POOL)).toBe('PEPE');
+    // The most money lies in another pool now. Nothing grows with the hours.
+    answer = [pair(PEPE.address, '0xDd')];
+    now += 30_000;
+    await prices.prices(['PEPE']);
+    expect([prices.coinAt('0xdd'), prices.coinAt(POOL)]).toEqual(['PEPE', undefined]);
+  });
+});
+
+const ME = 1;
+async function talk({ lang = 'en', practice = true, ...rest }: Partial<EngineOptions> & { lang?: 'en' | 'ko'; practice?: boolean } = {}) {
+  const store = new Store();
+  const prices = Object.assign(new MadeUpPrices(), { coinAt });
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'practice', ...rest });
+  engine.see(ME, lang);
+  if (practice) await engine.onStart(ME, 'practice');
+  // Practice begins with a question of its own.
+  await engine.onButton(ME, 'menu');
+  return { store, say: (text: string) => engine.onText(ME, text), press: (data: string) => engine.onButton(ME, data) };
+}
+const said = (replies: Reply[]) => textOf(replies.at(-1)!.text);
+const keys = (replies: Reply[]) => (replies.at(-1)!.buttons ?? []).flat().map((b) => b.data ?? b.webApp ?? '');
+
+describe('the answers', () => {
+  it('stand behind a button each, get through to Telegram, and lead back to the others', async () => {
+    for (const lang of ['en', 'ko'] as const)
+      for (const o of [{ practice: true }, { practice: false }, { practice: true, mode: 'live' as const, miniAppUrl: 'https://bot.example' }]) {
+        const { press } = await talk({ lang, ...o });
+        expect(keys(await press('help'))).toContain('ask');
+        const list = await press('ask');
+        expect(keys(list)).toEqual([...TOPICS.map((t) => `ask:${t}`), 'help']);
+        expect(refusedBy(list[0])).toBeUndefined();
+        for (const topic of TOPICS) {
+          const reply = await press(`ask:${topic}`);
+          expect(refusedBy(reply[0]), `${lang} ${topic}`).toBeUndefined();
+          expect(reply[0].text).toBe(WORDS[lang].answers[topic]);
+          expect(keys(reply).slice(-2)).toEqual(['ask', 'menu']);
+          // Whoever has nothing here yet is offered the practice, and nothing that would only send them away again.
+          if (!o.practice) expect(keys(reply)).toEqual(['practice:on', 'ask', 'menu']);
+        }
+      }
+  });
+
+  it('go to the same place typed or pressed, also before there is an account', async () => {
+    const { say, press } = await talk({ practice: false });
+    for (const [text, topic] of [['fees?', 'cost'], ['can you steal my money', 'safe'], ['what if I lose my phone', 'words']] as const) expect(said(await say(text)), text).toBe(said(await press(`ask:${topic}`)));
+  });
+
+  it('lead on to what they are about, where there is such a place', async () => {
+    const [plain, wallet] = [await talk(), await talk({ mode: 'live', miniAppUrl: 'https://bot.example' })];
+    const on = async (topic: Topic, { press } = plain) => keys(await press(`ask:${topic}`)).slice(0, -2);
+    expect(await Promise.all((['private', 'stocks', 'advice', 'history', 'words', 'cost'] as const).map((t) => on(t)))).toEqual([['eye'], ['pick:buy:stock'], ['tokens', 'pick:alert'], [], [], []]);
+    expect([await on('history', wallet), await on('words', wallet)]).toEqual([['https://bot.example/?screen=records&practice=1'], ['https://bot.example/']]);
+  });
+
+  it('say the same as the web page', () => {
+    const facts = {
+      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'being first', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'not the share itself', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
+      ko: ['0.03 USDT쯤', '진짜 돈으로 거래해 봤을 때', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '주식 그 자체는 아닙니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
+    };
+    for (const lang of ['en', 'ko'] as const) {
+      const [bot, page] = [JSON.stringify(WORDS[lang].answers), JSON.stringify(SITE[lang])];
+      for (const fact of facts[lang]) expect([bot.includes(fact), page.includes(fact)], fact).toEqual([true, true]);
+    }
+  });
+
+  it('come for a link to a chart, too, by the pool that its price came from', async () => {
+    const { say } = await talk();
+    expect(said(await say(`look https://dexscreener.com/bsc/${POOL}`))).toMatch(/Pepe \(PEPE\)[\s\S]*How much would you like to spend/);
+    expect(said(await say(`https://dexscreener.com/bsc/${STRANGER}`))).toMatch(/^I do not know the coin behind that link/);
+  });
+
+  it('about a coin say that a stock token is no share, and give no advice', async () => {
+    const { say, press } = await talk();
+    expect(said(await say('is tesla a good buy?'))).toMatch(/Price now 402 USDT[\s\S]*not the share itself[\s\S]*for you to decide/);
+    const pepe = await say('will pepe go up?');
+    expect(said(pepe)).not.toContain('share');
+    expect(keys(pepe)).toEqual(['buy:c:PEPE', 'alert:c:PEPE', 'menu']);
+    // Whoever has some may sell it from there.
+    const [card] = await say('buy 10 pepe');
+    await press(`ok:${card.card}`);
+    expect(keys(await say('will pepe go up?'))).toEqual(['buy:c:PEPE', 'sell:c:PEPE', 'alert:c:PEPE', 'menu']);
+  });
+
+  it('leave a question of the bot open', async () => {
+    const { say } = await talk();
+    await say('buy pepe');
+    expect(said(await say('fees?'))).toContain('I take nothing');
+    expect(said(await say('how long does it take?'))).toContain('About a minute');
+    expect(said(await say('10'))).toContain('Buy Pepe (PEPE) with 10 USDT');
+  });
+});
+
+describe('a word that nobody knows', () => {
+  it('is named, when it stands alone', async () => {
+    const { say } = await talk();
+    expect(said(await say('leverage'))).toMatch(/^“leverage” is not a coin on AnomaPay’s list, and no word that I know/);
+    expect(said(await say('lev er age'))).toMatch(/^I did not understand that/);
+    expect(keys(await say('lev er age'))).toEqual(['help', 'ask', 'menu']);
+    await say('buy 10 usdt');
+    expect(said(await say('leverage'))).toMatch(/^“leverage” is not on AnomaPay’s list, so it cannot be traded there/);
+    expect(said(await say('/leverage'))).toMatch(/^I did not understand that/);
+  });
+
+  it('but never one of the 2,048 that the 24 words of an account are made of', async () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const { say } = await talk({ lang });
+      for (const word of wordlist) {
+        const answer = said(await say(word));
+        expect(answer, word).not.toContain(`“${word}”`);
+        await say('hi there, bot');
+      }
+    }
+  });
+
+  it('is no reason to point to a wallet that this bot does not have', async () => {
+    const without = await talk();
+    const plain = await without.say(STRANGER);
+    expect([said(plain), keys(plain)]).toEqual(['0x1111…1111 is not the address of a coin on AnomaPay’s list, so there is nothing to trade there.', ['tokens', 'menu']]);
+    const { say } = await talk({ mode: 'live', miniAppUrl: 'https://bot.example' });
+    const reply = await say(STRANGER);
+    expect(said(reply)).toContain('open “Send” in your wallet and paste it');
+    expect(keys(reply)).toEqual(['tokens', 'wd', 'menu']);
+  });
+});
+
+it('answers in the language that was asked for', async () => {
+  const { say } = await talk();
+  // Asked for twice, it is not taken back.
+  for (const text of ['한국말로 해줘', '한국말로 해줘']) await say(text);
+  expect(said(await say('fees?'))).toContain('저는 아무것도 받지 않습니다');
+  await say('speak english');
+  expect(said(await say('수수료 얼마야'))).toContain('I take nothing');
+});
+
+describe('"yes", typed', () => {
+  it('answers a question of the bot that has a button for it', async () => {
+    const { say, store } = await talk();
+    await say('buy 10 pepe pronto');
+    // Asked in between, the question stays open.
+    await say('fees?');
+    expect(said(await say('yes'))).toContain('Buy Pepe (PEPE) with 10 USDT');
+    expect(store.pending(ME)).toHaveLength(1);
+    // The price of PEPE is about 0.0000094.
+    expect(said(await say('alert pepe above 5'))).toMatch(/far|really/i);
+    expect(store.user(ME).alerts ?? []).toEqual([]);
+    await say('yep');
+    expect(store.user(ME).alerts).toMatchObject([{ symbol: 'PEPE', price: 5 }]);
+  });
+
+  it('never approves an order: that takes the button, which it shows again', async () => {
+    for (const order of ['buy 10 pepe', 'sell half my pepe', 'sell all my pepe']) {
+      let now = Date.UTC(2026, 11, 22, 3);
+      const { say, press, store } = await talk({ now: () => now });
+      const [first] = await say('buy 20 pepe');
+      await press(`ok:${first.card}`);
+      const [shown] = await say(order);
+      if (order.startsWith('sell')) expect(shown.text).toMatch(/\n[−+]?[\d.]+% compared with what you paid/);
+      const yeses = ['yes', 'ok', '네', '👍', 'go ahead', 'confirm'];
+      for (const yes of yeses) {
+        const [again] = await say(yes);
+        expect(store.pending(ME).map((o) => o.id), yes).toEqual([shown.card]);
+        const says = 'Please press “Approve” below. A typed yes does not count, so that nothing is traded by mistake.\n\n';
+        expect([again.text.includes(says), again.text.replace(says, '')]).toEqual([true, shown.text]);
+        expect([again.card, again.buttons]).toEqual([shown.card, shown.buttons]);
+      }
+      now += ORDER_LIFETIME_MS + 1;
+      for (const yes of yeses) expect(said(await say(yes))).toMatch(/^If something is waiting for your yes/);
+    }
+  });
+
+  it('is about the order that came last, if several wait', async () => {
+    const { say } = await talk();
+    await say('buy 10 pepe');
+    const [last] = await say('buy 5 bnb');
+    expect((await say('yes'))[0].card).toBe(last.card);
+  });
+
+  it('lets Claude read the sentence, where the bot has asked for that', async () => {
+    const heard: string[] = [];
+    const { say } = await talk({ understand: async (t) => (heard.push(t), { kind: 'about', topic: 'cost' }) });
+    expect(said(await say('grab thirty smackers of the frog'))).toContain('May I ask Claude');
+    expect(heard).toEqual([]);
+    expect(said(await say('yes'))).toContain('I take nothing');
+    expect(heard).toEqual(['grab thirty smackers of the frog']);
+  });
+
+  it('names the button of the wallet where the wallet approves', async () => {
+    const { say } = await talk({ mode: 'live', miniAppUrl: 'https://bot.example' });
+    const [card] = await say('buy 10 pepe');
+    expect(said(await say('yes'))).toContain(`Please press “${card.buttons![0][0].text}” below`);
+  });
+
+  it('asks once more what is still open, and deletes nothing', async () => {
+    const { say, store } = await talk();
+    expect(said(await say('yes'))).toMatch(/^If something is waiting for your yes, please press its button/);
+    const question = await say('buy pepe');
+    expect(said(await say('ok'))).toBe(said(question));
+    await say('delete my data');
+    expect(said(await say('yes'))).toMatch(/^If something is waiting/);
+    expect(store.user(ME).practice).toBeDefined();
+  });
+});
+
+describe('the coins of the list', () => {
+  it('are each known by their address, with the letters large or small', () => {
+    for (const { address, symbol } of tradableTokens(chain).filter((t) => t.symbol !== 'USDT'))
+      for (const text of [address, address.toLowerCase(), `https://dexscreener.com/bsc/${address}`]) expect(read(text), text).toBe(`pick buy ${symbol}`);
+    all('? cash-token', ['usdt', findToken(chain, 'USDT')!.address, 'what is USDT?', `what is ${findToken(chain, 'USDT')!.address}`]);
+    // On the list, only not to be bought.
+    expect(read(`gm ${findToken(chain, 'USDT')!.address} looks nice`)).toBe('? unclear');
+  });
+});

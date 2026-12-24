@@ -39,6 +39,8 @@ export interface Reply {
   replaces?: string;
   /** What this message asks. The next thing typed may be the answer. */
   asks?: Question;
+  /** The `data` of the button that a typed "yes" stands for. Never one that moves money. */
+  yes?: string;
   /** The message this answers gives a secret away: take it out of the chat first. If that fails, say this instead. */
   wipe?: string;
   /** Earlier messages that belong to it, by the numbers they came with. */

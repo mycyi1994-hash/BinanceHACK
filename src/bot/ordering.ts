@@ -108,13 +108,24 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const px = await priceOf(token.symbol);
     if (px === undefined) return notNow(u, noPrice(u, token.symbol), same);
     const order = newOrder(u.id, 'buy', token.symbol, spend, spend / px, practice);
-    return { order, reply: buyCard(u, order) };
+    return { order, reply: cardOf(u, order) };
   }
 
-  /** The card of a buy that waits for a yes. */
-  function buyCard(u: UserRecord, order: Order): Reply {
-    const [spend, expected] = [Number(order.sellAmount), Number(order.expected)];
-    return orderCard(u, order, words(u).buyCard(coin(u, order.symbol), spend, expected, spend / expected, Boolean(miniAppUrl)));
+  /** The card of an order that waits for a yes. */
+  function cardOf(u: UserRecord, order: Order, first = ''): Reply {
+    const w = words(u);
+    const c = coin(u, order.symbol);
+    const [gives, brings] = [Number(order.sellAmount), Number(order.expected)];
+    const have = money(u, order.practice === true).positions.find((p) => p.symbol === order.symbol)?.amount ?? gives;
+    const text = order.side === 'buy' ? w.buyCard(c, gives, brings, gives / brings, Boolean(miniAppUrl)) : w.sellCard(c, gives, gives / have, brings, changeOf(brings, order.cost), Boolean(miniAppUrl));
+    return orderCard(u, order, first + text);
+  }
+
+  /** "Yes", typed. The one that counts is given on a button, so the order that waits is shown again. */
+  function typedYes(u: UserRecord): Reply {
+    const w = words(u);
+    const order = store.pending(u.id).findLast((o) => clock() <= o.expiresAt);
+    return order ? cardOf(u, order, `${w.typedYes(miniAppUrl ? w.b.approveOnPhone : w.b.approve)}\n\n`) : { text: w.typedYesTo, buttons: [toMenu(u)] };
   }
 
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
@@ -134,7 +145,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const expected = units * px;
     const cost = held.cost * share;
     const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, cost > 0 ? cost : undefined);
-    return { order, reply: orderCard(u, order, w.sellCard(c, units, share, expected, changeOf(expected, order.cost), Boolean(miniAppUrl))) };
+    return { order, reply: cardOf(u, order) };
   }
 
   /** What a sale brings against what its coins had cost, in percent. */
@@ -347,7 +358,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return makeSell(u, token, share / 100, ask.practice === true);
   }
 
-  return { overLimit, makeBuy, buyCard, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, cardOf, typedYes, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;
