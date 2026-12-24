@@ -138,13 +138,16 @@ export class PracticeWallet implements Purse {
       const token = tokenCalled(chain, symbol);
       return token && amount > 1e-9 ? [[symbol, unitsOf(amount, token)]] : [];
     });
+    const owned = new Map(held);
     return {
       chain,
-      bySymbol: new Map(held),
+      bySymbol: owned,
+      owned,
       unspent: [],
       own: new Map(),
       synced: true,
       settling: false,
+      torn: false,
       past: book.trail ?? [],
       costs: new Map(book.positions.filter((p) => p.cost > 0).map((p) => [p.symbol, p.cost])),
     };

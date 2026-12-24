@@ -352,7 +352,7 @@ describe('price alerts', () => {
     r = await engine.onButton(1, 'pick:alert');
     r = await press(r, 'NVIDIA');
     r = await press(r, '−10%');
-    expect(said(r)).toContain('🎮 NVIDIA below 169.2 USDT');
+    expect(said(r)).toContain('🎮 NVIDIA below 169.20 USDT');
     expect(said(await engine.onText(1, 'alert BNB below 900'))).toContain('already there: 880 USDT');
     expect(store.user(1).alerts).toHaveLength(2);
 
@@ -365,8 +365,8 @@ describe('price alerts', () => {
     expect(await round(engine)).toEqual([]);
 
     r = await engine.onText(1, 'alerts');
-    expect(said(r)).toContain('\n🎮 NVIDIA below 169.2 USDT\n');
-    r = await press(r, '✕ NVIDIA below 169.2');
+    expect(said(r)).toContain('\n🎮 NVIDIA below 169.20 USDT\n');
+    r = await press(r, '✕ NVIDIA below 169.20');
     expect(said(r)).toContain('None yet');
     expect(store.user(1).alerts).toEqual([]);
   });

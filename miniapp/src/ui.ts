@@ -48,9 +48,11 @@ export const segments = (id: string, labels: [string, string], at: 0 | 1, extra 
 export const steps = (rows: Array<{ text: string; sub?: string; at: 'done' | 'now' | 'next' }>) =>
   `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
 
-/** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. */
-export const topRow = (o: { back?: boolean; left?: string; middle?: string; right?: string } = {}) =>
-  `<div class="top"><span>${o.back ? `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>` : (o.left ?? '')}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>`;
+/** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. With nothing in it, it takes no room. */
+export const topRow = (o: { back?: boolean; left?: string; middle?: string; right?: string } = {}) => {
+  const left = o.back ? `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>` : (o.left ?? '');
+  return left || o.middle || o.right ? `<div class="top"><span>${left}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>` : '';
+};
 
 // ---------- coins and amounts ----------
 
@@ -76,6 +78,10 @@ export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? 
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
+/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. */
+export const coinRow = (c: Coin, o: { act: string; with: string; sub: string; figure: string; below?: string; on?: boolean }) =>
+  `<button class="coin${o.on ? ' on' : ''}" data-do="${o.act}" data-with="${esc(o.with)}"${o.on ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></button>`;
+
 /** One side of a deal: what it is called, how much, and of what. `token`: a pill that may be a button. */
 export const side = (o: { name: string; right?: string; figure: string; token: string; below?: string }) =>
   `<div class="leg"><div class="label"><div>${o.name}</div>${o.right ?? ''}</div>${o.figure}${o.token}${o.below ?? ''}</div>`;
@@ -100,16 +106,25 @@ export function keepFitting(): void {
 /** An address in groups of four, so it can be compared by eye. */
 export const grouped = (address: string) => `<span class="addr">${(address.match(/.{1,4}/g) ?? []).map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
 
+// ---------- days and times, on the phone's own clock ----------
+
 const two = (n: number) => String(n).padStart(2, '0');
-/** "2026-12-22 18:42", in the phone's own time. */
+/** "18:42". */
+export const timeOf = (at: number): string => `${two(new Date(at).getHours())}:${two(new Date(at).getMinutes())}`;
+/** "2026-12-22 18:42", for a spreadsheet. */
 export const stamp = (at: number): string => {
   const d = new Date(at);
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${timeOf(at)}`;
 };
-/** "today" or "22 Dec" / "12월 22일". */
-export const dayOf = (at: number): string => {
+/** "Dec 22" / "12월 22일". A date in another year names that, too. */
+export const dateOf = (at: number): string => {
   const d = new Date(at);
-  return d.toDateString() === new Date(now()).toDateString() ? t().today : d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-GB', { day: 'numeric', month: state.lang === 'ko' ? 'long' : 'short' });
+  const year = d.getFullYear() === new Date(now()).getFullYear() ? undefined : 'numeric';
+  return d.toLocaleDateString(state.lang === 'ko' ? 'ko-KR' : 'en-US', { year, month: state.lang === 'ko' ? 'long' : 'short', day: 'numeric' });
 };
-/** "18:42". */
-export const timeOf = (at: number): string => `${two(new Date(at).getHours())}:${two(new Date(at).getMinutes())}`;
+/** "Today", or the date. */
+export const dayOf = (at: number): string => (new Date(at).toDateString() === new Date(now()).toDateString() ? t().today : dateOf(at));
+/** "Dec 22, 18:42" / "12월 22일 18:42", the way the chat writes it. */
+export const momentOf = (at: number): string => `<span class="moment">${dateOf(at)}${state.lang === 'ko' ? '' : ','} ${timeOf(at)}</span>`;
+/** The same in a list of what happened: "Today 18:42" is quicker to read. */
+export const whenOf = (at: number): string => (dayOf(at) === t().today ? `<span class="moment">${t().today} ${timeOf(at)}</span>` : momentOf(at));

@@ -113,7 +113,7 @@ async function handmade(app: App, part: Partial<Plan> = {}, name = '') {
   };
 }
 
-const balance = (own: Record<string, Trace> = {}, part: Partial<Balances> = {}): Balances => ({ chain: chainOf(SNAPSHOT), bySymbol: new Map(), unspent: [], of: ME, own: new Map(Object.entries(own)), synced: true, settling: false, past: [], costs: new Map(), ...part });
+const balance = (own: Record<string, Trace> = {}, part: Partial<Balances> = {}): Balances => ({ chain: chainOf(SNAPSHOT), bySymbol: new Map(), owned: new Map(), unspent: [], of: ME, own: new Map(Object.entries(own)), synced: true, settling: false, torn: false, past: [], costs: new Map(), ...part });
 /** The transaction that the buy went through in, twenty seconds after it began. */
 const itself = { hash: '0xbeef', at: NOW + 20_000 };
 const other = { hash: '0x0ther', at: NOW + 30_000 };
@@ -680,7 +680,11 @@ describe('after the app was closed in between', () => {
   async function left(accepted: boolean, part: Partial<Plan> = {}, made?: string[]): Promise<App> {
     const s = await handmade(await open(), part);
     await s.handOver(['u1'], made);
-    if (accepted) await s.accept();
+    if (accepted) {
+      await s.accept();
+      vi.setSystemTime(NOW + 2000);
+      s.step('pending', 45);
+    }
     bot.heard.length = 0;
     return open();
   }
@@ -692,6 +696,8 @@ describe('after the app was closed in between', () => {
     const [{ id }] = slips();
     app.resume();
     expect(app.job()).toMatchObject({ id, what: buy, order: 'o1', fee: 0.031, startedAt: NOW, accepted: true, resumed: true, stage: 'pending' });
+    // The light round its coin goes on from where it was: AnomaPay is not asked for another estimate.
+    expect(app.job()).toMatchObject({ expect: 45, since: NOW + 2000 });
     const job = app.job()!;
     await settled();
     expect(app.wallet.outcome).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'req-1', used: ['u1'], made: ['m1', 'm2'], at: NOW }), expect.any(Function));

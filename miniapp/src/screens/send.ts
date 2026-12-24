@@ -103,10 +103,10 @@ function howMuch(to: To, symbol: string): Screen {
   const top = () => topRow({ back: needsArrow(), middle: `<span class="goesto num">${t().out.to} ${shortAddress(to.kind === 'wallet' ? to.address : to.payAddress)}</span>` });
   const draw = () => withLook(top, enter);
 
-  function enter({ picture }: Look): Page {
+  function enter({ usable }: Look): Page {
     const w = t().out;
     // Of a coin that is on no list nobody can say how much to send.
-    const holdings = picture.holdings.filter((x) => !isNameless(x.symbol));
+    const holdings = usable.holdings.filter((x) => !isNameless(x.symbol));
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
       const page = show(`${top()}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');

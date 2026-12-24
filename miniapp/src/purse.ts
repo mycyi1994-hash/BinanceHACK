@@ -44,7 +44,10 @@ export interface Balances {
   silent?: unknown;
   /** The account's address: whoever compares this with something has to know whose it is. Practice has none. */
   of?: string;
+  /** What can be used now. */
   bySymbol: Map<string, bigint>;
+  /** The same and what a step on its way has tied up: all that is theirs. */
+  owned: Map<string, bigint>;
   /** The records that can be used now. */
   unspent: AppResource[];
   /** Every record that is or ever was the account's, by its name. */
@@ -53,6 +56,8 @@ export interface Balances {
   synced: boolean;
   /** True while a transaction this phone just made is not yet in what the indexer shows. */
   settling: boolean;
+  /** Of a transaction that is through, what it made is not there yet, or what it used up is still there. So this shows neither how it was before nor how it is now. */
+  torn: boolean;
   /** Everything the account did, oldest first. */
   past: Past[];
   /** What each holding cost in cash. A coin is missing here when that is not known for certain. */

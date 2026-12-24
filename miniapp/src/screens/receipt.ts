@@ -9,7 +9,7 @@ import { type Screen, go, restart, show, toast } from '../nav';
 import { askToBeTold, botWatches } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram, openLink } from '../telegram';
-import { bar, coin, disc, figure, icon, label, leg, open, paper, pill, segments, stamp, topRow } from '../ui';
+import { bar, coin, disc, figure, icon, label, leg, momentOf, open, paper, pill, segments, topRow } from '../ui';
 import { addressOf } from './eye';
 import { home } from './home';
 import { toChat } from './message';
@@ -28,7 +28,7 @@ function headline({ what: w }: Job): string {
 function publicPage(j: Job, at: number, ordinary: boolean): string {
   const { what: w, practice } = j;
   const p = t().paper;
-  const o = { right: stamp(at), naked: ordinary };
+  const o = { right: momentOf(at), naked: ordinary };
   const own = () => `${open(shortAddress(addressOf(practice)))}${practice ? `<small class="ex">${t().eye.example}</small>` : ''}`;
   if (w.kind === 'add') return paper([[p.from, own()], [p.to, 'AnomaPay'], [p.amount, leg(w.amount.amount, w.amount.symbol)]], o);
   if (w.kind === 'send') {

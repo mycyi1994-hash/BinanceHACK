@@ -29,8 +29,10 @@ export const chain = chainOf(SNAPSHOT, NETWORK);
 const tokenAt = (address: string) => chain.tokens.find((t) => t.address.toLowerCase() === address.toLowerCase())!;
 const units = (n: number, decimals: number) => BigInt(Math.round(n * 1e6)) * 10n ** BigInt(decimals - 6);
 
-/** Stand-in prices with their change over a day. 1 USDT buys 250,000 PEPE. */
-export const PRICES: Record<string, [price: number, day: number]> = { PEPE: [0.000004, 6.7], TSLAB: [421.1, -1.2], FLOKI: [0.0000512, 3.1], NVDAB: [181.4, 0.8], WBNB: [871.2, 1.4], $BANANA: [0.0121, 12.4] };
+/** Stand-in prices with their change over a day and over the last hour. Of a coin that hardly anybody trades the source does not name the latter. 1 USDT buys 250,000 PEPE. */
+export const PRICES: Record<string, [price: number, day: number, hour?: number]> = {
+  PEPE: [0.000004, 6.7, 0.8], TSLAB: [421.1, -1.2, 0.3], FLOKI: [0.0000512, 3.1, -0.4], NVDAB: [181.4, 0.8, 0.1], WBNB: [871.2, 1.4, -0.2], $BANANA: [0.0121, 12.4, 2.1], TUT: [0.0187, -7.9],
+};
 
 /** Hidden records on the chain now, and how many of them came in a day. As counted on 2026-12-22. */
 const COUNTED = { total: 11_659, perDay: 18 };
@@ -221,7 +223,7 @@ const prices = (world: World, route: any) =>
     world.down ? [] :
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
       const p = PRICES[tokenAt(address)?.symbol];
-      return p ? [{ baseToken: { address }, priceUsd: String(p[0]), liquidity: { usd: 1e6 }, priceChange: { h24: p[1] } }] : [];
+      return p ? [{ baseToken: { address }, priceUsd: String(p[0]), liquidity: { usd: 1e6 }, priceChange: { h1: p[2], h24: p[1] } }] : [];
     }),
     world.down ? 503 : 200,
   );

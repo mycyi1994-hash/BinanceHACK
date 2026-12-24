@@ -231,7 +231,7 @@ const flip: Play = async (c) => {
 const ordinary: Play = async (c) => {
   await c.until('.level');
   await c.cue('ordinary');
-  await c.film('scrollApp', '.against', 210, 700);
+  await c.film('scrollApp', '#versus', 210, 700);
   await c.look(1.5, 195, 340, 1080, 405, 0.7);
   const line = c.say('ordinary');
   await line.to('ordinary', 0.1);

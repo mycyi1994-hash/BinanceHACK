@@ -2,7 +2,7 @@
 // account, who may watch it, and what happens when somebody does not answer. The keys and
 // addresses are made by AnomaPay's own toolkit; the servers and Telegram are played.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isTraded } from '../miniapp/src/holdings.js';
+import { isTraded, moversOf } from '../miniapp/src/holdings.js';
 import type { Balances } from '../miniapp/src/purse.js';
 import type { Me } from '../miniapp/src/state.js';
 import type { TelegramStorage } from '../miniapp/src/telegram.js';
@@ -591,13 +591,15 @@ describe('what the bot answers', () => {
 });
 
 describe('the balance on the screen', () => {
-  const empty: Balances = { chain, bySymbol: new Map(), unspent: [], own: new Map(), synced: true, settling: false, past: [], costs: new Map() };
+  const empty: Balances = { chain, bySymbol: new Map(), owned: new Map(), unspent: [], own: new Map(), synced: true, settling: false, torn: false, past: [], costs: new Map() };
+  /** An account in which everything can be used. */
+  const holds = (...units: Array<[string, bigint]>) => ({ bySymbol: new Map(units), owned: new Map(units) });
   /** An account whose readings the test decides. */
   function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0, payAddress = 'a-hidden-account') {
     const wallet = {
       payAddress,
       chain: vi.fn(async () => chain),
-      balances: vi.fn(async (): Promise<Balances> => ({ ...empty, bySymbol: new Map([...(cash ? [['USDT', toUnits(String(cash), 18)] as const] : []), ...(pepe ? [['PEPE', toUnits(String(pepe), 18)] as const] : [])]) })),
+      balances: vi.fn(async (): Promise<Balances> => ({ ...empty, ...holds(...([['USDT', cash], ['PEPE', pepe]] as const).flatMap(([symbol, n]): Array<[string, bigint]> => (n ? [[symbol, toUnits(String(n), 18)]] : []))) })),
       token: () => usdt,
       waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
     };
@@ -616,7 +618,8 @@ describe('the balance on the screen', () => {
     await app.look(3000);
     expect(wallet.balances).toHaveBeenCalledTimes(1);
     app.balancesChanged();
-    expect(app.lastLook()?.bal.settling).toBe(true);
+    // It fits neither the time before the step nor the one after it: so nobody says how much of it is tied up.
+    expect(app.lastLook()?.bal).toMatchObject({ settling: true, torn: true });
     // Until the new reading is there, the old one stays on the screen. It does not go blank.
     const next = app.look(3000);
     expect(app.lastLook()?.picture.total).toBe(10);
@@ -639,6 +642,46 @@ describe('the balance on the screen', () => {
     expect(app.lastLook()).toBeUndefined();
     await first;
     expect(app.lastLook()?.picture.total).toBe(5);
+  });
+
+  it('shows how things were before a step or how they are after it, and never a mixture of the two', async () => {
+    const [cash, pepe] = [(n: number): [string, bigint] => ['USDT', toUnits(String(n), 18)], (n: number): [string, bigint] => ['PEPE', toUnits(String(n), 18)]];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => json(String(input).includes('dexscreener') ? [{ baseToken: { address: chain.tokens.find((x) => x.symbol === 'PEPE')!.address }, priceUsd: '0.5', liquidity: { usd: 9 }, priceChange: { h1: 1, h24: 2 } }] : []));
+    const app = await open();
+    const wallet = played(app, 100);
+    const reads = async (part: Partial<Balances>) => {
+      wallet.balances.mockResolvedValue({ ...empty, ...part });
+      app.balancesChanged();
+      const { bal, picture, usable } = await app.look();
+      expect(app.lastLook()!.bal).toBe(bal);
+      return [picture.total, picture.tied, picture.holdings.map((h) => [h.symbol, h.amount, h.free]), usable.holdings.map((h) => [h.symbol, h.amount])];
+    };
+    const past = [{ kind: 'in' as const, at: 1, got: { symbol: 'USDT', amount: 100 } }];
+    expect(await reads({ ...holds(cash(100)), past })).toEqual([100, 0, [['USDT', 100, 100]], [['USDT', 100]]]);
+    // Handed over: the whole record is tied up, though only a part of it is spent.
+    expect(await reads({ owned: new Map([cash(100)]), bySymbol: new Map([cash(30)]), settling: true, past })).toEqual([100, 70, [['USDT', 100, 30]], [['USDT', 30]]]);
+    // Through, and what it has made is not there yet. The money would seem to be gone.
+    expect(await reads({ ...holds(cash(30)), settling: true, torn: true })).toEqual([100, 70, [['USDT', 100, 30]], [['USDT', 30]]]);
+    expect([app.lastLook()!.bal.past, app.lastLook()!.seen.past]).toEqual([[], past]);
+    // Somebody has sent a coin in the meantime. It is not on the screen yet, but it can be sold already, and it has its price.
+    expect(await reads({ ...holds(cash(30), pepe(5)), settling: true, torn: true })).toEqual([100, 70, [['USDT', 100, 30]], [['USDT', 30], ['PEPE', 5]]]);
+    expect((await app.look(3000)).usable.holdings[1]).toMatchObject({ price: 0.5, value: 2.5 });
+    // And now it is.
+    expect(await reads(holds(cash(80), pepe(39)))).toEqual([99.5, 0, [['USDT', 80, 80], ['PEPE', 39, 39]], [['USDT', 80], ['PEPE', 39]]]);
+    // A coin is tied up at what it is worth.
+    expect(await reads({ owned: new Map([cash(80), pepe(39)]), bySymbol: new Map([cash(80), pepe(9)]), settling: true })).toEqual([99.5, expect.closeTo(15, 9), [['USDT', 80, 80], ['PEPE', 39, 9]], [['USDT', 80], ['PEPE', 9]]]);
+
+    // Opened in the middle of it, there is nothing better to show, and nothing from somebody else's account either.
+    played(app, 0, 0, 'another').balances.mockResolvedValue({ ...empty, ...holds(cash(30)), settling: true, torn: true });
+    expect((await app.look()).picture).toMatchObject({ total: 30, tied: 0 });
+  });
+
+  it('knows which coins on offer have moved most in a day, up or down', async () => {
+    const market = { PEPE: { price: 1, day: -4 }, TSLAB: { price: 2, day: 3.9, hour: 1 }, FLOKI: { price: 3 }, WBNB: { price: 4, day: 11 }, USDT: { price: 1, day: 50 }, NVDAB: { price: 5, day: 0.1 } };
+    const without = { ...chain, tokens: chain.tokens.map((x) => (x.symbol === 'WBNB' ? { ...x, swapProviders: [] } : x)) };
+    expect(moversOf(chain, market, 3).map((q) => [q.symbol, q.day, q.hour])).toEqual([['WBNB', 11, undefined], ['PEPE', -4, undefined], ['TSLAB', 3.9, 1]]);
+    expect(moversOf(without, market, 9).map((q) => q.symbol)).toEqual(['PEPE', 'TSLAB', 'NVDAB']);
+    expect(moversOf(chain, {}, 3)).toEqual([]);
   });
 
   it('asks for the same prices whether there are coins, only money or nothing at all in it', async () => {
@@ -665,7 +708,7 @@ describe('the balance on the screen', () => {
     expect(soon?.picture.total).toBe(10);
     // Nor for one that nobody can name.
     app.balancesChanged();
-    played(app, 10).balances.mockResolvedValue({ ...empty, bySymbol: new Map([['USDT', toUnits('10', 18)], [`0x${'5a'.repeat(20)}`, 7n]]) });
+    played(app, 10).balances.mockResolvedValue({ ...empty, ...holds(['USDT', toUnits('10', 18)], [`0x${'5a'.repeat(20)}`, 7n]) });
     const again = await Promise.race([app.look(), new Promise<undefined>((ok) => setTimeout(ok, 700))]);
     expect(again?.picture.holdings).toHaveLength(2);
   });
@@ -678,7 +721,7 @@ describe('the balance on the screen', () => {
     });
     const app = await open();
     const wallet = played(app, 10);
-    wallet.balances.mockResolvedValue({ ...empty, bySymbol: new Map([['USDT', toUnits('10', 18)], [contract, 7n], ['PEPE', toUnits('5', 18)]]) });
+    wallet.balances.mockResolvedValue({ ...empty, ...holds(['USDT', toUnits('10', 18)], [contract, 7n], ['PEPE', toUnits('5', 18)]) });
     const { picture } = await app.look();
     expect(picture).toMatchObject({ total: 10, unpriced: true });
     expect(picture.holdings.map((h) => [h.symbol, h.price, h.value, h.cost])).toEqual([['USDT', 1, 10, undefined], [contract, undefined, undefined, undefined], ['PEPE', undefined, undefined, undefined]]);
@@ -688,7 +731,7 @@ describe('the balance on the screen', () => {
     expect([leg(7e-18, contract), leg(10, 'USDT')]).toEqual(['? 0x5a5a…5a5a5a', '10 USDT']);
     // Whoever looks goes by the settings that this reading was made with, not by those of another question.
     const other = { ...chain, tokens: [...chain.tokens.map((t) => (t.symbol === 'PEPE' ? { ...t, swapProviders: [] } : t)), { ...usdt, symbol: 'NEWCOIN', address: contract }] };
-    wallet.balances.mockResolvedValue({ ...empty, chain: other, bySymbol: new Map([['NEWCOIN', toUnits('5', 18)], ['USDT', 1n], ['PEPE', 1n], [`0x${'5b'.repeat(20)}`, 7n]]) });
+    wallet.balances.mockResolvedValue({ ...empty, chain: other, ...holds(['NEWCOIN', toUnits('5', 18)], ['USDT', 1n], ['PEPE', 1n], [`0x${'5b'.repeat(20)}`, 7n]) });
     app.balancesChanged();
     const next = await app.look();
     expect(next.chain).toBe(other);

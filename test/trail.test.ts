@@ -67,6 +67,12 @@ describe('the trail that a stranger can follow', () => {
     expect([said(beside).level, chain(said(beside))]).toEqual(['easy', ['soon', 'number 1', 'soon']]);
   });
 
+  it('knows also of a few minutes how many others were there, as far as anybody has counted', () => {
+    const steps = [came(0, 100), buy(10 * MIN, 20, 4_623_807)];
+    expect([said(steps, 40), said(steps, 40_000)].map((v) => v.way.map((l) => [l.tie.clue, l.tie.others]))).toEqual([[['soon', 0]], [['soon', 277]]]);
+    expect(follow(steps, steps[1], () => undefined).way.map((l) => [l.tie.clue, l.tie.others])).toEqual([['soon', undefined]]);
+  });
+
   it('looks back from a payment to an ordinary address, too', () => {
     // What a sale brought goes out to an address an hour later.
     const steps = [came(0, 100), buy(3 * DAY, 25, 5_780_000), sell(6 * DAY, 1_500_000, 7.137), out(6 * DAY + HOUR, 7.08)];

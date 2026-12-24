@@ -79,6 +79,9 @@ interface Slip {
   used: string[];
   made: string[];
   requestId?: string;
+  /** AnomaPay's estimate, and since when it counts: whoever takes the step up again goes on by it. */
+  expect?: number;
+  since?: number;
 }
 
 const slipName = (account: string) => `on-its-way-v1-${tailOf(account)}`;
@@ -214,6 +217,7 @@ const stepsOf = (j: Job): Step => (stage, seconds) => {
   if (seconds !== undefined) {
     j.expect = seconds;
     j.since = seconds > 0 ? now() : 0;
+    if (j.slip && j.since) write(j, { ...j.slip, expect: j.expect, since: j.since });
   }
   changed();
 };
@@ -269,7 +273,7 @@ function finish(j: Job, end: End, shown = false): void {
 /** A step as it was written down. Until somebody says how it ended, nobody knows. */
 const jobOf = (slip: Slip, account: string): Job => ({
   id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, account, slip,
-  stage: 'pending', startedAt: slip.at, expect: 0, since: 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
+  stage: 'pending', startedAt: slip.at, expect: slip.expect ?? 0, since: slip.since ?? 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
   end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
 });
 
