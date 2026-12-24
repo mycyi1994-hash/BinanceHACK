@@ -5,6 +5,9 @@
 // trail.ts goes on from step to step. It is a rule of thumb, not a proof, and every place that shows
 // it says so.
 
+/** "Nearly all" of a holding is this share, made a round number that leaves enough for the fee. */
+export const MOST = 0.97;
+
 /** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
 export const RECORDS_PER_DEPOSIT = 1;
 export const RECORDS_PER_TRADE = 4;

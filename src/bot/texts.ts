@@ -8,7 +8,7 @@
 // "other users". In Korean the bot says 저, and 내 only where the reader speaks: on buttons.
 import type { Coin } from '../core/coins.js';
 import { coinLabel, coinOf, quantity } from '../core/coins.js';
-import { cash, held, percent, price } from '../core/format.js';
+import { amount, cash, held, percent, price } from '../core/format.js';
 import { cover, esc } from '../core/html.js';
 import { type Lang, datesIn } from '../core/lang.js';
 import { SOURCE } from '../core/places.js';
@@ -37,7 +37,7 @@ const holds = (n: number, c: Coin) => esc(`${held.amount(n)} ${c.short}`);
 /** What is needed: never rounded down, or it would look like something that is there. */
 const need = (n: number) => USDT(Math.ceil(n * 100 * (1 - 1e-12)) / 100);
 /** A share in percent, never rounded to nothing. */
-const part = (share: number) => (share < 0.02 ? Number((share * 100).toPrecision(2)) : Math.round(share * 100));
+export const partOf = (share: number) => (share < 0.02 ? Number((share * 100).toPrecision(2)) : Math.round(share * 100));
 /** How large a change is, without its sign. */
 const size = (change: number) => percent(Math.abs(change)).replace('+', '');
 /** Whether a sentence gives away how much it was, or which coin, in whichever language it was written. */
@@ -104,7 +104,7 @@ const en = {
     changeLimit: 'Change my limits', lines: 'When a coin falls or rises', perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
     cover: 'Cover amounts', uncover: 'Show amounts openly',
     stopWaiting: 'Stop waiting',
-    wasMe: 'It was me', notMe: 'That was not me', forget: 'Delete everything', myData: 'Delete my data', yes: 'Yes, that is right', no: 'No',
+    wasMe: 'It was me', notMe: 'That was not me', forget: 'Delete everything', myData: 'Delete my data', yes: 'Yes, that is right', no: 'No', up: (pct: number) => `Up ${pct}%`, down: (pct: number) => `Down ${pct}%`,
     claudeNow: 'Ask Claude', claudeNo: 'No, thanks', claudeOn: 'Let Claude help', claudeOff: 'Stop asking Claude',
     questions: 'Questions', moreQuestions: 'More questions', history: 'Open my history',
   },
@@ -188,7 +188,7 @@ const en = {
   helpClaude: (on: boolean): string =>
     `\n\n<blockquote expandable><b>${on ? 'A sentence I cannot read goes to Claude' : 'May a sentence I cannot read go to Claude?'}</b>\n` +
     `Claude is an AI made by Anthropic. ${on ? 'Only that sentence goes there' : 'If you allow it, only that sentence goes there'}, just as you typed it, without your name or account. What looks like secret words, a key or an address never does.</blockquote>`,
-  typedYes: (button: string) => `Please press “${button}” below. A typed yes does not count, so that nothing is traded by mistake.`,
+  typedYes: (button: string) => `Please press “${button}” below. A typed yes does not count, so that nothing happens by mistake.`,
   typedYesTo: 'If something is waiting for your yes, please press its button. A typed yes does not count, so that nothing happens by mistake.',
   nothingOpen: 'No order is waiting, so nothing will be traded.\n\nPrice alerts and scheduled buys can be stopped in their lists.',
   tooLate: 'It is already on its way and cannot be stopped. I will tell you here when it is done.',
@@ -202,6 +202,7 @@ const en = {
     'I did not understand that. Try <code>buy 10 PEPE</code> or <code>balance</code>.\n\n' +
     'If these were secret words of an account, delete your message now and type them only in the wallet itself. I passed nothing on.',
   oldButton: 'That button no longer works.',
+  pressIt: 'Please press this button. Typing it does not open anything.',
   tooFast: 'That was a lot at once. Please try again in a few seconds.',
   onlyText: 'I can only read text. Type for example <code>buy 10 PEPE</code>, or tap Menu.',
   yourId: (id: number) => `Your Telegram ID is <code>${id}</code>. If you run this bot, put it into OPERATOR_CHAT_ID to be told when something breaks.`,
@@ -256,25 +257,31 @@ const en = {
     `<b>What you can trade</b>\n\n<b>Memecoins</b>\n${memes}\n\n<b>Stock tokens</b>\n${stocks}\n\n<b>Coins</b>\n${coins}\n\nYou buy and sell everything with USDT on BNB Chain.`,
   pickCoin: (n: number | undefined) => `<b>What would you like to buy${n === undefined ? '' : ` for ${USDT(n)}`}?</b>`,
   pickAlertCoin: '🔔 <b>Which coin should I watch?</b>',
+  pickWay: (c: Coin, pct: number) => `${c.emoji} <b>${title(c)}</b>\n\nShall I tell you when it has risen by ${pct}%, or when it has fallen by ${pct}%?`,
   pickAlertLine: (c: Coin, px: number) => `${c.emoji} <b>${title(c)}</b>\nPrice now ${price(px)} USDT\n\nHow far must it move before I tell you? Tap one, or type a price or a percentage.`,
   pickPlanCoin: '🗓️ <b>What would you like to buy regularly?</b>',
   pickPlanAmount: (c: Coin) => `${c.emoji} <b>${title(c)}</b>\n\nHow much each time? Tap an amount, or type your own.`,
   pickPlanEvery: (c: Coin, n: number) => `${c.emoji} <b>${USDT(n)} of ${title(c)}</b>\n\nHow often should I ask? For another time, type for example <code>buy ${cash(n)} ${esc(c.short)} every Friday at 21:30</code>.`,
-  pickAmount: (c: Coin, px: number | undefined, money: number) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${have(money)} to spend\n\nHow much would you like to spend? Tap an amount, or type your own. Round ones are common, so they stand out less.`,
-  dayUsedUp: (c: Coin, limit: number, spent: number) => `${c.emoji} <b>${title(c)}</b>\n\nYour limit is ${USDT(limit)} per day, and you have spent ${USDT(spent)} today. You can buy again tomorrow, or change the limit.`,
+  /** Behind "buy 2 Tesla": 2 was read as USDT. */
+  orMany: (c: Coin, n: number, cost: number) => `\n\nI read ${amount(n)} as USDT. ${amount(n)} ${esc(c.short)} would cost about ${USDT(cost)}.`,
+  soMany: (c: Coin, n: number, cost: number) => `\n\n${amount(n)} ${esc(c.short)} would cost about ${USDT(cost)}. I take orders in USDT${cost / n < 5 ? '' : ', and you can buy less than one'}.`,
+  pickAmount: (c: Coin, px: number | undefined, money: number, more = '') =>
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `Price now ${price(px)} USDT\n`}You have ${have(money)} to spend${more}\n\nHow much would you like to spend? Tap an amount, or type your own. Round ones are common, so they stand out less.`,
+  dayUsedUp: (c: Coin, px: number | undefined, limit: number, spent: number) => `${c.emoji} <b>${title(c)}</b>${px === undefined ? '' : `\nPrice now ${price(px)} USDT`}\n\nYour limit is ${USDT(limit)} per day, and you have spent ${USDT(spent)} today. You can buy again tomorrow, or change the limit.`,
   pickSell: (share: number | undefined) => `<b>What would you like to sell${share === undefined ? '' : share >= 1 ? ' all of' : ` ${Number((share * 100).toFixed(1))}% of`}?</b>`,
   nothingToSell: 'You have nothing to sell yet.',
   noneTraded: 'What you have cannot be sold through me right now: it is not on my list of the coins that AnomaPay trades. It stays in your account. Your wallet has the newest list.',
-  pickShare: (c: Coin, units: number, value: number | undefined) =>
-    `${c.emoji} <b>${title(c)}</b>\nYou have ${holds(units, c)}${value === undefined ? '' : `, worth ${have(value)}`}\n\nHow much would you like to sell? Tap one, or type for example 30%.\n\nExactly what you bought, or half of it, is easy to recognise, so I round the amount. Only “All” stays exact: to hide better, choose “Nearly all”.`,
+  /** `what`: "20 USDT" or "100 PEPE", which they want to sell. */
+  soMuch: (what: string, share: number) => `\n\n${what} is ${share > 1 ? 'more than you have' : share < 0.001 ? 'less than 0.1% of that' : `about ${partOf(share)}% of that`}.`,
+  pickShare: (c: Coin, units: number, value: number | undefined, more = '') =>
+    `${c.emoji} <b>${title(c)}</b>\nYou have ${holds(units, c)}${value === undefined ? '' : `, worth ${have(value)}`}${more}\n\nHow much would you like to sell? Tap one, or type for example 30%.\n\nExactly what you bought, or half of it, is easy to recognise, so I round the amount. Only “All” stays exact: to hide better, choose “Nearly all”.`,
   notHeld: (c: Coin) => `You have no ${title(c)}.`,
 
   // ---------- orders ----------
   buyCard: (c: Coin, spend: number, expected: number, px: number, onPhone: boolean) =>
     `<b>Buy ${title(c)} with ${USDT(spend)}</b>\n\n${c.emoji} about ${some(expected, c)}\nPrice ${price(px)} USDT\n\nNothing is bought until you approve${onPhone ? ' in your wallet' : ''}. You have ${MINUTES} minutes, and the price is checked again when you approve.`,
   sellCard: (c: Coin, units: number, share: number, expected: number, change: number | undefined, onPhone: boolean) =>
-    `<b>Sell ${share >= 1 ? 'all' : `${part(share)}% of`} your ${title(c)}</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (rounded)'}\n💵 about ${USDT(expected)}${change === undefined ? '' : `\n${percent(change)} compared with what you paid`}\n\nNothing is sold until you approve${onPhone ? ' in your wallet' : ''}. You have ${MINUTES} minutes, and the price is checked again when you approve.`,
+    `<b>Sell ${share >= 1 ? 'all' : `${partOf(share)}% of`} your ${title(c)}</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (rounded)'}\n💵 about ${USDT(expected)}${change === undefined ? '' : `\n${percent(change)} compared with what you paid`}\n\nNothing is sold until you approve${onPhone ? ' in your wallet' : ''}. You have ${MINUTES} minutes, and the price is checked again when you approve.`,
   paused: 'AnomaPay has paused its service on BNB Chain for now. Your money is where it was. Please try again later.',
   noPrice: (c: Coin, since?: string) => (since ? `I have had no price for ${title(c)} since ${since}. Please try again later.` : `I could not get a price for ${title(c)} just now. Please try again in a moment.`),
   crumb: (c: Coin) => `What you have of ${title(c)} is worth less than AnomaPay’s fee of about 0.03 USDT. A trade would leave nothing of it.`,
@@ -470,6 +477,7 @@ const en = {
     stopLossPct: 'How far may a coin fall below what you paid before I tell you?',
     takeProfitPct: 'How far must a coin rise above what you paid before I tell you?',
   },
+  ruleOwn: 'Tap one, or type your own number.',
   ruleSet: 'Changed.\n\n',
 
   // ---------- being forgotten ----------
@@ -521,7 +529,7 @@ const ko: Words = {
     changeLimit: '한도 바꾸기', lines: '내릴 때·오를 때 알림', perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
     cover: '금액 가리기', uncover: '금액 그대로 보이기',
     stopWaiting: '기다리지 않기',
-    wasMe: '제가 보냈습니다', notMe: '제가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요',
+    wasMe: '제가 보냈습니다', notMe: '제가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요', up: (pct) => `${pct}% 오르면`, down: (pct) => `${pct}% 내리면`,
     claudeNow: 'Claude에게 묻기', claudeNo: '묻지 않기', claudeOn: 'Claude 도움 켜기', claudeOff: 'Claude 도움 끄기',
     questions: '자주 묻는 것', moreQuestions: '다른 질문', history: '거래 내역 열기',
   },
@@ -600,7 +608,7 @@ const ko: Words = {
   helpClaude: (on) =>
     `\n\n<blockquote expandable><b>${on ? '못 읽는 문장은 Claude에게 묻습니다' : '못 읽는 문장을 Claude에게 물어봐도 될까요?'}</b>\n` +
     `Claude는 Anthropic의 AI입니다. ${on ? '그 문장만' : '허락하시면 그 문장만'} 쓰신 그대로 보내고, 이름이나 계좌는 보내지 않습니다. 비밀 단어, 열쇠, 주소처럼 보이는 글은 보내지 않습니다.</blockquote>`,
-  typedYes: (button) => `아래 “${button}” 버튼을 눌러 주세요. 실수로 거래되지 않도록, 글로 쓴 대답은 승인으로 치지 않습니다.`,
+  typedYes: (button) => `아래 “${button}” 버튼을 눌러 주세요. 실수로 일어나는 일이 없도록, 글로 쓴 대답은 승인으로 치지 않습니다.`,
   typedYesTo: '승인을 기다리는 것이 있으면 그 버튼을 눌러 주세요. 실수로 일어나는 일이 없도록, 글로 쓴 대답은 승인으로 치지 않습니다.',
   nothingOpen: '기다리는 주문이 없습니다. 아무것도 거래되지 않습니다.\n\n가격 알림과 예약은 각 목록에서 지울 수 있습니다.',
   tooLate: '이미 나가서 멈출 수 없습니다. 끝나면 여기로 알려 드립니다.',
@@ -614,6 +622,7 @@ const ko: Words = {
     '무슨 뜻인지 모르겠습니다. <code>페페 10달러 사</code>나 <code>잔고</code>처럼 보내 보세요.\n\n' +
     '혹시 계좌의 비밀 단어였다면 지금 그 글을 지우고, 지갑 화면에만 적으세요. 저는 아무 데도 넘기지 않았습니다.',
   oldButton: '이 버튼은 이제 쓸 수 없습니다.',
+  pressIt: '이 버튼을 눌러 주세요. 글로 쓰면 열리지 않습니다.',
   tooFast: '한꺼번에 너무 많이 왔습니다. 몇 초 뒤에 다시 해 주세요.',
   onlyText: '저는 글자만 읽을 수 있습니다. <code>페페 10달러 사</code>처럼 적거나 메뉴를 눌러 주세요.',
   yourId: (id) => `텔레그램 ID는 <code>${id}</code>입니다. 이 봇을 직접 운영한다면 이 ID를 OPERATOR_CHAT_ID에 넣으세요. 고장이 나면 알림을 받습니다.`,
@@ -664,24 +673,28 @@ const ko: Words = {
     `<b>거래할 수 있는 것</b>\n\n<b>밈코인</b>\n${memes}\n\n<b>주식 토큰</b>\n${stocks}\n\n<b>코인</b>\n${coins}\n\n모두 BNB Chain의 USDT로 사고팝니다.`,
   pickCoin: (n) => `<b>${n === undefined ? '' : `${USDT(n)}로 `}무엇을 살까요?</b>`,
   pickAlertCoin: '🔔 <b>어떤 코인을 지켜볼까요?</b>',
+  pickWay: (c, pct) => `${c.emoji} <b>${title(c)}</b>\n\n${pct}% 오르면 알려 드릴까요, ${pct}% 내리면 알려 드릴까요?`,
   pickAlertLine: (c, px) => `${c.emoji} <b>${title(c)}</b>\n지금 가격 ${price(px)} USDT\n\n얼마나 움직이면 알려 드릴까요? 하나를 누르거나, 가격이나 %를 적어 주세요.`,
   pickPlanCoin: '🗓️ <b>무엇을 정기적으로 살까요?</b>',
   pickPlanAmount: (c) => `${c.emoji} <b>${title(c)}</b>\n\n한 번에 얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요.`,
   pickPlanEvery: (c, n) => `${c.emoji} <b>${title(c)} ${USDT(n)}어치</b>\n\n얼마나 자주 물어볼까요? 다른 시간은 <code>매주 금요일 밤 9시 ${esc(coinLabel(c))} ${cash(n)}달러 사줘</code>처럼 보내면 됩니다.`,
-  pickAmount: (c, px, money) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}쓸 수 있는 돈 ${have(money)}\n\n얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요. 딱 떨어지는 금액은 다른 이용자들도 많이 써서 덜 눈에 띕니다.`,
-  dayUsedUp: (c, limit, spent) => `${c.emoji} <b>${title(c)}</b>\n\n지금 한도는 하루에 ${USDT(limit)}이고, 오늘 ${USDT(spent)}를 썼습니다. 내일 다시 살 수 있고, 한도를 바꿔도 됩니다.`,
+  orMany: (c, n, cost) => `\n\n숫자만 적으셔서 USDT로 읽었습니다. ${esc(c.short)} ${amount(n)}개라면 약 ${USDT(cost)}입니다.`,
+  soMany: (c, n, cost) => `\n\n${esc(c.short)} ${amount(n)}개는 약 ${USDT(cost)}입니다. 주문은 USDT 금액으로 ${cost / n < 5 ? '받습니다' : '받고, 1개보다 적게도 살 수 있습니다'}.`,
+  pickAmount: (c, px, money, more = '') =>
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? '' : `지금 가격 ${price(px)} USDT\n`}쓸 수 있는 돈 ${have(money)}${more}\n\n얼마어치 살까요? 하나를 누르거나, 금액을 적어 주세요. 딱 떨어지는 금액은 다른 이용자들도 많이 써서 덜 눈에 띕니다.`,
+  dayUsedUp: (c, px, limit, spent) => `${c.emoji} <b>${title(c)}</b>${px === undefined ? '' : `\n지금 가격 ${price(px)} USDT`}\n\n지금 한도는 하루에 ${USDT(limit)}이고, 오늘 ${USDT(spent)}를 썼습니다. 내일 다시 살 수 있고, 한도를 바꿔도 됩니다.`,
   pickSell: (share) => `<b>무엇을 ${share === undefined ? '' : share >= 1 ? '전부 ' : `${Number((share * 100).toFixed(1))}% `}팔까요?</b>`,
   nothingToSell: '아직 팔 것이 없습니다.',
   noneTraded: '가지고 계신 코인은 지금 저를 통해 팔 수 없습니다. 제가 아는 AnomaPay 거래 목록에 없는 코인입니다. 코인은 계좌에 그대로 있습니다. 가장 새로운 목록은 지갑에 있습니다.',
-  pickShare: (c, units, value) =>
-    `${c.emoji} <b>${title(c)}</b>\n가진 양 ${holds(units, c)}${value === undefined ? '' : `, 지금 ${have(value)}`}\n\n얼마나 팔까요? 하나를 누르거나, 30%처럼 적어 주세요.\n\n산 수량 그대로나 딱 절반을 팔면 남이 알아보기 쉬워서, 딱 떨어지는 수량으로 맞춰 드립니다. “전부”만은 맞출 수 없으니, 더 잘 숨으려면 “거의 전부”를 고르세요.`,
+  soMuch: (what, share) => `\n\n${what}: ${share > 1 ? '가진 것보다 많습니다' : share < 0.001 ? '가진 것의 0.1%도 안 됩니다' : `가진 것의 약 ${partOf(share)}%입니다`}.`,
+  pickShare: (c, units, value, more = '') =>
+    `${c.emoji} <b>${title(c)}</b>\n가진 양 ${holds(units, c)}${value === undefined ? '' : `, 지금 ${have(value)}`}${more}\n\n얼마나 팔까요? 하나를 누르거나, 30%처럼 적어 주세요.\n\n산 수량 그대로나 딱 절반을 팔면 남이 알아보기 쉬워서, 딱 떨어지는 수량으로 맞춰 드립니다. “전부”만은 맞출 수 없으니, 더 잘 숨으려면 “거의 전부”를 고르세요.`,
   notHeld: (c) => `${title(c)}: 가지고 있지 않습니다.`,
 
   buyCard: (c, spend, expected, px, onPhone) =>
     `<b>${USDT(spend)}로 ${title(c)} 구매</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 삽니다. ${MINUTES}분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   sellCard: (c, units, share, expected, change, onPhone) =>
-    `<b>${title(c)} ${share >= 1 ? '전부' : `${part(share)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 팝니다. ${MINUTES}분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
+    `<b>${title(c)} ${share >= 1 ? '전부' : `${partOf(share)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n산 값보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 팝니다. ${MINUTES}분 안에 승인하면 되고, 가격은 그때 다시 확인합니다.`,
   paused: 'AnomaPay가 지금 BNB Chain 서비스를 멈춰 두었습니다. 돈은 그대로 있습니다. 나중에 다시 해 주세요.',
   noPrice: (c, since) => (since ? `${title(c)}: ${since}부터 가격이 들어오지 않습니다. 나중에 다시 해 주세요.` : `${title(c)} 가격을 지금 가져오지 못했습니다. 잠시 뒤 다시 해 주세요.`),
   crumb: (c) => `${title(c)}: 가진 것이 AnomaPay 수수료(0.03 USDT쯤)만큼도 안 됩니다. 거래해도 남는 것이 없습니다.`,
@@ -846,6 +859,7 @@ const ko: Words = {
     stopLossPct: '산 값보다 얼마나 내리면 알려 드릴까요?',
     takeProfitPct: '산 값보다 얼마나 오르면 알려 드릴까요?',
   },
+  ruleOwn: '하나를 누르거나, 원하는 숫자를 적어 주세요.',
   ruleSet: '바꿨습니다.\n\n',
 
   forgetAsk:

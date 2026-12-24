@@ -2,6 +2,7 @@
 // ends up as `odd`. orders.ts makes an order only of a sentence without odd words, so a word the bot
 // does not know is never passed over in silence, whatever it was meant to say.
 import { type ChainSettings, type TokenInfo, findToken } from './config.js';
+import { MOST } from './hiding.js';
 import type { Every } from './schedule.js';
 
 /** What a word stands for when it is no amount, no coin and no time. */
@@ -13,8 +14,8 @@ export type Sign =
   // `up` and `down` are moves, `above` and `below` are levels, `hit` is a level from either side.
   | 'up' | 'down' | 'above' | 'below' | 'hit' | 'to' | 'by' | 'at' | 'limit'
   | 'all' | 'except'
-  /** A number of coins, or money that is not dollars. Orders are in USDT. */
-  | 'count' | 'foreign'
+  /** Money that is not dollars. Orders are in USDT. */
+  | 'foreign'
   /** Once, some other day. And a rhythm other than every day, week or month. */
   | 'later' | 'oddtime'
   | 'memes' | 'stocks';
@@ -25,6 +26,8 @@ export type Part =
   | { is: Sign; text: string }
   | { is: 'odd'; text: string }
   | { is: 'coin'; token: TokenInfo }
+  /** "Two shares", "0.1개". Orders are in USDT, so it is told what so many cost. */
+  | { is: 'count'; text: string; n?: number }
   /** `cash` names its unit ("10 USDT", "$10"), `number` does not. */
   | { is: 'cash' | 'number' | 'percent'; n: string; sign: '' | '+' | '-' }
   /** Half, a third: the share of a whole. */
@@ -57,7 +60,7 @@ const ENGLISH = table<Sign | 'filler'>([
   ['down', 'down drop drops dropping dropped fall falls falling fell fallen lose loses lost crash crashes crashed dips dipped dumps decrease decreases decreased'],
   ['above', 'above over exceed exceeds higher'],
   ['below', 'below under beneath lower'],
-  ['hit', 'hit hits reach reaches reached touch touches gets becomes equals cross crosses costs'],
+  ['hit', 'hit hits reach reaches reached touch touches gets becomes equals cross crosses costs moves moved'],
   ['limit', 'limit'],
   ['to', 'to'],
   ['by', 'by'],
@@ -80,15 +83,15 @@ const ENGLISH = table<Sign | 'filler'>([
 
 // Letters that stand alone, such as those of a typed laugh, come out of the tidying as U+11xx.
 /** Endings that turn a Korean noun into "do it": 매수해줘, 매도합니다, 취소할게요. */
-const DO = '(?:해|해요|해줘|해줘요|해줘라|해주세요|해주십시오|해주라|해줄래|해줄래요|해주실래요|해주시겠어요|해라|하자|하고|하기|하라고|할게|할게요|할께|할래|할래요|할까|할까요|합니다|하겠습니다|하려고|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|좀|요)?';
+const DO = '(?:해|해요|해줘|해줘요|해줘여|해주세여|해줘라|해주세요|해주십시오|해주라|해줄래|해줄래요|해주실래요|해주시겠어요|해라|하자|하고|하기|하라고|할게|할게요|할께|할래|할래요|할까|할까요|합니다|하겠습니다|하려고|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|좀|요)?';
 /** Endings that ask for it as a favour: 사줘, 팔아주세요. */
-const GIVE = '(?:줘|줘요|줘라|주세요|주십시오|주라|주라고|줄래|줄래요|주실래요|주시겠어요|줄게|줄게요|주실|주면|주시면|주고|줄)';
+const GIVE = '(?:줘|줘요|줘여|줘용|주세여|주세용|주셈|줘라|주세요|주십시오|주라|주라고|줄래|줄래요|주실래요|주시겠어요|줄게|줄게요|주실|주면|주시면|주고|줄)';
 /** What may stand behind a Korean noun without changing what is meant. */
 const PARTICLE = /(?:으로|이랑|에서|까지|부터|을|를|은|는|이|가|도|만|로|의|에|랑|하고|과|와|나|요)$/u;
 
 const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
-  [['buy'], new RegExp(`^(?:사(?:${GIVE}|자|자고|라|라고|봐|봐요|보자|볼게|볼래|볼까|요|죠|고|기|게|다|다줘|면|려고|려고요|두자|둬|놔|놔줘|놓자|는)?|살(?:래|래요|게|게요|께|께요|까|까요|거야|거예요|겁니다)?|삽니다|산다|사겠습니다|(?:매수|구매|구입)${DO}|담아${GIVE}?|담자|담을래)$`)],
-  [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|려고|려고요|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|파는|(?:매도|판매|처분|청산|현금화|정리)${DO}|던져|던지자)$`)],
+  [['buy'], new RegExp(`^(?:사(?:${GIVE}|자|자고|라|라고|봐|봐요|보자|볼게|볼래|볼까|요|죠|고|기|게|다|다줘|면|려고|려고요|두자|둬|놔|놔줘|놓자|는)?|살(?:래|래요|게|게요|께|께요|까|까요|거야|거예요|겁니다)?|삽니다|산다|사겠습니다|사(?:셈|쥬|십시오)|(?:매수|구매|구입|추매|추가매수)${DO}|담아${GIVE}?|담자|담을래)$`)],
+  [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|려고|려고요|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|파는|팔(?:셈|쥬|십시오)|털(?:어(?:${GIVE}|버려|버리자)?|자)|(?:매도|판매|처분|청산|현금화|정리)${DO}|던져|던지자)$`)],
   [['swap'], new RegExp(`^(?:바꿔${GIVE}?|바꾸(?:자|고|기)|바꿀(?:래|게|까)요?|(?:환전|교환|스왑)${DO})$`)],
   [['alert'], new RegExp(`^(?:알려(?:${GIVE}|라|요)?|(?:알림|알람)(?:을|이|도)?${DO}|울려${GIVE}?|말해${GIVE}?|얘기해${GIVE}?|연락${DO})$`)],
   [['price'], /^(?:가격|가격은|가격이|가격을|시세|시세는|시세가|시세를|얼마|얼마야|얼마예요|얼마에요|얼마인가요|얼마임|얼마니|얼마지|얼마죠|얼마나|차트|차트를)$/],
@@ -99,15 +102,15 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['off'], new RegExp(`^(?:(?:취소|중지|중단|해제|삭제)${DO}|그만(?:해|둬|두자|하자|할래)?|지워${GIVE}?|지우(?:기|자)|꺼${GIVE}?|끄(?:기|자|고)|없애${GIVE}?|멈춰${GIVE}?|됐어|됐어요|관둬|관두자)$`)],
   // "사지 마", "안 사". Not 말고 or 아니: "그거 말고 페페 사줘" does ask for PEPE.
   [['not'], new RegExp(`^(?:안|안(?:돼|되|될|사|살|팔)[가-힣]*|\u1102+|못|싫(?:어|어요|다|은데|은데요|습니다)|마|마라|마요|마세요|말자|말래|말아${GIVE}?|않(?:아|을래|을게|고)|(?:사|팔)지(?:마|마라|마요|마세요|말고|말자|말아|않아|않을래)?)$`)],
-  [['up', 'if'], /^(?:오르면|오르거든|오를때|올라가면|올라오면|올랐으면|올랐을때|상승하면|상승시|상승했을때|뛰면|뛰었을때|급등하면|폭등하면|높아지면|높으면|비싸지면|비싸면)$/],
+  [['up', 'if'], /^(?:오르면|오르거든|오를때|올라가면|올라오면|올랐으면|올랐을때|상승하면|상승시|상승했을때|뛰면|뛰었을때|급등하면|폭등하면|떡상하면|높아지면|높으면|비싸지면|비싸면)$/],
   [['up'], /^(?:오르|오를|오르거나|올라|올라갈|올라가거나|상승|상승할|급등)$/],
   [['above', 'if'], /^(?:넘으면|넘어가면|넘어서면|넘기면|넘을때|넘었을때|이상이면|이상되면|이상일때|초과하면|초과면|초과시|돌파하면|돌파시|돌파했을때|뚫으면|뚫리면|뚫었을때|위면|위로가면|위일때)$/],
   [['above'], /^(?:이상|이상으로|초과|위|위로|돌파|넘을|넘어|넘게|넘어갈)$/],
-  [['down', 'if'], /^(?:내리면|내리거든|내릴때|내렸을때|내려가면|내려오면|떨어지면|떨어질때|떨어졌을때|하락하면|하락시|하락했을때|빠지면|빠졌을때|급락하면|폭락하면|낮아지면|낮으면|싸지면|싸면)$/],
+  [['down', 'if'], /^(?:내리면|내리거든|내릴때|내렸을때|내려가면|내려오면|떨어지면|떨어질때|떨어졌을때|하락하면|하락시|하락했을때|빠지면|빠졌을때|급락하면|폭락하면|떡락하면|낮아지면|낮으면|싸지면|싸면)$/],
   [['down'], /^(?:내리|내릴|내리거나|내려|내려갈|떨어|떨어질|떨어져|떨어지거나|하락|하락할|급락)$/],
   [['below', 'if'], /^(?:이하면|이하이면|이하로가면|이하일때|미만이면|미만일때|아래면|아래로가면|아래일때|밑이면|밑일때|밑돌면|깨지면|깨면|깨졌을때)$/],
   [['below'], /^(?:이하|이하로|미만|미만으로|아래|아래로|밑|밑으로)$/],
-  [['hit', 'if'], /^(?:되면|되거든|될때|됐을때|되었을때|가면|오면|닿으면|닿았을때|도달하면|도달시|도달했을때|찍으면|찍을때|찍었을때|이면|일때|뜨면)$/],
+  [['hit', 'if'], /^(?:되면|되거든|될때|됐을때|되었을때|가면|오면|닿으면|닿았을때|도달하면|도달시|도달했을때|움직이면|변하면|찍으면|찍을때|찍었을때|이면|일때|뜨면)$/],
   [['hit'], /^(?:될|도달|도달할|찍을)$/],
   [['limit'], /^(?:지정가|지정가로)$/],
   [['if'], /^(?:만약|만약에|만일|때|때에|때마다|경우|경우에)$/],
@@ -120,7 +123,7 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['stocks'], /^(?:주식|주식을|주식도)$/],
   [
     'filler',
-    /^(?:어치(?:만|를|씩)?|씩|치|좀|조금|조금만|약간|살짝|코인|코인을|토큰|종목|etf[를을은는도]|지금|바로|당장|그냥|일단|오늘|제발|빨리|얼른|어서|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|해|해줘|해줘요|해주세요|해줄래|해줄래요|해라|하자|할게|할게요|할래|할래요|합니다|하고|하기|하는|싶어|싶다|싶어요|싶은데|싶은데요|싶습니다|줘|줘요|주세요|줄래|줄래요|주라|주실래요|내|제|내가|제가|나|나는|저|저는|나의|저의|네|넵|예|응|어|음|야|봇|봇아|저기|저기요|혹시|한번|한번만|한|번|만큼|정도|정도만|쯤|가진|가지고|가지고있는|있는|보유|보유한|보유중인|갖고|거|것|걸|그거|이거|걸로|으로|로|을|를|은|는|이|가|도|만|의|에|에서|주문|주문해|주문해줘|주문할게|넣어줘|거래|거래해줘|시장가|시장가로|현재가|현재가로|현재|안녕|안녕하세요|고마워|감사|감사합니다|고고|돈|불|설정|설정해|설정해줘|맞춰|맞춰줘|걸어|걸어줘|켜|켜줘|가격에|시세로|그리고|나머지|나머지는|남은|산|샀던|모은|들고|들고있는|이제|그럼|그러면|자|아|오|와|님|봇님|수|있나요|있어요|있어|있을까요|있니|있을까|좋겠다|좋겠어|좋겠어요|좋겠습니다|고맙겠습니다|감사하겠습니다|다시|또|다른|다른거|아무|아무거나|뭐|뭐든|돼|돼요|되나요|될까요|받아|받아요|나와|나와요|[\u110f\u1112\u1172\u116e\u110b\u1100]+)$/,
+    /^(?:어치(?:만|를|씩)?|씩|치|좀|조금|조금만|약간|살짝|코인|코인을|토큰|종목|etf[를을은는도]|지금|바로|당장|그냥|일단|오늘|제발|빨리|얼른|어서|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|해|해줘|해줘요|해주세요|해줄래|해줄래요|해라|하자|할게|할게요|할래|할래요|합니다|하고|하기|하는|싶어|싶다|싶어요|싶은데|싶은데요|싶습니다|줘|줘요|주세요|줄래|줄래요|주라|주실래요|내|제|내가|제가|나|나는|저|저는|나의|저의|네|넵|예|응|어|음|야|봇|봇아|저기|저기요|혹시|한번|한번만|한|번|만큼|정도|정도만|쯤|더|가진|가진거|가진것|가지고|가지고있는|있는|보유|보유한|보유중인|갖고|거|것|걸|그거|이거|걸로|으로|로|을|를|은|는|이|가|도|만|의|에|에서|주문|주문해|주문해줘|주문할게|넣어줘|거래|거래해줘|시장가|시장가로|현재가|현재가로|현재|안녕|안녕하세요|고마워|감사|감사합니다|고고|돈|불|설정|설정해|설정해줘|맞춰|맞춰줘|걸어|걸어줘|켜|켜줘|가격에|시세로|그리고|나머지|나머지는|남은|산|샀던|모은|들고|들고있는|이제|그럼|그러면|자|아|오|와|님|봇님|수|있나요|있어요|있어|있을까요|있니|있을까|좋겠다|좋겠어|좋겠어요|좋겠습니다|고맙겠습니다|감사하겠습니다|다시|또|다른|다른거|아무|아무거나|뭐|뭐든|돼|돼요|되나요|될까요|받아|받아요|나와|나와요|[\u110f\u1112\u1172\u116e\u110b\u1100]+)$/,
   ],
 ];
 
@@ -150,6 +153,10 @@ const PHRASES: Array<[RegExp, string]> = [
   // Pairs as exchanges write them: PEPE/USDT. And "$5/day".
   [/([a-z]{2,})\/usdt?\b/g, '$1'],
   [/(\d) ?\/ ?(day|week|month)\b/g, '$1 §$2 '],
+  [/\b(?:a|one) share\b/g, '1 share'],
+  [/\btwo shares\b/g, '2 shares'],
+  [/(?<![가-힣])(?:한|하나) ?(주|개)(?=만|씩|를|을|\s|$)/g, '1$1'],
+  [/(?<![가-힣])두 ?(주|개)(?=만|씩|를|을|\s|$)/g, '2$1'],
   // A number and its unit are one word.
   [/(\p{Sc}) (?=\d)/gu, '$1'],
   [/(\d) (?=(?:달러|달라|딸라|불|usdt|usd|dollars?|bucks?|tether|테더|%|퍼센트|프로|percent|pct|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|위안|파운드|shares?|coins?|tokens?|pieces?|units?)(?![a-z\d]))/g, '$1'],
@@ -184,11 +191,26 @@ const PHRASES: Array<[RegExp, string]> = [
   // "ca: 0x…", as channels write it.
   [/(?:(?<![\p{L}\d])(?:ca|contract|token|address|contract address|token address|컨트랙트|컨트랙트 주소|토큰 주소|코인 주소|주소)) ?(?=0x[\da-f]{40}(?![\da-z]))/gu, ' '],
   [/\bget rid of\b|\bcash out\b/g, ' sell '],
-  [/\b(?:to|into|for|in) (?:(?:cash|usd|dollars?|bucks)\b|\$(?!\d))/g, ' to usdt '],
+  [/\b(?:to|into|for|in) (?:(?:cash|usdt?|dollars?|bucks|tether)\b|\$(?!\d))/g, ' to usdt '],
   // "Get 10 dollars back from PEPE", "take everything out of PEPE". But not "out of my wallet".
   [/\b(?:get|take|pull) (?=(?:(?:my|me|all(?: of)?|some|everything|half|money|profits?|\$?\d[\d.]*[a-z$]*|usdt|usd|dollars?|bucks?) )*(?:(?:back |out )?from|out of) (?!(?:my |the )?(?:wallet|balance|account|funds)\b))/g, ' sell '],
+  // "Put 20 dollars of PEPE back into USDT", "all PEPE to cash": what stands last is what they want to have.
+  [/^(?!.*\b(?:buy|get|sell)\b)(?=.* (?:back )?(?:to|into|in|for) usdt(?: (?:please|pls|plz|now|asap))? *$)(.*)\b(?:put|invest|spend|throw|move|turn)\b/, '$1 sell '],
+  [/^(?!.*\b(?:buy|get|grab|purchase|sell|swap|convert|exchange|trade|switch|alert|send|withdraw)\b)(.*\p{L}.*?) (?:back )?(?:to|into) usdt(?= *(?:please|pls|plz|now|asap)? *$)/u, '$1 swap to usdt'],
+  // "Get me 50 USDT for my BNB", "buy 50 USDT with BNB": money is what they want to have.
+  [/\b(?:buy|get|grab|purchase)(?: (?:me|back|some|my))* (?=\$?[\d.]*(?:usdt|usd|dollars?|bucks?|cash|\$)?(?: (?:of |in )?usdt)? (?:back )?(?:with|using|from|for(?= (?:all|half|some|my|\d))) (?:(?:all|half|some|of|my|the|\d[\d.]*%?) )*(?!usdt|usd|cash|wallet|balance|account|\d|\$)\p{L})(?=\$|[\d.]+(?:usdt|usd|dollars?|bucks?|\$)|usdt|cash)/gu, ' sell '],
+  // "Get 50 USDT for BNB" may be meant either way. Without the verb it is asked back.
+  [/\b(?:buy|get|grab|purchase)(?: me| back)* (?=(?:\$[\d.]+|[\d.]+ ?(?:usdt|usd|dollars?|bucks?|\$)) for (?!usdt|usd|cash|\d|\$)\p{L})/gu, ' '],
+  // "I want out of PEPE", "I'm out of Tesla". But not "out of money".
+  [/^ ?(?:i |i'm |im |i am )?(?:(?:want|wanna|need|get|going|to|be|all|go) )*out of (?=(?:my |all |this |that )*(?!money|cash|usdt|usd|funds|time|wallet|balance|account)\p{L})/u, ' sell '],
   [/\bout (?:of|from)\b/g, ' from '],
   [/현금으로/g, ' usdt로 '],
+  // "페페 전부 달러로": where it goes stands last, and nothing else says what is to be done.
+  [/^(?!.*(?:사|살|삽|매수|구매|구입|담|팔|팝|매도|판매|처분|청산|정리|던|바꿔|바꾸|바꿀|환전|교환|스왑|알려|알림|알람|입금|출금|송금|보내|이체))(.*\p{L}.*?) (?:usdt|달러|달라|테더|돈)(?:으로|로)(?= *(?:다시|좀|해 ?줘\S*|해 ?주세요|부탁\S*|요)? *$)/u, '$1 usdt로 바꿔줘'],
+  // "페페로 USDT 사줘": with what somebody has they want to have money.
+  [/([\p{L}&]+)로 (?:usdt|달러|테더) (?=(?:사|매수|구매))\S+/gu, '$1 usdt로 바꿔줘'],
+  // "페페에서 10달러 빼줘"
+  [/(?<!\p{L})(?!(?:계좌|지갑|잔고|은행|거래소|여기|거기)에서)([\p{L}&]+)에서 (.*?)(?:빼|꺼내)(?:줘|줘요|주세요|줄래|자|기|서)?(?= |$)/gu, '$1 $2 팔아줘'],
   // "Buy it once" is no condition.
   [/\bonce(?= *$)/g, ' '],
   [/\bbuy the dip\b/g, ' buy '],
@@ -199,6 +221,8 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\bas soon as\b/g, ' once '],
   [/\bhow (?:much|many)\b/g, ' price '],
   [/\b(?:do|does|did|can|could|should|would|will) not\b/g, " don't "],
+  // As the button says it.
+  [/\b(?:nearly|almost) (?:all|everything)\b|거의 ?(?:전부|모두|다)(?=\s|$)/g, ` ${MOST * 100}% `],
   // "10% of all my PEPE" is a tenth, not everything.
   [/\bof all\b/g, ' of '],
   [/올인|풀매수|몰빵/g, ' 사 전부 '],
@@ -254,7 +278,8 @@ function tidy(raw: string): { text: string; broken: boolean } {
     .replace(/^\s*\/(\w+)(?:@\w+)?/, '$1')
     // "1,000" is one thousand. Any other comma inside a number is unclear.
     .replace(/(?<![\d.,])([1-9]\d{0,2}(?:,\d{3})+)(?!\d|,\d)/g, (n) => n.replace(/,/g, ''));
-  const broken = /\d,\d/.test(plain);
+  // Nor is it clear whether "10 010" or "10²" is one number.
+  const broken = /\d,\d/.test(plain) || /\d[\u00b2\u00b3\u00b9\u2070-\u2089]/.test(raw) || /(?<![\d.,:]|(?:nasdaq|나스닥|s&p|\bsp|에스앤피) ?-?\d{0,2})[1-9]\d{0,2}(?: \d{3})+(?![\d.,:%$])(?! ?(?:usdt|usd|달러|불|dollars?|bucks?|%|퍼센트|프로)[^\d]*\d)/.test(plain);
   const text = plain
     .replace(/\b([ap])\s?\.\s?m\b\.?/g, '$1m')
     .replace(/(?<![\p{L}\d])\.(?=\d)/gu, '0.')
@@ -281,17 +306,20 @@ const UNITS: Array<['cash' | 'percent' | 'count' | 'foreign', string]> = [
   ['cash', '달러|달라|딸라|불|usdt|usd|dollars?|bucks?|tether|테더|\\$'],
   ['percent', '%|퍼센트|퍼|프로|percent|pct'],
   ['foreign', '(?:만|천|백)*원|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|엔|위안|파운드|(?!\\$)\\p{Sc}'],
-  ['count', '개|주|k|m|shares?|coins?|tokens?|pieces?|units?|만(?:달러|불)?|천(?:달러|불)?|백(?:달러|불)?'],
+  ['count', '(?:만|천|백)?(?:개|주)|k|m|shares?|coins?|tokens?|pieces?|units?|만(?:달러|불)?|천(?:달러|불)?|백(?:달러|불)?'],
 ];
 const NUMBER = new RegExp(`^([+-]?)(\\p{Sc}?)([+-]?)(\\d+(?:\\.\\d+)?)(?:${UNITS.map(([, u]) => `(${u})`).join('|')})?(?:어치|치|짜리|정도|쯤|가량|만큼|씩|만)*(로|으로|까지|보다|에|이|가|을|를|은|는|의)?만?(?:이?요|예요|이에요)?$`, 'u');
 
+const TIMES: Record<string, number> = { k: 1e3, m: 1e6, 백: 100, 천: 1e3, 만: 1e4 };
+/** "10만" alone may be won, and "10만달러" is money. */
+const OF_COINS = /[개주a-z]$/;
 function numberIn(w: string): Raw[] | undefined {
   const m = NUMBER.exec(w);
   if (!m) return undefined;
   const [, before, money, inside, n, cash, percent, foreign, count, ending] = m;
   const sign = (before || inside) as '' | '+' | '-';
   if (foreign || (money && money !== '$')) return [{ is: 'foreign', text: w }];
-  if (count) return [{ is: 'count', text: w }];
+  if (count) return [{ is: 'count', text: w, ...(OF_COINS.test(count) && { n: Number(n) * (TIMES[count[0]] ?? 1) }) }];
   // "800달러로", "1000이 되면": a level, not a distance. "800달러에 사줘" names a price as "at 800" does.
   const to: Raw[] = ending === '에' ? [{ is: 'at', text: ending }] : ending && /^(?:로|으로|까지|보다|이|가)$/.test(ending) ? [{ is: 'to', text: ending }] : [];
   return [{ is: percent ? 'percent' : cash || money ? 'cash' : 'number', n, sign }, ...to];

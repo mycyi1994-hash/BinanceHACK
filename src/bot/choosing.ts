@@ -2,14 +2,14 @@
 import { type Shelf, coinLabel, shelfOf } from '../core/coins.js';
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash } from '../core/format.js';
-import { ROUND_AMOUNTS } from '../core/hiding.js';
+import { MOST, ROUND_AMOUNTS } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/orders.js';
 import type { PlanTime } from '../core/schedule.js';
 import { type Desk, markOf } from './desk.js';
-import { MOST } from './ordering.js';
 import type { UserRecord } from './records.js';
-import { type Reply, rowsOf } from './reply.js';
+import { type Reply, rowsOf, yesOrNo } from './reply.js';
+import { partOf } from './texts.js';
 
 /** First page of the coin list, and the first row of coins on the web page. */
 export const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
@@ -34,6 +34,9 @@ export function timeOf(code: string | undefined): PlanTime | undefined {
 
 /** The button that adds this much to a scheduled buy. Whatever is still missing is asked next. */
 export const planButton = (symbol: string, spend: string | number | undefined, time: PlanTime | undefined, mark: 'p' | 'r'): string => `plan:s:${symbol}:${spend ?? ''}:${codeOf(time)}:${mark}`;
+
+/** Less than this of a holding is told as "less than 0.1%". */
+const TOLD_FROM = 0.001;
 
 export function choosing(desk: Desk) {
   const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
@@ -77,7 +80,8 @@ export function choosing(desk: Desk) {
     };
   }
 
-  async function pickAmount(u: UserRecord, token: TokenInfo): Promise<Reply> {
+  /** `many`: a number of coins was named. What so many cost is told, and offered. */
+  async function pickAmount(u: UserRecord, token: TokenInfo, many?: number): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
     const room = roomFor(u, practice);
@@ -88,9 +92,12 @@ export function choosing(desk: Desk) {
     const { maxPerDay } = u.rules;
     const usedUp = amounts.length === 0 && maxPerDay !== null && m.cash >= 1;
     const more = usedUp ? { text: w.b.changeLimit, data: 'rules' } : practice ? { text: w.b.topUp, data: 'practice:top' } : toDeposit(u);
+    const [c, px] = [coin(u, token.symbol), await priceOf(token.symbol)];
+    const cost = many && px ? Math.round(many * px * 100) / 100 : 0;
     return {
-      text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(coin(u, token.symbol), maxPerDay, spentToday(u, m)) : w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), m.cash)),
+      text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(c, px, maxPerDay, spentToday(u, m)) : w.pickAmount(c, px, m.cash, cost > 0 ? w.soMany(c, many!, cost) : '')),
       buttons: [
+        ...(cost >= 1 && cost <= room ? [[{ text: `${amount(many!)} ${c.short} ≈ ${cash(cost)} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${cost}:${markOf(practice)}` }]] : []),
         amounts.length ? amounts.map((n) => ({ text: `${n} ${CASH_SYMBOL}`, data: `buy:a:${token.symbol}:${n}:${markOf(practice)}` })) : [more],
         [{ text: w.b.back, data: 'pick:buy' }, { text: w.b.alertMe, data: `alert:c:${token.symbol}` }],
       ],
@@ -122,16 +129,20 @@ export function choosing(desk: Desk) {
 
   const shareButton = (symbol: string, share: number, practice: boolean) => `sell:f:${symbol}:${Number((share * 100).toFixed(4))}:${markOf(practice)}`;
 
-  async function pickShare(u: UserRecord, token: TokenInfo): Promise<Reply> {
+  /** `many`, `worth`: they have named a number of coins, or an amount. What share that is gets told, and offered. */
+  async function pickShare(u: UserRecord, token: TokenInfo, { many, worth }: Pick<Question, 'many' | 'worth'> = {}): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
     const c = coin(u, token.symbol);
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held) return { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] };
     const px = await priceOf(token.symbol);
+    const share = many ? many / held.amount : worth && px ? worth / (held.amount * px) : undefined;
+    const what = many ? `${amount(many)} ${c.short}` : `${cash(worth ?? 0)} ${CASH_SYMBOL}`;
     return {
-      text: bookTag(u, practice) + w.pickShare(c, held.amount, px === undefined ? undefined : held.amount * px),
+      text: bookTag(u, practice) + w.pickShare(c, held.amount, px === undefined ? undefined : held.amount * px, share === undefined ? '' : w.soMuch(what, share)),
       buttons: [
+        ...(share && share >= TOLD_FROM && share <= 1 ? [[{ text: `${partOf(share)}% ≈ ${what}`, data: shareButton(token.symbol, share, practice) }]] : []),
         [25, 50].map((n) => ({ text: `${n}%`, data: shareButton(token.symbol, n / 100, practice) })),
         [{ text: w.b.most, data: shareButton(token.symbol, MOST, practice) }, { text: w.b.all, data: shareButton(token.symbol, 1, practice) }],
         [{ text: w.b.back, data: 'sell' }],
@@ -151,8 +162,7 @@ export function choosing(desk: Desk) {
       : [w.planLine(c, Number(wish.spend), w.when(wish.time)), planButton(c.symbol, wish.spend, wish.time, markOf(practice))];
     return {
       text: bookTag(u, practice) + w.unsure(what) + (odd.length ? w.oddWords(odd) : '') + (byClaude ? w.readByClaude : ''),
-      buttons: [[{ text: w.b.yes, data, style: 'primary' }, { text: w.b.no, data: 'drop' }]],
-      yes: data,
+      ...yesOrNo({ text: w.b.yes, data, style: 'primary' }, { text: w.b.no, data: 'drop' }),
     };
   }
 

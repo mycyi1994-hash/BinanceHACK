@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { claim } from '../src/bot/claim.js';
+import { Store } from '../src/bot/store.js';
 
 const folders: string[] = [];
 const newFile = () => {
@@ -129,6 +130,22 @@ describe('the claim to a data file', () => {
     expect(frozen.it.lost).toBe(1);
     frozen.it.end();
     expect(readFileSync(`${file}.lock`, 'utf8')).toBe('the one that took over');
+  });
+
+  it('lost while the program stood still: its old memory is not written over what the other one has learned', async () => {
+    const file = newFile();
+    const release = await claim(file, { onLost: () => undefined, signMs: 1e9 });
+    ends.push(release);
+    const old = new Store(file);
+    old.mine = release.mine;
+    old.meet(42);
+    old.flush();
+    // The other one, before this one gets to its next sign of life.
+    writeFileSync(`${file}.lock`, 'another copy');
+    writeFileSync(file, '{"users":{"77":{}},"orders":{}}');
+    old.meet(43);
+    expect(() => old.flush()).toThrow('another copy');
+    expect(readFileSync(file, 'utf8')).toContain('"77"');
   });
 
   it('is renewed when somebody has tidied its sign away, and survives a disk that takes nothing', async () => {

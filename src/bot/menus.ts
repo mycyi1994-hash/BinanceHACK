@@ -9,7 +9,7 @@ import { type Rules, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { choosing } from './choosing.js';
 import type { Desk } from './desk.js';
 import type { UserRecord } from './records.js';
-import { type Button, type Reply, rowsThatFit, within } from './reply.js';
+import { type Button, type Reply, rowsThatFit, within, yesOrNo } from './reply.js';
 import { pastOf } from './under-way.js';
 
 /** What the phone calls done shows up in the account within a minute. After this long nobody should be told that it is about to. */
@@ -22,6 +22,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     store.update(userId, (x) => (x.lang = lang));
   }
 
+  /** It names a language and means that one, however old the button is and however often it is pressed. */
+  const otherLang = (u: UserRecord): Button => ({ text: words(u).b.otherLang, data: `lang:${lang(u) === 'ko' ? 'en' : 'ko'}` });
+
   function welcome(u: UserRecord, text?: string): Reply {
     const { b, start } = words(u);
     const create = mode === 'live' ? screen('?screen=create') : undefined;
@@ -31,7 +34,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       buttons: [
         [{ text: b.tryIt, data: 'practice:on', style: 'primary' }],
         ...(create ? [[{ text: b.openReal, webApp: create }]] : []),
-        [{ text: b.otherLang, data: 'lang' }],
+        [otherLang(u)],
       ],
     };
   }
@@ -90,7 +93,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       text: more(practice),
       buttons: [
         [{ text: b.settings, data: 'rules' }, { text: b.help, data: 'help' }],
-        [{ text: b.otherLang, data: 'lang' }, ...(practice ? [] : [{ text: b.practiceOn, data: 'practice:on' }])],
+        [otherLang(u), ...(practice ? [] : [{ text: b.practiceOn, data: 'practice:on' }])],
         [{ text: b.myData, data: 'forget' }],
         toMenu(u),
       ],
@@ -129,7 +132,8 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** "I did not understand that", with the question whether Claude may read it. */
   function offerClaude(u: UserRecord, own: Reply): Reply {
     const w = words(u);
-    return { ...own, text: own.text + w.claudeAsk, buttons: [[{ text: w.b.claudeNow, data: 'claude:now' }, { text: w.b.claudeNo, data: 'claude:off' }], ...(own.buttons ?? [])], yes: 'claude:now' };
+    const asked = yesOrNo({ text: w.b.claudeNow, data: 'claude:now' }, { text: w.b.claudeNo, data: 'claude:off' });
+    return { ...own, ...asked, text: own.text + w.claudeAsk, buttons: [...asked.buttons, ...(own.buttons ?? [])] };
   }
 
   const claudeSet = (u: UserRecord, wish: string): Reply => ({ text: wish === 'off' ? words(u).claudeOff : words(u).claudeOn(wish === 'now'), buttons: [toMenu(u)] });
@@ -259,7 +263,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const now = u.rules[rule];
     /** The one that holds now is ticked. */
     const choice = (n: number | null, text: string) => ({ text: n === now ? `✓ ${text}` : text, data: `set:${rule}:${n ?? 'off'}` });
-    return { text: w.ruleAsk[rule], buttons: [choices.map((n) => choice(n, label(n))), [choice(null, money ? w.b.noLimit : w.b.off)], [{ text: w.b.back, data: 'rules' }]] };
+    return { text: `${w.ruleAsk[rule]}\n\n${w.ruleOwn}`, buttons: [choices.map((n) => choice(n, label(n))), [choice(null, money ? w.b.noLimit : w.b.off)], [{ text: w.b.back, data: 'rules' }]], rule };
   }
 
   /** False when it cannot be set like this. */
@@ -278,9 +282,10 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   // ---------- being forgotten ----------
 
-  function askForget(u: UserRecord): Reply {
-    const { b, forgetAsk } = words(u);
-    return { text: forgetAsk, buttons: [[{ text: b.forget, data: 'forget:yes', style: 'danger' }], [{ text: b.keep, data: 'menu' }]] };
+  /** `typed`: they have answered it with a typed yes, which does not count. */
+  function askForget(u: UserRecord, typed = false): Reply {
+    const { b, forgetAsk, typedYes } = words(u);
+    return { text: `${typed ? `${typedYes(b.forget)}\n\n` : ''}${forgetAsk}`, buttons: [[{ text: b.forget, data: 'forget:yes', style: 'danger' }], [{ text: b.keep, data: 'menu' }]] };
   }
 
   /** Takes out everything kept about this person. Their money is not touched: its key was never here. */

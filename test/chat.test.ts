@@ -656,13 +656,13 @@ describe('the pages of the chat', () => {
     const [menu] = await w.press('menu');
     expect(labels(menu)).toEqual([['Buy', 'Sell'], ['Balance', 'What others see'], ['Price alerts', 'Scheduled buys'], ['Add money', 'Send'], ['Open my wallet', 'More']]);
     const [more] = await w.press('more');
-    expect(presses(more)).toEqual(['rules', 'help', 'lang', 'practice:on', 'forget', 'menu']);
+    expect(presses(more)).toEqual(['rules', 'help', 'lang:ko', 'practice:on', 'forget', 'menu']);
     expect(said(more)).toContain('Practice runs on pretend money.');
     // While practising the way back to the real money stands in the menu itself.
     await w.press('practice:on');
     expect(presses((await w.press('menu'))[0]).at(-1)).toBe('practice:off');
     const [practising] = await w.press('more');
-    expect(presses(practising)).toEqual(['rules', 'help', 'lang', 'forget', 'menu']);
+    expect(presses(practising)).toEqual(['rules', 'help', 'lang:ko', 'forget', 'menu']);
     expect(said(practising)).not.toContain('pretend money');
     // “Delete my data” only leads to the question. Nothing is gone yet.
     const [ask] = await w.press('forget');

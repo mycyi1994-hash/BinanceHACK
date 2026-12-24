@@ -120,6 +120,31 @@ describe('a question', () => {
   });
 });
 
+describe('a question about the person’s own affairs', () => {
+  it('"am I hidden?" is answered by what others see', () => {
+    all('eye', ['how well am I hidden?', 'am i really hidden', 'how anonymous am i', 'am i still private', '나 잘 숨었어?', '얼마나 잘 숨었어?', '나 얼마나 숨겨져 있어?', '들켰어?', '남이 뭘 볼 수 있어?']);
+    // LINK is a coin, too.
+    all('about private', ['could someone find me', 'can somebody link this to me', 'can this be linked to me', 'could a stranger tell it was me', '내가 한 거 티 나?']);
+    all('coin LINK', ['is link safe?', 'what is link']);
+  });
+
+  it('"did it work?" cancels nothing', () => {
+    all('about time', ['is my trade done?', 'did it work?', 'did it go through', 'is it done?', '거래 됐어?', '거래 끝났어?', '주문 완료됐나요?', '완료됐어?', '체결됐나요?']);
+    all('deposit', ['입금 됐어?', '돈 들어왔어?', 'where do I send money?', 'where should I send the USDT', '어디로 보내면 돼?', '돈 어디로 보내']);
+    // By itself it says "never mind".
+    all('cancel', ['됐어', '됐어요']);
+  });
+
+  it('gets the place where it can be seen', () => {
+    all('balance', ['what’s in my wallet?', 'is this real money?', 'is it pretend money', '진짜 돈이야?', '이거 진짜 돈이야?']);
+    all('about safe', ['is this real?', 'is this for real', '이거 진짜야?', '이거 실화냐']);
+    all('about cost', ['how much?', 'how much is it', '얼마야?', '얼마예요?']);
+    all('menu', ['start over', 'start again', 'restart', 'reset', '처음부터 다시', '다시 시작', '초기화']);
+    all('help', ['how do I use this?', 'how to use this bot', 'how does the bot work', '어떻게 작동해?', '어떻게 써?']);
+    all('no', ['nah forget it', 'no, not now', 'no, never mind']);
+  });
+});
+
 describe('something pasted', () => {
   it('names the coin of the list that lies behind an address, or in the pool behind it', () => {
     const { address } = PEPE;
@@ -341,7 +366,7 @@ describe('"yes", typed', () => {
       for (const yes of yeses) {
         const [again] = await say(yes);
         expect(store.pending(ME).map((o) => o.id), yes).toEqual([shown.card]);
-        const says = 'Please press “Approve” below. A typed yes does not count, so that nothing is traded by mistake.\n\n';
+        const says = 'Please press “Approve” below. A typed yes does not count, so that nothing happens by mistake.\n\n';
         expect([again.text.includes(says), again.text.replace(says, '')]).toEqual([true, shown.text]);
         expect([again.card, again.buttons]).toEqual([shown.card, shown.buttons]);
       }
@@ -377,8 +402,11 @@ describe('"yes", typed', () => {
     expect(said(await say('yes'))).toMatch(/^If something is waiting for your yes, please press its button/);
     const question = await say('buy pepe');
     expect(said(await say('ok'))).toBe(said(question));
-    await say('delete my data');
-    expect(said(await say('yes'))).toMatch(/^If something is waiting/);
+    const [asked] = await say('delete my data');
+    for (const typed of ['yes', 'Delete everything']) {
+      const [again] = await say(typed);
+      expect([again.text, again.buttons], typed).toEqual([`Please press “Delete everything” below. A typed yes does not count, so that nothing happens by mistake.\n\n${asked.text}`, asked.buttons]);
+    }
     expect(store.user(ME).practice).toBeDefined();
   });
 });

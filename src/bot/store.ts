@@ -67,6 +67,8 @@ export class Store extends Records {
   private outdated = false;
   /** What whoever runs the bot should know about the file as it was found. */
   readonly notice?: string;
+  /** Whether the file still is this copy's. One that was stopped for a while wakes up with an old memory, and another copy may have taken over. */
+  mine: () => boolean = () => true;
   /** Told when the disk does not take what is to be written. It is tried again every minute. */
   onTrouble: (error: unknown) => void = (e) => console.error('not saved:', e);
 
@@ -129,6 +131,7 @@ export class Store extends Records {
     clearTimeout(this.timer);
     this.timer = undefined;
     if (!this.file) return;
+    if (!this.mine()) throw new Error('another copy of this bot has taken over');
     const began = performance.now();
     const tmp = `${this.file}.tmp`;
     const text = JSON.stringify(this.data);

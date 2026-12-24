@@ -1,5 +1,6 @@
 // What the bot says: a text, with buttons under it. No chat app is named here.
 import type { Question } from '../core/orders.js';
+import type { Rules } from '../core/rules.js';
 
 /**
  * Put before a button's `data`: the answer then comes below the message the button is on, instead of
@@ -39,8 +40,11 @@ export interface Reply {
   replaces?: string;
   /** What this message asks. The next thing typed may be the answer. */
   asks?: Question;
-  /** The `data` of the button that a typed "yes" stands for. Never one that moves money. */
+  /** The `data` of the button that a typed "yes" stands for, which is never one that moves money, and of the one for "no". */
   yes?: string;
+  no?: string;
+  /** This message asks for that limit: a number typed next is the answer. */
+  rule?: keyof Rules;
   /** The message this answers gives a secret away: take it out of the chat first. If that fails, say this instead. */
   wipe?: string;
   /** Earlier messages that belong to it, by the numbers they came with. */
@@ -50,6 +54,9 @@ export interface Reply {
   /** Arrives without a sound: nothing about it is urgent. */
   quiet?: boolean;
 }
+
+/** A question with two answers. Each has its button, and each may be typed. */
+export const yesOrNo = (yes: Button, no: Button): Pick<Reply, 'yes' | 'no'> & { buttons: Button[][] } => ({ buttons: [[yes, no]], yes: yes.data, no: no.data });
 
 /** Something the bot says by itself, without having been asked. */
 export interface Word {
