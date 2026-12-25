@@ -19,7 +19,7 @@ const LINGER_MS = 12 * 3600_000;
 const UNCOUNTED_MS = 86_400_000;
 
 export function eyeView(desk: Desk) {
-  const { bookTag, clock, hasAccount, moment, o, practising, random, screen, some, store, toDeposit, toMenu, words } = desk;
+  const { bookTag, clock, hasAccount, moment, o, practising, random, screen, some, store, toDeposit, toMenu, unread, words } = desk;
 
   const trailOf = (u: UserRecord, practice: boolean): Step[] => (practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : []);
   /** What a stranger could make of that, or of a step that is only being thought of. */
@@ -32,6 +32,8 @@ export function eyeView(desk: Desk) {
     const w = words(u);
     const e = w.eye;
     const practice = practising(u);
+    const none = hasAccount(u) ? unread(u, practice, 'eye') : undefined;
+    if (none) return none;
     const trail = trailOf(u, practice);
     const verdict = judge(u, practice, undefined, trail);
     // The newest ones, and in any case the last deposit and whatever the answer below speaks of.

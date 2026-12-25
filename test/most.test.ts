@@ -71,8 +71,12 @@ describe('how much of a coin all others have there', () => {
       const own = [{ on: NOW - 5 * DAY, step: came(0, 1000) }, ...Array.from({ length: 4 }, () => ({ on: NOW - chance() * 4 * DAY, step: chance() < 0.5 ? buy(0, 10 + chance() * 100, 1e6) : came(0, 10 + chance() * 300) }))];
       for (const o of own) o.step.at = Math.min(NOW, o.on + chance() * 90_000);
       const mine = (t: number) => addedUp(own.filter((o) => o.on <= t).map((o) => o.step))('USDT');
-      const marks: Mark[] = Array.from({ length: 60 }, (_, i) => NOW - (59 - i) * 2 * HOUR).map((at) => ({ at, total: 1, there: { USDT: others(at) + mine(at) } }));
-      const when = NOW - chance() * 4 * DAY;
+      // It matters most right around one of the own steps, so every other time a mark stands there.
+      const [near] = [...own].sort(() => chance() - 0.5);
+      const close = near.on + (chance() * 2 - 1) * MIN;
+      const grid = Array.from({ length: 60 }, (_, i) => NOW - (59 - i) * 2 * HOUR);
+      const marks: Mark[] = [...grid, ...(round % 2 ? [close] : [])].filter((at) => at <= NOW).sort((a, b) => a - b).map((at) => ({ at, total: 1, there: { USDT: others(at) + mine(at) } }));
+      const when = round % 2 ? Math.min(close, NOW) : NOW - chance() * 4 * DAY;
       const said = othersHad(marks, 'USDT', when, own.map((o) => o.step), mine(NOW));
       if (said === undefined) continue;
       known += 1;
@@ -90,6 +94,8 @@ describe('how much of a coin all others have there', () => {
 
 describe('a sum that hardly anybody else can have', () => {
   it('is counted in people: so many can have had that much each, and no more', () => {
+    // Computers get 0.3 / 0.1 slightly wrong.
+    expect(ableToGive(0.1, 0.3)).toBe(3);
     expect([10, 100, 184, 184.1, 1840, 1840.1].map((n) => ableToGive(n, 1840))).toEqual([184, 18, 10, 9, 1, 0]);
     expect(FEW).toBe(10);
     expect([11, 10, 9, 1, 0].map((n) => mostTie(n))).toEqual([undefined, undefined, { level: 'possible', clue: 'most', able: 9 }, { level: 'possible', clue: 'most', able: 1 }, { level: 'easy', clue: 'most', able: 0 }]);
@@ -121,16 +127,22 @@ describe('a sum that hardly anybody else can have', () => {
   });
 
   it('is tied to whatever is enough for it: one purchase, or only several together', () => {
-    const linked = (steps: Step[], paid: { symbol: string; amount: number }) => [...assess(steps, NOW, { marks: counted(steps, THEIRS), plan: { kind: 'trade', paid } })!.way];
+    /** All others together have 15 million PEPE. */
+    const sale = (steps: Step[], paid: { symbol: string; amount: number }) => {
+      const { level, way } = assess(steps, NOW, { marks: counted(steps, { ...THEIRS, PEPE: 15e6 }), plan: { kind: 'trade', paid } })!;
+      return [level, ...way.flatMap((l) => [l.tie.clue, l.earlier.paid?.amount ?? 'in'])];
+    };
     // Two deposits of 1,500 USDT each. Nobody else has 2,000, so both of them are this person's.
-    expect(linked([came(9 * DAY, 1500), came(8 * DAY, 1500)], usdt(2000))[0].tie.clue).toBe('most');
+    expect(sale([came(9 * DAY, 1500), came(8 * DAY, 1500)], usdt(2000))).toEqual(['easy', 'most', 'in']);
     // Of the two purchases one alone holds that many coins. It was minutes after the deposit.
-    const two = [came(9 * DAY, 400), buy(9 * DAY - 5 * MIN, 100, 25e6), buy(3 * DAY, 20, 5e6)];
-    const [first, second] = linked(two, pepe(21e6));
-    expect([first.tie.clue, first.earlier.paid!.amount, second.earlier.kind]).toEqual(['most', 100, 'in']);
+    const [first, second] = [buy(9 * DAY - 5 * MIN, 100, 25e6), buy(3 * DAY, 20, 5e6)];
+    expect(sale([came(9 * DAY, 400), first, second], pepe(21e6))).toEqual(['easy', 'most', 100, 'soon', 'in']);
+    // The other way round it is the well hidden one. The small one may be anybody's, but it is the same coin.
+    expect(sale([came(9 * DAY, 400), { ...second, at: first.at }, { ...first, at: second.at }], pepe(21e6))).toEqual(['possible', 'coin', 20, 'soon', 'in']);
+    // Whoever bought more than all others have there gave himself away with that alone, even if he sells more than that now.
+    expect(sale([came(9 * DAY, 400), buy(9 * DAY - 5 * MIN, 32, 8e6), buy(3 * DAY, 64, 16e6)], pepe(21e6))).toEqual(['possible', 'coin', 32, 'soon', 'in']);
     // Neither holds enough: they must be by one person, so either leads there.
-    const small = [came(9 * DAY, 400), buy(9 * DAY - 5 * MIN, 40, 10e6), buy(3 * DAY, 48, 12e6)];
-    expect(linked(small, pepe(21e6)).map((l) => l.tie.clue)[0]).toBe('most');
+    expect(sale([came(9 * DAY, 400), buy(9 * DAY - 5 * MIN, 40, 10e6), buy(3 * DAY, 48, 12e6)], pepe(21e6))).toEqual(['easy', 'most', 40, 'soon', 'in']);
   });
 
   it('leads nowhere when what can be seen to have come in was less', () => {

@@ -266,6 +266,7 @@ describe('sentences that are easy to misread', () => {
   it('may have the number and the coin written together, but no Latin word is ever taken apart', () => {
     table([
       ['buy 10pepe', 'buy PEPE 10'], ['buy pepe10', 'buy PEPE 10'], ['buy $10pepe', 'buy PEPE 10'], ['페페10달러사', 'buy PEPE 10'],
+      ['buy10pepe', 'buy PEPE 10'], ['buy10 pepe', 'buy PEPE 10'], ['buy$10 pepe', 'buy PEPE 10'], ['sell50%pepe', 'sell PEPE 0.5'],
       ['buy 10 pepepepe', '? no-token pepepepe'], ['buy 10 pepeusdt', '? no-token pepeusdt'], ['buy 10 pepebnb', '? no-token pepebnb'], ['buy 10 superpepe', '? no-token superpepe'],
     ]);
   });

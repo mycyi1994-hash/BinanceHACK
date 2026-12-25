@@ -4,7 +4,7 @@
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
 import { type Leg, CASH_SYMBOL, isNameless } from '../core/config.js';
-import { type Step, addedUp, missingIn, recent } from '../core/trail.js';
+import { type Step, addedUp, missingIn, recent, remember } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Going, Order, Stand, UserRecord } from './records.js';
 
@@ -15,7 +15,7 @@ export interface Word extends Omit<Going, 'state' | 'since' | 'unasked' | 'misse
 
 /** The clocks of the chain, of this server and of the phone may differ by this much. */
 export const CLOCKS_MS = 60_000;
-/** Steps kept per person. Those still on their way are always among the newest. */
+/** Steps kept per person. */
 const KEEP = 20;
 /** A step this long after an announcement is another one, even if everything else in it is the same. */
 const LATEST_MS = 86_400_000;
@@ -23,6 +23,11 @@ const LATEST_MS = 86_400_000;
 const LISTED_MS = 10 * 60_000;
 /** How long the bot waits for the chain to show a step that is in this state. */
 const PATIENCE_MS: Partial<Record<Stand, number>> = { handed: 10 * 60_000, going: 10 * 60_000, unknown: 30 * 60_000, done: 30 * 60_000 };
+/** The newest ones. One that is still on its way stays, however many payments have come in since. */
+function newest(all: Going[]): Going[] {
+  const over = new Set(all.filter((g) => PATIENCE_MS[g.state] === undefined).slice(0, Math.max(0, all.length - KEEP)));
+  return all.filter((g) => !over.has(g));
+}
 /** From which states a word of the phone still moves a step on. */
 const MOVES: Record<Word['state'], Stand[]> = {
   handed: [],
@@ -87,7 +92,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
     }
     g.state = to;
     g.since = clock();
-    if (!x.going?.includes(g)) x.going = [...(x.going ?? []), g].slice(-KEEP);
+    if (!x.going?.includes(g)) x.going = newest([...(x.going ?? []), g]);
     if (!g.order) return;
     store.updateOrder(g.order, (o) => {
       o.status = ORDER[to];
@@ -100,7 +105,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
     g.hash = s.hash;
     turn(x, g, 'seen', x.going?.includes(g) ? g.state : undefined);
     const step = stepOf(g, s);
-    x.trail = recent([...(x.trail ?? []).filter((y) => y.hash !== s.hash), step]);
+    x.trail = remember(x.trail, step);
     return step;
   }
 
@@ -187,19 +192,24 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
   /**
    * Whether `s` shows only a part of `g`, of which the phone has told the whole: not what was paid
    * for it, or not what came back, be it the coin or the change. (A record is used up as a whole,
-   * and what is left of it comes back as a new one.)
+   * and what is left of it comes back as a new one.) Money that came in, or that is really gone, can
+   * look the same. So nothing is held back for long, and not at all if another step was announced
+   * that is just this.
    */
-  function partly(s: Step, g: Going): boolean {
+  function partly(u: UserRecord, s: Step, g: Going): boolean {
     const left = leaving(g);
-    if (!left || !fits({ ...s, paid: left, got: s.got ?? g.got }, g)) return false;
-    if (!s.paid) return true;
+    if (!left) return false;
+    const waits = g.state !== 'seen' && g.state !== 'failed' && clock() - s.at < LISTED_MS && (announced(u, s) ?? g) === g;
+    const whole = fits({ ...s, paid: left, got: s.got ?? g.got }, g);
+    // What came back of a payment is only its change.
+    if (!s.paid) return whole || (waits && !g.got && s.got?.symbol === left.symbol && s.at >= g.at - CLOCKS_MS);
     const noCoin = !!g.got && !s.got && s.paid.amount >= left.amount * (1 - 1e-4);
     const noChange = g.leaves !== undefined && s.paid.amount > left.amount * (1 + 1e-4);
-    return s.paid.symbol === left.symbol && (noCoin || noChange) && g.state !== 'seen' && g.state !== 'failed' && clock() - s.at < LISTED_MS;
+    return whole && waits && s.paid.symbol === left.symbol && (noCoin || noChange);
   }
 
   /** Then a part of the account's past is missing in this reading. What was paid would seem to be still there, or all of it gone. */
-  const halfShown = (u: UserRecord, steps: Step[]): boolean => missingIn(u.trail ?? [], steps).some((s) => (u.going ?? []).some((g) => partly(s, g)));
+  const halfShown = (u: UserRecord, steps: Step[]): boolean => missingIn(u.trail ?? [], steps).some((s) => (u.going ?? []).some((g) => partly(u, s, g)));
 
   /**
    * The chain shows a step, and from here on it is certain. `g`: what was announced of it. Returns

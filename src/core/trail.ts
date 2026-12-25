@@ -47,7 +47,11 @@ export function recent(steps: Step[], keep = KEEP): Step[] {
   return [{ ...all[from], ...(forgotten && { gone: forgotten }) }, ...kept.slice(1)];
 }
 
-export const remember = (trail: Step[] | undefined, step: Step): Step[] => recent([...(trail ?? []), step]);
+/** Takes in more steps. One that the trail knows already, perhaps only by half, is replaced. */
+export function remember(trail: Step[] | undefined, ...steps: Step[]): Step[] {
+  const again = new Set(steps.map((s) => s.hash));
+  return recent([...(trail ?? []).filter((s) => !s.hash || !again.has(s.hash)), ...steps]);
+}
 
 /**
  * What the account did, by its own records, that its trail does not know yet, or knows only by half:

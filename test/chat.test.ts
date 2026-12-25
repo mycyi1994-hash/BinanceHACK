@@ -68,6 +68,25 @@ describe('the receipt of a sale', () => {
     expect(said(only(w))).toContain(`${receipt('sale', '750,000 PEPE', '15 USDT, −50% compared with what you paid')}`);
   });
 
+  it('counts what the coins had cost that went for the fee, by the phone’s word and by the chain’s', async () => {
+    // 505,000 of the million leave the account. They had cost 20.20 USDT.
+    const yes = { fee: 5_000, brings: 22 };
+    const sale = receipt('sale', '500,000 PEPE', '22 USDT, +8.9% compared with what you paid');
+    const open = await holding();
+    const id = await open.order('sell half pepe');
+    await open.tell(open.phone.send(id, yes));
+    open.came();
+    await open.tell(open.phone.say(id, { state: 'done', hash: HASH }));
+    expect(said(only(open))).toContain(sale);
+    const closed = await holding();
+    const other = await closed.order('sell half pepe');
+    closed.phone.take(other, yes);
+    closed.wait(MINUTE);
+    closed.account.trade(...closed.phone.trade(other));
+    await closed.read();
+    expect(said(only(closed))).toContain(sale);
+  });
+
   it('goes by what the chain showed before the sale when the screen was closed', async () => {
     const w = await holding();
     const sell = async (words: string, brings: number) => {

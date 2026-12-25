@@ -163,6 +163,22 @@ describe('reading an account with its view-only keys', () => {
     expect(steps[1].paid!.amount).toBeCloseTo(10.05, 9);
   });
 
+  it('tries a record that does not open a few times, and then no more: nobody can keep a phone busy with them', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const make = await minting(keyring);
+    const [came, junk] = [make('USDT', '50', 1), { ...make('USDT', '1', 2), payload: '0x00' as Hex }];
+    const indexer = serving({ records: async () => [came, junk], spent: async () => [] });
+    const opened: Opened = new Map();
+    const read = async () => {
+      const { unspent } = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain, { opened });
+      return [unspent.length, opened.get(junk.payload)];
+    };
+    expect([await read(), await read(), await read(), await read(), await read()]).toEqual([[1, 1], [1, 2], [1, 3], [1, 3], [1, 3]]);
+    // Money that did not open in a bad moment is found in the next one.
+    opened.set(came.payload, 2);
+    expect(await read()).toEqual([1, 3]);
+  });
+
   it('takes an account for empty whose key was handed over a moment ago and is not known yet, but no trouble for that', async () => {
     const keyring = keyringFromSeed(newSeed());
     const read = (...refusals: number[]) => {
@@ -383,9 +399,15 @@ describe('a step of which the reading server shows only what it brought, and not
     return {
       store, chat, trouble, read, word,
       trades: () => engine.totals().trades,
-      gift: () => (listed = [came, make('USDT', '7', 3)]),
+      pass: (minutes: number) => void (now += minutes * MINUTE),
+      gift: (coin = 'USDT', amount = '7') => {
+        const [gift] = (listed = [make(coin, amount, 3), ...listed]);
+        return gift;
+      },
       arrives: () => (listed = [came, ...made]),
       marks: () => (used = [{ tag: came.tag, transaction_hash: tx(2).hash, timestamp: began / 1000 }]),
+      /** Somebody uses this one up. */
+      takes: ({ tag }: Made) => (used = [...used, { tag, transaction_hash: tx(4).hash, timestamp: now / 1000 }]),
     };
   }
 
@@ -447,6 +469,116 @@ describe('a step of which the reading server shows only what it brought, and not
     marks();
     expect(await read(1)).toEqual([true, 39.95]);
     expect(chat).toEqual([]);
+  });
+
+  it('is no money that came in when it is the change of a payment on its way', async () => {
+    for (const state of ['handed', 'going', 'unknown', 'done']) {
+      const { store, chat, read, word, arrives, marks } = await setup('pays');
+      word({ state });
+      arrives();
+      for (const minutes of [0, 1, 6]) expect(await read(minutes), state).toEqual([false, 50]);
+      marks();
+      expect(await read(1), state).toEqual([true, 39.95]);
+      expect(store.user(7).trail, state).toMatchObject([{ kind: 'in' }, { kind: 'out', paid: { amount: 10 } }]);
+      expect(store.user(7).trail![1].got, state).toBeUndefined();
+      expect(chat.join(), state).not.toContain('Now in your hidden account');
+    }
+    // If nothing more comes, somebody has sent it.
+    const { chat, read, word, arrives } = await setup('pays');
+    word();
+    arrives();
+    expect([await read(9), await read(2)]).toEqual([[false, 50], [true, 89.95]]);
+    expect(chat.join()).toContain('39.95 USDT');
+  });
+
+  it('is money that came in, and told at once, when no payment is open any more, or when it is another coin', async () => {
+    const through = await setup('pays');
+    through.word({ state: 'done', hash: tx(2).hash });
+    through.arrives();
+    through.marks();
+    expect(await through.read()).toEqual([true, 39.95]);
+    through.gift();
+    expect(await through.read(1)).toEqual([true, 46.95]);
+    expect(through.chat.join()).toContain('7 USDT');
+
+    const failed = await setup('pays');
+    failed.word();
+    failed.word({ state: 'failed' });
+    failed.gift();
+    expect(await failed.read(1)).toEqual([true, 57]);
+
+    const open = await setup('pays');
+    open.word();
+    open.gift('PEPE', '1000000');
+    expect(await open.read(1)).toEqual([true, 50]);
+    expect(open.store.user(7).positions).toMatchObject([{ symbol: 'PEPE', amount: 1_000_000 }]);
+
+    // It was there before the payment began.
+    const before = await setup('pays');
+    before.gift();
+    before.pass(3);
+    before.word({ ago: 0 });
+    expect(await before.read()).toEqual([true, 57]);
+  });
+
+  it('is whole when only an older phone has not said that the fee left with it', async () => {
+    const { store, read, word, arrives, marks } = await setup();
+    word({ leaves: undefined });
+    arrives();
+    marks();
+    expect(await read()).toEqual([true, 39.95]);
+    expect(store.user(7).positions).toMatchObject([{ symbol: 'PEPE', amount: 2_300_000 }]);
+  });
+
+  it('is not half of what the phone has told when it is another transaction, or another coin: that is said at once', async () => {
+    const other = await setup();
+    other.word({ state: 'done', hash: tx(9).hash });
+    other.marks();
+    expect(await other.read()).toEqual([true, 0]);
+
+    const { store, read, word, gift, takes } = await setup();
+    const coins = gift('PEPE', '1000000');
+    expect(await read(1)).toEqual([true, 50]);
+    expect(store.user(7).positions).toHaveLength(1);
+    word({ ago: 0 });
+    takes(coins);
+    await read(1);
+    expect(store.user(7).positions).toEqual([]);
+  });
+
+  it('is no alarm the other way round either: what was used up is marked, and what it brought is not there yet', async () => {
+    for (const what of ['buys', 'pays'] as const) {
+      for (const state of ['going', 'done'] as const) {
+        const { store, chat, trouble, read, word, arrives, marks } = await setup(what);
+        word({ state, ...(state === 'done' && { hash: tx(2).hash }) });
+        marks();
+        // 50 USDT seem to have left the account, and the phone has spoken of ten.
+        for (const minutes of [0, 1, 6]) expect(await read(minutes), `${what}, ${state}`).toEqual([false, 50]);
+        expect([chat, trouble], `${what}, ${state}`).toEqual([[], []]);
+        arrives();
+        expect(await read(1), `${what}, ${state}`).toEqual([true, 39.95]);
+        expect(store.user(7).trail, `${what}, ${state}`).toMatchObject([{ kind: 'in' }, what === 'buys' ? { kind: 'trade', paid: { amount: 10 }, got: { amount: 2_300_000 } } : { kind: 'out', paid: { amount: 10 } }]);
+        expect(chat.filter((t) => /Did you send/.test(t)), `${what}, ${state}`).toEqual([]);
+      }
+    }
+  });
+
+  it('is not half of a purchase of everything when everything was sent away instead', async () => {
+    const all = { paid: { symbol: 'USDT', amount: 49.95 }, leaves: 50 };
+    // The purchase got no answer. Then the phone tells of a payment, and that is what the chain shows.
+    const told = await setup();
+    told.word({ ...all, state: 'unknown' });
+    told.word({ ...all, id: 'step-2', got: undefined, open: true, state: 'done', hash: tx(2).hash });
+    told.marks();
+    expect(await told.read()).toEqual([true, 0]);
+    expect(told.chat).toEqual([]);
+    // Nobody has told of it: that may be somebody else, and the person has to hear of it soon.
+    const stolen = await setup();
+    stolen.word({ ...all, state: 'unknown' });
+    stolen.marks();
+    for (const minutes of [0, 5, 4]) expect(await stolen.read(minutes)).toEqual([false, 50]);
+    expect(await stolen.read(2)).toEqual([true, 0]);
+    expect(stolen.chat).toEqual([expect.stringContaining('Did you send this money?')]);
   });
 
   it('is something else than money of which the phone has said that it comes in: that is believed at once', async () => {

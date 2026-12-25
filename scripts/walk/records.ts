@@ -52,6 +52,8 @@ const nameOf = (r: EncodedResource) => `${r.nonce}:${r.randSeed}`;
 const lasts = (r: EncodedResource) => !r.isEphemeral && r.quantity > 0n;
 const usedBy = (body: any) => fromWire(body).resources.flatMap((r) => ('consumed' in r && lasts(r.consumed.resource) ? [r.consumed] : []));
 const madeBy = (body: any) => fromWire(body).resources.flatMap((r) => ('created' in r && lasts(r.created.resource) ? [r.created] : []));
+/** How many hidden records a request uses up and makes. */
+export const recordsIn = (body: any): number => usedBy(body).length + madeBy(body).length;
 
 /** The transaction that brought everything an account starts with. Nobody is shown it: `before` tells instead how the account came to what it has. */
 export const START = '0xstart';
@@ -69,9 +71,13 @@ export class HiddenRecords {
   private used = new Set<string>();
   /** The same as the reading server knows it, which may be later: the marks on the chain. */
   private marks = new Map<string, Moment>();
+  /** The finished requests of which it does not yet know what they have used up, and what they have made. */
+  private unmarked: Array<{ request: Request; moment: Moment }> = [];
   private unlisted: Array<{ request: Request; moment: Moment }> = [];
-  /** While true, the reading server has not yet read what was finished in the meantime. */
-  behind = false;
+  /** While true, the reading server has not yet read what was finished in the meantime. "half": it knows what has been used up, but not yet what was made. */
+  behind: boolean | 'half' = false;
+  /** While false, it says that it is still reading the past of whoever asks, and lists nothing. */
+  synced = true;
 
   /** `holds`: what every account that turns up starts with; a coin that is on no list goes by its contract. `before`: what it did to get there. */
   constructor(private holds: Array<[symbol: string, amount: string]>, private before: Step[]) {}
@@ -95,7 +101,8 @@ export class HiddenRecords {
   /** AnomaPay's reading server. `key`: the secret one that a question comes with. No answer: it does not know that key. */
   async says(path: string, key: string | null, body?: any): Promise<unknown> {
     await ready();
-    if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) this.settle(request, moment);
+    if (this.behind !== true) for (const { request, moment } of this.unmarked.splice(0)) for (const r of usedBy(request.body)) this.marks.set(markOf(r).toHex(), moment);
+    if (!this.behind) for (const { request, moment } of this.unlisted.splice(0)) this.list(request, moment);
     const finderOf = (secret: string) => bytesToHex(KeyPair.derivePublicKey(hexToBytes(secret as Hex) as Uint8Array<ArrayBuffer>));
     if (path === '/add_key') {
       if (finderOf(body.secret_key) !== body.public_key) throw new Error('The wallet has handed over two keys that do not belong together');
@@ -106,10 +113,10 @@ export class HiddenRecords {
       return [{ chain_id: chain.chainId, nullifiers }];
     }
     if (!key || !this.handed.has(key)) return undefined;
-    if (path === '/sync-status') return [{ chain_id: chain.chainId, synced: true, delay: 0 }];
+    if (path === '/sync-status') return [{ chain_id: chain.chainId, synced: this.synced, delay: 0 }];
     if (path !== '/tags') throw new Error(`Nobody has said what AnomaPay's reading server answers to ${path}`);
     const finder = finderOf(key);
-    const resources = this.kept.filter((r) => r.finder === finder).map((r) => ({ resource_payload: { blob: r.written }, transaction_hash: r.made.hash, transaction_timestamp: r.made.at }));
+    const resources = this.kept.filter((r) => this.synced && r.finder === finder).map((r) => ({ resource_payload: { blob: r.written }, transaction_hash: r.made.hash, transaction_timestamp: r.made.at }));
     return { resources: [{ chain: chain.chainId, resources }] };
   }
 
@@ -151,14 +158,15 @@ export class HiddenRecords {
 
   /** The request has gone through. Returns how much it took out of the ordinary deposit address. */
   finish(request: Request, at: number): bigint {
-    this.unlisted.push({ request, moment: { hash: request.hash, at: Math.floor(at / 1000) } });
+    const done = { request, moment: { hash: request.hash, at: Math.floor(at / 1000) } };
+    this.unmarked.push(done);
+    this.unlisted.push(done);
     for (const r of usedBy(request.body)) this.used.add(nameOf(r.resource));
     return request.body.resources.reduce((sum: bigint, r: any) => (r.consumed?.witnessData?.TokenTransferEphemeralWrap ? sum + BigInt(r.consumed.resource.quantity) : sum), 0n);
   }
 
-  /** The reading server gets to a finished request: what it has used up, and what it has made for whom. */
-  private settle({ body }: Request, moment: Moment): void {
-    for (const r of usedBy(body)) this.marks.set(markOf(r).toHex(), moment);
+  /** The reading server has found what a finished request has made, and for whom. */
+  private list({ body }: Request, moment: Moment): void {
     for (const { resource, witnessData } of madeBy(body)) {
       const names = witnessData.TokenTransferPersistent!;
       const finder = bytesToHex(publicKey(names.receiverDiscoveryPublicKey));

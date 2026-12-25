@@ -139,7 +139,8 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
       case 'failed':
         return [{ text: w.failed(c, order.side, reason), buttons: [[{ text: w.b.again, data: sameAgain(u, order), style: 'primary' }], onwards], ...card }];
       case 'done':
-        return [{ ...done(u, order.side, order.symbol, said.paid!.amount, said.got!.amount, { first, hash: word.hash, cost: order.cost }), ...card }];
+        // Also what went for the fee had cost something.
+        return [{ ...done(u, order.side, order.symbol, said.paid!.amount, said.got!.amount, { first, hash: word.hash, cost: order.cost && (order.cost * (said.leaves ?? said.paid!.amount)) / Number(order.sellAmount) }), ...card }];
       default:
         // Found again after a long silence: the chat has been told before that it is on its way.
         return open ? [{ text: w.sent(c, order.side), ...card }] : [];

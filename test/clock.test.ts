@@ -90,6 +90,40 @@ describe('the time on a phone', () => {
     }
   });
 
+  it('makes nothing old as long as nobody has said what time it is: a phone may be hours ahead', async () => {
+    const LOCK = 10 * 60_000;
+    const written = truth();
+    await pass(60_000);
+    server.answers = 'broken';
+    const clock = await open();
+    setOff(3 * HOUR);
+    // As long as nobody has asked, the phone's own clock counts.
+    expect(clock.isPast(written, LOCK)).toBe(true);
+    void clock.checkClock();
+    expect(clock.isPast(written, LOCK)).toBe(false);
+    await pass(80);
+    expect(clock.isPast(written, LOCK)).toBe(false);
+    server.answers = 'time';
+    await pass(31_000);
+    clock.now();
+    await pass(80);
+    expect(clock.isPast(written, LOCK)).toBe(false);
+    await pass(LOCK);
+    expect(clock.isPast(written, LOCK)).toBe(true);
+  });
+
+  it('does not keep anything waiting for ever: what this page has lived through is past in any case', async () => {
+    server.answers = 'broken';
+    const clock = await open();
+    const opened = performance.now();
+    const written = truth();
+    void clock.checkClock();
+    await pass(9 * 60_000);
+    expect(clock.isPast(written, 10 * 60_000)).toBe(performance.now() >= 10 * 60_000);
+    await pass(60_001);
+    expect([clock.isPast(written, 10 * 60_000), performance.now() - opened > 10 * 60_000]).toEqual([true, true]);
+  });
+
   it('is asked for once at a time, of the page’s own server, with nothing about this phone in the question', async () => {
     const clock = await open();
     setOff(-3 * HOUR);

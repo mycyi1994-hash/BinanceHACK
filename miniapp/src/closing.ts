@@ -38,9 +38,15 @@ export function titleOf(w: What): string {
   }
 }
 
+/** It may have gone out all the same, or may still do so. */
+export const isUnclear = (error: unknown): boolean => isTrouble(error, 'lateMaybe', 'oneOfTwo');
+/** Whether the same is offered once more. An order that AnomaPay had and turned down is over for the chat too. And what may have gone out must not go out twice. */
+export const mayRepeat = ({ order, accepted, end }: Job): boolean => !(order && accepted) && !(end && !end.ok && isUnclear(end.error));
+
 /** "PEPE was not bought" */
-export function failedOf(w: What): string {
+export function failedOf(w: What, error?: unknown): string {
   const f = t().failed;
+  if (isUnclear(error)) return f.unclear(nameOf(givenOf(w)));
   switch (w.kind) {
     case 'buy': return f.buy(nameOf(w.got));
     case 'sell': return f.sell(nameOf(w.paid));
@@ -155,7 +161,7 @@ export function reportEnd(j: Job): void {
   if (end.ok) return quietly(tell(j, { state: 'done', hash: end.hash }));
   const { error, pending } = end;
   // This phone has given up waiting, which proves nothing. The bot goes on looking for it.
-  if (isTrouble(error, 'vanished')) return;
+  if (isTrouble(error, 'vanished') || isUnclear(error)) return;
   // AnomaPay has said no at once.
   if (j.order && !pending && !j.accepted && !isTrouble(error, 'overtaken')) return giveBack(j);
   quietly(tell(j, { state: pending ? 'unknown' : 'failed', arrived: j.accepted, reason: textOf(reassure(error, state.lang, 'step', false)) }));
@@ -166,7 +172,7 @@ function writeDown(j: Job): void {
   const { what: w, end } = j;
   if (!end?.ok) return;
   const fee = j.fee === undefined || w.kind === 'add' ? undefined : { symbol: givenOf(w).symbol, amount: j.fee };
-  const common = { of: j.account && tailOf(j.account), at: end.at, fee, ...(end.seconds && { seconds: end.seconds }) };
+  const common = { of: j.account && tailOf(j.account), step: j.id, at: end.at, fee, ...(end.seconds && { seconds: end.seconds }) };
   if (w.kind === 'add') return writeNote(end.hash, { kind: 'deposit', ...common });
   const noted = { ...common, paid: givenOf(w).amount };
   if ('paid' in w) writeNote(end.hash, { kind: 'trade', ...noted });

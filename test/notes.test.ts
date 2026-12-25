@@ -1,6 +1,6 @@
 // What the phone remembers of its own steps beyond what the account's records can tell.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropNotes, inPublic, movedIn, noteOf, paidBefore, writeNote } from '../miniapp/src/notes.js';
+import { dropNotes, inPublic, movedIn, noteFor, noteOf, paidBefore, writeNote } from '../miniapp/src/notes.js';
 import type { Step } from '../src/core/trail.js';
 
 const usdt = (amount: number) => ({ symbol: 'USDT', amount });
@@ -48,6 +48,18 @@ describe('the notes of this phone', () => {
     const past: Step[] = [out('0x01', 1), out('0x02', 2), out('0x03', 3), out('0x04', 4), { kind: 'in', at, hash: '0x05', got: usdt(5) }, out('0x99', 6), out(undefined, 7)];
     expect(paidBefore(inPublic(past)).map(({ to, step }) => [to, step.hash, step.paid])).toEqual([[shop.toLowerCase(), '0x03', usdt(7)], [hidden, '0x02', usdt(5)]]);
     expect(paidBefore([])).toEqual([]);
+  });
+
+  it('of a payment between two accounts on this phone are the payer’s: the other one has sent nothing, and has paid no fee', () => {
+    writeNote('0x01', { kind: 'hidden', at, of: 'one', to: 'the-other-account', fee: usdt(0.05), paid: 5, seconds: 40 });
+    const [paid, got]: Step[] = [{ kind: 'out', at, hash: '0x01', paid: usdt(5.05) }, { kind: 'in', at, hash: '0x01', got: usdt(5) }];
+    expect(paidBefore(inPublic([paid])).map(({ to }) => to)).toEqual(['the-other-account']);
+    expect(paidBefore(inPublic([got]))).toEqual([]);
+    expect(noteFor(paid)).toEqual(noteOf('0x01'));
+    expect(noteFor(got)).toEqual({ kind: 'hidden', at });
+    // A deposit has no receiver, and its note is the account's own.
+    writeNote('0x02', { kind: 'deposit', at, seconds: 60 });
+    expect(noteFor({ kind: 'in', at, hash: '0x02', got: usdt(5) })).toMatchObject({ kind: 'deposit', seconds: 60 });
   });
 
   it('remember that money was moved out of an ordinary address before, and out of whose', () => {

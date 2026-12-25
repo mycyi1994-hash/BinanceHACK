@@ -17,6 +17,10 @@ export const bar = (width?: number) => barOf(t().paper.hidden, width);
 export const open = (text: string) => `<span class="open">${text}</span>`;
 /** A grey shimmer where a value is still on its way. */
 export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i>`;
+/** The same for a whole screen that can say nothing yet. */
+export const wheel = '<i class="wheel" aria-hidden="true"></i>';
+/** What a screen that says one thing is about. Never a coin with nothing on it: that is one that others cannot see. */
+export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name, 30, 2.6)}</span>`;
 
 /**
  * A page of the public record, as everybody else gets it. `naked`: the way an ordinary bot leaves

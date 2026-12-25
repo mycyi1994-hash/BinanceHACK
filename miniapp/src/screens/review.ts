@@ -36,7 +36,7 @@ export type Ask =
   | { order: OrderView; until: number; again: Screen };
 
 /** A fee above this share of the trade gets a word of warning, and the share from which it is small. */
-const HIGH_FEE = 0.05;
+export const HIGH_FEE = 0.05;
 const FINE_FEE = 0.03;
 /** Worse than the market price by this share: a word of warning, and from the second one on a second yes. */
 const WORSE = 0.03;
@@ -143,8 +143,8 @@ export const review = (ask: Ask): Screen => () => {
   let said = '';
   /** The person's own limit that this buy goes over, in the bot's words. The bot looks after an order from the chat itself. */
   let over = '';
-  /** The person has said that they want it all the same. */
-  let sure = false;
+  /** Of what, the person has said that they want it all the same. */
+  let agreed: string[] = [];
   /** How many others there are, as soon as that is known. Nobody has to wait for it with the yes. */
   let counted: { marks?: Mark[] } | undefined;
   /** What a stranger could make of this step. */
@@ -160,10 +160,14 @@ export const review = (ask: Ask): Screen => () => {
     return `<span class="num${g >= MUCH_WORSE ? ' down' : g >= WORSE ? ' mid' : ''}">${Math.abs(g) < SAME ? w.asMarket : w.vs(`${g > 0 ? '−' : '+'}${share(Math.abs(g))}`)}</span>`;
   };
 
-  function warnings(d: Prepared): string[] {
+  /** How much less comes back than the chat has shown, as a share. */
+  const less = () => {
     const promised = Number(order?.expected ?? 0);
-    const less = promised > 0 ? 1 - d.received / promised : 0;
-    const [price, much] = gap() >= WORSE ? [w.gap(share(gap())), gap() >= MUCH_WORSE] : less >= WORSE ? [w.worse(share(less)), true] : ['', false];
+    return p && promised > 0 ? 1 - p.received / promised : 0;
+  };
+
+  function warnings(d: Prepared): string[] {
+    const [price, much] = gap() >= WORSE ? [w.gap(share(gap())), gap() >= MUCH_WORSE] : less() >= WORSE ? [w.worse(share(less())), true] : ['', false];
     const part = d.feeGiven / d.given;
     const fine = Math.ceil(((side === 'buy' ? d.given : d.received) * part) / FINE_FEE);
     const fee = part > HIGH_FEE ? w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`, share(FINE_FEE)) : '';
@@ -214,18 +218,21 @@ export const review = (ask: Ask): Screen => () => {
     const none = !p && said !== '';
     // Read out once the numbers are there, not while they are on their way.
     for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
-    page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck}</p>`);
+    page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck(share(SLIP))}</p>`);
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
     page.fill('rows', none ? '' : group([kv(w.fee, p ? dotted(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '']));
     page.hide('paper', none);
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();
   };
+  /** What speaks against it so much that one yes is not enough. A yes to going over one's limit is none to a bad price. */
+  const doubts = () => [over ? 'limit' : '', Math.max(gap(), less()) >= MUCH_WORSE ? 'price' : ''].filter((why) => why && !agreed.includes(why));
   /** What the buttons are for now that there is a price. */
   const ready = () => {
-    if ((gap() < MUCH_WORSE && !over) || sure) return yes(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
+    const open = doubts();
+    if (!open.length) return yes(side === 'buy' ? w.okBuy : w.okSell, 'go', approve);
     doubt(() => {
-      sure = true;
+      agreed.push(...open);
       ready();
     });
   };
@@ -281,7 +288,9 @@ export const review = (ask: Ask): Screen => () => {
       if (!quoteIsFresh(seen.quote, seen.at, now())) {
         const d = await take(renew(money, seen));
         if (!page.live) return;
-        if (d.received < seen.received * (1 - SLIP) || (gap() >= MUCH_WORSE && !sure)) {
+        if (d.received < seen.received * (1 - SLIP) || doubts().length) {
+          // The yes was to another price.
+          agreed = agreed.filter((why) => why !== 'price');
           said = remark('alert', w.moved, 'warn');
           buzz('error');
           draw();

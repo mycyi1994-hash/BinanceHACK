@@ -778,6 +778,25 @@ describe('steps that the phone makes on its own screens', () => {
     expect(text([second])).toMatch(/Your payment went through<\/b>\n7 USDT\n[^]*cannot see who paid whom/);
   });
 
+  it('are still known after many payments that have come in at once', async () => {
+    const { store, engine, played, look, open, tick } = liveEngine();
+    await open(['USDT', 100]);
+    engine.onStep(7, { id: '2', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 5 }, leaves: 5.05, open: true });
+    engine.onStep(7, { ...buy, state: 'going' });
+    tick(30_000);
+    for (let i = 0; i < 25; i++) played.receive('USDT', 1);
+    played.pay('USDT', 5, 0.05);
+    tick(3 * 60_000);
+    const said = text(await look());
+    expect(said).toContain('Your payment went through');
+    expect(said).not.toContain('Did you send this money?');
+    expect(store.user(7).going).toHaveLength(20);
+    // The purchase comes to nothing. What it had taken of today’s limit is free again.
+    expect(bought(store.user(7))).toBe(10);
+    engine.onStep(7, { ...buy, state: 'failed' });
+    expect(bought(store.user(7))).toBe(0);
+  });
+
   it('name what is missing when a payment or a deposit never shows up', async () => {
     const { engine, look, open, tick } = liveEngine();
     await open(['USDT', 100]);
@@ -860,6 +879,26 @@ describe('steps that nobody has announced', () => {
     const said = text(await look());
     expect(said).toContain('A purchase was made. By you?');
     expect(said).not.toContain('left your hidden account');
+  });
+
+  it('that nobody could read yet is not called empty, and nothing is said of what others see', async () => {
+    const { store, engine, played, look, account } = liveEngine();
+    engine.onAccount(7, account);
+    played.receive('USDT', 50);
+    const unread = async () => [
+      ...(await Promise.all(['buy:c:PEPE', 'sell', 'sell:c:PEPE', 'eye', 'bal'].map((data) => engine.onButton(7, data)))),
+      ...(await Promise.all(['buy 10 pepe', 'sell half pepe'].map((typed) => engine.onText(7, typed)))),
+    ];
+    for (const said of await unread()) expect(text(said)).toBe('I have not been able to read your balance yet. Please try again in a moment.');
+    const again = (r: Reply[]) => r[0].buttons![0][0].data;
+    expect(again(await engine.onText(7, 'sell half pepe'))).toBe('sell:f:PEPE:50:r');
+    expect(again(await engine.onText(7, 'buy 10 pepe'))).toBe('buy:a:PEPE:10:r');
+    await look();
+    expect(store.user(7).syncedAt).toBeGreaterThan(0);
+    for (const said of await unread()) expect(text(said)).not.toContain('I have not been able to read');
+    // Whoever has no account has nothing that could be read.
+    engine.see(8, 'en');
+    for (const data of ['eye', 'bal', 'buy:c:PEPE', 'sell']) expect(text(await engine.onButton(8, data)), data).not.toContain('I have not been able to read');
   });
 
   it('whatever was done before the bot looked after the account is taken over without a word', async () => {

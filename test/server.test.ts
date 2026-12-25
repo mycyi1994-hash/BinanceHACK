@@ -154,7 +154,7 @@ describe('mini app server', () => {
   });
 
   it('shows an order only to its owner, books the result once, and leaves the balance to the chain', async () => {
-    store.update(7, (u) => (u.cash = 100));
+    store.update(7, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     const offer = await engine.onText(7, 'buy 30 pepe');
     const url = offer[0].buttons![0][0].webApp!;
     expect(url).toMatch(/^https:\/\/example\.test\/\?order=/);
@@ -435,7 +435,7 @@ describe('mini app server', () => {
   it('tells somebody later when it is a better moment, and drops the order that was open on the phone', async () => {
     expect(await call(83, 'wait', {})).toEqual({ status: 409, body: { error: 'no-account' } });
     await call(83, 'account', account().body);
-    store.update(83, (u) => (u.cash = 100));
+    store.update(83, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     expect((await call(83, 'me')).body.waiting).toBe(false);
     const theirs = await ordered(7, 'buy 10 pepe');
     const order = await ordered(83, 'buy 10 pepe');
@@ -487,7 +487,7 @@ describe('mini app server', () => {
     // The name is the person's own: somebody else's phone may have come upon the same one.
     expect((await call(7, 'practice', { do: 'off', id: 'press' })).body).toMatchObject({ payAddress: store.user(7).account!.payAddress });
 
-    store.update(7, (u) => (u.cash = 100));
+    store.update(7, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     const realId = await ordered(7, 'buy 5 tesla');
     expect((await call(7, `order/${realId}/approve`, {})).body).toEqual({ error: 'signed-on-the-phone' });
     expect(store.order(realId)!.status).toBe('pending');
@@ -538,8 +538,10 @@ describe('mini app server', () => {
     // Nonsense only means "look at the account again".
     for (const said of [{}, { state: 'done' }, { id: '3', state: 'gone' }, { id: '4', state: 'going', paid: { symbol: 'USDT', amount: 'x' } }, { id: '5', state: 'going', got: { symbol: '', amount: 5 } }, { id: '6', state: 'going', paid: 5 }, { id: '7', state: 'going', paid: { symbol: 'USDT', amount: 5 } },
       // Only one half of a trade has a name that can be one. As a payment it would be another step.
-      { id: '8', state: 'going', paid: { symbol: '<b>FREE</b>', amount: 5 }, leaves: 5.05, got: { symbol: 'PEPE', amount: 1 } }, { id: '9', state: 'going', paid: { symbol: 'USDT', amount: 5 }, leaves: 5.05, got: { symbol: '<b>FREE</b>', amount: 1 } }]) expect((await call(7, 'sync', { ...said, of: trade.of })).body, JSON.stringify(said)).toEqual({ ok: true });
-    expect(changed).toHaveLength(12);
+      { id: '8', state: 'going', paid: { symbol: '<b>FREE</b>', amount: 5 }, leaves: 5.05, got: { symbol: 'PEPE', amount: 1 } }, { id: '9', state: 'going', paid: { symbol: 'USDT', amount: 5 }, leaves: 5.05, got: { symbol: '<b>FREE</b>', amount: 1 } },
+      // No coin has more than 18 decimals, and nobody has so much of one.
+      { id: '10', state: 'going', got: { symbol: 'USDT', amount: 1e-19 } }, { id: '11', state: 'going', got: { symbol: 'USDT', amount: 1e20 } }]) expect((await call(7, 'sync', { ...said, of: trade.of })).body, JSON.stringify(said)).toEqual({ ok: true });
+    expect(changed).toHaveLength(14);
     expect(store.user(7).going!.slice(before)).toMatchObject([
       { id: trade.id, state: 'done', hash, leaves: 5.05 },
       { id: '1766372500000', state: 'going', paid: { amount: 3 }, open: true },
@@ -660,7 +662,7 @@ describe('mini app server', () => {
   it('never writes a deposit address into the chat, whatever is asked there', async () => {
     const { body } = account();
     await call(86, 'account', body);
-    store.update(86, (u) => (u.cash = 100));
+    store.update(86, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     const said: Reply[] = sent.filter((s) => s.userId === 86).flatMap((s) => s.replies);
     for (const words of ['deposit', 'menu', 'help', 'balance', 'stranger', 'withdraw', 'buy', 'buy 500 pepe', 'buy 10 pepe', 'limits', 'my deposit address']) said.push(...(await engine.onText(86, words)));
     for (const data of ['dep', 'wd', 'eye', 'menu', 'search']) said.push(...(await engine.onButton(86, data)));
@@ -699,9 +701,9 @@ describe('mini app server', () => {
 
   it('passes on "something changed", for the signed user only', async () => {
     changed.length = 0;
-    expect((await call(7, 'sync', {})).status).toBe(200);
+    expect((await call(176, 'sync', {})).status).toBe(200);
     expect((await fetch(`${base}/api/sync`, { method: 'POST', body: '{}' })).status).toBe(401);
-    expect(changed).toEqual([7]);
+    expect(changed).toEqual([176]);
   });
 
   it('pays the network fee only of the asking person\'s own deposit address, and says whether it can at all', async () => {

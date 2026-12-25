@@ -49,7 +49,7 @@ export function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = 
 
 /** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
-  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -99,6 +99,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const same = { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice } as const;
     // Pretend money needs nothing of AnomaPay.
     if (!practice && !chain.enabled) return notNow(u, words(u).paused, same);
+    const none = unread(u, practice, sameAgain(u, same));
+    if (none) return { reply: none };
     const refusal = refusedBuy(u, token.symbol, spend, practice);
     if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
     const nothing = crumb(u, CASH_SYMBOL, money(u, practice).cash, practice);
@@ -131,6 +133,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
     const w = words(u);
     const c = coin(u, token.symbol);
+    const none = unread(u, practice, `sell:f:${token.symbol}:${Number((fraction * 100).toFixed(4))}:${markOf(practice)}`);
+    if (none) return { reply: none };
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held || held.amount <= 0) return { reply: { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] } };
     const same = (units: number) => ({ side: 'sell', symbol: token.symbol, sellAmount: String(units), practice }) as const;

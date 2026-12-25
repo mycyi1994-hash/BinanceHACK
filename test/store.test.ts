@@ -176,7 +176,7 @@ describe('a file that cannot be read', () => {
     new Store(file, sealer);
     const [first, store] = [damage(file), new Store(file, sealer)];
     expect(store.user(77001).lang).toBe('ko');
-    expect(store.notice).toMatch(/^store\.json cannot be read: .* went on with the copy from the last start, .* kept as store\.json\.damaged-/);
+    expect(store.notice).toMatch(/^store\.json is damaged\. I went on with the copy from the last start, .* kept as store\.json\.damaged-/);
     const second = damage(file);
     // They are told apart by the time.
     await new Promise((ok) => setTimeout(ok, 5));
@@ -208,7 +208,7 @@ describe('a file that cannot be read', () => {
   it.each<[string, (file: string) => void, Sealer | undefined, RegExp]>([
     ['the file and its copy are damaged', (f) => [f, `${f}.bak`].forEach(damage), undefined, /store\.json cannot be read: .* The copy .* does not help either: .* move both away to start with an empty memory/],
     ['the file is gone and its copy damaged', (f) => (rmSync(f), damage(`${f}.bak`)), undefined, /store\.json is gone\. The copy .* does not help either/],
-    ['they were saved with another key', (f) => void new Store(f, key), other, /cannot be read: DATA_KEY does not open it\. .* Set the DATA_KEY they were saved with/],
+    ['they were saved with another key', (f) => void new Store(f, key), other, /cannot be read: DATA_KEY does not open it, or a part of it is missing\. .* Set the DATA_KEY they were saved with/],
     ['they were saved with a key, and none is set', (f) => void new Store(f, key), undefined, /is encrypted, and DATA_KEY is missing/],
     ['it is a file of something else', (f) => [f, `${f}.bak`].forEach((x) => writeFileSync(x, '{"name":"something else"}')), undefined, /it is not a file of this bot/],
     ['a part of it is missing', (f) => (writeFileSync(f, '{"users":{}}'), writeFileSync(`${f}.bak`, '{"orders":{}}')), undefined, /it is not a file of this bot.*it is not a file of this bot/],
@@ -246,7 +246,7 @@ describe('what a person wants gone', () => {
     for (const id of [HER, 88002]) first.engine.see(id, 'en');
     const account = newAccount();
     first.engine.onAccount(HER, account);
-    first.store.update(HER, (u) => (u.cash = 100));
+    first.store.update(HER, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     const [card] = await first.engine.onText(HER, 'buy 10 pepe');
     const order = new URL(card.buttons![0][0].webApp!).searchParams.get('order')!;
     first.store.flush();

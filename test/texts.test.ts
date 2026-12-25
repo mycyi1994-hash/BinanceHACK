@@ -100,6 +100,8 @@ describe('what a failure says about the money', () => {
     ...codes.map((code): [string, unknown] => [code, new Trouble({ code, ...known } as unknown as Problem)]),
     ...[400, 404, 429, 451, 500, 503].map((status): [string, unknown] => [`AnomaPay: ${status}`, new ApiError('/x', status, 'no')]),
   ];
+  /** Of these nobody can say what has become of the money. */
+  const unknown = ['busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo'];
   /** Whatever is said here about what has become of the money. */
   const about = { en: [/nothing was sent/gi, /your money is /gi, /nothing about your money/gi], ko: [/보내지 않았/g, /돈은 (그대로|아직|입금)/g, /돈에는 아무 일도/g] };
 
@@ -107,7 +109,7 @@ describe('what a failure says about the money', () => {
     for (const [name, e] of errors) for (const after of ['step', 'look'] as const) {
       const text = reassure(e, lang, after, false);
       const times = about[lang].map((one) => text.match(one)?.length ?? 0);
-      expect(Math.max(...times), `${name}, ${after}: ${text}`).toBe(['busy', 'tied', 'overtaken'].includes(name) ? 0 : 1);
+      expect(Math.max(...times), `${name}, ${after}: ${text}`).toBe(unknown.includes(name) ? 0 : 1);
       // What went wrong is still there, and comes last.
       expect(text.endsWith(explain(e, lang)), `${name}, ${after}: ${text}`).toBe(true);
       // Looking sends nothing.
@@ -127,9 +129,8 @@ describe('what a failure says about the money', () => {
   for (const lang of ['en', 'ko'] as const) it(`${lang}: where a step has failed, it stands on a line of its own and not in the reason as well`, () => {
     for (const [name, e] of errors) {
       const { money, why } = aftermath(e, lang, false);
-      const nobodyKnows = ['busy', 'tied', 'overtaken'].includes(name);
       expect(money.match(where[lang])?.[0] ?? '', `${name}: ${money}`).toBe(money);
-      expect([Boolean(money), why.match(where[lang])], `${name}: ${money} | ${why}`).toEqual([!nobodyKnows, null]);
+      expect([Boolean(money), why.match(where[lang])], `${name}: ${money} | ${why}`).toEqual([!unknown.includes(name), null]);
       // Nothing of the reason is lost, and it still says something without that sentence.
       const own = explain(e, lang);
       expect(why.length, name).toBeGreaterThan(8);

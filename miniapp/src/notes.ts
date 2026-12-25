@@ -22,6 +22,8 @@ export interface Note {
   to?: string;
   /** Whose step it was: the end of that account's address. Older notes do not say. */
   of?: string;
+  /** Which step it was. Older notes do not say that either. */
+  step?: string;
 }
 
 const plain = (hash: string) => hash.toLowerCase().replace(/^0x/, '');
@@ -32,6 +34,12 @@ function all(): Record<string, Note> {
 }
 
 export const noteOf = (hash: string | undefined): Note | undefined => (hash ? all()[plain(hash)] : undefined);
+
+/** The note as far as it is about this step. Of a payment between two accounts on this phone, fee and receiver belong to the one that paid. */
+export function noteFor(s: Step): Note | undefined {
+  const n = noteOf(s.hash);
+  return n?.to && !s.paid ? { kind: n.kind, at: n.at } : n;
+}
 
 /**
  * The past as the public record shows it, as far as this phone knows more of it than the account's
@@ -54,7 +62,8 @@ export function paidBefore(past: Step[]): Array<{ to: string; step: Step }> {
   const notes = all();
   const found = new Map<string, { to: string; step: Step }>();
   for (const step of [...past].reverse()) {
-    const to = step.hash && notes[plain(step.hash)]?.to;
+    // What another account on this phone has sent here has a note, too, and that one names this account.
+    const to = step.paid && step.hash && notes[plain(step.hash)]?.to;
     if (to && !to.includes('…') && !found.has(to.toLowerCase())) found.set(to.toLowerCase(), { to, step });
   }
   return [...found.values()];

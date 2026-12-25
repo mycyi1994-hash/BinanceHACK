@@ -2,25 +2,26 @@
 // read, and the screen drawn anew when something comes in or goes out while it is open.
 import { log } from '../log';
 import { type Page, anew, repeat, show } from '../nav';
+import { isUnsure } from '../purse';
 import { type Look, lastLook, look } from '../session';
 import { state, t } from '../state';
 import { raw, reassure } from '../trouble';
 import { note, pill, wait } from '../ui';
 
-/** What a screen drawn from it shows: the past, and what can be used now. */
+/** What a screen drawn from it shows: the past, what can be used now, and whether there may be more in a moment. */
 const same = (a: Look, b: Look) =>
-  a.seen.past.length === b.seen.past.length && a.bal.bySymbol.size === b.bal.bySymbol.size && [...a.bal.bySymbol].every(([symbol, units]) => b.bal.bySymbol.get(symbol) === units);
+  a.seen.past.length === b.seen.past.length && a.bal.settling === b.bal.settling && a.bal.synced === b.bal.synced && a.bal.bySymbol.size === b.bal.bySymbol.size && [...a.bal.bySymbol].every(([symbol, units]) => b.bal.bySymbol.get(symbol) === units);
 
 /** Money that was just put in shows up a few seconds later, and a trade from the chat can end at any time. */
 function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {
   repeat(page, async () => {
-    const l = await look(shown.bal.settling ? 3_000 : 60_000);
+    const l = await look(isUnsure(shown.bal) ? 3_000 : 60_000);
     if (page.live && !same(l, shown)) {
       const next = anew(() => draw(l));
       if (!next) return 1_000;
       keepUp(next, l, draw);
     }
-    return l.bal.settling ? 4_000 : 30_000;
+    return isUnsure(l.bal) ? 4_000 : 30_000;
   });
 }
 

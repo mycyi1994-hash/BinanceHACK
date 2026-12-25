@@ -176,7 +176,7 @@ function parse(file: string, sealer?: Sealer): Data {
   } catch (e) {
     // The machine is short of memory. That says nothing against the file.
     if (e instanceof RangeError) throw e;
-    throw new Damaged(sealed ? 'DATA_KEY does not open it' : messageOf(e));
+    throw new Damaged(sealed ? 'DATA_KEY does not open it, or a part of it is missing' : messageOf(e));
   }
   if (!data?.users || !data.orders) throw new Damaged('it is not a file of this bot');
   if (sealer && !sealed && Object.values(data.users).some((u) => u.account)) {
@@ -212,5 +212,6 @@ function read(file: string, sealer?: Sealer): { data?: Data; notice?: string } {
     renameSync(file, put);
     kept = ` The unreadable file is kept as ${basename(put)} until the next time somebody asks to be forgotten.`;
   }
-  return { data, notice: `${basename(file)} ${trouble}. I went on with the copy from the last start, so what people told me after that is lost.${kept}` };
+  // The copy has opened with the same key, so it is not the key.
+  return { data, notice: `${basename(file)} ${there ? 'is damaged' : trouble}. I went on with the copy from the last start, so what people told me after that is lost.${kept}` };
 }

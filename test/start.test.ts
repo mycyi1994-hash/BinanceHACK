@@ -128,7 +128,7 @@ describe('what cannot work ends the start, with one sentence on what is wrong an
     const file = join(folder, 'store.json');
     new Store(file, new Sealer('the phrase that was used at first'));
     const saved = readFileSync(file, 'utf8');
-    expect(await ended({ DATA_KEY: 'another phrase, just as long' })).toEqual([expect.stringMatching(/DATA_KEY does not open it\. .* Set the DATA_KEY they were saved with/)]);
+    expect(await ended({ DATA_KEY: 'another phrase, just as long' })).toEqual([expect.stringMatching(/DATA_KEY does not open it, or a part of it is missing\. .* Set the DATA_KEY they were saved with/)]);
     expect(readFileSync(file, 'utf8')).toBe(saved);
     // Nor does it keep the next start waiting.
     expect(existsSync(`${file}.lock`)).toBe(false);

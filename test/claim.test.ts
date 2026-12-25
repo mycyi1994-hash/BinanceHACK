@@ -152,7 +152,10 @@ describe('the claim to a data file', () => {
     const file = newFile();
     const { it: at, begun } = copy(file);
     await begun;
+    const [release] = ends.slice(-1) as Array<Awaited<ReturnType<typeof claim>>>;
     rmSync(`${file}.lock`);
+    // Nobody else has it, so what there is to write down is written.
+    expect(release.mine()).toBe(true);
     await wait(100);
     expect(existsSync(`${file}.lock`)).toBe(true);
     rmSync(join(file, '..'), { recursive: true });

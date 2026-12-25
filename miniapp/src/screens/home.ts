@@ -6,14 +6,15 @@ import type { Mark } from '../../../src/core/crowd';
 import { dollars, held, percent, price, tailOf } from '../../../src/core/format';
 import { SHARED } from '../../../src/core/shared-words';
 import { type Step, lastTrade } from '../../../src/core/trail';
-import { ago } from '../clock';
-import { dealOf, failedOf, givenOf, saidOf, titleOf } from '../closing';
+import { ago, now } from '../clock';
+import { dealOf, failedOf, givenOf, isUnclear, saidOf, titleOf } from '../closing';
 import { discreet, mine, setDiscreet } from '../discreet';
 import { type Holding, type Quoted, isTraded, moversOf } from '../holdings';
-import { type Job, clearJob, hear, job, watch } from '../job';
+import { type Job, askAgain, clearJob, hear, isOpen, job, watch } from '../job';
 import { log } from '../log';
 import { memory } from '../memory';
 import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from '../nav';
+import { isUnsure } from '../purse';
 import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look, lookForMoney, marketOf, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
@@ -37,6 +38,8 @@ export const startWithOthers = () => void (others = true);
 
 /** At most this many notices are shown at once; the rest is one tap away. */
 const NOTICES = 2;
+/** As long as nobody knows how a step has ended, AnomaPay is asked about it this often. */
+const ASK_MS = 30_000;
 /** So many of the coins on offer stand on this screen, with their prices. The rest is one tap away, too. */
 const MOVERS = 3;
 /** The ones that have moved most. Kept while the app is open, so that they are there at once. */
@@ -130,7 +133,7 @@ function noticesOf(error: unknown, easy: boolean): string[] {
   const out: string[] = [];
   const j = job();
   if (j && !j.end) out.push(onItsWay(j));
-  else if (j?.end && !j.end.ok) out.push(j.end.pending ? note('alert', t().pending.head, { sub: t().pending.warn, kind: 'warn', act: 'job' }) : note('alert', failedOf(j.what), { sub: explain(j.end.error, state.lang), kind: 'bad', act: 'job' }));
+  else if (j?.end && !j.end.ok) out.push(j.end.pending ? note('alert', t().pending.head, { sub: t().pending.warn, kind: 'warn', act: 'job' }) : note('alert', failedOf(j.what, j.end.error), { sub: explain(j.end.error, state.lang), kind: isUnclear(j.end.error) ? 'warn' : 'bad', act: 'job' }));
   // Its server for payments may be silent while the records can still be read.
   const l = lastLook();
   const silent = l?.bal.silent;
@@ -190,11 +193,15 @@ function firstStep(l?: Look): string {
 /** How much a step on its way has tied up. Nobody can say while the balance fits neither the time before it nor the one after it. */
 const tiedUp = ({ picture, bal }: Look) => (bal.settling && !bal.torn && picture.tied >= 0.01 ? picture.tied : 0);
 
-/** Below the sum: what of it cannot be used right now, or else how the coins have done. */
+/** Nothing found so far is not the same as nothing there. */
+const unread = ({ picture, bal }: Look) => !picture.holdings.length && isUnsure(bal);
+
+/** Below the sum: what of it cannot be used right now, or what is missing in it, or else how the coins have done. */
 function underTheSum(l: Look): string {
   const w = t().home;
   const { profit } = l.picture;
   if (tiedUp(l)) return w.tied(mine(dollars(tiedUp(l)), 2.4));
+  if (isUnsure(l.bal)) return l.bal.settling ? w.settling : w.reading;
   return profit ? w.profit(mine(signed(profit.money), 2.4), percent(profit.pct)) : '';
 }
 
@@ -203,8 +210,7 @@ const BOXES = ['lines', 'there', 'latest', 'more'] as const;
 /** What goes into them: what is there, what happened last, and what else there is. */
 function restOf(l: Look): string[] {
   const w = t().home;
-  const { picture, bal, seen } = l;
-  const lines = [bal.settling ? (tiedUp(l) ? '' : w.settling) : bal.synced ? '' : w.syncing, picture.unpriced ? w.unpriced : ''].filter(Boolean);
+  const { picture, seen } = l;
   const link = (act: string) => `<button class="link" data-do="${act}">${w.seeAll}${icon('chev', 16)}</button>`;
   const part = (head: string, right: string, rows: string[]) => (rows.length ? `<div class="head"><h2>${head}</h2>${right}</div>${group(rows)}` : '');
   const told = picture.holdings.some((h) => resultOf(h) !== undefined && h.free >= h.amount);
@@ -212,7 +218,7 @@ function restOf(l: Look): string[] {
   const past = seen.past.length;
   const latest = part(w.latest, link('records'), seen.past.slice(-3).map((s, i) => stepRow(s, past - Math.min(3, past) + i, dayOf(s.at) === t().today ? whenOf(s.at) : dayOf(s.at))).reverse());
   const offers = part(w.movers, link('offers'), movers.map(offerRow));
-  return [lines.map((x) => `<p class="said below">${x}</p>`).join(''), have || offers, latest, have && offers];
+  return [picture.unpriced ? `<p class="said below">${w.unpriced}</p>` : '', have || offers, latest, have && offers];
 }
 
 const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin">${blank()}<span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
@@ -234,6 +240,8 @@ export function home(): void {
   const body = page.el('body');
 
   let error: unknown;
+  /** When AnomaPay was asked the last time how a step ended of which nobody knows. */
+  let askedAt = 0;
   let allNotices = false;
   const found: Findings = {};
   /** How many others there were, as far as this phone knows without asking a public node about it. */
@@ -244,7 +252,7 @@ export function home(): void {
   let quiet: ReturnType<typeof setTimeout> | undefined;
   const tell = (l?: Look) => {
     if (others) return;
-    const all = [...(l ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' ·')[0])];
+    const all = [...(l && !unread(l) ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' ·')[0])];
     const news = known && all.filter((x) => !known!.includes(x));
     known = all;
     if (!news?.length) return;
@@ -259,7 +267,7 @@ export function home(): void {
     const l = lastLook();
     if (others && l) noteSeen(l);
     page.fill('cover', `<button class="round" data-do="cover" aria-label="${discreet() ? w.show : w.hide}">${icon(discreet() ? 'blind' : 'eye', 22)}</button>`);
-    page.fill('total', l ? mine(held.dollars(l.picture.total), 3.4) : error ? '—' : wait(3));
+    page.fill('total', l && !unread(l) ? mine(held.dollars(l.picture.total), 3.4) : l || error ? '—' : wait(3));
     // A long sum gets smaller instead of breaking into two lines.
     fit(total);
     page.fill('line', l ? underTheSum(l) : '');
@@ -309,6 +317,11 @@ export function home(): void {
       const l = await look(maxAge);
       error = undefined;
       hear(l.bal);
+      // AnomaPay may have an answer by now that the account itself cannot give: that a step was turned down.
+      if (!practice && isOpen() && ago(askedAt) > ASK_MS) {
+        askedAt = now();
+        void askAgain().then(draw, (e) => log(`outcome: ${raw(e)}`));
+      }
       void lookForMoney(l).then(draw, (e) => log(`deposit address: ${raw(e)}`));
       if (page.live) beside(l);
     } catch (e) {
@@ -318,7 +331,7 @@ export function home(): void {
     draw();
     study();
     const l = lastLook();
-    return l && (l.bal.settling || !l.bal.synced) ? 5000 : 15_000;
+    return l && isUnsure(l.bal) ? 5000 : 15_000;
   };
 
   const flip = (to: boolean) => {

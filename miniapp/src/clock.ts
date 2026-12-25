@@ -13,6 +13,8 @@ let ahead = 0;
 /** A page has a second clock that nobody can set. This is how far apart the two were when the time was asked for: not a number as long as nobody has asked. */
 let apart = NaN;
 let asking: Promise<void> | undefined;
+/** Whether the server has answered since this page was opened. Not set as long as nobody has asked. */
+let answered: boolean | undefined;
 /** When the time is asked for again because nobody answered, on that second clock. */
 let again = Infinity;
 
@@ -27,6 +29,7 @@ async function ask(): Promise<void> {
   const to = Date.now();
   // The server names whole seconds.
   const said = Date.parse(headers.get('date') ?? '');
+  answered = true;
   if (Number.isNaN(said)) return log('the answer names no time');
   // It looked at its clock somewhere between the question and the answer. If its time fits in there, this phone's clock is right.
   const right = said + 1000 > from - NEAR && said < to + NEAR;
@@ -38,6 +41,7 @@ async function ask(): Promise<void> {
 export function checkClock(): Promise<void> {
   apart = gap();
   again = Infinity;
+  answered ??= false;
   asking ??= ask()
     .catch((e) => {
       log(`time not known: ${String(e)}`);
@@ -65,3 +69,10 @@ export async function sureOfTime(ms = 3_000): Promise<void> {
  * wrong then. It counts as past by just as much, or it would stay new for hours.
  */
 export const ago = (at: number): number => Math.abs(now() - at);
+
+/**
+ * Whether something lies at least so far back. On a phone that is an hour ahead, what was written
+ * down before the page was opened looks an hour older until the server has said what time it is. So
+ * until its first answer only what this page itself has lived through counts.
+ */
+export const isPast = (at: number, ms: number): boolean => ago(at) >= ms && (answered !== false || performance.now() >= ms);

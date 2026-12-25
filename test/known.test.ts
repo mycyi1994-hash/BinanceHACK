@@ -116,7 +116,7 @@ describe('being forgotten', () => {
     const { engine, store, forget } = setup();
     for (const id of [HER, 6]) {
       engine.onAccount(id, newAccount());
-      store.update(id, (u) => (u.cash = 100));
+      store.update(id, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
       await engine.onText(id, 'buy 10 pepe');
     }
     const [ask] = await engine.onText(HER, '/forget');
@@ -191,7 +191,7 @@ describe('being forgotten', () => {
   it('is not undone by an order that is put down a moment later', async () => {
     const { engine, store, forget } = setup();
     engine.onAccount(HER, newAccount());
-    store.update(HER, (u) => (u.cash = 100));
+    store.update(HER, (u) => Object.assign(u, { cash: 100, syncedAt: 1 }));
     await engine.onText(HER, 'buy 10 pepe');
     const [order] = store.pending(HER);
     await forget();

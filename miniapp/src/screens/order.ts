@@ -9,7 +9,7 @@ import { type Screen, needsArrow, show, turnInto } from '../nav';
 import { askBot, botWatches, otherWatched } from '../session';
 import { state, t } from '../state';
 import { Trouble, explain, isTrouble, raw } from '../trouble';
-import { topRow, wait } from '../ui';
+import { type Icon, topRow, wait } from '../ui';
 import { broken, message, toAccount, toChat } from './message';
 import { outcome } from './progress';
 import { review } from './review';
@@ -18,13 +18,13 @@ import { askToWatch, chooseAccount } from './watching';
 /** The last word on an order that nothing can be done with any more. None when trying again can help. */
 export function over(e: unknown): Screen | undefined {
   const w = t().order;
-  const say = (head: string, sub = explain(e, state.lang)) => message({ head, sub, ways: [toChat()] });
-  if (isTrouble(e, 'orderGone')) return say(w.none, w.noneSub);
-  if (isTrouble(e, 'orderClosed')) return say(w.none);
-  if (isTrouble(e, 'orderTaken')) return say(w.taken);
-  if (isTrouble(e, 'orderOld')) return say(w.old, w.oldSub);
-  if (isTrouble(e, 'refused')) return say(w.refused);
-  if (isTrouble(e, 'signedOut')) return say(t().crash);
+  const say = (mark: Icon, head: string, sub = explain(e, state.lang)) => message({ head, sub, mark: [mark, 'calm'], ways: [toChat()] });
+  if (isTrouble(e, 'orderGone')) return say('x', w.none, w.noneSub);
+  if (isTrouble(e, 'orderClosed')) return say('x', w.none);
+  if (isTrouble(e, 'orderTaken')) return say('check', w.taken);
+  if (isTrouble(e, 'orderOld')) return say('wait', w.old, w.oldSub);
+  if (isTrouble(e, 'refused')) return say('x', w.refused);
+  if (isTrouble(e, 'signedOut')) return say('alert', t().crash);
   return undefined;
 }
 
@@ -67,7 +67,7 @@ export const order = (id: string): Screen =>
     if (found.left <= 0) throw new Trouble({ code: 'orderOld' });
     if (!found.practice) {
       const w = t().order;
-      if (!state.wallet) return message({ head: w.noAccount, sub: w.noAccountSub, ways: [toAccount(), toChat()] });
+      if (!state.wallet) return message({ head: w.noAccount, sub: w.noAccountSub, mark: ['key', 'calm'], ways: [toAccount(), toChat()] });
       // The bot is told how the deal ends. That is only done for a person who has said yes to that.
       if (otherWatched()) return chooseAccount(again);
       if (!botWatches()) return askToWatch(again);
