@@ -25,7 +25,7 @@ import type { Step } from '../../src/core/trail.js';
 import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
 import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
-import { HiddenRecords, type Request, START } from './records.js';
+import { HiddenRecords, type Request, START, recordsIn } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
@@ -68,8 +68,9 @@ export interface World {
   unread: boolean;
   /** AnomaPay is asked too much at the moment, and turns away what it is handed. */
   crowded: boolean;
-  /** What AnomaPay takes for each request (USDT). */
+  /** What AnomaPay takes for each request (USDT), and on top of that for each hidden record in it. */
   fee: number;
+  perRecord: number;
   /** AnomaPay names its fee only for a request that the account has signed. */
   insists: boolean;
   /** What AnomaPay says about its coins and contracts. */
@@ -110,7 +111,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -187,7 +188,8 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     if (usable) world.asked.usable++;
     else if (world.insists) return answer(route, { error: 'the owner has not signed this' }, 400);
     const t = tokenAt(feeToken);
-    return answer(route, { baseFee: units(t.symbol === 'USDT' ? world.fee : world.fee / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
+    const fee = world.fee + world.perRecord * recordsIn(transaction);
+    return answer(route, { baseFee: units(t.symbol === 'USDT' ? fee : fee / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
   }
   if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
     if (world.crowded) return refuse(world, route, 'Too Many Requests', 429);
@@ -345,7 +347,7 @@ export async function openBrowser(args: string[] = []) {
   try {
     ({ chromium } = createRequire(import.meta.url)('playwright'));
   } catch {
-    console.error('This needs Playwright: npm i -D playwright && npx playwright install chromium');
+    console.error('This needs Playwright: npm install --no-save playwright && npx playwright install chromium');
     process.exit(2);
   }
   const browser = await chromium.launch({ args });

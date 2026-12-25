@@ -1,6 +1,6 @@
 // The other side of the card on the home screen: what others get to see of the account, next to
 // what an ordinary bot would have shown them, and an honest word on what can still be guessed.
-import { CASH_SYMBOL, type ChainSettings, cashToken, numberOf } from '../../../src/core/config';
+import { CASH_SYMBOL, cashToken, numberOf } from '../../../src/core/config';
 import { type Mark, crowdOf } from '../../../src/core/crowd';
 import { EXAMPLE_ADDRESS, held, shortAddress } from '../../../src/core/format';
 import { ALONE, CROWD, type Clue, type Level, SOON, stepsIn } from '../../../src/core/hiding';
@@ -193,7 +193,7 @@ function lookup({ hash }: Step, f: Findings): string {
 const NEWEST = 3;
 
 /** What really is in the open, newest first: deposits, trades without a name, payments to ordinary addresses. */
-function traces(chain: ChainSettings, past: Step[], verdict: Verdict | undefined, f: Findings): string {
+function traces({ chain, bal }: Look, past: Step[], verdict: Verdict | undefined, f: Findings): string {
   const w = t().eye;
   const found = past.filter(inTheOpen);
   // Whatever the answer above goes through is there from the start.
@@ -206,7 +206,7 @@ function traces(chain: ChainSettings, past: Step[], verdict: Verdict | undefined
   if (more > 0) rows.push(`<button class="row more" data-do="traces"><b>${w.moreRows(more)}</b>${icon('dn', 18)}</button>`);
   return `<h2 class="part">${w.find}</h2>
     ${state.practice && found.length ? `<p class="said">${w.findPractice}</p>` : ''}
-    ${rows.length ? group(rows) : `<div class="card">${past.length ? w.findHidden : w.findNothing}</div>`}`;
+    ${rows.length ? group(rows) : `<div class="card">${past.length ? w.findHidden : bal.synced ? w.findNothing : sentences(t().home.syncing)}</div>`}`;
 }
 
 // ---------- who sees more ----------
@@ -231,7 +231,7 @@ export function eyePanel(l: Look, f: Findings): string {
   const past = inPublic(l.seen.past);
   const counted = f.marks !== undefined;
   const verdict = assess(past, now(), { marks: f.marks ?? undefined, practice: !!state.practice });
-  return `<p class="said below">${sentences(t().eye.hereNote)}</p>${answer(verdict, counted, f)}${traces(l.chain, past, counted ? verdict : undefined, f)}${helpers()}`;
+  return `<p class="said below">${sentences(t().eye.hereNote)}</p>${answer(verdict, counted, f)}${traces(l, past, counted ? verdict : undefined, f)}${helpers()}`;
 }
 
 /** Whether a stranger could easily tell who made the last trade. While nobody has counted the others, only if no count could change that. */

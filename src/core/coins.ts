@@ -36,7 +36,7 @@ const LOOKS: Record<string, Look> = {
   FLOKI: { emoji: '🐕', shelf: 'meme', name: 'Floki', ko: '플로키' },
   CHEEMS: { emoji: '🐶', shelf: 'meme', name: 'Cheems', ko: '침스' },
   BABYDOGE: { emoji: '🐾', shelf: 'meme', name: 'Baby Doge', ko: '베이비도지' },
-  $BANANA: { emoji: '🍌', shelf: 'meme', short: 'BANANA', name: 'Banana', ko: '바나나' },
+  $BANANA: { emoji: '🍌', shelf: 'meme', short: 'BANANA', name: 'Banana For Scale', ko: '바나나 포 스케일' },
   MUBARAK: { emoji: '🌙', shelf: 'meme', name: 'Mubarak', ko: '무바라크' },
   TUT: { emoji: '🎓', shelf: 'meme', name: 'Tutorial', ko: '튜토리얼' },
   BROCCOLI: { emoji: '🥦', shelf: 'meme', name: 'Broccoli', ko: '브로콜리' },

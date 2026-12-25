@@ -205,6 +205,17 @@ describe('following a request on AnomaPay', () => {
     expect(await last(503)).toEqual(['PendingError', undefined]);
   });
 
+  it('does not wait as long for a number that AnomaPay does not know as for a request that it is working on', async () => {
+    const { AnomaPayBackend, NOT_KNOWN } = await import('../src/core/anomapay.js');
+    const asks = async (...all: unknown[]) => {
+      const { asked, fetchFn } = answers([...all, ...Array(200).fill(all.at(-1))]);
+      const end = await new AnomaPayBackend('https://stand-in.test', fetchFn).waitFor('r1', 400, 10, undefined, 30).catch((e) => e.last);
+      return [end, asked.length > 12];
+    };
+    expect(await asks(404)).toEqual([NOT_KNOWN, false]);
+    expect(await asks(404, { status: 'pending' })).toEqual(['pending', true]);
+  });
+
   it('asks AnomaPay how long a request should take, with the same body it would send', async () => {
     const { AnomaPayBackend } = await import('../src/core/anomapay.js');
     const { asked, fetchFn } = answers([{ estimatedTotalSeconds: 42.4 }, { somethingElse: true }, 500]);

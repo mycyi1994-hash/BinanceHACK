@@ -17,7 +17,7 @@ const down = (n: number, decimals: number) => Math.floor(n * 10 ** decimals * (1
 /** Cash amounts, written the way money is: 10, but 19.90. */
 export function cash(n: number): string {
   // Less than a cent is not nothing.
-  if (n > 0 && n < 0.01) return trim(n.toFixed(decimalsOf(n) - 2));
+  if (n > 0 && n < 0.01) return trim(n.toFixed(decimalsOf(n, 2)));
   return commas(n.toFixed(2).replace(/\.00$/, ''));
 }
 
@@ -27,8 +27,8 @@ export function dollars(n: number): string {
   return `${n < 0 ? '−' : ''}$${commas(Math.abs(n).toFixed(2))}`;
 }
 
-/** Decimals that leave a number four meaningful digits, and at least two. */
-const decimalsOf = (n: number) => Math.min(18, Math.max(2, 3 - Math.floor(Math.log10(n))));
+/** Decimals that leave a number so many meaningful digits. There are two at least, and never more than a coin has. */
+const decimalsOf = (n: number, digits = 4) => Math.min(18, Math.max(2, digits - 1 - Math.floor(Math.log10(n))));
 /** Four meaningful digits, never in exponent form. */
 const exact = (n: number) => (n > 0 && Number.isFinite(n) ? commas(trim(n.toFixed(decimalsOf(n)))) : '0');
 
@@ -46,7 +46,7 @@ export const price = (n: number): string => exact(n).replace(/\.\d$/, '$&0');
  * is shown must not hear that it is more than there is.
  */
 export const held = {
-  cash: (n: number): string => cash(down(n, n > 0 && n < 0.01 ? decimalsOf(n) - 2 : 2)),
+  cash: (n: number): string => cash(down(n, n > 0 && n < 0.01 ? decimalsOf(n, 2) : 2)),
   amount: (n: number): string => amount(n >= 1000 || !(n > 0) ? n : down(n, n >= 1 ? 4 : decimalsOf(n))),
   dollars: (n: number): string => dollars(n >= 0.01 ? down(n, 2) : n),
 };

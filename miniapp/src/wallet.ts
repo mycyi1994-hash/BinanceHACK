@@ -7,21 +7,22 @@ import { type AppResource, type Parameters, type UserKeyring, getConsumedResourc
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
-import { type Extent, type Handed, type Opened, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
+import { type Extent, type Handed, type Opened, type Trace, MARKS_MS, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
 import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
-import { type ChainSettings, type Heard, type TokenInfo, checkedSettings, fromUnits, keptSettings, numberOf, tokenCalled } from '../../src/core/config';
+import { type ChainSettings, type Heard, type TokenInfo, CASH_SYMBOL, checkedSettings, fromUnits, keptSettings, numberOf, toUnits, tokenCalled } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
 import { tailOf } from '../../src/core/format';
 import { costsOf } from '../../src/core/history';
 import { pause } from '../../src/core/patience';
-import { mostPieces, reachOf } from '../../src/core/pieces';
+import { choosePieces, mostPieces, reachOf } from '../../src/core/pieces';
+import { PRACTICE_FEE } from '../../src/core/practice';
 import { type Draft, FeeRose, asQuestion, settleFee, signedBy } from '../../src/core/request';
 import { bestQuote, swapRequestBuilder } from '../../src/core/swap';
 import { type Destination, isDeadEnd, transferRequestBuilder } from '../../src/core/transfer';
-import { ago, now, sureOfTime } from './clock';
+import { ago, isPast, now, sureOfTime } from './clock';
 import { log, loggedFetch } from './log';
 import { memory } from './memory';
-import type { Balances, Done, Priced, PricedSwap, Progress, Purse, SendOptions, Signed, Stage, Wanted } from './purse';
+import { type Balances, type Done, type Priced, type PricedSwap, type Progress, type Purse, type SendOptions, type Signed, type Stage, type Wanted, isTied } from './purse';
 import { Trouble } from './trouble';
 
 /** The stages AnomaPay reports while it works on a request. */
@@ -41,29 +42,38 @@ const AGREED_KEY = 'agreed-contracts-v1';
 /** Answers that have nothing to do with the request itself: the line, the load, the region. */
 const NOT_THE_REQUEST = [408, 429, 451, 502, 503, 504];
 
+/** For so long after a request was handed over AnomaPay may not know its number yet. After that a few questions are enough. */
+const NEW_MS = 60_000;
+
 /** So many of the newest requests of this phone are remembered, with what each uses up and makes. */
 const REQUESTS = 20;
 
-/** Names of records, each forgotten after a while. Kept in the browser, so that closing the app or a second tab changes nothing. */
+/**
+ * Names of records, each forgotten after a while. What stands in the browser counts: so closing the
+ * app changes nothing, and what one tab has added or dropped holds for the others, too.
+ */
 class Recent {
-  private own = new Map<string, number>();
+  /** Only for a browser that keeps nothing. */
+  private alone?: Array<[string, number]>;
   constructor(private name: string, private ms: number) {}
 
   all(): Set<string> {
     return new Set(this.entries().map(([id]) => id));
   }
   add(ids: string[]): void {
-    for (const id of ids) this.own.set(id, now());
-    memory.write(this.name, Object.fromEntries(this.entries()));
+    const at = now();
+    this.keep([...this.without(ids), ...ids.map((id): [string, number] => [id, at])]);
   }
   drop(ids: string[]): void {
-    if (!ids.length) return;
-    for (const id of ids) this.own.delete(id);
-    memory.write(this.name, Object.fromEntries(this.entries().filter(([id]) => !ids.includes(id))));
+    if (ids.length) this.keep(this.without(ids));
+  }
+  private without = (ids: string[]) => this.entries().filter(([id]) => !ids.includes(id));
+  private keep(entries: Array<[string, number]>): void {
+    this.alone = memory.write(this.name, Object.fromEntries(entries)) ? undefined : entries;
   }
   private entries(): Array<[string, number]> {
-    const kept = Object.entries((memory.read(this.name) ?? {}) as Record<string, unknown>);
-    return [...new Map([...kept, ...this.own])].filter((x): x is [string, number] => typeof x[1] === 'number' && ago(x[1]) < this.ms);
+    const kept = this.alone ?? Object.entries((memory.read(this.name) ?? {}) as Record<string, unknown>);
+    return kept.filter((x): x is [string, number] => typeof x[1] === 'number' && !isPast(x[1], this.ms));
   }
 }
 
@@ -93,10 +103,14 @@ export class Wallet implements Purse {
   private registered = false;
   /** AnomaPay has turned down a question about the fee for its made-up signature, and answered the same one signed by the account. */
   private wantsSigned = false;
+  /** What AnomaPay last named as its fee, in the coin it was taken in. */
+  private lastFee = new Map<string, bigint>();
   /** Records this phone handed over a moment ago: the indexer still lists them for a while. */
   private spent: Recent;
   /** Records of finished transactions that belong to this account: the indexer does not list them yet. */
   private coming: Recent;
+  /** And what those transactions have used up for certain. */
+  private gone: Recent;
   /** What the newest requests of this phone use up and make: also here, for a browser that keeps nothing. */
   private requests: Handed[] = [];
   /** Under this name they stand in the browser. */
@@ -113,7 +127,9 @@ export class Wallet implements Purse {
     this.payAddress = payAddressOf(this.keyring);
     const mine = tailOf(this.payAddress);
     this.spent = new Recent(`spent-v1-${mine}`, 10 * 60_000);
-    this.coming = new Recent(`coming-v1-${mine}`, 3 * 60_000);
+    // As long as it is known what is missing, nothing else may be taken for the truth. For how long, see LESS_MS in balance.ts.
+    this.coming = new Recent(`coming-v1-${mine}`, 86_400_000);
+    this.gone = new Recent(`gone-v1-${mine}`, 86_400_000);
     this.handed = `handed-v1-${mine}`;
     this.seen = `seen-v1-${mine}`;
   }
@@ -224,8 +240,11 @@ export class Wallet implements Purse {
     const { extent, whole } = weigh(found, before, now());
     memory.write(this.seen, extent);
     if (!whole) throw new Trouble({ code: 'forgetful' });
-    const { unspent, steps, records } = found;
-    const { usable, settling, torn } = this.usable(unspent);
+    const { unspent, records } = found;
+    const own = new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }]));
+    const partly = this.partly(handed, own);
+    const steps = found.steps.filter((s) => !partly.has(s.hash!));
+    const { usable, settling, torn } = this.usable(unspent, records);
     const bySymbol = balancesOf(usable, chain);
     const owned = balancesOf(unspent, chain);
     // A cost is only shown when the past adds up to exactly what is there now.
@@ -237,7 +256,7 @@ export class Wallet implements Purse {
     // Without word on how far the indexer is, an empty account may simply be one it has not read yet.
     const synced = found.synced ?? owned.size > 0;
     // Another phone with the same 24 words may have traded a moment ago. This one knows nothing of it.
-    const half = halfWritten(records, now());
+    const half = partly.size > 0 || halfWritten(records, now());
     return {
       chain,
       silent: this.silent,
@@ -245,7 +264,7 @@ export class Wallet implements Purse {
       bySymbol,
       owned,
       unspent: usable,
-      own: new Map(records.map((r) => [recordId(r), { made: r.made, spent: r.spent }])),
+      own,
       synced,
       settling: settling || half,
       torn: torn || half,
@@ -255,14 +274,35 @@ export class Wallet implements Purse {
   }
 
   /**
+   * The transactions of which the indexer has said what they used up, and not yet what they made: a
+   * purchase would look as if everything had been sent away. This phone knows what it has handed
+   * over. But the same records may have been used by another phone with the same words, and then
+   * what this one waits for never comes. So without AnomaPay's word that its own request went
+   * through, it does not wait for long, and not at all once anything is listed that this
+   * transaction has made.
+   */
+  private partly(handed: Handed[], own: Map<string, Trace>): Set<string> {
+    const coming = this.coming.all();
+    const whole = new Set([...own.values()].map((r) => r.made?.hash));
+    return new Set(
+      handed.flatMap(({ used, made }) => {
+        if (!made.length) return [];
+        const certain = made.some((id) => coming.has(id));
+        return used.flatMap((id) => own.get(id)?.spent ?? []).flatMap(({ hash, at }) => (!whole.has(hash) && (certain || !isPast(at, MARKS_MS)) ? [hash] : []));
+      }),
+    );
+  }
+
+  /**
    * Leaves out records this phone has just used up. The indexer needs a few seconds to learn of a
    * transaction: until then it still lists the old records, and using one again would only get the
    * request refused. `settling` also as long as the new ones are missing (`torn`): money that is
    * only changing places must not look as if it were gone.
    */
-  usable(unspent: AppResource[]): { usable: AppResource[]; settling: boolean; torn: boolean } {
-    const listed = new Set(unspent.map(recordId));
-    const spent = this.spent.all();
+  usable(unspent: AppResource[], known: Array<{ nonce: string; randSeed: string }> = unspent): { usable: AppResource[]; settling: boolean; torn: boolean } {
+    // Also those that another phone with the same words has used up since.
+    const listed = new Set(known.map(recordId));
+    const spent = new Set([...this.spent.all(), ...this.gone.all()]);
     const usable = unspent.filter((r) => !spent.has(recordId(r)));
     const coming = [...this.coming.all()];
     const here = coming.filter((id) => listed.has(id));
@@ -359,9 +399,10 @@ export class Wallet implements Purse {
   /**
    * Waits until AnomaPay says how a request ended, for `patience` milliseconds at most. The app may
    * have been closed in between: all that is needed is what was written down when the request was
-   * handed over.
+   * handed over. `held`: what steps that are still open have taken since. That stays tied up, also
+   * if nothing came of this one.
    */
-  async outcome({ requestId, used, made, at }: { requestId: string; used: string[]; made: string[]; at: number }, step: Progress, patience = this.patience.total): Promise<Done> {
+  async outcome({ requestId, used, made, at, held = [] }: { requestId: string; used: string[]; made: string[]; at: number; held?: string[] }, step: Progress, patience = this.patience.total): Promise<Done> {
     const seconds = () => Math.round(ago(at) / 1000);
     let result: TransactionResult;
     try {
@@ -372,17 +413,18 @@ export class Wallet implements Purse {
         // As long as AnomaPay is at it, these records are tied up, however long that takes.
         this.spent.add(used);
         step(known);
-      });
+      }, Math.max(NEW_MS - ago(at), 5 * this.patience.pause));
     } catch (e) {
       log(`request ${requestId}: outcome not known (${String(e)})`);
       throw e;
     }
     log(`request ${requestId}: ${result.status} after ${seconds()} s ${result.transactionHash ?? ''} ${result.error ?? ''}`);
     if (result.status !== 'completed') {
-      this.spent.drop(used);
+      this.spent.drop(used.filter((id) => !held.includes(id)));
       throw new Trouble({ code: 'failed', reason: result.error ?? '' });
     }
     this.coming.add(made);
+    this.gone.add(used);
     return { txHash: result.transactionHash };
   }
 
@@ -442,11 +484,13 @@ export class Wallet implements Purse {
    */
   private async fit<T extends { fee: bigint }>(token: TokenInfo, wanted: Wanted, bal: Balances, most: number, look: (amount: bigint, withFee: bigint) => Promise<T>): Promise<T & { amount: bigint; rest: bigint }> {
     const have = bal.bySymbol.get(token.symbol) ?? 0n;
-    const reach = reachOf(getResourcesForToken(token.address as Hex, bal.unspent), most);
+    const pieces = getResourcesForToken(token.address as Hex, bal.unspent);
+    const reach = reachOf(pieces, most);
     const room = reach < have ? reach : have;
     const said = (units: bigint, digits = 6) => fromUnits(units, token.decimals, digits);
+    const lacking = (units: bigint) => new Trouble(isTied(bal, token.symbol, units) ? { code: 'tied' } : { code: 'notEnough', coin: token.symbol, have: said(have) });
     if (typeof wanted === 'object') {
-      if (wanted.amount + wanted.fee > room) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
+      if (wanted.amount + wanted.fee > room) throw lacking(wanted.amount + wanted.fee);
       // The amount that was approved stays, and so does the fee as long as AnomaPay accepts it.
       const next = await look(wanted.amount, wanted.fee);
       const [close, bearable] = [105n, 110n].map((pct) => next.fee * 100n <= wanted.fee * pct);
@@ -454,13 +498,28 @@ export class Wallet implements Purse {
       return { ...next, fee: close ? wanted.fee : next.fee, amount: wanted.amount, rest: 0n };
     }
     const asked = wanted === 'all' ? room : wanted;
-    if (asked <= 0n) throw new Trouble({ code: 'badAmount' });
-    if (asked > have) throw new Trouble({ code: 'notEnough', coin: token.symbol, have: said(have) });
+    if (asked <= 0n) throw new Trouble({ code: wanted === 'all' && isTied(bal, token.symbol, 1n) ? 'tied' : 'badAmount' });
+    if (asked > have) throw lacking(asked);
     if (asked > room) throw new Trouble({ code: 'manyPieces', most: `${said(room, 2)} ${token.symbol}` });
-    const first = await look(asked, 0n);
-    if (asked + first.fee <= room) return { ...first, amount: asked, rest: 0n };
+    const ask = async (amount: bigint, withFee: bigint) => {
+      const next = await look(amount, withFee);
+      this.lastFee.set(token.symbol, next.fee);
+      return next;
+    };
+    // What was taken of this coin the last time is a good guess to begin with, and saves a question. In cash it is about as much as in practice.
+    const last = this.lastFee.get(token.symbol) ?? (token.symbol === CASH_SYMBOL ? toUnits(String(PRACTICE_FEE), token.decimals) : 0n);
     if (wanted !== 'all') {
-      if (asked + first.fee > have) throw new Trouble({ code: 'feeShort', fee: `${said(first.fee)} ${token.symbol}` });
+      // AnomaPay may take more for a request of more records. The fee is one itself, and to pay it one
+      // more piece may be needed. So what counts is the answer to a request that has the fee in it.
+      let counted = asked + last <= room ? last : 0n;
+      let first = await ask(asked, counted);
+      const needs = (fee: bigint) => (fee > 0n ? choosePieces(pieces, asked + fee, most).length : 0);
+      for (let i = 0; i < 3 && asked + first.fee <= room && needs(first.fee) !== needs(counted); i++) {
+        counted = first.fee;
+        first = await ask(asked, counted);
+      }
+      if (asked + first.fee <= room) return { ...first, amount: asked, rest: 0n };
+      if (asked + first.fee > have) throw new Trouble(isTied(bal, token.symbol, asked + first.fee) ? { code: 'tied' } : { code: 'feeShort', fee: `${said(first.fee)} ${token.symbol}` });
       throw new Trouble({ code: 'manyPieces', most: `${said(room > first.fee ? room - first.fee : 0n, 2)} ${token.symbol}` });
     }
     const without = (fee: bigint) => {
@@ -468,16 +527,16 @@ export class Wallet implements Purse {
       return room - fee;
     };
     const rest = have - room;
-    let fee = first.fee;
+    let fee = last > 0n && last < room ? last : (await ask(room, 0n)).fee;
     for (let i = 0; i < 3; i++) {
       const amount = without(fee);
-      const next = await look(amount, fee);
+      const next = await ask(amount, fee);
       // The same tolerance settleFee uses when the request is sent: within 5% of what is asked.
       if (fee * 100n >= next.fee * 95n && fee * 100n <= next.fee * 105n) return { ...next, fee, amount, rest };
       fee = next.fee;
     }
     const amount = without((fee * 110n) / 100n);
-    return { ...(await look(amount, 0n)), amount, rest };
+    return { ...(await ask(amount, 0n)), amount, rest };
   }
 
   /** Works out what a swap would be: the amount, the best price and the fee. */

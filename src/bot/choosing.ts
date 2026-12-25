@@ -39,7 +39,7 @@ export const planButton = (symbol: string, spend: string | number | undefined, t
 const TOLD_FROM = 0.001;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, words } = desk;
+  const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, unread, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
@@ -84,6 +84,8 @@ export function choosing(desk: Desk) {
   async function pickAmount(u: UserRecord, token: TokenInfo, many?: number): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
+    const none = unread(u, practice, `buy:c:${token.symbol}`);
+    if (none) return none;
     const room = roomFor(u, practice);
     const fits = (list: number[]) => list.filter((n) => n <= room);
     const amounts = fits(ROUND_AMOUNTS).length ? fits(ROUND_AMOUNTS) : fits([1, 2, 3]);
@@ -109,6 +111,8 @@ export function choosing(desk: Desk) {
   async function pickHolding(u: UserRecord, share?: number): Promise<Reply> {
     const w = words(u);
     const practice = practising(u);
+    const none = unread(u, practice, 'sell');
+    if (none) return none;
     const held = money(u, practice).positions;
     const positions = held.filter((p) => tokenOf(p.symbol));
     if (positions.length === 0) {
@@ -134,6 +138,8 @@ export function choosing(desk: Desk) {
     const w = words(u);
     const practice = practising(u);
     const c = coin(u, token.symbol);
+    const none = unread(u, practice, `sell:c:${token.symbol}`);
+    if (none) return none;
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held) return { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: 'bal' }, { text: w.b.menu, data: 'menu' }]] };
     const px = await priceOf(token.symbol);

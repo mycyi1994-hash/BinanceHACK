@@ -705,6 +705,19 @@ describe('another window', () => {
     expect(two.job()!.end).toEqual({ ok: true, at: NOW + 20_000, hash: '0xbeef' });
     expect(JSON.parse(kept.get('notes-v1')!).beef).toMatchObject({ seconds: 41, paid: 10 });
   });
+
+  it('shows the end of a payment of everything, too, of which nothing is left in the account but what the first one has noted', async () => {
+    const one = await open();
+    const s = await handmade(one, { what: { kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: { kind: 'wallet', address: `0x${'1'.repeat(40)}` } } });
+    await s.handOver(['u1'], []);
+    const two = await another();
+    two.watch({ live: true } as Parameters<App['watch']>[0], () => undefined);
+    two.resume();
+    await s.accept();
+    await s.ok({ txHash: '0xbeef', fee: 0.031 });
+    two.hear(balance({ u1: { spent: itself } }));
+    expect(two.job()!.end).toEqual({ ok: true, at: itself.at, hash: '0xbeef' });
+  });
 });
 
 describe('after the app was closed in between', () => {
@@ -837,6 +850,149 @@ describe('after the app was closed in between', () => {
     }
   });
 
+  it('knows a payment of everything also while another step is open, as long as that one has used something else', async () => {
+    const app = await open();
+    const payment = { what: { kind: 'send' as const, sent: { symbol: 'PEPE', amount: 5 }, to: { kind: 'wallet' as const, address: `0x${'1'.repeat(40)}` as `0x${string}` } } };
+    const first = await handmade(app, {}, 'a');
+    await first.handOver();
+    await first.not(new app.PendingError(''));
+    vi.setSystemTime(NOW + 7 * MINUTE);
+    const second = await handmade(app, payment, 'b');
+    await second.handOver(['u1b'], []);
+    await second.not(new app.PendingError(''));
+    app.hear(balance({ u1b: { spent: { hash: '0xcafe', at: NOW + 8 * MINUTE } } }));
+    expect(second.job.end).toMatchObject({ ok: true, hash: '0xcafe' });
+    expect(slips().map((s: any) => s.id)).toEqual([first.job.id]);
+  });
+
+  describe('and all of it was sent twice, because nobody answered the first time', () => {
+    const to = (n: number) => ({ kind: 'wallet' as const, address: `0x${String(n).repeat(40)}` as `0x${string}` });
+    const all = (n: number) => ({ what: { kind: 'send' as const, sent: { symbol: 'USDT', amount: 5 }, to: to(n) }, fee: 0.05 });
+    const later = { hash: '0xbeef', at: NOW + 12 * MINUTE };
+    const gone = balance({ u1: { spent: later } });
+    const receiver = () => JSON.parse(kept.get('notes-v1') ?? '{}').beef?.to;
+    const told = () => bot.heard.flatMap(({ body }) => (['done', 'failed'].includes(body?.state) ? [[body.id, body.state]] : []));
+    /** Both gave away the same, and only one can have done so. */
+    async function both(numbers: [string?, string?], then = all(2) as Partial<Task>) {
+      const app = await open();
+      const ids: string[] = [];
+      for (const [i, number] of numbers.entries()) {
+        vi.setSystemTime(NOW + i * 11 * MINUTE);
+        const s = await handmade(app, i ? then : all(1));
+        await s.handOver(['u1'], i && 'got' in (then.what ?? {}) ? ['m1'] : []);
+        if (number) await s.accept(number);
+        ids.push(s.job.id);
+        if (i === 0) await s.not(new app.PendingError(number ?? ''));
+        else return { app, second: s, ids };
+      }
+      throw new Error('two');
+    }
+
+    it('only the one that went through is done, and the other one says why it did not', async () => {
+      const { app, second, ids } = await both([undefined, 'req-2']);
+      vi.setSystemTime(later.at + 1000);
+      app.hear(gone);
+      expect(told(), 'AnomaPay has not said yet which one it was').toEqual([]);
+      app.watch({ live: true } as never, () => undefined);
+      await second.ok({ txHash: '0xbeef' });
+      app.hear(gone);
+      expect(told(), 'while the receipt is looked at, nothing else is said').toEqual([[ids[1], 'done']]);
+      expect(receiver()).toBe(to(2).address);
+      app.clearJob();
+      app.hear(gone);
+      expect(app.job()).toMatchObject({ id: ids[0], end: { ok: false, pending: false, error: { problem: { code: 'overtaken' } } } });
+      expect(told()).toEqual([[ids[1], 'done'], [ids[0], 'failed']]);
+      expect([receiver(), slips()]).toEqual([to(2).address, []]);
+    });
+
+    it('nor is it done when all of it was used for a purchase, of which only the taking is shown yet', async () => {
+      const { app, second, ids } = await both([undefined, 'req-2'], { ...task(), what: buy });
+      vi.setSystemTime(later.at + 1000);
+      app.watch({ live: true } as never, () => undefined);
+      app.hear(gone);
+      expect(told()).toEqual([]);
+      await second.ok({ txHash: '0xbeef' });
+      app.hear(gone);
+      app.clearJob();
+      app.hear(gone);
+      expect(told()).toEqual([[ids[1], 'done'], [ids[0], 'failed']]);
+      expect(receiver()).toBeUndefined();
+    });
+
+    it('it may as well have been the first one, if that was only slow', async () => {
+      const { app: before, second, ids } = await both(['req-1', undefined]);
+      await second.not(new before.PendingError(''));
+      const app = await open();
+      app.wallet.outcome.mockResolvedValue({ txHash: '0xBEEF' });
+      app.wallet.balances.mockResolvedValue(gone);
+      vi.setSystemTime(later.at + MINUTE);
+      app.hear(gone);
+      expect([app.job()?.id, told()]).toEqual([ids[1], []]);
+      await app.askAgain();
+      // Had it failed, what the second one has taken would stay tied up.
+      expect(app.wallet.outcome).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestId: 'req-1', used: ['u1'], held: ['u1'] }), expect.any(Function), 0);
+      expect(told()).toEqual([[ids[0], 'done'], [ids[1], 'failed']]);
+      expect([receiver(), slips()]).toEqual([to(1).address, []]);
+    });
+
+    it('it can only have been the second one, once AnomaPay has turned the first one down', async () => {
+      const { app: before, second, ids } = await both(['req-1', undefined]);
+      await second.not(new before.PendingError(''));
+      const app = await open();
+      app.wallet.outcome.mockRejectedValue(new app.Trouble({ code: 'failed', reason: 'no' }));
+      app.wallet.balances.mockResolvedValue(balance());
+      vi.setSystemTime(later.at + MINUTE);
+      app.hear(balance());
+      expect(app.unsettled(ME)).toHaveLength(2);
+      await app.askAgain();
+      // It is asked about once, warns of nothing any more, and is said when it is its turn.
+      await app.askAgain();
+      expect(app.wallet.outcome).toHaveBeenCalledOnce();
+      expect([app.job()?.id, app.unsettled(ME), told()]).toEqual([ids[1], [all(2).what], []]);
+      app.watch({ live: true } as never, () => undefined);
+      app.hear(gone);
+      expect(told()).toEqual([[ids[1], 'done']]);
+      app.clearJob();
+      app.hear(gone);
+      await settled();
+      expect([app.job()?.id, told(), receiver(), slips()]).toEqual([ids[0], [[ids[1], 'done'], [ids[0], 'failed']], to(2).address, []]);
+    });
+
+    it('and turned down it stays turned down, though its money is gone: then another phone has sent it', async () => {
+      const app = await open();
+      const s = await handmade(app, all(1));
+      await s.handOver(['u1'], []);
+      await s.accept('req-1');
+      await s.not(new app.PendingError('req-1'));
+      vi.setSystemTime(NOW + 11 * MINUTE);
+      const next = await handmade(app, {}, 'b');
+      await next.handOver();
+      await next.not(new app.PendingError(''));
+      app.wallet.outcome.mockRejectedValue(new app.Trouble({ code: 'failed', reason: 'no' }));
+      app.wallet.balances.mockResolvedValue(gone);
+      vi.setSystemTime(later.at + MINUTE);
+      await app.askAgain();
+      expect(slips().map((x: any) => [x.id, x.refused])).toEqual([[next.job.id, undefined], [s.job.id, true]]);
+      expect(told()).toEqual([]);
+    });
+
+    it('when AnomaPay cannot be asked about either, nobody can say which one it was, and that is said', async () => {
+      const { app: before, second, ids } = await both([undefined, undefined]);
+      await second.not(new before.PendingError(''));
+      const app = await open();
+      const other = await open();
+      for (const window of [app, other]) window.hear(gone);
+      expect(app.job(), 'AnomaPay may still tell').toMatchObject({ id: ids[1], end: { pending: true } });
+      vi.setSystemTime(later.at + 31 * MINUTE);
+      app.hear(gone);
+      expect(app.job()).toMatchObject({ id: ids[1], end: { ok: false, pending: false, error: { problem: { code: 'oneOfTwo' } } } });
+      // Not a word of either having gone out, or not: one of the two would be wrong. Nor in the other window.
+      expect([told(), receiver(), slips()]).toEqual([[], undefined, []]);
+      other.hear(gone);
+      expect([other.job(), told(), receiver()]).toEqual([undefined, [], undefined]);
+    });
+  });
+
   it('gives up after half an hour, but not while the account is only half read', async () => {
     const app = await left(false);
     app.resume();
@@ -850,6 +1006,34 @@ describe('after the app was closed in between', () => {
     expect(slips()).toEqual([]);
     // Not finding it proves nothing, so the bot goes on looking.
     expect(words()).toEqual(['unknown']);
+  });
+
+  it('is a payment, which has no time limit: after half an hour nobody can say what became of it, so it is not offered once more', async () => {
+    const app = await open();
+    const { failedOf, mayRepeat } = await import('../miniapp/src/closing');
+    for (const [what, repeat, head] of [
+      [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: { kind: 'wallet', address: `0x${'1'.repeat(40)}` } }, false, /^Not known whether USDT was sent$/],
+      [buy, true, /was not bought$/],
+    ] as const) {
+      vi.setSystemTime(NOW);
+      const s = await handmade(app, { what });
+      await s.handOver();
+      await s.not(new app.PendingError(''));
+      vi.setSystemTime(NOW + 31 * MINUTE);
+      app.hear(balance());
+      const { end } = s.job;
+      expect(end).toMatchObject({ ok: false, pending: false });
+      expect([mayRepeat(s.job), failedOf(what, end && !end.ok && end.error)], what.kind).toEqual([repeat, expect.stringMatching(head)]);
+      // Whoever looks at something else at that moment reads the same.
+      expect(seen.toasts.at(-1)).toMatch(head);
+      app.clearJob();
+    }
+    // What the chat has taken as failed is ordered anew there, and not here.
+    const s = await handmade(app, { order: 'o1' });
+    await s.handOver();
+    await s.accept();
+    await s.not(new app.Trouble({ code: 'failed', reason: 'slippage' }));
+    expect(mayRepeat(s.job)).toBe(false);
   });
 
   it('was written down by a clock that was hours ahead: no new step waits for that, and nobody gives it up too early', async () => {
@@ -877,6 +1061,19 @@ describe('after the app was closed in between', () => {
     known.resume();
     await settled();
     expect(bot.heard.at(-1)!.body).toMatchObject({ state: 'done', ago: HOURS - MINUTE });
+  });
+
+  it('is read by a clock that is hours ahead: nobody gives it up before the server has said what time it is', async () => {
+    const app = await left(false);
+    vi.setSystemTime(NOW + 5 * 60 * MINUTE);
+    vi.stubGlobal('location', { pathname: '/app/' });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    await (await import('../miniapp/src/clock')).checkClock();
+    app.resume();
+    await settled();
+    app.hear(balance());
+    expect(app.job()).toMatchObject({ end: { pending: true } });
+    expect(slips()).toHaveLength(1);
   });
 
   it('does not give up as long as AnomaPay says that it is at it', async () => {
@@ -949,6 +1146,7 @@ describe('after the app was closed in between', () => {
 
     // The older one turns up while the newer one is looked at.
     const again = await open();
+    expect(again.isOpen(), 'the first screen asks about them from time to time').toBe(true);
     again.resume();
     await settled();
     expect(again.job()).toMatchObject({ id: second.job.id });
@@ -960,6 +1158,47 @@ describe('after the app was closed in between', () => {
     again.hear(balance({ m1a: { made: itself }, m2b: { made: { hash: '0xcafe', at: NOW + 8 * MINUTE } } }));
     expect(bot.heard.at(-1)).toMatchObject({ path: '/api/order/o2/result', body: { id: second.job.id, state: 'done', hash: '0xcafe' } });
     expect(slips()).toEqual([]);
+    expect(again.isOpen()).toBe(false);
+  });
+
+  it('is asked about once each time, and not while the next step is under way', async () => {
+    const app = await open();
+    for (const [i, number] of ['req-1', 'req-2'].entries()) {
+      vi.setSystemTime(NOW + i * 7 * MINUTE);
+      const s = await handmade(app, {}, number);
+      await s.handOver();
+      expect(app.isOpen(), number).toBe(false);
+      await s.accept(number);
+      await s.not(new app.PendingError(number));
+      expect(app.isOpen(), number).toBe(true);
+    }
+    app.wallet.outcome.mockRejectedValue(new app.PendingError(''));
+    app.wallet.balances.mockResolvedValue(balance());
+    await app.askAgain();
+    // What has been taken since is not free again if this one has failed.
+    const once = [['req-2', []], ['req-1', ['u1req-2']]];
+    expect(app.wallet.outcome.mock.calls.map(([{ requestId, held }]) => [requestId, held])).toEqual(once);
+    await app.askAgain();
+    expect(app.wallet.outcome.mock.calls.map(([{ requestId, held }]) => [requestId, held]), 'nobody knows yet, so both are asked about again').toEqual([...once, ...once]);
+  });
+
+  it('that AnomaPay has turned down does not come back when another window has told of it meanwhile', async () => {
+    const app = await open();
+    for (const [i, number] of ['req-1', 'req-2'].entries()) {
+      vi.setSystemTime(NOW + i * 7 * MINUTE);
+      const s = await handmade(app, {}, number);
+      await s.handOver();
+      await s.accept(number);
+      await s.not(new app.PendingError(number));
+    }
+    app.wallet.balances.mockResolvedValue(balance());
+    app.wallet.outcome.mockImplementation(async ({ requestId }) => {
+      if (requestId === 'req-2') throw new app.PendingError(requestId);
+      kept.set(SLIP, JSON.stringify(slips().filter((s: any) => s.requestId !== 'req-1')));
+      throw new app.Trouble({ code: 'failed', reason: 'no' });
+    });
+    await app.askAgain();
+    expect(slips().map((s: any) => s.requestId)).toEqual(['req-2']);
   });
 
   it('asks again on request, and lets the first good answer count', async () => {

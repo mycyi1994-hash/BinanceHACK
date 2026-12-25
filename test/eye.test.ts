@@ -32,8 +32,8 @@ const buy = (ago: number, n: number, units: number, hash?: string): Step => ({ k
 const sell = (ago: number, units: number, n: number): Step => ({ kind: 'trade', at: NOW - ago, paid: pepe(units), got: usdt(n) });
 
 const holding = (symbol: string, amount: number, value: number) => ({ symbol, amount, value, free: amount, units: 1n, token: { symbol, address: `0x${symbol}` } });
-const looked = (past: Step[], holdings = [holding('USDT', 50, 50), holding('PEPE', 1_000_000, 4)]) =>
-  ({ seen: { past }, picture: { holdings, total: holdings.reduce((n, h) => n + h.value, 0), tied: 0, unpriced: false } }) as unknown as Look;
+const looked = (past: Step[], holdings = [holding('USDT', 50, 50), holding('PEPE', 1_000_000, 4)], synced = true) =>
+  ({ bal: { synced }, seen: { past }, picture: { holdings, total: holdings.reduce((n, h) => n + h.value, 0), tied: 0, unpriced: false } }) as unknown as Look;
 /** So many hidden records of others came in the last ten days, at an even pace, and were counted every hour. */
 const marks = (records: number): Mark[] => Array.from({ length: 241 }, (_, i) => ({ at: NOW - (240 - i) * HOUR, total: Math.round((records * i) / 240) }));
 
@@ -190,10 +190,13 @@ describe('the answer to who made it', () => {
     expect(lines([{ kind: 'out', at: NOW - DAY, paid: usdt(8) }])).toEqual([['8 USDT paid out', '']]);
   });
 
-  it('finds nothing where everything was hidden, and says that instead of that no money has moved', async () => {
+  it('finds nothing where everything was hidden, and says that instead of that no money has moved, or that it is still loading', async () => {
     const app = await open();
     expect(textOf(app.eyePanel(looked([{ kind: 'in', at: NOW - DAY, got: usdt(5), open: false }]), { marks: marks(300) }))).toContain('Nothing. What you have done so far cannot be seen by others.');
     expect(textOf(app.eyePanel(looked([]), { marks: marks(300) }))).toContain('Nothing. No money has moved yet.');
+    const loading = textOf(app.eyePanel(looked([], [], false), { marks: marks(300) }));
+    expect(loading).toContain('Still loading your account from AnomaPay.');
+    expect(loading).not.toMatch(/Nothing|No money/);
   });
 });
 

@@ -37,6 +37,28 @@ describe('an order of which only the one half can be read yet', () => {
     expect(w.store.user(7).trail!.map((s) => s.kind)).toEqual(['in', 'trade']);
   });
 
+  it('stands whole in the history in the end, also when the bot was let in only after it, and nobody is told of it', async () => {
+    const { w, half } = await halfRead('buy 40 pepe');
+    const { account } = w.store.user(7);
+    w.store.remove(7);
+    w.engine.see(7, 'en');
+    w.wait(5 * MINUTE);
+    w.store.update(7, (u) => (u.account = { ...account!, createdAt: w.at() }));
+    const [seen, whole] = w.account.look();
+    // The other way round it looks like coins that have come in.
+    const came = whole.map((s) => (s.kind === 'trade' ? { ...s, kind: 'in' as const, paid: undefined } : s));
+    for (const [steps, kinds] of [[half, ['in', 'out']], [whole, ['in', 'trade']], [whole, ['in', 'trade']]] as const) {
+      await w.tell(await w.engine.onBalances(7, seen, steps));
+      expect(w.store.user(7).trail!.map((s) => s.kind)).toEqual(kinds);
+    }
+    w.store.update(7, (u) => (u.trail = undefined));
+    for (const [steps, kinds] of [[came, ['in', 'in']], [whole, ['in', 'trade']]] as const) {
+      await w.tell(await w.engine.onBalances(7, seen, steps));
+      expect(w.store.user(7).trail!.map((s) => s.kind)).toEqual(kinds);
+    }
+    expect(w.news()).toEqual([]);
+  });
+
   it('is not believed either when the phone has already told how it ended', async () => {
     const { w, id, half } = await halfRead('buy 40 pepe');
     const { hash } = half.at(-1)!;

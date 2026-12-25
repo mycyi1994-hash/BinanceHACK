@@ -16,7 +16,7 @@ import { pastOf } from './under-way.js';
 const SOON_MS = 10 * 60_000;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, words } = desk;
+  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -198,7 +198,8 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       // Ask the chain again first; if that fails, the last picture is shown with its age.
       // Wait a few seconds at most, so a slow indexer does not leave the chat hanging.
       await within(6_000, o.refresh?.(u.id));
-      if (!u.syncedAt) return { text: w.balanceUnread, buttons: [[{ text: w.b.again, data: 'bal' }], toMenu(u)] };
+      const none = unread(u, practice, 'bal');
+      if (none) return none;
     }
     const m = money(u, practice);
     const prices = await pricesOf(m.positions.map((p) => p.symbol));

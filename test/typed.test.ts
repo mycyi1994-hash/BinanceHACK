@@ -1,9 +1,11 @@
 // What people type, paste and tap on the phone: amounts, links from the chat, the 24 words. The
 // rule for all of it is that nothing is guessed, and that what is shown is what is used.
-import { describe, expect, it } from 'vitest';
 import { wordlist } from '@scure/bip39/wordlists/english';
-import { Amount, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
+import { describe, expect, it } from 'vitest';
+import { Amount, laterOf, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { wishOf } from '../miniapp/src/links.js';
+import { type Balances, isUnsure } from '../miniapp/src/purse.js';
+import { t } from '../miniapp/src/state.js';
 import { finishedWordsIn, proposed, putWord, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
 import { cash, held, inGroups, percent, price, shortAddress } from '../src/core/format.js';
@@ -53,6 +55,10 @@ describe('an amount', () => {
     expect(at('1234', '9', 1)).toEqual([2, '19234']);
     expect(at('1234', 'del', 1, 3)).toEqual([1, '14']);
     expect(at('1234', 'del', 0)).toEqual([0, '1234']);
+    // What is left of a number is a number, too.
+    expect(at('1.5', 'del', 1)).toEqual([1, '0.5']);
+    expect(at('12.5', 'del', 0, 2)).toEqual([1, '0.5']);
+    expect(at('5.', 'del', 1)).toEqual([0, '']);
     expect(at('1234', '.', 2)).toEqual([3, '12.34']);
     // Not "01.5".
     expect(at('0.5', '1', 1)).toEqual([1, '1.5']);
@@ -105,6 +111,19 @@ describe('an amount', () => {
     expect(wantedOf(entry('49.99'))).toBe(units('49.99'));
   });
 
+  it('that somebody has may be more in a moment, and then it is said why and looked at again soon', () => {
+    const says = (part: Partial<Balances>, have: bigint) => {
+      const bal = { synced: true, settling: false, torn: false, owned: new Map([['USDT', 50n]]), ...part } as Balances;
+      return [laterOf(bal, 'USDT', have), isUnsure(bal)];
+    };
+    const { loading, tied } = t().trade;
+    expect(says({}, 50n)).toEqual([undefined, false]);
+    expect(says({ settling: true }, 20n), 'the rest is tied up in the last step').toEqual([tied, true]);
+    expect(says({ settling: true }, 50n), 'nothing of this coin is tied up').toEqual([undefined, true]);
+    expect(says({ settling: true, torn: true }, 50n), 'nobody knows how much there will be').toEqual([tied, true]);
+    expect(says({ synced: false }, 0n)).toEqual([loading, true]);
+  });
+
   it('that is pasted is taken as a whole or not at all', () => {
     const a = typed('7');
     a.read(' 1,234.50 ');
@@ -126,7 +145,7 @@ describe('an amount', () => {
   });
 
   it('of money is written the way money is: whole, or with two decimals', () => {
-    expect([10, 19.9, 0.5, 1234.5, 2.999, 0.001].map(cash)).toEqual(['10', '19.90', '0.50', '1,234.50', '3', '0.001']);
+    expect([10, 19.9, 0.5, 1234.5, 2.999, 0.001, 0.0012345].map(cash)).toEqual(['10', '19.90', '0.50', '1,234.50', '3', '0.001', '0.0012']);
   });
 
   it('of change has its sign, and says no more than it knows', () => {
@@ -136,6 +155,8 @@ describe('an amount', () => {
   it('that somebody has is never shown as more, and one that is needed never as less', () => {
     expect([held.cash(9.999), held.dollars(9.999), held.amount(1.99999), held.amount(0.0123456), held.amount(1234.9)]).toEqual(['9.99', '$9.99', '1.9999', '0.01234', '1,234']);
     expect([held.cash(0.00999), held.cash(0.000051), held.cash(0)]).toEqual(['0.0099', '0.000051', '0']);
+    // Not even the smallest there is reads as nothing.
+    expect([held.cash(1e-18), cash(1e-18), held.amount(1e-18)]).toEqual(Array(3).fill('0.000000000000000001'));
     // Computers get such sums slightly wrong.
     expect([held.cash(0.1 + 0.2), held.cash(1.1 + 2.2)]).toEqual(['0.30', '3.30']);
     expect([atLeast(units('0.0101'), 18, 2), atLeast(units('0.01'), 18, 2), atLeast(1n, 18, 4)]).toEqual(['0.02', '0.01', '0.0001']);

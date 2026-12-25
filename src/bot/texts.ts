@@ -355,7 +355,7 @@ const en = {
   depositPractice: 'In practice you get pretend money instead of making a deposit. In a real account, the deposit screen would open here.',
   withdraw:
     '📤 <b>Send money</b>\n\nYou do this in your wallet. I cannot move money.\n\n' +
-    '• To an ordinary address (0x…), it goes out on <b>BNB Chain (BEP20)</b>. If it belongs to an exchange, first check that it takes the coin there. A stranger can see the amount and that address.\n' +
+    '• To an ordinary address (0x…), it goes out on <b>BNB Chain (BEP20)</b>. If it belongs to an exchange, first check that it takes the coin there. BNB arrives as WBNB, which is another coin to an exchange. A stranger can see the amount and that address.\n' +
     '• To another AnomaPay account, a stranger cannot see who paid whom, or how much.\n\n' +
     'Tip: do not send it back to the wallet you paid in from. That would show everyone that both are yours.',
   withdrawPractice: '📤 <b>Send money</b>\n\nYou do this in your wallet. Pretend money does not really leave, but you can see what a stranger would see: the amount and the address if you send to an ordinary address; not who paid whom, or how much, if you send to another AnomaPay account.',
@@ -757,7 +757,7 @@ const ko: Words = {
   depositPractice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에서 입금 화면이 열립니다.',
   withdraw:
     '📤 <b>보내기</b>\n\n보내기는 지갑에서 직접 하셔야 합니다. 저는 돈을 움직일 수 없습니다.\n\n' +
-    '• 보통 주소(0x…)로는 <b>BNB Chain(BEP20)</b>으로 나갑니다. 거래소로 보낸다면 그 코인을 BEP20으로 받는지 먼저 확인하세요. 금액과 그 주소는 남에게 보입니다.\n' +
+    '• 보통 주소(0x…)로는 <b>BNB Chain(BEP20)</b>으로 나갑니다. 거래소로 보낸다면 그 코인을 BEP20으로 받는지 먼저 확인하세요. BNB는 WBNB로 도착하는데, 거래소에서는 다른 코인입니다. 금액과 그 주소는 남에게 보입니다.\n' +
     '• 다른 AnomaPay 계좌로 보내면 누가 누구에게 얼마를 보냈는지 보이지 않습니다.\n\n' +
     '팁: 돈을 넣었던 그 지갑으로 되돌려 보내지 마세요. 넣은 사람과 보낸 사람이 같다는 것을 누구나 알 수 있습니다.',
   withdrawPractice: '📤 <b>보내기</b>\n\n보내기는 지갑에서 합니다. 가짜 돈은 실제로 나가지 않지만, 남에게 무엇이 보이는지는 그대로 볼 수 있습니다. 보통 주소로 보내면 금액과 그 주소가 보이고, 다른 AnomaPay 계좌로 보내면 누가 누구에게 얼마를 보냈는지 보이지 않습니다.',

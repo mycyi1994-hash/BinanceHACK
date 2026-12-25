@@ -4,7 +4,7 @@
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import { costOfSold } from '../core/history.js';
 import { holdingsOf } from '../core/ledger.js';
-import { type Step, lastTrade, missingIn, recent, sideOf } from '../core/trail.js';
+import { type Step, lastTrade, missingIn, remember, sideOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import type { Ordering } from './ordering.js';
 import type { Going, Stand, UserRecord } from './records.js';
@@ -22,8 +22,11 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
   /** What happened to the money stays in the chat: the menu comes below it. */
   const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: `${BELOW}menu` }];
 
-  /** What there is to say about a step the chain has shown. `announced`: the phone has told of it. `before`: what the account did until then. */
-  function sayStep(u: UserRecord, step: Step, announced: boolean, first: boolean, before: Step[]): Reply {
+  /**
+   * What there is to say about a step the chain has shown. `announced`: the phone has told of it. `before`: what the account did until then.
+   * `left`: what has left the account by the chain. Coins that went for the fee had cost something, too.
+   */
+  function sayStep(u: UserRecord, step: Step, announced: boolean, first: boolean, before: Step[], left = step.paid): Reply {
     const w = words(u);
     const [paid, got] = [step.paid!, step.got!];
     if (step.kind === 'in') {
@@ -38,7 +41,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     }
     const side = sideOf(step);
     if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }), buttons: receiptButtons(u, step.hash, true), quiet: false };
-    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: costOfSold(before, paid), elsewhere: !announced });
+    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: costOfSold(before, left ?? paid), elsewhere: !announced });
   }
 
   /** "Buying PEPE", "Sending 5 USDT", "Moving 20 USDT into your hidden account" */
@@ -67,7 +70,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     // Whatever was done before the bot looked after this account is taken over without a word,
     // unless the phone has told of it since.
     const older = fresh.filter((s) => s.at < u.account!.createdAt - CLOCKS_MS && !way.announced(u, s));
-    if (older.length) store.update(u.id, (x) => (x.trail = recent([...(x.trail ?? []), ...older])));
+    if (older.length) store.update(u.id, (x) => (x.trail = remember(x.trail, ...older)));
     return fresh.filter((s) => !older.includes(s)).flatMap((s) => {
       const { g, wait } = claim(u, s);
       if (wait) return [];
@@ -78,7 +81,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
       if (g && s.kind === 'in') store.update(u.id, (x) => (x.waitingTold = undefined));
       // The person knows already that this is done. Money coming in is always worth a word.
       if (from === 'done' && s.kind !== 'in') return [];
-      return [{ ...sayStep(u, step, g !== undefined, first, steps.slice(0, steps.indexOf(s))), ...cardOf(g, from), happened: s.at }];
+      return [{ ...sayStep(u, step, g !== undefined, first, steps.slice(0, steps.indexOf(s)), s.paid), ...cardOf(g, from), happened: s.at }];
     });
   }
 

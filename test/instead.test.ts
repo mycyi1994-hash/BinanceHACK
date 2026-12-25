@@ -19,6 +19,23 @@ async function holder(lang: 'en' | 'ko' = 'en') {
   return w;
 }
 
+describe('a press that no button of the bot stands for', () => {
+  it('sells no more than there is, and no crumbs', async () => {
+    const w = await holder();
+    for (const pct of [150, 100.0001, 0.001, -5, 0]) {
+      await w.press(`sell:f:PEPE:${pct}:r`);
+      expect([pct, waiting(w)]).toEqual([pct, []]);
+    }
+    // The same from a button that opens the phone.
+    for (const share of [150, 0.001, -5, 0]) {
+      const { order } = await w.engine.offer(7, { sell: 'PEPE', share, practice: false });
+      expect([share, order, waiting(w)]).toEqual([share, undefined, []]);
+    }
+    await w.press('sell:f:PEPE:100:r');
+    expect(waiting(w)).toEqual(['sell PEPE']);
+  });
+});
+
 describe('an answer typed in place of a press', () => {
   it.each([
     ['en', 'pepe 10 dollars', ['yes', 'Yeah!', 'ok', 'Yes, that is right'], ['no', 'No', 'nope', 'not now']],
@@ -38,6 +55,10 @@ describe('an answer typed in place of a press', () => {
       const [reply] = await w.say(answer);
       // It is an answer to the question, and leaves the order alone that was there before.
       expect([answer, reply.text, waiting(w)]).toEqual([answer, lang === 'ko' ? '취소했습니다. 아무것도 거래하지 않았습니다.' : 'Cancelled. Nothing was traded.', ['buy TSLAB']]);
+      // The same goes for a question that has no button for it.
+      await w.say(lang === 'ko' ? '페페 사줘' : 'buy pepe');
+      await w.say(answer);
+      expect([answer, waiting(w)]).toEqual([answer, ['buy TSLAB']]);
     }
   });
 
@@ -54,6 +75,17 @@ describe('an answer typed in place of a press', () => {
     const next = await w.order('페페 10달러 사줘');
     w.phone.take(next);
     expect(buttons((await w.say('승인')).at(-1)!).some((b) => b.webApp?.includes(next))).toBe(false);
+  });
+
+  it('is no approval on the web page either, where the button needs no phone', async () => {
+    const w = await chatOf('en', { miniAppUrl: undefined });
+    await w.press('practice:on');
+    const [card] = await w.say('buy 10 pepe');
+    const [approve] = buttons(card);
+    expect(approve).toMatchObject({ style: 'success', data: `ok:${card.card}` });
+    const [again] = await w.say(approve.text);
+    expect([w.store.order(card.card!)!.status, buttons(again)[0]]).toEqual(['pending', approve]);
+    expect(w.store.user(7).practice!.positions).toEqual([]);
   });
 
   it('cancels every order that waits, even where the button is only for one', async () => {
@@ -133,6 +165,11 @@ describe('an answer typed in place of a press', () => {
     await w.say('메뉴');
     const [reply] = await w.say('내 지갑 열기');
     expect([reply.text, buttons(reply).map((b) => [b.text, b.webApp !== undefined])]).toEqual(['이 버튼을 눌러 주세요. 글로 쓰면 열리지 않습니다.', [['내 지갑 열기', true]]]);
+    // "Add money" is something that the bot can answer.
+    const en = await chatOf();
+    const add = buttons((await en.say('menu')).at(-1)!).find((b) => b.webApp?.includes('screen=deposit'))!;
+    expect(add.text).toBe('Add money');
+    expect((await en.say(add.text))[0].text).toContain('Your deposit address is only there.');
   });
 
   it('does not outlive the message with the buttons by more than ten minutes', async () => {

@@ -175,8 +175,10 @@ const PHRASES: Array<[RegExp, string]> = [
   [/(?<=\b(?:alert|notify|ping|remind|warn|tell me|let me know|if|when|once)\b.*)\b(?:(?:more|higher|greater) than|at least) (?=\$?\d)/g, ' above '],
   [/([가-힣]*[랐렸졌었했됐])을 (?=때)/g, '$1을'],
   [/(상승|하락|돌파|도달|초과) (?=시(?:\s|$))/g, '$1'],
-  // "페페10달러사줘" is three words written as one.
+  // "페페10달러사줘" is three words written as one. So are "buy10pepe" and "sell50%pepe".
   [/([가-힣])(?=[+-]?\$?\d)/g, '$1 '],
+  [/(?<![\p{L}\d])(buy|sell)(?=\$?\d)/gu, '$1 '],
+  [/(?<=\d%)(?=[a-z])/g, ' '],
   [/(\d) ?분의 ?(\d)/g, '$2/$1'],
   [/삼 ?분의 ?일/g, ' 1/3 '],
   [/삼 ?분의 ?이(?=\s|$|만|를)/g, ' 2/3 '],

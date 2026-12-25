@@ -5,7 +5,7 @@ import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmou
 import { commas, held, plain } from '../../src/core/format';
 import { ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
 import type { Page } from './nav';
-import type { Wanted } from './purse';
+import { type Balances, type Wanted, isTied } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
 import { bound, coin, fit, icon, label, owned, pill, side } from './ui';
@@ -43,8 +43,10 @@ export class Amount {
     const [before, after] = [this.text.slice(0, from), this.text.slice(to)];
     if (k === 'del') {
       const start = from === to ? Math.max(0, from - 1) : from;
-      this.text = this.text.slice(0, start) + after;
-      return start;
+      // What is left of "1.5" without its 1 is 0.5.
+      const rest = this.text.slice(0, start) + after;
+      this.text = rest === '.' ? '' : rest.replace(/^\./, '0.');
+      return start + (rest.startsWith('.') && this.text ? 1 : 0);
     }
     let typed = k;
     if (k === '.') {
@@ -166,10 +168,15 @@ function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
 
 // ---------- the number and everything around it ----------
 
+/** Why there may be more of a coin in a moment than the `have` that can be given away now. */
+export const laterOf = (bal: Balances, symbol: string, have: bigint): string | undefined => (!bal.synced ? t().trade.loading : isTied(bal, symbol, have + 1n) ? t().trade.tied : undefined);
+
 export interface Entry {
   amount: Amount;
   /** All there is of it. */
   have: bigint;
+  /** Why it may be more than that in a moment. */
+  later?: string;
   /** Quick choices, by the number that stands on them: 25 may be 25 USDT or a quarter. */
   quick: Array<{ n: number; text: string; units: bigint }>;
   /** What stands in `#about` for the amount that is typed (0: none): what it is worth, or what it buys. */
@@ -214,13 +221,13 @@ export function wantedOf({ amount, have }: Entry): Wanted {
  * chosen. `get`: the other side of a deal, which then holds `#about`. `next`: the button that goes
  * on. `nothing`: what stands there instead when there is nothing to give.
  */
-export function entryHtml({ amount: { token }, have, quick }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
-  const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? t().trade.have(owned(numberOf(have, token), token.symbol)) : o.nothing.text}</button>`;
+export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
+  const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? (later ? t().home.free : t().trade.have)(owned(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
   const below = o.get ? '' : '<p id="about" class="worth num"></p>';
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
     <p id="hint" class="quiet" role="alert"></p><p id="typed" class="quiet" role="status"></p>
     <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
-    ${keypadHtml()}<div class="foot">${have ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
+    ${keypadHtml()}<div class="foot">${have || later ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
 
 /** Brings it to life. Returns a function that works out the lines around the number again, for when a price has come in. */
@@ -244,15 +251,18 @@ export function attachEntry(page: Page, e: Entry): () => void {
     page.fill('about', e.about(numberOf(units, amount.token)));
     fit(page.el('about'));
     // What is wrong turns red, and the button that cannot be pressed says why. So nothing moves, and no label has to go.
-    const wrong = amount.odd ? 'odd' : units > have ? 'much' : '';
-    const why = { odd: t().trade.number, much: t().trade.notEnough, '': '' }[wrong];
+    // Where it only takes a moment nothing is wrong: the button says what is being waited for.
+    const waits = !amount.odd && units > have && e.later;
+    const wrong = amount.odd ? 'odd' : units > have && !waits ? 'much' : '';
+    const why = waits || { odd: t().trade.number, much: t().trade.notEnough, '': '' }[wrong];
     page.fill('hint', why);
     page.root.querySelector<HTMLElement>('.pair')!.dataset.wrong = wrong;
     page.el('amount').setAttribute('aria-invalid', String(wrong !== ''));
     if (next) {
       next.disabled = units <= 0n || units > have;
       next.textContent = bound(why || goesOn);
-      next.classList.toggle('why', why !== '');
+      next.classList.toggle('why', wrong !== '');
+      next.toggleAttribute('data-busy', Boolean(waits));
     }
     for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {
       const { units: worth } = quick.find((q) => String(q.n) === b.dataset.n)!;

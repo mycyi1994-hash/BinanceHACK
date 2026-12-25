@@ -37,6 +37,11 @@ export interface SendOptions {
   shownFee?: bigint;
 }
 
+/** What is there cannot all be named yet: the last step is still changing it, or the account is being read for the first time. */
+export const isUnsure = ({ settling, synced }: Balances): boolean => settling || !synced;
+/** There is as much of it, but the last step still ties it up: it will be free by itself. */
+export const isTied = ({ settling, torn, owned }: Balances, symbol: string, units: bigint): boolean => settling && (torn || (owned.get(symbol) ?? 0n) >= units);
+
 export interface Balances {
   /** AnomaPay's settings this was read with: which coins there are, and which contracts count. */
   chain: ChainSettings;

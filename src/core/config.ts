@@ -199,7 +199,7 @@ const ALIASES: Record<string, string> = {
   bnb: 'WBNB', 비앤비: 'WBNB', 비엔비: 'WBNB', 바이낸스코인: 'WBNB', binancecoin: 'WBNB',
   이더: 'ETH', 이더리움: 'ETH', ether: 'ETH', ethereum: 'ETH',
   테더: 'USDT', 달러: 'USDT',
-  페페: 'PEPE', 플로키: 'FLOKI', 베이비도지: 'BABYDOGE', 침스: 'CHEEMS', 바나나: '$BANANA', banana: '$BANANA',
+  페페: 'PEPE', 플로키: 'FLOKI', 베이비도지: 'BABYDOGE', 침스: 'CHEEMS', 바나나: '$BANANA', 바나나포스케일: '$BANANA', banana: '$BANANA',
   무바라크: 'MUBARAK', 브로콜리: 'BROCCOLI', 튜토리얼: 'TUT',
   하지미: '哈基米', 하키미: '哈基米', hajimi: '哈基米', 랍스터: '龙虾', lobster: '龙虾', 바이낸스라이프: '币安人生', binancelife: '币安人生',
   금: 'XAUM', 골드: 'XAUM', gold: 'XAUM', 아노마: 'XAN', anoma: 'XAN', 월드리버티: 'WLFI', worldliberty: 'WLFI', 체인링크: 'LINK', 링크: 'LINK', 유니스왑: 'UNI', 유니: 'UNI', 에이브: 'AAVE',

@@ -3,7 +3,8 @@
 // fail there as it would with real money, so what is played must say no wherever the chain does.
 import type { AppResource, UserKeyring } from '@anomaorg/anoma-app-sdk';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { HiddenRecords, type Request } from '../scripts/walk/records';
+import { fromWire, markOf } from '../scripts/walk/judge';
+import { type Request, HiddenRecords, recordsIn } from '../scripts/walk/records';
 import { initSdkNode } from '../src/bot/sdk-node';
 import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account';
 import { toWire } from '../src/core/anomapay';
@@ -56,6 +57,39 @@ describe('the played AnomaPay', () => {
     expect((await friend.reads(records)).usdt).toBe(10);
     expect(records.wrongWith(second.body, [])).toMatch(/spent before/);
     expect(records.wrongWith((await payment(mine.keyring, after.unspent, friend.keys.payAddress, '1', 'c3')).body, [])).toBeUndefined();
+  });
+
+  it('can know what was used up before it knows what was made of it, and can still be reading the past', async () => {
+    const records = new HiddenRecords([['USDT', '50']], []);
+    const [mine, friend] = [somebody(), somebody()];
+    const { unspent } = await mine.reads(records);
+    const request = await payment(mine.keyring, unspent, friend.keys.payAddress, '10', 'a1');
+    const nullifiers = fromWire(request.body).resources.flatMap((r) => ('consumed' in r && !r.consumed.resource.isEphemeral ? [markOf(r.consumed).toHex()] : []));
+    const says = async (path: string) => {
+      const list: any = await records.says('/tags', mine.keys.discoveryPrivateKey);
+      const marks: any = await records.says('/nullifying-transactions', null, { nullifiers });
+      const state: any = await records.says('/sync-status', mine.keys.discoveryPrivateKey);
+      return `${path}: ${list.resources[0].resources.length} listed, ${marks[0].nullifiers.length} used up, ${state[0].synced ? 'up to date' : 'still reading'}`;
+    };
+    expect(await says('before')).toBe('before: 1 listed, 0 used up, up to date');
+    records.behind = true;
+    records.finish(request, NOW);
+    expect(await says('behind')).toBe('behind: 1 listed, 0 used up, up to date');
+    records.behind = 'half';
+    expect(await says('half')).toBe('half: 1 listed, 1 used up, up to date');
+    records.behind = false;
+    expect(await says('whole')).toBe('whole: 2 listed, 1 used up, up to date');
+    records.synced = false;
+    expect(await says('reading')).toBe('reading: 0 listed, 1 used up, still reading');
+  });
+
+  it('counts every record of a request that lasts, made or used up', async () => {
+    const records = new HiddenRecords([['USDT', '4'], ['USDT', '4'], ['USDT', '4']], []);
+    const mine = somebody();
+    const { unspent } = await mine.reads(records);
+    const of = async (amount: string) => recordsIn((await payment(mine.keyring, unspent, somebody().keys.payAddress, amount, 'a1')).body);
+    // Three are made: for whom it is paid to, of what is left, and of the fee. One is enough to pay 3, and 11 takes all three.
+    expect([await of('3'), await of('11')]).toEqual([1 + 3, 3 + 3]);
   });
 
   it('takes nothing that was never there, and nothing that does not add up', async () => {

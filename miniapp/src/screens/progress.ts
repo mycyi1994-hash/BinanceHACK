@@ -2,7 +2,7 @@
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { ago } from '../clock';
-import { dealOf, failedOf, givenOf, titleOf } from '../closing';
+import { dealOf, failedOf, givenOf, isUnclear, mayRepeat, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
 import type { Stage } from '../purse';
@@ -132,15 +132,14 @@ const pending: Screen = () => {
   })();
 };
 
-/** It is certain that nothing was moved. */
+/** Nothing was moved, or nobody can say so for certain. */
 const failed = (j: Job): Screen => () => {
   const { end, again, order } = j;
   const error = end && !end.ok ? end.error : undefined;
   // The bot did not give the order away, and will not.
   const last = order && over(error);
   if (last) return last();
-  // An order that AnomaPay had and turned down is over for the chat too.
-  const retry = again && !(order && j.accepted) ? [{ id: 'again', text: priceGone(error) ? t().failed.newPrice : t().retry, go: () => turnInto(again) }] : [];
+  const retry = again && mayRepeat(j) ? [{ id: 'again', text: priceGone(error) ? t().failed.newPrice : t().retry, go: () => turnInto(again) }] : [];
   const { money, why } = aftermath(error, state.lang, j.practice);
-  message({ head: failedOf(j.what), lead: money, sub: why, mark: ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()], log: true })();
+  message({ head: failedOf(j.what, error), lead: money, sub: why, mark: isUnclear(error) ? ['wait', 'warn'] : ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()], log: true })();
 };

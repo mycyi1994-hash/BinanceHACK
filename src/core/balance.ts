@@ -39,17 +39,24 @@ type Found = Awaited<ReturnType<typeof deserializeResourcesPayload>>[number];
 type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { tag: string };
 /**
  * The records of one account that have been opened, by the way they stand on the chain. `null`: not
- * the account's money. What is in a record never changes, and opening one takes a phone some
- * thousandths of a second, so whoever reads an account again and again keeps this in between.
+ * the account's money. A number: it did not open, so many times. What is in a record never changes,
+ * and opening one takes a phone some thousandths of a second, so whoever reads an account again and
+ * again keeps this in between.
  */
-export type Opened = Map<Hex, Content | null>;
+export type Opened = Map<Hex, Content | null | number>;
+/** So often a record is tried that does not open. It should take more than a bad moment to lose sight of money, but nobody is to keep a phone busy for good with what never opens. */
+const TRIES = 3;
 
 /** For so long records are opened without a break (milliseconds). Then a finger on the screen, or the next person in the chat, has its turn. */
 const SPELL_MS = 20;
 
-/** Opens what has not been opened yet. What does not open is tried again the next time: it should not take more than a bad moment to lose sight of money. */
+/** Opens what has not been opened yet. */
 async function open(records: IndexedRecord[], keys: ReadKeys, opened: Opened): Promise<void> {
-  const fresh = records.filter((r) => !opened.has(r.payload));
+  const tried = ({ payload }: IndexedRecord) => {
+    const found = opened.get(payload);
+    return found === undefined ? 0 : typeof found === 'number' ? found : TRIES;
+  };
+  const fresh = records.filter((r) => tried(r) < TRIES);
   if (!fresh.length) return;
   const secret = hexToBytes(keys.encryptionPrivateKey) as Uint8Array<ArrayBuffer>;
   const nullifierKey = new NullifierKey(hexToBytes(keys.nullifierKey));
@@ -62,7 +69,7 @@ async function open(records: IndexedRecord[], keys: ReadKeys, opened: Opened): P
     }
     const [r] = attachNullifiers(await deserializeResourcesPayload(secret, [record]), nullifierKey);
     // Only plain values are kept: everything else keeps a place in the toolkit's memory.
-    if (r) opened.set(record.payload, own(r) ? { encoded: r.encoded, forwarder: r.forwarder, erc20TokenAddress: r.erc20TokenAddress, tag: r.nullifierHex } : null);
+    opened.set(record.payload, !r ? tried(record) + 1 : own(r) ? { encoded: r.encoded, forwarder: r.forwarder, erc20TokenAddress: r.erc20TokenAddress, tag: r.nullifierHex } : null);
   }
 }
 
@@ -153,7 +160,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   const real = genuine(chain);
   const found = listed.flatMap(({ payload, ...at }) => {
     const content = opened.get(payload);
-    return content && real(content) ? [{ ...content, ...at }] : [];
+    return content && typeof content === 'object' && real(content) ? [{ ...content, ...at }] : [];
   });
   // The same record listed twice is still there only once.
   const mine = [...new Map(found.map((r) => [r.tag, r])).values()];
@@ -192,8 +199,8 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   };
 }
 
-/** For so long the marks of what a transaction has used up may be missing. */
-const MARKS_MS = 10 * 60_000;
+/** For so long the indexer may know only one half of a transaction: what it has made, or what it has used up. */
+export const MARKS_MS = 10 * 60_000;
 
 /**
  * A deposit or a payment brings an account one record. A transaction that has brought it two gave

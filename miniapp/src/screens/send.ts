@@ -4,7 +4,7 @@ import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf } 
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, shortAddress } from '../../../src/core/format';
 import { type Destination, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
-import { Amount, type Entry, attachEntry, entryHtml, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, laterOf, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
 import { mine as discreetly } from '../discreet';
 import { start } from '../job';
 import { log } from '../log';
@@ -15,14 +15,14 @@ import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../sessi
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
-import { blank, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, side, small, titled, token as tokenOf, topRow, wait } from '../ui';
+import { coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { deposit } from './deposit';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
 import { outcome } from './progress';
-import { answers, failure, handedEarly, onceMore, openBefore, staysBehind } from './review';
+import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind } from './review';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
@@ -126,13 +126,14 @@ function howMuch(to: To, symbol: string): Screen {
   const top = () => `${topRow({ back: needsArrow() })}<h1>${t().out.much}</h1><p class="goesto num">${t().out.to} ${shortAddress(addressOf(to))}</p>`;
   const draw = () => withLook(top, enter);
 
-  function enter({ usable }: Look): Page {
+  function enter({ usable, bal }: Look): Page {
     const w = t().out;
     // Of a coin that is on no list nobody can say how much to send.
     const holdings = usable.holdings.filter((x) => !isNameless(x.symbol));
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
-      const page = show(`${topRow({ back: needsArrow() })}<div class="word">${blank('l')}<h1>${w.nothing}</h1></div><div class="foot">${pill('add', t().created.addMoney)}</div>`, 'saying');
+      const [head, sub] = bal.settling ? [t().trade.tied, t().trade.tiedSub] : !bal.synced ? [t().trade.loading, t().home.syncing] : [];
+      const page = show(`${topRow({ back: needsArrow() })}<div class="word">${sub ? `${wheel}<h1>${head}</h1><p class="sub">${sentences(sub)}</p>` : `${sign('out', 'calm')}<h1>${w.nothing}</h1>`}</div><div class="foot">${sub ? '' : pill('add', t().created.addMoney)}</div>`, 'saying');
       page.on('add', () => go(deposit));
       return page;
     }
@@ -140,7 +141,7 @@ function howMuch(to: To, symbol: string): Screen {
     if (typed?.token.symbol !== symbol) typed = new Amount(h.token);
     const c = coin(symbol, h.token);
     const many = holdings.length > 1;
-    const entry: Entry = { amount: typed, have: h.units, quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
+    const entry: Entry = { amount: typed, have: h.units, later: laterOf(bal, symbol, h.units), quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
       `${top()}${entryHtml(entry, {
         title: w.gets,
@@ -177,6 +178,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   const { symbol } = token;
   const money = purseFor(practice)!;
   const c = coin(symbol, token);
+  /** What is called BNB in here is WBNB. Paid out, it is a coin of its own, and whoever takes BNB need not take it. */
+  const wrapped = symbol === 'WBNB' && to.kind === 'wallet';
   const { paper } = t();
   const address = addressOf(to);
   /** Whoever pastes an address that only looks like the one they know learns here that it is a new one. */
@@ -186,7 +189,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     return last ? w.met(dateOf(last.step.at)) : to.kind === 'wallet' ? w.unmet : w.unmetHidden;
   };
   const page = show(`${titled(needsArrow(), w.review(label(c)), practice)}
-    <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(c) })}</div>
+    <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(wrapped ? { ...c, short: symbol } : c) })}</div>
       <div class="card whom"><p class="said">${dotted(w.to, to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account)}</p>
         <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
         <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
@@ -226,7 +229,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       const [amount, fee] = [numberOf(p.amount, token), numberOf(p.fee, token)];
       much(amount);
       page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
-      page.fill('warn', [...openBefore(practice), handedEarly(p.early), ...staysBehind(p.rest, token)].join(''));
+      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);
       most = nearly < p.amount ? nearly : 0n;

@@ -65,7 +65,7 @@ console.log(`mini app server on :${(web.address() as AddressInfo).port}`);
 // The old copy is still at its last messages, and writes down what it learned from them. Only then
 // is the file read.
 const release = await claim(dataFile, {
-  onWait: () => console.warn('Another copy of this bot is still running. Waiting for it to stop.'),
+  onWait: () => console.warn('Another copy of this bot is still running, or was cut off a moment ago. This one waits until it has stopped, or has given no sign of life for 12 seconds.'),
   onLost: () => stopHere('Another copy of this bot has taken over, because this one gave no sign of life. This one ends.'),
 }).catch((e) => stopHere(`Nothing can be kept in ${dataFile} (DATA_FILE): ${e instanceof Error ? e.message : String(e)}`));
 process.on('exit', release);

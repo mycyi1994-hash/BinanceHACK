@@ -3,13 +3,13 @@ import { type Coin, coinLabel, coinOf, shelfOf } from '../../../src/core/coins';
 import { CASH_SYMBOL, cashToken, numberOf, tradableTokens } from '../../../src/core/config';
 import { held, percent, price } from '../../../src/core/format';
 import { lastTrade } from '../../../src/core/trail';
-import { Amount, type Entry, attachEntry, entryHtml, sharesOf, sumsOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, laterOf, sharesOf, sumsOf, wantedOf } from '../amount';
 import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, countFor, marketOf } from '../session';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
-import { blank, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, token as tokenOf, topRow, wait } from '../ui';
+import { coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
@@ -60,8 +60,15 @@ export function trade(first: Side, wanted?: string): Screen {
 
     if (!token) {
       const others = usable.holdings.some((h) => h.symbol !== CASH_SYMBOL);
-      const [head, sub] = side === 'buy' ? [w.noOffer, w.noOfferSub] : others ? [w.noneTraded, w.noneTradedSub] : [w.noCoins, w.noCoinsSub];
-      const page = show(`${top()}<div class="word">${blank('l')}<h1>${head}</h1><p class="sub">${sentences(sub)}</p></div><div class="foot">${side === 'sell' ? pill('other', t().buy) : ''}</div>`, 'saying');
+      const later = bal.settling && (bal.torn || [...bal.owned.keys()].some((s) => s !== CASH_SYMBOL));
+      // What is not there yet comes by itself: nothing to press.
+      const [picture, head, sub] =
+        side === 'buy' ? [sign('wait', 'calm'), w.noOffer, w.noOfferSub]
+        : later ? [wheel, w.tied, w.tiedSub]
+        : !bal.synced ? [wheel, w.loading, t().home.syncing]
+        : others ? [sign('wait', 'calm'), w.noneTraded, w.noneTradedSub]
+        : [sign('minus', 'calm'), w.noCoins, w.noCoinsSub];
+      const page = show(`${top()}<div class="word">${picture}<h1>${head}</h1><p class="sub">${sentences(sub)}</p></div><div class="foot">${side === 'buy' || picture === wheel ? '' : pill('other', t().buy)}</div>`, 'saying');
       attach(page);
       page.on('other', () => turn('buy'));
       return page;
@@ -78,6 +85,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const entry: Entry = {
       amount: typed,
       have,
+      later: laterOf(bal, giving.symbol, have),
       quick: buying ? sumsOf(giving) : sharesOf(have, giving, costs),
       about: (n) => {
         if (n <= 0) return '<span class="none">0</span>';

@@ -9,6 +9,10 @@ leaves your wallet address on every trade, so anyone can look you up, follow you
 trades inside [AnomaPay](https://anomapay.app): the public record shows what was traded, and nothing where
 the trader would be.
 
+AnomaPay's own app can trade like that, too. What this bot adds: **before you approve, it tells you when the time,
+the amount or the coin would still give you away,** and what would hide you better. It keeps an eye on balances that
+nobody can watch from outside. It takes orders as plain sentences. And it cannot pay with anything it knows.
+
 ### [Try it in your browser](https://mycyi1994-hash.github.io/BinanceHACK/) · [Watch the film, 2:19](https://mycyi1994-hash.github.io/BinanceHACK/#film)
 
 No wallet, no sign-up, no money, any country. The chat on that page runs the bot's real code, with live
@@ -52,7 +56,7 @@ in October 2026. Both promised to pay it back.
 
 ![The same account twice: the way its owner sees it, and the way everybody else does](docs/pictures/2-two-pairs-of-eyes.png)
 
-Privacy is hard to believe in, because it cannot be seen. Here one switch, **What others see**, shows your account
+Privacy is hard to believe in, because it cannot be seen. Here one switch, **Others see**, shows your account
 the way everybody else gets it: black glass over the trader, the balance, the coins and the trades, next to what an
 ordinary bot would have given away, in red. Below that stands what a stranger **can** still find, and who sees more
 than a stranger. Ask about your last trade, and its public record is fetched and searched for your address:
@@ -66,17 +70,22 @@ Hiding is not a yes or a no. If you put money in and trade a minute later, the t
 exactly what you bought, the number does. So the bot reads your steps the way a stranger would and holds each
 one against those before it. It also counts how many hidden records other users left in between, on a counter
 that AnomaPay's contract keeps in public. A deposit leaves one of them, a trade about four; what other users do
-there leaves about two each time, on average.
+there leaves about two each time, on average. And it knows how much of each coin lies in AnomaPay in all, which
+everybody can see: if you trade more of one than all other users have there, it can only have been you.
 
-| What there is between two of your steps | Could a stranger link them? |
+| What there is to go by | Could a stranger link two of your steps? |
 |---|---|
 | the same odd number in both, or exactly a quarter, a half or three quarters of it, or just what was left | Easily |
+| more of the coin than all other users together have in AnomaPay | Easily, however long you wait |
 | less than 30 minutes since the money came in, or fewer than 5 records by others (6 hours when nobody could count) | Easily |
+| so much of the coin that fewer than ten others can have had it | With a lucky guess |
 | about the same amount, or fewer than 100 records by others | With a lucky guess |
 | anything better | Hardly |
 
 Then it follows these links back: a sale of just what you bought leads to the purchase, and a purchase minutes after
 a deposit leads to your address. The whole way counts as easy only when each step of it is.
+
+You wait once, after you put money in, and not before every trade. At the moment that takes two days to a week.
 
 **It says so before you approve, right above the button,** and offers what would be better: to tell you when
 enough others have used AnomaPay, or to keep a little back. The buttons for a half or most of a coin round the amount, so
@@ -110,7 +119,12 @@ with Anoma's official toolkit. The two checks that AnomaPay's published
 [audit report](https://github.com/anoma/anoma-app-sdk/blob/main/audits/2025-12-19_Informal_Systems_AnomaPay_Phase_I.pdf)
 names for this are done over: a payment signed with any key the intruder has is refused, and none of the
 thousands of stretches of 32 bytes in the loot is the right key or the secret behind it. The same payment
-signed by the phone passes, so the checks work. It runs on every push.
+signed by the phone passes, so the checks work. It ends with **The server can look. It cannot pay.** and runs on
+[every push](https://github.com/mycyi1994-hash/BinanceHACK/actions/workflows/checks.yml).
+
+What it does not show is the day after. Whoever took over the server, or got hold of the bot's token, could write
+to you as the bot and show you a changed app, and that one could take your money. What they could not do is empty
+every account at once, as happened to the two bots above.
 
 And the phone app itself is watched. While the real screens are pressed through in a real browser
 (`npm run walk:money`), every request it sends, to anybody, is searched for its key, its signing keys and its
@@ -125,7 +139,7 @@ And the phone app itself is watched. While the real screens are pressed through 
    stands on the phone alone, which works it out from its key; the chat never names one, so nobody can slip in
    another. The bot tells you when the money is there, and one tap moves it in. The first time only, that
    address also needs about a cent of BNB for the network fee. A bot that is
-   [set up for it](#host-it) offers to pay that.
+   [set up for it](HOSTING.md#two-optional-settings) offers to pay that.
 3. **Order in the chat, approve on the phone.** Type `buy 10 PEPE` or tap a button. The phone shows what you
    get, the fee, and what others will see. AnomaPay then needs about a minute to hide who did it. You can close
    the phone; the bot tells you when it is done.
@@ -135,7 +149,7 @@ Counted on the real screens, and counted again on every push: a first practice t
 Start. With real money it is **seventeen**, besides the steps at your exchange: two for the account, six to
 write down and prove the 24 words, four to put money in and five for the trade.
 
-There are 31 things to trade, all paid in USDT: 11 memecoins, 8 coins, among them BNB, ETH and gold, and 12
+There are 31 things to trade, all paid in USDT: 11 memecoins, 8 coins, among them BNB (as WBNB), ETH and gold, and 12
 stock tokens such as Tesla and NVIDIA, which are made to follow the share price and are not the shares
 themselves. The list is AnomaPay's. When it adds a coin or stops trading one, the app and the bot follow by
 themselves, and what you hold stays in sight either way.
@@ -171,12 +185,14 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
   AnomaPay, which also pays the gas.
 - **The fee before your yes, your signature after it:** AnomaPay names its fee only for a whole request. So the
   phone shows it one that is signed with a key made up on the spot, and that nobody can carry out. Your own key
-  signs once, after you have approved, and for at most a tenth more than the fee you saw.
+  signs once, after you have approved, for at most a tenth more than the fee you saw and a price at most half a
+  percent worse. If either is more, you are asked again.
 - **Only contracts it knows:** AnomaPay's server says which contracts hold the money. The app has them written
   down, and moves nothing through any others before you have said yes to them.
 - **One yes, one trade:** before the phone signs an order from the chat, it takes the order from the bot. Open
   on two devices, it is still traded once. If the bot does not answer, nothing is sent.
-- **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden).
+- **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden). BNB arrives at an ordinary
+  address as WBNB, and the app says so before you approve.
 - **Reading:** balance, trades, cost and profit are worked out from the encrypted records alone, with the
   view-only keys. The bot's server does the same, so it reports a trade even if the phone was closed.
 
@@ -194,7 +210,7 @@ says whose it is.
 | Reading an account: AnomaPay's indexer finds its resources with the discovery key. The phone and the bot open them with the encryption key, leave out what only looks like money, work out the nullifiers and ask which of them are spent | [`core/balance.ts`](src/core/balance.ts) |
 | Trades, payments, cost and profit, from those resources alone | [`core/history.ts`](src/core/history.ts), [`core/ledger.ts`](src/core/ledger.ts) |
 | AnomaPay's servers: quotes, the fee, and each stage of a request until it stands on the chain | [`core/anomapay.ts`](src/core/anomapay.ts) |
-| How many commitments the contract holds, asked in a way that tells nobody whom it is about | [`core/crowd.ts`](src/core/crowd.ts) |
+| How many commitments the contract holds and how much of each coin lies there, asked in a way that tells nobody whom it is about | [`core/crowd.ts`](src/core/crowd.ts) |
 | How well a step is hidden, and what would hide it better | [`core/hiding.ts`](src/core/hiding.ts), [`core/trail.ts`](src/core/trail.ts) |
 | Whoever robs the server cannot pay | [`scripts/prove-server.ts`](scripts/prove-server.ts), [`scripts/walk/judge.ts`](scripts/walk/judge.ts) |
 | The contracts, Permit2 and the list of coins, against the real chain | [`scripts/check-chain.ts`](scripts/check-chain.ts) |
@@ -208,9 +224,13 @@ prices, scheduled buys, spending limits, orders as sentences, and practice.
   missing.
 - **Money going in and out.** Your deposit address and an ordinary address you send to are public, and so are
   the amounts.
-- **A small crowd.** AnomaPay on BNB Chain is young. In December 2026 other users made about fifteen deposits
-  and payments a day there, and now and then a trade. The fewer they are, the easier a guess. That is why the bot
+- **A small crowd.** AnomaPay on BNB Chain is young. In December 2026 other users made about 140 deposits and
+  payments a week there, and now and then a trade. The fewer they are, the easier a guess. That is why the bot
   counts them for you.
+- **A large sum.** Everyone can see how much lies in AnomaPay in all. Whoever trades a large part of it is easy to
+  find, however long they wait.
+- **A coin that nobody else has there.** Whoever sells it is the one who bought it. That alone does not say who that
+  is, but if the purchase can be linked to you, so can the sale.
 - **A habit.** The same amount at the same time, again and again, is one person's. A scheduled buy is therefore
   asked for at another minute each time; the amount is yours to change.
 
@@ -219,7 +239,7 @@ And these see more than a stranger does:
 | Who | What they see | What they cannot do |
 |---|---|---|
 | **AnomaPay's servers** | Your deposit address, and each trade and payment with its amounts, also those you only looked at, because they do the work that hides you. Together that is all the account holds. They also see your IP address, and which accounts the bot's server asks about | Move money on their own. They are not told a name |
-| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, your Telegram ID, language and time zone, your deposit address and your IP address. What it writes down is encrypted, but the password lies on the same server. View-only keys cannot be changed, so whoever copied them goes on seeing until you open a new account. The app inside Telegram comes from this server, so whoever took it over could show a changed app to people who open it after that | Pay with anything it has |
+| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password lies on the same server. View-only keys cannot be changed, so whoever copied them goes on seeing until you open a new account. The app inside Telegram comes from this server. So whoever took it over, or got hold of the bot's token, could write to you as the bot and show you a changed app, and that app could take your key and your money | Pay with anything it has, or empty the accounts of people who open nothing |
 | **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone shows the screens and stores your key, so you trust it the way you trust the phone |
 | **Public servers**: nodes of BNB Chain, and DexScreener for the prices | The IP address of whoever asks, which is your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours; those are never asked about trades | Tell which trades are yours, or pay |
 
@@ -257,9 +277,11 @@ What the project itself takes care not to give away:
 
 Further limits:
 
-- **A trade takes about a minute**, most of it for the calculation that hides who did it. This is not a tool for
-  being first.
-- **Nobody has audited this project.** Start with very little money. AnomaPay itself was audited (link above).
+- **A trade takes about a minute**, most of it for the calculation that hides who did it. Anoma names 13 seconds for
+  a typical transaction; our own deposit and trade took about a minute each until they stood on the chain, and
+  AnomaPay's own app counts on that, too. This is not a tool for being first.
+- **Nobody has audited this project.** Start with very little money. AnomaPay itself was audited (link above). If you
+  find a hole, [tell us in private](SECURITY.md).
 - **The key is on one phone, and inside Telegram only this bot can reach it.** Without the 24 words nobody can
   bring it back when the phone or the bot is gone. So the app shows no address to send money to before they are
   written down.
@@ -285,14 +307,14 @@ Further limits:
 
 | Part | How it was tried |
 |---|---|
-| Deposit and a private swap into PEPE | **With real money on BNB Chain**, in the app without the bot, from a country AnomaPay serves. Very small amounts |
-| Selling, sending out, an order started in the Telegram chat, every other coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, but are kinder than the real ones: the fee is always the same, and what is in a block has never failed. **Not yet with real money** |
+| Deposit and a private swap into PEPE | **With real money on BNB Chain**, once each, with an earlier version of the app and without the bot, from a country AnomaPay serves. Very small amounts. We do not name the transactions here: that would link them to us |
+| Selling, sending out, an order started in the Telegram chat, every other coin and stock, and all that has changed in the app since then | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, and can be slow, late, dear or silent. But they only know the troubles that somebody has thought of, and what is in a block has never failed there. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
 | The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 13 checks. The right signature passes; another key, caller, amount or deposit is refused |
 | Reading an account with view-only keys | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
-| The code | More than 1000 tests, no network needed |
+| The code | More than 1200 tests, no network needed |
 | The phone app | Pressed through in a real browser: `npm run walk:money`, 366 checks |
 | The web page | The same: `npm run walk:page`, 168 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
@@ -306,20 +328,25 @@ Needs [Node](https://nodejs.org) 22.9 or newer.
 
 ```bash
 npm install
-npm test               # the tests
+npm test               # the tests, one to two minutes
 npm run prove:server   # an intruder takes the bot's server and tries to pay
 npm run check:chain    # asks the real contracts on BNB Chain, moves nothing
-npm run site:dev       # the web page
-npm run miniapp:dev    # the phone app, in a browser
 npm run preview:chat   # a conversation, in the terminal
+npm run site:dev       # the web page, until you press Ctrl+C
+npm run miniapp:dev    # the phone app, in a browser, until you press Ctrl+C
 ```
 
-These press through the screens in a real browser and need [Playwright](https://playwright.dev):
+The published page is built from this code and from nothing else: run `npm run site:build`, and `git status` finds no
+difference.
+
+These press through the screens in a real browser and need [Playwright](https://playwright.dev), which is not among
+the packages of this project:
 
 ```bash
-npm run walk:money     # the phone app
+npm install --no-save playwright && npx playwright install chromium
+npm run walk:money     # the phone app. It takes some minutes, and what it prints of the screens is mostly Korean
 npm run walk:page      # the web page, after npm run site:build
-npm run pictures       # draws the pictures on this page
+npm run pictures       # draws the pictures on this page, over the ones in docs/pictures
 ```
 
 The film is made in the same way, from the real app and the bot's real code (it also needs `ffmpeg`, and the
@@ -342,54 +369,9 @@ That is practice only and never touches money. [`.env.example`](.env.example) ex
 ### Host it
 
 Any host works that runs a Docker image all the time, gives it an https address and keeps one folder. On
-[Railway](https://railway.com) it takes no command line:
-
-1. Sign in with GitHub: a trial account that Railway has not verified gets limited outgoing connections, and
-   the bot has to reach Telegram. Then **New Project → GitHub repo**, and pick this repository. Railway
-   builds the `Dockerfile`. The trial stops after 30 days or when its 5 dollars are spent.
-2. Under **Variables**, add `BOT_TOKEN`, `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`: let a password manager
-   make one of 20 characters or more, and keep it there. Add `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` as well.
-   With it an old version may finish its last messages when a new one goes up; by itself Railway gives it no time
-   at all.
-3. Add a **Volume** with the mount path `/data`. What the bot knows about people lies there in one file,
-   encrypted with `DATA_KEY`. Without the volume it is gone with every new version, and without the key nobody
-   can read it, you neither.
-4. Under **Settings → Networking → Public Networking**, press **Generate Domain** (port `8787`).
-5. Deploy again, so that the server starts with its domain. The log should end with
-   `bot starting in live mode on bsc, phone screens at https://…`, and `/health` answers `ok`. If something is
-   not set rightly, the log says what, in one line.
-6. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. It greets you there
-   at every start, and tells you when something breaks.
-7. In `site/index.html`, change `<meta name="bot" content="no"` to `yes` and the address behind `data-link` to
-   that of your bot, run `npm run site:build` and push `docs/`. The web page then leads to the bot.
-
-Two settings are optional. `GAS_FUNDER_KEY` is the key of an ordinary address with a few dollars of BNB. With it
-the bot offers to pay the one network fee of a new deposit address, so nobody needs BNB to begin. All these
-payments come from one address in the open, so anyone can list the deposit addresses it has helped. That is why it
-pays only for whoever has read this on the phone and pressed the button. It pays only an address that holds a
-deposit and has never sent anything, at most 0.0003 BNB for one, about three a day for one person and 0.002 BNB a day in
-all, and tells you when it runs dry. `AI_ORDERS=on`, together with an
-`ANTHROPIC_API_KEY`, lets the bot ask Claude about sentences it does not understand. Each person is asked first,
-once, and can change their mind under Help. Only that sentence, as it was typed, and the public list of coins are
-sent; anything long or copied, and anything that looks like the words of an account, never is. Every answer Claude
-had a part in says so. An order it has read comes back as a question first; the same limits and the same approval
-on the phone apply after that.
-
-The server may run anywhere. The phone has to be in a country AnomaPay serves, because it is the phone that
-talks to AnomaPay.
-
-The bot sits out an outage of Telegram, of AnomaPay or of the price list, and goes on by itself. What happened to
-somebody's money in the meantime is kept until it stands in their chat, and says when it was. Only one copy may
-run with one token and one data file: a second one waits until the first has stopped, so a new version takes over
-with everything the old one knew. If the file is ever damaged, the bot goes on with the copy from its last start,
-keeps the damaged one, and tells you. The phones go by the server's clock when their own is wrong, so you also
-hear of it when the server's clock does not agree with the chain's.
-
-That one file is good for a few thousand people. It is written anew as a whole after changes, and nobody gets an
-answer meanwhile: with made-up accounts that took less than a tenth of a second for 1,000 people and half a second
-for 5,000. More would need a database. The records of an account are decrypted once and then kept in memory: 1,000
-people with 40 records each cost about 11 seconds of work after a start, in small pieces between the answers, and
-100 MB.
+[Railway](https://railway.com) it takes no command line. **[HOSTING.md](HOSTING.md)** goes through it step by step, and
+through what comes after the first day: backups, a lost password, a new version, another host, and stopping without
+anybody losing their money.
 
 ## Where things are
 
@@ -400,19 +382,20 @@ src/core/     the parts that need no Telegram and no server: used by the phone, 
   request     what AnomaPay is shown before your yes, and the one signature after it
   anomapay    AnomaPay's public servers
   balance, history            read an account with the view-only keys
-  sentence, orders            take a typed sentence apart, and turn it into an order or a question
+  sentence, orders            take a typed sentence apart, and turn it into an order or a question back
+  questions, pasted           what else people type: questions, the address of a coin, a link to its chart
   hiding, trail, crowd        how well a trade is hidden
-  onlooker    looks an address up the way a stranger would: "Now look yourself up"
+  onlooker, past              look an address up the way a stranger would: "Now look yourself up"
   outside     whether an address stands in the public record of a trade
   rules, schedule, ledger     limits, alerts, scheduled buys, profit
 src/bot/      the server
   main, settings              start it, and all that can be set
   engine      the conversation; its parts: menus, choosing, ordering, standing, eye
   telegram, listen, post      what comes in from Telegram, and what goes out
-  watcher, chain-news         looks at the hidden accounts, and tells what has happened there
+  watcher, chain-news         look at the hidden accounts, and tell what has happened there
   under-way, phone-news       orders between the chat and the phone
   server, phone-api           what the phone may ask
-  records, store              what is remembered, and the encrypted file
+  records, store, claim       what is remembered, the encrypted file, and that only one copy works with it
   gas         the gas helper
 miniapp/src/  the phone app, inside Telegram or alone in a browser
   keys        where the seed lies on the phone

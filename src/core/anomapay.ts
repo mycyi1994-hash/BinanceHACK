@@ -207,9 +207,10 @@ export class AnomaPayBackend {
    * own word counts as an outcome. If none comes in time, the answer is PendingError, not failure.
    * Nor is it one when the server does not know the number: it may have taken it a moment ago.
    * `onStage` hears each stage the server reports on the way (see TransactionResult.status).
+   * `newMs`: only for so long is that number waited for.
    */
-  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void): Promise<TransactionResult> {
-    const deadline = performance.now() + timeoutMs;
+  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void, newMs = timeoutMs): Promise<TransactionResult> {
+    const began = performance.now();
     let stage = '';
     for (let misses = 0; ; ) {
       const said = await this.result(requestId).catch((e: unknown): TransactionResult | undefined => (e instanceof ApiError && e.status === 404 ? { status: NOT_KNOWN } : undefined));
@@ -220,7 +221,7 @@ export class AnomaPayBackend {
         onStage?.(stage);
       }
       misses = r ? 0 : misses + 1;
-      if (performance.now() > deadline) throw new PendingError(requestId, stage || undefined);
+      if (performance.now() - began > (stage === NOT_KNOWN ? Math.min(newMs, timeoutMs) : timeoutMs)) throw new PendingError(requestId, stage || undefined);
       await pause(Math.min(pauseMs * 2 ** Math.min(misses, 3), 15_000));
     }
   }

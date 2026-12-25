@@ -90,6 +90,9 @@ export function openDesk(o: EngineOptions) {
     return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : moment(u, since));
   };
   const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: 'menu' }];
+  /** The answer as long as the account was never read: nobody can say what is in it, or what others see of it. `again`: the button that asks once more. */
+  const unread = (u: UserRecord, practice: boolean, again: string): Reply | undefined =>
+    practice || u.syncedAt ? undefined : { text: words(u).balanceUnread, buttons: [[{ text: words(u).b.again, data: again }], toMenu(u)] };
   /**
    * The chat never names a deposit address: only the phone works it out from its key. So nobody can
    * slip in an address of theirs, not even somebody who has got hold of this server.
@@ -124,7 +127,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

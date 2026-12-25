@@ -9,15 +9,16 @@ import type { Moment } from '../../src/core/history';
 import type { Found } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 import { newName } from './bot';
-import { ago, now } from './clock';
+import { ago, isPast, now } from './clock';
 import { afterwards, claim, failedOf, reportEnd, reportHanding, reportSent, saidOf } from './closing';
 import { log } from './log';
 import { memory } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
+import { noteOf } from './notes';
 import type { Balances, Done, Progress, SendOptions, Signed, Stage } from './purse';
 import { state, t } from './state';
 import { buzz } from './telegram';
-import { Trouble, raw } from './trouble';
+import { Trouble, isTrouble, raw } from './trouble';
 import { icon } from './ui';
 
 /** What is being done, as plain data: it is written down, read again, and told to the bot. */
@@ -90,6 +91,8 @@ interface Slip {
   /** AnomaPay's estimate, and since when it counts: whoever takes the step up again goes on by it. */
   expect?: number;
   since?: number;
+  /** AnomaPay has turned it down. The person hears of that when it is its turn on the screen. */
+  refused?: boolean;
 }
 
 const slipName = (account: string) => `on-its-way-v1-${tailOf(account)}`;
@@ -116,13 +119,15 @@ function keep(account: string, id: string, slip?: Slip): void {
 /** Whether this step will be known here after the page was closed. Practice needs no such note. */
 export const isNoted = (j: Job): boolean => !j.account || !unkept.has(j.account);
 
+/** Those of which nobody knows yet how they ended. */
+const openOf = (account: string) => slipsOf(account).filter((s) => !s.refused);
 const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
 
 /** This long another window may still be waiting for the outcome, see `Wallet.patience`. */
 const ELSEWHERE_MS = 6 * 60_000;
 /** Steps that this window began or took up. */
 const here = new Set<string>();
-const elsewhere = (account: string) => slipsOf(account).some((s) => !here.has(s.id) && ago(s.at) < ELSEWHERE_MS);
+const elsewhere = (account: string) => openOf(account).some((s) => !here.has(s.id) && ago(s.at) < ELSEWHERE_MS);
 
 /**
  * Only one window of this browser at a time prepares a step of this account and hands it over. The
@@ -161,8 +166,10 @@ const changed = () => watchers.forEach((fn, page) => (page.live ? fn() : watcher
 const running = (j: Job | undefined) => Boolean(j && !j.end);
 /** It has ended as far as this window goes, but nobody knows how. */
 const open = (j: Job | undefined) => Boolean(j?.end && !j.end.ok && j.end.pending);
+/** Nobody knows yet how the last step has ended, or an older one. */
+export const isOpen = (): boolean => open(current) || Boolean(!running(current) && state.wallet && slipsOf(state.wallet.payAddress).length);
 /** Steps of this account whose outcome nobody knows, the newest first. One that is still on its way here is none of them. */
-export const unsettled = (account: string): What[] => newestFirst(slipsOf(account)).flatMap((s) => (running(current) && current!.id === s.id ? [] : [s.what]));
+export const unsettled = (account: string): What[] => newestFirst(openOf(account)).flatMap((s) => (running(current) && current!.id === s.id ? [] : [s.what]));
 
 /**
  * Starts a money step. Only one can be on its way at a time, in this window or another one: the
@@ -271,7 +278,7 @@ function finish(j: Job, end: End, shown = false): void {
   // A screen that shows this step has taken it from here. If there was none, say it in one line;
   // what did not end well stays on the home screen until it was looked at.
   if (watchers.size === 0) {
-    toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what));
+    toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what, end.error));
     if (end.ok) clearJob();
   }
 }
@@ -283,6 +290,11 @@ const jobOf = (slip: Slip, account: string): Job => ({
   id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, cost: slip.cost, account, slip,
   stage: 'pending', startedAt: slip.at, expect: slip.expect ?? 0, since: slip.since ?? 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
   end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
+});
+
+/** What AnomaPay is asked about, and what the steps that began after it have taken: that is not free again if this one has failed. */
+const asked = (slip: Slip, requestId: string, account: string) => ({
+  ...slip, requestId, held: openOf(account).flatMap((s) => (s.id !== slip.id && s.at > slip.at ? s.used : [])),
 });
 
 /**
@@ -306,7 +318,7 @@ export function resume(order?: string): boolean {
     delete j.end;
     // The app may have been closed before the bot heard of it. Hearing it twice changes nothing.
     void tellBot(j);
-    follow(j, wallet.outcome({ ...slip, requestId }, stepsOf(j)));
+    follow(j, wallet.outcome(asked(slip, requestId, account), stepsOf(j)));
   } else {
     // The same goes for this, unless another window is still waiting for the answer.
     turnOf(account).then(
@@ -337,7 +349,7 @@ export async function askAgain(): Promise<void> {
     const slip = renew(j, slipsOf(wallet.payAddress).find((s) => s.id === j.id) ?? j.slip);
     const { requestId } = slip;
     if (requestId) {
-      await wallet.outcome({ ...slip, requestId }, () => undefined, 0).then(
+      await wallet.outcome(asked(slip, requestId, wallet.payAddress), () => undefined, 0).then(
         ({ txHash }) => finish(j, { ok: true, at: now(), hash: txHash }),
         (error: unknown) => {
           if (error instanceof PendingError) j.heard = error.last;
@@ -345,6 +357,17 @@ export async function askAgain(): Promise<void> {
         },
       );
     }
+  }
+  // Older ones stand behind it. What went well can be noted now, and what did not is said on the screen when it is their turn.
+  const account = wallet.payAddress;
+  for (const slip of openOf(account)) {
+    if (slip.id === current?.id || !slip.requestId) continue;
+    await wallet.outcome(asked(slip, slip.requestId, account), () => undefined, 0).then(
+      ({ txHash }) => finish(jobOf(slip, account), { ok: true, at: now(), hash: txHash }),
+      (e: unknown) => {
+        if (isTrouble(e, 'failed') && openOf(account).some((s) => s.id === slip.id)) keep(account, slip.id, { ...slip, refused: true });
+      },
+    );
   }
   hear(await wallet.balances());
   changed();
@@ -357,13 +380,12 @@ export function hear(bal: Balances): void {
   if (!account || bal.of !== account) return;
   resume();
   const j = current?.slip ? current : undefined;
-  const slips = slipsOf(account);
-  const kept = slips.find((s) => s.id === j?.id);
+  const kept = slipsOf(account).find((s) => s.id === j?.id);
   if (j) {
     if (kept) renew(j, kept);
     judge(j, j.slip!, bal);
   }
-  for (const s of slips) if (s !== kept) judge(jobOf(s, account), s, bal);
+  for (const s of slipsOf(account)) judge(jobOf(s, account), s, bal);
   // Another window has seen how it ended, and told of it there.
   if (j && open(j) && !kept) {
     letGo();
@@ -376,14 +398,27 @@ const GIVEN_UP_MS = 30 * 60_000;
 
 function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
   const { went, by } = fateOf(slip, own);
-  if (went) return finish(j, { ok: true, at: by?.at ?? now(), hash: by?.hash }, true);
-  if (!open(j) || !synced) return;
+  const slips = slipsOf(j.account!);
+  const kept = slips.some((s) => s.id === slip.id);
+  // A payment of everything leaves nothing here by which it could be told from another step that has taken the same.
+  const all = went && by && !slip.made.length;
+  const noted = all ? noteOf(by.hash) : undefined;
+  const rivals = all && !noted ? slips.filter((s) => s.id !== slip.id && !s.refused && fateOf(s, own).by?.hash === by.hash) : [];
+  if (went && (!all || (noted ? noted.step === slip.id : kept && !slip.refused && !rivals.length))) return finish(j, { ok: true, at: by?.at ?? now(), hash: by?.hash }, true);
+  // An older one that came to nothing waits for its turn: only the one that is looked at can say so
+  // on the screen. And of one that is no longer kept, another window has said how it ended.
+  if (!open(j) || !synced || j !== current || !kept) return;
   // Should the clock have been wrong when it was written down, it is better to wait too long than to give up too early.
-  const longAgo = (at: number) => now() - at > GIVEN_UP_MS;
-  // The indexer learns of new records and of used ones one after the other. By then it knows both.
-  if (by && longAgo(by.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: 'overtaken' }) });
+  const longAgo = (at: number) => now() - at > GIVEN_UP_MS && isPast(at, GIVEN_UP_MS);
+  if (by) {
+    // If it is noted, it was another step. If not, AnomaPay gets its time to tell which one it was, and
+    // so does the indexer: it learns of new records and of used ones one after the other.
+    if (!noted && !longAgo(by.at)) return;
+    rivals.forEach((s) => keep(j.account!, s.id));
+    return finish(j, { ok: false, pending: false, error: new Trouble({ code: rivals.length ? 'oneOfTwo' : 'overtaken' }) });
+  }
   // As long as AnomaPay has it, it can still go through, however long that takes.
-  else if ((!slip.requestId || j.heard === NOT_KNOWN) && longAgo(slip.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: 'vanished' }) });
+  if ((!slip.requestId || j.heard === NOT_KNOWN) && longAgo(slip.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: j.what.kind === 'send' ? 'lateMaybe' : 'vanished' }) });
 }
 
 /**

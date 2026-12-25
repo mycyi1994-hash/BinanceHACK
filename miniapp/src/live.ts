@@ -2,7 +2,7 @@
 // screen and an order from the chat both end up here, with real or with pretend money.
 import type { SwapQuote } from '../../src/core/anomapay';
 import { type TokenInfo, CASH_SYMBOL, cashToken, fromUnits, numberOf, toUnits } from '../../src/core/config';
-import type { Balances, Done, Progress, Purse, SendOptions, Wanted } from './purse';
+import { type Balances, type Done, type Progress, type Purse, type SendOptions, type Wanted, isTied } from './purse';
 import { Trouble } from './trouble';
 
 export interface OrderView {
@@ -64,6 +64,7 @@ export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prep
   // A sell of clearly more than the account holds is not quietly turned into "all": the chat's
   // picture was out of date, and "half" of an old number could be everything there is now.
   if (order.side === 'sell' && asked * 1000n > have * 1001n) {
+    if (isTied(balances, sell.symbol, asked)) throw new Trouble({ code: 'tied' });
     throw new Trouble({ code: 'orderOutdated', coin: sell.symbol, have: fromUnits(have, sell.decimals, 6), wanted: fromUnits(asked, sell.decimals, 6) });
   }
   // Within 0.1% of everything there is means "all" (for a buy: all the cash, fee included).

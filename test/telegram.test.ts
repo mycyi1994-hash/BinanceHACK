@@ -348,6 +348,7 @@ describe('telegram wiring', () => {
     store.update(5, (u) => {
       u.account = { payAddress: 'x', depositAddress: `0x${'b'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 };
       u.cash = 100;
+      u.syncedAt = 1;
     });
     await hear(text('buy 50 tesla'));
     expect(buttons()[0]).toMatchObject({ text: 'Approve in my wallet', style: 'success' });
@@ -754,6 +755,7 @@ describe('what the bot sends on its own', () => {
     store.update(5, (u) => {
       u.account = { payAddress: 'x', depositAddress: `0x${'b'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 };
       u.cash = 100;
+      u.syncedAt = 1;
     });
     await hear(text('buy 10 pepe'));
     const id = new URL(buttons()[0].web_app.url).searchParams.get('order')!;
