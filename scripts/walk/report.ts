@@ -29,7 +29,7 @@ const ENDS = `new Promise((ok) => requestAnimationFrame(() => requestAnimationFr
 const scroll = (to: string) => `(() => { const s = document.querySelector('.over .inner') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
 /** Words that belong together and may come to stand on two lines, because the place that wrote them forgot `bound`. */
 async function unbound(p: any): Promise<string[]> {
-  const written: string = await p.evaluate(`[...document.querySelectorAll('#app, #page, #toast, body > .over')].map((e) => e.innerHTML).join('<hr>').replaceAll('&nbsp;', '\u00a0')`);
+  const written: string = await p.evaluate(`[...document.querySelectorAll('#app, #page, #toast, body > .over')].map((e) => e.innerHTML).join('<hr>').replaceAll('&nbsp;', '\u00a0').replaceAll('<!---->', '')`);
   const [is, should] = [written, bound(written)].map((html) => html.split(/<[^>]*>/));
   return is.flatMap((text, i) => (text === should[i] ? [] : [`unbound: “${text.slice(0, 80)}”`]));
 }

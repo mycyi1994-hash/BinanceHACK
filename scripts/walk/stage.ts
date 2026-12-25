@@ -387,13 +387,15 @@ export async function openBrowser(args: string[] = []) {
       const page = await ctx.newPage();
       opened(page);
       page.setDefaultTimeout(30_000);
-      // WebKit has no such switch from outside. There an iPhone would enlarge the letter that the app measures, see `#letter` in style.css, and whatever goes by it.
-      if (o.text && inWebkit) await ctx.addInitScript({ content: `addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'html { font-size: ${106.25 * o.text}% !important; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); });` });
+      // WebKit has no such switch from outside. There an iPhone would enlarge the letter that the app measures, see `#letter` in style.css, and whatever goes by it, before anything of the page runs.
+      if (o.text && inWebkit) await ctx.addInitScript({ content: `new MutationObserver((_, all) => { if (!document.body) return; all.disconnect(); const s = document.createElement('style'); s.textContent = 'html:root:root { font-size: ${106.25 * o.text}%; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); }).observe(document, { childList: true, subtree: true });` });
       else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
         const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);
         page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(m.text().slice(0, 200)));
-        page.on('pageerror', (e: any) => world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+        // WebKit lets the program of a page that has been left already begin all the same, and it finds nothing there to draw in.
+        const left = (e: unknown) => inWebkit && /null is not an object .*childElementCount/.test(String(e));
+        page.on('pageerror', (e: any) => left(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;
     },

@@ -561,6 +561,8 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#lang').click();
     await p.locator('#log .go').waitFor();
     check('another language in the middle of it: the order is asked for again in Korean, and the wish is still known', /10 USDT로 페페 \(PEPE\) 구매/.test(await last(p)) && /^먼저 사야 떨어뜨려 볼 수 있습니다/.test(await guide()) && (await button()) === '채팅창에서 PEPE 12% 떨어뜨려 보기', `${await guide()} ${await last(p)}`);
+    // The page and the chat are still moving there. A press on what moves away under it is none.
+    await p.waitForTimeout(700);
     await p.locator('#log .go').click();
     check('approved: the coin falls by itself, and the bot asks', (await until(async () => /산 코인이 10% 이상 내렸습니다/.test(await last(p)))) && (await slips()) === 2, await last(p));
     const lines = await p.locator('#log').locator('.msg, .me, .aside').count();
@@ -889,9 +891,10 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(q);
     check('a Korean browser gets Korean at once', /거래는 보여도/.test(await text(q, 'h1')));
     await until(async () => (await letters(q)).includes('coin-faces'));
-    // Safari may take the Korean ones once more, out of what it has kept.
-    const forKorean = (await letters(q)).replace(inWebkit ? /(?<=coin-faces),wanted-sans$/ : '', '');
-    check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', forEnglish === 'nata-sans,wanted-few then coin-faces' && forKorean === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
+    const forKorean = await letters(q);
+    // Safari may take those that hold Korean once more, out of what it has kept.
+    const once = (all: string) => all.replace(inWebkit ? /(?<=coin-faces),wanted-(sans|few)$/ : '', '');
+    check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === 'nata-sans,wanted-few then coin-faces' && once(forKorean) === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
     await q.locator('#chips button').first().click();
     await q.locator('.keys .go').click();
     await q.locator('#slips > .twice').nth(1).waitFor({ state: 'attached' });
@@ -1017,13 +1020,13 @@ const acts: Record<string, () => Promise<void>> = {
   },
 
   async 'larger text'() {
-    // As "large" and "very large" in the settings of a browser, and twice as large, which WCAG 2 demands to stay whole.
+    // As "large" and "very large" in the settings of a browser, and twice as large, which WCAG 2 demands to stay whole. On an iPhone letters can be set to three times their size.
     const bad: string[] = [];
     await Promise.all(
       (['en', 'ko'] as const).flatMap((lang) =>
-        [1.25, 1.5, 2].map(async (larger) => {
+        [1.25, 1.5, 2, 3.1].map(async (larger) => {
           const { p } = await visitor({ lang, calm: true, text: larger });
-          for (const [width, height] of [[320, 568], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
+          for (const [width, height] of larger > 3 ? [[320, 568], [390, 844], [430, 932]] : [[320, 568], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
             await p.setViewportSize({ width, height });
             await arrive(p);
             await shot(p, `larger-${lang}-${larger}-${width}`, false);
@@ -1034,7 +1037,7 @@ const acts: Record<string, () => Promise<void>> = {
         }),
       ),
     );
-    check('up to twice as large, from 320 to 1440 pixels: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
+    check('up to twice as large from 320 to 1440 pixels, and three times on a phone: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
   },
 
   async 'from top to bottom'() {

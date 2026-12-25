@@ -131,13 +131,17 @@ export const side = (o: { name: string; right?: string; figure: string; token: s
   `<div class="leg"><div class="label"><div>${o.name}</div>${o.right ?? ''}</div>${o.figure}${o.token}${o.below ?? ''}</div>`;
 export const token = (c: Coin) => `<span class="token">${disc(c, 's')}${label(c)}</span>`;
 
+/** As small as the smallest print gets, in pixels. */
+const SMALL = 12;
 /** Long numbers get smaller instead of running into what stands next to them. */
 export function fit(box: HTMLElement): void {
   box.dataset.fit = '';
+  box.style.setProperty('--fit', '1');
+  const least = Math.min(1, SMALL / parseFloat(getComputedStyle(box).fontSize));
   // Letters do not shrink exactly in step with their size on every phone, so it is measured after every step.
-  for (let scale = 1; ; scale = Math.max(0.4, (scale * box.clientWidth) / box.scrollWidth - 0.01)) {
+  for (let scale = 1; scale > least && box.scrollWidth > box.clientWidth; ) {
+    scale = Math.max(least, (scale * box.clientWidth) / box.scrollWidth - 0.01);
     box.style.setProperty('--fit', String(scale));
-    if (scale === 0.4 || box.scrollWidth <= box.clientWidth) return;
   }
 }
 /** As high as what stands in it, so that nothing in it ever lies behind what is in its corners. */

@@ -1,5 +1,5 @@
 import './style.css';
-import { bound, icon, layOnTop, mayTurn } from '../../miniapp/src/marks';
+import { bound, icon, layOnTop, mayTurn, tears } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { pressAsElsewhere } from '../../miniapp/src/touch';
 import { coinOf } from '../../src/core/coins';
@@ -63,7 +63,7 @@ function shut(on: boolean): void {
   }
   slide(el('eyes'), on ? '1' : '0');
   el('in').classList.toggle('shut', on);
-  el('own').textContent = bound(SITE[lang].hero[on ? 'shut' : 'own']);
+  el('own').innerHTML = bound(SITE[lang].hero[on ? 'shut' : 'own']);
   // Nothing on that side can be pressed while it is struck out; a press opens it again.
   for (const part of ['log', 'guide', 'chips', 'ask']) el(part).inert = on;
 }
@@ -86,7 +86,7 @@ function print(step: Step, isNew = true): void {
   if (turned) layOnTop(turned);
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
-  el('outcap').textContent = bound(w.outYours);
+  el('outcap').innerHTML = bound(w.outYours);
   el('outnote').innerHTML = `<a href="#seen">${bound(w.found)}${icon('down', 16, 2.6)}</a>`;
   // "Just now" is true for a minute.
   const now = slips.lastElementChild!.querySelector('small');
@@ -362,11 +362,25 @@ function draw(): void {
   begin();
 }
 
+/**
+ * The page follows the size that people have set for their letters, on an iPhone up to three times the usual one. So
+ * large that fewer than these fit on a line it does not get: the longest words would be torn in two.
+ */
+const FEWEST = 9.4;
+function sizeLetters(): void {
+  root.style.fontSize = '';
+  const most = innerWidth / FEWEST;
+  if (parseFloat(getComputedStyle(root).fontSize) > most) root.style.fontSize = `${most}px`;
+}
+sizeLetters();
+addEventListener('resize', sizeLetters);
+
 pressAsElsewhere();
 const dark = matchMedia('(prefers-color-scheme: dark)');
 dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark' : 'light'));
 
-if (lang === 'en' && el('page').childElementCount) begin();
+// It comes drawn in English already, but not for a browser that tears numbers in two.
+if (lang === 'en' && el('page').childElementCount && !tears()) begin();
 else draw();
 // A link from outside that leads straight to the film, or to a part of the page. That part has only now been
 // drawn, and its place changes once more in the first frame with the right letters. Whoever comes back or loads
