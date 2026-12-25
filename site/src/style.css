@@ -6,7 +6,10 @@
 @import '../../miniapp/src/marks.css';
 
 :root {
-  --side: max(32px, calc((100vw - 1296px) / 2));
+  /* An iPhone that lies on its side has its camera there, over whatever the page shows. */
+  --camera: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --edge: max(32px, var(--camera));
+  --side: max(var(--edge), calc((100vw - 1296px) / 2));
   /* Light on black glass, as wide as a wall, and the grain it has in the dark. */
   --sheen: linear-gradient(104deg, #0b0b0c 12%, #1d4650 34%, #4a3570 50%, #6d2f3c 60%, #0b0b0c 84%);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .3 -.08'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
@@ -24,7 +27,7 @@ html.hold #page { animation: hold 3s step-end !important; }
 @keyframes hold { from { visibility: hidden; } to { visibility: visible; } }
 
 a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px; }
-.wrap { width: min(1296px, 100% - 64px); margin-inline: auto; }
+.wrap { width: min(1296px, 100% - 2 * var(--edge)); margin-inline: auto; }
 main > section { padding: clamp(72px, 8.4vw, 124px) 0; }
 h1, h2, h3, h4 { margin: 0; font-weight: 900; text-wrap: balance; }
 h1 { font-size: clamp(2.2rem, min(9.6cqi, 9.4svh), 5.4rem); line-height: 1.04; letter-spacing: -.034em; }
@@ -52,6 +55,8 @@ h2 + .lead { margin-top: 22px; }
 /* The film lies over the page, as large as the window allows. */
 .cinema { width: min(1280px, 100vw - 32px, (100dvh - 136px) * 16 / 9); max-width: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
 .cinema::backdrop { background: rgba(8, 8, 10, .9); }
+/* What lies below it stays where it is, whoever pushes at it. */
+:root:has(.cinema[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .cinema video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 15px; background: #000; }
 .cinema .round { position: absolute; right: 0; top: -54px; color: #fff; background: rgba(255, 255, 255, .18); }
 /* A mouse is finer than a finger. */
@@ -498,8 +503,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .limits dl { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 60em) {
-  :root { --side: 24px; }
-  .wrap { width: calc(100% - 48px); }
+  :root { --edge: max(24px, var(--camera)); }
   /* So large that the second sentence just stands on one line. */
   h1 { font-size: clamp(min(1.7rem, 12.8cqi), 10.8cqi, 5rem); }
   :root[lang='ko'] h1 { font-size: clamp(min(1.8rem, 13.4cqi), 11.4cqi, 5rem); }
@@ -562,9 +566,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   td .mine { margin: -.1em -.4em 0 0; text-wrap: balance; }
 }
 @media (max-width: 37.5em) {
-  :root { --side: 20px; }
+  :root { --edge: max(20px, var(--camera)); }
   .bar-top .more { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
-  .wrap { width: calc(100% - 40px); }
   .lead { font-size: 1.0588rem; }
   .ways .pill { flex: 1; padding-inline: 10px; gap: 6px; }
   .coins { display: none; }

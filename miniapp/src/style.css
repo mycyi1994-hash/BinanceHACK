@@ -2,19 +2,22 @@
 @import './marks.css';
 
 :root[data-in='telegram'] { --vh: var(--tg-viewport-stable-height, 100dvh); }
-:root { --side: 20px; }
+:root { --side: 20px; --keys: 0px; }
+/* The keyboard lies over the bar at the lower edge of an iPhone. */
+:root[data-keys] { --bottom: 0px; }
 
 /* ---------- the screen ---------- */
 /* A screen that slides in from the side must not make the page wider: it could be pulled sideways, and stay so. */
 #app { max-width: 430px; margin: 0 auto; background: var(--bg); min-height: var(--vh); overflow-x: clip; }
-.screen { display: flex; flex-direction: column; min-height: var(--vh); padding: calc(16px + var(--top)) var(--side) 0; }
+.screen { display: flex; flex-direction: column; min-height: calc(var(--vh) - var(--keys)); padding: calc(16px + var(--top)) var(--side) 0; }
 /* Buttons at the very top bring some air of their own, and what ends without a button gets it here. */
 .screen > :is(.top, .ribbon, .homebar):first-child { margin-top: -8px; }
 .screen:not(:has(.foot)) { padding-bottom: calc(24px + var(--bottom)); }
 .foot { margin-top: auto; padding: 24px 0 calc(16px + var(--bottom)); display: grid; gap: 8px; }
 .foot.two { grid-template-columns: 1fr 1fr; }
-/* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen. */
-.foot.stick, .foot.stick.whole { position: sticky; bottom: 0; z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+/* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen.
+   With the keyboard up, that is so as soon as it can be pressed, but it does not lie over the words that are proposed. */
+.foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: var(--keys); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
 .foot > .said { padding: 0 4px 4px; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
 .top > :last-child { justify-self: end; }
@@ -517,6 +520,9 @@ button.short:active { opacity: .7; }
 .ask #scan { right: auto; left: 8px; display: flex; align-items: center; gap: 6px; }
 /* How far it has got, in the corner of the field. */
 .counted .field { padding-bottom: 36px; }
+/* With the keyboard below it there is room for three lines, or the words that are proposed would lie behind that. */
+:root[data-keys] .counted .field { max-height: calc(4.26rem + 50px); overflow-y: auto; }
+:root[data-keys] .screen .foot { padding-bottom: 12px; }
 .counted > .said { position: absolute; right: 16px; bottom: 10px; padding-left: 10px; background: var(--card); }
 #near:not(:empty) { margin-top: 10px; }
 .find { display: flex; border-radius: 15px; background: var(--panel); color: var(--grey); }
@@ -540,11 +546,13 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 
 /* ---------- on top ---------- */
 .over { position: fixed; inset: 0; z-index: 10; }
+/* What lies below stays where it is, whoever pushes at it. */
+:root:has(> body > .over:not(.leaving)) { overflow: hidden; padding-right: var(--bar); }
 .shade { position: absolute; inset: 0; background: var(--shade); animation: fade .2s both; }
-.sheet { --ground: var(--bg); position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--vh) - 40px); overflow: hidden; background: var(--ground); border-radius: 24px 24px 0 0; animation: rise .32s cubic-bezier(.2, .9, .25, 1) both; transition: translate .2s var(--quick); }
+.sheet { --ground: var(--bg); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--vh) - 40px - var(--keys)); overflow: hidden; background: var(--ground); border-radius: 24px 24px 0 0; animation: rise .32s cubic-bezier(.2, .9, .25, 1) both; transition: translate .2s var(--quick); }
 :root[data-theme='dark'] .sheet { --ground: #171516; }
 .sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
-.sheet.tall { height: calc(var(--vh) - 40px); }
+.sheet.tall { height: calc(var(--vh) - 40px - var(--keys)); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 2px; background: var(--ground); }
 .stays .chips { margin: 10px 0 6px; }
 .over.leaving { pointer-events: none; }
@@ -566,7 +574,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .sheet .big { margin-bottom: 14px; font-size: calc(38px + .7 * var(--more)); line-height: 1.1; font-weight: 900; letter-spacing: -.02em; }
 .sheet .big > span { display: block; font-size: calc(1em * var(--fit, 1)); white-space: nowrap; }
 .sheet .big small { display: block; margin-top: 6px; font-size: .8824rem; font-weight: 700; letter-spacing: -.012em; }
-#toast { position: fixed; left: 50%; bottom: calc(20px + var(--bottom)); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 14px 18px; border-radius: 15px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: .8824rem; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; }
+#toast { position: fixed; left: 50%; bottom: calc(20px + var(--bottom) + var(--keys)); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 14px 18px; border-radius: 15px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: .8824rem; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; }
 #toast.up { transform: translate(-50%, 0); opacity: 1; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes unfade { to { opacity: 0; } }
@@ -586,7 +594,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .gotten .with { margin-bottom: 12px; }
   .gotten .with > .tick { width: 28px; height: 28px; }
   /* The one that matters stays in sight; "not now" comes with the end of the screen. */
-  .foot.stick:not(.whole):has(> .bare:last-child) { bottom: -56px; }
+  .foot.stick:not(.whole):has(> .bare:last-child) { bottom: calc(var(--keys) - 56px); }
 }
 @media (max-height: 700px) {
   .hero { padding: 6px 0 16px; }

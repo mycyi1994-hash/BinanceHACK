@@ -1,6 +1,7 @@
 import './style.css';
 import { bound, icon, layOnTop, mayTurn } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
+import { pressAsElsewhere } from '../../miniapp/src/touch';
 import { coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
@@ -147,7 +148,12 @@ function showFilm(play: boolean): void {
   cinema.onclose = () => cinema.remove();
   document.body.append(cinema);
   cinema.showModal();
-  if (play) void cinema.querySelector('video')!.play().catch(() => undefined);
+  const video = cinema.querySelector('video')!;
+  // Which one is meant stands in the page. Safari shows it only to whoever has asked for subtitles everywhere, unless it is told.
+  const subtitles = () => [...video.querySelectorAll('track')].forEach((t) => (t.track.mode = t.default ? 'showing' : 'disabled'));
+  subtitles();
+  video.addEventListener('loadedmetadata', subtitles, { once: true });
+  if (play) void video.play().catch(() => undefined);
 }
 
 // ---------- how well hidden ----------
@@ -327,6 +333,7 @@ function draw(): void {
   begin();
 }
 
+pressAsElsewhere();
 const dark = matchMedia('(prefers-color-scheme: dark)');
 dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark' : 'light'));
 

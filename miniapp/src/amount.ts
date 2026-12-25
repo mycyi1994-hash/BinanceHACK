@@ -74,7 +74,7 @@ export class Amount {
     this.all = false;
     this.exact = undefined;
     // "５９.８" is written as in Korean and Japanese texts. ".5" and "57." leave no doubt either.
-    const said = raw.normalize('NFKC').trim().replace(/^\.(?=\d)/, '0.').replace(/(?<=\d)\.$/, '');
+    const said = raw.normalize('NFKC').trim().replace(/^\.(?=\d)/, '0.').replace(/(\d)\.$/, '$1');
     if (said === '') return this.clear();
     try {
       const text = exactUnits(parseAmount(said, this.token.decimals), this.token.decimals);

@@ -5,7 +5,7 @@
 //   npm run site:build && npm run walk:page     prints one line per check; exits 1 if any fails
 //   npm run walk:page -- --shots DIR            also saves pictures
 // Prices, the chain's counter and AnomaPay's servers are stand-ins: see scripts/walk/stage.ts.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { type Bot, page } from '../site/src/page.js';
@@ -55,14 +55,21 @@ async function arrive(p: any, at = HOME): Promise<void> {
   await p.goto(at);
   await p.locator('#log .keys').first().waitFor();
 }
-/** How the app has come into this window: the parts of it that its page had not named, so that they were asked for late, and how far things have jumped by themselves. */
-const opening = (p: any): Promise<{ late: string[]; jumps: number[] }> =>
+/**
+ * How the app has come into this window: the parts of it that were asked for late, because neither its page nor its first small program had
+ * named them, the ones that were sent for more than once, and how far things have jumped by themselves.
+ */
+const opening = (p: any): Promise<{ late: string[]; twice: string[]; jumps: number[] }> =>
   p.evaluate(`new Promise((ok) => {
     const parts = performance.getEntriesByType('resource').filter((r) => r.name.includes('/app/assets/'));
     const first = parts.find((r) => r.name.includes('/index-')).responseEnd;
-    const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first : r.initiatorType !== 'link')).map((r) => r.name.split('/').pop().replace(/-[\\w-]{8}\\./, '.'));
-    new PerformanceObserver((l) => ok({ late, jumps: l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0.01).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
-    setTimeout(() => ok({ late, jumps: [] }), 500);
+    // The first program has asked for the letters. What it has asked for beside them left at the same moment.
+    const early = Math.max(...parts.filter((r) => r.name.endsWith('.woff2') && r.initiatorType === 'link').map((r) => r.startTime));
+    const nameOf = (r) => r.name.split('/').pop().replace(/-[\\w-]{8}\\./, '.');
+    const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first : r.initiatorType !== 'link' && r.startTime > early + 5)).map(nameOf);
+    const twice = parts.filter((r, i) => parts.findIndex((x) => x.name === r.name) !== i).map(nameOf);
+    new PerformanceObserver((l) => ok({ late, twice, jumps: l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0.01).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
+    setTimeout(() => ok({ late, twice, jumps: [] }), 500);
   })`);
 /** Goes down the whole page, one window after the other, and measures each. */
 async function down(p: any, name: string): Promise<void> {
@@ -159,6 +166,9 @@ const acts: Record<string, () => Promise<void>> = {
     await dark.locator('.shelf summary').click();
     check('without JavaScript: all that can be traded still unfolds', (await dark.locator('.shelf details [data-coin]').filter({ visible: true }).count()) === 31);
     await dark.goto(`${HOME}app/`);
+    // With a single one of these in it, a program means nothing to Safari before iOS 16.4: not one line of it runs.
+    const unread = readdirSync(`${ROOT}/docs/app/assets`).filter((f) => f.endsWith('.js') && /\(\?<[=!]/.test(readFileSync(`${ROOT}/docs/app/assets/${f}`, 'utf8')));
+    check('the app holds nothing that an iPhone of some years ago could not even read', unread.length === 0, unread.join(' '));
     check('without JavaScript: the app says so at once, and nothing else', /^This wallet makes its keys.*자바스크립트가 필요합니다/.test(await text(dark)) && !/longer than usual/.test(await text(dark)), await text(dark));
   },
 
@@ -782,6 +792,8 @@ const acts: Record<string, () => Promise<void>> = {
 
   async 'the film'() {
     const { p } = await visitor({ lang: 'en' });
+    // Safari takes every subtitle away again that nobody has asked their whole device for, whatever the page says.
+    await p.addInitScript(() => addEventListener('loadedmetadata', (e) => { for (const t of (e.target as HTMLVideoElement).textTracks) t.mode = 'disabled'; }, true));
     const asked: string[] = [];
     p.on('request', (r: any) => /film/.test(r.url()) && asked.push(r.url()));
     await arrive(p);
@@ -793,15 +805,32 @@ const acts: Record<string, () => Promise<void>> = {
     const last = readFileSync(`${ROOT}/docs/film/en.vtt`, 'utf8').match(/--> 00:(\d\d):(\d\d)/g)!.at(-1)!.match(/(\d\d):(\d\d)$/)!;
     const rest = said[0] * 60 + said[1] - (Number(last[1]) * 60 + Number(last[2]));
     check('it opens over the page, and the page says how long it is', rest >= 0 && rest < 6, `${said.join(':')}, last words at ${last[0]}`);
-    const cues = () => p.locator('.cinema track[srclang=en]').evaluate((t: HTMLTrackElement) => (t.track.mode === 'showing' ? t.track.cues?.length ?? 0 : 0));
-    check('English subtitles are on', await until(async () => (await cues()) > 25), String(await cues()));
+    /** The subtitles that are to be seen, once the film is there: their language, and how many lines they have. */
+    const subtitles = async (): Promise<Array<[lang: string, lines: number]>> => {
+      await p.locator('.cinema video[src]').evaluate((v: HTMLVideoElement) => v.readyState > 0 || new Promise((ok) => v.addEventListener('loadedmetadata', ok)));
+      await until(() => p.locator('.cinema video').evaluate((v: HTMLVideoElement) => [...v.textTracks].some((t) => t.mode === 'showing' && t.cues?.length)), 5_000);
+      return p.locator('.cinema video').evaluate((v: HTMLVideoElement) => [...v.textTracks].filter((t) => t.mode === 'showing').map((t) => [t.language, t.cues?.length ?? 0]));
+    };
+    const inEnglish = await subtitles();
+    check('English subtitles are on, and only those', inEnglish.length === 1 && inEnglish[0][0] === 'en' && inEnglish[0][1] > 25, inEnglish.join(' '));
+    const push = async () => {
+      const was = await p.evaluate(() => scrollY);
+      await p.mouse.move(20, 450);
+      await p.mouse.wheel(0, 300);
+      await pause(600);
+      return (await p.evaluate(() => scrollY)) - was;
+    };
+    const below = await push();
     check('everything it needs is there', asked.length > 1 && asked.every((u) => existsSync(`${ROOT}/docs/film/${u.split('/').at(-1)}`)), asked.join(' '));
     await p.keyboard.press('Escape');
     const gone = () => until(async () => (await p.locator('.cinema').count()) === 0);
     check('Escape closes it, and it stops', await gone());
+    const free = await push();
+    check('the page below it stays where it is, and moves again afterwards', below === 0 && free > 0, `${below}, then ${free}`);
     await p.locator('#lang').click();
     await p.locator('.end a.film').click();
-    check('on the Korean page the subtitles are Korean', (await p.locator('.cinema track[default]').getAttribute('srclang')) === 'ko');
+    const inKorean = await subtitles();
+    check('on the Korean page the subtitles are Korean', inKorean.length === 1 && inKorean[0][0] === 'ko' && inKorean[0][1] > 25, inKorean.join(' '));
     await p.locator('.cinema .round').click();
     check('the round button closes it too', await gone());
     await p.goto('about:blank');
@@ -882,7 +911,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
     const english = await opening(p);
     // The calculating part comes on its own, behind the first screen: whoever is new here needs it a little later.
-    check('the published app: every part of it is asked for ahead, and nothing jumps while it opens', english.late.join() === 'index_bg.wasm' && english.jumps.length === 0, JSON.stringify(english));
+    check('the published app: every part of it is asked for ahead, and nothing jumps while it opens', english.late.join() === 'index_bg.wasm' && english.twice.length + english.jumps.length === 0, JSON.stringify(english));
     check('without the bot, Telegram never hears of it', ![...hosts].some((h) => /telegram/.test(h)), [...hosts].join(' '));
     // Each of the two builds has written down whose code went into it.
     await p.locator('#home').click();
@@ -902,7 +931,9 @@ const acts: Record<string, () => Promise<void>> = {
     // Now there is an account, and it wants to be opened: nothing at all comes late any more.
     await until(async () => /\d/.test(await text(p, '#total')));
     const again = await opening(p);
-    check('with an account in it, the calculating part is asked for ahead as well', again.late.length === 0 && again.jumps.length === 0, JSON.stringify(again));
+    // What such a link has brought, Safari would load once more. Chromium does not, so here only the link itself can be seen.
+    const links = await p.locator('link[rel=preload][as=fetch]').count();
+    check('with an account in it, the calculating part is asked for ahead as well, and only once', again.late.length + again.twice.length + again.jumps.length + links === 0, `${JSON.stringify(again)} ${links}`);
     // Where the app used to be: the page now stands there.
     await p.goto(`${HOME}?screen=deposit`);
     await p.getByText('First, your 24 words').waitFor();
@@ -1042,6 +1073,28 @@ const acts: Record<string, () => Promise<void>> = {
       }),
     );
     check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, nothing jumps while the slider moves, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
+
+    // An iPhone that lies on its side: at one end the camera lies over the page, at the other the corners are round.
+    const CAMERA = 59;
+    const { p: side } = await visitor({ lang: 'en', width: 844, height: 390 });
+    await (await side.context().newCDPSession(side)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: CAMERA, right: CAMERA, bottom: 21 } });
+    await arrive(side);
+    const hidden: string[] = await side.evaluate((camera: number) => {
+      const slides = (e: Element | null): boolean => !!e && e !== document.body && ((/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) || slides(e.parentElement));
+      const out = new Set<string>();
+      const walk = document.createTreeWalker(document.querySelector('#page')!, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        const { data, parentElement: e } = walk.currentNode as Text;
+        if (!data.trim() || !e!.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || e!.closest('.coins, .quiet') || slides(e)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(walk.currentNode);
+        // Large letters stand a little further out, so that they seem to stand in line with the small ones.
+        const [left, right] = [camera - 8, innerWidth - camera + 8];
+        if ([...range.getClientRects()].some((r) => r.width > 1 && (r.left < left || r.right > right))) out.add(data.trim().slice(0, 40));
+      }
+      return [...out];
+    }, CAMERA);
+    check('on an iPhone that lies on its side, no word lies under its camera or in its round corners', hidden.length === 0, hidden.join(' | '));
   },
 };
 

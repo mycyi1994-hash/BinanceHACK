@@ -416,6 +416,8 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   root.className = 'over';
   root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${bound(html)}</div></div>`;
   settle(root);
+  // On a computer the bar for scrolling goes meanwhile, and what lies below must not move over into its room.
+  document.documentElement.style.setProperty('--bar', `${window.innerWidth - document.documentElement.clientWidth}px`);
   document.body.append(root);
   app().inert = true;
   const close = (atOnce = false) => {

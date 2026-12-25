@@ -23,6 +23,7 @@ import { NETWORK, SNAPSHOT, chainOf, numberOf, tokenCalled } from '../../src/cor
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
 import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
+import { IPHONE } from './iphone.js';
 import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START, recordsIn } from './records.js';
@@ -334,6 +335,8 @@ export interface Look {
   text?: number;
   /** How far the clock of this device is ahead (milliseconds). */
   clock?: number;
+  /** The ways that Safari has and Chromium has not, see iphone.ts. */
+  iphone?: true;
   /** How long the phone waits for the end of a request, and how often it asks. */
   patience?: { total: number; pause: number };
   /** How Telegram's two storages behave, see telegram-web-app.js. `none`: this is a browser, whatever the address says. */
@@ -379,6 +382,9 @@ export async function openBrowser(args: string[] = []) {
         await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(`502 ${r.request().url()}`), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));
       }
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
+      // What a walk runs in the page has come through tsx, which marks every function that has a name with this.
+      await ctx.addInitScript({ content: 'globalThis.__name ??= (f) => f;' });
+      if (o.iphone) await ctx.addInitScript({ content: IPHONE });
       const page = await ctx.newPage();
       opened(page);
       page.setDefaultTimeout(30_000);
