@@ -132,8 +132,8 @@
         part.setStart(node, word.index);
         part.setEnd(node, word.index + word[0].length);
         // Safari counts the gap in front of a word to it when a line ends there. A gap is narrower than any letter that could be torn off.
-        const tops = [...part.getClientRects()].filter((r) => r.width > size * 0.4).map((r) => r.top);
-        if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}`);
+        const pieces = [...part.getClientRects()].filter((r) => r.width > size * 0.4), tops = pieces.map((r) => r.top);
+        if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}, ${pieces.map((r) => `${Math.round(r.width)} wide at ${Math.round(r.left)}, ${Math.round(r.top)}`).join(' and ')}`);
       }
     // Where a line ends, nothing is parted that belongs together, see `bound` in miniapp/src/marks.ts.
     if (!el.closest('.long, .addr, pre, code')) {

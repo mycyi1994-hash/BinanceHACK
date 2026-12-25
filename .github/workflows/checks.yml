@@ -95,11 +95,17 @@ jobs:
       - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
       - run: npm run site:build
       - name: The phone app, pressed through in the engine of iPhones
-        run: npm run walk:money
+        run: npm run walk:money -- --shots shots/app
         continue-on-error: true
       - name: The web page, pressed through in the engine of iPhones
-        run: npm run walk:page
+        run: npm run walk:page -- --shots shots/page
         continue-on-error: true
+      - name: How it has drawn them
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: shots
+          retention-days: 5
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
