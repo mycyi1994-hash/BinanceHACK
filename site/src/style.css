@@ -2,14 +2,19 @@
    yours, cream the side everybody gets to see, and between them stands a wall of black glass. One
    page of the public record is all that comes through it.
    What holds text is measured in letters, and so are the steps to a narrower window: with larger
-   text, set in the browser, the page is laid out as if there were less room, which is the case. */
+   text the page is laid out as if there were less room, which is the case. The page itself is asked
+   for them and not the window: its letters are as large as somebody has set them, and to the window
+   an iPhone does not tell that. One letter is 17 pixels wide where nobody has set anything. */
 @import '../../miniapp/src/marks.css';
 
-:root {
+#page { container: page / inline-size; }
+#page > * {
   /* An iPhone that lies on its side has its camera there, over whatever the page shows. */
   --camera: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   --edge: max(32px, var(--camera));
   --side: max(var(--edge), calc((100vw - 1296px) / 2));
+}
+:root {
   /* Light on black glass, as wide as a wall, and the grain it has in the dark. */
   --sheen: linear-gradient(104deg, #0b0b0c 12%, #1d4650 34%, #4a3570 50%, #6d2f3c 60%, #0b0b0c 84%);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .3 -.08'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
@@ -290,7 +295,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .answer .kv > :last-child span { display: block; }
 .answer .kv small { margin-right: 4px; font-weight: 500; font-size: .7647rem; color: inherit; }
 .answer .sum { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.03em; }
-@media (min-width: 60.0625em) {
+@container page (width > 56.5em) {
   .answer.hidden .kv { align-items: stretch; }
   .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; border-radius: 6px; }
 }
@@ -466,7 +471,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .fine a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
 
 /* ---------- lower: a laptop with the bars of its browser ---------- */
-@media (min-width: 60.0625em) and (max-height: 51.875em) {
+@media (max-height: 51.875em) { @container page (width > 56.5em) {
   .sides { min-height: max(500px, calc(100svh - 68px)); }
   .key a { min-height: 44px; }
   :root[lang='ko'] h1 { font-size: clamp(2rem, min(11.4cqi, 11svh), 6.6rem); }
@@ -479,17 +484,18 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .in-top { margin-bottom: 10px; }
   .chat { min-height: 380px; }
   .real { margin-top: 8px; }
-}
-@media (min-width: 60.0625em) and (max-height: 43.75em) {
+} }
+@media (max-height: 43.75em) { @container page (width > 56.5em) {
   h1 { font-size: clamp(2rem, min(10.5cqi, 9.1svh), 6.2rem); }
   .say-it { padding-top: 1.8svh; }
   .slot { padding: 6px 0 14px; }
   .chat-top { padding-block: 5px; }
   #ask { padding-bottom: 8px; }
-}
+} }
 
 /* ---------- narrower ---------- */
-@media (max-width: 77.5em) {
+@keyframes come-down { from { transform: translateY(-103%); } }
+@container page (width <= 73em) {
   .ways .pill { padding-inline: 19px; }
   .slot { grid-template-columns: minmax(7.06rem, 1fr) minmax(0, 22.35rem); gap: 20px; }
   .slips .cap { font-size: .7059rem; }
@@ -500,7 +506,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .key { grid-template-columns: 40fr 34fr 43fr; }
   .key a { gap: 8px; padding-inline: 18px; font-size: 1rem; }
 }
-@media (max-width: 75em) {
+@container page (width <= 70.6em) {
   .bar-top { padding-right: calc(var(--side) - 10px); }
   .name { margin-right: auto; }
   @supports selector(:popover-open) {
@@ -516,14 +522,14 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
     #links a:first-child { padding-left: 0; }
   }
 }
-@media (max-width: 67.5em) {
+@container page (width <= 63.6em) {
   .slot { grid-template-columns: minmax(8.82rem, 1fr) minmax(0, 20rem); }
   .steps .pieces { grid-template-columns: repeat(4, min(17.06rem, 100vw - 2 * var(--side))); width: auto; margin-inline: 0; padding: 0 var(--side) 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--side); gap: 0 12px; }
   .pieces li { scroll-snap-align: start; }
   .limits dl { grid-template-columns: 1fr 1fr; }
 }
-@media (max-width: 60em) {
-  :root { --edge: max(24px, var(--camera)); }
+@container page (width <= 56.5em) {
+  #page > * { --edge: max(24px, var(--camera)); }
   /* So large that the second sentence just stands on one line. */
   h1 { font-size: clamp(min(1.7rem, 12.8cqi), 10.8cqi, 5rem); }
   :root[lang='ko'] h1 { font-size: clamp(min(1.8rem, 13.4cqi), 11.4cqi, 5rem); }
@@ -551,7 +557,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .slot:not(:has(#outnote a)) { display: none; }
   .slips > :not(:last-child) { transform: translate(-4px, -8px) rotate(1deg); }
   .slips > :nth-last-child(3) { transform: translate(5px, -14px) rotate(-1.2deg); }
-  @keyframes come-down { from { transform: translateY(-103%); } }
   .wall { inset: auto 0 -6px; width: auto; height: 12px; }
   /* With nothing below it to come out of it, it lies on nothing. */
   :root:not(:has(#outnote a)) .wall { bottom: 0; }
@@ -592,8 +597,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   thead tr > * { padding-block: 14px 8px !important; }
   td .mine { margin: -.1em -.4em 0 0; text-wrap: balance; }
 }
-@media (max-width: 37.5em) {
-  :root { --edge: max(20px, var(--camera)); }
+@container page (width <= 35.3em) {
+  #page > * { --edge: max(20px, var(--camera)); }
   .bar-top .more { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
   .lead { font-size: 1.0588rem; }
   .ways .pill { flex: 1; padding-inline: 10px; gap: 6px; }
@@ -631,7 +636,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .limits dt { font-size: 1.4118rem; }
   .fine p + p { flex-wrap: wrap; }
 }
-@media (max-width: 22.5em) {
+@container page (width <= 21.2em) {
   .bar-top { gap: 2px; padding-left: 16px; }
   .name { gap: 8px; font-size: 1.2667em; }
   .name svg { width: 30px; height: 30px; }
@@ -646,7 +651,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 }
 /* Text so large that a line on a phone holds a dozen letters: what stood side by side stands below each
    other, and no heading is larger than its longest word allows. */
-@media (max-width: 17em) {
+@container page (width <= 16em) {
   .bar-top { font-size: min(9px + .353rem, 4.9vw); }
   .lang { padding: 0 4px; }
   .seg button { padding-inline: 10px; font-size: min(.8824rem, 6.9vw); }
@@ -685,7 +690,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   #wait::-moz-range-track { border: 1px solid; }
 }
 /* Letters so large that the name and the address do not fit beside each other any more. */
-@media (max-width: 17em) {
+@container page (width <= 16em) {
   .twice, .m .twice { --peek: 5rem; }
   .twice .kv { flex-wrap: wrap; }
   .twice .kv > :last-child { margin-left: auto; white-space: nowrap; }

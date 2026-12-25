@@ -21,7 +21,7 @@ import { type Look, arrived, askBot, askToBeTold, botWatches, countedFor, lastLo
 import { state, t } from '../state';
 import { buzz, lookWith, openLink, withBot } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
-import { bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
+import { change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
 import { topUp, weekLater } from './answers';
 import { words } from './backup';
 import { deposit } from './deposit';
@@ -332,7 +332,7 @@ export function home(): void {
     const j = job();
     const row = page.has('going');
     if (!j || !row) return;
-    page.el('clock').textContent = bound(t().home.going(Math.round(ago(j.startedAt) / 1000)));
+    page.fill('clock', t().home.going(Math.round(ago(j.startedAt) / 1000)));
     row.style.setProperty('--full', lightOf(j));
   };
 

@@ -261,7 +261,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
     page.el('amount').setAttribute('aria-invalid', String(wrong !== ''));
     if (next) {
       next.disabled = units <= 0n || units > have;
-      next.textContent = bound(why || goesOn);
+      next.innerHTML = bound(why || goesOn);
       next.classList.toggle('why', wrong !== '');
       next.toggleAttribute('data-busy', Boolean(waits));
     }

@@ -106,6 +106,17 @@
     const box = part.parentElement, inBox = before(part), beside = before(box);
     return !(inBox && (runsOn(inBox) || inRow(box))) && !(beside?.nodeType === Node.TEXT_NODE && inRow(box.parentElement));
   };
+  /** Of a text that was cut for the sake of some iPhones, see `cut` in miniapp/src/marks.ts, all the parts; and where a letter of it lies. */
+  const COMMENT = Node.COMMENT_NODE, TEXT = Node.TEXT_NODE;
+  const goesOnHere = (node) => node.previousSibling?.nodeType === COMMENT && node.previousSibling.previousSibling?.nodeType === TEXT;
+  const partsOf = (node) => { const parts = [node]; for (let c = node.nextSibling; c?.nodeType === COMMENT && c.nextSibling?.nodeType === TEXT; c = c.nextSibling.nextSibling) parts.push(c.nextSibling); return parts; };
+  const rangeIn = (parts, from, to) => {
+    const at = (i, end) => { let k = 0; while (k < parts.length - 1 && (end ? i > parts[k].length : i >= parts[k].length)) i -= parts[k++].length; return [parts[k], i]; };
+    const range = document.createRange();
+    range.setStart(...at(from, false));
+    range.setEnd(...at(to, true));
+    return range;
+  };
   const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode, el = node.parentElement;
@@ -124,29 +135,27 @@
     // Nothing of it shows: it is for the ear.
     if (lines.at(-1)?.node !== node) continue;
     if (size < SMALLEST) found.add(`tiny: ${name(el)} is ${size} px`);
-    if (/^\s*[a-z]/.test(node.textContent) && !el.closest(AS_IT_IS) && node.previousSibling?.nodeName !== 'BR' && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
+    if (/^\s*[a-z]/.test(node.textContent) && !el.closest(AS_IT_IS) && node.previousSibling?.nodeName !== 'BR' && !goesOnHere(node) && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
     // Addresses and the log may break anywhere. A word, a name or a number may not, and what Korean adds to a word stays with it.
-    if (!el.closest('.long, .addr, pre, code'))
-      for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
-        const part = document.createRange();
-        part.setStart(node, word.index);
-        part.setEnd(node, word.index + word[0].length);
+    const parts = partsOf(node), said = parts.map((n) => n.data).join('');
+    if (!goesOnHere(node) && !el.closest('.long, .addr, pre, code'))
+      for (const word of said.matchAll(/[\p{L}\p{N}.,:…$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
         // Safari counts the gap in front of a word to it when a line ends there. A gap is narrower than any letter that could be torn off.
-        const pieces = [...part.getClientRects()].filter((r) => r.width > size * 0.4), tops = pieces.map((r) => r.top);
+        const pieces = [...rangeIn(parts, word.index, word.index + word[0].length).getClientRects()].filter((r) => r.width > size * 0.4), tops = pieces.map((r) => r.top);
         if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}, ${pieces.map((r) => `${Math.round(r.width)} wide at ${Math.round(r.left)}, ${Math.round(r.top)}`).join(' and ')}`);
       }
     // Where a line ends, nothing is parted that belongs together, see `bound` in miniapp/src/marks.ts.
-    if (!el.closest('.long, .addr, pre, code')) {
-      const words = [...node.data.matchAll(/[^\s\u00a0]+/g)];
+    if (!goesOnHere(node) && !el.closest('.long, .addr, pre, code')) {
+      const words = [...said.matchAll(/[^\s\u00a0]+/g)];
       // After "<b>승인</b>" it begins with the rest of a word, which is none of its own.
-      const goesOn = /^\S/.test(node.data) && node.previousSibling?.nodeType === 1 && node.previousSibling.nodeName !== 'BR' && getComputedStyle(node.previousSibling).display.startsWith('inline');
-      const topOf = (i) => { const one = document.createRange(); one.setStart(node, i); one.setEnd(node, i + 1); return one.getBoundingClientRect().top; };
+      const goesOn = /^\S/.test(said) && node.previousSibling?.nodeType === 1 && node.previousSibling.nodeName !== 'BR' && getComputedStyle(node.previousSibling).display.startsWith('inline');
+      const topOf = (i) => rangeIn(parts, i, i + 1).getBoundingClientRect().top;
       words.slice(1).forEach((next, i) => {
         const [a, b] = [goesOn && !i ? '' : words[i][0], next[0]];
         const leans = /^(?:수(?:는|도|만)?|때(?:는|도|만|마다|까지)?|뒤(?:에|로)?|번(?:에|만|째)?|데|지|중|것\S*)[.,]?$/;
         const parted = leans.test(b) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !leans.test(a) && !/^\d/.test(b)) || (/\d$/.test(a) && /^\p{L}/u.test(b));
         // As wide as this there is not always a line for it.
-        const wide = () => [words[i], next].reduce((n, w) => { const one = document.createRange(); one.setStart(node, w.index); one.setEnd(node, w.index + w[0].length); return n + one.getBoundingClientRect().width; }, size / 3);
+        const wide = () => [words[i], next].reduce((n, w) => n + rangeIn(parts, w.index, w.index + w[0].length).getBoundingClientRect().width, size / 3);
         if (parted && topOf(next.index) - topOf(words[i].index + a.length - 1) > size * 0.6 && wide() < size * 6.8) found.add(`parted: “${a} / ${b}” in ${name(el)}`);
       });
     }
@@ -233,6 +242,9 @@
     const menu = document.querySelector(':popover-open'), m = menu?.getBoundingClientRect();
     if (m && !menu.contains(el) && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) continue;
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
+    // Large enough itself, and nothing lies over one of its sides. Safari looks at whole pixels, and of what begins between two it would find less than there is.
+    const [mx, my] = [r.left + r.width / 2, r.top + r.height / 2];
+    if (Math.min(r.width, r.height) >= FINGER - 0.5 && [[r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].every(([px, py]) => hits(px, py))) continue;
     /** How wide and how high it can be hit around a point on its middle line. A place that begins between two pixels loses one of them here, but not under a finger. */
     const room = (y, far) => {
       const x = r.left + r.width / 2;

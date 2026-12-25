@@ -416,7 +416,7 @@ export class Chat {
     const chip = (text: string, act: () => void, kind = '') => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = bound(text);
+      b.innerHTML = bound(esc(text));
       b.className = kind;
       b.onclick = act;
       return b;

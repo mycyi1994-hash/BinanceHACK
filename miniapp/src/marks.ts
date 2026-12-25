@@ -51,11 +51,47 @@ function held(text: string, goesOn: boolean): string {
   });
 }
 /**
+ * The browsers of iPhones as Apple made them from April to October 2026 end a line after any punctuation mark, so also
+ * within "0.5%", of which "5%" then stands on the next line. (WebKit 311090 to 324360 with `word-break: keep-all`, see
+ * https://bugs.webkit.org/show_bug.cgi?id=327360.) They do not where a text ends, nor in one of nothing but Latin letters
+ * and numbers. So a text is cut there, by an empty comment that nobody sees, and a number is a text of its own, which is
+ * still read out in one piece.
+ */
+export function cut(text: string): string {
+  const CUT = '<!---->';
+  const MARK = /[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}](?=[^ \n])/u;
+  const runs = text.match(/[\n -\xff]+|[^\n -\xff]+/g) ?? [];
+  return runs.reduce((all, run, i) => {
+    const latin = run[0] <= '\xff';
+    const whole = latin && MARK.test(run);
+    // Where the one before has ended with a mark, or either of the two is a number with a mark in it.
+    const apart = i > 0 && (whole || MARK.test(runs[i - 1].at(-1)! + run[0]) || (!latin && MARK.test(runs[i - 1])));
+    return `${all}${apart ? CUT : ''}${latin ? run : run.replace(new RegExp(MARK, 'gu'), `$&${CUT}`)}`;
+  }, '');
+}
+let torn: boolean | undefined;
+/** Whether this browser is one of those. */
+export function tears(): boolean {
+  if (typeof document === 'undefined') return false;
+  if (torn === undefined) {
+    const box = document.body.appendChild(document.createElement('p'));
+    box.style.cssText = 'position: absolute; width: 0; word-break: keep-all; overflow-wrap: normal';
+    const high = (text: string) => ((box.textContent = text), box.offsetHeight);
+    torn = high('0,0→') > high('0o0→');
+    box.remove();
+  }
+  return torn;
+}
+/**
  * What belongs together stays on one line: what Korean adds to a word (browsers would end the line after a quotation
- * mark, a bracket or a percent sign), its many words of one syllable, and a number and what is counted.
+ * mark, a bracket or a percent sign), its many words of one syllable, a number and what is counted, and the two ends
+ * of a shortened address.
  */
 export const bound = (html: string): string =>
-  html.replace(/(<[^>]*>|^)([^<]+)/g, (_, tag: string, text: string) => tag + held(text, tag.startsWith('</')).replace(/([”’)%])(?=\p{Script=Hangul})/gu, '$1\u2060'));
+  html.replace(/(<[^>]*>|^)([^<]+)/g, (_, tag: string, text: string) => {
+    const whole = held(text, tag.startsWith('</')).replace(/[”’)%](?=\p{Script=Hangul})|…(?=[\p{L}\d])/gu, '$&\u2060');
+    return tag + (tears() ? cut(whole) : whole);
+  });
 
 /** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
 export const icon = (name: Icon, size = 24, stroke = 2) =>
@@ -127,7 +163,7 @@ export function layOnTop(strip: HTMLButtonElement): void {
 
 /** What somebody hears of a part of the page: a bar says its own word. */
 const heard = (e: Element): string =>
-  (e.getAttribute('aria-label') ?? [...e.childNodes].map((n) => (n instanceof Element ? heard(n) : n.textContent)).join(' ')).replace(/\s+/g, ' ').trim();
+  (e.getAttribute('aria-label') ?? [...e.childNodes].map((n) => (n instanceof Element ? ` ${heard(n)} ` : n.textContent)).join('')).replace(/\s+/g, ' ').trim();
 /** Whoever listens is on the strip of the other page after a press, so the one that lies on top now is read out: its name, all that it says, and who. */
 export function sayFront(both: HTMLElement): void {
   const [same, strip] = both.children[Number(both.dataset.at)].children;

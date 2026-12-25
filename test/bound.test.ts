@@ -1,7 +1,7 @@
 // What belongs together stays on one line. A browser may end a line in front of what Korean adds to a word ("을 누르세요"
 // would then begin a line of its own), after a word of one syllable ("한 / 번"), and between a number and what is counted.
 import { describe, expect, it } from 'vitest';
-import { bound } from '../miniapp/src/marks';
+import { bound, cut } from '../miniapp/src/marks';
 import { PHONE } from '../miniapp/src/texts';
 import { caption, cards, whatIsThere } from '../site/src/look';
 import { message } from '../site/src/message';
@@ -17,6 +17,11 @@ const shown = (html: string) => bound(html).replaceAll('\u00a0', '~');
 describe('endings of Korean words', () => {
   it('are held to a quotation mark, a bracket and a percent sign', () => {
     expect(bound('“승인”을, ‘승인’은, 테슬라(TSLAB)를 10%까지')).toBe(`“승인”${JOINED}을, ‘승인’${JOINED}은, 테슬라(TSLAB)${JOINED}를 10%${JOINED}까지`);
+  });
+
+  it('and so are the two ends of a shortened address to each other', () => {
+    expect(bound('0x1234…5678에서 3fcF…v3My로')).toBe(`0x1234…${JOINED}5678에서 3fcF…${JOINED}v3My로`);
+    expect(bound('기다리는 중… 다 됐습니다')).toBe('기다리는 중… 다\u00a0됐습니다');
   });
 
   it('are not mistaken for the next word: that may stand on the next line, and so may every English one', () => {
@@ -76,6 +81,38 @@ describe('words that belong together', () => {
     expect(groups.size).toBeGreaterThan(200);
     expect([...groups].filter((g) => wide(g.replaceAll('\u2060', '')) > line)).toEqual([]);
     expect(Math.max(...[...groups].map(wide))).toBeGreaterThan(6.5);
+  });
+});
+
+/** The texts that a piece of HTML becomes, those of one element next to each other. */
+const textsOf = (html: string): string[][] => html.split(/<[^!][^>]*>/).map((x) => x.split('<!---->').map((t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))));
+/** Where WebKit ends a line from 311090 to 324360 although no space is there, see `nextBreakableSpace` in its BreakablePositions.h. */
+const tornIn = (texts: string[]): string[] =>
+  texts.flatMap((t) => (/^[\0-\xff]*$/.test(t) ? [] : [...t.matchAll(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}](?=[^ \n])/gu)].map((x) => `${t.slice(Math.max(0, x.index - 6), x.index + 1)}|${t.slice(x.index + 1, x.index + 7)}`)));
+
+describe('for the iPhones that end a line after every punctuation mark', () => {
+  it('a text is cut where they would, and a number is a text of its own', () => {
+    const cuts = (text: string) => cut(text).replaceAll('<!---->', '|');
+    expect(cuts('받는 양이 이보다 0.5%\u2060까지 적을 수 있습니다.')).toBe('받는 양이 이보다| 0.5%|\u2060까지 적을 수 있습니다.');
+    expect(cuts('3.80 USDT → 1,000,000\u00a0PEPE')).toBe('3.80 USDT |→| 1,000,000\u00a0PEPE');
+    expect(cuts('설정의 “이\u00a0폰의 다른 계좌”\u2060에서')).toBe('설정의 “|이\u00a0폰의 다른 계좌”|\u2060에서');
+    expect(cuts('0x1234…5678, 테슬라(TSLAB)\u2060를')).toBe('0x1234…|5678, 테슬라|(TSLAB)|\u2060를');
+    expect(cuts('&#34;가&#34;')).toBe('&#34;|가|&#34;');
+    // Nothing to cut: no mark that goes on, or not a letter that would call for it.
+    for (const text of ['구매했습니다. 다음은 판매입니다.', '1,000,000 PEPE for 10.50 USDT', '10 USDT → 5 PEPE', '']) expect(cut(text)).toBe(text);
+  });
+
+  it('they tear none of what the app and the page say, and nothing else of it changes', () => {
+    const all: string[] = [page('ko', { on: true, link: 'https://t.me/x' })];
+    const look = (table: unknown): void => (typeof table === 'object' ? Object.values(table as object).forEach(look) : typeof table === 'string' ? void all.push(table) : undefined);
+    [PHONE.ko, SITE.ko, SHARED.ko].forEach(look);
+    const before = all.flatMap((html) => textsOf(bound(html)).flatMap(tornIn));
+    expect(before.length).toBeGreaterThan(60);
+    const mended = all.map((html) => bound(html).replace(/(<[^>]*>|^)([^<]+)/g, (_, tag: string, text: string) => tag + cut(text)));
+    expect(mended.flatMap((html) => textsOf(html).flatMap(tornIn))).toEqual([]);
+    expect(mended.map((html) => html.replaceAll('<!---->', ''))).toEqual(all.map(bound));
+    // A number with a mark in it is never parted: whoever listens would hear two.
+    expect(mended.filter((html) => /\d[.,]?<!---->[.,]?\d/.test(html))).toEqual([]);
   });
 });
 

@@ -10,7 +10,7 @@ const NOTHING: Found = { holds: [], sent: 0, past: { did: [], came: [] } };
 /** What a reader finds on the left card and above it. */
 const told = (found: Partial<Found>, prices: Record<string, number> = { PEPE: 0.000004 }, lang: 'en' | 'ko' = 'en', reading = false): string => {
   const seen = whatIsThere(lang, ME, { ...NOTHING, ...found }, prices, reading);
-  return `${caption(seen)} ${cards(lang, seen).split('answer hidden')[0]}`.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  return `${caption(seen)} ${cards(lang, seen).split('answer hidden')[0]}`.replace(/<[^>]*>/g, ' ').replace(/\u2060/g, '').replace(/\s+/g, ' ');
 };
 
 describe('the trades of the chat beside it', () => {

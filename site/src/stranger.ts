@@ -99,7 +99,7 @@ export class Stranger {
   }
 
   private complain(text: string): void {
-    el('oops').textContent = bound(text);
+    el('oops').innerHTML = bound(text);
     el('address').setAttribute('aria-invalid', String(!!text));
   }
 

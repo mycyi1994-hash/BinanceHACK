@@ -56,7 +56,7 @@ const { trouble } = deserialize(readFileSync(join(folder, 'world.bin'))) as Worl
 /** The trouble that one of these had between two moments. */
 const troubleOf = (who: Who[], from: number, to = from) => trouble.find((t) => t.who.some((x) => who.includes(x)) && from < t.to && to > t.from);
 const kills = of('ended').filter((n) => n.how === 'killed').map((n) => n.t);
-/** Killed not long before this. What the bot had no time to write down it may say again. */
+/** Killed not long before this. What the bot had no time to write down it may say again, and so it may what a slow Telegram has taken without a word. */
 const killedBefore = (t: number, ms = 10 * MINUTE) => kills.some((k) => t >= k && t - k < ms);
 /** Whoever has blocked the bot, asked to be forgotten or taken another phone was not there from then on, until they were back. */
 const away = (chat: number, from: number, to: number) => of('left').some((n) => n.chat === chat && n.t < to && (of('back').find((b) => b.chat === chat && b.t >= n.t)?.t ?? Infinity) > from);
@@ -80,7 +80,7 @@ const seen = new Set(of('seen on the phone').map((n) => n.hash));
 const trades = of('landed').filter((n) => n.gives && n.gets);
 const byThen = (n: Note) => latest(['telegram', 'accounts'], n.t, 10 * MINUTE);
 const untold = trades.filter((n) => !telling(n).length && !seen.has(n.hash) && !away(n.chat, n.t, byThen(n)) && byThen(n) < END);
-const twice = trades.filter((n) => new Set(telling(n).map((m) => m.id)).size > 1 && !telling(n).slice(1).some((m) => killedBefore(m.t)));
+const twice = trades.filter((n) => new Set(telling(n).map((m) => m.id)).size > 1 && !telling(n).slice(1).some((m) => killedBefore(m.t) || troubleOf(['telegram'], m.t)));
 check(`every trade is told in the chat, ${trades.length} of them, unless it was watched on the phone to its end`, trades.length > 100 && !untold.length, some(untold, (n) => n.id));
 check('and no trade is told twice', !twice.length, some(twice, (n) => telling(n).map((m) => when(m.t)).join(' and ')));
 const alarm = (n: Note) => n.buttons.includes('+notme');
@@ -106,7 +106,7 @@ for (const [what, landed, words] of [
       const there = landed.filter((n) => n.chat === chat && n.t < went && inTime(n) >= away);
       const sure = there.filter((n) => (!i || n.t > came + 10 * MINUTE) && inTime(n) < went).length;
       counted += told.length;
-      const most = there.length + told.filter((n) => killedBefore(n.t)).length;
+      const most = there.length + told.filter((n) => killedBefore(n.t) || troubleOf(['telegram'], n.t)).length;
       if (told.length < sure || told.length > most) wrong.push(`${chat} until ${when(went)}: ${sure} to ${most}, at ${there.map((n) => when(n.t)).join()}, and told at ${told.map((n) => when(n.t)).join()}`);
     }
   }

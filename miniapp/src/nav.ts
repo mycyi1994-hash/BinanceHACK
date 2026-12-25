@@ -88,7 +88,7 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
   return (text, kind, act) => {
     now = act;
     here ||= document.activeElement === button;
-    button.textContent = bound(text);
+    button.innerHTML = bound(esc(text));
     button.className = kind === 'main' ? 'pill' : `pill ${kind}`;
     button.disabled = true;
     // With nothing to do but wait, it shows that something is going on.
