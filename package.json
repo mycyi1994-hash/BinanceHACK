@@ -21,6 +21,7 @@
     "walk:page": "tsx --disable-warning=DEP0151 scripts/walk-page.ts",
     "prove:server": "tsx --disable-warning=DEP0151 scripts/prove-server.ts",
     "check:chain": "tsx --disable-warning=DEP0151 scripts/check-chain.ts",
+    "months": "tsx --disable-warning=DEP0151 scripts/months/months.ts",
     "pictures": "tsx --disable-warning=DEP0151 scripts/pictures.ts",
     "film": "tsx --disable-warning=DEP0151 scripts/film/film.ts"
   },

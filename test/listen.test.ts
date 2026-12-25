@@ -122,6 +122,15 @@ describe('listening to Telegram', () => {
     await over;
   });
 
+  it('begins to doubt it anew each time, however often it was wrong before', async () => {
+    const wrong = [refused(401, 'Unauthorized'), []];
+    const { through, stop, over, log } = setup({ getUpdates: [[update(1)], ...wrong, ...wrong, ...wrong] }, undefined, 40, 60);
+    await through;
+    expect(log.filter((line) => line === 'Telegram answers again.')).toHaveLength(3);
+    stop();
+    await over;
+  });
+
   it('can be told to stop at any moment', async () => {
     const pausing = setup({ getMe: [refused(429, 'Too Many Requests', { retry_after: 3600 })] });
     await new Promise((ok) => setTimeout(ok, 20));

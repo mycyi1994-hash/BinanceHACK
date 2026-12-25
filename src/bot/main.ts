@@ -130,7 +130,8 @@ const { bot, announce, idle, moved } = createBot(token, engine, store, {
     post.here(userId);
   },
 });
-const post = new Post(store, announce, trouble('A message could not be delivered yet. It is tried again'));
+// Once or twice is over before anybody could look: Telegram was slow, or a line broke.
+const post = new Post(store, announce, (e, times) => operator.report('A message could not be delivered yet. It is tried again', e, times > 2));
 store.onTrouble = trouble('What the bot knows could not be saved');
 store.onBetter = () => operator.over('What the bot knows could not be saved', 'What the bot knows is saved again');
 // One forgotten promise somewhere must not end the bot for everybody, and neither must a connection that could not be taken.
@@ -234,6 +235,15 @@ answer = phoneServer({
   health: () => pulse.health(),
 });
 
+/** Does this now, and again every hour until it has gone well. Whoever runs the bot hears of it once, and once more when it is done. */
+const insist = (what: string, done: string, job: () => Promise<void>) =>
+  pulse.until(HOUR, async () => {
+    const why = await job().then(() => undefined, reasonOf);
+    operator.lasting(what, why, done);
+    return why === undefined;
+  });
+/** For a bot that has none yet. It is part of what is built. */
+const picture = inBuild('logo.jpg');
 const ending = new AbortController();
 const listening = listen(bot, {
   stop: ending.signal,
@@ -242,8 +252,8 @@ const listening = listen(bot, {
     void operator.greet(release.cutOff, store.users().length, engine.totals().accounts);
     if (store.notice) operator.report('The data file could not be read', store.notice);
     void helper?.check();
-    pulse.until(HOUR, 'The bot’s page in Telegram is not set in full yet', () => setProfile(bot, miniApp ? appUrl : undefined, inBuild('logo.jpg')));
-    pulse.until(HOUR, 'The button next to the message box still opens an old address in some chats', moved);
+    insist('The bot’s page in Telegram is not set in full yet', 'The bot’s page in Telegram is set in full now', () => setProfile(bot, miniApp ? appUrl : undefined, existsSync(picture) ? picture : undefined));
+    insist('The button next to the message box still opens an old address in some chats', 'The button next to the message box opens the new address in every chat now', moved);
   },
   onTrouble: trouble('A message could not be answered'),
   onTwin: () => operator.report('A second program uses this bot’s token', 'Telegram gives each message to only one of them. Stop the other one, or get a new token from @BotFather.'),

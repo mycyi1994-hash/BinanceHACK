@@ -19,8 +19,8 @@
 .foot { margin-top: auto; padding: 24px 0 calc(16px + var(--bottom)); display: grid; gap: 8px; }
 .foot.two { grid-template-columns: 1fr 1fr; }
 /* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen.
-   With the keyboard up, that is so as soon as it can be pressed, but it does not lie over the words that are proposed. */
-.foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: calc(var(--keys) + var(--inset)); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+   With the keyboard up, that is so as soon as it can be pressed, but it does not lie over the words that are proposed, nor over the digits. */
+.foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *, .digits)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: calc(var(--keys) + var(--inset)); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
 .foot > .said { padding: 0 4px 4px; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
 .top > :last-child { justify-self: end; }
@@ -783,6 +783,8 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root[data-text='huge'] #side::before { inset: 4px 50% 4px 4px; border-radius: 100px; }
 :root[data-text='huge'] #side[data-at='1']::before { transform: translateX(100%); }
 :root[data-text='huge'] .keys button { height: clamp(44px, 6.4vh, 54px); }
+/* What is wrong with an amount is said in this button. In two lines the second would lie below the window. */
+:root[data-text='huge'] .entering .foot .pill { font-size: min(1em, 7.6vw / var(--zoom, 1)); }
 
 /* In a window as low as at 400 % zoom, or on a phone held sideways, what stays in sight would leave no room for the rest. */
 @media (max-height: 420px) { .foot.stick, .foot.stick.whole, .sheet .stays { position: static; } }

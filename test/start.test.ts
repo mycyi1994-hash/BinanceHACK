@@ -2,7 +2,7 @@
 // Telegram played by a small server on this machine.
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { type Server, createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -275,6 +275,16 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(calls.filter((c) => /^setMy/.test(c.method))).toHaveLength(6);
   });
 
+  it('says once that something of its page in Telegram is still missing, and once that all of it is there', async () => {
+    refusals.setMyDescription = Array.from({ length: 6 }, () => [429, 'Too Many Requests: retry after 3600']);
+    // An hour is over after a twentieth of a second.
+    const NODE_OPTIONS = ahead('const later = setTimeout; globalThis.setTimeout = (job, ms, ...x) => later(job, ms === 3_600_000 ? 50 : ms, ...x)');
+    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77', NODE_OPTIONS });
+    expect(await until(() => heard(77).some((said) => /page in Telegram is set in full now/.test(said))), bot.out).toBe(true);
+    expect(refusals.setMyDescription).toEqual([]);
+    expect(heard(77).filter((said) => /page in Telegram/.test(said))).toEqual([expect.stringMatching(/^⚠️ .*not set in full yet/s), expect.stringMatching(/^✅ .*set in full now/s)]);
+  });
+
   it('knows people again after a restart also without a DATA_KEY, and goes on after a mishap that nobody caught', async () => {
     // It comes as soon as the bot is prepared for it. Before that nothing would hold it.
     const code = "const t = setInterval(() => process.listenerCount('unhandledRejection') && (clearInterval(t), Promise.reject(new Error('nobody caught this'))), 20)";
@@ -471,12 +481,25 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   });
 
   it('tells whoever runs it when what it knows cannot be saved any more, and goes on', async () => {
-    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77', DATA_FILE: join(folder, 'data', 'store.json') });
+    // It tries again every minute, which is over in a moment here.
+    const NODE_OPTIONS = ahead('const later = setTimeout; globalThis.setTimeout = (job, ms, ...more) => later(job, ms === 60_000 ? 200 : ms, ...more)');
+    const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77', DATA_FILE: join(folder, 'data', 'store.json'), NODE_OPTIONS });
     expect(await until(() => /bot starting/.test(bot.out)), bot.out).toBe(true);
     rmSync(join(folder, 'data'), { recursive: true });
     write(42, '/start');
     expect(await until(() => heard(77).some((said) => /could not be saved/.test(said))), bot.out).toBe(true);
     expect(heard(42).length).toBeGreaterThan(0);
+    mkdirSync(join(folder, 'data'));
+    expect(await until(() => heard(77).some((said) => /is saved again/.test(said))), bot.out).toBe(true);
+    expect(readFileSync(join(folder, 'data', 'store.json'), 'utf8')).toContain('"42"');
+  });
+
+  it('writes down from time to time that it is still there, also when nothing happens', async () => {
+    const bot = start({ BOT_TOKEN: TOKEN, NODE_OPTIONS: ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 600_000 ? 100 : ms, ...more)') });
+    expect(await until(() => /bot starting/.test(bot.out)), bot.out).toBe(true);
+    const savedAt = () => JSON.parse(readFileSync(join(folder, 'store.json'), 'utf8')).savedAt as number;
+    const first = savedAt();
+    expect(await until(() => savedAt() > first + 1000), bot.out).toBe(true);
   });
 
   it('tells the phone that it pays the first fee with a key for that and with real money, and not otherwise', async () => {

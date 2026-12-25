@@ -121,8 +121,10 @@
       lines.push({ el, node, r });
       if (!slides(el) && !el.closest('.coins') && (r.left < EDGE - 0.5 || r.right > W - EDGE + 0.5)) found.add(`edge: ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     }
+    // Nothing of it shows: it is for the ear.
+    if (lines.at(-1)?.node !== node) continue;
     if (size < SMALLEST) found.add(`tiny: ${name(el)} is ${size} px`);
-    if (/^\s*[a-z]/.test(node.textContent) && lines.at(-1)?.node === node && !el.closest(AS_IT_IS) && node.previousSibling?.nodeName !== 'BR' && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
+    if (/^\s*[a-z]/.test(node.textContent) && !el.closest(AS_IT_IS) && node.previousSibling?.nodeName !== 'BR' && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
     // Addresses and the log may break anywhere. A word, a name or a number may not, and what Korean adds to a word stays with it.
     if (!el.closest('.long, .addr, pre, code'))
       for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {

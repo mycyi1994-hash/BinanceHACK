@@ -701,6 +701,11 @@ describe('looking after the bot', () => {
     expect(sent).toHaveLength(2);
     new Operator(undefined, async (_id, text) => sent.push(text)).report('quiet');
     expect(sent).toHaveLength(2);
+    // What only the log has to know does not use up the word of this hour.
+    op.report('Small', 'why', false);
+    expect([sent.length, log.mock.lastCall]).toEqual([2, ['Small: why']]);
+    op.report('Small', 'and why now');
+    expect(sent.at(-1)).toBe('⚠️ Small\nand why now');
     log.mockRestore();
   });
   it('greets the operator at the start. If that does not arrive, the log says what to do', async () => {
@@ -727,10 +732,10 @@ describe('looking after the bot', () => {
   });
   it('speaks to whoever runs it in the language they have chosen: every word it may say to them is there in Korean, too', async () => {
     const code = readdirSync(new URL('../src/bot', import.meta.url)).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(new URL(`../src/bot/${f}`, import.meta.url), 'utf8')).join('\n');
-    const said = [...code.matchAll(/(?:\breport|\blasting|onTrouble(?:\?\.)?|\btrouble|return say|pulse\.(?:every|until))\((?:[\dA-Z_ *]+, )?'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+    const said = [...code.matchAll(/(?:\breport|\blasting|onTrouble(?:\?\.)?|\btrouble|return say|\binsist|pulse\.every)\((?:[\dA-Z_ *]+, )?'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
     expect(said.length).toBeGreaterThan(25);
-    const ends = [...code.matchAll(/(?:\blasting|\bover)\([^\n]*, '([A-Z][^']+)'\)/g)].map((m) => m[1]);
-    expect(ends).toHaveLength(5);
+    const ends = [...code.matchAll(/(?:(?:\blasting|\bover)\([^\n]*, '([A-Z][^']+)'\)|\binsist\('[^']+', '([^']+)')/g)].map((m) => m[1] ?? m[2]);
+    expect(ends).toHaveLength(7);
     for (const what of [...said, 'No answer from the public nodes of BNB Chain for ten minutes', 'There are answers again from Telegram', 'No price for PEPE, FLOKI for ten minutes', ...ends]) {
       const words = inKorean(what, '');
       expect(words, what).toMatch(/^[^\n]*[가-힣]/);

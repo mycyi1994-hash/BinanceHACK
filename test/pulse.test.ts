@@ -43,15 +43,13 @@ describe('something that has to go well once', () => {
   it('is tried at once, and again after a while, but not once it has worked or all is over', async () => {
     const pulse = newPulse();
     let tries = 0;
-    const third = async () => {
-      if (++tries < 3) throw tries;
-    };
-    pulse.until(MINUTE, 'Not yet', third);
+    const third = async () => ++tries === 3;
+    pulse.until(MINUTE, third);
     expect(tries).toBe(1);
     await vi.advanceTimersByTimeAsync(10 * MINUTE);
-    expect([tries, trouble]).toEqual([3, [['Not yet', 1], ['Not yet', 2]]]);
+    expect(tries).toBe(3);
     tries = 0;
-    pulse.until(MINUTE, 'Not yet', third);
+    pulse.until(MINUTE, third);
     await vi.advanceTimersByTimeAsync(1);
     pulse.stop();
     await vi.advanceTimersByTimeAsync(10 * MINUTE);

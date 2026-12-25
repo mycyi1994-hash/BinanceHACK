@@ -29,6 +29,8 @@ function setup(store: Records = new Records()) {
   const chats: Array<[userId: number, text: string]> = [];
   const asked: string[] = [];
   const trouble: string[] = [];
+  /** How often in a row a chat had not been reached, each time it was not. */
+  const row: number[] = [];
   /** How Telegram is at the moment, or for this one message. */
   const telegram = { is: 'well' as 'well' | 'down' | 'closed', of: (_text: string): 'well' | 'down' | 'closed' | undefined => undefined, takes: 0, answers: 0 };
   const post = new Post(store, async (userId, { text }, first, wanted) => {
@@ -42,7 +44,7 @@ function setup(store: Records = new Records()) {
     if (is === 'closed') return store.update(userId, (x) => (x.blocked = true)), false;
     chats.push([userId, text]);
     return true;
-  }, (e) => void trouble.push((e as Error).message));
+  }, (e, times) => void (trouble.push((e as Error).message), row.push(times)));
   const said = (id = 5) => chats.filter(([to]) => to === id).map(([, text]) => text);
   /** So many rounds, half a minute from each other. */
   const rounds = async (n: number) => {
@@ -53,7 +55,7 @@ function setup(store: Records = new Records()) {
     }
   };
   const word = (text: string, o: Partial<Word> = {}): Word & { told: ReturnType<typeof vi.fn<() => void>> } => ({ userId: 5, about: text, reply: { text }, ...o, told: vi.fn(o.told) });
-  return { store, post, telegram, said, asked, trouble, rounds, word };
+  return { store, post, telegram, said, asked, trouble, row, rounds, word };
 }
 const news = (...texts: string[]): Reply[] => texts.map((text) => ({ text }));
 const soon = () => vi.advanceTimersByTimeAsync(0);
@@ -93,6 +95,26 @@ describe('what has happened to somebody’s money', () => {
     expect(said()).toEqual(['a', 'b', 'd']);
     await rounds(3);
     expect(said()).toHaveLength(3);
+  });
+
+  it('that does not get through is counted for each chat, from one again after it did', async () => {
+    const { post, word, said, telegram, rounds, row } = setup();
+    telegram.is = 'down';
+    // Two things that fail in a chat at the same moment are one failure of that chat.
+    post.tell(5, news('a'));
+    post.say([word('b')]);
+    post.tell(6, news('c'));
+    await soon();
+    expect(row).toEqual([1, 1, 1]);
+    await rounds(3);
+    expect(row).toEqual([1, 1, 1, 2, 2, 3, 3]);
+    telegram.is = 'well';
+    await rounds(4);
+    expect([said(5), said(6)]).toEqual([['a'], ['c']]);
+    telegram.is = 'down';
+    post.tell(5, news('d'));
+    await soon();
+    expect(row.at(-1)).toBe(1);
   });
 
   it('that comes while other news of the same person is on its way goes out right after it', async () => {

@@ -85,11 +85,11 @@ export class Operator {
     );
   }
 
-  /** `what`: a short name for the trouble; `detail`: the error, cut short for the chat. */
-  report(what: string, detail?: unknown): void {
+  /** `what`: a short name for the trouble; `detail`: the error, cut short for the chat. `aloud`: false for what only the log has to know. */
+  report(what: string, detail?: unknown, aloud = true): void {
     const text = anonymous(reasonOf(detail));
     console.error(`${what}${text ? `: ${text}` : ''}`);
-    if (this.chatId === undefined || this.now() < (this.again.get(what) ?? 0)) return;
+    if (!aloud || this.chatId === undefined || this.now() < (this.again.get(what) ?? 0)) return;
     this.again.set(what, this.now() + HOUR_MS);
     this.open.add(what);
     // One that did not get through does not count as told: it comes again after a minute, then after two, four and so on. It may have got through all the same.

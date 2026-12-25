@@ -28,6 +28,19 @@ jobs:
       # Among the tests above this one was left out: only root can try it, as in a container.
       - name: The image's start script gives the bot its own files and nothing else
         run: sudo env "PATH=$PATH" npx vitest run --execArgv=--disable-warning=DEP0151 test/start.test.ts -t "start script"
+  # The bot's server, left alone. A clock that skips idle time makes minutes of it.
+  month:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: A month in the life of the bot, in which everything outside of it goes wrong once
+        run: npm run months
   # A job of its own: this one can turn red overnight without any change here.
   weak-spots:
     runs-on: ubuntu-latest

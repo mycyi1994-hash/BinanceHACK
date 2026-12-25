@@ -59,6 +59,13 @@ async function work(number: number): Promise<void> {
         plugins: [
           {
             name: 'film-page',
+            // The app refuses to run inside another page, see `framed` in welcome.ts. Here the other page is the film.
+            transform(code: string, id: string) {
+              if (!id.endsWith('/miniapp/src/main.ts')) return undefined;
+              const open = code.replace('window.top !== window.self', 'false');
+              if (open === code) throw new Error('main.ts no longer asks whether it is inside another page in the words that are looked for here');
+              return open;
+            },
             configureServer(server: any) {
               server.middlewares.use(async (req: any, res: any, next: any) => {
                 if (req.url !== '/film.html') return next();
@@ -115,7 +122,7 @@ async function shootAll(): Promise<void> {
   const shares = SHARES.map((s) => s.filter((part) => !only.length || only.includes(part))).filter((s) => s.length);
   const codes = await Promise.all(
     shares.map(async (parts, i) => {
-      const run = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), `--worker=${i}`, ...parts, ...(draft ? ['--draft'] : [])], { stdio: 'inherit' });
+      const run = spawn(process.execPath, ['--import', 'tsx', fileURLToPath(import.meta.url), `--worker=${i}`, ...parts, ...(draft ? ['--draft'] : [])], { stdio: 'inherit', env: { ...process.env, SIGN_IN: 'browser' } });
       return (await once(run, 'close'))[0] as number;
     }),
   );

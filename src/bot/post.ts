@@ -43,8 +43,8 @@ export class Post {
   constructor(
     private store: Records,
     private announce: Announce,
-    /** Told when Telegram did not take a message. It is tried again. */
-    private onTrouble: (error: unknown) => void,
+    /** Told when Telegram did not take a message, and how often in a row that was in this chat. It is tried again. */
+    private onTrouble: (error: unknown, times: number) => void,
     private now: () => number = Date.now,
   ) {}
 
@@ -131,11 +131,9 @@ export class Post {
       return there;
     } catch (e) {
       // Several messages that fail at the same moment are one failure.
-      if (!this.rests(userId)) {
-        const times = (this.failed.get(userId)?.times ?? 0) + 1;
-        this.failed.set(userId, { times, until: performance.now() + Math.min(PAUSE_MS * 2 ** (times - 1), LONGEST_PAUSE_MS) });
-      }
-      this.onTrouble(e);
+      let times = this.failed.get(userId)?.times ?? 0;
+      if (!this.rests(userId)) this.failed.set(userId, { times: ++times, until: performance.now() + Math.min(PAUSE_MS * 2 ** (times - 1), LONGEST_PAUSE_MS) });
+      this.onTrouble(e, times);
       return false;
     } finally {
       if (explains) this.explaining.delete(userId);
