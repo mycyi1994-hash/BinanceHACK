@@ -13,7 +13,7 @@ import { cover, discreet, mine, publicly } from '../discreet';
 import { type Holding, type Quoted, isTraded, moversOf } from '../holdings';
 import { type Job, askAgain, clearJob, hear, isOpen, job, watch } from '../job';
 import { log } from '../log';
-import { mayTurn, sayFront } from '../marks';
+import { aloud, mayTurn, sayFront } from '../marks';
 import { memory } from '../memory';
 import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from '../nav';
 import { isUnsure } from '../purse';
@@ -296,12 +296,20 @@ export function home(): void {
   let unsaid: string[] = [];
   let quiet: ReturnType<typeof setTimeout> | undefined;
   const openedAt = performance.now();
+  /** A head as it is told: without what lies under the glass, also while the glass is still on its way over it. */
+  const headOf = (x: Element): string => {
+    const told = x.cloneNode(true) as Element;
+    if (discreet()) told.querySelectorAll('.slide > span').forEach((amount) => amount.remove());
+    return told.textContent!.replace(/\s+/g, ' ').split(' ·')[0].trim();
+  };
+  let veiled = discreet();
   const tell = (l?: Look) => {
     if (others) return;
-    const all = [...(l && !unread(l) ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' ·')[0])];
-    const news = known && all.filter((x) => !known!.includes(x));
-    known = all;
-    if (!news?.length) return;
+    const all = [...(l && !unread(l) ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map(headOf)];
+    // That the amounts are covered now, or no longer, is no news: whoever listens has just pressed that.
+    const news = known && veiled === discreet() && all.filter((x) => !known!.includes(x));
+    [known, veiled] = [all, discreet()];
+    if (!news || !news.length) return;
     unsaid.push(...news);
     clearTimeout(quiet);
     quiet = setTimeout(() => {
@@ -312,6 +320,13 @@ export function home(): void {
       // Heard by then. An amount that is covered later must not stand here any longer.
       quiet = setTimeout(() => page.fill('news', ''), 5000);
     }, Math.max(0, openedAt + TITLE_MS - performance.now()));
+  };
+  /** Nothing of what was to be said, or stands there to be read, is said any more. */
+  const hush = () => {
+    clearTimeout(quiet);
+    unsaid = [];
+    page.fill('news', '');
+    aloud('');
   };
 
   const draw = () => {
@@ -422,7 +437,7 @@ export function home(): void {
     others = to;
     red = swapped = false;
     // What was told of the own side is not said on this one.
-    page.fill('news', '');
+    hush();
     wear();
     buzz('tap');
     page.el('eyes').dataset.at = to ? '1' : '0';
@@ -447,7 +462,7 @@ export function home(): void {
     cover: () => {
       buzz('tap');
       // Nor may it still be read out.
-      page.fill('news', '');
+      hush();
       cover(draw);
     },
     buy: () => go(trade('buy')),

@@ -55,14 +55,14 @@ export function failedOf(w: What, error?: unknown): string {
   }
 }
 
-/** "Bought PEPE", for one line at the bottom of the screen. */
+/** "Bought PEPE", for one line at the top of the screen. How much it was is not said there: the person may have covered their amounts. */
 export function saidOf(w: What): string {
   const r = t().records;
   switch (w.kind) {
     case 'buy': return r.bought(nameOf(w.got));
     case 'sell': return r.sold(nameOf(w.paid));
-    case 'add': return `+${leg(w.amount.amount, w.amount.symbol)}`;
-    case 'send': return `−${leg(w.sent.amount, w.sent.symbol)}`;
+    case 'add': return r.came(nameOf(w.amount));
+    case 'send': return r.went(nameOf(w.sent));
   }
 }
 

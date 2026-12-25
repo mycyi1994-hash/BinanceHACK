@@ -7,6 +7,7 @@ import type { Balances, Done, Progress, SendOptions } from '../miniapp/src/purse
 import type { Wallet } from '../miniapp/src/wallet.js';
 import type { Trace } from '../src/core/balance.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { textOf } from '../src/core/html.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 
 type Answer = [status: number, body: object] | 'silent' | 'down';
@@ -180,6 +181,22 @@ describe('a money step that goes well', () => {
     // No screen shows it, so it is said in one line, and then it is over.
     expect(seen.toasts).toEqual([expect.stringContaining('Bought')]);
     expect([app.job(), app.underWay()]).toEqual([undefined, false]);
+  });
+
+  it.each([
+    ['en', ['Done: Received USDT', 'Done: Sent USDT', 'Done: Bought PEPE']],
+    ['ko', ['끝났습니다: USDT 입금', '끝났습니다: USDT 송금', '끝났습니다: PEPE 구매']],
+  ] as const)('what is done is said in that line, and not how much it was: the amounts may be covered (%s)', async (lang, lines) => {
+    const app = await open(lang);
+    const some = { symbol: 'USDT', amount: 20 };
+    const steps: Task['what'][] = [{ kind: 'add', amount: some }, { kind: 'send', sent: some, to: { kind: 'wallet', address: `0x${'1'.repeat(40)}` } }, buy];
+    for (const [i, what] of steps.entries()) {
+      const s = await handmade(app, { what }, String(i));
+      await s.handOver();
+      await s.accept(`req-${i}`);
+      await s.ok();
+    }
+    expect(seen.toasts.map((line) => textOf(line).trim())).toEqual(lines);
   });
 
   it('stays on the screen that shows it', async () => {

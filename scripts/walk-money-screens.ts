@@ -135,6 +135,26 @@ const home = async (p: any) => {
   await p.locator('.homebar').waitFor();
   await p.locator('[data-do=coin]').first().waitFor();
 };
+/** A screen reader is told what is new a second after the home screen has opened. Just before that, and once `there` stands on it, the glass slides over the amounts. What is it told from then on? */
+async function toldWhenCovered(p: any, there: string): Promise<string> {
+  await p.reload({ waitUntil: 'commit' });
+  return flat(await p.evaluate(`new Promise((ok) => {
+    const told = [];
+    const cover = () => {
+      const news = document.getElementById('news');
+      new MutationObserver(() => news.textContent && told.push(news.textContent)).observe(news, { childList: true, subtree: true, characterData: true });
+      document.querySelector('[data-do=cover]').click();
+      setTimeout(() => ok(told), 800);
+    };
+    let opened;
+    const look = () => {
+      if (document.querySelector('#total')) opened ??= performance.now();
+      if (!document.getElementById('body')?.textContent.includes(${JSON.stringify(there)})) return setTimeout(look, 10);
+      setTimeout(cover, Math.max(0, opened + 850 - performance.now()));
+    };
+    look();
+  })`));
+}
 /** The title of the screen, and whether it is whole: no word of it, and no amount with its coin, stands on two lines or runs out of its place. */
 const titleOf = (p: any): Promise<{ said: string; whole: boolean }> =>
   p.evaluate(`(() => {
@@ -472,17 +492,8 @@ const acts: Record<string, () => Promise<void>> = {
     await slides();
     check('home: covered in the moment of leaving it, the amounts are not under the glass of the next screen either', !own.test(along) && !/\+1,000,000|−3\.8/.test(along), along.slice(0, 200));
     check('home: and the next one shows them again', off === 'slide off' && (await shows(p, '$54.00')) && /1,000,000/.test(await text(p)), off);
-    // A screen reader is told the sum a second after the screen has opened. In that very moment the glass slides over it.
-    await p.reload({ waitUntil: 'commit' });
-    const told: string = await p.evaluate(`new Promise((ok) => {
-      const look = () => {
-        if (!document.querySelector('#total')) return setTimeout(look, 10);
-        setTimeout(() => document.querySelector('[data-do=cover]').click(), 850);
-        setTimeout(() => ok(document.getElementById('news').textContent), 1_600);
-      };
-      look();
-    })`);
-    check('home: covered in the moment in which a screen reader is told the sum, it is not told', flat(told) === '내 잔고: 가려짐', flat(told));
+    const told = await toldWhenCovered(p, 'PEPE');
+    check('home: covered in the moment in which a screen reader is told the sum, nothing is told', told === '', told);
     await slides();
     await shows(p, '$54.00');
     // What has moved most stands there with its price, and leads to buying just that.
@@ -1545,6 +1556,10 @@ const acts: Record<string, () => Promise<void>> = {
     await visit(p, web);
     const lying = await until(async () => (await text(p, '.empty h2')) === '3 USDT가 도착했습니다');
     check('home with money waiting outside: says that instead of being empty, once, and leads to moving it in', lying && !/도착했습니다/.test(await text(p, '#notices')) && !/비어 있습니다/.test(await text(p)) && (await text(p, '#fill')) === '비공개 계좌로 옮기기', await text(p));
+    const spoken = await toldWhenCovered(p, '도착했습니다');
+    check('home: nor is a screen reader told how much has arrived, when the amounts are covered in that moment', spoken === '', spoken);
+    await p.locator('[data-do=cover]').click();
+    await until(async () => (await text(p, '.empty h2')) === '3 USDT가 도착했습니다');
     await p.locator('#fill').click();
     // While AnomaPay is at work on it, there is still nothing in the account. Nobody has to put anything in now.
     world.outcome = 'pending';
@@ -2744,6 +2759,15 @@ const acts: Record<string, () => Promise<void>> = {
     check('heard: the title of a new screen, a moment after the button that was pressed is gone', ways.map(([what]) => what).join() === 'button,main,h1' && ways[2][1] - ways[1][1] >= 200, ways.map(([what, at]) => `${what} ${Math.round(at - ways[0][1])}`).join(', '));
     await p.locator('#back').click();
     await home(p);
+    // What was read out of the two pages does not lie about any longer than it takes to hear it.
+    const aloud = (): Promise<string> => p.evaluate("document.getElementById('aloud').textContent");
+    await p.locator('#eyes [data-at="1"]').click();
+    await p.locator('#versus .naked .apart').click();
+    await until(async () => (await aloud()) !== '');
+    const readOut = await aloud();
+    await p.locator('#eyes [data-at="0"]').click();
+    const afterwards = await aloud();
+    check('heard: what an ordinary bot would have shown is read out, and gone as soon as one turns back', /With an ordinary bot\. \$54\.00\. Address 0x/.test(readOut) && afterwards === '', `${readOut} | ${afterwards}`);
     if (inChromium) {
       // Whatever listens for a press itself makes Firefox tell a screen reader that all in it can be clicked, each title and each word.
       await p.locator('[data-do=coin]').first().click();
