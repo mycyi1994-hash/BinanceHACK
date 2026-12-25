@@ -1,8 +1,10 @@
 // What the scripts that check something share: one printed line for each check, how a walk through
 // the screens runs, and how they end.
 import { mkdirSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
+import { watching } from './windows.js';
 
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
@@ -76,33 +78,40 @@ export function asTheReadmeSays(command: string): void {
 }
 
 /** Prints the result and ends the program: 1 if anything failed. */
-export function conclude(more = '', alsoWrong = false): never {
+export function conclude(more = ''): never {
   console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${more}`);
-  process.exit(failed || alsoWrong ? 1 : 0);
+  process.exit(failed ? 1 : 0);
 }
 
 /**
- * Runs all acts of the walk `command` side by side and ends the program.
+ * Runs all acts of the walk `command` side by side, but not more of them at once than this machine can carry, or
+ * whatever has to be there in time comes late. Then it ends the program.
  * `after`: looks at all of it once more, and may add a word to the last line. It is told whether every act has run.
  */
 export async function perform(command: string, acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, after: (all: boolean) => string = () => ''): Promise<never> {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const chosen = Object.entries(acts).filter(([name]) => !only || name.includes(only));
   if (!chosen.length) check(`an act with "${only}" in its name`, false, Object.keys(acts).join(', '));
-  await Promise.all(
-    chosen.map(([name, act]) =>
-      act().catch((e) => {
-        failed++;
-        const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec(e?.stack ?? '')?.[0];
-        console.log(`FAIL ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
-      }),
-    ),
-  );
+  const next = async (): Promise<void> => {
+    const [name, act] = chosen.shift() ?? [];
+    if (!name) return;
+    await watching(act!, (e, showed) => {
+      failed++;
+      const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec((e as Error)?.stack ?? '')?.[0];
+      console.log(`FAIL ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
+      showed.forEach((what, i) => console.log(`     its window ${i + 1} showed: ${what}`));
+    });
+    return next();
+  };
+  await Promise.all(Array.from({ length: 2 * availableParallelism() }, next));
   if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
   for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);
   if (!only) asTheReadmeSays(command);
+  // It is no check of its own that the README would count, but whoever reads "all checks passed" must be able to believe it.
   const errors = worlds.flatMap((w) => w.errors);
+  if (errors.length) check('no browser has complained of anything', false, `${errors.length} times`);
+  for (const error of errors) console.log(`     ${error}`);
   await close();
-  conclude(`${more} | browser errors: ${errors.length ? errors.join(' ; ') : 'none'}`, errors.length > 0);
+  conclude(`${more} | browser errors: ${errors.length || 'none'}`);
 }

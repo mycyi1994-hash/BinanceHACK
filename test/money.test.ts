@@ -206,6 +206,19 @@ describe('live prices (DexScreener format)', () => {
     expect(await down.prices(['PEPE'])).toEqual({});
   });
 
+  it('leads to the chart of the pool that the price came from, and nowhere else', async () => {
+    const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
+    const [deep, odd] = [`0x${'Ab'.repeat(20)}`, 'https://somewhere.example/'];
+    const pair = (pairAddress: unknown, usd: number) => ({ baseToken: { address: pepe }, priceUsd: '0.000004', liquidity: { usd }, pairAddress });
+    const chartWith = async (...pairs: object[]) => {
+      const src = new DexScreenerPrices(chain, (async (url: string) => new Response(url.includes(pepe) ? JSON.stringify(pairs) : '[]')) as unknown as typeof fetch);
+      return [(await src.market(['PEPE'])).PEPE.chart, src.chartOf('PEPE')];
+    };
+    const page = `https://dexscreener.com/bsc/0x${'ab'.repeat(20)}`;
+    expect(await chartWith(pair(`0x${'1'.repeat(40)}`, 5), pair(deep, 500))).toEqual([page, page]);
+    for (const no of [odd, undefined, 7, `${deep}?elsewhere`]) expect(await chartWith(pair(no, 500)), String(no)).toEqual([undefined, undefined]);
+  });
+
   it('reads anew after the clock was set back, or the prices of now would stand there for hours', async () => {
     let now = 100 * 3600_000;
     let price = 4;

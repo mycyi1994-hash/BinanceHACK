@@ -13,14 +13,14 @@ const telegramAround = () => window.TelegramWebviewProxy !== undefined || 'notif
 
 export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash) && telegramAround();
 
-/** Goes on after `ms` at the latest. Whether it worked shows in `cutOff` of telegram.ts. */
-export async function loadTelegram(ms = 10_000): Promise<void> {
+/** Goes on after ten seconds at the latest. Whether it worked shows in `cutOff` of telegram.ts. */
+export async function loadTelegram(): Promise<void> {
   if (!byTelegram || window.Telegram?.WebApp) return;
   await new Promise<void>((done) => {
     const tag = document.createElement('script');
     tag.src = script!;
     tag.onload = tag.onerror = () => done();
-    setTimeout(done, ms);
+    setTimeout(done, 10_000);
     document.head.append(tag);
   });
 }

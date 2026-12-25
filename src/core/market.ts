@@ -22,7 +22,11 @@ export interface Market {
   /** Change over the last 24 hours and over the last hour in percent, when the source knows it. */
   day?: number;
   hour?: number;
+  /** The page where its chart can be seen. */
+  chart?: string;
 }
+/** The page of a pool. */
+const pageOf = (pool: unknown) => (typeof pool === 'string' && /^0x[\da-f]{40,64}$/i.test(pool) ? `https://dexscreener.com/bsc/${pool.toLowerCase()}` : undefined);
 const known = (change: unknown) => (Number.isFinite(change) ? (change as number) : undefined);
 
 /** A price this many times higher or lower than the last one has to be read twice before it counts. */
@@ -64,6 +68,10 @@ export class DexScreenerPrices implements PriceSource {
     return [...this.pools].find(([, pools]) => pools.has(address))?.[0];
   }
 
+  chartOf(symbol: string): string | undefined {
+    return this.cache.get(symbol)?.chart;
+  }
+
   /** In both directions: a clock that was set back must not keep old prices alive. */
   private age(at: number): number {
     return Math.abs(this.now() - at);
@@ -74,7 +82,7 @@ export class DexScreenerPrices implements PriceSource {
     const out: Record<string, Market> = {};
     for (const symbol of symbols) {
       const hit = this.cache.get(symbol);
-      if (hit && this.age(hit.at) <= LASTS_MS) out[symbol] = { price: hit.price, day: hit.day, hour: hit.hour };
+      if (hit && this.age(hit.at) <= LASTS_MS) out[symbol] = { price: hit.price, day: hit.day, hour: hit.hour, chart: hit.chart };
     }
     return out;
   }
@@ -117,13 +125,13 @@ export class DexScreenerPrices implements PriceSource {
       const price = Number(p?.priceUsd);
       const liquidity = Number(p?.liquidity?.usd) || 0;
       // Several pools trade the same token: trust the deepest one.
-      if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: known(p?.priceChange?.h24), hour: known(p?.priceChange?.h1) });
+      if (price > 0 && price < Infinity && liquidity >= (best.get(address)?.liquidity ?? 0)) best.set(address, { price, liquidity, day: known(p?.priceChange?.h24), hour: known(p?.priceChange?.h1), chart: pageOf(p?.pairAddress) });
       const symbol = symbolOf.get(address);
       if (symbol && typeof p?.pairAddress === 'string') pools.set(symbol, (pools.get(symbol) ?? new Set()).add(p.pairAddress.toLowerCase()));
     }
     for (const [symbol, named] of pools) this.pools.set(symbol, named);
     const found = [...best].flatMap(([address, m]) => (symbolOf.has(address) ? [{ symbol: symbolOf.get(address)!, m }] : []));
-    for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, hour: m.hour, at: this.now() });
+    for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, hour: m.hour, chart: m.chart, at: this.now() });
     return found.length;
   }
 

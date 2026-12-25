@@ -15,7 +15,7 @@ import { Trouble } from '../trouble';
 import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, grouped, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
-import { gate, onlyThis } from './deposit';
+import { aloneWith, gate } from './deposit';
 import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
 import { toWatching } from './watching';
@@ -114,13 +114,13 @@ export function settings(): void {
       drawRules();
     },
     account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress, true) : go(gate)),
-    address: () => (wordsChecked() ? addressSheet(w.address, onlyThis(), wallet!.depositAccount.address, true) : go(gate)),
+    address: () => (wordsChecked() ? addressSheet(w.address, aloneWith(), wallet!.depositAccount.address, true) : go(gate)),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     manage: () => go(manage),
     other: (i) => otherSheet(others[Number(i)]),
     wake: async () => {
       const all = await wakeOtherAccounts();
-      redraw();
+      if (page.live) redraw();
       if (!all) throw new Trouble({ code: 'notWoken' });
     },
     reread: redraw,
@@ -167,7 +167,7 @@ function plannedRows(): string[] {
   const { plans = [], alerts = [] } = state.me ?? {};
   return [
     ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: dotted(SHARED[state.lang].when(p), p.practice ? t().review.kinds.practice : ''), figure: leg(p.amount, CASH_SYMBOL) })),
-    ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: w.alertWhen[a.when], figure: `${price(a.price)} ${CASH_SYMBOL}` })),
+    ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: dotted(a.then ? cap(SHARED[state.lang].later(a.then)) : w.alertWhen[a.when], a.practice ? t().review.kinds.practice : ''), figure: `${price(a.price)} ${CASH_SYMBOL}` })),
   ];
 }
 
@@ -181,8 +181,8 @@ function plannedSheet(id: string, changed: () => void): void {
   const title = plan ? w.planOf(name) : w.alertOf(name);
   const rows = plan
     ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, cap(SHARED[state.lang].when(plan))), kv(w.next, w.within(momentOf(plan.nextAt)))]
-    : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`))];
-  const s = sheet(`<h2>${title}</h2><p class="said">${sentences(plan ? w.planText : w.alertText)}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
+    : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`)), ...(alert!.then ? [kv(w.asks, cap(SHARED[state.lang].later(alert!.then)))] : [])];
+  const s = sheet(`<h2>${title}</h2><p class="said">${sentences(plan ? w.planText : alert!.then ? w.thenText : w.alertText)}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
   s.on('drop', async () => {
     await dropPlanned(id);
     buzz('pick');

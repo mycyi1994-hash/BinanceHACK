@@ -11,13 +11,13 @@ import { SEED_KEY, memory } from './memory';
 import { type Screen, back, end, restart, toast, whenBroken } from './nav';
 import { words } from './screens/backup';
 import { deposit } from './screens/deposit';
-import { home, startWithOthers } from './screens/home';
+import { home, startWith } from './screens/home';
 import { broken, toAccount } from './screens/message';
 import { gone, offer, order } from './screens/order';
 import { records } from './screens/records';
 import { send } from './screens/send';
 import { trade } from './screens/trade';
-import { cutFromTelegram, framed, otherBot } from './screens/welcome';
+import { cutFromTelegram, framed, otherBot, startForReal } from './screens/welcome';
 import { findAccount, meet, ownLang, startPractising, stopPractising } from './session';
 import { state } from './state';
 import './style.css';
@@ -48,7 +48,8 @@ async function open(): Promise<void> {
   history.replaceState(history.state, '', location.pathname + (inTelegram ? location.hash : ''));
   let trouble: unknown;
   if (place === 'practice') await startPractising().catch((e) => (trouble = e));
-  if (place === 'eye') startWithOthers();
+  if (place === 'eye') startWith('others');
+  if (place === 'create') startForReal();
   // A link means real money unless it says otherwise. So it must not open on the pretend one.
   if (place === 'create' || (place && ABOVE[place] && !practice && state.wallet)) stopPractising();
   restart(home, aboveOf(wish), 'none');

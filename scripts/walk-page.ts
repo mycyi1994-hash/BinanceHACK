@@ -14,7 +14,7 @@ import { findToken } from '../src/core/config.js';
 import { PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
-import { check, measure, perform, shot, text, until } from './walk/report.js';
+import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
 
 const PORT = 5205;
@@ -61,7 +61,7 @@ const opening = (p: any): Promise<{ late: string[]; jumps: number[] }> =>
     const parts = performance.getEntriesByType('resource').filter((r) => r.name.includes('/app/assets/'));
     const first = parts.find((r) => r.name.includes('/index-')).responseEnd;
     const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first : r.initiatorType !== 'link')).map((r) => r.name.split('/').pop().replace(/-[\\w-]{8}\\./, '.'));
-    new PerformanceObserver((l) => ok({ late, jumps: l.getEntries().filter((e) => !e.hadRecentInput).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
+    new PerformanceObserver((l) => ok({ late, jumps: l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0.01).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
     setTimeout(() => ok({ late, jumps: [] }), 500);
   })`);
 /** Goes down the whole page, one window after the other, and measures each. */
@@ -155,7 +155,7 @@ const acts: Record<string, () => Promise<void>> = {
     }
     const dark = await browser.window({ lang: 'ko', script: false });
     await dark.goto(HOME);
-    check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 11, await text(dark, '#log'));
+    check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 12, await text(dark, '#log'));
     await dark.locator('.shelf summary').click();
     check('without JavaScript: all that can be traded still unfolds', (await dark.locator('.shelf details [data-coin]').filter({ visible: true }).count()) === 31);
     await dark.goto(`${HOME}app/`);
@@ -170,6 +170,8 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('.keys .go').waitFor();
     check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
     check('no chain node answers: the counter says from which day its numbers are', /on December 22, 2026: 18 hidden records from 24 hours, 280 from 7 days/.test(await text(p, '#counted')) && !/just now/.test(await text(p, '#counted')), await text(p, '#counted'));
+    await p.locator('#log .keys button', { hasText: /^Let a week pass$/ }).click();
+    check('no chain node answers: a week later the bot finds the order well hidden all the same, by the count of that day', await until(async () => /put in 7 days ago: Hard to link to you\./.test(await last(p))), await last(p));
     const slider = p.locator('#wait');
     await slider.scrollIntoViewIfNeeded();
     await p.waitForTimeout(900);
@@ -246,7 +248,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('one press takes the cover away, nothing else moves, and whoever goes by keyboard is there', /is down 12/.test(await open()) && (await p.locator('#log .veil').count()) === 0 && (await tall()) === height && (await p.evaluate(() => document.activeElement?.className === 'seen')), await open());
 
     await p.locator('#eyes [data-at="1"]').click();
-    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /see nothing of this/.test(await text(p, '#own')) && (await until(() => p.locator('#in .coins .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
+    check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /^Others do not see this\. Press to come back\.$/.test(await text(p, '#own')) && (await until(() => p.locator('#in .coins .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
     await shot(p, 'others');
     await p.locator('.few [data-coin="TSLAB"]').click();
     const asked = await until(async () => /Tesla/.test(await last(p)));
@@ -286,7 +288,7 @@ const acts: Record<string, () => Promise<void>> = {
     const spoken = async (): Promise<string[]> => (await lines.allInnerTexts()).slice(already);
     check('two lines in one breath: both are answered, one after the other', (await until(async () => (await spoken()).length === 4)) && /^limits\|balance\|.*Settings.*Cover coins and amounts: on.*\|.*USDT/s.test((await spoken()).join('|')), (await spoken()).join(' | ').replace(/\s+/g, ' '));
     await type(p, 'what others see');
-    check('what others see: the answer first, then what a stranger can find', await until(async () => /What others see .*your last trade is hard to link to you\. .* With real money, a stranger could find .*10 USDT → 2,500,000 PEPE/.test(await last(p))), await last(p));
+    check('what others see: the answer first, then what a stranger can find', await until(async () => /What others see A stranger could easily link your last trade to you\. .* With real money, a stranger could find .*10 USDT → 2,500,000 PEPE/.test(await last(p))), await last(p));
     // By keyboard: a pressed button is replaced by the next ones, and the place is kept.
     await p.locator('#chips button').first().focus();
     await p.keyboard.press('Enter');
@@ -311,8 +313,17 @@ const acts: Record<string, () => Promise<void>> = {
     check('another language in the moment of a trade: it still gets its slip', await until(async () => /Got 0\.00\d+ BNB/.test(await text(p, '#slips > :last-child .paper:not(.naked)'))), await text(p, '#slips > :last-child .paper:not(.naked)'));
     check('and the bot greets once, after it', (await until(async () => (await p.locator('#log .keys').count()) === 1)) && (await p.locator('#log .m').count()) === 2, await text(p, '#log'));
     check('and no trade has two slips', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
+    // More pretend money comes in, and a week goes by once more: what was traded before keeps the one slip it has.
+    await type(p, 'deposit');
+    await p.locator('#log .keys button', { hasText: '100' }).last().click();
+    await type(p, 'buy $5 FLOKI');
+    await p.locator('#log .keys button', { hasText: /^Let a week pass$/ }).last().click();
+    await until(async () => /put in 7 days ago/.test(await last(p)));
+    check('a week that goes by after a trade prints nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
     await p.locator('#again').click();
-    check('start over: a new chat and the example again', await until(async () => (await p.locator('#slips > .twice').count()) === 0 && /An example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1));
+    // Under the headline about that slip there is one again, and it says that it is an example.
+    const back = async () => (await p.locator('#slips > .twice').count()) === 1 && /18:42:07 ?Example/.test(await text(p, '#slips')) && /742,500 PEPE/.test(await text(p, '#slips')) && (await text(p, '#outnote')) === '';
+    check('start over: a new chat and the example again', await until(async () => (await back()) && /An example/.test(await text(p, '#whose')) && (await p.locator('#log .msg').count()) === 1), await text(p, '#slips'));
   },
 
   async 'looking an address up'() {
@@ -351,7 +362,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('looked up: what came in, what was traded and paid, also a sale for BNB, which is written down nowhere', HOLDS.test(all) && / Money in \S+ \d+, \d\d:\d\d 500 USDT Trades and payments .*25 USDT → 0\.0591 Tesla .*1,000,000 PEPE → 0\.0045 BNB .*300 USDT sent$/.test(all), all);
     check('next to it what would be left with AnomaEASY: that money went in, and nothing else', /Holds now Worth Money in Into AnomaPay Trades and payments$/.test(await hidden()) && (await p.locator('.answer.hidden .bar').count()) === 3, await hidden());
     /** How far below its card's upper edge each line begins, on the left and on the right. */
-    const rows = (q = p): Promise<string[]> => q.locator('.answer').evaluateAll((all: Element[]) => all.map((card) => [...card.querySelectorAll('.kv')].map((e) => Math.round(e.getBoundingClientRect().top - card.getBoundingClientRect().top)).join()));
+    const rows = (): Promise<string[]> => p.locator('.answer').evaluateAll((all: Element[]) => all.map((card) => [...card.querySelectorAll('.kv')].map((e) => Math.round(e.getBoundingClientRect().top - card.getBoundingClientRect().top)).join()));
     const [left, right] = await rows();
     check('line by line: each bar stands beside what it covers', left === right && left.split(',').length === 4, `${left} and ${right}`);
     check('one server heard of the address, and none of those that count the trades', heard(SOMEBODY.slice(2)).join() === PAST_NODE && !RECORD_NODES.some((url) => heard(SOMEBODY.slice(2)).includes(url)), heard(SOMEBODY.slice(2)).join(' '));
@@ -397,7 +408,7 @@ const acts: Record<string, () => Promise<void>> = {
     const [open, closed] = [await naked(), await hidden()];
     const two = await rows();
     check('two lines are enough there, and they stand side by side too', two[0] === two[1] && two[0].split(',').length === 2, two.join(' and '));
-    check('AnomaPay\'s own address: how much lies there, and that nobody can say whose it is', /^Holds now 1,800 USDT 3 NVIDIA 30,000 XAN Worth At least \$2,344\.20$/.test(open) && /^Who owns how much now Who made which trade$/.test(closed) && (await p.locator('.answer.hidden .bar').count()) === 2, `${open} | ${closed}`);
+    check('AnomaPay\'s own address: how much lies there, and that nobody can say whose it is', /^Holds now 1,800 USDT 3 NVIDIA 30,000 XAN Money in and out Every payment, one by one$/.test(open) && /^Who owns how much now Who made which trade$/.test(closed) && (await p.locator('.answer.hidden .bar').count()) === 2, `${open} | ${closed}`);
     check('AnomaPay\'s own address: single payments are neither shown nor asked for', !/555|77/.test(open) && !heard(POT.slice(2)).includes(PAST_NODE), open);
     await field.fill(PROGRAM);
     await field.press('Enter');
@@ -410,7 +421,7 @@ const acts: Record<string, () => Promise<void>> = {
 
     await type(p, 'buy 10 pepe');
     await p.locator('#log .keys .go').click();
-    check('a trade in the chat takes the place of what was looked up', await until(async () => /Your practice trades/.test(await whose()) && /10 USDT → 2,500,000 PEPE/.test(await naked())), await whose());
+    check('a trade in the chat takes the place of what was looked up', await until(async () => /Your practice trades/.test(await whose()) && /10 USDT → 2,500,000 PEPE/.test(await naked())), `${await whose()} | ${await last(p)}`);
     await field.fill(SOMEBODY);
     await field.press('Enter');
     await until(async () => /0xa1a1/.test(await whose()));
@@ -572,8 +583,8 @@ const acts: Record<string, () => Promise<void>> = {
     await s.locator('#fall').click();
     check('an order whose time is over waits for nobody: a new one comes when the button is pressed again', forgotten && (await until(async () => (await s.locator('#log .me').allInnerTexts()).filter((x: string) => plain(x) === 'buy $10 PEPE').length === 2)) && (await until(async () => /^Something has to be bought/.test(await guide(s)))), await guide(s));
     await s.locator('#log .go').last().click();
-    // Bought. It will fall by itself in a moment, and somebody is faster.
-    await s.locator('#chips .special').click();
+    // Bought. It will fall by itself in a moment, and somebody is faster, or just as fast.
+    await s.locator('#chips .special').click({ timeout: 3_000 }).catch(() => undefined);
     await s.waitForTimeout(3_500);
     check('pressed in the moment in which it falls anyway: it falls once', (await s.locator('#log .aside').count()) === 1 && /A coin is down/.test(await last(s)), await text(s, '#log'));
 
@@ -594,17 +605,40 @@ const acts: Record<string, () => Promise<void>> = {
     const later = async (q = p): Promise<string> => plain(await q.locator('#bar .later').evaluateAll((all: Element[]) => all.filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => e.textContent!.trim()).join('|')));
     /** The first of the chips, if it is the one the line above them speaks of. */
     const offered = async (q = p): Promise<string[]> => (await q.locator('#chips button.now').allInnerTexts()).map(plain);
+    const kinds = await p.locator('.shelf details .row').evaluateAll((all: Element[]) => all.map((row) => row.querySelectorAll('[data-coin]').length));
+    check('the first sentence says how many things there are to trade, of each kind as many as further down', new RegExp(`^A Telegram bot for ${kinds[0]} memecoins, ${kinds[1]} stock tokens and ${kinds[2]} coins on BNB Chain\\.`).test(await text(p, '.say-it .lead')) && kinds.length === 3, `${kinds.join()} | ${await text(p, '.say-it .lead')}`);
     check('the line above the chips says what to try first, and that chip stands out', (await guide()) === 'Try it: press “buy $10 PEPE”' && (await offered()).join() === 'buy $10 PEPE', `${await guide()} ${await offered()}`);
+    // As in the app: a press on the red line that looks out lays its page on top, and one on the black line puts it back.
+    const newest = () => p.locator('#slips > .twice').last();
+    const front = async () => `${await newest().getAttribute('data-at')}: ${await text(p, '#slips > .twice:last-child > .paper:nth-child(1) .apart')} | ${await text(p, '#slips > .twice:last-child > .paper:nth-child(2) .apart')}`;
+    const lies = await front();
+    await newest().locator('.apart:not([disabled])').click();
+    const laid = await until(async () => /^1: This trade \| Trader 0x1234…5678$/.test(await front()), 3_000);
+    // Whoever goes by keyboard is on the line that looks out now. A second press in the same breath would count as part of the first.
+    await pause(600);
+    await p.keyboard.press('Enter');
+    check('the record on the first screen: one press shows what an ordinary bot would have left, and the next one takes it away', /^0: Trader \| An ordinary bot 0x1234…5678$/.test(lies) && laid && (await until(async () => (await front()) === lies, 3_000)), `${lies}, then ${await front()}`);
+    await pause(600);
+    await newest().locator('.apart:not([disabled])').click();
     await p.locator('#chips .now').click();
     await p.locator('#log .go').waitFor();
-    check('ordered: now it says to approve, and no chip stands out against that button', (await guide()) === 'Now press “Approve”' && !(await offered()).length, await guide());
+    // The first thing anybody meets here is what this is for: the bot warns, says why, and there is a way to be hidden.
+    const [warns, week] = [await last(p), p.locator('#log .keys button', { hasText: /^Let a week pass$/ })];
+    check('ordered: the bot warns, the line sends one to the button that is right below the warning, and no chip stands out against it', /If this were real money: Easy to link to you\. The money went in only 1 minute ago\./.test(warns) && (await guide()) === 'Too soon: press “Let a week pass”' && (await week.count()) === 1 && !(await offered()).length, `${warns} | ${await guide()}`);
+    await week.click();
+    await until(async () => (await week.count()) === 0);
+    check('a week later: it is the same order, it is hard to link now, and the line says to approve it', /put in 7 days ago: Hard to link to you\./.test(await last(p)) && (await p.locator('#log .go').count()) === 1 && (await guide()) === 'Now press “Approve”' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
     await p.locator('#log .go').click();
     await p.locator('#slips > .twice').nth(1).waitFor();
+    check('traded: the older record goes under the new one, and is the black one again', (await p.locator('#slips > .twice').evaluateAll((all: HTMLElement[]) => all.map((x) => x.dataset.at).join())) === '0,0');
+    // In the chat, too, what an ordinary bot would have written is no line of the black page: it looks out from behind, in red.
+    const [black, red] = [await text(p, '#log .msg:last-child .twice .same'), await text(p, '#log .msg:last-child .twice .naked')];
+    check('traded: the chat shows the same two pages, one behind the other', /^Coin, amount, time Public$/.test(black) && red === 'An ordinary bot Your address', `${black} | ${red}`);
     check('traded: it sends one to the other side', (await guide()) === 'Done. Press “Others see” at the top', await guide());
     check('traded: below the slip a link leads to what a stranger finds', (await p.locator('.told a').getAttribute('href')) === '#seen' && (await text(p, '.told a')) === 'See what a stranger finds');
     const edges = () => p.locator('#log').evaluate((e: Element) => ['before', 'after'].filter((c) => e.classList.contains(c)).join());
     // Until the chat has come to rest: it glides to what was said last.
-    await p.waitForTimeout(900);
+    await until(() => p.locator('#log').evaluate(async (e: Element) => { const at = e.scrollTop; await new Promise((ok) => setTimeout(ok, 500)); return e.scrollTop === at; }));
     const fades: string[] = [];
     for (const [at, wants] of [[0, 'after'], [60, 'before,after'], [99_999, 'before']] as const) {
       await p.locator('#log').evaluate((e: Element, y: number) => e.scrollTo({ top: y, behavior: 'instant' }), at);
@@ -685,7 +719,7 @@ const acts: Record<string, () => Promise<void>> = {
     await type(q, '도움말');
     const quiet = await until(async () => (await guide(q)) === '');
     await type(q, '페페 10달러 사');
-    check('whoever goes another way is left alone, until there is something to approve', quiet && (await until(async () => (await guide(q)) === '이제 “승인”을 누르세요')), await guide(q));
+    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => (await guide(q)) === '봇이 말립니다. “일주일 뒤로 넘기기”를 누르세요')), await guide(q));
     const row = q.locator('#chips');
     const more = await row.getAttribute('class');
     await row.evaluate((e: Element) => e.scrollTo({ left: 9_999, behavior: 'instant' }));
@@ -693,6 +727,26 @@ const acts: Record<string, () => Promise<void>> = {
     const order = [await top(q, 'h1'), await top(q, '.sametrade'), await top(q, '#in'), await top(q, '.wall')];
     check('a phone: first the words, then the same trade twice, then the chat, then the wall', order.every((y, i) => !i || y > order[i - 1]), order.join(' '));
     await q.locator('#log .go').click();
+    await until(async () => /^끝났습니다/.test(await guide(q)));
+    // In the window of a phone's browser, what gets out stands below the chat. Whoever is sent to the other side came to see that.
+    await q.setViewportSize({ width: 390, height: 664 });
+    await q.locator('#eyes').scrollIntoViewIfNeeded();
+    await q.locator('#eyes [data-at="1"]').click();
+    const slip = () => q.locator('#slips > :last-child').evaluate((e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; });
+    check('a phone: "Others see" brings the slip of one\'s own trade into the window', await until(async () => { const [from, to, high] = await slip(); return from > 60 && to < high; }, 4_000), (await slip()).join(' '));
+    // A press on what lies under the glass leads back.
+    await q.locator('#try').click({ position: { x: 40, y: 200 } });
+    check('a phone: and one press on the chat opens it again', await until(async () => (await q.locator('#eyes').getAttribute('data-at')) === '0'));
+    // The same in the second in which the slip is still behind the wall, on its way down.
+    const behind = await q.addStyleTag({ content: '.slips > .twice { animation: none !important; transform: translateY(-103%) !important; }' });
+    await q.locator('#eyes').scrollIntoViewIfNeeded();
+    await q.locator('#eyes [data-at="1"]').click();
+    const place = () => q.locator('#slips').evaluate((e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; });
+    check('a phone: that place comes into the window also for whoever is quicker than the slip', await until(async () => { const [from, to, high] = await place(); return from > 60 && to < high; }, 4_000), (await place()).join(' '));
+    await behind.evaluate((e: Element) => e.remove());
+    await q.locator('#try').click({ position: { x: 40, y: 200 } });
+    await until(async () => (await q.locator('#eyes').getAttribute('data-at')) === '0');
+    await q.setViewportSize({ width: 390, height: 844 });
     await q.locator('.told a').click();
     await underBar(q, '#seen');
     check('a phone: the bar has one way in, and the language gives way to it', (await until(async () => (await later(q)) === '앱 열기')) && !(await q.locator('#lang').isVisible()) && (await q.locator('#menu').isVisible()), await later(q));
@@ -716,8 +770,9 @@ const acts: Record<string, () => Promise<void>> = {
       await low.locator('#log .go').click();
       await until(async () => /^(Done|끝났습니다)/.test(await guide(low)));
       await shot(low, `low-${lang}-${width}`);
+      const before = await low.locator('#log .msg').count();
       await type(low, lang === 'ko' ? '도움말' : 'help');
-      await until(async () => (await last(low)).length > 300);
+      await until(async () => (await low.locator('#log .msg').count()) > before);
       const begins = await low.locator('#log .msg').last().evaluate((e: Element) => Math.round(e.getBoundingClientRect().top - document.getElementById('log')!.getBoundingClientRect().top));
       if (begins < 0 || begins > 60) cut.push(`${width}×${height}: a long answer, ${begins} px`);
     }

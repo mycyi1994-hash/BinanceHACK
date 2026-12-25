@@ -1,7 +1,7 @@
 // How many others there are, and that asking for it does not tell the node whom it is about.
 import { describe, expect, it } from 'vitest';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader, type Mark, blocksAt, crowdOf } from '../src/core/crowd.js';
+import { CrowdReader, type Mark, blocksAt, crowdOf, daysFor } from '../src/core/crowd.js';
 import { RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE } from '../src/core/hiding.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { type Step, assess, company } from '../src/core/trail.js';
@@ -199,6 +199,17 @@ describe('the money that lies there', () => {
     expect(blocksOf(asked).length).toBeGreaterThan(100);
     expect(new Set(asked.flatMap((a) => a.whose))).toEqual(new Set([`0x${'cd'.repeat(20)}`]));
   });
+});
+
+describe('about how long it takes until there are enough others', () => {
+  const crowd = (day: number) => ({ total: 11_000, day, week: 200 });
+  it('weighs the last day against a usual one, so that neither a holiday nor a rush is taken for the rule', () => {
+    expect(daysFor(100, crowd(30))).toBeCloseTo(100 / 30, 6);
+    // A day with four times as much as usual halves the time, and one with a quarter of it doubles it.
+    expect([daysFor(100, crowd(120)), daysFor(100, crowd(7.5))].map((d) => d! / (100 / 30))).toEqual([expect.closeTo(0.5, 6), expect.closeTo(2, 6)]);
+    expect([daysFor(0, crowd(30)), daysFor(-5, crowd(30))]).toEqual([0, 0]);
+  });
+  it('is not said after a day on which nobody came', () => expect(daysFor(100, crowd(0))).toBeUndefined());
 });
 
 describe('the count', () => {

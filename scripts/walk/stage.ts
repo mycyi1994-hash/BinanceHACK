@@ -27,6 +27,7 @@ import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START, recordsIn } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
+import { opened } from './windows.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const TOKEN = '123456:made-up-token-for-a-local-walk';
@@ -379,6 +380,7 @@ export async function openBrowser(args: string[] = []) {
       }
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       const page = await ctx.newPage();
+      opened(page);
       page.setDefaultTimeout(30_000);
       if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
@@ -391,8 +393,8 @@ export async function openBrowser(args: string[] = []) {
   };
 }
 
-/** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings. */
-export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; counted?: number[] } = {}) {
+/** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings; `helper: false` is a bot that pays nobody's network fee. */
+export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; counted?: number[]; helper?: false } = {}) {
   await initSdkNode();
   const vite = await createServer({
     ...o.vite,
@@ -425,7 +427,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
   const apiServer = createMiniAppServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    tell: post, onChanged: () => undefined, payGas,
+    tell: post, onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);

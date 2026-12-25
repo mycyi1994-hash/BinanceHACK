@@ -3,23 +3,26 @@
 import { renderSVG } from 'uqr';
 import type { DepositState } from '../../../src/core/chain';
 import { type TokenInfo, CASH_SYMBOL, atLeast, cashToken, fromUnits, numberOf } from '../../../src/core/config';
+import { crowdOf, daysFor } from '../../../src/core/crowd';
 import { shortAddress, tailOf } from '../../../src/core/format';
+import { CROWD } from '../../../src/core/hiding';
+import { SHARED } from '../../../src/core/shared-words';
 import { ask } from '../bot';
 import { ago, now } from '../clock';
 import { job, start, underWay } from '../job';
 import { log } from '../log';
-import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, toast, turnInto } from '../nav';
+import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, turnInto } from '../nav';
 import { movedIn } from '../notes';
-import { balancesChanged, botWatches, expectMoney, isDust, lastLook, turnedAway, wordsChecked } from '../session';
+import { botWatches, countedFor, expectMoney, isDust, lastLook, turnedAway, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { contractsIn, raw } from '../trouble';
-import { bound, coin, disc, group, grouped, icon, kv, note, nums, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
+import { bound, coin, disc, facts, group, grouped, icon, note, nums, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
+import { failure, topUp } from './answers';
 import { words } from './backup';
 import { home, toPractice } from './home';
 import { logSheet, message } from './message';
 import { outcome } from './progress';
-import { failure } from './review';
 
 /** What the bot pays is there within seconds. After so long it is better to say how else it can go on. */
 const BOT_PAYS_MS = 45_000;
@@ -40,10 +43,7 @@ function pretend(): void {
   const w = t().deposit;
   const page = show(`${topRow({ back: needsArrow() })}<div class="word">${disc(coin(CASH_SYMBOL), 'l')}<h1>${w.head}</h1><p class="sub">${sentences(w.practice)}</p></div><div class="foot">${pill('more', w.more)}</div>`, 'saying');
   page.on('more', async () => {
-    await state.practice!.books.top();
-    balancesChanged();
-    buzz('success');
-    toast(`${icon('plus', 18, 3)} 100 USDT`);
+    await topUp();
     if (page.live) back();
   });
 }
@@ -73,9 +73,15 @@ const blocked = (why: string): Screen => () => {
 /** The bot can pay the first fee, if the person wants that. */
 const botPays = (): boolean => botWatches() && !!state.me?.paysGas;
 /** What may be sent to the address. `given`: the permission that costs a fee was given already. */
-export const onlyThis = (given = movedIn(tailOf(state.wallet!.payAddress))): string => {
+const onlyThis = (given = movedIn(tailOf(state.wallet!.payAddress))): string => {
   const w = t().deposit;
   return given || !botPays() ? w.only : `${w.only} ${w.onlyBot}`;
+};
+
+/** The same where the address stands alone: which coin it is for and on which network, and what the first time costs. */
+export const aloneWith = (): string => {
+  const w = t().deposit;
+  return [w.alone, movedIn(tailOf(state.wallet!.payAddress)) ? '' : botPays() ? w.onlyBot : w.fee].filter(Boolean).join(' ');
 };
 
 /** The address, and what has arrived there. */
@@ -92,8 +98,14 @@ const where: Screen = () => {
       ${pill('copy', w.copy)}
     </div>
     <div id="only" class="notices"><div id="usdt"></div><p id="looking" class="looking said" role="status"></p></div>
+    <div id="why"><h2 class="part">${t().eye.tipsHead}</h2>${facts([['eye', ...w.why.from], ['wait', w.why.rest[0], `${w.why.rest[1]} <span id="pace"></span>`]])}</div>
     <div id="second"><h2 class="part">${w.second}</h2><div class="card"><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div></div>
     <div class="foot" id="foot"></div>`);
+  // How long that takes changes from day to day. Said only where the others are counted already.
+  void wallet.chain().then((chain) => countedFor(chain, false)).then((marks) => {
+    const days = marks && daysFor(CROWD, crowdOf(marks));
+    if (days !== undefined) page.fill('pace', w.why.now(SHARED[state.lang].span(days)));
+  }, () => undefined);
   page.on('copy', () => copyText(address));
   page.on('copyaccount', () => copyText(wallet.payAddress));
   let move: (() => void) | undefined;
@@ -130,10 +142,10 @@ const where: Screen = () => {
     },
   });
   expectMoney(wallet.payAddress);
-  /** The same questions as before every other step that moves money: what, for how much, how long, and who sees it. */
+  /** How much it is stands in the head, what it costs and how long it takes right above the button. This is who sees it. */
   const lastWord = (sum: string): string => {
-    const [r, p] = [t().review, t().paper];
-    return `${group([kv(p.amount, sum), kv(r.fee, w.free)])}<p class="said below">${r.takes}</p><h2 class="part">${p.seen}</h2>${paperToBe([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]])}<p class="said below">${w.moveNote}</p>`;
+    const p = t().paper;
+    return `<h2 class="part">${p.seen}</h2>${paperToBe([[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum]])}<p class="said below">${w.moveNote}</p>`;
   };
 
   /** What the last look that got through has shown: how much is there, and what was said about it. */
@@ -143,14 +155,14 @@ const where: Screen = () => {
     seen = { arrived, html };
     // In this order they are read out, too.
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
-    page.fill('sub', arrived ? w.still : nums([w.how, ...((given ?? movedIn(tailOf(wallet.payAddress))) || botPays() ? [] : [w.fee]), w.then]));
+    page.fill('sub', arrived ? w.still : nums([w.how, ...((given ?? movedIn(tailOf(wallet.payAddress))) || botPays() ? [] : [w.fee]), w.then, w.rest]));
     page.fill('state', trouble + html);
     page.fill('usdt', remark('alert', onlyThis(given), 'warn'));
     page.hide('where', !needed);
     // "Only USDT" would contradict the word on the BNB that has to follow it.
     page.hide('only', !!arrived);
-    page.hide('second', !!arrived);
-    page.fill('foot', move ? pill('move', w.move, 'go') : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : '');
+    for (const id of ['why', 'second']) page.hide(id, !!arrived);
+    page.fill('foot', move ? `<p class="said center">${w.terms}</p>${pill('move', w.move, 'go')}` : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : '');
   };
   const look = async (): Promise<number> => {
     try {

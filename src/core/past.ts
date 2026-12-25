@@ -43,7 +43,7 @@ const A_MOMENT = 64;
 /** So many stretches with different ends are followed at a time. */
 const AT_ONCE = 8;
 
-export const hex = (n: number): string => `0x${n.toString(16)}`;
+const hex = (n: number): string => `0x${n.toString(16)}`;
 export type Ask = (questions: Question[]) => Promise<unknown[]>;
 
 // ---------- what lay there ----------

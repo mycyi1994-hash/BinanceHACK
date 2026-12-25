@@ -77,10 +77,10 @@ class Prices implements PriceSource {
   }
 }
 
-/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. `read`: what the bot has found out about a sale. */
-type Next = 'order' | 'approve' | 'need' | 'sell' | 'read' | 'others' | 'fall' | 'look';
+/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. `read`: what the bot has found out about a sale. `week`: the bot warns, because the money has only just come in. */
+type Next = 'order' | 'week' | 'approve' | 'need' | 'sell' | 'read' | 'others' | 'fall' | 'look';
 /** What is told stands further up: in the last message, or above the chat. */
-const UP = new Set<Next>(['approve', 'need', 'sell', 'read', 'others']);
+const UP = new Set<Next>(['week', 'approve', 'need', 'sell', 'read', 'others']);
 
 export class Chat {
   private store: Records;
@@ -102,6 +102,8 @@ export class Chat {
   private warned = false;
   /** They have seen this chat the way others see it. */
   private looked: boolean;
+  /** The last card offers to let a week pass. */
+  private early = false;
   /** They asked for a fall before they had anything that could fall. */
   private wished: boolean;
   /** What the line above the chips says, and what it says no more: whoever did something else than that knows their way. */
@@ -111,7 +113,7 @@ export class Chat {
   constructor(
     private at: { log: HTMLElement; guide: HTMLElement; chips: HTMLElement; prices: HTMLElement },
     lang: Lang,
-    crowd: CrowdReader,
+    crowd: Pick<CrowdReader, 'marks'>,
     /** Called after every answer. */
     private changed: () => void,
     /** The chat before the page was drawn in another language. The same person goes on, with their money, trades and alerts. */
@@ -312,7 +314,10 @@ export class Chat {
     const el = document.createElement('div');
     el.className = 'msg come';
     el.dataset.id = instead?.dataset.id ?? String(++this.last);
-    if (reply.card) this.store.updateOrder(reply.card, (o) => (o.messageId = Number(el.dataset.id)));
+    if (reply.card) {
+      this.store.updateOrder(reply.card, (o) => (o.messageId = Number(el.dataset.id)));
+      this.early = !!reply.buttons?.flat().some((b) => b.data === `week:${reply.card}`);
+    }
     const text = document.createElement('div');
     text.className = 'm bot';
     text.innerHTML = message(reply.text, SITE[this.lang].paper, true);
@@ -390,7 +395,7 @@ export class Chat {
   private step(): Next {
     const order = this.open().at(-1);
     // Of a sale the bot has more to say than of a purchase: it knows what was bought before.
-    if (order) return this.wished ? 'need' : order.side === 'sell' ? 'read' : 'approve';
+    if (order) return this.wished ? 'need' : order.side === 'sell' ? 'read' : this.early ? 'week' : 'approve';
     if (!lastTrade(this.book?.trail ?? [])) return 'order';
     // The coin has fallen, and the bot has asked whether to sell it.
     if (this.pushed && this.book?.positions.some((p) => p.alerted)) return 'sell';

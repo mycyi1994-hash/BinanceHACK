@@ -19,7 +19,7 @@ import type { Lang } from '../src/core/lang.js';
 import { HOME_PAGE } from '../src/core/places.js';
 import type { Step } from '../src/core/trail.js';
 import { EXAMPLE, showExample } from './walk/example.js';
-import { type Look, ROOT, newWorld, openStage } from './walk/stage.js';
+import { type Look, type World, ROOT, newWorld, openStage } from './walk/stage.js';
 
 const SHOTS = `${ROOT}/site/public/shots`;
 const WIDE = `${ROOT}/docs/pictures`;
@@ -40,21 +40,14 @@ const past: Step[] = [
   { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.03 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
 ];
 
-type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others' | 'ordinary';
-/** Goes through the app once and hands over each screen that is shown somewhere, still open. */
-async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any) => Promise<unknown>): Promise<void> {
-  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
+/** Opens the app before an account with this past and writes its 24 words down, up to its home screen. `first`: called at the very first screen. */
+async function enter(world: World, look: Look, first?: (p: any) => Promise<unknown>): Promise<any> {
   const p = await stage.phone(world, { scale: 2, ...look });
-  const shot = async (screen: Screen) => {
-    await p.waitForTimeout(700);
-    await p.evaluate(`(${showExample})(document, ${JSON.stringify(EXAMPLE)})`);
-    await take(screen, p);
-  };
   await p.goto(stage.web);
   // First the glass goes over the address on the record.
   await p.locator('#open').waitFor();
   await p.waitForTimeout(2_400);
-  await shot('open');
+  await first?.(p);
   await p.locator('#open').click();
   await p.locator('.stampmark').waitFor();
   await p.locator('#words').click();
@@ -70,6 +63,28 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.locator('.stampmark').waitFor();
   await p.locator('#home').click();
   await p.locator('[data-do=coin]').first().waitFor();
+  return p;
+}
+/** The screen has come to rest, and shows the example address in the place of the made-up one. */
+const settled = async (p: any) => {
+  await p.waitForTimeout(700);
+  await p.evaluate(`(${showExample})(document, ${JSON.stringify(EXAMPLE)})`);
+};
+/** Up to the last look before the yes. */
+const lastLook = async (p: any, side: 'buy' | 'sell', chip: number) => {
+  await p.locator(`[data-do=${side}]`).click();
+  await p.locator(`.chip[data-n="${chip}"]`).click();
+  await p.locator('#see').click();
+  await p.locator('#approve:not([disabled])').waitFor();
+  await p.locator('#tell b[data-level]').waitFor();
+};
+
+type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others' | 'ordinary';
+/** Goes through the app once and hands over each screen that is shown somewhere, still open. */
+async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any) => Promise<unknown>): Promise<void> {
+  const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
+  const p = await enter(world, look, (p) => settled(p).then(() => take('open', p)));
+  const shot = (screen: Screen) => settled(p).then(() => take(screen, p));
   await shot('home');
   await p.locator('#eyes [data-at="1"]').click();
   await p.locator('[data-do=answer]').waitFor();
@@ -78,10 +93,7 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.waitForTimeout(700);
   await shot('ordinary');
   await p.locator('#eyes [data-at="0"]').click();
-  await p.locator('[data-do=buy]').click();
-  await p.locator('.chip[data-n="10"]').click();
-  await p.locator('#see').click();
-  await p.locator('#approve:not([disabled])').waitFor();
+  await lastLook(p, 'buy', 10);
   await shot('approve');
   await p.locator('#back').click();
   await p.locator('#back').click();
@@ -92,6 +104,39 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await shot('deposit');
   if (world.errors.length) console.log(`phone ${look.lang}:`, world.errors);
   await p.context().close();
+}
+
+/** The same order minutes after the deposit and a week later, and between them how a stranger would go from a sale back to the address. */
+async function warned(): Promise<Buffer[]> {
+  const came = (ago: number): Step => ({ kind: 'in', at: now - ago, got: { symbol: 'USDT', amount: 100 }, hash: hash(1) });
+  const bought: Step = { kind: 'trade', at: now - 2 * DAY + 11 * 60_000, paid: { symbol: 'USDT', amount: 10.03 }, withFee: true, got: { symbol: 'PEPE', amount: 2_475_000 }, hash: hash(2) };
+  const look = async (past: Step[], holds: Array<[string, string]>, go: (p: any) => Promise<unknown>): Promise<Buffer> => {
+    const world = newWorld({ holds: holds as never, past, fee: 0.03 });
+    const p = await enter(world, { lang: 'en', height: 760 });
+    // The money was put in with this phone, so nothing about it is unsure.
+    await p.evaluate((name: string) => localStorage.setItem('notes-v1', JSON.stringify({ [name]: { kind: 'deposit', at: Date.now() } })), hash(1).slice(2));
+    await go(p);
+    await settled(p);
+    const picture = await p.screenshot();
+    if (world.errors.length) console.log('warned:', world.errors);
+    await p.context().close();
+    return picture;
+  };
+  return Promise.all([
+    look([came(3 * 60_000)], [['USDT', '100']], (p) => lastLook(p, 'buy', 10)),
+    look([came(2 * DAY), bought], [['USDT', '89.97'], ['PEPE', '2475000']], async (p) => {
+      await lastLook(p, 'sell', 100);
+      await p.locator('[data-do=explain]').click();
+      await p.locator('.sheet .way').waitFor();
+    }),
+    look([came(8 * DAY)], [['USDT', '100']], async (p) => {
+      // Without the bot nobody has counted the others yet. Who looks at the other side asks for it.
+      await p.locator('#eyes [data-at="1"]').click();
+      await p.locator('[data-do=answer]').waitFor();
+      await p.locator('#eyes [data-at="0"]').click();
+      await lastLook(p, 'buy', 10);
+    }),
+  ]);
 }
 
 /** What each piece on the web page begins and ends with. */
@@ -115,6 +160,8 @@ async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>
         await p.setViewportSize({ width: PIECE.width, height: p.viewportSize().height - over });
         await p.waitForTimeout(300);
       }
+    // What stands above it is not in the picture, and so its shadow should not be either.
+    if (screen === 'open') await p.addStyleTag({ content: '.hero { visibility: hidden; }' });
     const [from, to] = CUT[screen as keyof typeof CUT];
     const y = await edge(from, 'top');
     const height = (await edge(to, 'bottom')) + 8 - y;
@@ -170,12 +217,12 @@ async function sections(): Promise<void> {
     await p.waitForTimeout(1_600);
     await p.screenshot({ path: `${WIDE}/${name}.png` });
   };
-  await take('.look', '3-look-yourself-up');
+  await take('.look', '4-look-yourself-up');
   await p.locator('#wait').fill('6');
   await p.locator('#wait').blur();
-  await take('.hide', '4-how-well-hidden');
-  await take('.first', '5-it-speaks-first');
-  await take('.who', '6-only-your-phone-can-pay');
+  await take('.hide', '5-how-well-hidden');
+  await take('.first', '6-it-speaks-first');
+  await take('.who', '7-only-your-phone-can-pay');
   await p.context().close();
 }
 
@@ -186,6 +233,8 @@ async function cover(): Promise<void> {
   await css(p, '.say-it .note { visibility: hidden; }');
   await p.locator('#chips button').first().click();
   // Not with the mouse: while the chat is still growing, that scrolls the window until the button stands still.
+  await p.locator('.keys button', { hasText: 'Let a week pass' }).evaluate((e: HTMLElement) => e.click());
+  await p.locator('.keys button', { hasText: 'Let a week pass' }).waitFor({ state: 'detached' });
   await p.locator('.keys .go').evaluate((e: HTMLElement) => e.click());
   await p.locator('#slips > .twice').nth(1).waitFor();
   await p.waitForTimeout(2_200);
@@ -194,24 +243,23 @@ async function cover(): Promise<void> {
   await p.context().close();
 }
 
-/** The same account three times: as its owner sees it, as everybody else does, and as an ordinary bot would show it to them. */
-async function threeEyes(shots: Buffer[]): Promise<void> {
+/** Three phones side by side, each on a ground of its own. */
+async function three(name: string, phones: Array<[head: string, ground: 'mine' | 'night' | 'naked', shot: Buffer]>): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
     .three { display: grid; grid-template-columns: repeat(3, 1fr); height: 810px; overflow: hidden; }
     .three section { display: grid; justify-items: center; align-content: start; padding-top: 44px; color: #fff; }
-    .three section:nth-child(1) { background: var(--mine); color: #131313; }
-    .three section:nth-child(2) { background: #000; }
-    .three section:nth-child(3) { background: var(--naked); }
+    .three .mine { background: var(--mine); color: #131313; }
+    .three .night { background: #000; }
+    .three .naked { background: var(--naked); }
     .three h2 { display: grid; align-content: end; min-height: 80px; margin-bottom: 26px; font-size: 40px; line-height: 1; letter-spacing: -.034em; text-align: center; }
     .three img { width: 352px; border: 9px solid #131313; border-radius: 54px; }
-    .three section:nth-child(2) img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }`);
-  await p.evaluate((pictures: string[]) => {
-    const heads = ['What you see', 'What everyone<br>else sees', 'What an ordinary<br>bot shows them'];
-    document.body.innerHTML = `<div class="three">${heads.map((h, i) => `<section><h2>${h}</h2><img src="${pictures[i]}"></section>`).join('')}</div>`;
-  }, shots.map(inline));
+    .three .night img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }`);
+  await p.evaluate((all: string[][]) => {
+    document.body.innerHTML = `<div class="three">${all.map(([head, ground, shot]) => `<section class="${ground}"><h2>${head}</h2><img src="${shot}"></section>`).join('')}</div>`;
+  }, phones.map(([head, ground, shot]) => [head, ground, inline(shot)]));
   await p.waitForTimeout(500);
-  await p.screenshot({ path: `${WIDE}/2-three-pairs-of-eyes.png` });
+  await p.screenshot({ path: `${WIDE}/${name}.png` });
   await p.context().close();
 }
 
@@ -230,7 +278,7 @@ async function way(): Promise<void> {
     [SITE.en.steps.list.map(([title]) => title), PIECES.map((name) => inline(whole[name]!))],
   );
   await p.waitForTimeout(500);
-  await p.screenshot({ path: `${WIDE}/8-from-start-to-trade.png` });
+  await p.screenshot({ path: `${WIDE}/9-from-start-to-trade.png` });
   await p.context().close();
 }
 
@@ -275,7 +323,7 @@ async function keys(): Promise<void> {
         <div class="wall"></div>
         <div class="slit" style="top:206px;height:76px"></div><div class="slit" style="top:415px;height:46px"></div>
         <svg class="lines"><path d="M480 223H744m-9-9 9 9-9 9M744 265H480m9-9-9 9 9 9M480 438H744m-9-9 9 9-9 9M790 510v50m-9-9 9 9 9-9"/></svg>
-        <div class="step" style="left:590px;top:184px"><i>1</i>“buy 3 PEPE”</div>
+        <div class="step" style="left:590px;top:184px"><i>1</i>“buy $3 PEPE”</div>
         <div class="step" style="left:590px;top:277px"><i>4</i>“Bought!”</div>
         <div class="step" style="left:590px;top:399px"><i>2</i>your approval</div>
         <div class="step" style="left:812px;top:520px"><i>3</i>the trade, without your address</div>
@@ -287,7 +335,7 @@ async function keys(): Promise<void> {
     [icon('eye', 40), icon('key', 40, 2.2), slip('en', { ...EXAMPLE_SLIP, note: '' })],
   );
   await p.waitForTimeout(600);
-  await p.screenshot({ path: `${WIDE}/7-who-holds-which-key.png` });
+  await p.screenshot({ path: `${WIDE}/8-who-holds-which-key.png` });
   await p.context().close();
 }
 
@@ -366,9 +414,16 @@ async function hello(lang: Lang): Promise<void> {
 const whole: Partial<Record<Screen, Buffer>> = {};
 const cut = await Promise.all((['en', 'ko'] as const).flatMap((lang) => [false, true].map((dark) => pieces(lang, dark))));
 await phone({ lang: 'en' }, async (screen, p) => (whole[screen] = await p.screenshot()));
+const [soon, found, later] = await warned();
 const p = await window_(800, 600, 1);
 for (const [name, png] of cut.flatMap((c) => Object.entries(c))) writeFileSync(`${SHOTS}/${name}.webp`, await toWebp(p, png));
-await Promise.all([sections(), cover(), threeEyes([whole.home!, whole.others!, whole.ordinary!]), way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
+await Promise.all([
+  sections(), cover(),
+  three('2-too-soon-a-week-later', [['Too soon:<br>it warns you', 'naked', soon], ['How a stranger<br>would find you', 'night', found], ['A week later:<br>well hidden', 'mine', later]]),
+  // The same account three times: as its owner sees it, as everybody else does, and as an ordinary bot would show it to them.
+  three('3-three-pairs-of-eyes', [['What you see', 'mine', whole.home!], ['What everyone<br>else sees', 'night', whole.others!], ['What an ordinary<br>bot shows them', 'naked', whole.ordinary!]]),
+  way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko'),
+]);
 
 await stage.close();
 await site.close();

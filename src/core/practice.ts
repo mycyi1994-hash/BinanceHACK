@@ -12,11 +12,7 @@ export const PRACTICE_GRANT = 100;
 /** Kept from every practice trade and payment, in cash: about what AnomaPay keeps from a real one. */
 export const PRACTICE_FEE = 0.026;
 
-/**
- * The first pretend money counts as put in so long before. A stranger's view that says "you traded
- * two minutes after your deposit" to everybody who tries it out would teach nothing about the rest.
- */
-const PUT_IN_BEFORE = 7 * 86_400_000;
+const WEEK_MS = 7 * 86_400_000;
 
 export interface Book {
   cash: number;
@@ -32,13 +28,17 @@ export function isBook(x: unknown): x is Book {
   return Number.isFinite(cash) && Array.isArray(positions) && Array.isArray(trail);
 }
 
-export function newBook(at: number): Book {
-  return topUp({ cash: 0, positions: [], trail: [] }, at - PUT_IN_BEFORE);
-}
+export const newBook = (at: number): Book => topUp({ cash: 0, positions: [], trail: [] }, at);
 
 export function topUp(book: Book, at: number): Book {
   return { ...book, cash: book.cash + PRACTICE_GRANT, given: (book.given ?? 0) + PRACTICE_GRANT, trail: remember(book.trail, { kind: 'in', at, got: { symbol: CASH_SYMBOL, amount: PRACTICE_GRANT } }) };
 }
+
+/**
+ * Lets a week go by, which only pretend money can do: everything in this account was a week earlier
+ * then. So whoever tries it out sees at once what waiting changes, and need not take it on trust.
+ */
+export const weekLater = <B extends Book>(book: B): B => ({ ...book, trail: book.trail?.map((s) => ({ ...s, at: s.at - WEEK_MS })) });
 
 const held = (book: Book, symbol: string) => (symbol === CASH_SYMBOL ? book.cash : (book.positions.find((p) => p.symbol === symbol)?.amount ?? 0));
 

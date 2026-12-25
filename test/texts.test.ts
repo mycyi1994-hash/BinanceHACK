@@ -59,6 +59,14 @@ describe('texts', () => {
     expect([[...'→≈한국어'].filter((c) => !english.has(c)), [...'계좌가'].filter((c) => english.has(c))]).toEqual([[], []]);
   });
 
+  it('the way out for somebody whose 24 words are known goes by the names that the places have on the phone', () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const { settings, out } = PHONE[lang];
+      const steps = WORDS[lang].notMe.split('\n').slice(-3).join('\n');
+      for (const name of [settings.head, settings.manage, settings.second, settings.others, out.mine]) expect(steps).toContain(name);
+    }
+  });
+
   it('the time between two steps is told in minutes, then in hours, then in days', () => {
     const after = (minutes: number): Link => {
       const earlier = { kind: 'in' as const, at: 0, got: { symbol: 'USDT', amount: 10 } };
@@ -82,6 +90,9 @@ describe('texts', () => {
     // The public record's slip has a name on the left and what stands there on the right, whichever way the bot sets them apart. By itself, a word has a capital letter.
     const rows = (text: string) => [...message(`<blockquote>${text}</blockquote>`, SITE.en.paper).matchAll(/<div class="kv[^"]*">([^]*?)<\/div>/g)].map(([, row]) => [...row.matchAll(/<(span|b)[^>]*>([^<]*)/g)].map(([, , part]) => part.trim()).filter(Boolean));
     expect(rows('Coin, amount, time: public\nTrader  Ada')).toEqual([['Coin, amount, time', 'Public'], ['Trader', 'Ada']]);
+    // What an ordinary bot would have written is no line of that page. It looks out from behind, on a red one.
+    const [black, red] = message('<blockquote>Coin, amount, time: public\nTrader: ███ (hidden)\nAn ordinary bot: your address</blockquote>', SITE.en.paper).split('<div class="paper s naked">');
+    expect([black, red].map((x) => textOf(x.replaceAll('<', ' <')).replace(/\s+/g, ' ').trim())).toEqual(['Coin, amount, time Public Trader', 'An ordinary bot Your address']);
     // What a stranger to the program could put in stays text.
     expect(message('&#60;img src=x onerror=1&#62; <img src=x> &bad;', SITE.en.paper)).toBe('<span class="t">&#60;img src=x onerror=1&#62; &lt;img src=x&gt; &amp;bad;</span>');
   });

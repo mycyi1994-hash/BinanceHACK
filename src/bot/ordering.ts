@@ -5,8 +5,10 @@ import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { plain } from '../core/format.js';
 import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../core/hiding.js';
 import { LEAST_SHARE } from '../core/orders.js';
+import { recordOf } from '../core/places.js';
 import { NotEnough, PRACTICE_FEE, practiceSend as sendPretend, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
+import type { Later } from '../core/schedule.js';
 import { type Better, lastTrade } from '../core/trail.js';
 import { type Desk, markOf } from './desk.js';
 import { type Order, type UserRecord, ORDER_LIFETIME_MS, newOrderId } from './records.js';
@@ -16,6 +18,9 @@ import { BELOW, type Button, type Reply } from './reply.js';
 export interface Ask {
   plan?: string;
   less?: string;
+  buy?: string;
+  /** For how much, in cash. */
+  amount?: number;
   sell?: string;
   /** Percent of the holding. */
   share?: number;
@@ -40,15 +45,26 @@ function ifEnough<T>(book: () => T): T | undefined {
   }
 }
 
-/** The button that asks for the same order at a new price: the same money, and of a holding the same share. */
-export function sameAgain(u: UserRecord, { side, symbol, sellAmount, practice = false }: Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>): string {
-  if (side === 'buy') return `buy:a:${symbol}:${sellAmount}:${markOf(practice)}`;
+type Traded = Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>;
+
+/** The same order at another time: the same money, and of a holding the same share. */
+export function laterOf(u: UserRecord, { side, symbol, sellAmount, practice = false }: Traded): Later {
+  if (side === 'buy') return { side, amount: Number(sellAmount) };
   const have = (practice ? u.practice : u)?.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
-  return `sell:f:${symbol}:${Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4))}:${markOf(practice)}`;
+  return { side, share: Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4)) };
+}
+/** The button that asks for the same order at a new price. */
+export function sameAgain(u: UserRecord, order: Traded): string {
+  const { side, symbol, sellAmount, practice = false } = order;
+  return side === 'buy' ? `buy:a:${symbol}:${sellAmount}:${markOf(practice)}` : `sell:f:${symbol}:${laterOf(u, order).share}:${markOf(practice)}`;
 }
 
-/** `ahead`: what a stranger could make of an order, as far as that is worth a warning, and what would be better. */
-export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { text: string; better?: Better } | undefined) {
+/** What a stranger could make of an order, as far as that is worth a warning, and what would be better. And of a trade that is done. */
+interface Onlooker {
+  ahead(u: UserRecord, order: Order): { text: string; better?: Better } | undefined;
+  allTheSame(u: UserRecord, practice: boolean, paid: number, got: number): string;
+}
+export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
   const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
@@ -123,6 +139,12 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return orderCard(u, order, first + text + last);
   }
 
+  /** A week goes by in practice, and the order that waits is shown again as it looks then. */
+  function weekLater(u: UserRecord, orderId: string): Reply {
+    const order = pendingOrder(u, orderId);
+    return 'text' in order ? order : cardOf(u, order, words(u).weekPassed);
+  }
+
   /** "Yes", typed. The one that counts is given on a button, so the order that waits is shown again. */
   function typedYes(u: UserRecord): Reply {
     const w = words(u);
@@ -194,7 +216,8 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
       card: order.id,
       buttons: [
         [webApp ? { text: b.approveOnPhone, webApp, style: 'success' } : { text: b.approve, data: `ok:${order.id}`, style: 'success' }],
-        ...(eye?.better === 'wait' ? [[{ text: b.waitCrowd, data: `wait:${order.id}` }]] : []),
+        // With pretend money nobody has to wait: a week goes by at a press.
+        ...(eye?.better === 'wait' ? [[order.practice ? { text: b.week, data: `week:${order.id}` } : { text: b.waitCrowd, data: `wait:${order.id}` }]] : []),
         ...(eye?.better === 'less' && order.side === 'sell' && canKeepSome(u, order) ? [[{ text: b.keepSome, data: `less:${order.id}` }]] : []),
         [{ text: b.cancel, data: `no:${order.id}` }],
       ],
@@ -304,22 +327,22 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
     const cash = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
     const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
-    const receipt = `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice, o.first)}`;
+    const receipt = `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice, o.first, allTheSame(u, practice, given, received))}${side === 'buy' && o.first ? w.watched(u.rules.stopLossPct, u.rules.takeProfitPct) : ''}`;
     return {
       text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash ? `\n\n${w.recordNote}` : ''),
-      buttons: receiptButtons(u, o.hash, o.elsewhere),
+      buttons: receiptButtons(u, o.hash, o.elsewhere, side === 'buy' && !o.elsewhere ? symbol : undefined),
       // An alarm rings, however late it comes.
       ...(o.elsewhere && { quiet: false }),
     };
   }
 
-  /** What can be done below the news of a trade. It stays in the chat. `asks`: it says that this may have been somebody else. */
-  function receiptButtons(u: UserRecord, hash: string | undefined, asks = false): Button[][] {
+  /** What can be done below the news of a trade. It stays in the chat. `asks`: it says that this may have been somebody else. `bought`: the coin that can be sold again. */
+  function receiptButtons(u: UserRecord, hash: string | undefined, asks = false, bought?: string): Button[][] {
     const { b } = words(u);
     return [
       ...(asks ? [[{ text: b.notMe, data: `${BELOW}notme` }]] : []),
-      [{ text: b.eye, data: `${BELOW}eye` }, ...(hash ? [{ text: b.publicRecord, url: `https://bscscan.com/tx/${hash}` }] : [])],
-      [{ text: b.menu, data: `${BELOW}menu` }],
+      [{ text: b.eye, data: `${BELOW}eye` }, ...(hash ? [{ text: b.publicRecord, url: recordOf(hash) }] : [])],
+      [...(bought ? [{ text: b.sell, data: `${BELOW}sell:c:${bought}` }] : []), { text: b.menu, data: `${BELOW}menu` }],
     ];
   }
 
@@ -357,15 +380,15 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     return { ok: true };
   }
 
-  /** The sale that a button under one of the bot's own messages stands for, at the price of now. */
-  async function offerSale(u: UserRecord, ask: Ask): Promise<Offer> {
-    const token = tokenOf(ask.sell);
-    const share = (ask.share ?? 100) / 100;
-    if (!token || !(share >= LEAST_SHARE && share <= 1)) return { reply: leadsNowhere(u, ask.sell) };
-    return makeSell(u, token, share, ask.practice === true);
+  /** The trade that a button under one of the bot's own messages stands for, at the price of now. */
+  async function offerTrade(u: UserRecord, { buy, amount, sell, share = 100, practice = false }: Ask): Promise<Offer> {
+    const token = tokenOf(buy ?? sell);
+    if (token && buy && amount) return makeBuy(u, token, amount, practice);
+    if (token && sell && share >= 100 * LEAST_SHARE && share <= 100) return makeSell(u, token, share / 100, practice);
+    return { reply: leadsNowhere(u, buy ?? sell) };
   }
 
-  return { overLimit, makeBuy, cardOf, typedYes, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerSale, practiceTrade, practiceSend };
+  return { overLimit, makeBuy, cardOf, weekLater, typedYes, makeSell, sellLess, isOnItsWay, openOrder, approvePractice, cancel, cancelOpen, done, receiptButtons, offerTrade, practiceTrade, practiceSend };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

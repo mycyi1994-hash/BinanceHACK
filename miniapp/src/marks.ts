@@ -22,7 +22,6 @@ const PATHS = {
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   key: 'M15.5 4a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12.3 11.7 4.5 19.5M7 17l2.5 2.5M9.6 14.4l2 2',
   del: 'M9 6h11v12H9l-6-6zM12.5 9.5l4 5m0-5-4 5',
-  swap: 'M7 4v15m0 0-3.5-3.5M7 19l3.5-3.5M17 20V5m0 0-3.5 3.5M17 5l3.5 3.5',
   search: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4',
   pen: 'M5 19l1-4L16.5 4.5l3 3L9 18zM14 7l3 3',
   alert: 'M12 4.5 21 19.5H3zM12 10v4.5M12 17h.01',
@@ -74,6 +73,67 @@ export const kv = (label: string, value: string, id = '') => `<div class="kv"${i
 export const discOf = (sign = '', as = '') =>
   // Without the character that asks for a coloured picture: our signs are of one colour.
   `<span class="disc${as ? ` ${as}` : ''}" aria-hidden="true">${sign ? `<i>${sign.replace(/\ufe0f/g, '')}</i>` : ''}</span>`;
+
+/** What stands on a page of the public record: a headline with something on its left and on its right, and the lines. */
+export const onPage = (left: string, right: string, rows: Array<[label: string, value: string]>): string =>
+  `<div class="cap"><span>${left}</span><span class="num">${right}</span></div>${rows.map(([k, v]) => kv(k, v)).join('')}`;
+
+/** One of two pages that lie one behind the other. */
+export interface Side {
+  /** What both of them say. */
+  same: string;
+  /** The line that looks out below: what it is about, what its page is called while it lies behind, and who it was. */
+  whose: string;
+  name: string;
+  who: string;
+}
+/**
+ * The same step twice, one page right behind the other: black as the public record shows it, red as an ordinary bot
+ * leaves it. All that is different looks out below, and a press there lays that page on top. The styles go by the
+ * order of these parts. `at`: which page lies on top. `as`: how it comes in. `press`: what the line of a page is to
+ * the screen it stands on.
+ */
+export function twoPages(sides: [black: Side, red: Side], { at = 0, as = 'draw', id = '', press = () => '' }: { at?: number; as?: string; id?: string; press?: (to: number) => string } = {}): string {
+  const page = ({ same, whose, name, who }: Side, i: number) => `<div class="paper${i ? ' naked' : ''}"><div class="same" aria-hidden="${i !== at}">${same}</div>
+      <button type="button" class="apart" data-at="${i}"${press(i)}${i === at ? ' disabled' : ''}><span><span>${whose}</span><span>${name}</span></span>${who}</button></div>`;
+  return `<div class="${['twice', as].filter(Boolean).join(' ')}"${id && ` id="${id}"`} data-at="${at}">${sides.map(page).join('')}</div>`;
+}
+
+/** For about as long as one page is drawn out from behind the other, a second press is the rest of the first one. */
+const TURN_MS = 450;
+let turnedAt = -TURN_MS;
+export function mayTurn(): boolean {
+  if (performance.now() - turnedAt < TURN_MS) return false;
+  turnedAt = performance.now();
+  return true;
+}
+/**
+ * Two pages, one of them looking out from behind the other: a press on that strip draws its page out and lays it on
+ * top. Whoever goes by keyboard goes on at the strip that looks out then.
+ */
+export function layOnTop(strip: HTMLButtonElement): void {
+  const both = strip.closest<HTMLElement>('.twice')!;
+  const at = strip.dataset.at!;
+  const here = both.contains(document.activeElement);
+  both.classList.add('swapped');
+  both.dataset.at = at;
+  both.querySelectorAll('.same').forEach((x, i) => x.setAttribute('aria-hidden', String(String(i) !== at)));
+  const next = [...both.querySelectorAll<HTMLButtonElement>('.apart')].find((x) => x !== strip)!;
+  next.disabled = false;
+  if (here) next.focus({ preventScroll: true });
+  strip.disabled = true;
+  sayFront(both);
+}
+
+/** What somebody hears of a part of the page: a bar says its own word. */
+const heard = (e: Element): string =>
+  (e.getAttribute('aria-label') ?? [...e.childNodes].map((n) => (n instanceof Element ? heard(n) : n.textContent)).join(' ')).replace(/\s+/g, ' ').trim();
+/** Whoever listens is on the strip of the other page after a press, so the one that lies on top now is read out: its name, all that it says, and who. */
+export function sayFront(both: HTMLElement): void {
+  const [same, strip] = both.children[Number(both.dataset.at)].children;
+  const [names, who] = strip.children;
+  document.getElementById('aloud')!.textContent = [...[...same.children].map(heard), `${heard(names.children[0])} ${heard(who)}`].join('. ');
+}
 
 /** What the app is known by: a speech bubble, and in it a line that nobody can read. */
 export const BUBBLE = 'M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z';

@@ -160,8 +160,12 @@ export const letGo = (): void => void (current = undefined);
 
 /** Screens that show how it is going. They are told at every change and every second. */
 const watchers = new Map<Page, () => void>();
-export const watch = (page: Page, fn: () => void) => void watchers.set(page, fn);
-const changed = () => watchers.forEach((fn, page) => (page.live ? fn() : watchers.delete(page)));
+export function watch(page: Page, fn: () => void): void {
+  // A screen that is gone would stay in memory with all that was on it.
+  for (const old of watchers.keys()) if (!old.live) watchers.delete(old);
+  watchers.set(page, fn);
+}
+const changed = () => watchers.forEach((fn, page) => page.live && fn());
 
 const running = (j: Job | undefined) => Boolean(j && !j.end);
 /** It has ended as far as this window goes, but nobody knows how. */

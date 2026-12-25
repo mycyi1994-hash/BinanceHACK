@@ -6,11 +6,11 @@
 // wallet, the bot, its web server, its data file. A phone opens an account and trades. Then an
 // intruder gets everything the server was sent, remembers and wrote down, with the server's own
 // passwords, and tries to take the money. Secrets are never printed.
+import { type Parameters, type UserKeyring, KeyPair, NullifierKeyPair, TransferBuilder, decodePayAddress, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { type AddressInfo, connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type Parameters, type UserKeyring, KeyPair, NullifierKeyPair, TransferBuilder, decodePayAddress, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
@@ -117,7 +117,7 @@ held.push({ payload: hiddenRecord('25'), transactionHash: bytesToHex(random()), 
 await watcher.syncUser(USER);
 check('25 USDT arrive in the hidden account, and the server sees them', store.user(USER).cash === 25);
 
-await engine.onText(USER, 'buy 10 PEPE');
+await engine.onText(USER, 'buy $10 PEPE');
 const [order] = store.pending(USER);
 const approve = await api(`/api/order/${order.id}/approve`, {});
 check('An order is typed in the chat. The server cannot approve it: it answers "signed-on-the-phone"', approve.status === 409 && approve.data.error === 'signed-on-the-phone' && store.order(order.id)?.status === 'pending');

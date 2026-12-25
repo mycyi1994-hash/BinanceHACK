@@ -38,7 +38,7 @@ const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
   // Counted in December 2026.
-  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week.'],
+  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week. Every trade here adds to it.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -83,14 +83,14 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
     on: 'mine',
     html: `
       ${big('open', ['One tap', 'opens an account.'], { out: 'deposit', sub: 'The key that moves your money is made<br>on your phone, and it stays there.' })}
-      ${big('deposit', ['Put in USDT.'], { out: 'write', sub: 'From any wallet or exchange.<br>This step is public, and the app says so.' })}
+      ${big('deposit', ['Put in USDT.'], { out: 'write', sub: 'Best from an exchange.<br>This step is public, and the app says so.' })}
       ${big('write', ['Then just', 'write it.'], { out: 'warn', sub: 'Memecoins, stock tokens, coins, gold.<br>31 things to trade.' })}
       <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'warn', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
       ${big('warn', ['Too soon?', 'It says so.'], { out: 'wait', sub: 'The money went in minutes ago.<br>That gives you away.' })}
-      ${big('wait', ['Let it tell', 'you when.'], { out: 'approve', sub: 'It counts the others on BNB Chain,<br>and tells you.' })}
-      ${big('approve', ['A week later:', 'well hidden.'], { out: 'yes', sub: 'The same order as before.' })}
+      ${big('wait', ['Let it tell', 'you when.'], { out: 'approve', sub: 'It counts the others on BNB Chain,<br>and brings your order back.' })}
+      ${big('approve', ['A week later:', 'well hidden.'], { out: 'yes', sub: 'The same order,<br>brought back by the bot.' })}
       ${big('yes', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
-      ${big('proof', ['Good money.', 'No name on it.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. It takes about a minute.' })}
+      ${big('proof', ['Good money.', 'No name on it.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. That can take a minute.' })}
       ${big('done', ['The public record', 'says just this.'], { out: 'flip', sub: 'In red: what an ordinary bot writes.' })}
       ${big('flip', ['One switch:', 'what others see.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'])}
@@ -142,7 +142,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <dl class="cannot">
         ${CANNOT.map(([cue, sign, head, text], i) => `<div ${at('start', { i: 3 + i * 1.5 })}><span ${at(cue)}><dt>${head}</dt><dd>${icon(sign, 44)}${text}</dd></span></div>`).join('')}
       </dl>
-      <p class="fine-print" ${at('small', { i: 6 })}>AnomaPay’s servers see each trade with its amounts and can add up what you have, but get no name. Telegram can read the chat with the bot.</p>`,
+      <p class="fine-print" ${at('small', { i: 6 })}>The bot’s server sees what you have and trade, to warn you. AnomaPay’s servers see each trade with its amounts and can add up what you have, but get no name. Telegram can read the chat.</p>`,
   },
   end: {
     on: 'end',
@@ -310,6 +310,10 @@ const film = {
   day: (text: string) => put(`<span>${esc(text)}</span>`, 'day'),
   /** What a button of the bot asks for. */
   does: (selector: string) => document.querySelector<HTMLElement>(selector)!.dataset.does!,
+  /** Only the newest message can still be answered: the buttons of the ones before it are not looked for any more. */
+  answered: () => {
+    for (const b of document.querySelectorAll<HTMLElement>('#log .keys button')) delete b.dataset.app;
+  },
   /** Draws the eye to what the bot says about this order. */
   mark(word: string, how: 'bad' | 'good') {
     const said = [...document.querySelectorAll('#log .m.bot')].at(-1)!;
@@ -344,10 +348,6 @@ const film = {
       };
       f.src = address;
     });
-  },
-  scrollApp(selector: string, top: number, ms: number) {
-    const w = frame()!.contentWindow!;
-    scroll(w, find(selector, true)!.getBoundingClientRect().top + w.scrollY - top, ms);
   },
   /** The slider of "how well hidden", and the crowd that comes with it. */
   wait(step: number, ms: number) {

@@ -33,15 +33,14 @@ const record: Play = async (c) => {
   line = c.say('anyone');
   await c.run(0.3);
   await c.type('#typed', EXAMPLE.short, 0.07);
-  await line.to('What', 0.25);
+  await line.to('and', 0.2);
   await c.cue('found');
-  await c.run(0.2);
-  await c.cue('hold');
-  await line.to('paid', 0.35);
-  await c.cue('paid');
-  await line.to('winning', 0.3);
-  await c.cue('winning');
-  await line.end(0.2);
+  await line.to('everything', 0.3);
+  for (const row of ['hold', 'paid', 'winning']) {
+    await c.cue(row);
+    await c.run(0.3);
+  }
+  await line.end(0.35);
 
   await c.cue('copy');
   line = c.say('copy');
@@ -94,11 +93,24 @@ const WHOLE = [1.03, 195, 382, 1080, 405] as const;
 const ORDER = 'buy $10 PEPE';
 const DAY = 86_400;
 /** The bot has counted the others anew, as its server does every ten minutes. Now it may have something to say. */
-async function counted(c: Camera): Promise<void> {
-  for (const { reply, told: said } of c.stage.engine.moments()) {
+async function counted(c: Camera) {
+  const words = c.stage.engine.moments();
+  if (words.length) await c.film('answered');
+  for (const { reply, told: said } of words) {
     await c.film('bot', reply);
     said();
   }
+  return words.map((w) => w.reply);
+}
+/** A finger presses a button of the bot, and the bot answers. */
+async function press(c: Camera, button: string): Promise<void> {
+  const does = await c.film('does', button);
+  await c.tap(button, {
+    inApp: false,
+    then: async () => {
+      for (const r of await c.stage.engine.onButton(ID, does)) await c.film('bot', r);
+    },
+  });
 }
 /** The order goes into the chat, and the bot starts to write. */
 async function order(c: Camera, each: number): Promise<void> {
@@ -157,11 +169,14 @@ const deposit: Play = async (c) => {
   await line.to('This', 0.3);
   await c.look(1.5, 195, 330, 1080, 405, 0.7);
   await line.end(0.2);
+  // It takes about a minute, and the film shows how that begins.
+  c.world.stages = Array(500).fill('proofGeneration');
   await c.tap('#move');
   await c.run(0.3);
 };
 
 const write: Play = async (c) => {
+  c.world.stages = [];
   await c.skip(20);
   await c.until('#tellme, #when');
   // The new screen is all there before it goes down.
@@ -197,15 +212,8 @@ const warn: Play = async (c) => {
 const wait: Play = async (c) => {
   await c.cue('wait');
   const line = c.say('wait');
-  const button = '.keys [data-does^="wait:"]';
-  const does = await c.film('does', button);
   await line.to('tell', 0.35);
-  await c.tap(button, {
-    inApp: false,
-    then: async () => {
-      for (const r of await c.stage.engine.onButton(ID, does)) await c.film('bot', r);
-    },
-  });
+  await press(c, '.keys [data-does^="wait:"]');
   await line.end(0.3);
   // Days go by. The bot counts, and speaks up once enough others have come in between.
   await c.leap(1.6 * DAY);
@@ -215,20 +223,23 @@ const wait: Play = async (c) => {
   await c.film('day', 'Two days later');
   await counted(c);
   await c.until('.day + .msg', false);
-  await c.run(3.1);
+  await c.run(1.9);
+  // It is better, and not yet good. So it is to say so once more, and keeps the order that long.
+  await press(c, '.keys [data-does="wait:on"]');
+  await c.run(0.5);
 };
 
 const approve: Play = async (c) => {
-  await c.leap(5 * DAY);
+  await c.leap(4 * DAY);
+  await counted(c);
+  await c.leap(1 * DAY);
   await c.cue('approve');
   await c.film('day', 'A week after the deposit');
-  await c.run(0.3);
+  const replies = await counted(c);
+  await c.run(0.2);
   const line = c.say('approve');
-  await order(c, 0.04);
-  await c.skip(2);
-  const replies = await answer(c);
   await line.to('hard', 0.2);
-  await c.film('mark', 'link', 'good');
+  await c.film('mark', 'hidden', 'good');
   await line.to('You', 0.75);
   await visit(c, '#approve:not([disabled])', behind(replies));
   await c.cue('yes');

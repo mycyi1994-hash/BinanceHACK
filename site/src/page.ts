@@ -1,13 +1,13 @@
 // The web page as HTML, one function per part. Nothing here touches the browser: the build writes
 // the English page into the file, so link previews, search engines and slow connections get all of
 // it, and main.ts draws the same parts again in Korean and for what the visitor does in the chat.
-import { barOf, bound, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
+import { barOf, bound, discOf, esc, icon, logo, onPage, twoPages } from '../../miniapp/src/marks';
 import { POPULAR } from '../../src/bot/choosing';
 import { WORDS } from '../../src/bot/texts';
-import { type Coin, type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
+import { type Coin, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import { type Mark, crowdOf } from '../../src/core/crowd';
-import { EXAMPLE_ADDRESS, shortAddress } from '../../src/core/format';
+import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../src/core/format';
 import { type Level, stepsIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { SOURCE } from '../../src/core/places';
@@ -57,16 +57,17 @@ export interface Slip {
   paid: string;
   got: string;
 }
-export const EXAMPLE_SLIP = { time: '18:42:07', paid: '3 USDT', got: '742,500 PEPE' };
+export const EXAMPLE_SLIP = { time: '18:42:07', ...EXAMPLE_TRADE };
 
 /** One entry of the public record: a page of black glass, with a bar where a name would be. */
 export const slip = (lang: Lang, s: Slip): string => {
   const w = SITE[lang].paper;
-  const rows = [kv(w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`), kv(w.paid, esc(s.paid)), kv(w.got, esc(s.got))].join('');
-  // Behind it the same trade as an ordinary bot leaves it. All that is different looks out below: who it was.
-  const page = (name: string, who: string, as = '') => `<div class="paper${as}"><div class="same"${as && ' aria-hidden="true"'}><div class="cap"><span>${w.cap}</span><span>${w.anyone}</span></div>${rows}</div><div class="apart"><span><span>${w.trader}</span><span>${name}</span></span>${who}</div></div>`;
-  return bound(`<div class="twice draw" data-at="0">${page('', barOf(w.hidden))}${page(w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`, ' naked')}</div>`);
+  const rows: Array<[string, string]> = [[w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`], [w.paid, esc(s.paid)], [w.got, esc(s.got)]];
+  const page = (head: string, name: string, who: string) => ({ same: onPage(head, w.anyone, rows), whose: w.trader, name, who });
+  return bound(twoPages([page(w.cap, w.here, barOf(w.hidden)), page(w.asOrdinary, w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`)]));
 };
+/** What lies there before the visitor has traded, and says that it is an example. */
+export const exampleSlip = (lang: Lang): string => slip(lang, { ...EXAMPLE_SLIP, note: SITE[lang].hero.example });
 
 /** It stays at the top. Once the buttons of the first screen are out of sight, it has them too: see `past` in main.ts. */
 const bar = (lang: Lang, bot: Bot): string => {
@@ -82,6 +83,9 @@ const bar = (lang: Lang, bot: Bot): string => {
 </header>`;
 };
 
+/** The kinds of things that can be traded, in the order in which they are named. */
+const KINDS = ['meme', 'stock', 'coin'] as const;
+
 const hero = (lang: Lang, bot: Bot): string => {
   const w = SITE[lang];
   const [before, struck, after] = w.hero.two;
@@ -92,14 +96,14 @@ const hero = (lang: Lang, bot: Bot): string => {
   <div class="out">
     <div class="say-it">
       <h1>${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}</h1>
-      <div class="sametrade">${slip(lang, { ...EXAMPLE_SLIP, note: w.hero.example })}<p class="told"><b>${w.hero.out}</b></p></div>
-      <p class="lead">${w.hero.sub}</p>
+      <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
+      <p class="lead">${w.hero.sub(...KINDS.map((s) => shelfOf(chain, s, lang).length) as [number, number, number])}</p>
       <div class="ways">${ways(lang, bot)}</div>
       ${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}
     </div>
     <div class="slot">
       <p class="told"><b id="outcap">${w.hero.out}</b><small class="small sub" id="outnote"></small></p>
-      <div class="slips" id="slips">${slip(lang, { ...EXAMPLE_SLIP, note: w.hero.example })}</div>
+      <div class="slips" id="slips">${exampleSlip(lang)}</div>
     </div>
   </div>
   <div class="in" id="in">
@@ -128,7 +132,9 @@ const DEPOSIT = 100;
 /** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
 const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
 /** The hidden records that others had added on BNB Chain by 2026-12-22, 20:00 UTC, within each of those waits. For when no public node answers. */
-const COUNTED = { day: 18, week: 280, within: [0, 0, 0, 5, 18, 159, 280] };
+const COUNTED = { total: 11_659, day: 18, week: 280, within: [0, 0, 0, 5, 18, 159, 280] };
+/** The same for the bot in the chat: whoever is quicker than the nodes, or has none that answers, is to hear from it what the slider says. */
+export const countedThen = (now: number): Mark[] => [...WAITS.map((wait, i) => ({ at: now - wait * 60_000, total: COUNTED.total - COUNTED.within[i] })).reverse(), { at: now, total: COUNTED.total }];
 
 /** The same up to now, counted as the bot counts them. A share of the week would not do: most of a week can come on one day. */
 const othersIn = (wait: number, marks?: Mark[]): number | undefined => {
@@ -292,8 +298,8 @@ export const locked = (lang: Lang): string => {
 const first = (lang: Lang): string => {
   const w = SITE[lang].first;
   const row = (coins: Coin[]) => `<div>${coins.map((c) => `<button type="button" data-coin="${esc(c.symbol)}">${discOf(c.emoji)}<span>${esc(coinLabel(c))}</span></button>`).join('')}</div>`;
-  const shelves: Array<[Shelf, string]> = [['meme', w.memes], ['stock', w.stocks], ['coin', w.coins]];
-  const all = shelves.map(([s, title]) => ({ title, coins: shelfOf(chain, s, lang) }));
+  const titles: Record<(typeof KINDS)[number], string> = { meme: w.memes, stock: w.stocks, coin: w.coins };
+  const all = KINDS.map((s) => ({ title: titles[s], coins: shelfOf(chain, s, lang) }));
   const many = all.reduce((n, s) => n + s.coins.length, 0);
   return `
 <section class="first">

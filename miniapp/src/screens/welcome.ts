@@ -1,6 +1,6 @@
 // The first screens: what this is, opening an account, and what to say when a key that should be
 // on this phone cannot be had right now.
-import { EXAMPLE_ADDRESS, shortAddress } from '../../../src/core/format';
+import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../../src/core/format';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { layable, twice } from '../pair';
 import { botWatches, linkQuietly, newAccount, notWatched, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
@@ -9,7 +9,7 @@ import { closeApp, inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
 import { esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
 import { restore, words } from './backup';
-import { home, toPractice } from './home';
+import { home, startWith, toPractice } from './home';
 import { type Way, message } from './message';
 import { askToWatch, toWatching, unwatchedNote } from './watching';
 
@@ -26,13 +26,17 @@ export function welcome(): void {
   first();
 }
 
+/** They come by the button that opens a real account. So that is what the large button does. */
+let forReal = false;
+export const startForReal = () => void (forReal = true);
+
 function first(): void {
   const w = t().welcome;
   // A bot that was started for practice only has no real accounts.
   const real = state.me?.mode !== 'practice';
   // The same trade twice. The address lies in the open for a moment, and then the glass goes over it.
   const [p, r] = [t().paper, t().receipt];
-  const rows: Array<[string, string]> = [[p.paid, '3 USDT'], [p.got, '742,500 PEPE']];
+  const rows: Array<[string, string]> = [[p.paid, EXAMPLE_TRADE.paid], [p.got, EXAMPLE_TRADE.got]];
   const address = shortAddress(EXAMPLE_ADDRESS);
   const both = twice([
     { head: [p.cap, p.anyone], rows, who: `<span class="cover open num" role="img" aria-label="${p.hidden}">${address}</span>`, name: r.here },
@@ -41,7 +45,7 @@ function first(): void {
   const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
     <div class="hero">${both}</div>
     <h1 class="slogan">${w.head}</h1><p class="sub">${sentences(w.sub)}</p>
-    <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() : ''}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
+    <div class="foot">${real && forReal ? pill('open', w.open) + openNote() + pill('try', w.tryIt, 'soft') : pill('try', w.tryIt) + (real ? pill('open', w.open, 'soft') + openNote() : '')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
   page.on('lang', () => {
     setLang(state.lang === 'ko' ? 'en' : 'ko');
     redraw();
@@ -81,6 +85,8 @@ export function opened(how: How, bot?: 'watch' | 'instead'): void {
   // Whoever has just typed all 24 words has them.
   if (how === 'typed') setWordsChecked();
   stopPractising();
+  // Others see nothing of it yet, and there is no way to put money in on that side.
+  startWith('mine');
   const told = bot && state.kept !== 'browser' ? linkQuietly(bot === 'instead') : undefined;
   const { headBack, headOther } = t().created;
   restart(how !== 'new' && notWatched() ? askToWatch(undefined, how === 'other' ? headOther : headBack) : created(how, told), undefined, 'forward');

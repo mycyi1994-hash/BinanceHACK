@@ -8,7 +8,7 @@ import { Amount, type Entry, attachEntry, entryHtml, laterOf, mostOf, sharesOf, 
 import { mine as discreetly } from '../discreet';
 import { start } from '../job';
 import { log } from '../log';
-import { type Page, type Screen, back, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
+import { type Page, type Screen, RETHINK_MS, back, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
 import { inPublic, paidBefore } from '../notes';
 import type { Balances, Priced, Wanted } from '../purse';
 import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../session';
@@ -16,13 +16,13 @@ import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
 import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weekLater } from './answers';
 import { deposit } from './deposit';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
 import { outcome } from './progress';
-import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind } from './review';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
@@ -89,9 +89,11 @@ export function send(first = CASH_SYMBOL): Screen {
     };
     field.addEventListener('input', () => read());
     field.addEventListener('change', () => read(true));
+    let pasted = -RETHINK_MS;
     page.on('paste', async () => {
-      // With something in it the same button empties the field.
+      // With something in it the same button empties the field. But a second tap in the same breath is still the first wish, and not its opposite.
       if (field.value.trim()) {
+        if (performance.now() - pasted < RETHINK_MS) return;
         field.value = '';
         field.focus();
         return read();
@@ -101,6 +103,7 @@ export function send(first = CASH_SYMBOL): Screen {
       const text = await navigator.clipboard?.readText?.().catch(() => '');
       if (!text) return;
       field.value = text.trim();
+      pasted = performance.now();
       read(true);
     });
     page.on('scan', () =>
@@ -140,7 +143,7 @@ function howMuch(to: To, symbol: string): Screen {
     const holdings = usable.holdings.filter((x) => !isNameless(x.symbol));
     const h = holdings.find((x) => x.symbol === symbol) ?? holdings[0];
     if (!h) {
-      const [head, sub] = bal.settling ? [t().trade.tied, t().trade.tiedSub] : !bal.synced ? [t().trade.loading, t().home.syncing] : [];
+      const [head, sub] = bal.settling ? [t().trade.tied, t().trade.tiedSub] : !bal.synced ? [t().trade.loading, t().trade.loadingSub] : [];
       const page = show(`${topRow({ back: needsArrow() })}<div class="word">${sub ? `${wheel}<h1>${head}</h1><p class="sub">${sentences(sub)}</p>` : `${sign('out', 'calm')}<h1>${w.nothing}</h1>`}</div><div class="foot">${sub ? '' : pill('add', t().created.addMoney)}</div>`, 'saying');
       page.on('add', () => go(deposit));
       return page;
@@ -208,12 +211,15 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   /** What a stranger could make of it. Between two AnomaPay accounts there is nothing to see, so nothing is said. */
   let found: Foresight | undefined;
   let most = 0n;
-  const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, { less: () => turnInto(check(to, token, most, numberOf(most, token), practice)) });
+  const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, practice, r.sendLess, {
+    ...(practice && { wait: () => weekLater(check(to, token, wanted, shown, practice)) }),
+    less: () => turnInto(check(to, token, most, numberOf(most, token), practice)),
+  });
   const ahead = () => {
     if (to.kind !== 'wallet') return;
     const known = ready && counted;
     found = known && foretell(ready!.bal.past, { kind: 'out', paid: { symbol, amount: numberOf(ready!.p.amount, token) } }, practice, counted!.marks);
-    page.fill('tell', found ? found.html : known || page.has('warn')?.querySelector('.bad') ? '' : foretelling());
+    page.fill('tell', found ? found.html : known || page.has('warn')?.querySelector('.bad') ? '' : foretelling(practice));
     buttons.instead(found?.better === 'less' && !most ? undefined : found);
   };
   const much = (n?: number) => {

@@ -231,14 +231,96 @@ describe('the bot’s own question', () => {
 });
 
 describe('what is never made into an order', () => {
-  it('a buy "at" a price or "when" something happens: the bot sets an alert and says that it goes no further', async () => {
+  it('a buy "at" a price or "when" something happens: the bot keeps it, and says that it will only ask', async () => {
     const { store, say } = await talk();
     const px = MADE_UP_PRICES.WBNB;
-    for (const text of [`buy bnb at ${Math.round(px * 0.9)}`, `sell bnb when it is above ${Math.round(px * 1.2)}`, 'buy pepe if it drops 10%']) {
-      expect(said(await say(text)), text).toMatch(/^I never trade by myself\. I tell you as soon as the price is there, and then you decide\.\n\n(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n/);
+    for (const [text, asks] of [[`buy bnb at ${Math.round(px * 0.9)}`, 'Buy?'], [`sell half my bnb when it is above ${Math.round(px * 1.2)}`, 'Sell half of it?'], ['buy $10 pepe if it drops 10%', 'Buy for 10 USDT?']]) {
+      expect(said(await say(text)), text).toMatch(/^(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n\nNow [\d.,]+ USDT\. It has to (rise|fall) another \d+%\.\n\nWhen it is there, I ask you: <b>.*<\/b>\nNothing is traded until you approve\.$/);
+      expect(said(await say(text)), text).toContain(`<b>${asks}</b>`);
     }
+    // Said twice, each of them is there once.
     expect(store.user(ME).alerts).toHaveLength(3);
+    expect(said(await say('alerts'))).toMatch(/🔶 BNB below [\d.]+ USDT → buy 🧪\n🔶 BNB above [\d,.]+ USDT → sell half of it 🧪\n🐸 PEPE below [\d.]+ USDT → buy for 10 USDT 🧪/);
     expect(waiting(store)).toEqual([]);
+  });
+
+  it('what was to be done at a price is asked when the price is there, one press before the yes', async () => {
+    const { store, prices, engine, say, press, buy } = await talk();
+    await buy('buy 20 pepe');
+    const px = MADE_UP_PRICES.PEPE;
+    await say('buy $10 pepe if it falls 20%');
+    await say('sell half my pepe if it rises 30%');
+    const news = async () => (await engine.tick()).filter((x) => x.about.startsWith('alert'));
+    prices.set('PEPE', px * 0.79);
+    const [low, ...none] = await news();
+    expect(none).toEqual([]);
+    // What the bot says by itself covers what somebody wants to buy.
+    expect(low.reply.text).toMatch(/^🧪 <i>Practice<\/i>\n\n🔔 <b>PEPE reached [\d.]+ USDT<\/b>\n\nNow [\d.]+ USDT, −21% since you asked\.\n\n<tg-spoiler>Buy for 10 USDT\?<\/tg-spoiler> Nothing is bought until you approve\.$/);
+    expect(low.reply.buttons).toEqual([[{ text: 'Buy now', data: 'buy:a:PEPE:10:p', style: 'success' }], [{ text: 'Not now', data: 'drop' }]]);
+    low.told();
+    expect(await news()).toEqual([]);
+    expect(waiting(store)).toEqual([]);
+    await press(low.reply.buttons![0][0].data!);
+    expect(waiting(store)).toEqual(['buy PEPE 10']);
+    prices.set('PEPE', px * 1.31);
+    const [high] = await news();
+    expect(high.reply.text).toContain('<tg-spoiler>Sell half of it?</tg-spoiler> Nothing is sold until you approve.');
+    expect(high.reply.buttons![0]).toEqual([{ text: 'Sell', data: 'sell:f:PEPE:50:p', style: 'success' }]);
+    high.told();
+    // How much of it was left open, so that is asked now.
+    await say('sell my pepe if it rises 10%');
+    prices.set('PEPE', px * 1.5);
+    const [open] = await news();
+    expect(open.reply.buttons![0].map(({ text, data }) => [text, data])).toEqual([['Sell all', 'sell:f:PEPE:100:p'], ['Sell half', 'sell:f:PEPE:50:p']]);
+  });
+
+  it('a price to buy at that is there already is offered now, and one that is far away is asked about, with what was to be done', async () => {
+    const { store, say, press } = await talk();
+    const px = MADE_UP_PRICES.WBNB;
+    const [there] = await say(`buy $10 bnb at ${Math.round(px * 1.2)}`);
+    expect([there.text, there.buttons![0]]).toEqual([expect.stringContaining('is already there'), [{ text: 'Buy now', data: 'buy:a:WBNB:10:p', style: 'success' }]]);
+    // "When it is at" waits for it, whichever way.
+    expect(said(await say(`when bnb is at ${Math.round(px * 1.2)} buy $10`))).toContain('It has to rise another 20%');
+    const [far] = await say('buy $10 bnb at 3');
+    expect(far.text).toContain('far away from the price now');
+    await press(far.buttons![0][0].data!);
+    expect(store.user(ME).alerts!.at(-1)).toMatchObject({ symbol: 'WBNB', when: 'below', price: 3, then: { side: 'buy', amount: 10 }, practice: true });
+    // More than a buy may spend is said now, and not only when it is too late to change that.
+    expect(said(await say(`buy $500 bnb at ${Math.round(px * 0.8)}`))).toContain('Your limit is 100 USDT per buy, and this one is 500 USDT.');
+    expect(store.user(ME).alerts).toHaveLength(2);
+  });
+
+  it('"stop loss at 20%" counts from what was paid, as the profit and loss does, and says so; "if it falls 20%" counts from now', async () => {
+    const { store, prices, say, press } = await talk();
+    await press(keys(await say('buy 10 pepe'))[0]);
+    const [held] = store.user(ME).practice!.positions;
+    const paid = held.cost / held.amount;
+    prices.set('PEPE', paid * 1.25);
+    expect(said(await say('pepe stop loss 20%'))).toMatch(/It has to fall another 36%\. That is 20% below what you paid\.\n\n/);
+    expect(store.user(ME).alerts!.at(-1)!.price / paid).toBeCloseTo(0.8, 9);
+    expect(said(await say('take profit on pepe at 50%'))).toMatch(/It has to rise another 20%\. That is 50% above what you paid\./);
+    const now = said(await say('sell all my pepe if it falls 10%'));
+    expect(now).toContain('It has to fall another 10%.');
+    expect(now).not.toContain('what you paid');
+    // Past that line already, it is offered at once. And of what somebody does not have, nobody can say what it has cost.
+    expect(said(await say('take profit on pepe at 20%'))).toContain('is already there');
+    const other = said(await say('tesla stop loss 20%'));
+    expect(other).toContain('It has to fall another 20%.');
+    expect(other).not.toContain('what you paid');
+    // Nor of coins that somebody has sent.
+    store.update(ME, (u) => (u.practice!.positions[0].cost = 0));
+    expect(said(await say('pepe stop loss 40%'))).toMatch(/It has to fall another 40%\.(?! That is)/);
+  });
+
+  it('the same line named once more with something else to do there is still one, and it is the last word that counts', async () => {
+    const { store, say, press } = await talk();
+    await press(keys(await say('buy 10 pepe'))[0]);
+    await say('sell half my pepe if it rises 20%');
+    await say('sell all my pepe if it rises 20%');
+    expect(store.user(ME).alerts!.map(({ symbol, when, then }) => [symbol, when, then])).toEqual([['PEPE', 'above', { side: 'sell', share: 100 }]]);
+    // Asked to be told only, it does not forget what was to be done.
+    await say('tell me when pepe rises 20%');
+    expect(store.user(ME).alerts!.map(({ then }) => then?.share)).toEqual([100]);
   });
 
   it('a price that cannot be meant: "PEPE at 10" is read back as 10 USDT of it', async () => {

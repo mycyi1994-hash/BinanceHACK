@@ -79,8 +79,8 @@ export async function askBot(): Promise<void> {
 }
 
 /** At the opening: what this phone remembers, and inside Telegram what the bot says, if it answers soon. */
-export async function meet(ms = 4_000): Promise<void> {
-  await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? ms : 0)]);
+export async function meet(): Promise<void> {
+  await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? 4_000 : 0)]);
   const { me } = state;
   if (memory.get(LANG_LEFT_KEY) !== null) tellLang();
   else if (me?.lang) speak(me.lang);
@@ -340,10 +340,10 @@ export function notWatched(): boolean {
 
 /**
  * Whether AnomaPay turns this place away. Better to hear that before sending money than after.
- * No answer within `ms` counts as no.
+ * No answer within four seconds counts as no.
  */
-export const turnedAway = (ms = 4_000): Promise<boolean> =>
-  Promise.race([new AnomaPayBackend(undefined, loggedFetch).settings().then(() => false, (e: unknown) => e instanceof ApiError && e.regionBlocked), pause(ms).then(() => false)]);
+export const turnedAway = (): Promise<boolean> =>
+  Promise.race([new AnomaPayBackend(undefined, loggedFetch).settings().then(() => false, (e: unknown) => e instanceof ApiError && e.regionBlocked), pause(4_000).then(() => false)]);
 
 // ---------- balance and prices ----------
 

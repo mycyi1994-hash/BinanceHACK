@@ -75,7 +75,8 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
       const { g, wait } = claim(u, s);
       if (wait) return [];
       const past = pastOf(u);
-      const first = s.kind === 'in' ? !past.some((p) => p.kind === 'in') : !lastTrade(past);
+      // Of a deposit the phone has told already, and nobody has heard of it here yet.
+      const first = s.kind === 'in' ? !(u.trail ?? []).some((p) => p.kind === 'in') : !lastTrade(past);
       const { from, step } = way.see(u, s, g);
       // The money has left the ordinary address. If just as much arrives there again, that is news.
       if (g && s.kind === 'in') store.update(u.id, (x) => (x.waitingTold = undefined));

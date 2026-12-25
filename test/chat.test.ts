@@ -132,7 +132,9 @@ describe('the receipt of a sale', () => {
     await w.say('practice');
     const trade = async (words: string) => (await w.engine.approvePractice(7, (await w.say(words))[0].card!)).reply;
     // Nothing of it is on the chain, so there is no record to open.
-    expect(labels(await trade('buy 50 pepe'))).toEqual([['What others see'], ['← Menu']]);
+    // And what was bought can be sold again from there.
+    const bought = await trade('buy 50 pepe');
+    expect([labels(bought), presses(bought)]).toEqual([[['What others see'], ['Sell', '← Menu']], ['+eye', '+sell:c:PEPE', '+menu']]);
     w.prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.2);
     expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What others would see of a real trade\n/);
   });
@@ -157,8 +159,39 @@ describe('the receipt of a sale', () => {
     await w.tell(w.phone.say(id, { state: 'done', hash: HASH }));
     const first = only(w);
     expect(said(first)).toMatch(/👁️ What others see\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
-    expect(labels(first)).toEqual([['What others see', 'Public record'], ['← Menu']]);
-    expect(presses(first)).toEqual(['+eye', `https://bscscan.com/tx/${HASH}`, '+menu']);
+    expect(labels(first)).toEqual([['What others see', 'Public record'], ['Sell', '← Menu']]);
+    expect(presses(first)).toEqual(['+eye', `https://bscscan.com/tx/${HASH}`, '+sell:c:PEPE', '+menu']);
+  });
+
+  it('and right below that whether it can be linked to somebody all the same, as the card has said before the yes, and without a number for a locked phone', async () => {
+    const after = async (lang: 'en' | 'ko', days: number, others?: number) => {
+      const w: World = await chatOf(lang, others === undefined ? {} : { crowd: counter(() => w?.at() ?? START, START - 30 * 24 * HOUR, others) });
+      w.wait(days * 24 * HOUR);
+      const id = await w.order(lang === 'en' ? 'buy 10 pepe' : '페페 10달러 사');
+      await w.tell(w.phone.send(id));
+      w.came();
+      await w.tell(w.phone.say(id, { state: 'done', hash: HASH }));
+      return said(only(w)).split('</blockquote>')[1].split('\n\n')[0];
+    };
+    // Ten minutes after the deposit; three days later, with nobody who could count the others; and with many of them.
+    expect([await after('en', 0), await after('en', 3), await after('en', 3, 100)]).toEqual(['\n<b>But easy to link to you.</b>', '\n<b>But it can be narrowed down to a few people.</b>', '']);
+    // The news of a trade says nothing about another one that was made after it.
+    const w = await chatOf();
+    const [first, second] = [await w.order('buy 10 pepe'), await w.order('buy 5 pepe')];
+    await w.tell(w.phone.send(first));
+    const on = w.phone.trade(first);
+    w.wait(MINUTE);
+    await w.tell(w.phone.send(second));
+    await w.tell(w.phone.say(second, { state: 'done', hash: HASH }));
+    w.came();
+    w.wait(-MINUTE);
+    w.account.trade(...on);
+    w.wait(2 * MINUTE);
+    await w.read();
+    const late = said(only(w));
+    expect(late).toContain('10 USDT →');
+    expect(late).not.toContain('But ');
+    expect([await after('ko', 0), await after('ko', 3)]).toEqual(['\n<b>그래도 누가 했는지 쉽게 알 수 있습니다.</b>', '\n<b>그래도 누가 했는지 몇 사람으로 좁힐 수 있습니다.</b>']);
   });
 });
 
@@ -178,7 +211,7 @@ describe('what nobody has told the bot of', () => {
     }
 
     const [alarm] = await w.press('+notme');
-    expect(said(alarm)).toMatch(/somebody else knows your 24 words\. Move your money now\.<\/b>\n\n1\. Open a new account[^]*“My other account on this phone”/);
+    expect(said(alarm)).toMatch(/somebody else knows your 24 words\. Move your money now\.<\/b>\n\n1\. In the wallet: Settings → Manage accounts → Open another account\.[^]*“My other account on this phone”/);
     expect(alarm.buttons).toEqual([[{ text: 'Open my wallet', webApp: 'https://example.test/', style: 'primary' }]]);
     // The question stays where it is.
     expect(alarm.edit).toBeFalsy();
@@ -261,7 +294,7 @@ describe('a message that rings, and one that does not', () => {
     w.wait(20 * HOUR);
     await w.round();
     const good = only(w);
-    expect([good.quiet, said(good)]).toEqual([true, expect.stringContaining('You are better hidden now')]);
+    expect([good.quiet, said(good)]).toEqual([true, expect.stringContaining('You are well hidden now')]);
 
     await w.press('wait');
     Object.assign(nobody, { counts: true, since: w.at() });
@@ -347,6 +380,18 @@ describe('a refusal shows the way on', () => {
     await w.read();
     // With 0.9 USDT there is nothing to offer.
     expect(labels((await w.say('buy 80 pepe'))[0])).toEqual([['Deposit', '← Menu']]);
+  });
+
+  it('in practice: two orders lie open, and the first yes leaves too little of the day’s limit for the second', async () => {
+    const w = await chatOf();
+    await w.press('practice:on');
+    w.engine.setRule(7, 'maxPerDay', 50);
+    const [first, second] = [(await w.say('buy 30 pepe'))[0], (await w.say('buy 25 pepe'))[0]].map((r) => r.card!);
+    const [one, two] = [await w.engine.approvePractice(7, first), await w.engine.approvePractice(7, second)];
+    // Together they come to 55.
+    expect([one.ok, two.ok]).toEqual([true, false]);
+    expect(said(two.reply)).toMatch(/order/i);
+    expect(w.store.user(7).practice!.trail!.filter((s) => s.kind === 'trade')).toHaveLength(1);
   });
 
   it('over the day’s limit: what is left of it, and nothing once it is used up', async () => {
@@ -457,7 +502,7 @@ describe('an order that repeats a number', () => {
     w.engine.setRule(7, 'maxPerDay', null);
     const [rest] = await w.say('buy 944 tesla');
     expect(said(rest)).toContain('<b>Buy Tesla');
-    expect(said(rest)).toMatch(/👁️ <b>A lucky guess could link it to you\.<\/b> .*All that was left of what came in\.$/);
+    expect(said(rest)).toMatch(/👁️ <b>It can be narrowed down to a few people\.<\/b> .*All that was left of what came in\.$/);
   });
 });
 
@@ -490,7 +535,7 @@ describe('what others see', () => {
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait a while after a deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
+        'To hide better', '• Wait two days to a week after a deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
         '• Do not sell or send exactly what you bought, or exactly half of it.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
@@ -594,14 +639,14 @@ describe('waiting to be better hidden', () => {
     now = w.at;
     const [set] = await w.press('wait');
     // Twenty others are there within the hour, and then come up to twelve hours that nobody can work out.
-    expect(said(set)).toMatch(/<\/b>\n\nThat can take up to about 12 hours\. I wait until enough other users have used AnomaPay, and then up to 12 hours more/);
+    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes a few hours\. Then I let up to 12 more hours pass, so that nobody can work out when I told you\.$/);
     expect(labels(set)).toEqual([['Stop waiting'], ['← Menu']]);
-    for (const [perHour, words] of [[1.5, 'up to about a day'], [0.6, 'up to about two days'], [0.25, 'several days']] as const) {
+    for (const [perHour, words] of [[4, 'about half a day'], [0.9, 'about a day'], [0.25, 'about a day'], [0.08, 'about 4 days']] as const) {
       pace.perHour = perHour;
-      expect(said((await w.press('wait'))[0]), words).toContain(`That can take ${words}.`);
+      expect(said((await w.press('wait'))[0]), words).toContain(`At a guess, that takes ${words}.`);
     }
     pace.perHour = 0;
-    expect(said((await w.press('wait'))[0])).toContain('I cannot say yet how long that takes.');
+    expect(said((await w.press('wait'))[0])).toContain('How long that takes cannot be said right now.');
 
     // While it waits, the page offers to stop that, and not to begin it once more.
     expect(w.store.user(7).waitForCrowd).toBe(true);

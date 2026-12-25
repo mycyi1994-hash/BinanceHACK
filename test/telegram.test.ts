@@ -271,7 +271,7 @@ describe('telegram wiring', () => {
     await hear(text('buy 10 pepe'));
     const card = sent().at(-1)!;
     expect(card.method).toBe('sendMessage');
-    expect(buttons().map((b) => b.text)).toEqual(['Approve', 'Cancel']);
+    expect(buttons().map((b) => b.text)).toEqual(['Approve', 'Let a week pass', 'Cancel']);
     const order = store.order(buttons()[0].callback_data.slice(3))!;
     expect(order.messageId).toBe(card.id);
     await hear(tap(buttons()[0].callback_data, card.id));

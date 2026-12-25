@@ -3,11 +3,12 @@
 import { type Coin, coinOf, quantity } from '../core/coins.js';
 import { type ChainSettings, type Leg, type TokenInfo, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
+import { plain } from '../core/format.js';
 import { asTyped, nearlyAll } from '../core/hiding.js';
 import { type Lang, zoneOf } from '../core/lang.js';
 import type { Intent } from '../core/orders.js';
 import type { PriceSource } from '../core/prices.js';
-import { dayBegan } from '../core/schedule.js';
+import { type Later, dayBegan } from '../core/schedule.js';
 import type { Money, Records, UserRecord } from './records.js';
 import type { Button, Reply } from './reply.js';
 import { WORDS, type Words, momentText } from './texts.js';
@@ -100,6 +101,27 @@ export function openDesk(o: EngineOptions) {
   const toDeposit = (u: UserRecord): Button => ({ text: words(u).b.add, webApp: screen('?screen=deposit') });
   const toSend = (u: UserRecord): Button => ({ text: words(u).b.out, webApp: screen('?screen=withdraw') });
 
+  /**
+   * A button for a trade that is known down to its amount. On the phone its last look opens at once,
+   * at the price of that moment and with everything that is to be said about it. Without one, the
+   * order comes as a card in the chat.
+   */
+  function tradeButton(text: string, symbol: string, { side, amount, share }: Later, practice: boolean): Button {
+    const [query, data] = side === 'buy' ? [`buy=${encodeURIComponent(symbol)}&amount=${plain(amount!)}`, `buy:a:${symbol}:${plain(amount!)}`] : [`sell=${encodeURIComponent(symbol)}&share=${share}`, `sell:f:${symbol}:${share}`];
+    const webApp = screen(`?${query}${practice ? '&practice=1' : ''}`);
+    return webApp ? { text, webApp } : { text, data: `${data}:${markOf(practice)}` };
+  }
+
+  /** The buttons for a trade that the person has named before. What they left open is asked: for how much, or all or half of it. */
+  function laterButtons(u: UserRecord, symbol: string, later: Later, practice: boolean): Button[] {
+    const { b } = words(u);
+    const { side, amount, share } = later;
+    const sell = (text: string, part: number) => tradeButton(text, symbol, { side, share: part }, practice);
+    if (side === 'sell') return share === undefined ? [sell(b.sellAll, 100), sell(b.sellHalf, 50)] : [{ ...sell(miniAppUrl ? b.approveOnPhone : b.sell, share), style: 'success' }];
+    if (amount === undefined) return [{ text: b.buy, data: `buy:c:${symbol}` }];
+    return [{ ...tradeButton(miniAppUrl ? b.approveOnPhone : b.buyNow, symbol, later, practice), style: 'success' }];
+  }
+
   /** What was spent on buys since midnight, where the person is now. */
   function spentToday(u: UserRecord, m: Money): number {
     const midnight = dayBegan(zone(u), clock());
@@ -127,7 +149,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

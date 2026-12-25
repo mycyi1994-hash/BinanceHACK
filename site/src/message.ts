@@ -11,6 +11,8 @@ export const KEY = { success: 'go', primary: 'next', danger: 'alarm', plain: '' 
 export interface Unseen {
   hidden: string;
   covered: string;
+  /** How the line of a record begins that says what an ordinary bot would have written. */
+  ordinary: string;
 }
 
 const BLOCK = /(<blockquote(?: expandable)?>[\s\S]*?<\/blockquote>)/;
@@ -40,13 +42,20 @@ function marked(text: string, say: Unseen, tap: boolean): string {
   return text.split(MARK).map(one).join('');
 }
 
-/** "Trader: ███" and the lines around it, as a small page of the public record. */
-const record = (text: string, say: Unseen) =>
-  `<div class="paper s draw">${text
-    .split('\n')
-    .map((line) => line.split(/ {2,}|: /))
-    .map(([label, ...value]) => kv(marked(label, say, false), marked(value.map(cap).join(' '), say, false)))
-    .join('')}</div>`;
+/**
+ * "Trader: ███" and the lines around it, as a small page of the public record. What an ordinary bot would have
+ * written is no line of that page: it looks out from behind, in red, as wherever else the two are shown.
+ */
+function record(text: string, say: Unseen): string {
+  const rows = text.split('\n').map((line) => {
+    const [label, ...value] = line.split(/ {2,}|: /);
+    return [marked(label, say, false), marked(value.map(cap).join(' '), say, false)] as const;
+  });
+  const lines = (some: typeof rows) => some.map(([label, value]) => kv(label, value)).join('');
+  if (rows.at(-1)![0] !== say.ordinary) return `<div class="paper s draw">${lines(rows)}</div>`;
+  const [[trader, hidden], [ordinary, shown]] = rows.splice(-2);
+  return `<div class="twice draw" data-at="0"><div class="paper s"><div class="same">${lines(rows)}</div><div class="apart"><span><span>${trader}</span><span></span></span>${hidden}</div></div><div class="paper s naked"><div class="apart"><span><span></span><span>${ordinary}</span></span><span class="open">${shown}</span></div></div></div>`;
+}
 
 /** A list that stays folded until somebody wants to know. Its first line says what is in it. */
 function fold(text: string, say: Unseen): string {

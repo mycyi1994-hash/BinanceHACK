@@ -89,9 +89,10 @@ export const buzz = (kind: 'tap' | 'pick' | 'success' | 'error') =>
 /** Back to the chat. */
 export const closeApp = () => tg?.close();
 
-/** Telegram's own bars take the page's colour, so the app does not look framed. */
+/** The bars around the page take its colour, Telegram's own and a browser's, so the app does not look framed. */
 function paintFrame(): void {
   const colour = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')) meta.content = colour;
   since('6.9', (t) => t.setHeaderColor(colour));
   since('6.1', (t) => t.setBackgroundColor(colour));
   since('7.10', (t) => t.setBottomBarColor(colour));

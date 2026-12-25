@@ -1,5 +1,6 @@
 // Scheduled buys and price alerts: what a person asked to be reminded of, and when it is due.
 // Reaching the time or the price only makes the bot ask. Buying still needs the phone.
+import { pad } from './format.js';
 import { datesIn } from './lang.js';
 
 export type Every = 'day' | 'week' | 'month';
@@ -30,11 +31,22 @@ export interface Plan extends PlanTime {
   practice?: boolean;
 }
 
+/** A trade that is asked for later: once a price is there, or once it is better hidden. For how much, and how much of a holding in percent, as far as that was said. */
+export interface Later {
+  side: 'buy' | 'sell';
+  amount?: number;
+  share?: number;
+}
+
 export interface PriceAlert {
   id: string;
   symbol: string;
   when: 'above' | 'below';
   price: number;
+  /** What the person wants to do at that price. The bot then asks for their yes to it, and never does it by itself. */
+  then?: Later;
+  /** That trade is one with pretend money. */
+  practice?: boolean;
   /** The price when the alert was set, to say how far it has moved. */
   from: number;
   /** The price at which it was reached. Set until the person has been told, even if the price turns again before that. */
@@ -76,7 +88,7 @@ export function clockIn(zone: string, at: number): Clock {
 /** The calendar day in `zone`, as 2026-12-22. */
 export function dayIn(zone: string, at: number): string {
   const c = clockIn(zone, at);
-  return `${c.year}-${String(c.month).padStart(2, '0')}-${String(c.day).padStart(2, '0')}`;
+  return `${c.year}-${pad(c.month)}-${pad(c.day)}`;
 }
 
 /** The moment at which a clock in `zone` shows this date and time. */

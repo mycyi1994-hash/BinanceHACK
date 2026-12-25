@@ -2,9 +2,10 @@
 // scheduled buy is due. The other texts of the chat stand in src/bot/texts.ts, which the phone never
 // loads, and those of the app in miniapp/src/texts.ts. `ko` must have every text `en` has.
 import { CASH_SYMBOL } from './config.js';
+import { cash, pad } from './format.js';
 import { CROWD, type Level, stepsIn } from './hiding.js';
 import type { Lang } from './lang.js';
-import type { PlanTime } from './schedule.js';
+import type { Later, PlanTime } from './schedule.js';
 import { type Found, type Link, type Step, type Verdict, sideOf } from './trail.js';
 
 /** Hidden records of others, said in what people do. */
@@ -24,14 +25,23 @@ const fewAble = ({ asked, able, twin }: Verdict): [Step, number] | undefined => 
 const unsureWay = ({ unsure, level }: Found) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
 /** Makes a sentence of what may begin with a small letter. */
 export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-export const pad = (n: number) => String(n).padStart(2, '0');
 export const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAYS_KO = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
 const en = {
   /** On buttons. */
-  b: { waitCrowd: 'Tell me when I am better hidden', keepSome: 'Sell nearly all instead' },
+  b: { waitCrowd: 'Tell me when I am better hidden', keepSome: 'Sell nearly all instead', week: 'Let a week pass' },
+  /** One's own limit that a buy would go over. */
+  over: {
+    trade: (limit: string, want: string) => `Your limit is ${limit} per buy, and this one is ${want}.`,
+    day: (limit: string, spent: string, total: string) => `Your limit is ${limit} per day. You have spent ${spent} today, and this buy would make it ${total}.`,
+  },
+  /** What somebody wants to do later, in few words. */
+  later: ({ side, amount, share }: Later) =>
+    side === 'buy' ? `buy${amount === undefined ? '' : ` for ${cash(amount)} ${CASH_SYMBOL}`}` : `sell${share === undefined ? '' : ` ${share >= 100 ? 'all' : share === 50 ? 'half' : `${Number(share.toFixed(2))}%`} of it`}`,
+  /** How long something takes that can only be guessed: `days` from now. */
+  span: (days: number): string => (days < 0.25 ? 'a few hours' : days < 0.75 ? 'about half a day' : days < 1.5 ? 'about a day' : `about ${Math.round(days)} days`),
   /** Below a trade with pretend money: nobody should think that a real one is as quick. */
   shortened: 'Practice is shortened. A real trade takes about a minute.',
   when: (p: PlanTime) => {
@@ -45,11 +55,16 @@ const en = {
       if (n) return `At most ${n} other ${n === 1 ? 'person' : 'people'} can have ${then ? 'had ' : ''}${cash ? `that much ${CASH_SYMBOL}` : 'this much of the coin'} in AnomaPay.`;
       return cash ? `All other users together ${then ? 'had' : 'have'} less ${CASH_SYMBOL} than this in AnomaPay.` : `Nobody else ${then ? 'had' : 'has'} this much of the coin in AnomaPay.`;
     },
+    /** What hides a step better, the most important first. Which of them speaks to what gives a step away: see `RULE` in miniapp/src/screens/eye.ts. */
+    tips: [
+      'Wait two days to a week after a deposit. Once is enough, not before every trade.', 'Trade round amounts such as 5, 10, 25 or 50.', 'Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
+      'Do not sell or send exactly what you bought, or exactly half of it.', 'Choose coins that other users have in AnomaPay, too.', 'Never send money back to the wallet it came from.',
+    ],
     /** The answer in one sentence. */
     verdict: {
-      trade: { easy: 'A stranger could easily link your last trade to you.', possible: 'With a lucky guess, a stranger could link your last trade to you.', hard: 'Going by time and amount, your last trade is hard to link to you.' },
-      payment: { easy: 'A stranger could easily link your last payment to your deposit.', possible: 'With a lucky guess, a stranger could link your last payment to your deposit.', hard: 'Going by time and amount, your last payment is hard to link to your deposit.' },
-      now: { easy: 'If you trade now, a stranger could easily link it to you.', possible: 'If you trade now, a stranger could link it to you with a lucky guess.', hard: 'If you trade now, time and amount alone would hardly give you away.' },
+      trade: { easy: 'A stranger could easily link your last trade to you.', possible: 'A stranger could narrow your last trade down to a few people.', hard: 'Going by time and amount, your last trade is hard to link to you.' },
+      payment: { easy: 'A stranger could easily link your last payment to your deposit.', possible: 'A stranger could narrow your last payment down to a few deposits.', hard: 'Going by time and amount, your last payment is hard to link to your deposit.' },
+      now: { easy: 'If you trade now, a stranger could easily link it to you.', possible: 'If you trade now, a stranger could narrow it down to a few people.', hard: 'If you trade now, time and amount alone would hardly give you away.' },
     } as Record<Verdict['about'], Record<Level, string>>,
     /** The same as a question and its answer, where there is room for both. */
     ask: {
@@ -57,7 +72,9 @@ const en = {
       payment: 'Could a stranger link your last payment to your deposit?',
       now: 'If you traded right now, could a stranger link it to you?',
     } as Record<Verdict['about'], string>,
-    level: { easy: 'Yes, easily.', possible: 'With a lucky guess.', hard: 'Hardly, going by time and amount.' } as Record<Level, string>,
+    level: { easy: 'Yes, easily.', possible: 'They could narrow it down to a few people.', hard: 'Hardly, going by time and amount.' } as Record<Level, string>,
+    /** The answer where nothing asks: with a step that stands right there. */
+    head: { easy: 'Easy to link to you.', possible: 'It can be narrowed down to a few people.', hard: 'Hard to link to you.' } as Record<Level, string>,
     /** What ties a step to an earlier one, short enough to stand in brackets behind it. */
     clue: ({ earlier, tie }: Link): string => {
       const what = earlier.kind === 'in' ? 'came in' : sideOf(earlier) === 'buy' ? 'was bought' : 'the sale brought';
@@ -90,7 +107,7 @@ const en = {
       // Money that was paid out names an address, and leads back from there.
       if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' || tie.clue === 'most' ? `What it brought was paid out${unsure.includes('out') ? '' : ' to an address'} afterwards.` : `${gap} later money was paid out${unsure.includes('out') ? '' : ' to an address'}.`;
       if (rest.length || earlier.kind !== 'in') {
-        const before = `that ${earlier.kind === 'in' ? 'deposit' : earlier.kind === 'out' ? 'payment' : sideOf(earlier) === 'buy' ? 'purchase' : 'sale'} ${rest.every((l) => l.tie.level === 'easy') ? 'is easy to link to you' : 'could be linked to you with a lucky guess'}`;
+        const before = `that ${earlier.kind === 'in' ? 'deposit' : earlier.kind === 'out' ? 'payment' : sideOf(earlier) === 'buy' ? 'purchase' : 'sale'} ${rest.every((l) => l.tie.level === 'easy') ? 'is easy to link to you' : 'can be narrowed down to a few people'}`;
         return tie.clue === 'most' ? `${en.eye.able(later, tie.able!, then)} ${tie.able ? cap(before) : `So everyone can tell that ${en.eye.same(first)}, and ${before}`}.` : `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}, and ${before}.`;
       }
       switch (tie.clue) {
@@ -112,7 +129,7 @@ const en = {
       const { level, way, twin } = v;
       const twins = twin && level !== 'easy' ? en.eye.twin(twin) : '';
       if (!way.length) return [twins, ''];
-      const head = { easy: 'Easy to link to you.', possible: 'A lucky guess could link it to you.', hard: 'Hard to link to you.' }[level];
+      const head = en.eye.head[level];
       if (level === 'hard') return [head, twins ? `But ${twins[0].toLowerCase()}${twins.slice(1)}` : fewAble(v) ? en.eye.able(...fewAble(v)!, false) : ''];
       return [head, [en.eye.provided(v), twins || en.eye.brief(way[0])].filter(Boolean).join(' ')];
     },
@@ -132,6 +149,8 @@ const en = {
     },
     /** In front of an answer about pretend money, which counts as put in so many minutes ago. */
     unreal: (minutes?: number): string => `If this were real money${minutes === undefined ? '' : `, put in ${gapEn(minutes)} ago`}:`,
+    /** The same with a sentence that goes on behind it. */
+    supposed: (says: string, minutes?: number): string => `${en.eye.unreal(minutes)} ${says[0].toLowerCase()}${says.slice(1)}`,
   },
 };
 
@@ -142,7 +161,14 @@ const nobodyKo = ({ paid }: Step, end: 'now' | 'then' | 'so') =>
     : `이 코인을 이만큼 가진 다른 이용자가 AnomaPay에 ${{ now: '없습니다.', then: '없었습니다.', so: '없어서' }[end]}`;
 
 const ko: typeof en = {
-  b: { waitCrowd: '숨기 좋을 때 알려 주기', keepSome: '거의 전부만 팔기' },
+  b: { waitCrowd: '더 잘 숨을 때 알려 주기', keepSome: '거의 전부만 팔기', week: '일주일 뒤로 넘기기' },
+  over: {
+    trade: (limit, want) => `지금 한도는 한 번에 ${limit}인데, 이번 주문은 ${want}입니다.`,
+    day: (limit, spent, total) => `지금 한도는 하루에 ${limit}입니다. 오늘 이미 ${spent}를 썼고, 이번 것까지 하면 ${total}가 됩니다.`,
+  },
+  later: ({ side, amount, share }) =>
+    side === 'buy' ? `${amount === undefined ? '' : `${cash(amount)} ${CASH_SYMBOL}로 `}구매` : `${share === undefined ? '' : `${share >= 100 ? '전부' : share === 50 ? '절반' : `${Number(share.toFixed(2))}%`} `}판매`,
+  span: (days) => (days < 0.25 ? '몇 시간' : days < 0.75 ? '12시간쯤' : days < 1.5 ? '하루쯤' : `${Math.round(days)}일쯤`),
   shortened: '연습이라 짧게 줄였습니다. 진짜 거래는 1분쯤 걸립니다.',
   when: (p) => {
     const at = `${pad(p.hour)}:${pad(p.minute)}`;
@@ -151,17 +177,22 @@ const ko: typeof en = {
   eye: {
     able: (s, n, then) =>
       `${then ? '그때 ' : ''}${n ? `AnomaPay에 ${s.paid?.symbol === CASH_SYMBOL ? `${CASH_SYMBOL}를` : '이 코인을'} 이만큼 ${then ? '가지고 있던' : '가진'} 다른 이용자는 많아야 ${n}명입니다.` : nobodyKo(s, then ? 'then' : 'now')}`,
+    tips: [
+      '입금하고 이틀에서 일주일쯤 두세요. 거래할 때마다가 아니라 한 번이면 됩니다.', '5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.', '금액을 작게 하세요. AnomaPay에 코인마다 모두 얼마가 있는지는 누구나 봅니다.',
+      '산 수량 그대로나 딱 절반을 팔거나 보내지 마세요.', '다른 이용자들도 AnomaPay에 가지고 있는 코인을 고르세요.', '돈이 온 지갑으로는 되돌려 보내지 마세요.',
+    ],
     verdict: {
-      trade: { easy: '마지막 거래는 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 거래는 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
-      payment: { easy: '마지막 송금은 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 송금은 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '마지막 송금은 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
-      now: { easy: '지금 거래하면 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '지금 거래하면 누가 했는지 남이 짐작으로 맞힐 수도 있습니다.', hard: '지금 거래해도 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
+      trade: { easy: '마지막 거래는 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 거래는 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
+      payment: { easy: '마지막 송금은 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 송금은 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '마지막 송금은 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
+      now: { easy: '지금 거래하면 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '지금 거래하면 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '지금 거래해도 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
     },
     ask: {
       trade: '마지막 거래를 누가 했는지 남이 알 수 있을까요?',
       payment: '마지막 송금을 누가 했는지 남이 알 수 있을까요?',
       now: '지금 거래하면 누가 했는지 남이 알 수 있을까요?',
     },
-    level: { easy: '네, 쉽게 알 수 있습니다.', possible: '짐작으로 맞힐 수도 있습니다.', hard: '시각과 금액만으로는 알기 어렵습니다.' },
+    level: { easy: '네, 쉽게 알 수 있습니다.', possible: '몇 사람으로 좁힐 수 있습니다.', hard: '시각과 금액만으로는 알기 어렵습니다.' },
+    head: { easy: '누가 했는지 쉽게 알 수 있습니다.', possible: '누가 했는지 몇 사람으로 좁힐 수 있습니다.', hard: '누가 했는지 알기 어렵습니다.' },
     clue: ({ earlier, tie }) => {
       const what = earlier.kind === 'in' ? '들어온 금액' : sideOf(earlier) === 'buy' ? '산 수량' : '판 돈';
       const unit = what === '산 수량' ? '수량' : '금액';
@@ -193,7 +224,7 @@ const ko: typeof en = {
       if (tie.clue === 'crowd') return `${since} 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others!)}건쯤 있었습니다. ${few ? ko.eye.able(...few, then) : '그중 비슷해 보이는 것만 숨는 데 도움이 됩니다.'}`;
       if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' || tie.clue === 'most' ? `그 거래로 받은 돈이 그 뒤${unsure.includes('out') ? '에' : ' 어떤 주소로'} 나갔습니다.` : `${gap} 뒤에${unsure.includes('out') ? '' : ' 어떤 주소로'} 돈이 나갔습니다.`;
       if (rest.length || earlier.kind !== 'in') {
-        const before = `그 ${earlier.kind === 'in' ? '입금은' : earlier.kind === 'out' ? '송금은' : sideOf(earlier) === 'buy' ? '구매는' : '판매는'} 누가 했는지 ${rest.every((l) => l.tie.level === 'easy') ? '쉽게 알 수 있습니다' : '짐작으로 맞힐 수도 있습니다'}.`;
+        const before = `그 ${earlier.kind === 'in' ? '입금은' : earlier.kind === 'out' ? '송금은' : sideOf(earlier) === 'buy' ? '구매는' : '판매는'} 누가 했는지 ${rest.every((l) => l.tie.level === 'easy') ? '쉽게 알 수 있습니다' : '몇 사람으로 좁힐 수 있습니다'}.`;
         return tie.clue === 'most' ? `${ko.eye.able(later, tie.able!, then)} ${tie.able ? '' : `그래서 ${ko.eye.same(first)}은 누구나 알 수 있고, `}${before}` : `${ko.eye.clue(first)}입니다. ${before}`;
       }
       switch (tie.clue) {
@@ -215,7 +246,7 @@ const ko: typeof en = {
       const { level, way, twin } = v;
       const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : '';
       if (!way.length) return [twins, ''];
-      const head = { easy: '누가 했는지 쉽게 알 수 있습니다.', possible: '누가 했는지 짐작으로 맞힐 수도 있습니다.', hard: '누가 했는지 알기 어렵습니다.' }[level];
+      const head = ko.eye.head[level];
       if (level === 'hard') return [head, twins ? `다만 ${twins}` : fewAble(v) ? ko.eye.able(...fewAble(v)!, false) : ''];
       return [head, [ko.eye.provided(v), twins || ko.eye.brief(way[0])].filter(Boolean).join(' ')];
     },
@@ -232,6 +263,7 @@ const ko: typeof en = {
       return tie.others === undefined ? '그 뒤로 다른 이용자들이 얼마나 썼는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 ${countOf(tie.others)}건쯤뿐입니다.`;
     },
     unreal: (minutes) => `${minutes === undefined ? '' : `${gapKo(minutes)} 전에 넣은 `}진짜 돈이라면:`,
+    supposed: (says, minutes) => `${ko.eye.unreal(minutes)} ${says}`,
   },
 };
 

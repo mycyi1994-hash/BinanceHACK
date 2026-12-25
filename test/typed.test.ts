@@ -182,6 +182,8 @@ describe('a link from the chat', () => {
     expect(wishOf('?screen=records')).toEqual({ practice: false, place: 'records' });
     expect(wishOf('?order=abc&screen=deposit')).toEqual({ practice: false, order: 'abc' });
     expect(wishOf('?plan=p1&practice=1')).toEqual({ practice: true, offer: { plan: 'p1' } });
+    expect(wishOf('?buy=PEPE&amount=30&practice=1')).toEqual({ practice: true, offer: { buy: 'PEPE', amount: 30 } });
+    for (const amount of ['', '0', '-5', 'ten', 'NaN', '1e16']) expect(wishOf(`?buy=PEPE&amount=${amount}`), amount).toEqual({ practice: false, broken: true });
     expect(wishOf('?sell=PEPE&share=50')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 50 } });
     expect(wishOf('?sell=PEPE')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 100 } });
   });

@@ -1,6 +1,7 @@
 // Somebody may be looking over a shoulder. With one press the amounts of this account are covered on
-// this phone. What everybody can see anyway stays as it is: prices, percentages, the public record.
+// this phone. What says nothing about its owner stays as it is: prices and percentages.
 import { memory } from './memory';
+import { t } from './state';
 import { bar } from './ui';
 
 const KEY = 'discreet-v1';
@@ -21,13 +22,14 @@ const SLIDE = 340;
 export const mine = (text: string, width = 3): string =>
   sliding ? `<span class="slide ${discreet() ? 'on' : 'off'}"><span>${text}</span>${bar(width)}</span>` : discreet() ? bar(width) : text;
 
-/** Slides the glass over all amounts, or off them. Afterwards nothing of what is covered is left in the page. */
+/** The same amount on a page that everybody gets. There a bar would say that others do not see it, so it is a word that covers it. */
+export const publicly = (text: string): string => (discreet() ? t().eye.public : text);
+
+/** Slides the glass over all amounts, or off them. Afterwards nothing of what is covered is left in the page, nor does it get into another screen meanwhile. */
 export function cover(draw: () => void): void {
   setDiscreet(!discreet());
   sliding = true;
   draw();
-  setTimeout(() => {
-    sliding = false;
-    draw();
-  }, SLIDE);
+  sliding = false;
+  setTimeout(draw, SLIDE);
 }

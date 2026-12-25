@@ -81,7 +81,7 @@ const ffmpeg = (...args: string[]) => void execFileSync('ffmpeg', ['-y', '-v', '
 export function forThePage(): void {
   ffmpeg('-i', FILM, '-vf', 'scale=1920:1080:flags=lanczos', ...X264, '-crf', '26', '-c:a', 'aac', '-b:a', '96k', `${PAGE}/AnomaEASY.mp4`);
   // What the film is about, before anybody starts it: the same account through three pairs of eyes.
-  ffmpeg('-i', `${ROOT}/docs/pictures/2-three-pairs-of-eyes.png`, '-vf', 'scale=1280:720:flags=lanczos', `${DIR}/thumbnail.png`);
+  ffmpeg('-i', `${ROOT}/docs/pictures/3-three-pairs-of-eyes.png`, '-vf', 'scale=1280:720:flags=lanczos', `${DIR}/thumbnail.png`);
   ffmpeg('-i', `${DIR}/thumbnail.png`, '-quality', '86', `${PAGE}/poster.webp`);
 }
 

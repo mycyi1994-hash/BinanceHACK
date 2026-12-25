@@ -2,5 +2,8 @@
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
 /** Where a hole is told of without telling everybody, see SECURITY.md. */
 export const REPORT = `${SOURCE}/security`;
+/** One entry of the public record, and an address in it, where anybody can read them. */
+export const recordOf = (hash: string) => `https://bscscan.com/tx/${hash}`;
+export const addressPage = (address: string) => `https://bscscan.com/address/${address}`;
 /** The web page. The phone app lies next to it, in app/. */
 export const HOME_PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';

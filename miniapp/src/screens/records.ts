@@ -1,18 +1,19 @@
 // Everything that happened in the account, by date. It stands nowhere in public: this phone works it
 // out from the account's own keys, see src/core/history.ts, and a bot that watches does the same.
 import { type Leg, CASH_SYMBOL } from '../../../src/core/config';
-import { plain } from '../../../src/core/format';
+import { plain, shortAddress } from '../../../src/core/format';
 import { costOfSold } from '../../../src/core/history';
 import { textOf } from '../../../src/core/html';
+import { recordOf } from '../../../src/core/places';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
-import { mine } from '../discreet';
+import { mine, publicly } from '../discreet';
 import { copyText, needsArrow, sheet, show } from '../nav';
-import { type Note, noteFor } from '../notes';
-import { bothWays, layable } from '../pair';
+import { type Note, inPublic, noteFor } from '../notes';
+import { type Seen, bothWays, layable, onePage } from '../pair';
 import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, outcomeOf, pill, sentences, sign, small, stamp, timeOf, topRow, wheel } from '../ui';
+import { coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, sign, small, stamp, timeOf, topRow, wheel } from '../ui';
 import { withLook } from './looking';
 
 /** The coin a step is about: for a trade the one that is not cash. */
@@ -37,7 +38,6 @@ export function stepRow(s: Past, at: number, time: string): string {
   return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${titleOf(s)}</b><span class="sub num">${time}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
 }
 
-export const recordUrl = (hash: string) => `https://bscscan.com/tx/${hash}`;
 const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : fee ? small(fee.amount, fee.symbol) : '');
 
 /** What the coins of a sale had cost. Nothing for every other step, and where some of them came in without a price. */
@@ -48,7 +48,27 @@ function costIn(past: Past[], at: number): number | undefined {
   return state.practice ? s.cost : costOfSold(past.slice(0, at), s.paid);
 }
 
-/** What of a deposit or a payment is in the open, and what is not. Of a trade the record itself shows it. */
+/** What was given and what came back. The account's own records name what left it, and do not say how much of that was the fee. `cover`: what becomes of the amounts when they are covered. */
+function sumsOf(s: Past, cover: (text: string) => string = (text) => mine(text, 6)): Array<[string, string]> {
+  const w = t().records;
+  const row = (name: string, l?: Leg, more = ''): Array<[string, string]> => (l ? [[name, cover(`${leg(l.amount, l.symbol)}${more}`)]] : []);
+  return [...row(s.kind === 'out' ? w.sent : w.pay, s.paid, s.withFee ? ` <small class="sub">${w.withFee}</small>` : ''), ...row(t().paper.got, s.got)];
+}
+
+/** Nothing of it can be read by others: it was paid from one account in AnomaPay to another. */
+const isHidden = (s: Past, n: Note | undefined): boolean => s.kind !== 'trade' && (s.open === false || n?.kind === 'hidden');
+
+/** The page that everybody gets of a step, the very one of its receipt. Nothing where this phone does not know what stands on it. */
+function pageOf(s: Past, n: Note | undefined): string {
+  const [sums, p, practice] = [sumsOf(inPublic([s])[0], publicly), t().paper, !!state.practice];
+  const both = (seen: Seen) => bothWays({ ...seen, practice, at: s.at });
+  if (s.kind === 'trade') return both({ rows: sums });
+  if (isHidden(s, n)) return onePage(practice, s.at);
+  if (s.kind === 'in') return practice || n?.kind === 'deposit' ? onePage(practice, s.at, { put: sums[0][1] }) : '';
+  return n?.to ? both({ rows: [[p.to, open(shortAddress(n.to))], [p.amount, sums[0][1]]], payment: true }) : '';
+}
+
+/** What of a deposit or a payment is in the open, and what is not, where no page shows it. */
 function openIn(s: Past, n: Note | undefined): string {
   const [w, r] = [t().records, t().receipt];
   if (s.kind === 'in') return state.practice ? r.practice : n?.kind === 'deposit' ? r.addedNote : n?.kind === 'hidden' ? w.kindInHidden : w.kindIn;
@@ -63,31 +83,26 @@ export function recordSheet(past: Past[], at: number): void {
   const w = t().records;
   const cost = costIn(past, at);
   const n = noteFor(s);
-  // The account's own records name what left it. A note of this phone also knows how much of that was the fee.
-  const withFee = s.withFee ? ` <small class="sub">${w.withFee}</small>` : '';
-  const sums: Array<[string, string]> = [
-    ...(s.paid ? [[s.kind === 'out' ? w.sent : w.pay, mine(`${leg(s.paid.amount, s.paid.symbol)}${withFee}`, 6)] as [string, string]] : []),
-    ...(s.got ? [[t().paper.got, mine(leg(s.got.amount, s.got.symbol), 6)] as [string, string]] : []),
-  ];
+  const [seen, hidden] = [pageOf(s, n), isHidden(s, n)];
   const own = [
+    // What stands on that page is not said again.
+    ...(seen && !hidden ? [] : sumsOf(s).map(([k, v]) => kv(k, v))),
     cost && kv(t().coin.result, mine(outcomeOf(s.got!.amount, cost), 4)),
     n?.fee && kv(w.fee, mine(feeIn(n), 4)),
     n?.seconds && kv(w.took, w.seconds(n.seconds)),
     // Older notes hold only the two ends of an AnomaPay address.
     n?.to && `<div class="whom"><p class="said">${t().paper.to}</p>${n.to.startsWith('0x') ? grouped(n.to) : n.to.includes('…') ? esc(n.to) : ends(n.to)}</div>`,
   ].map((x) => x || '');
-  // A trade is shown as the public record shows it, and as an ordinary bot would have left it. Below that is what only this phone knows.
+  // Where hidden money came from, no page can say.
+  const says = !seen || (hidden && s.kind === 'in') ? `<p class="said below">${sentences(openIn(s, n))}</p>` : '';
+  // Shown as the public record shows it, and as an ordinary bot would have left it. Below that is what only this phone knows.
   const page = sheet(
-    `<h2>${titleOf(s)}</h2>${
-      s.kind === 'trade'
-        ? `<p class="said">${t().paper.seen}</p>${bothWays({ practice: !!state.practice, at: s.at, rows: sums })}${own.some(Boolean) ? group(own, 'below') : ''}`
-        : `<p class="said num">${momentOf(s.at)}</p>${group([...sums.map(([k, v]) => kv(k, v)), ...own])}<p class="said below">${sentences(openIn(s, n))}</p>`
-    }
+    `<h2>${titleOf(s)}</h2>${seen ? `<p class="said">${t().paper.seen}</p>${seen}` : `<p class="said num">${momentOf(s.at)}</p>`}${own.some(Boolean) ? group(own, seen ? 'below' : '') : ''}${says}
      ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${sentences(t().receipt.openNote)}</p></div>` : ''}`,
     textOf(titleOf(s)),
   );
   layable(page);
-  page.on('open', () => openLink(recordUrl(s.hash!)));
+  page.on('open', () => openLink(recordOf(s.hash!)));
 }
 
 /**
@@ -103,7 +118,7 @@ export function asTable(past: Past[]): string {
     const [n, cost] = [noteFor(s), costIn(past, at)];
     return [
       stamp(s.at), `${textOf(titleOf(s))}${s.withFee ? ` (${w.withFee})` : ''}`, ...pair(s.paid), ...pair(s.got), cost ? exact(s.got!.amount - cost) : '',
-      ...(typeof n?.fee === 'string' ? [n.fee, ''] : pair(n?.fee)), n?.seconds ?? '', s.hash ? recordUrl(s.hash) : '',
+      ...(typeof n?.fee === 'string' ? [n.fee, ''] : pair(n?.fee)), n?.seconds ?? '', s.hash ? recordOf(s.hash) : '',
     ];
   });
   const heads = ['', '', w.pay, '', t().paper.got, '', `${t().coin.result} (${CASH_SYMBOL})`, w.fee, '', w.tookIn, w.onRecord];
