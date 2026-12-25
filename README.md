@@ -194,8 +194,8 @@ the bot and without Telegram.
 Everything goes through AnomaPay's public servers and contracts on BNB Chain, with Anoma's official toolkit
 ([`@anomaorg/anoma-app-sdk`](https://github.com/anoma/anoma-app-sdk) 2.0.1), the way the official app does it:
 
-- **Account:** all keys come from one 32-byte seed that is made on the phone, kept there (in the phone's secure
-  storage where Telegram offers it) and written down as 24 words.
+- **Account:** all keys come from one 32-byte seed that is made on the phone, kept there in the browser's
+  storage, and written down as 24 words.
 - **Deposit:** the phone also makes an ordinary address from that seed. Money sent there is moved in with one
   permission (once in the address's life) and a Permit2 signature.
 - **Private swap:** quotes from the providers AnomaPay offers, signed on the phone, proved and submitted by
@@ -254,12 +254,23 @@ prices, scheduled buys, spending limits, orders as sentences, and practice.
 
 And these see more than a stranger does:
 
-| Who | What they see | What they cannot do |
-|---|---|---|
-| **AnomaPay's servers** | Your deposit address, and each trade and payment with its amounts, also those you only looked at, because they do the work that hides you. Together that is all the account holds. They also see your IP address, and which accounts the bot's server asks about | Move money on their own. They are not told a name |
-| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is on the same server. View-only keys cannot be changed, so whoever copied them keeps seeing until you open a new account. The app that opens from the chat comes from this server. So whoever took it over could write to you as the bot and show you a changed app, and that app could take your key and your money | Pay with anything it has, or empty the accounts of people who open nothing |
-| **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone opens the screens in its own browser and stores your key there, unless you have set it to use another one. So you trust it the way you trust the phone |
-| **Public servers**: nodes of BNB Chain, and DexScreener for the prices | The IP address of whoever asks, which is your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours; those are never asked about trades | Tell which trades are yours, or pay |
+- **AnomaPay's servers** see your deposit address, and each trade and payment with its amounts, also those you only
+  looked at, because they do the work that hides you. Together that is all the account holds. They also see your IP
+  address, and which accounts the bot's server asks about. They are not told a name, and cannot move money on their own.
+- **The bot's server**, and the company it is hosted with, see everything that happens in your account, before and after
+  you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram
+  and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit
+  address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is
+  on the same server. It cannot pay with anything it has. If somebody took it over, two things would follow:
+  - View-only keys cannot be changed. Whoever copied them keeps seeing until you open a new account.
+  - The app that opens from the chat comes from this server. They could write to you as the bot and show you a changed
+    app, and that app could take your key and your money. The accounts of people who open nothing stay out of reach.
+- **Telegram** keeps what you and the bot write to each other on its servers. It cannot pay from there. But the Telegram
+  app on your phone opens the screens in its own browser and stores your key there, unless you have set it to use
+  another one. So you trust it the way you trust the phone.
+- **Public servers**, that is nodes of BNB Chain, and DexScreener for the prices, see the IP address of whoever asks:
+  your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours. Those are
+  never asked about trades. None of them can tell which trades are yours, or pay.
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. It still warns you before you
 approve, because your phone works that out by itself. What is gone is the bot that speaks first. The other two still
@@ -341,8 +352,9 @@ Further limits:
 | Reading an account with view-only keys | Against AnomaPay's real reading server |
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
+| The bot, left alone for a month | `npm run months`, 16 checks: the real program lives through thirty days in some minutes, because its clock skips the hours in which nobody does anything. Twenty people trade, sleep by their own clock, block it and come back, all of them made up. It is stopped and killed in between, and Telegram, the price list, the nodes and AnomaPay's server each fail in a way of their own. Every question is answered, every trade is told once, and every scheduled buy is asked about once |
 | The code | More than 1200 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 477 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 478 checks |
 | The web page | The same: `npm run walk:page`, 184 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
@@ -358,6 +370,7 @@ npm install
 npm test               # the tests, one to two minutes
 npm run prove:server   # an intruder takes the bot's server and tries to pay
 npm run check:chain    # asks the real contracts on BNB Chain, moves nothing
+npm run months         # a month in the life of the bot, offline, in some minutes
 npm run preview:chat   # a conversation, in the terminal
 npm run site:dev       # the web page, until you press Ctrl+C
 npm run miniapp:dev    # the phone app, in a browser, until you press Ctrl+C
@@ -430,7 +443,7 @@ miniapp/src/  the phone app: opened from the chat, or alone
   live, job, closing          a step before it is signed, on its way, and once it has ended
   screens/    one file for each screen
 site/         the web page, with the bot's own code in it
-scripts/      prove-server, check-chain, the walks through the screens, the pictures, the film
+scripts/      prove-server, check-chain, months, the walks through the screens, the pictures, the film
 docs/         what GitHub Pages serves: the page, the app in docs/app, the pictures, the film
 ```
 

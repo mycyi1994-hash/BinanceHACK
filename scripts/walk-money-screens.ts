@@ -1332,7 +1332,7 @@ const acts: Record<string, () => Promise<void>> = {
     await goBack(p);
     await choose(p, 'USDT');
     await amount.fill('1,5');
-    check('send: "1,5" is refused, not read as 1.5 or 15', /숫자와 점만 써 주세요/.test(await text(p, '#hint')) && (await p.locator('#see').isDisabled()), await text(p, '#hint'));
+    check('send: "1,5" is refused, not read as 1.5 or 15', /2\.5처럼 써 주세요/.test(await text(p, '#hint')) && (await p.locator('#see').isDisabled()), await text(p, '#hint'));
     await amount.fill('');
     // On a computer it is typed key by key, and goes in where the cursor is.
     await amount.pressSequentially('1234');
@@ -1343,7 +1343,7 @@ const acts: Record<string, () => Promise<void>> = {
     const erased = await amount.inputValue();
     await amount.fill('');
     await amount.pressSequentially('1,5');
-    check('send: on a keyboard, a digit goes in where the cursor is, all of the number can be seen, and "1,5" is refused there too', between === '12,534' && cut <= 1 && erased === '1,234' && /숫자와 점만/.test(await text(p, '#hint')) && (await p.locator('#see').isDisabled()), `${between} (${cut}) ${erased} ${await amount.inputValue()} ${await text(p, '#hint')}`);
+    check('send: on a keyboard, a digit goes in where the cursor is, all of the number can be seen, and "1,5" is refused there too', between === '12,534' && cut <= 1 && erased === '1,234' && /2\.5처럼/.test(await text(p, '#hint')) && (await p.locator('#see').isDisabled()), `${between} (${cut}) ${erased} ${await amount.inputValue()} ${await text(p, '#hint')}`);
     await amount.fill('');
     for (const k of '20') await p.locator(`[data-key="${k}"]`).click();
     await p.locator('#see').click();
@@ -3130,17 +3130,27 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chat').click();
     check('in the browser: a press leads back to the chat', await until(() => p.url() === 'https://t.me/AnomaEASYbot'), p.url());
 
-    // The smallest phone that is still sold, with its keyboard: what is typed stands above it.
+    // The smallest phone that is still sold, with its keyboard, and the same with everything on it enlarged: what is typed stands above it, and nothing lies over that.
     const small = await stage.phone(newOne(), { telegram: 'none', iphone: true, width: 375, height: 560, lang: 'en' });
     engine.see(8103, 'en');
     await visit(small, `${web}?screen=create&${loggedIn(8103)}`);
     await small.locator('#open').click();
     await small.locator('#digits').click();
-    await small.evaluate(() => (window as any).__keyboard(260));
-    await pause(300);
-    const [head, foot] = await small.evaluate(() => [document.querySelector('.part')!.getBoundingClientRect().top, document.querySelector('.digits')!.getBoundingClientRect().bottom].map(Math.round));
-    await shot(small, 'digits-keyboard');
-    check('in the browser of a small phone: what is asked for and the four tiles stand above the keyboard', head >= 0 && foot <= 560 - 260, `${head} to ${foot}, of ${560 - 260}`);
+    for (const [width, height] of [[375, 560], [320, 568]]) {
+      await small.setViewportSize({ width, height });
+      await small.evaluate(() => (window as any).__keyboard(260));
+      await pause(300);
+      const { head, foot, free } = await small.evaluate(() => {
+        const tiles = [...document.querySelectorAll('.digits i')].map((e) => e.getBoundingClientRect());
+        return {
+          head: Math.round(document.querySelector('.part')!.getBoundingClientRect().top),
+          foot: Math.round(tiles[3].bottom),
+          free: tiles.filter((r) => document.elementFromPoint(r.x + r.width / 2, r.bottom - 4)?.id === 'digits').length,
+        };
+      });
+      await shot(small, `digits-keyboard-${width}`);
+      check(`in the browser of a phone ${width} wide: what is asked for and the four tiles stand above the keyboard, and nothing lies over them`, head >= 0 && foot <= height - 260 && free === 4, `${head} to ${foot}, of ${height - 260}, ${free} free`);
+    }
 
     // Somebody sends a link that carries their own sign-in. Whoever opens an account there does not show it to them.
     const theirs = newOne();

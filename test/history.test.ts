@@ -693,6 +693,7 @@ describe('a reading that shows less than one before it', () => {
     expect(through([[1, 0], [0, 0], [0, 0, 23], [0, 0]])).toEqual([true, false, false, true]);
     // A server that comes back after a day and a half shows half of it at first. Its day has only just begun, and so it does with each picture that is another one.
     expect(through([[5, 2], [0, 0], [0, 0, 36], [2, 0], [4, 1, 20], [4, 2, 20], [5, 2]])).toEqual([true, false, false, false, false, false, true]);
+    expect(through([[5, 2], [4, 1], [4, 0, 20], [4, 0, 20], [4, 0, 4]])).toEqual([true, false, false, false, true]);
     // One that shows more than the last one, but less than there was, is no better.
     expect(through([[5, 2], [0, 0], [3, 1], [4, 2], [5, 2]])).toEqual([true, false, false, false, true]);
   });

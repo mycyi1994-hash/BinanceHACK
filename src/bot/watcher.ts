@@ -80,11 +80,16 @@ export class Watcher {
     if (this.o.store.has(userId)) this.lastHere.set(userId, this.now());
   }
 
-  /** The accounts to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
+  /** Whose accounts are read at all. Whoever has blocked the bot has left, and what was seen of their account last says nothing about now. */
+  private read() {
+    return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked);
+  }
+
+  /** Those to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
   private accounts() {
     const turn = this.round++ % QUIET_ROUNDS;
     const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt - LATELY_MS + AFTER_START_MS) < LATELY_MS || this.o.store.awaits(id);
-    return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked && (close(u.id) || u.id % QUIET_ROUNDS === turn));
+    return this.read().filter((u) => close(u.id) || u.id % QUIET_ROUNDS === turn);
   }
 
   /** Reads one hidden account from the chain and tells its person what is new in it. False: no settled picture was to be had. */
@@ -113,7 +118,7 @@ export class Watcher {
     const u = this.o.store.user(userId);
     if (!this.o.store.has(userId) || u.account?.payAddress !== account.payAddress) return false;
     // One account may have lost a step with a block that was replaced. When several show less at the same time, it is the server.
-    const several = this.o.store.users().some((x) => x.id !== userId && x.extent?.less);
+    const several = this.read().some((x) => x.id !== userId && x.extent?.less);
     const { extent, whole } = weigh(found, u.extent, this.now(), this.o.engine.lacks(userId, found.steps), several ? 7 : 1);
     if (JSON.stringify(extent) !== JSON.stringify(u.extent)) this.o.store.update(userId, (x) => (x.extent = extent));
     if (!whole) return false;
@@ -194,13 +199,15 @@ export class Watcher {
       );
     }
     if (why !== undefined) this.note('accounts', count.unread, why);
+    // Accounts that lie still have their turns, so in some rounds there is nobody to ask for. Those say nothing about the server.
+    if (count.read + count.unread === 0) return count;
     const answers = this.proof || (count.unread === 0 && !this.lessFor(0));
     if (answers && !this.answers) this.answersSince = this.now();
     this.answers = answers;
     return count;
   }
 
-  /** Whether AnomaPay's reading server did its work in the last round, as far as anybody can tell. */
+  /** Whether AnomaPay's reading server did its work when it was asked last, as far as anybody can tell. */
   answers = true;
   private answersSince = -Infinity;
   /** For ten minutes it has been showing less of an account than it did before. One that is only a little behind the others, or has just come back, catches up by itself. */
@@ -208,6 +215,6 @@ export class Watcher {
     return this.lessFor(SHORT_MS) && this.now() - this.answersSince >= SHORT_MS;
   }
   private lessFor(ms: number): boolean {
-    return this.o.store.users().some(({ extent }) => extent?.less && this.now() - extent.lessSince! >= ms);
+    return this.read().some(({ extent }) => extent?.less && this.now() - extent.lessSince! >= ms);
   }
 }

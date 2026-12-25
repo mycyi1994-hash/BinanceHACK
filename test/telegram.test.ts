@@ -96,8 +96,9 @@ function setup(o: { store?: Store; appUrl?: string; miniApp?: boolean; mode?: 'p
 
 describe('a Telegram that does not answer', () => {
   it('is waited for twenty seconds, and as long again as it was asked to hold the line. After that a minute, because it may only be slow', async () => {
-    // Takes every question and says nothing.
-    const silent = createServer(() => undefined).listen(0, '127.0.0.1');
+    // Takes every question and says nothing, unless it is told to.
+    let says = false;
+    const silent = createServer((_, res) => void (says && res.end('{"ok":true,"result":true}'))).listen(0, '127.0.0.1');
     await once(silent, 'listening');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
@@ -113,6 +114,13 @@ describe('a Telegram that does not answer', () => {
       ask(bot.api.sendMessage(5, 'x'));
       await vi.advanceTimersByTimeAsync(120_000);
       expect(ended['No answer within 60 seconds']).toBe(180);
+      // Once it has answered in time again, twenty seconds are enough again.
+      says = true;
+      await bot.api.deleteWebhook();
+      says = false;
+      ask(bot.api.sendMessage(5, 'x'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(ended['No answer within 20 seconds']).toBe(260);
     } finally {
       vi.useRealTimers();
       silent.closeAllConnections();
@@ -863,6 +871,21 @@ describe('telegram wiring', () => {
     await later();
     expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'sendChatAction', 'editMessageText', 'sendChatAction', 'sendMessage']);
     expect(calls[1].payload).toEqual({ chat_id: 5, action: 'typing' });
+  });
+
+  it('leaves that out while many wait for their answers', async () => {
+    const { hear, calls, engine, send } = setup({ apartMs: 100 });
+    const type = engine.onText.bind(engine);
+    engine.onText = async (...a) => (await new Promise((ok) => setTimeout(ok, 900)), type(...a));
+    const waiting = Array.from({ length: 16 }, (_, i) => send(100 + i, [{ text: 'x' }]));
+    await hear(text('menu'));
+    await Promise.all(waiting);
+    expect(calls.map((c) => c.method)).toEqual(Array(17).fill('sendMessage'));
+    // A few are no crowd.
+    const few = Array.from({ length: 9 }, (_, i) => send(200 + i, [{ text: 'x' }]));
+    await hear(text('menu'));
+    await Promise.all(few);
+    expect(calls.filter((c) => c.method === 'sendChatAction')).toHaveLength(1);
   });
 
   it('lets what can wait arrive without a sound', async () => {

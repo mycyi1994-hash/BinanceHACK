@@ -191,7 +191,11 @@ describe('the server behind the phone screens', () => {
     ]) expect((await call(8, 'account', { ...mine, viewKeys })), JSON.stringify(viewKeys)).toEqual({ status: 400, body: { error: 'invalid-account' } });
     for (const depositAddress of ['', 'mine', `${mine.depositAddress}0`, 5]) expect((await call(8, 'account', { ...mine, depositAddress })).status).toBe(400);
     expect(store.user(8).account).toBeUndefined();
+    // Written down before the phone hears its yes.
+    const written = vi.spyOn(store, 'settle');
     expect((await call(8, 'account', mine)).status).toBe(200);
+    expect(written).toHaveBeenCalledTimes(1);
+    written.mockRestore();
   });
 
   it('shows an order only to its owner, books the result once, and leaves the balance to the chain', async () => {

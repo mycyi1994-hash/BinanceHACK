@@ -207,8 +207,8 @@ describe('live prices (DexScreener format)', () => {
   });
 
   it('does not believe a list in which nearly everything has jumped at once, however often it is read', async () => {
-    let [now, times] = [1_000_000, 1];
-    const src = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.split('/').at(-1)!.split(',').map((address, i) => ({ baseToken: { address }, priceUsd: String((i + 1) * times), liquidity: { usd: 1e6 } }))))) as unknown as typeof fetch, 20_000, () => now);
+    let [now, times, many] = [1_000_000, 1, 100];
+    const src = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.split('/').at(-1)!.split(',').map((address, i) => ({ baseToken: { address }, priceUsd: String((i + 1) * (i < many ? times : 1)), liquidity: { usd: 1e6 } }))))) as unknown as typeof fetch, 20_000, () => now);
     const names = chain.tokens.slice(0, 3).map((t) => t.symbol);
     const read = async () => ((now += 30_000), Object.values(await src.prices(names)));
     expect(await read()).toEqual([1, 2, 3]);
@@ -219,6 +219,16 @@ describe('live prices (DexScreener format)', () => {
     times = 1.1;
     expect((await read()).map((x) => x.toFixed(1))).toEqual(['1.1', '2.2', '3.3']);
     expect(src.troubledSince).toBeUndefined();
+    // Where only a part of them has moved, each has to be read twice and no more.
+    [times, many] = [10, 5];
+    expect((await read())[0]).toBeCloseTo(1.1, 9);
+    expect(await read()).toEqual([10, 20, 30]);
+    // What it says for six hours is how things are by now: the bot may have been cut off for so long.
+    [times, many] = [100, 100];
+    for (let i = 0; i < 6 * 120 - 5; i++) await read();
+    expect(src.troubledSince).toBeDefined();
+    for (let i = 0; i < 10; i++) await read();
+    expect(await read()).toEqual([100, 200, 300]);
   });
 
   it('leads to the chart of the pool that the price came from, and nowhere else', async () => {

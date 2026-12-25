@@ -208,9 +208,7 @@ async function sections(): Promise<void> {
     main > .first { align-content: end; }
     .first .split { zoom: 1.24; }
     .bar-top, .hero, .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
-    .who h2 { font-size: 48px; }
-    .who th, .who td { padding-block: 15px; }
-    .find, .answers, table { margin-top: 36px; }
+    .find, .answers { margin-top: 36px; }
     .room { display: none; }
     .crowd-dots { width: 430px; }`);
   const take = async (selector: string, name: string) => {
@@ -223,7 +221,6 @@ async function sections(): Promise<void> {
   await p.locator('#wait').blur();
   await take('.hide', '5-how-well-hidden');
   await take('.first', '6-it-speaks-first');
-  await take('.who', '7-only-your-phone-can-pay');
   await p.context().close();
 }
 

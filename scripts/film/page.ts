@@ -95,10 +95,10 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       ${big('flip', ['One switch:', 'what others see.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'])}
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
-      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. With real money, the app has made one deposit and one trade on BNB Chain. Left out: writing down 24 words.</p>
+      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. With real money, the app has made one deposit and one trade on BNB Chain. Left out: four digits that connect the app to the chat, and writing down 24 words.</p>
       <div id="phone">
         <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20, 2.4)}</button></form></div>
-        <div class="mini" id="mini"><div class="mini-top"><span id="way">${icon('x', 20)}Close</span><b>AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
+        <div class="mini" id="mini"><div class="mini-top"><span>${icon('x', 20)}</span><b>${icon('lock', 15, 2.6)}AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
       </div>`,
   },
   crowd: {
@@ -108,7 +108,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       return `
       ${big('start', ['Hiding needs', 'a crowd.'], { out: 'which' })}
       ${big('which', ['Which one', 'is you?'])}
-      <div class="panel"><p class="put">I put in 100 USDT and trade <b id="waited">${h.waited}</b> later</p><input type="range" id="wait" min="0" max="6" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was me?</p><div id="verdict">${h.say}</div></div>
+      <div class="panel"><p class="put">You put in 100 USDT and trade <b id="waited">${h.waited}</b> later</p><input type="range" id="wait" min="0" max="6" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
       <div class="crowd-dots hide" id="crowd">${h.crowd}</div>
       <p class="fine-print" id="counted">${h.counted}</p>`;
     },
@@ -195,19 +195,6 @@ const frame = () => document.getElementById('app') as HTMLIFrameElement | null;
 const inside = () => frame()!.contentDocument!;
 const find = (selector: string, inApp: boolean) => (inApp ? (frame()?.contentDocument ?? null) : document)?.querySelector<HTMLElement>(selector) ?? null;
 
-const safe = new Map<string, string>();
-/** Telegram around the app: a way back, closing, and the phone's safe place for a secret. */
-window.addEventListener('message', (e) => {
-  if (typeof e.data !== 'string' || !e.data.startsWith('{"eventType"')) return;
-  const { eventType, eventData } = JSON.parse(e.data);
-  const answer = (type: string, data: object) => frame()!.contentWindow!.postMessage(JSON.stringify({ eventType: type, eventData: { req_id: eventData.req_id, ...data } }), '*');
-  if (eventType === 'web_app_close') el('mini').classList.remove('shown');
-  if (eventType === 'web_app_setup_back_button') el('way').innerHTML = eventData.is_visible ? `${icon('back', 20)}Back` : `${icon('x', 20)}Close`;
-  const [, store, what] = /^web_app_(secure|device)_storage_(save|get)_key$/.exec(eventType) ?? [];
-  if (what === 'save') safe.set(store + eventData.key, eventData.value), answer(`${store}_storage_key_saved`, {});
-  if (what === 'get') answer(`${store}_storage_key_received`, { value: safe.get(store + eventData.key) ?? null });
-});
-
 /** Puts a message at the end of the chat in the phone, or in the place of an older one. */
 function put(html: string, className: string, card = '', over = ''): void {
   const log = el('log');
@@ -288,6 +275,12 @@ const film = {
     else e.textContent = text;
     dirty = true;
   },
+  /** The same in a field of the app, which hears of it. */
+  enter(selector: string, text: string) {
+    const field = find(selector, true) as HTMLInputElement;
+    field.value = text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  },
   html: (selector: string, html: string, inApp = false) => void (find(selector, inApp)!.innerHTML = html),
   /** One more line in the terminal. */
   print(html: string) {
@@ -335,7 +328,6 @@ const film = {
   },
   load(address: string) {
     const f = frame()!;
-    el('way').innerHTML = `${icon('x', 20)}Close`;
     return new Promise<void>((ok) => {
       f.onload = () => {
         const doc = inside();

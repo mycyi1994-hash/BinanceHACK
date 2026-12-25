@@ -30,13 +30,9 @@ export class Pulse {
     this.timers.push(setInterval(() => void round(), ms));
   }
 
-  /** Does `job` now, and again every so many milliseconds until it has gone well once. */
-  until(ms: number, what: string, job: () => Promise<void>): void {
-    const attempt = (): void =>
-      void job().catch((e) => {
-        this.onTrouble(what, e);
-        this.timers.push(setTimeout(attempt, ms));
-      });
+  /** Does `job` now, and again every so many milliseconds until it says that it is done. */
+  until(ms: number, job: () => Promise<boolean>): void {
+    const attempt = (): void => void job().then((done) => void (done || this.timers.push(setTimeout(attempt, ms))));
     attempt();
   }
 

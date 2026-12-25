@@ -1123,10 +1123,16 @@ describe('the watcher: view-only keys in, notices out', () => {
     watcher.here(9);
     expect(await watcher.tick()).toEqual({ read: 1, unread: 1 });
     expect(watcher.answers).toBe(false);
+    // Whoever blocks the bot is not read any more. What was missing of theirs then says nothing about now, however long they stay away.
     store.update(7, (u) => (u.blocked = true));
     expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
-    expect(watcher.answers).toBe(false);
+    expect([watcher.answers, watcher.short]).toEqual([true, false]);
+    wait(10 * 60_000);
+    expect(watcher.short).toBe(false);
     store.update(7, (u) => (u.blocked = undefined));
+    watcher.here(7);
+    await watcher.tick();
+    expect(watcher.answers).toBe(false);
     // Once it answers again, those that are still short have their ten minutes to catch up.
     vi.spyOn(watcher, 'syncUser').mockImplementationOnce(async () => (Object.assign(watcher, { proof: true }), true));
     await watcher.tick();
@@ -1159,6 +1165,9 @@ describe('the watcher: view-only keys in, notices out', () => {
       for (const id of [7, 8]) watcher.here(id);
       expect(await watcher.tick(), `${days}`).toEqual({ read: 0, unread: 2 });
     }
+    // One of them has blocked the bot. So there is only one left.
+    store.update(8, (u) => (u.blocked = true));
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
     // Another account has nothing to do with what was read of this one.
     store.dropAccount(8);
     store.update(7, (u) => (u.extent = { made: 4, used: 2 }));
@@ -1183,6 +1192,25 @@ describe('the watcher: view-only keys in, notices out', () => {
     const again = [];
     for (let i = 0; i < 10; i++, wait(30_000)) again.push(await read());
     expect(again.reduce((a, b) => a + b)).toBe(15);
+  });
+
+  it('does not take a round in which nobody was read for a server that answers', async () => {
+    const { watcher, said, wait } = setup();
+    expect([await watcher.tick(), watcher.answers]).toEqual([{ read: 1, unread: 0 }, true]);
+    // The account lies still, so it is read in one round out of ten. And then the server is gone.
+    wait(3600_000);
+    said.statusDown = true;
+    const seen: string[] = [];
+    for (let i = 0; i < 40; i++, wait(30_000)) {
+      const { read, unread } = await watcher.tick();
+      seen.push(`${read + unread} ${watcher.answers}`);
+    }
+    const from = seen.indexOf('1 false');
+    expect(from).toBeLessThan(10);
+    expect(new Set(seen.slice(from))).toEqual(new Set(['1 false', '0 false']));
+    said.statusDown = false;
+    for (let i = 0; i < 10; i++, wait(30_000)) await watcher.tick();
+    expect(watcher.answers).toBe(true);
   });
 
   it('writes into the log once an hour that accounts cannot be read, and not for each of them in every round', async () => {

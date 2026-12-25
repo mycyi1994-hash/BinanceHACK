@@ -82,8 +82,8 @@ async function hear(c: Camera): Promise<void> {
   told = c.stage.sent.length;
 }
 let visits = 0;
-/** Opens the app in the phone at an address the bot gave, or at its front door. */
-const visit = (c: Camera, ready: string, query = '') => c.load(`${c.stage.web}?${query}&visit=${++visits}${c.stage.signedIn(ID, 'en', '9.1', undefined, 'Mina')}`, ready);
+/** Opens the app in the phone's browser, at an address the bot gave or at its front door. Telegram has added who that is. */
+const visit = (c: Camera, ready: string, query = '') => c.load(`${c.stage.web}?${query}${query && '&'}${c.stage.loggedIn(ID, 'Mina')}#${++visits}`, ready);
 /** The address behind a button of the bot that opens the app. */
 const behind = (replies: Array<{ buttons?: Array<Array<{ webApp?: string }>> }>) => new URL(replies.flatMap((r) => r.buttons ?? []).flat().find((b) => b.webApp)!.webApp!).search.slice(1);
 
@@ -141,8 +141,17 @@ const open: Play = async (c) => {
   await c.run(0.4);
   const line = c.say('open');
   await line.to('one', 0.75);
-  await c.tap('#open');
-  await c.until('.stampmark');
+  await c.tap('#open', {
+    then: async () => {
+      await c.film('click', '#open', true);
+      // The bot writes four digits into the chat, and whoever has the phone types them. This is left out, and the small print says so.
+      const digits = () => /<code>(\d{4})<\/code>/.exec(c.stage.sent.at(-1)?.text ?? '')?.[1];
+      await c.until('#digits');
+      while (!digits()) await c.skip(0.1);
+      await c.film('enter', '#digits', digits()!);
+      await c.until('.stampmark');
+    },
+  });
   await line.to('key', 0.5);
   await c.look(1.5, 195, 250, 1080, 405, 0.8);
   await line.end(0.35);
@@ -176,6 +185,8 @@ const deposit: Play = async (c) => {
 };
 
 const write: Play = async (c) => {
+  // The app says that it takes about a minute, and the receipt will name the time it took.
+  await c.skip(50);
   c.world.stages = [];
   await c.skip(20);
   await c.until('#tellme, #when');
