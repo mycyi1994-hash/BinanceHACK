@@ -16,7 +16,7 @@ export async function chatOf(lang: 'en' | 'ko' = 'en', extra: Partial<EngineOpti
   let now = Date.UTC(2026, 11, 22, 3);
   const chain = structuredClone(chainOf(SNAPSHOT));
   const [store, prices] = [new Store(), new MadeUpPrices()];
-  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, random: () => 0, ...extra });
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', appUrl: 'https://example.test/', now: () => now, random: () => 0, ...extra });
   const chat: Reply[] = [];
   const post = new Post(store, async (_user, reply) => !!chat.push(reply), (e) => { throw e; }, () => now);
   const account = new PlayedAccount(() => now);

@@ -40,12 +40,17 @@ afterEach(() => {
 });
 
 describe('the time on the server', () => {
-  it('is held against the chain’s, and whoever runs the bot hears when it is so wrong that trades fail', () => {
+  it('is held against the chain’s and against Telegram’s, and whoever runs the bot hears when it is so wrong that trades fail', () => {
     // A block is a second or two old when it is read, and a node may be a little behind. That is no fault of the clock.
-    for (const seconds of [0, 2, -2, 60, -19, 119]) expect(clockTrouble(START, START + seconds * 1000), `${seconds}`).toBeUndefined();
-    expect(clockTrouble(START, START - 30_000)).toMatch(/^It is about 30 seconds behind\. /);
-    expect(clockTrouble(START, START - HOUR)).toMatch(/^It is about 60 minutes behind\. /);
-    expect(clockTrouble(START, START + 5 * HOUR)).toMatch(/^It is about 300 minutes ahead\. /);
+    const off = (ms: number, telegram: number | undefined = ms) => clockTrouble(START, START + ms, telegram);
+    for (const seconds of [0, 2, -2, 60, -19, 119]) expect(off(seconds * 1000), `${seconds}`).toBeUndefined();
+    expect(off(-30_000)).toMatch(/^It is about 30 seconds behind\. /);
+    expect(off(-HOUR)).toMatch(/^It is about 60 minutes behind\. /);
+    expect(off(5 * HOUR)).toMatch(/^It is about 300 minutes ahead\. /);
+    // Only the node is behind, or only Telegram was slow: then it is not the clock of this server. Nor is that known while Telegram has said nothing yet.
+    for (const telegram of [0, 1_500, -19_000, 119_000]) for (const ms of [15 * 60_000, -60_000]) expect(off(ms, telegram), `${ms} ${telegram}`).toBeUndefined();
+    expect(off(0, 15 * 60_000)).toBeUndefined();
+    expect(clockTrouble(START, START + HOUR, undefined)).toBeUndefined();
   });
 });
 

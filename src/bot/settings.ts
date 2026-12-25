@@ -2,8 +2,11 @@
 //   BOT_TOKEN          the token @BotFather gives (required)
 //   MODE               practice (default: pretend money only) or live (real accounts, and pretend
 //                      money for whoever wants to try first). Prices are real in both.
-//   MINIAPP_URL        public https address where this server is reachable (needed for the phone screens).
+//   PUBLIC_URL         public https address where this server is reachable (needed for the phone screens).
 //                      On Railway it may be left out: the generated domain is used.
+//   MINI_APP           off (default): the phone screens open in the phone's browser, and @BotFather has to know
+//                      their address (/setdomain). on: they open inside Telegram. Telegram's terms allow that
+//                      only to apps on the TON blockchain, and this one is on BNB Chain. See HOSTING.md.
 //   PORT               port of the web server (default 8787)
 //   DATA_FILE          where people, their orders and the view-only keys are kept (default ./data/store.json)
 //   DATA_KEY           encrypts that file (required in live mode): 32 random bytes in base64, or any
@@ -22,7 +25,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 export interface BotSettings {
   token: string;
   mode: 'practice' | 'live';
-  miniAppUrl?: string;
+  appUrl?: string;
+  miniApp: boolean;
   port: number;
   dataFile: string;
   dataKey?: string;
@@ -50,13 +54,16 @@ export function readSettings(env: Record<string, string | undefined>): BotSettin
 
   // Railway names the service's public domain itself, without the https:// in front.
   const railway = get('RAILWAY_PUBLIC_DOMAIN');
-  const miniAppUrl = (get('MINIAPP_URL') ?? (railway && `https://${railway}`))?.replace(/\/+$/, '');
-  if (miniAppUrl && (!isAddress(miniAppUrl, 'https:') || new URL(miniAppUrl).pathname !== '/')) wrong.push(`MINIAPP_URL is "${miniAppUrl}". It has to be the public address of this server and begin with https://, with nothing behind the name. Telegram finds no phone screens at any other address.`);
+  const appUrl = (get('PUBLIC_URL') ?? (railway && `https://${railway}`))?.replace(/\/+$/, '');
+  if (appUrl && (!isAddress(appUrl, 'https:') || new URL(appUrl).pathname !== '/')) wrong.push(`PUBLIC_URL is "${appUrl}". It has to be the public address of this server and begin with https://, with nothing behind the name. Telegram finds no phone screens at any other address.`);
+
+  const inside = get('MINI_APP')?.toLowerCase() ?? 'off';
+  if (inside !== 'on' && inside !== 'off') wrong.push(`MINI_APP is "${get('MINI_APP')}". It has to be "on" or "off".`);
 
   const dataKey = get('DATA_KEY');
-  const missing = [!dataKey && 'DATA_KEY', !miniAppUrl && 'MINIAPP_URL'].filter(Boolean);
+  const missing = [!dataKey && 'DATA_KEY', !appUrl && 'PUBLIC_URL'].filter(Boolean);
   if (mode === 'live' && missing.length) {
-    wrong.push(`Live mode needs DATA_KEY (to encrypt what is kept about people) and MINIAPP_URL (the public https address of this server; the phone signs every order there). Missing: ${missing.join(', ')}.`);
+    wrong.push(`Live mode needs DATA_KEY (to encrypt what is kept about people) and PUBLIC_URL (the public https address of this server; the phone signs every order there). Missing: ${missing.join(', ')}.`);
   }
 
   const port = get('PORT') ?? '8787';
@@ -85,7 +92,8 @@ export function readSettings(env: Record<string, string | undefined>): BotSettin
   return {
     token,
     mode: mode as BotSettings['mode'],
-    miniAppUrl,
+    appUrl,
+    miniApp: inside === 'on',
     port: Number(port),
     dataFile: get('DATA_FILE') ?? './data/store.json',
     dataKey,

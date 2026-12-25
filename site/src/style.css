@@ -354,6 +354,8 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
 .who { overflow-x: clip; }
+.keeps { max-width: 68ch; margin: 28px 4px 0; font-size: .9375rem; line-height: 1.55; color: var(--grey); }
+.keeps b { color: var(--ink); }
 table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: 20px; background: var(--card); text-align: left; }
 th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflow-wrap: break-word; text-wrap: balance; }
 tr > :first-child { padding-left: 26px; }

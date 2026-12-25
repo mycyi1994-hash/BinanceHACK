@@ -206,6 +206,21 @@ describe('live prices (DexScreener format)', () => {
     expect(await down.prices(['PEPE'])).toEqual({});
   });
 
+  it('does not believe a list in which nearly everything has jumped at once, however often it is read', async () => {
+    let [now, times] = [1_000_000, 1];
+    const src = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.split('/').at(-1)!.split(',').map((address, i) => ({ baseToken: { address }, priceUsd: String((i + 1) * times), liquidity: { usd: 1e6 } }))))) as unknown as typeof fetch, 20_000, () => now);
+    const names = chain.tokens.slice(0, 3).map((t) => t.symbol);
+    const read = async () => ((now += 30_000), Object.values(await src.prices(names)));
+    expect(await read()).toEqual([1, 2, 3]);
+    times = 10;
+    for (let i = 0; i < 10; i++) await read();
+    // The last good prices are shown for five minutes, then none, and whoever runs the bot hears of it.
+    expect([await read(), await read(), src.troubledSince]).toEqual([[], [], 1_060_000]);
+    times = 1.1;
+    expect((await read()).map((x) => x.toFixed(1))).toEqual(['1.1', '2.2', '3.3']);
+    expect(src.troubledSince).toBeUndefined();
+  });
+
   it('leads to the chart of the pool that the price came from, and nowhere else', async () => {
     const pepe = chain.tokens.find((t) => t.symbol === 'PEPE')!.address;
     const [deep, odd] = [`0x${'Ab'.repeat(20)}`, 'https://somewhere.example/'];

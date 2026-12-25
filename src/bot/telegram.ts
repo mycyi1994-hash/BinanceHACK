@@ -4,7 +4,7 @@ import type { InlineKeyboardButton } from 'grammy/types';
 import { secretIn } from '../core/backup.js';
 import { uncover } from '../core/html.js';
 import type { Lang } from '../core/lang.js';
-import { inTime, pause } from '../core/patience.js';
+import { NoAnswer, inTime, pause } from '../core/patience.js';
 import type { Button, Engine, Reply } from './engine.js';
 import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
@@ -26,24 +26,32 @@ export interface BotOptions {
   operator?: Operator;
   /** Messages and presses one person may send at once, and how fast they come back. */
   limiter?: Limiter;
-  /** Public address of the phone screens, for the button next to the message box. */
-  miniAppUrl?: string;
+  /** Public address of the phone screens. */
+  appUrl?: string;
+  /** They open inside Telegram, and the button next to the message box leads there, too. Otherwise in the phone's browser. */
+  miniApp?: boolean;
   /** Told whenever a person writes or presses something. */
   onHere?: (userId: number) => void;
   /** Milliseconds between two messages going out. */
   apartMs?: number;
 }
 
-function buttonOf(b: Button): InlineKeyboardButton {
+/**
+ * How the phone screens open. `inside`: as a Mini App of Telegram. `signedIn`: in the phone's browser, and Telegram adds
+ * who it is that opens them, if they agree. `plain`: without that, where Telegram does not know the address for the bot's.
+ */
+type Opens = 'inside' | 'signedIn' | 'plain';
+
+function buttonOf(b: Button, opens: Opens): InlineKeyboardButton {
   const style = b.style ? { style: b.style } : {};
-  if (b.webApp) return { text: b.text, web_app: { url: b.webApp }, ...style };
+  if (b.webApp) return { text: b.text, ...{ inside: { web_app: { url: b.webApp } }, signedIn: { login_url: { url: b.webApp } }, plain: { url: b.webApp } }[opens], ...style };
   if (b.url) return { text: b.text, url: b.url, ...style };
   return { text: b.text, callback_data: b.data ?? 'menu', ...style };
 }
 
-function keyboardOf(reply: Reply): InlineKeyboard | undefined {
+function keyboardOf(reply: Reply, opens: Opens): InlineKeyboard | undefined {
   const rows = (reply.buttons ?? []).filter((row) => row.length > 0);
-  return rows.length ? new InlineKeyboard(rows.map((row) => row.map(buttonOf))) : undefined;
+  return rows.length ? new InlineKeyboard(rows.map((row) => row.map((b) => buttonOf(b, opens)))) : undefined;
 }
 
 const code = (e: unknown): number => (e instanceof GrammyError ? e.error_code : 0);
@@ -51,12 +59,20 @@ const code = (e: unknown): number => (e instanceof GrammyError ? e.error_code : 
 const isRefusal = (e: unknown) => code(e) >= 400 && code(e) < 500 && code(e) !== 429;
 /** For the bot there is no such chat: the person has blocked it, or never pressed Start. */
 const isClosed = (e: unknown) => code(e) === 403 || (code(e) === 400 && /chat not found/i.test(String(e)));
+/** Telegram signs people in only at the address that @BotFather has for this bot. */
+const isStrange = (e: unknown) => /DOMAIN_INVALID/.test(String(e));
 /** Telegram takes about thirty messages a second from one bot. */
 const APART_MS = 40;
 /** So long it is tried to bring one message into a chat. */
 const PATIENCE_MS = 60_000;
+/** When Telegram itself names a time to wait, it will take the message after that. So long nobody's question is dropped. */
+const FLOOD_MS = 15 * 60_000;
+/** An answer that takes longer than this is worth a "typing …". */
+const TYPING_MS = 700;
 /** After so long without an answer, one question to Telegram counts as failed. The question for news is one that Telegram holds open by itself. */
 const LIMIT_MS = 20_000;
+/** When one has failed like that, the next ones may take as long as this. A Telegram that is only slow has taken the message, and would get it again and again. */
+const SLOW_MS = 60_000;
 /** Whoever corrects what they typed last is answered anew, within this time. */
 const CORRECTED_MS = 10 * 60_000;
 
@@ -72,8 +88,8 @@ async function insist<T>(ask: () => Promise<T>, patient: boolean): Promise<T> {
       return await ask();
     } catch (e) {
       const asked = e instanceof GrammyError ? e.parameters.retry_after : undefined;
-      const rest = asked !== undefined ? Math.max(asked * 1000, next) : patient && !isRefusal(e) ? next : Infinity;
-      if (performance.now() - began + rest > PATIENCE_MS) throw e;
+      const rest = asked !== undefined ? Math.max(asked, 1) * 1000 : patient && !isRefusal(e) ? next : Infinity;
+      if (performance.now() - began + rest > (patient && asked !== undefined ? FLOOD_MS : PATIENCE_MS)) throw e;
       await pause(rest);
     }
   }
@@ -81,11 +97,21 @@ async function insist<T>(ask: () => Promise<T>, patient: boolean): Promise<T> {
 
 export function createBot(token: string, engine: Engine, store: Records, o: BotOptions = {}) {
   const bot = new Bot(token, { ...(o.botInfo && { botInfo: o.botInfo }), ...(o.apiRoot && { client: { apiRoot: o.apiRoot } }) });
-  bot.api.config.use((ask, method, payload, signal) =>
-    inTime(LIMIT_MS + (method === 'getUpdates' ? HOLD_S * 1000 : 0), (mine) => ask(method, payload, mine as unknown as typeof signal), signal as AbortSignal | undefined),
-  );
+  let limit = LIMIT_MS;
+  bot.api.config.use(async (ask, method, payload, signal) => {
+    const [began, held] = [performance.now(), method === 'getUpdates'];
+    try {
+      const said = await inTime(limit + (held ? HOLD_S * 1000 : 0), (mine) => ask(method, payload, mine as unknown as typeof signal), signal as AbortSignal | undefined);
+      if (!held && performance.now() - began < LIMIT_MS) limit = LIMIT_MS;
+      return said;
+    } catch (e) {
+      if (e instanceof NoAnswer) limit = SLOW_MS;
+      throw e;
+    }
+  });
   const limiter = o.limiter ?? new Limiter(20, 20_000);
   const warned = new Limiter(1, 20_000);
+  const wheels = new Limiter(20, 20_000);
   /** Answers to a typed secret, and to what cannot be read. The five photos of an album get one. */
   const secrets = new Limiter(5, 20_000);
   const unreadable = new Limiter(1, 3_000);
@@ -101,17 +127,26 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   const news = new Lines();
   const gate = new Gate(o.apartMs ?? APART_MS);
 
-  const look = (r: Reply) => ({
+  const opens: Opens = o.miniApp ? 'inside' : 'signedIn';
+  const look = (r: Reply, how: Opens = opens) => ({
     parse_mode: 'HTML' as const,
-    reply_markup: keyboardOf(r),
+    reply_markup: keyboardOf(r, how),
     // A picture goes along as a large link preview: unlike a photo, such a message can still take the place of any other.
     link_preview_options: r.picture ? { url: r.picture, prefer_large_media: true, show_above_text: true } : { is_disabled: true },
   });
 
+  /** Better a page that does not know who opens it than no answer at all. Whoever runs the bot hears what is missing. */
+  const evenIfStrange = <T>(ask: (how: Opens) => Promise<T>): Promise<T> =>
+    ask(opens).catch((e) => {
+      if (!isStrange(e)) throw e;
+      operator.report('Telegram does not know that the address of the phone screens belongs to this bot, so nobody is signed in there', `Send /setdomain to @BotFather, choose this bot and send ${o.appUrl}`);
+      return ask('plain');
+    });
+
   /** Shows one reply, in place of the message it stands for or as a new one. */
   const show = async (chatId: number, r: Reply, patient: boolean, pressed?: number): Promise<void> => {
     const over = r.replaces ? store.order(r.replaces)?.messageId : r.edit ? pressed : undefined;
-    const stands = over !== undefined && (await insist(() => bot.api.editMessageText(chatId, over, r.text, look(r)), patient).then(
+    const stands = over !== undefined && (await insist(() => evenIfStrange((how) => bot.api.editMessageText(chatId, over, r.text, look(r, how))), patient).then(
       () => true,
       (e: unknown) => {
         // A line that broke is no reason to leave the old message as it is and write a second one.
@@ -120,7 +155,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
         return /not modified/i.test(String(e));
       },
     ));
-    const id = stands ? over : (await insist(() => bot.api.sendMessage(chatId, r.text, { ...look(r), ...(r.quiet && { disable_notification: true }) }), patient)).message_id;
+    const id = stands ? over : (await insist(() => evenIfStrange((how) => bot.api.sendMessage(chatId, r.text, { ...look(r, how), ...(r.quiet && { disable_notification: true }) })), patient)).message_id;
     if (r.card) store.updateOrder(r.card, (x) => (x.messageId = id));
   };
 
@@ -172,17 +207,28 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     await send(chatId, replies);
   };
 
+  /** Reading the chain or a price can take a moment. Then the chat shows that something is on its way, unless many others wait for their answers. */
+  const patiently = <T>(chatId: number, answer: () => Promise<T>): Promise<T> => {
+    const typing = setTimeout(() => void (gate.crowded || bot.api.sendChatAction(chatId, 'typing').catch(() => undefined)), TYPING_MS);
+    return answer().finally(() => clearTimeout(typing));
+  };
+
   // Money talk belongs in a private chat only: groups and channels are ignored.
   const chat = bot.chatType('private');
+  /** Where the button next to the message box leads: only into Telegram itself. Otherwise it is the list of commands, which needs no words. */
+  const beside = o.miniApp ? o.appUrl : undefined;
   /**
-   * The button next to the message box speaks the person's language too. Until then it is the one that every chat
-   * has, in English, see `setProfile`. One of its own opens the address it was made with, so it is made anew when
-   * the bot has moved. `was`: what this chat had. For somebody who is forgotten it goes back to that of a stranger.
+   * It speaks the person's language too. Until then it is the one that every chat has, in English, see `setProfile`.
+   * One of its own opens the address it was made with, so it is made anew when the bot has moved. `was`: what this chat
+   * had. For somebody who is forgotten, and where the screens open in the browser by now, it goes back to that of a stranger.
    */
   const nameWalletButton = async (id: number, was: Pick<UserRecord, 'buttonLang' | 'buttonUrl'>): Promise<void> => {
-    const url = o.miniAppUrl;
-    if (!url) return;
-    if (!store.has(id)) return was.buttonLang && void (await bot.api.setChatMenuButton({ chat_id: id }));
+    const url = beside;
+    if (!url || !store.has(id)) {
+      if (was.buttonLang) await bot.api.setChatMenuButton({ chat_id: id });
+      if (store.has(id) && was.buttonLang) store.update(id, (x) => void Object.assign(x, { buttonLang: undefined, buttonUrl: undefined }));
+      return;
+    }
     const { lang = 'en' } = store.user(id);
     if (was.buttonLang ? was.buttonLang === lang && was.buttonUrl === url : lang === 'en') return;
     await bot.api.setChatMenuButton({ chat_id: id, menu_button: walletButton(lang, url) });
@@ -194,7 +240,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
    */
   const moved = async (): Promise<void> => {
     for (const { id, buttonLang, buttonUrl, blocked } of store.users()) {
-      if (!buttonLang || buttonUrl === o.miniAppUrl || blocked) continue;
+      if (!buttonLang || buttonUrl === beside || blocked) continue;
       await gate.pass(false);
       // In their turn, and as they are by then: they may just have chosen another language, or be forgotten.
       await updates.run(id, () => insist(() => nameWalletButton(id, store.user(id)), false)).catch((e) => {
@@ -233,8 +279,8 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
       if (last?.message !== ctx.editedMessage.message_id || last.text === text) return;
     }
     if (!limiter.take(id)) {
-      // Without an answer the pressed button would go on spinning.
-      if (ctx.callbackQuery) void ctx.answerCallbackQuery().catch(() => undefined);
+      // Without an answer the pressed button would go on spinning. Whoever presses without end is no person.
+      if (ctx.callbackQuery && wheels.take(id)) void ctx.answerCallbackQuery().catch(() => undefined);
       if (warned.take(id)) void send(ctx.chat.id, [{ text: words(id).tooFast }]).catch(notAnswered);
       return;
     }
@@ -250,9 +296,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     await send(ctx.chat.id, [{ text: `${accounts} accounts, ${trades} trades\n${practising} people tried practice, ${practiceTrades} practice trades` }]);
   });
   chat.on(['message:text', 'edited_message:text', 'message:rich_message', 'edited_message:rich_message'], async (ctx) => {
-    // Reading the chain or a price can take a moment; the chat shows that something is happening.
-    void ctx.replyWithChatAction('typing').catch(() => undefined);
-    await answerText(ctx.chat.id, ctx.from.id, wordsOf(ctx.msg), ctx.msg.message_id);
+    await patiently(ctx.chat.id, () => answerText(ctx.chat.id, ctx.from.id, wordsOf(ctx.msg), ctx.msg.message_id));
   });
   // A photo, a voice message, a sticker: say so instead of staying silent. What Telegram itself
   // writes into a chat, such as "message pinned", needs no answer.
@@ -261,10 +305,9 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     if (unreadable.take(ctx.from.id)) await send(ctx.chat.id, [{ text: onlyText, buttons: [[{ text: b.menu, data: 'menu' }]] }]);
   });
   chat.on('callback_query:data', async (ctx) => {
+    // The wheel on the button is gone with that.
     void ctx.answerCallbackQuery().catch(() => undefined);
-    // The wheel on the button is gone with that. An answer that has to be fetched first shows that it is on its way.
-    const slow = setTimeout(() => void ctx.replyWithChatAction('typing').catch(() => undefined), 500);
-    const replies = await engine.onButton(ctx.from.id, ctx.callbackQuery.data).finally(() => clearTimeout(slow));
+    const replies = await patiently(ctx.chat.id, () => engine.onButton(ctx.from.id, ctx.callbackQuery.data));
     await send(ctx.chat.id, replies, ctx.callbackQuery.message?.message_id);
   });
   bot.catch((err) => notAnswered(err.error));
@@ -286,9 +329,10 @@ const UNUSED = { can_join_groups: false, supports_inline_queries: false, support
  * What people read before they press Start, the command list, and the button next to the message
  * box, in both languages. `picture`: a JPG file for a bot that has no picture yet. One that whoever
  * runs the bot has chosen stays. Throws if a part could not be set; the others are set all the same,
- * and only what is still missing is set when it is called again.
+ * and only what is still missing is set when it is called again. `inside`: the phone screens open
+ * inside Telegram, at this address.
  */
-export async function setProfile({ api }: Pick<Bot, 'api'>, miniAppUrl?: string, picture?: string): Promise<void> {
+export async function setProfile({ api }: Pick<Bot, 'api'>, inside?: string, picture?: string): Promise<void> {
   /** Telegram lets these be changed only now and then. So what is right already is left alone. */
   const make = (wanted: unknown, now: () => Promise<unknown>, set: () => Promise<unknown>) => async () => {
     if (JSON.stringify(await now()) !== JSON.stringify(wanted)) await set();
@@ -303,10 +347,8 @@ export async function setProfile({ api }: Pick<Bot, 'api'>, miniAppUrl?: string,
       make({ description: about }, () => api.getMyDescription({ language_code }), () => api.setMyDescription(about, { language_code })),
     );
   }
-  if (miniAppUrl) {
-    const button = walletButton('en', miniAppUrl);
-    parts.push(make(button, () => api.getChatMenuButton(), () => api.setChatMenuButton({ menu_button: button })));
-  }
+  const button = inside ? walletButton('en', inside) : { type: 'commands' as const };
+  parts.push(make(button, () => api.getChatMenuButton(), () => api.setChatMenuButton({ menu_button: button })));
   parts.push(async () => {
     const now = await api.getMe();
     if (Object.keys(UNUSED).some((x) => now[x as keyof typeof UNUSED])) await api.setMySettings(UNUSED);

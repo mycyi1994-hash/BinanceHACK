@@ -1,10 +1,13 @@
+import { createHash, createHmac } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
-import { Operator, reasonOf } from '../src/bot/operator.js';
+import { inKorean } from '../src/bot/operator-ko.js';
+import { Operator, farewell, reasonOf } from '../src/bot/operator.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData, verifyInitData } from '../src/bot/telegram-auth.js';
+import { signInitData, signLogin, verifyInitData, verifyLogin } from '../src/bot/telegram-auth.js';
 import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
@@ -115,6 +118,25 @@ describe('telegram mini app sign-in data', () => {
     expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day + 60)), token)).toMatchObject({ ok: true });
     expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day - 60)), token)).toMatchObject({ ok: false, reason: 'expired' });
     expect(verifyInitData('user=x', token)).toMatchObject({ ok: false, reason: 'malformed' });
+  });
+
+  it('knows what Telegram adds to the address of a page, and takes neither of the two for the other', () => {
+    // As https://core.telegram.org/widgets/login-legacy#checking-authorization says it, worked out by hand.
+    const at = Math.floor(Date.now() / 1000);
+    const lines = `auth_date=${at}\nfirst_name=Mi & Na\nid=42\nphoto_url=https://t.me/i/x.jpg?a=1\nusername=mina`;
+    const hash = createHmac('sha256', createHash('sha256').update(token).digest()).update(lines).digest('hex');
+    const login = `id=42&first_name=Mi%20%26%20Na&username=mina&photo_url=https%3A%2F%2Ft.me%2Fi%2Fx.jpg%3Fa%3D1&auth_date=${at}&hash=${hash}`;
+    expect(verifyLogin(login, token)).toEqual({ ok: true, user: { id: 42, first_name: 'Mi & Na' }, authDate: at });
+    expect(verifyLogin(login, 'other:TOKEN')).toEqual({ ok: false, reason: 'bad-signature' });
+    expect(verifyLogin(login.replace('id=42', 'id=43'), token)).toEqual({ ok: false, reason: 'bad-signature' });
+    expect(verifyLogin(`${login}&language_code=ko`, token), 'a field that Telegram has not signed').toEqual({ ok: false, reason: 'bad-signature' });
+    expect(verifyLogin('id=42', token)).toEqual({ ok: false, reason: 'malformed' });
+    const old = at - 24 * 3600;
+    expect(verifyLogin(signLogin({ id: 42 }, token, old + 60), token)).toMatchObject({ ok: true });
+    expect(verifyLogin(signLogin({ id: 42 }, token, old - 60), token)).toEqual({ ok: false, reason: 'expired' });
+    for (const id of [0, -100, 1.5, NaN]) expect(verifyLogin(signLogin({ id }, token), token), String(id)).toEqual({ ok: false, reason: 'no-user' });
+    expect(verifyInitData(login, token)).toEqual({ ok: false, reason: 'bad-signature' });
+    expect(verifyLogin(signInitData({ id: 42 }, token), token)).toEqual({ ok: false, reason: 'bad-signature' });
   });
 });
 
@@ -340,7 +362,7 @@ describe('trying it with pretend money', () => {
   });
 
   it('answers people without an account by offering both ways in, and never makes an order for them', async () => {
-    const { engine, store } = setup({ mode: 'live', miniAppUrl: 'https://example.test' });
+    const { engine, store } = setup({ mode: 'live', appUrl: 'https://example.test' });
     const r = await engine.onText(1, 'buy 10 pepe');
     expect(said(r)).toContain('You have no account here yet');
     expect(find(r, 'pretend money').data).toBe('practice:on');
@@ -683,19 +705,67 @@ describe('looking after the bot', () => {
   });
   it('greets the operator at the start. If that does not arrive, the log says what to do', async () => {
     const [told, log] = [[] as string[], vi.spyOn(console, 'error').mockImplementation(() => undefined)];
-    await new Operator(77, async (_id, text) => told.push(text)).greet();
-    expect([told, log.mock.calls]).toEqual([['✅ The bot is running. When something breaks, it tells you here.'], []]);
+    const quiet = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const op = new Operator(77, async (_id, text) => told.push(text));
+    // In order, cut off, and with nobody in its memory.
+    for (const [cutOff, people] of [[false, 37], [true, 37], [false, 0]] as const) await op.greet(cutOff, people, 12);
+    expect(told).toEqual([expect.stringMatching(/^✅ The bot is running\. It knows 37 people, 12 of them with an account\./), expect.stringMatching(/^⚠️ .*cut off.* 37 people/), expect.stringMatching(/^⚠️ .*knows nobody.*volume is missing/)]);
+    expect(quiet.mock.calls.flat()).toEqual(told.splice(0));
+    expect(log.mock.calls).toEqual([]);
     const lost = Object.assign(new Error("Network request for 'sendMessage' failed!"), { error: { code: 'ECONNRESET', message: 'https://api.telegram.org/bot123:SECRET/sendMessage' } });
-    await new Operator(77, () => Promise.reject(lost)).greet();
+    await new Operator(77, () => Promise.reject(lost)).greet(false, 1, 0);
     expect(log.mock.calls).toEqual([["Reports to OPERATOR_CHAT_ID do not arrive (Network request for 'sendMessage' failed! (ECONNRESET)). Open the bot in Telegram and press Start there."]]);
     // Node says it in another place than the Telegram library.
     const [away, plain] = [new TypeError('fetch failed', { cause: Object.assign(new Error('getaddrinfo EAI_AGAIN api.telegram.org'), { code: 'EAI_AGAIN' }) }), new Error('no')];
     // A code that is a mere number tells nobody anything.
     const off = new Error('called off', { cause: new DOMException('off', 'AbortError') });
     expect([away, plain, off, 'only a word', undefined].map(reasonOf)).toEqual(['fetch failed (EAI_AGAIN)', 'no', 'called off', 'only a word', '']);
-    await new Operator(undefined, async (_id, text) => told.push(text)).greet();
-    expect(told).toHaveLength(1);
+    await new Operator(undefined, async (_id, text) => told.push(text)).greet(false, 1, 0);
+    expect(told).toEqual([]);
+    quiet.mockRestore();
     log.mockRestore();
+  });
+  it('speaks to whoever runs it in the language they have chosen: every word it may say to them is there in Korean, too', async () => {
+    const code = readdirSync(new URL('../src/bot', import.meta.url)).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(new URL(`../src/bot/${f}`, import.meta.url), 'utf8')).join('\n');
+    const said = [...code.matchAll(/(?:\breport|\blasting|onTrouble(?:\?\.)?|\btrouble|return say|pulse\.(?:every|until))\((?:[\dA-Z_ *]+, )?'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
+    expect(said.length).toBeGreaterThan(25);
+    const ends = [...code.matchAll(/(?:\blasting|\bover)\([^\n]*, '([A-Z][^']+)'\)/g)].map((m) => m[1]);
+    expect(ends).toHaveLength(5);
+    for (const what of [...said, 'No answer from the public nodes of BNB Chain for ten minutes', 'There are answers again from Telegram', 'No price for PEPE, FLOKI for ten minutes', ...ends]) {
+      const words = inKorean(what, '');
+      expect(words, what).toMatch(/^[^\n]*[가-힣]/);
+      expect(words, what).not.toMatch(/undefined|[a-z]{3,} [a-z]{3,}/);
+    }
+    const heard: string[] = [];
+    let now = 0;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const op = new Operator(77, async (_id, text) => heard.push(text), () => now, () => 'ko');
+    op.report('What the bot knows could not be saved', new Error('ENOSPC: no space left on device, write'));
+    op.report('No answer from the price list (DexScreener) for ten minutes', 'Alerts, stop lines and orders wait for it.');
+    op.over('No answer from the price list (DexScreener) for ten minutes', 'There are answers again from the price list (DexScreener)', 'It was silent for 3 hours. What waited goes out by itself, you need not do anything.');
+    op.report('Telegram does not know that the address of the phone screens belongs to this bot, so nobody is signed in there', 'Send /setdomain to @BotFather, choose this bot and send https://bot.example');
+    // Something new that nobody has put into Korean yet is told all the same.
+    op.report('A new kind of trouble', 'as it came');
+    await Promise.resolve();
+    expect(heard).toEqual([
+      expect.stringMatching(/^⚠️ 봇이 아는 것을 저장하지 못했습니다\n호스트에서 .*\n\(ENOSPC: no space left on device, write\)$/),
+      '⚠️ 가격표(DexScreener)에서 10분째 답이 없습니다\n가격 알림과 손절선, 주문이 기다립니다. 하실 일은 없습니다. 끝나면 알려 드립니다.',
+      '✅ 가격표(DexScreener)에서 다시 답이 옵니다\n3시간 동안 답이 없었습니다. 밀린 것은 저절로 나갑니다. 하실 일은 없습니다.',
+      expect.stringMatching(/\/setdomain.*\nhttps:\/\/bot\.example$/s),
+      '⚠️ A new kind of trouble\nas it came',
+    ]);
+    // Why it ends is told in both languages, each time with what to do.
+    for (const [why, sign] of [['/data/store.json holds accounts and is not encrypted, although DATA_KEY is set.', /암호화되어 있지 않습니다/], ['x: DATA_KEY does not open it', /DATA_KEY가 저장할 때 쓴 것과/], ['Nothing can be kept in /data/store.json (DATA_FILE): EACCES', /볼륨이 \/data에/], ['PORT 80 is in use by another program.', /같은 PORT를/], ['x is not a function', /봇 코드의 문제/]] as const) {
+      expect(farewell(why)).toMatch(sign);
+      expect(farewell(why).endsWith(`at your host.\n${why}`)).toBe(true);
+    }
+    // The log stays in one language.
+    expect(log.mock.calls.flat().join()).not.toMatch(/[가-힣]/);
+    log.mockRestore();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    for (const [cutOff, people] of [[false, 37], [true, 37], [false, 0]] as const) await op.greet(cutOff, people, 12);
+    expect(heard.slice(5)).toEqual([expect.stringMatching(/^✅ 봇이 켜졌습니다\. 아는 사람 37명, 그중 계좌가 있는 사람 12명/), expect.stringMatching(/^⚠️ .*갑자기 꺼졌습니다.*37명/), expect.stringMatching(/^⚠️ .*아는 사람이 없습니다.*볼륨/)]);
+    vi.restoreAllMocks();
   });
   it('says what went wrong with a question to the chain in one line, without the question', () => {
     const everybody = Array.from({ length: 50 }, (_, i) => `0x${String(i).padStart(40, 'a')}`).join();
@@ -709,7 +779,7 @@ describe('looking after the bot', () => {
     [a.cause, b.cause] = [b, a];
     expect(reasonOf(a)).toBe('a');
   });
-  it('tells trouble again after a minute when the first word of it did not get through', async () => {
+  it('tells trouble again after one minute, two, four and so on as long as the word of it does not get through', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     let [now, tries, away] = [0, 0, true];
     const op = new Operator(77, async () => {
@@ -723,10 +793,42 @@ describe('looking after the bot', () => {
       await Promise.resolve();
       return tries;
     };
-    expect([await report(0), await report(59_000), await report(60_000)]).toEqual([1, 1, 2]);
+    expect([await report(0), await report(59_000), await report(60_000), await report(179_000)]).toEqual([1, 1, 2, 2]);
     away = false;
-    expect([await report(120_000), await report(180_000), await report(120_000 + 3600_000)]).toEqual([3, 3, 4]);
+    expect([await report(180_000), await report(240_000), await report(180_000 + 3600_000)]).toEqual([3, 3, 4]);
     log.mockRestore();
+  });
+  it('tells that a trouble is over whenever it has told of it, also when that is the second time within the hour', async () => {
+    const quiet = [vi.spyOn(console, 'error'), vi.spyOn(console, 'log')].map((spy) => spy.mockImplementation(() => undefined));
+    const told: string[] = [];
+    let now = 0;
+    const op = new Operator(77, async (_id, text) => told.push(text), () => now);
+    // Told, over, told again after an hour, over soon after that. Then once more within the hour: neither is told.
+    for (const [begins, ends] of [[0, 10], [65, 67], [80, 95]]) {
+      now = begins * 60_000;
+      op.report('No answer');
+      now = ends * 60_000;
+      op.over('No answer', 'Over', `after ${ends} minutes`);
+    }
+    expect(told.splice(0)).toEqual(['⚠️ No answer', '✅ Over\nafter 10 minutes', '⚠️ No answer', '✅ Over\nafter 67 minutes']);
+    // Of Telegram's silence nothing can be told before it is over.
+    op.over('No answer from Telegram', 'Over', '', true);
+    expect(told.splice(0)).toEqual(['✅ Over']);
+    // What goes on for a day is told when it begins and when it is over.
+    for (let hour = 0; hour < 24; hour++, now += 3600_000) op.lasting('It is wrong', 'It is ten minutes ahead', 'It is right again');
+    for (let i = 0; i < 3; i++) op.lasting('It is wrong', undefined, 'It is right again');
+    expect(told).toEqual(['⚠️ It is wrong\nIt is ten minutes ahead', '✅ It is right again']);
+    for (const spy of quiet) spy.mockRestore();
+  });
+  it('speaks both languages to whoever runs it while it does not know theirs: after it has lost its memory', async () => {
+    const quiet = [vi.spyOn(console, 'error'), vi.spyOn(console, 'log')].map((spy) => spy.mockImplementation(() => undefined));
+    const told: string[] = [];
+    const op = new Operator(77, async (_id, text) => told.push(text), Date.now, () => undefined);
+    await op.greet(false, 0, 0);
+    op.report('Accounts could not be read', 'why');
+    op.report('Something new', 'why');
+    expect(told).toEqual([expect.stringMatching(/^⚠️ 봇이 켜졌는데 아는 사람이 없습니다\.[^]*\n\n⚠️ The bot is running and knows nobody\./), expect.stringMatching(/^⚠️ 계좌를 읽지 못했습니다\n[^]*\n\nAccounts could not be read\nwhy$/), '⚠️ Something new\nwhy']);
+    for (const spy of quiet) spy.mockRestore();
   });
   it('counts accounts and trades without naming anyone', async () => {
     const { engine, press, practising } = setup();

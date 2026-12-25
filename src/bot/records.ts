@@ -155,6 +155,8 @@ export interface Data {
   counts?: Record<string, number>;
   /** AnomaPay's settings as it named them last. Whoever reads them back has to check them: see `keptSettings`. */
   settings?: unknown;
+  /** When all of this was written down. */
+  savedAt?: number;
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
@@ -172,6 +174,12 @@ export class Records {
 
   /** Called after every change. */
   protected save(): void {}
+  /** Writes what has changed down now, and not in a moment: somebody acts on it. */
+  settle(): void {}
+  /** Whether nobody could tell the bot anything at that time: it was off, or it goes on with an older copy of what it knew. */
+  wasOff(_at: number): boolean {
+    return false;
+  }
 
   /**
    * Called after something was taken out that has to be gone at once and everywhere, not only from

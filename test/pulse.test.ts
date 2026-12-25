@@ -75,6 +75,21 @@ describe('what the host hears', () => {
     expect(pulse.silent()).toEqual(['prices']);
   });
 
+  it('of a silence is told once to whoever runs the bot, and its end with how long it was', async () => {
+    const pulse = newPulse(['Telegram', 'prices']);
+    const over: Array<[string, number]> = [];
+    pulse.onBack = (who, minutes) => over.push([who, minutes]);
+    for (let i = 0; i < 9; i++, await vi.advanceTimersByTimeAsync(MINUTE)) pulse.answered('Telegram');
+    expect(pulse.newlySilent()).toEqual([]);
+    for (let i = 0; i < 91; i++, await vi.advanceTimersByTimeAsync(MINUTE)) pulse.answered('Telegram');
+    expect([pulse.newlySilent(), pulse.newlySilent()]).toEqual([['prices'], []]);
+    pulse.answered('prices');
+    pulse.answered('prices');
+    expect(over).toEqual([['prices', 100]]);
+    await vi.advanceTimersByTimeAsync(11 * MINUTE);
+    expect(pulse.newlySilent()).toEqual(['Telegram', 'prices']);
+  });
+
   it('is that the bot stands still once a round has not ended for an hour', async () => {
     const pulse = newPulse();
     pulse.every(MINUTE, 'long, but over', () => new Promise((ok) => setTimeout(ok, 59 * MINUTE)));

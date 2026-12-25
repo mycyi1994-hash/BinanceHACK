@@ -1,11 +1,11 @@
 // The small web server behind the phone screens: it serves their files and passes on what the phone
-// asks and reports (phone-api.ts). Every question must carry Telegram's signed start data, so the
-// server knows which person is calling without any login of its own.
-import { type IncomingMessage, type RequestListener, type ServerResponse, createServer } from 'node:http';
+// asks and reports (phone-api.ts). Every question must carry what Telegram has signed, so the server
+// knows which person is calling without any login of its own.
+import { type IncomingHttpHeaders, type IncomingMessage, type RequestListener, type ServerResponse, createServer } from 'node:http';
 import { fileServer } from './files.js';
 import { Limiter } from './limiter.js';
 import { type PhoneApiOptions, phoneApi } from './phone-api.js';
-import { verifyInitData } from './telegram-auth.js';
+import { verifyInitData, verifyLogin } from './telegram-auth.js';
 
 export interface ServerOptions extends PhoneApiOptions {
   botToken: string;
@@ -91,13 +91,21 @@ function listener(api: Api, { staticDir, health = () => ({ works: true, waitsFor
 /** Until the bot has its memory, the screens are there, and whatever needs the bot has to wait a moment. */
 export const startingUp = (staticDir: string): RequestListener => listener(async (_, res) => json(res, 503, { error: 'starting' }), { staticDir });
 
-export function miniApp(o: ServerOptions): RequestListener {
+/** Opened inside Telegram, a page has Telegram's start data. Opened in the phone's browser, it has what Telegram has added to its address. */
+function signIn(headers: IncomingHttpHeaders, botToken: string) {
+  const login = headers['x-telegram-login'];
+  const byLogin = login !== undefined;
+  return { byLogin, ...(byLogin ? verifyLogin(String(login), botToken) : verifyInitData(String(headers['x-telegram-init-data'] ?? ''), botToken)) };
+}
+
+export function phoneServer(o: ServerOptions): RequestListener {
   const limiter = o.limiter ?? new Limiter(60, 60_000);
   const routes = phoneApi(o);
 
   const api: Api = async (req, res, path) => {
-    const auth = verifyInitData(String(req.headers['x-telegram-init-data'] ?? ''), o.botToken);
-    if (!auth.ok) return json(res, 401, { error: auth.reason });
+    const auth = signIn(req.headers, o.botToken);
+    // With the way back to the chat, where a new sign-in is to be had.
+    if (!auth.ok) return json(res, 401, { error: auth.reason, bot: o.botName?.() });
     const userId = auth.user.id;
     if (!limiter.take(userId)) return json(res, 429, { error: 'too-many-requests' });
     o.onHere?.(userId);
@@ -108,10 +116,12 @@ export function miniApp(o: ServerOptions): RequestListener {
     const route = routes[`${req.method} ${id ? `/api/order/:id${act}` : path}`];
     if (!route) return json(res, 404, { error: 'not-found' });
     const body = req.method === 'POST' ? await bodyOf(req) : {};
-    json(res, ...(await route({ userId, body, id, languageTag: auth.user.language_code, zone, signedAgo: Date.now() - auth.authDate * 1000 })));
+    // What Telegram adds to an address says nothing of a language. Then it is the browser's.
+    const languageTag = auth.user.language_code ?? req.headers['accept-language'];
+    json(res, ...(await route({ userId, body, id, languageTag, zone, byLogin: auth.byLogin, signedAgo: Date.now() - auth.authDate * 1000 })));
   };
 
   return listener(api, o);
 }
 
-export const createMiniAppServer = (o: ServerOptions) => createServer(miniApp(o));
+export const createPhoneServer = (o: ServerOptions) => createServer(phoneServer(o));

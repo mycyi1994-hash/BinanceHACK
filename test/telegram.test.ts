@@ -69,11 +69,11 @@ const refusal = (method: string, { text, parse_mode, reply_markup }: any): Answe
   return why ? { ok: false, error_code: 400, description: `Bad Request: ${why}` } : undefined;
 };
 
-function setup(o: { store?: Store; miniAppUrl?: string; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
+function setup(o: { store?: Store; appUrl?: string; miniApp?: boolean; mode?: 'practice' | 'live'; limiter?: Limiter; operator?: Operator; onHere?: (userId: number) => void; apartMs?: number; answer?: (method: string, payload: any, nth: number) => Answer | undefined } = {}) {
   const store = o.store ?? new Store();
   const prices = new MadeUpPrices();
-  const engine = new Engine({ store, sealer: new Sealer(), chain: chainOf(SNAPSHOT), prices, mode: o.mode ?? 'practice', miniAppUrl: o.miniAppUrl });
-  const { bot, send, announce, idle, moved } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, miniAppUrl: o.miniAppUrl?.replace(/\/$/, ''), onHere: o.onHere, apartMs: o.apartMs ?? 0 });
+  const engine = new Engine({ store, sealer: new Sealer(), chain: chainOf(SNAPSHOT), prices, mode: o.mode ?? 'practice', appUrl: o.appUrl });
+  const { bot, send, announce, idle, moved } = createBot('1:TEST', engine, store, { botInfo: BOT as never, limiter: o.limiter, operator: o.operator, appUrl: o.appUrl?.replace(/\/$/, ''), miniApp: o.miniApp ?? true, onHere: o.onHere, apartMs: o.apartMs ?? 0 });
   /** Something arrives from Telegram, and everything it leads to is done. */
   const hear = async (update: unknown) => {
     await bot.handleUpdate(update as never);
@@ -95,7 +95,7 @@ function setup(o: { store?: Store; miniAppUrl?: string; mode?: 'practice' | 'liv
 }
 
 describe('a Telegram that does not answer', () => {
-  it('is waited for twenty seconds, and as long again as it was asked to hold the line', async () => {
+  it('is waited for twenty seconds, and as long again as it was asked to hold the line. After that a minute, because it may only be slow', async () => {
     // Takes every question and says nothing.
     const silent = createServer(() => undefined).listen(0, '127.0.0.1');
     await once(silent, 'listening');
@@ -110,6 +110,9 @@ describe('a Telegram that does not answer', () => {
       ask(bot.api.getUpdates({ timeout: 30 }));
       await vi.advanceTimersByTimeAsync(120_000);
       expect(ended).toEqual({ 'No answer within 20 seconds': 20, 'No answer within 50 seconds': 50 });
+      ask(bot.api.sendMessage(5, 'x'));
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(ended['No answer within 60 seconds']).toBe(180);
     } finally {
       vi.useRealTimers();
       silent.closeAllConnections();
@@ -153,7 +156,7 @@ describe('a Telegram that does not take a message at once', () => {
     expect(reports).toEqual([expect.stringContaining('A message could not be answered')]);
   });
 
-  it('is asked again after as long as it says itself, unless that is longer than a minute', async () => {
+  it('is asked again after as long as it says itself. What the bot says by itself does not wait longer than a minute here', async () => {
     vi.useFakeTimers();
     const wait = async (seconds: number, by: 'send' | 'announce') => {
       const bot = setup({ answer: (m, _p, nth) => (m === 'sendMessage' && nth === 0 ? flood(seconds) : undefined) });
@@ -163,18 +166,18 @@ describe('a Telegram that does not take a message at once', () => {
     };
     expect(await wait(5, 'send')).toEqual(['done', 'sendMessage 0', 'sendMessage 5']);
     expect(await wait(5, 'announce')).toEqual([true, 'sendMessage 0', 'sendMessage 5']);
-    expect(await wait(90, 'send')).toEqual(['given up', 'sendMessage 0']);
+    expect(await wait(90, 'send')).toEqual(['done', 'sendMessage 0', 'sendMessage 90']);
     expect(await wait(90, 'announce')).toEqual(['given up', 'sendMessage 0']);
     // "After 0 seconds" is not taken at its word, or the bot would ask all the time.
     expect(await wait(0, 'send')).toEqual(['done', 'sendMessage 0', 'sendMessage 1']);
   });
 
-  it('is given up after a minute as well when it asks to wait again and again, or does not say for how long', async () => {
+  it('is given up after a quarter of an hour when it asks to wait again and again, and after a minute when it does not say for how long', async () => {
     vi.useFakeTimers();
-    for (const [no, asked] of [[flood(35), [0, 35]], [{ ok: false, error_code: 429, description: 'Too Many Requests' } as Answer, [0, 1, 4, 13, 40]]] as const) {
+    for (const [no, asked] of [[flood(35), Array.from({ length: 26 }, (_, i) => i * 35)], [{ ok: false, error_code: 429, description: 'Too Many Requests' } as Answer, [0, 1, 4, 13, 40]]] as const) {
       const { send, calls } = setup({ answer: (m) => (m === 'sendMessage' ? no : undefined) });
       const said = send(5, [{ text: 'a' }]).catch(() => 'given up');
-      await vi.advanceTimersByTimeAsync(300_000);
+      await vi.advanceTimersByTimeAsync(1000_000);
       expect(await said).toBe('given up');
       expect(when(calls)).toEqual(asked.map((s) => `sendMessage ${s}`));
     }
@@ -313,7 +316,7 @@ describe('telegram wiring', () => {
   const ROOM = [0, 38, 18, 12, 8, 6];
 
   it.each(['en', 'ko'])('shows no screen that Telegram would refuse or cut off, and none without a way on: all of them, tapped through (%s)', async (lang) => {
-    const { hear, calls, store, engine } = setup({ mode: 'live', miniAppUrl: 'https://example.test', limiter: new Limiter(100_000, 1) });
+    const { hear, calls, store, engine } = setup({ mode: 'live', appUrl: 'https://example.test', limiter: new Limiter(100_000, 1) });
     store.update(5, (u) => (u.account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 }));
     engine.see(5, lang);
     await engine.onStart(5, 'practice');
@@ -352,7 +355,7 @@ describe('telegram wiring', () => {
   }, 20_000);
 
   it('greets with a picture where there is an address to fetch it from, and the picture goes when the message becomes another', async () => {
-    const { hear, sent } = setup({ miniAppUrl: 'https://example.test/' });
+    const { hear, sent } = setup({ appUrl: 'https://example.test/' });
     for (const lang of ['en', 'ko']) {
       await hear(tap(`lang:${lang}`));
       expect(sent().at(-1)!.payload.link_preview_options).toEqual({ url: `https://example.test/hello-${lang}.jpg`, prefer_large_media: true, show_above_text: true });
@@ -363,7 +366,7 @@ describe('telegram wiring', () => {
   });
 
   it('opens the phone for a real account and for approval when a mini app address is set', async () => {
-    const { hear, store, buttons } = setup({ miniAppUrl: 'https://example.test/', mode: 'live' });
+    const { hear, store, buttons } = setup({ appUrl: 'https://example.test/', mode: 'live' });
     await hear(text('/start'));
     expect(buttons()[1]).toEqual({ text: 'Open a real account', web_app: { url: 'https://example.test/?screen=create' } });
     store.update(5, (u) => {
@@ -376,6 +379,54 @@ describe('telegram wiring', () => {
     expect(buttons()[0].web_app.url).toMatch(/^https:\/\/example\.test\/\?order=[A-Za-z0-9_-]+$/);
     await hear(text('deposit'));
     expect(buttons()[0]).toEqual({ text: 'Open the deposit screen', web_app: { url: 'https://example.test/?screen=deposit' }, style: 'primary' });
+  });
+
+  describe('as an ordinary bot, whose screens open in the phone’s browser', () => {
+    const ordinary = (o: Parameters<typeof setup>[0] = {}) => setup({ appUrl: 'https://example.test', miniApp: false, mode: 'live', ...o });
+
+    it('has no trace of a Mini App: its buttons ask Telegram to sign the person in on the page', async () => {
+      const { hear, buttons, calls, bot } = ordinary();
+      await hear(text('/start'));
+      expect(buttons().find((b) => b.login_url)).toMatchObject({ text: 'Open a real account', login_url: { url: 'https://example.test/?screen=create' } });
+      await hear(tap('practice:on', 100));
+      await hear(text('buy 10 pepe'));
+      expect(buttons()[0]).toEqual({ text: 'Approve in my wallet', login_url: { url: expect.stringMatching(/^https:\/\/example\.test\/\?order=/) }, style: 'success' });
+      await hear(text('/start', { lang: 'ko' }));
+      await setProfile(bot);
+      // The button next to the message box shows the commands. One that opens a page is a Mini App, too.
+      expect(calls.filter((c) => c.method === 'setChatMenuButton').map((c) => c.payload)).toEqual([{ menu_button: { type: 'commands' } }]);
+      expect(JSON.stringify(calls)).not.toContain('web_app');
+    });
+
+    it('answers all the same while Telegram does not know its address, and says to whoever runs it what is missing', async () => {
+      const reports: string[] = [];
+      const strange = (method: string, payload: any): Answer | undefined =>
+        /^(sendMessage|editMessageText)$/.test(method) && JSON.stringify(payload.reply_markup ?? '').includes('login_url') ? { ok: false, error_code: 400, description: 'Bad Request: BOT_DOMAIN_INVALID' } : undefined;
+      const { hear, buttons, sent } = ordinary({ operator: new Operator(1, async (_, said) => void reports.push(said)), answer: strange });
+      await hear(text('/start'));
+      expect(sent().map((c) => c.payload.text)).toEqual(Array(2).fill(expect.stringContaining('Everyone sees the trade')));
+      expect(buttons().find((b) => b.url)).toEqual({ text: 'Open a real account', url: 'https://example.test/?screen=create' });
+      expect(reports).toEqual([expect.stringMatching(/\/setdomain.*https:\/\/example\.test/)]);
+      // The message whose button was pressed is changed that way, too, and not written a second time.
+      const before = sent().length;
+      await hear(tap('menu', 100));
+      expect(sent().slice(before).map((c) => c.method)).toEqual(['editMessageText', 'editMessageText']);
+    });
+
+    it('takes back the buttons that it had as a Mini App', async () => {
+      const store = new Store();
+      const inside = setup({ appUrl: 'https://example.test', store });
+      await inside.hear(text('/start', { lang: 'ko' }));
+      expect(store.user(5)).toMatchObject({ buttonLang: 'ko', buttonUrl: 'https://example.test' });
+      const now = ordinary({ store });
+      await now.moved();
+      expect(now.calls.filter((c) => c.method === 'setChatMenuButton').map((c) => c.payload)).toEqual([{ chat_id: 5 }]);
+      expect(store.user(5).buttonLang).toBeUndefined();
+      now.calls.length = 0;
+      await now.moved();
+      await now.hear(text('menu'));
+      expect(now.calls.map((c) => c.method)).not.toContain('setChatMenuButton');
+    });
   });
 
   it('stays silent in groups', async () => {
@@ -392,6 +443,15 @@ describe('telegram wiring', () => {
     expect(said).toHaveLength(4);
     expect(said[0]).toContain('<code>5</code>');
     expect(said[3]).toContain('a lot at once');
+  });
+
+  it('stops the spinning of a button for whoever presses a few times too many, and not for somebody who never stops', async () => {
+    const { hear, calls } = setup({ limiter: new Limiter(3, 3_600_000) });
+    const answered = () => calls.filter((c) => c.method === 'answerCallbackQuery').length;
+    for (let i = 0; i < 13; i++) await hear(tap('menu'));
+    expect(answered()).toBe(13);
+    for (let i = 0; i < 200; i++) await hear(tap('menu'));
+    expect(answered()).toBeLessThan(30);
   });
 
   it('gives the totals to whoever runs the bot, and to nobody else', async () => {
@@ -465,7 +525,7 @@ describe('telegram wiring', () => {
 
   it('names the wallet button in the person’s language, once', async () => {
     const here: number[] = [];
-    const { hear, calls, store } = setup({ miniAppUrl: 'https://example.test', onHere: (id) => void here.push(id) });
+    const { hear, calls, store } = setup({ appUrl: 'https://example.test', onHere: (id) => void here.push(id) });
     const named = () => calls.filter((c) => c.method === 'setChatMenuButton');
     await hear(text('/start', { lang: 'ko' }));
     await hear(text('/start', { lang: 'ko' }));
@@ -475,7 +535,7 @@ describe('telegram wiring', () => {
     expect(named().at(-1)!.payload.menu_button.text).toBe('Wallet');
     expect(store.user(5).buttonLang).toBe('en');
     expect(here).toEqual([5, 5, 5]);
-    const english = setup({ miniAppUrl: 'https://example.test' });
+    const english = setup({ appUrl: 'https://example.test' });
     await english.hear(text('/start'));
     expect(english.calls.some((c) => c.method === 'setChatMenuButton')).toBe(false);
   });
@@ -484,7 +544,7 @@ describe('telegram wiring', () => {
     const [OLD, NEW] = ['https://old.test', 'https://new.test'];
     /** Three people have a button of their own. The third has gone back to English, and a fourth never had one. */
     const before = async () => {
-      const w = setup({ miniAppUrl: OLD });
+      const w = setup({ appUrl: OLD });
       await w.hear(text('/start', { lang: 'ko' }));
       for (const id of [6, 7, 8]) w.engine.see(id, 'en');
       for (const [id, lang] of [[6, 'ko'], [7, 'en']] as const) w.store.update(id, (x) => void Object.assign(x, { lang, buttonLang: lang, buttonUrl: OLD }));
@@ -493,7 +553,7 @@ describe('telegram wiring', () => {
     const buttonsOf = (w: ReturnType<typeof setup>) => w.calls.filter((c) => c.method === 'setChatMenuButton').map((c) => [c.payload.chat_id, c.payload.menu_button.text, c.payload.menu_button.web_app.url]);
 
     it('is made anew for everybody, also for those who write nothing, once', async () => {
-      const w = setup({ miniAppUrl: NEW, store: await before() });
+      const w = setup({ appUrl: NEW, store: await before() });
       await w.moved();
       const all = [[5, '지갑', `${NEW}/`], [6, '지갑', `${NEW}/`], [7, 'Wallet', `${NEW}/`]];
       expect(buttonsOf(w)).toEqual(all);
@@ -503,7 +563,7 @@ describe('telegram wiring', () => {
     });
 
     it('is made anew with the next word of somebody, too', async () => {
-      const w = setup({ miniAppUrl: NEW, store: await before() });
+      const w = setup({ appUrl: NEW, store: await before() });
       await w.hear(text('/start', { lang: 'ko' }));
       expect(buttonsOf(w)).toEqual([[5, '지갑', `${NEW}/`]]);
     });
@@ -511,7 +571,7 @@ describe('telegram wiring', () => {
     it('is not held up by a chat that is closed, and waits for those who have blocked the bot', async () => {
       const store = await before();
       store.update(7, (x) => (x.blocked = true));
-      const w = setup({ miniAppUrl: NEW, store, answer: (method, p) => (method === 'setChatMenuButton' && p.chat_id === 5 ? { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } : undefined) });
+      const w = setup({ appUrl: NEW, store, answer: (method, p) => (method === 'setChatMenuButton' && p.chat_id === 5 ? { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } : undefined) });
       await w.moved();
       expect(buttonsOf(w).map(([id]) => id)).toEqual([5, 6]);
       expect(store.user(6).buttonUrl).toBe(NEW);
@@ -519,14 +579,14 @@ describe('telegram wiring', () => {
     });
 
     it('is tried again later when Telegram does not answer', async () => {
-      const w = setup({ miniAppUrl: NEW, store: await before(), answer: (method, _, nth) => (method === 'setChatMenuButton' && nth === 1 ? { ok: false, error_code: 502, description: 'Bad Gateway' } : undefined) });
+      const w = setup({ appUrl: NEW, store: await before(), answer: (method, _, nth) => (method === 'setChatMenuButton' && nth === 1 ? { ok: false, error_code: 502, description: 'Bad Gateway' } : undefined) });
       await expect(w.moved()).rejects.toThrow('Bad Gateway');
       await w.moved();
       expect(buttonsOf(w).map(([id]) => id)).toEqual([5, 6, 6, 7]);
     });
 
     it('does not bring somebody back who is forgotten in the meantime', async () => {
-      const w = setup({ miniAppUrl: NEW, store: await before() });
+      const w = setup({ appUrl: NEW, store: await before() });
       const going = w.moved();
       w.store.remove(6);
       await going;
@@ -536,7 +596,7 @@ describe('telegram wiring', () => {
   });
 
   it('gives the wallet button its first name back when somebody is forgotten, and meets them anew with their next word', async () => {
-    const { hear, calls, store, engine, sent } = setup({ miniAppUrl: 'https://example.test' });
+    const { hear, calls, store, engine, sent } = setup({ appUrl: 'https://example.test' });
     await hear(text('/start', { lang: 'ko' }));
     await hear(text('/forget', { lang: 'ko' }));
     // Both arrive at once, and the price list or the chain may take a moment: still one after the other.
@@ -666,6 +726,7 @@ describe('telegram wiring', () => {
       'as a numbered list of the editor': of({ rich_message: inBlocks({ type: 'list', items: words.split(' ').map((w, i) => ({ label: `${i + 1}.`, blocks: [{ type: 'paragraph', text: w }] })) }) }),
       'as a table of the editor': of({ rich_message: inBlocks({ type: 'table', cells: [0, 6, 12, 18].map((at) => words.split(' ').slice(at, at + 6).map((text) => ({ text, align: 'left', valign: 'top' }))) }) }),
       'folded away in the editor': of({ rich_message: inBlocks({ type: 'details', summary: 'open me', blocks: [{ type: 'paragraph', text: words }] }) }),
+      'on the line that folds something away': of({ rich_message: inBlocks({ type: 'details', summary: words, blocks: [] }) }),
       'in a changed message of the editor': { update_id: updateId++, edited_message: { ...of({ rich_message: inBlocks({ type: 'paragraph', text: words }) }).message, message_id: 78, edit_date: 1 } },
       'as a list to tick off': of({ checklist: { title: 'my words', tasks: words.split(' ').map((text, id) => ({ id, text })) } }),
       'as a poll': of({ poll: { id: 'x', question: 'which?', options: words.split(' ').map((text) => ({ persistent_id: text, text, voter_count: 0 })) } }),
@@ -692,7 +753,7 @@ describe('telegram wiring', () => {
     await bot.handleUpdate(text('balance') as never);
     await bot.handleUpdate(text(seedToWords(newSeed())) as never);
     await new Promise((ok) => setTimeout(ok, 5));
-    expect(calls.map((c) => c.method)).toEqual(['sendChatAction', 'deleteMessage']);
+    expect(calls.map((c) => c.method)).toEqual(['deleteMessage']);
     free();
     await idle();
     expect(calls.filter((c) => c.method === 'sendMessage')).toHaveLength(2);
@@ -753,9 +814,8 @@ describe('telegram wiring', () => {
     const { hear, sent, calls } = setup();
     await hear(text('/start practice'));
     calls.length = 0;
-    const order = (coin: string, message_id: number) => ({ message_id, rich_message: inBlocks({ type: 'heading', size: 1, text: [{ type: 'bold', text: 'buy' }, ' 10 ', { type: 'italic', text: coin }] }) });
+    const order = (coin: string, message_id: number) => ({ message_id, rich_message: inBlocks({ type: 'heading', size: 1, text: [{ type: 'bold', text: 'b' }, 'uy 10 ', { type: 'italic', text: coin }] }) });
     await hear(of(order('pepe', 71)));
-    expect(calls[0]).toMatchObject({ method: 'sendChatAction', payload: { action: 'typing' } });
     expect(sent().at(-1)!.payload.text).toMatch(/PEPE/);
     const corrected = { update_id: updateId++, edited_message: { ...of(order('cake', 71)).message, edit_date: 1 } };
     await hear(corrected);
@@ -789,18 +849,20 @@ describe('telegram wiring', () => {
     expect(quiet.sent()).toEqual([]);
   });
 
-  it('shows that the answer to a button is on its way, unless it is there at once', async () => {
+  it('shows that an answer is on its way, unless it is there at once', async () => {
     const { hear, calls, engine } = setup();
-    await hear(tap('menu'));
+    for (const ask of [tap('menu'), text('menu')]) await hear(ask);
     expect(calls.map((c) => c.method)).not.toContain('sendChatAction');
+    const [press, type] = [engine.onButton.bind(engine), engine.onText.bind(engine)];
+    const later = () => new Promise((ok) => setTimeout(ok, 1000));
+    engine.onButton = async (...a) => (await later(), press(...a));
+    engine.onText = async (...a) => (await later(), type(...a));
     calls.length = 0;
-    const press = engine.onButton.bind(engine);
-    engine.onButton = async (...a) => (await new Promise((ok) => setTimeout(ok, 700)), press(...a));
-    await hear(tap('menu'));
-    expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'sendChatAction', 'editMessageText']);
+    for (const ask of [tap('menu'), text('menu')]) await hear(ask);
     // Not once more afterwards.
-    await new Promise((ok) => setTimeout(ok, 600));
-    expect(calls).toHaveLength(3);
+    await later();
+    expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'sendChatAction', 'editMessageText', 'sendChatAction', 'sendMessage']);
+    expect(calls[1].payload).toEqual({ chat_id: 5, action: 'typing' });
   });
 
   it('lets what can wait arrive without a sound', async () => {
@@ -837,7 +899,7 @@ describe('what the bot sends on its own', () => {
   });
 
   it('turns the order’s own message into “on its way” and then into the result', async () => {
-    const { hear, send, engine, store, calls, buttons } = setup({ miniAppUrl: 'https://example.test', mode: 'live' });
+    const { hear, send, engine, store, calls, buttons } = setup({ appUrl: 'https://example.test', mode: 'live' });
     engine.see(5, 'en');
     store.update(5, (u) => {
       u.account = { payAddress: 'x', depositAddress: `0x${'b'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 };

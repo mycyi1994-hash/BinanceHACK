@@ -9,9 +9,9 @@ import { Engine, type Reply } from '../src/bot/engine.js';
 import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { type ServerOptions, createMiniAppServer } from '../src/bot/server.js';
+import { type ServerOptions, createPhoneServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData } from '../src/bot/telegram-auth.js';
+import { signInitData, signLogin } from '../src/bot/telegram-auth.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
@@ -26,16 +26,16 @@ import { receipt, told } from './told.js';
 
 const BOT_TOKEN = '123456:TEST-TOKEN';
 /** So many questions the server under test takes from one person. */
-const MOST = 100;
+const MOST = 110;
 
-describe('mini app server', () => {
+describe('the server behind the phone screens', () => {
   const store = new Store();
   const sealer = new Sealer();
   const sent: Array<{ userId: number; replies: Reply[] }> = [];
   const marks: Mark[] = [{ at: Date.now() - 60_000, total: 11_650, there: { USDT: 1840 } }, { at: Date.now(), total: 11_659, there: { USDT: 1840, NVDAB: 11 } }];
   const looked: string[][] = [];
   const engine = new Engine({
-    store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', crowd: { marks },
+    store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://example.test', crowd: { marks },
     lookUp: async (hash, mine) => (looked.push([hash, ...mine]), false),
   });
   const changed: number[] = [];
@@ -50,12 +50,14 @@ describe('mini app server', () => {
     mode: 'live',
     staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
     tell: (userId, replies) => void (replies.length && sent.push({ userId, replies })),
+    say: (userId, reply) => void sent.push({ userId, replies: [reply] }),
+    botName: () => 'AnomaEASYbot',
     onChanged: (userId) => void changed.push(userId),
     onTrouble: (what) => void trouble.push(what),
     payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
     limiter: new Limiter(MOST, 3_600_000),
   };
-  const server = createMiniAppServer(options);
+  const server = createPhoneServer(options);
   let base = '';
   const as = (userId: number, language_code = 'en', signedAt = Date.now()) => ({ 'x-telegram-init-data': signInitData({ id: userId, language_code }, BOT_TOKEN, Math.floor(signedAt / 1000)), 'content-type': 'application/json' });
   const call = async (userId: number, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -107,6 +109,45 @@ describe('mini app server', () => {
     expect(JSON.stringify(a.body)).not.toContain(Buffer.from(a.keyring.authorityKeyPair.privateKey).toString('hex'));
     expect(sent.at(-1)).toMatchObject({ userId: 7 });
     expect(sent.at(-1)!.replies[0].text).toContain('Your account is open (step 1 of 3)');
+  });
+
+  it('shows an account to nobody’s chat from a page in the browser without the digits that stand in that chat', async () => {
+    const HIM = 171;
+    // What Telegram adds to an address says nothing of a language, so the browser's is taken.
+    await fetch(`${base}/api/settings`, { method: 'POST', headers: { 'x-telegram-login': signLogin({ id: HIM }, BOT_TOKEN), 'accept-language': 'ko-KR,ko;q=0.9,en;q=0.8' }, body: '{}' });
+    expect(store.user(HIM).lang).toBe('ko');
+    /** Somebody has pressed a button of the bot, and Telegram has opened the browser and signed them in there. */
+    const page = async (path: string, body?: object, signedAt = Date.now()) => {
+      const headers = { 'x-telegram-login': signLogin({ id: HIM, first_name: 'M' }, BOT_TOKEN, Math.floor(signedAt / 1000)), 'content-type': 'application/json' };
+      const res = await fetch(`${base}/api/${path}`, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
+      return [res.status, (await res.json()) as any];
+    };
+    const digits = () => /<code>(\d{4})<\/code>/.exec(sent.findLast((x) => x.userId === HIM)!.replies[0].text)![1];
+    const not = (d: string) => String((Number(d) + 1) % 10_000).padStart(4, '0');
+    expect((await page('me'))[1]).toMatchObject({ bot: 'AnomaEASYbot', hasAccount: false });
+    const mine = account().body;
+    expect(await page('account', mine)).toEqual([401, { error: 'no-code' }]);
+    expect(await page('code', {})).toEqual([200, { ok: true }]);
+    const first = digits();
+    expect(await page('account', { ...mine, code: not(first) })).toEqual([401, { error: 'wrong-code' }]);
+    expect(store.user(HIM).account).toBeUndefined();
+    // They count however old the sign-in is, as long as it is good at all.
+    expect(await page('account', { ...mine, code: first }, Date.now() - 5 * 3600_000)).toEqual([200, { ok: true }]);
+    expect(store.user(HIM).account!.payAddress).toBe(mine.payAddress);
+    // The same account once more needs none. Another one needs new ones: these have done what they were for.
+    expect(await page('account', mine)).toEqual([200, { ok: true, known: true }]);
+    const other = account().body;
+    expect(await page('account', { ...other, replace: true, code: first })).toEqual([401, { error: 'no-code' }]);
+    // Three wrong ones, and the right ones are good no more either.
+    await page('code', {});
+    const second = digits();
+    for (const error of ['wrong-code', 'wrong-code', 'no-code', 'no-code']) expect(await page('account', { ...other, replace: true, code: not(second) })).toEqual([401, { error }]);
+    expect(await page('account', { ...other, replace: true, code: second })).toEqual([401, { error: 'no-code' }]);
+    // Five in an hour. And inside Telegram, where no link of somebody else's can sign in, there are none.
+    for (const status of [200, 200, 200, 429]) expect((await page('code', {}))[0]).toBe(status);
+    expect(await call(HIM, 'code', {})).toEqual({ status: 409, body: { error: 'not-needed' } });
+    // A sign-in of yesterday is refused, with the way back to the chat, where a new one is to be had.
+    expect((await page('me', undefined, Date.now() - 25 * 3600_000))[1]).toEqual({ error: 'expired', bot: 'AnomaEASYbot' });
   });
 
   it('accepts the same account again quietly, and a different one only when the phone says "replace"', async () => {
@@ -263,6 +304,20 @@ describe('mini app server', () => {
     expect(await take(7, id, { id: 'three', instead: ['two'] })).toEqual(taken);
     await say(7, id, { id: 'two', state: 'done' });
     expect(await take(7, id, { id: 'three' })).toEqual(taken);
+  });
+
+  it('has written down that it gave an order away, or that the phone hands something over, before the phone hears its yes', async () => {
+    const written = vi.spyOn(store, 'settle');
+    onTestFinished(() => written.mockRestore());
+    const id = await ordered(7, 'buy 3 pepe');
+    await take(7, id);
+    expect(written).toHaveBeenCalledTimes(1);
+    const own = word(7, { id: 'own-step', paid: { symbol: 'USDT', amount: 2 }, got: { symbol: 'PEPE', amount: 1 }, leaves: 2.03 });
+    for (const [state, times] of [['handed', 2], ['going', 2]] as const) {
+      await call(7, 'sync', { ...own, state });
+      expect(written).toHaveBeenCalledTimes(times);
+    }
+    for (const step of [`try-${id}`, 'own-step']) await call(7, step === 'own-step' ? 'sync' : `order/${id}/result`, { ...(step === 'own-step' ? own : ofOrder(7, id, {})), state: 'failed' });
   });
 
   it('gives an order to a second try of the same page although it never heard that the first came to nothing', async () => {
@@ -573,7 +628,7 @@ describe('mini app server', () => {
 
   /** The same server with something changed, for as long as `use` needs it. */
   const with_ = async (change: Partial<ServerOptions>, use: (base: string) => Promise<void>) => {
-    const other = createMiniAppServer({ ...options, ...change });
+    const other = createPhoneServer({ ...options, ...change });
     await new Promise<void>((ok) => other.listen(0, ok));
     try {
       await use(`http://127.0.0.1:${(other.address() as AddressInfo).port}`);
@@ -726,7 +781,7 @@ describe('mini app server', () => {
     expect((await fetch(`${base}/api/gas`, { method: 'POST', body: '{}' })).status).toBe(401);
     expect(gasAsked).toHaveLength(2);
 
-    const plain = createMiniAppServer({ ...options, payGas: undefined });
+    const plain = createPhoneServer({ ...options, payGas: undefined });
     await new Promise<void>((ok) => plain.listen(0, ok));
     const at = `http://127.0.0.1:${(plain.address() as AddressInfo).port}/api`;
     expect(await (await fetch(`${at}/me`, { headers: as(91) })).json()).toMatchObject({ paysGas: false });
@@ -771,7 +826,7 @@ describe('what the phone does with an order from the chat', () => {
     const w = await chatOf();
     const said: Reply[] = [];
     const trouble: string[] = [];
-    const server = createMiniAppServer({
+    const server = createPhoneServer({
       engine: w.engine, store: w.store, botToken: BOT_TOKEN, mode: 'live', staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
       tell: (_, replies) => void said.push(...replies), onTrouble: (what) => void trouble.push(what),
     });

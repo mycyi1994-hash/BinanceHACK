@@ -10,7 +10,7 @@ const ME = { id: 1, is_bot: true, first_name: 'Played' };
 const update = (update_id: number) => ({ update_id });
 
 /** A Telegram that gives these answers one after another, and then holds the line open. */
-function setup(answers: Partial<Record<'getMe' | 'deleteWebhook' | 'getUpdates', unknown[]>>, handle: (id: number) => void = () => undefined, firstPauseMs = 0.01) {
+function setup(answers: Partial<Record<'getMe' | 'deleteWebhook' | 'getUpdates', unknown[]>>, handle: (id: number) => void = () => undefined, firstPauseMs = 0.01, doubtMs?: number) {
   const asked: Array<[method: string, about?: any]> = [];
   const ending = new AbortController();
   let settled = () => {};
@@ -28,7 +28,7 @@ function setup(answers: Partial<Record<'getMe' | 'deleteWebhook' | 'getUpdates',
   const bot: any = { api: { getMe: (signal: AbortSignal) => getMe(undefined, signal), deleteWebhook: say('deleteWebhook', true), getUpdates: say('getUpdates', []) }, handleUpdate: async ({ update_id }: any) => handle(update_id) };
   const log: string[] = [];
   const seen = { ready: 0, twin: 0, trouble: [] as unknown[] };
-  const over = listen(bot, { stop: ending.signal, onReady: () => (seen.ready += 1), onTwin: () => (seen.twin += 1), onTrouble: (e) => seen.trouble.push(e), log: (line) => log.push(line), firstPauseMs });
+  const over = listen(bot, { stop: ending.signal, onReady: () => (seen.ready += 1), onTwin: () => (seen.twin += 1), onTrouble: (e) => seen.trouble.push(e), log: (line) => log.push(line), firstPauseMs, doubtMs });
   return { bot, asked, log, seen, through, over, stop: () => ending.abort() };
 }
 const many = (n: number, what: unknown) => Array(n).fill(what);
@@ -110,7 +110,16 @@ describe('listening to Telegram', () => {
 
   it.each([401, 404])('ends when Telegram does not know the token (%i)', async (code) => {
     await expect(setup({ getMe: [away, refused(code)] }).over).rejects.toThrow('Telegram rejected BOT_TOKEN');
-    await expect(setup({ getUpdates: [[update(1)], refused(code)] }).over).rejects.toThrow('Telegram rejected BOT_TOKEN');
+    // One that it has known is taken back only when it is refused for a while.
+    await expect(setup({ getUpdates: [[update(1)], ...many(9, refused(code))] }, undefined, 1, 5).over).rejects.toThrow('Telegram rejected BOT_TOKEN');
+  });
+
+  it('does not believe one wrong word about a token that it has used', async () => {
+    const { through, stop, over, log } = setup({ getUpdates: [[update(1)], refused(401, 'Unauthorized'), refused(404, 'Not Found'), []] });
+    await through;
+    expect(log).toEqual([expect.stringContaining('Telegram does not answer'), 'Telegram answers again.']);
+    stop();
+    await over;
   });
 
   it('can be told to stop at any moment', async () => {

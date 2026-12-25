@@ -19,7 +19,7 @@ import { addressOf } from '../pair';
 import { isUnsure } from '../purse';
 import { type Look, arrived, botWatches, sourcesOf } from '../session';
 import { state, t } from '../state';
-import { inTelegram } from '../telegram';
+import { withBot } from '../telegram';
 import { raw } from '../trouble';
 import { bar, blank, coin, disc, esc, flat, group, icon, label, leg, open, pill, sentences, wait, whenOf } from '../ui';
 import { about, titleOf } from './records';
@@ -174,7 +174,7 @@ function line(picture: string, what: string, when: string, more: string[], clue?
 }
 
 /** Whether the bot can read the record of the last trade for this person, so that no node hears from this phone. */
-const botLooks = () => inTelegram && botWatches();
+const botLooks = () => withBot && botWatches();
 
 /** Right below the last trade: whoever doubts it can have its public record searched for their own address. */
 function lookup({ hash }: Step, f: Findings): string {
@@ -198,7 +198,7 @@ type Helper = keyof ReturnType<typeof t>['eye']['helpers'];
 /** The ones that are no strangers: what the services behind this app get to see. Each in one line, and the rest of it on a sheet. */
 function helpers(): string {
   const w = t().eye;
-  const list: Helper[] = [...(inTelegram && (state.practice || botWatches()) ? ['bot' as const] : []), ...(inTelegram ? ['telegram' as const] : []), 'anomaPay', 'nodes'];
+  const list: Helper[] = [...(withBot && (state.practice || botWatches()) ? ['bot' as const] : []), ...(withBot ? ['telegram' as const] : []), 'anomaPay', 'nodes'];
   return `<h2 class="part">${w.more}</h2>${group(list.map((x) => `<button class="row" data-do="helper" data-with="${x}"><span><b>${w.helpers[x].who}</b><small>${w.helpers[x].short}</small></span>${icon('chev', 18)}</button>`))}`;
 }
 export function helperSheet(which: string): void {
@@ -349,7 +349,7 @@ export function foretell(past: Step[], plan: Pick<Step, 'kind' | 'paid' | 'got'>
   const unreal = practice ? say.unreal(since) : '';
   const better = betterThan(verdict);
   // The bot can only count for somebody whose account it watches, and it needs to be asked once.
-  const canWait = inTelegram && botWatches() && !state.me?.waiting;
+  const canWait = withBot && botWatches() && !state.me?.waiting;
   const [head, why] = say.short(verdict);
   return {
     html: `<button class="short" data-do="explain">${way.length ? meter(level) : ''}<span>${unreal && `<small>${unreal}</small>`}<b data-level="${level}">${head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,

@@ -106,7 +106,7 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
   // ---------- the bot ----------
   let store = new Store();
   const sealer = new Sealer();
-  const started = () => new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+  const started = () => new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://example.test', now: () => now });
   let engine = started();
   engine.see(1, 'en');
   engine.onAccount(1, account);

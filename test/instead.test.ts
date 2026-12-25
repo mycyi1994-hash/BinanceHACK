@@ -78,7 +78,7 @@ describe('an answer typed in place of a press', () => {
   });
 
   it('is no approval on the web page either, where the button needs no phone', async () => {
-    const w = await chatOf('en', { miniAppUrl: undefined });
+    const w = await chatOf('en', { appUrl: undefined });
     await w.press('practice:on');
     const [card] = await w.say('buy 10 pepe');
     const [approve] = buttons(card);

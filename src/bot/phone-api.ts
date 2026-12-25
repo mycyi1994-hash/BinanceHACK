@@ -7,6 +7,7 @@ import { type Leg, isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
 import { isRule } from '../core/rules.js';
+import { Codes } from './codes.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
 import type { Records, UserRecord } from './records.js';
@@ -22,6 +23,8 @@ export interface Question {
   /** The language of the person's Telegram, and their phone's time zone. */
   languageTag?: string;
   zone?: string;
+  /** The page was opened in the phone's browser: then its address may have come from somebody else, see codes.ts. */
+  byLogin?: boolean;
   /** How long ago Telegram signed who this is, in milliseconds. */
   signedAgo: number;
 }
@@ -32,6 +35,10 @@ export interface PhoneApiOptions {
   mode: 'practice' | 'live';
   /** Writes into the person's chat. The phone does not wait for that: what it asked for is done by then. */
   tell: (userId: number, replies: Reply[]) => void;
+  /** The same for something that is of no use later: it is not kept and not tried again. */
+  say?: (userId: number, reply: Reply) => void;
+  /** The bot's name in Telegram, for the way back to its chat. */
+  botName?: () => string | undefined;
   /** Something changed in the hidden account or is about to, so read it from the chain again. */
   onChanged?: (userId: number) => void;
   /** There is a gas helper: pays the one network fee of this deposit address. True: the BNB is on its way, or there already. */
@@ -40,7 +47,8 @@ export interface PhoneApiOptions {
 
 /**
  * To put an account behind a chat, or to take it away, needs a signature that is not older than
- * this. The start data is good for a day otherwise, and somebody could have copied it.
+ * this. It is good for a day otherwise, and somebody could have copied it. In the phone's browser
+ * the digits from the chat take its place.
  */
 const FRESH_MS = 3600_000;
 /** A phone that was off for longer than this has nothing to report that the chain has not told by then. */
@@ -103,7 +111,9 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
   return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, viewKeys } : undefined;
 }
 
-export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
+export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, payGas }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
+  const codes = new Codes();
+  store.whenLeaving((userId) => codes.drop(userId));
   const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.why ?? reply.text) }];
   /** An order was closed just now, because of a limit. Its card in the chat must not go on asking for a yes. */
   const closed = (userId: number, id: string, reply: Reply): Answer => {
@@ -113,6 +123,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
 
   const describe = (u: UserRecord) => ({
     mode,
+    bot: botName?.(),
     lang: u.lang ?? null,
     practising: engine.practising(u),
     hasAccount: engine.hasAccount(u),
@@ -204,20 +215,35 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       return me(userId);
     },
 
+    // In front of the next one, where the page is open in the phone's browser.
+    'POST /api/code': (q) => {
+      if (!q.byLogin) return [409, { error: 'not-needed' }];
+      meet(q);
+      const digits = codes.make(q.userId);
+      if (!digits) return [429, { error: 'too-many-requests' }];
+      say?.(q.userId, engine.codeFor(q.userId, digits));
+      return [200, { ok: true }];
+    },
+
     // The phone brings the account that the person wants looked after. A different one than so far is
     // taken only when they chose that on the phone, after a warning there: the bot stops watching the
     // old account then (its money stays where its own key is).
     'POST /api/account': (q) => {
-      const { userId, body, signedAgo } = q;
+      const { userId, body, byLogin, signedAgo } = q;
       if (mode === 'practice') return [409, { error: 'practice-only' }];
       const account = accountOf(body);
       if (!account) return [400, { error: 'invalid-account' }];
-      if (signedAgo > FRESH_MS && !engine.isWatched(userId, tailOf(account.payAddress))) return [401, { error: 'expired' }];
+      const isNew = !engine.isWatched(userId, tailOf(account.payAddress));
+      const code = isNew && byLogin ? codes.check(userId, stringOf(body.code, 10)) : 'right';
+      if (code !== 'right') return [401, { error: code === 'wrong' ? 'wrong-code' : 'no-code' }];
+      if (isNew && !byLogin && signedAgo > FRESH_MS) return [401, { error: 'expired' }];
       meet(q);
       const taken = engine.onAccount(userId, account, { swap: body.replace === true, backedUp: body.backedUp === true });
       if ('known' in taken) return [200, { ok: true, known: true }];
       if ('other' in taken) return [409, { error: 'account-exists', payAddress: taken.other }];
+      codes.drop(userId);
       tell(userId, taken.say);
+      store.settle();
       onChanged?.(userId);
       return [200, { ok: true }];
     },
@@ -235,6 +261,8 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       const other = word && elsewhere(q);
       if (other) return other;
       if (word) engine.onStep(q.userId, word);
+      // Without this word the chat would ask of the person's own trade whether it was them.
+      if (word?.state === 'handed') store.settle();
       onChanged?.(q.userId);
       return [200, { ok: true }];
     },
@@ -317,6 +345,8 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       const no = engine.takeOrder(q.userId, q.id, word);
       if (typeof no === 'string') return [409, { error: no }];
       if (no) return closed(q.userId, q.id, no.refused);
+      // From this yes on the money is on its way. A bot that is killed now must still know that it gave the order away.
+      store.settle();
       onChanged?.(q.userId);
       return [200, { ok: true }];
     }),

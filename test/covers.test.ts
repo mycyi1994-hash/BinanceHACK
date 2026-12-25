@@ -256,7 +256,7 @@ describe('a moment in the chat', () => {
     expect(text).toContain(`First time: <tg-time unix="${NINE}" format="Dt">Dec 22, 09:00 UTC</tg-time>, or up to an hour later.`);
     expect(text).toContain('I count in UTC until you have opened the wallet once. After that I count in your own time.');
     // Without a wallet to open there is nothing to promise.
-    const alone = await chatOf('en', { miniAppUrl: undefined, mode: 'practice' });
+    const alone = await chatOf('en', { appUrl: undefined, mode: 'practice' });
     await alone.engine.onText(7, 'practice');
     expect(await plan(alone)).not.toContain('I count in UTC');
   });

@@ -27,7 +27,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   const chain = structuredClone(chainOf(SNAPSHOT));
   const store = new Store();
   const prices = new MadeUpPrices();
-  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, random: () => 0, ...extra });
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', appUrl: 'https://example.test/', now: () => now, random: () => 0, ...extra });
   const account = new PlayedAccount(() => now);
   const look = () => engine.onBalances(7, ...account.look());
   /** Person 7 has an account with 100 USDT and this in it. */
@@ -326,7 +326,7 @@ describe('practice with a coin that cannot be traded at the moment', () => {
     const all = store.user(7).practice!.positions.length;
     const [none] = await engine.onText(7, 'sell');
     expect([all, none.text, labels(none)]).toEqual([1, expect.stringContaining('What you have cannot be sold through me right now'), ['Open my wallet', '← Menu']]);
-    const bare = setup({ mode: 'practice', miniAppUrl: undefined });
+    const bare = setup({ mode: 'practice', appUrl: undefined });
     bare.engine.see(7, 'en');
     await bare.engine.onButton(7, 'practice:on');
     await bare.engine.practiceTrade(7, 'buy', 'PEPE', 20);

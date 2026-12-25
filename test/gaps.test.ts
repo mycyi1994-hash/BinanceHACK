@@ -30,7 +30,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
     troubledSince: undefined as number | undefined,
   };
   const trouble: string[] = [];
-  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, random: () => 0, onTrouble: (what) => void trouble.push(what), ...extra });
+  const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', appUrl: 'https://example.test/', now: () => now, random: () => 0, onTrouble: (what) => void trouble.push(what), ...extra });
   /** Somebody with a real account who has bought these coins for 10 USDT each. */
   const person = async (id: number, ...symbols: string[]) => {
     const seed = newSeed();

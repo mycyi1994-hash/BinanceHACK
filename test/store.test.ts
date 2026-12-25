@@ -107,7 +107,7 @@ describe('what lies on the disk', () => {
     const account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: 'x', createdAt: 1 };
     writeFileSync(file, JSON.stringify({ users: { 5: { ...person, account }, 6: person }, orders: { a: { id: 'a', userId: 5, side: 'buy', symbol: 'PEPE', sellAmount: '10', expected: '1', status: 'pending', createdAt: now, expiresAt: now + 60_000 } } }));
     const store = new Store(file);
-    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
+    const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://example.test', now: () => now });
     engine.see(5, 'en');
     for (const said of ['menu', 'balance', 'limits', 'alerts', 'plans', 'eye', 'deposit', 'withdraw', 'sell', 'buy 10 pepe', 'cancel', 'practice']) expect(text(await engine.onText(5, said)), said).not.toMatch(/undefined|NaN|null/);
     expect(text(await engine.onText(5, 'limits'))).toContain('Alert when a coin you bought rises: +50%');
@@ -145,6 +145,89 @@ describe('what lies on the disk', () => {
     expect([kept(), told.length]).toEqual(['ko', 3]);
   });
 
+  it('says once that it is written again after the disk took nothing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    writingTakes(5);
+    const file = newFile();
+    const store = saved(file);
+    const told: string[] = [];
+    Object.assign(store, { onTrouble: () => told.push('trouble'), onBetter: () => told.push('better') });
+    rmSync(dirname(file), { recursive: true });
+    store.update(77001, (u) => (u.lang = 'en'));
+    await vi.advanceTimersByTimeAsync(125_000);
+    expect(told.splice(0)).toEqual(['trouble', 'trouble', 'trouble']);
+    mkdirSync(dirname(file));
+    await vi.advanceTimersByTimeAsync(60_000);
+    for (const lang of ['ko', 'en'] as const) store.update(77001, (u) => (u.lang = lang)), await vi.advanceTimersByTimeAsync(60_000);
+    expect(told).toEqual(['better']);
+  });
+
+  it('is written at once when somebody acts on it, and the copy next to it is as new as its last renewal', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const file = newFile();
+    const store = saved(file);
+    const lang = (f: string) => JSON.parse(readFileSync(f, 'utf8')).users['77001']?.lang;
+    store.update(77001, (u) => (u.lang = 'en'));
+    expect(lang(file)).toBe('ko');
+    store.settle();
+    expect(lang(file)).toBe('en');
+    // The copy is from the start, when nobody was there yet.
+    expect(lang(`${file}.bak`)).toBeUndefined();
+    store.copy();
+    writeFileSync(file, '');
+    expect(new Store(file).user(77001).lang).toBe('en');
+  });
+
+  it('holds nothing any more of somebody who left, also when the bot was killed while it renewed the copy', () => {
+    const file = newFile();
+    saved(file);
+    copyFileSync(file, `${file}.bak.tmp`);
+    new Store(file).remove(77001);
+    expect(nextTo(file)).toEqual(['store.json', 'store.json.bak']);
+    expect(allOf(file)).not.toContain('77001');
+  });
+
+  it('tells from when it dates, so that what was done while nobody could tell the bot is known as such', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.UTC(2026, 11, 25, 8) });
+    const MINUTE = 60_000;
+    const file = newFile();
+    const first = saved(file);
+    const from = Date.now();
+    // It has never been off. And a bot that keeps nothing knows nothing of it.
+    for (const store of [first, new Store()]) expect(store.wasOff(from)).toBe(false);
+    vi.setSystemTime(from + 180 * MINUTE);
+    const next = new Store(file);
+    // Half a minute before the end the phone may have had no answer any more.
+    for (const [at, off] of [[-2, false], [-0.5, true], [0, true], [90, true], [180, true], [180.5, true], [182, false]] as const) expect(next.wasOff(from + at * MINUTE), `${at}`).toBe(off);
+    // A bot that has nothing to do still writes down that it is there, so that this holds after a sudden end as well.
+    vi.setSystemTime(from + 300 * MINUTE);
+    next.stamp();
+    vi.advanceTimersByTime(60_000);
+    expect(JSON.parse(readFileSync(file, 'utf8')).savedAt).toBeGreaterThanOrEqual(from + 300 * MINUTE);
+    // An older copy that somebody has put back was written before that.
+    copyFileSync(file, `${file}.old`);
+    vi.setSystemTime(from + 1000 * MINUTE);
+    next.flush();
+    copyFileSync(`${file}.old`, file);
+    vi.setSystemTime(from + 1001 * MINUTE);
+    const back = new Store(file);
+    expect([back.wasOff(from + 290 * MINUTE), back.wasOff(from + 500 * MINUTE), back.user(77001).lang]).toEqual([false, true, 'ko']);
+    // An earlier version did not write down when it was.
+    const { savedAt, ...before } = JSON.parse(readFileSync(file, 'utf8'));
+    expect(savedAt).toBe(from + 1001 * MINUTE);
+    writeFileSync(file, JSON.stringify(before));
+    expect(new Store(file).wasOff(Date.now())).toBe(false);
+  });
+
+  it('may hold an entry that is none: everybody else is there all the same', () => {
+    const file = newFile();
+    saved(file);
+    const data = JSON.parse(readFileSync(file, 'utf8'));
+    const broken = [null, 'x', 5].map((practice, i) => ({ ...data.users['77001'], id: 3 + i, practice }));
+    writeFileSync(file, JSON.stringify({ ...data, users: { 1: null, 2: 'x', ...Object.fromEntries(broken.map((u) => [u.id, u])), ...data.users } }));
+    expect(new Store(file).users().map((u) => [u.id, u.practice])).toEqual([[3, undefined], [4, undefined], [5, undefined], [77001, undefined]]);
+  });
+
   it('is written less often when writing takes long, so that the bot can answer in between', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     writingTakes(100);
@@ -176,7 +259,7 @@ describe('a file that cannot be read', () => {
     new Store(file, sealer);
     const [first, store] = [damage(file), new Store(file, sealer)];
     expect(store.user(77001).lang).toBe('ko');
-    expect(store.notice).toMatch(/^store\.json is damaged\. I went on with the copy from the last start, .* kept as store\.json\.damaged-/);
+    expect(store.notice).toMatch(/^store\.json is damaged\. I went on with the copy next to it, .* kept as store\.json\.damaged-/);
     const second = damage(file);
     // They are told apart by the time.
     await new Promise((ok) => setTimeout(ok, 5));
@@ -193,7 +276,7 @@ describe('a file that cannot be read', () => {
     rmSync(file);
     const store = new Store(file);
     expect(store.user(77001).lang).toBe('ko');
-    expect(store.notice).toBe('store.json is gone. I went on with the copy from the last start, so what people told me after that is lost.');
+    expect(store.notice).toBe('store.json is gone. I went on with the copy next to it, which is a day old at most, so what people told me since is lost.');
     expect(nextTo(file)).toEqual(['store.json', 'store.json.bak']);
   });
 
@@ -240,7 +323,7 @@ describe('what a person wants gone', () => {
     const file = newFile();
     const open = () => {
       const store = new Store(file);
-      return { store, engine: new Engine({ store, sealer: key, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test' }) };
+      return { store, engine: new Engine({ store, sealer: key, chain, prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://example.test' }) };
     };
     const first = open();
     for (const id of [HER, 88002]) first.engine.see(id, 'en');

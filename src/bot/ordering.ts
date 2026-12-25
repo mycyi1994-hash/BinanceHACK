@@ -65,7 +65,7 @@ interface Onlooker {
   allTheSame(u: UserRecord, practice: boolean, paid: number, got: number): string;
 }
 export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
-  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, miniAppUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, appUrl, money, mostFor, noPrice, practising, priceOf, roomFor, screen, some, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -135,7 +135,7 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
     const c = coin(u, order.symbol);
     const [gives, brings] = [Number(order.sellAmount), Number(order.expected)];
     const have = money(u, order.practice === true).positions.find((p) => p.symbol === order.symbol)?.amount ?? gives;
-    const text = order.side === 'buy' ? w.buyCard(c, gives, brings, gives / brings, Boolean(miniAppUrl)) : w.sellCard(c, gives, gives / have, brings, changeOf(brings, order.cost), Boolean(miniAppUrl));
+    const text = order.side === 'buy' ? w.buyCard(c, gives, brings, gives / brings, Boolean(appUrl)) : w.sellCard(c, gives, gives / have, brings, changeOf(brings, order.cost), Boolean(appUrl));
     return orderCard(u, order, first + text + last);
   }
 
@@ -149,7 +149,7 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
   function typedYes(u: UserRecord): Reply {
     const w = words(u);
     const order = store.pending(u.id).findLast((o) => clock() <= o.expiresAt);
-    return order ? cardOf(u, order, `${w.typedYes(miniAppUrl ? w.b.approveOnPhone : w.b.approve)}\n\n`) : { text: w.typedYesTo, buttons: [toMenu(u)] };
+    return order ? cardOf(u, order, `${w.typedYes(appUrl ? w.b.approveOnPhone : w.b.approve)}\n\n`) : { text: w.typedYesTo, buttons: [toMenu(u)] };
   }
 
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
@@ -319,10 +319,11 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
    * `cost`: what the coins of a sale had cost.
    * `first`: what to know about the public record is said once, and not below every trade.
    * `fee`: of a practice trade, in the coin that was given. A real one is told on the phone, before the yes and after it.
-   * `elsewhere`: neither the chat nor the phone has told of it. So the bot asks whether it was the
-   * person at all. What was given is then only known together with AnomaPay's fee.
+   * `elsewhere`: neither the chat nor the phone has told of it, or could not because the bot was off.
+   * So it asks whether it was the person at all. What was given is then only known together with
+   * AnomaPay's fee.
    */
-  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { fee?: number; first?: boolean; hash?: string; cost?: number; elsewhere?: boolean }): Reply {
+  function done(u: UserRecord, side: 'buy' | 'sell', symbol: string, given: number, received: number, o: { fee?: number; first?: boolean; hash?: string; cost?: number; elsewhere?: 'unheard' | 'off' }): Reply {
     const w = words(u);
     const practice = o.fee !== undefined;
     const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
@@ -330,8 +331,8 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
     const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
     const receipt = `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice, o.first, allTheSame(u, practice, given, received))}${side === 'buy' && o.first ? w.watched(u.rules.stopLossPct, u.rules.takeProfitPct) : ''}`;
     return {
-      text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash && o.first ? `\n\n${w.recordNote}` : ''),
-      buttons: receiptButtons(u, o.hash, o.elsewhere, side === 'buy' && !o.elsewhere ? symbol : undefined),
+      text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line, o.elsewhere === 'off') : receipt) + (o.hash && o.first ? `\n\n${w.recordNote}` : ''),
+      buttons: receiptButtons(u, o.hash, !!o.elsewhere, side === 'buy' && !o.elsewhere ? symbol : undefined),
       // An alarm rings, however late it comes.
       ...(o.elsewhere && { quiet: false }),
     };

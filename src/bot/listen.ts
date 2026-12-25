@@ -12,6 +12,8 @@ export const HOLD_S = 30;
 export const pauseAfter = (failed: number, firstMs = 1_000): number => Math.min(30_000, firstMs * 2 ** (failed - 1));
 /** After so many refusals in a row, about a minute, a second program is not just on its way out. */
 const TWIN_STAYS = 7;
+/** A token that Telegram has known counts as taken back only after it was refused for so long: the wallet's pages end with the bot. */
+const DOUBT_MS = 15 * 60_000;
 
 export interface Listening {
   /** Ends it, also in the middle of a question or a pause. */
@@ -25,13 +27,18 @@ export interface Listening {
   log?: (line: string) => void;
   /** The pause before the second try. */
   firstPauseMs?: number;
+  /** So long a token that was good may be refused before it counts as taken back. */
+  doubtMs?: number;
 }
 
 /** Ends when told to. Throws only when Telegram does not know the token. */
-export async function listen(bot: Bot, { stop, onReady, onTrouble, onTwin, log = console.log, firstPauseMs }: Listening): Promise<void> {
+export async function listen(bot: Bot, { stop, onReady, onTrouble, onTwin, log = console.log, firstPauseMs, doubtMs = DOUBT_MS }: Listening): Promise<void> {
   const signal = stop as unknown as Parameters<Bot['api']['getMe']>[0];
 
   let failed = 0;
+  /** Whether Telegram has known the token, and since when it does not any more. */
+  let known = false;
+  let doubted: number | undefined;
   /** Asks until there is an answer. None if it is told to stop first. */
   const answerTo = async <T>(question: () => Promise<T>): Promise<T | undefined> => {
     while (!stop.aborted) {
@@ -39,11 +46,15 @@ export async function listen(bot: Bot, { stop, onReady, onTrouble, onTwin, log =
         const answer = await question();
         if (failed) log('Telegram answers again.');
         failed = 0;
+        doubted = undefined;
         return answer;
       } catch (e) {
         if (stop.aborted) break;
         const { error_code: code, parameters } = e instanceof GrammyError ? e : { error_code: 0, parameters: undefined };
-        if (code === 401 || code === 404) throw new Error('Telegram rejected BOT_TOKEN. Copy the token again from @BotFather.');
+        if (code === 401 || code === 404) {
+          doubted ??= performance.now();
+          if (!known || performance.now() - doubted > doubtMs) throw new Error('Telegram rejected BOT_TOKEN. Copy the token again from @BotFather.');
+        } else doubted = undefined;
         failed += 1;
         if (failed === 1) log(code === 409 ? 'Another program is listening with this BOT_TOKEN. Waiting for it to stop.' : `Telegram does not answer: ${reasonOf(e)} Trying again.`);
         if (failed === TWIN_STAYS && code === 409) onTwin();
@@ -56,6 +67,7 @@ export async function listen(bot: Bot, { stop, onReady, onTrouble, onTwin, log =
   const me = await answerTo(() => bot.api.getMe(signal));
   if (!me) return;
   bot.botInfo = me;
+  known = true;
   onReady?.();
   await answerTo(() => bot.api.deleteWebhook({}, signal));
   let offset = 0;

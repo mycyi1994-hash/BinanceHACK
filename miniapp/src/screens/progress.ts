@@ -9,7 +9,7 @@ import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
 import { seenOf } from '../pair';
 import type { Stage } from '../purse';
 import { state, t } from '../state';
-import { inTelegram } from '../telegram';
+import { withBot } from '../telegram';
 import { aftermath, priceGone } from '../trouble';
 import { coin, disc, dotted, leg, note, pill, remark, sentences, topRow } from '../ui';
 import { home } from './home';
@@ -82,8 +82,8 @@ function onItsWay(j: Job): void {
     // Pretend money is there in a few seconds.
     if (j.practice) return '';
     if (j.told === undefined) return `<p class="said center">${sentences(w.stay)}</p>`;
-    if (!isNoted(j) && !(inTelegram && j.told)) return remark('alert', w.unkept, 'warn');
-    return note('bell', inTelegram && j.told ? w.closeChat : w.closeWeb) + pill(way.id, way.text, 'soft');
+    if (!isNoted(j) && !(withBot && j.told)) return remark('alert', w.unkept, 'warn');
+    return note('bell', withBot && j.told ? w.closeChat : w.closeWeb) + pill(way.id, way.text, 'soft');
   };
   const draw = () => {
     if (j.end) return outcome();

@@ -9,7 +9,7 @@ import type { Purse } from './purse';
 import { PHONE, type PhoneWords } from './texts';
 import type { Wallet } from './wallet';
 
-/** What the bot knows about the person. Only inside Telegram. */
+/** What the bot knows about the person, where there is one behind this page. */
 export interface Me {
   mode: 'practice' | 'live';
   /** Nothing as long as the bot does not know this person. */

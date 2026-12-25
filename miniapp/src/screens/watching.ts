@@ -1,11 +1,13 @@
 // Which account the bot watches. Its view-only keys show everything that ever happens in it, to the
 // bot and to whoever that Telegram account belongs to. So the screens here say whose it is, and ask.
 import { shortAddress } from '../../../src/core/format';
-import { type Screen, back, go, hasBelow, needsArrow, restart, show, turnInto } from '../nav';
-import { leaveUnlinked, linkBot, notWatched, otherWatched } from '../session';
+import { log } from '../log';
+import { type Screen, back, go, hasBelow, needsArrow, restart, show, toast, turnInto } from '../nav';
+import { askForDigits, leaveUnlinked, linkBot, needsDigits, notWatched, otherWatched } from '../session';
 import { state, t } from '../state';
-import { telegramUser } from '../telegram';
-import { esc, facts, group, icon, kv, note, pill, remark, topRow } from '../ui';
+import { buzz, telegramUser } from '../telegram';
+import { explain, isTrouble, raw } from '../trouble';
+import { esc, facts, group, icon, kv, note, pill, remark, sentences, topRow } from '../ui';
 import { restore } from './backup';
 import { home } from './home';
 
@@ -36,21 +38,84 @@ export const chooseAccount = (next?: Screen): Screen => () => {
     <div class="foot">${pill('restore', w.restore)}${pill('use', w.use, 'soft')}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
+    if (needsDigits) return turnInto(typeDigits(true, next));
     await linkBot(true);
     if (page.live) goOn(next);
   });
+};
+
+/** What stands at the top right after something was done with the account, and below it the head of what comes next. */
+const after = (just: string | undefined, head: string): string =>
+  just ? `<div class="gotten"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1></div><h2 class="part">${head}</h2>` : `<h1>${head}</h1>`;
+
+const DIGITS = 4;
+/** The last step to it, in the phone's browser: the digits that the bot has just written into the chat, see `needsDigits`. */
+export const typeDigits = (replace: boolean, next?: Screen, just?: string): Screen => () => {
+  const w = t().known;
+  const page = show(`${topRow({ back: needsArrow() })}${after(just, w.digits)}<p class="sub">${sentences(w.digitsSub)}</p>
+    <label class="digits"><input id="digits" inputmode="numeric" autocomplete="one-time-code" maxlength="${DIGITS}" aria-label="${w.digits}" aria-describedby="hint"><span id="tiles" aria-hidden="true"></span></label>
+    <p id="hint" class="hint" role="alert"></p>
+    <div class="stack">${remark('alert', w.digitsNone)}</div>
+    <div class="foot">${pill('anew', w.digitsAgain, 'soft')}${pill('no', t().later, 'bare')}</div>`);
+  const field = page.el<HTMLInputElement>('digits');
+  const draw = (busy = false) => {
+    page.fill('tiles', Array.from({ length: DIGITS }, (_, i) => `<i${i === Math.min(field.value.length, DIGITS - 1) ? ' class="at"' : ''}>${field.value[i] ?? ''}</i>`).join(''));
+    page.el('tiles').toggleAttribute('data-busy', busy);
+    field.readOnly = busy;
+  };
+  /** Begins with empty tiles, and says why. */
+  const again = (why = '') => {
+    field.value = '';
+    draw();
+    page.fill('hint', why);
+  };
+  const ask = async (why?: string) => {
+    again(why);
+    await askForDigits();
+  };
+  const failed = (e: unknown) => {
+    log(`digits: ${raw(e)}`);
+    buzz('error');
+    again(explain(e, state.lang));
+  };
+  field.addEventListener('input', async () => {
+    field.value = field.value.replace(/\D/g, '');
+    page.fill('hint', '');
+    draw(field.value.length === DIGITS);
+    if (field.value.length < DIGITS) return;
+    try {
+      const how = await linkBot(replace, field.value);
+      if (!page.live) return;
+      buzz('success');
+      if (how === 'other') turnInto(chooseAccount(next));
+      else goOn(next);
+    } catch (e) {
+      if (!page.live) return;
+      failed(e);
+      field.focus({ preventScroll: true });
+      // Guessed at too often, or too old: the bot writes new ones by itself.
+      if (isTrouble(e, 'digitsOver')) askForDigits().catch(failed);
+    }
+  });
+  page.on('anew', async () => {
+    await ask();
+    if (page.live) toast(w.digitsSent);
+  });
+  page.on('no', () => goOn(just ? next : undefined));
+  ask().catch(failed);
 };
 
 /** The bot could watch the account on this phone and does not. `just`: what was done with that account a moment ago. */
 export const askToWatch = (next?: Screen, just?: string): Screen => () => {
   const w = t().known;
   const theirs = otherWatched();
-  const page = show(`${topRow({ back: needsArrow() })}${just ? `<div class="gotten"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1></div><h2 class="part">${w.askHead}</h2>` : `<h1>${w.askHead}</h1>`}
+  const page = show(`${topRow({ back: needsArrow() })}${after(just, w.askHead)}
     ${facts([['bell', w.tells, w.tellsSub], ['eye', w.sees, w.seesSub], ['lock', w.never, w.neverSub]])}
     <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), theirs ? kv(w.theirs, shortAddress(theirs)) : ''])}${theirs ? `<p class="said">${w.askInstead}</p>` : ''}${whose()}</div>
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
     // Both accounts stand on this screen, and what happens to the other one.
+    if (needsDigits) return turnInto(typeDigits(!!theirs, next));
     const how = await linkBot(!!theirs);
     if (page.live) how === 'other' ? turnInto(chooseAccount(next)) : goOn(next);
   });

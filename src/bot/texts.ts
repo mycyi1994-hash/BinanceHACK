@@ -133,6 +133,10 @@ const en = {
   weekPassed: '⏩ <b>A week has passed</b>, in practice only.\n\n',
   practiceToppedUp: (money: number) => `You now have ${held.cash(money)} pretend USDT.`,
   practiceOff: 'Practice is off. Your pretend money stays where it is: send <code>practice</code> to go back.',
+  code: (digits: string) =>
+    `🔗 <b>Your number</b>: <code>${digits}</code>\n\n` +
+    'Type it on the page that you have just opened from this chat. That connects the account there with this chat. The number is good for ten minutes.\n\n' +
+    'If you have not opened a page just now, do nothing.',
   accountOpen:
     '✅ <b>Your account is open (step 1 of 3)</b>\n\n' +
     'The key that moves money is on this phone and nowhere else. I hold view-only keys. They show me everything that happens in this account, so I can warn you in time, but I can never spend your money.\n\n' +
@@ -244,9 +248,10 @@ const en = {
       'You can close the wallet meanwhile. I will tell you here when it is done.',
     where:
       '<b>Who can use it?</b>\n\nAdults (18+), for personal use, wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.\n\n' +
-      'Nobody asks for a name, an email or papers.',
+      'Nobody asks for a name, an email or papers.\n\n' +
+      'Telegram allows bots like me as long as their screens open in the phone’s browser and not inside Telegram.',
     gone:
-      '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. Your 24 words open the same account in any browser, without me. Without them it would be out of reach, because inside Telegram only this bot can get at the key on your phone.\n\n' +
+      '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. Your 24 words open the same account in any browser, without me. Without them it would be out of reach, because only a page that I open can get at the key on your phone.\n\n' +
       'If AnomaPay stops: nobody can trade or take money out until it runs again. In November 2026 it froze accounts for a time while a fault was being repaired. Put in only what you can wait for.',
     stocks:
       '<b>Are the stock tokens real shares?</b>\n\nNot the share itself: what you hold is a token. Anoma says that each is backed by one real share, kept by a custodian.\n\n' +
@@ -335,13 +340,15 @@ const en = {
   cashLeft: (fee: string, money: number) => `\nAnomaPay fee: ${cover(fee)}\nLeft to spend: ${cover(have(money))}`,
   /** What everybody can read of it. `first`: the first trade there is. What an ordinary bot would have shown, and how long a real trade takes, is worth a line that time only. */
   inPublic: (practice: boolean, first = false, still = '') => `\n\n👁️ ${practice ? 'What others would see of a real trade' : 'What others see'}\n<blockquote>Coin, amount, time: public\nTrader: ${bar('hidden')}${first ? '\nAn ordinary bot: your address' : ''}</blockquote>${still}${first && practice ? `\n<i>${SHARED.en.shortened}</i>` : ''}`,
-  /** Above the button that opens the record. */
   /** Above the button that opens a chart. */
   chartNote: '<i>If you open the chart, DexScreener sees your IP address and which coin you look at.</i>',
+  /** Above the button that opens the record. */
   recordNote: '<i>If you open the public record, BscScan sees your IP address and which trade you look at.</i>',
   /** Nobody has told of this trade. What was paid is only known together with AnomaPay’s fee then. */
-  elsewhere: (side: 'buy' | 'sell', r: RecordLine) => `❓ <b>A ${side === 'buy' ? 'purchase' : 'sale'} was made. Was that you?</b>\n${cover(swapOf(r))} (fee included)\n\n${en.notThroughMe}`,
-  swapped: (r: RecordLine) => `❓ <b>Coins were swapped. Was that you?</b>\n${cover(swapOf(r))} (fee included)\n\n${en.notThroughMe}`,
+  elsewhere: (side: 'buy' | 'sell', r: RecordLine, off: boolean) => `❓ <b>A ${side === 'buy' ? 'purchase' : 'sale'} was made${off ? ' while I was off' : ''}. Was that you?</b>\n${cover(swapOf(r))} (fee included)\n\n${off ? en.whileOff : en.notThroughMe}`,
+  swapped: (r: RecordLine, off: boolean) => `❓ <b>Coins were swapped${off ? ' while I was off' : ''}. Was that you?</b>\n${cover(swapOf(r))} (fee included)\n\n${off ? en.whileOff : en.notThroughMe}`,
+  /** The bot was not there when it was done, so it knows no better than anybody whether that was the person. */
+  whileOff: 'I was not running at that time, so your wallet could not tell me about it. If that was you, all is well. <b>If not, press the button below.</b>',
   notThroughMe: 'This was done with your account but not through me, perhaps on another device. If that was you, all is well. <b>If not, press the button below at once.</b>',
   wasMe: 'All right. I keep watching.',
   notMe: `⚠️ <b>Then somebody else knows your 24 words. Move your money now.</b>\n\n${MOVE_AWAY.en()}`,
@@ -357,8 +364,8 @@ const en = {
     { price: 'To tell you about gain and loss, I count it as bought at the price of this moment.', name: 'I could not get a price for it just now, so I cannot tell you about gain and loss.', nothing: 'I cannot say what it is called, how much it is or what it is worth. If you do not know where it came from, leave it alone.' }[known],
   sentOut: (what: string, open: boolean) =>
     `✅ <b>Your payment went through</b>\n${cover(cap(esc(what)))}\n\n👁️ ${open ? 'A stranger can see the amount and the address it went to. No record says that it came from you, but if the amount matches a deposit or a sale of yours, they can guess.' : 'A stranger cannot see who paid whom, or how much.'}`,
-  leftUnasked: (what: string) =>
-    `⚠️ <b>Did you send this money?</b>\n\n${cover(cap(esc(what)))} left your hidden account, and your wallet did not tell me about it. If you sent it yourself, all is well.\n\n<b>If not, somebody else knows your 24 words. Move your money now.</b>\n${MOVE_AWAY.en()}`,
+  leftUnasked: (what: string, off: boolean) =>
+    `${off ? '❓ <b>Money was sent while I was off. Was that you?</b>' : '⚠️ <b>Did you send this money?</b>'}\n\n${cover(cap(esc(what)))} left your hidden account, and your wallet ${off ? 'could not tell me about it' : 'did not tell me about it'}. If you sent it yourself, all is well.\n\n<b>If not, somebody else knows your 24 words. Move your money now.</b>\n${MOVE_AWAY.en()}`,
   waiting: (n: number) =>
     `📥 <b>Your deposit has arrived</b>\n\n${cover(USDT(n))} is still at your deposit address, where everyone can see it. Move it into your hidden account on the next screen.`,
   /** `first`: nothing has ever come in, so that address still has to pay for its one permission. */
@@ -586,6 +593,10 @@ const ko: Words = {
   weekPassed: '⏩ <b>일주일을 건너뛰었습니다.</b> 연습에서만 됩니다.\n\n',
   practiceToppedUp: (money) => `가짜 돈이 ${held.cash(money)} USDT가 됐습니다.`,
   practiceOff: '연습을 끝냈습니다. 가짜 돈은 그대로 두었습니다. <code>연습</code>이라고 보내면 돌아갑니다.',
+  code: (digits) =>
+    `🔗 <b>입력할 숫자</b>: <code>${digits}</code>\n\n` +
+    '방금 이 채팅에서 연 화면에 입력하세요. 그 계좌와 이 채팅이 이어집니다. 10분 동안 쓸 수 있습니다.\n\n' +
+    '방금 연 화면이 없다면 아무것도 하지 마세요.',
   accountOpen:
     '✅ <b>계좌가 생겼습니다 (3단계 중 1단계)</b>\n\n' +
     '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 움직일 수는 없습니다.\n\n' +
@@ -692,9 +703,10 @@ const ko: Words = {
       '그동안 지갑을 닫아도 됩니다. 끝나면 여기로 알려 드립니다.',
     where:
       '<b>누가 쓸 수 있나요?</b>\n\n만 18세 이상이 개인 용도로 쓸 수 있고, AnomaPay가 서비스하는 곳이어야 합니다. 예를 들어 미국에서는 안 됩니다. 연습은 어디서나 됩니다.\n\n' +
-      '이름도, 이메일도, 신분증도 묻지 않습니다.',
+      '이름도, 이메일도, 신분증도 묻지 않습니다.\n\n' +
+      '텔레그램은 저 같은 봇을 허용합니다. 다만 화면이 텔레그램 안이 아니라 폰의 브라우저에서 열려야 합니다.',
     gone:
-      '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 같은 계좌를 엽니다. 단어가 없으면 돈을 꺼낼 수 없습니다. 텔레그램 안에서는 이 봇만 폰에 있는 열쇠를 꺼낼 수 있기 때문입니다.\n\n' +
+      '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 같은 계좌를 엽니다. 단어가 없으면 돈을 꺼낼 수 없습니다. 폰에 있는 열쇠는 제가 여는 화면에서만 꺼낼 수 있기 때문입니다.\n\n' +
       'AnomaPay가 멈추면: 다시 돌 때까지는 아무도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치느라 한동안 계좌를 멈춘 일이 있었습니다. 기다릴 수 있는 돈만 넣으세요.',
     stocks:
       '<b>주식 토큰은 진짜 주식인가요?</b>\n\n주식 그 자체는 아니고, 갖게 되는 것은 토큰입니다. Anoma의 설명으로는 토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다.\n\n' +
@@ -774,8 +786,9 @@ const ko: Words = {
   inPublic: (practice, first = false, still = '') => `\n\n👁️ ${practice ? '진짜 거래였다면 남이 볼 것' : '남이 보는 것'}\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: ${bar('가려짐')}${first ? '\n보통 봇이었다면: 내 지갑 주소' : ''}</blockquote>${still}${first && practice ? `\n<i>${SHARED.ko.shortened}</i>` : ''}`,
   chartNote: '<i>차트를 열면 DexScreener가 IP 주소와 어떤 코인을 봤는지 알게 됩니다.</i>',
   recordNote: '<i>공개 기록을 열면 BscScan이 IP 주소와 어떤 거래를 봤는지 알게 됩니다.</i>',
-  elsewhere: (side, r) => `❓ <b>제가 모르는 ${side === 'buy' ? '구매' : '판매'}가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
-  swapped: (r) => `❓ <b>제가 모르는 거래가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
+  elsewhere: (side, r, off) => `❓ <b>${off ? '제가 꺼져 있는 동안' : '제가 모르는'} ${side === 'buy' ? '구매' : '판매'}가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${off ? ko.whileOff : ko.notThroughMe}`,
+  swapped: (r, off) => `❓ <b>${off ? '제가 꺼져 있는 동안' : '제가 모르는'} 거래가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${off ? ko.whileOff : ko.notThroughMe}`,
+  whileOff: '그때 제가 꺼져 있어서 지갑이 저에게 알리지 못했습니다. 직접 하셨다면 괜찮습니다. <b>아니라면 아래 버튼을 누르세요.</b>',
   notThroughMe: '저를 거치지 않고 이 계좌로 한 거래입니다. 다른 기기에서 하셨을 수 있습니다. 직접 하셨다면 괜찮습니다. <b>아니라면 바로 아래 버튼을 누르세요.</b>',
   wasMe: '알겠습니다. 계속 지켜보겠습니다.',
   notMe: `⚠️ <b>그렇다면 누군가 24개 단어를 알아낸 것입니다. 지금 돈을 옮기세요.</b>\n\n${MOVE_AWAY.ko()}`,
@@ -788,8 +801,8 @@ const ko: Words = {
     `📥 <b>${known === 'nothing' ? '모르는 코인이' : '코인이'} 들어왔습니다</b>\n${cover(esc(what))}\n\n` +
     { price: '손익을 알려 드릴 때는 지금 가격에 산 것으로 셉니다.', name: '지금 가격을 받지 못해서 손익은 알려 드리지 못합니다.', nothing: '이름과 수량, 가격을 제가 알 수 없습니다. 어디서 왔는지 모르는 것이면 그대로 두세요.' }[known],
   sentOut: (what, open) => `✅ <b>보내기가 끝났습니다</b>\n${cover(esc(what))}\n\n👁️ ${open ? '금액과 받은 주소는 남에게 보입니다. 누가 보냈는지는 기록에 없지만, 금액이 앞서 한 입금이나 판매와 맞으면 짐작할 수 있습니다.' : '누가 누구에게 얼마를 보냈는지 남에게 보이지 않습니다.'}`,
-  leftUnasked: (what) =>
-    `⚠️ <b>돈이 나갔습니다. 직접 보내셨나요?</b>\n\n비공개 계좌에서 나간 것: ${cover(esc(what))}. 지갑에서 보냈다는 연락을 받지 못했습니다. 직접 보내셨다면 괜찮습니다.\n\n<b>아니라면 누군가 24개 단어를 알아낸 것입니다. 지금 돈을 옮기세요.</b>\n${MOVE_AWAY.ko()}`,
+  leftUnasked: (what, off) =>
+    `${off ? '❓ <b>제가 꺼져 있는 동안 돈이 나갔습니다. 직접 보내셨나요?</b>' : '⚠️ <b>돈이 나갔습니다. 직접 보내셨나요?</b>'}\n\n비공개 계좌에서 나간 것: ${cover(esc(what))}. ${off ? '그때 제가 꺼져 있어서 지갑이 저에게 알리지 못했습니다.' : '지갑에서 보냈다는 연락을 받지 못했습니다.'} 직접 보내셨다면 괜찮습니다.\n\n<b>아니라면 누군가 24개 단어를 알아낸 것입니다. 지금 돈을 옮기세요.</b>\n${MOVE_AWAY.ko()}`,
   waiting: (n) =>
     `📥 <b>입금한 돈이 도착했습니다</b>\n\n${cover(USDT(n))}가 아직 입금 주소에 있습니다. 누구나 볼 수 있는 곳입니다. 다음 화면에서 비공개 계좌로 옮기세요.`,
   deposit: (first) =>

@@ -1,5 +1,6 @@
 // A screen that says one thing and offers what to do about it: an order that is gone, a step that
 // failed, a phone without the key. And the log, for when something has to be looked into.
+import { botName } from '../bot';
 import { diagnostics } from '../log';
 import { type Page, type Screen, copyText, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { state, t } from '../state';
@@ -45,8 +46,8 @@ export const message = (m: Message): Screen => () => {
 export const broken = (e: unknown, out: Way): Screen =>
   message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, out], log: true });
 
-/** Out of something that began in the chat: back there. In a browser there is no chat behind the page. */
-export const toChat = (): Way => (inTelegram ? { id: 'chat', text: t().receipt.toChat, go: closeApp } : toAccount());
+/** Out of something that began in the chat: back there. From a browser that takes the name of the bot, and without a bot there is no chat behind the page. */
+export const toChat = (): Way => (inTelegram || botName() ? { id: 'chat', text: t().receipt.toChat, go: () => closeApp(botName()) } : toAccount());
 export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: () => restart(home) });
 
 export function logSheet(): void {

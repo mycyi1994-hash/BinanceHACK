@@ -59,6 +59,8 @@ const GATHER_MS = 200;
 const REST = 10;
 /** When the disk takes nothing, it is tried again after so long. */
 const AGAIN_MS = 60_000;
+/** What the phone wanted to say a moment before the end, or right after the start, may not have got through either. */
+const OFF_BY_MS = 60_000;
 
 export class Store extends Records {
   private timer?: ReturnType<typeof setTimeout>;
@@ -67,10 +69,15 @@ export class Store extends Records {
   private outdated = false;
   /** What whoever runs the bot should know about the file as it was found. */
   readonly notice?: string;
+  /** From when what was found in the file dates, and when it was found. */
+  private readonly off?: [from: number, to: number];
   /** Whether the file still is this copy's. One that was stopped for a while wakes up with an old memory, and another copy may have taken over. */
   mine: () => boolean = () => true;
   /** Told when the disk does not take what is to be written. It is tried again every minute. */
   onTrouble: (error: unknown) => void = (e) => console.error('not saved:', e);
+  /** Told when it does again. */
+  onBetter: () => void = () => undefined;
+  private refused = false;
 
   /**
    * `sealer`: what lies on the disk is encrypted with it, so that a copy of the disk tells nobody
@@ -85,11 +92,18 @@ export class Store extends Records {
       const kept = read(file, sealer);
       this.data = kept.data ?? this.data;
       // What an earlier version did not know yet, or kept in another form: one sum for one day.
-      for (const u of this.users()) {
+      for (const [id, u] of Object.entries(this.data.users)) {
+        // What is no entry at all must not keep the bot from starting for everybody else.
+        if (typeof u !== 'object' || u === null) {
+          delete this.data.users[id];
+          continue;
+        }
+        if (typeof u.practice !== 'object' || u.practice === null) delete u.practice;
         u.rules = { ...DEFAULT_RULES, ...u.rules };
         for (const m of [u, u.practice]) if (m && !Array.isArray(m.spent)) m.spent = [];
       }
       this.notice = kept.notice;
+      if (this.data.savedAt) this.off = [this.data.savedAt, Date.now()];
       // Found out now rather than at the first order: this place can be written to.
       this.flush();
       copyFileSync(file, copyOf(file));
@@ -105,6 +119,27 @@ export class Store extends Records {
     this.timer.unref();
   }
 
+  /** Brings the copy up to date that the bot goes on with when the file is damaged. A new one takes the old one's place only once it is complete. */
+  copy(): void {
+    if (!this.file) return;
+    this.flush();
+    copyFileSync(this.file, `${copyOf(this.file)}.tmp`);
+    renameSync(`${copyOf(this.file)}.tmp`, copyOf(this.file));
+  }
+
+  override settle(): void {
+    if (this.timer) this.write();
+  }
+
+  /** Writes down that the bot is still there, although nothing has changed. */
+  stamp(): void {
+    this.save();
+  }
+
+  override wasOff(at: number): boolean {
+    return !!this.off && at > this.off[0] - OFF_BY_MS && at < this.off[1] + OFF_BY_MS;
+  }
+
   /** What was taken out is not to be found on the disk any more either, in no older copy. */
   protected override erase(): boolean {
     this.outdated = true;
@@ -115,8 +150,11 @@ export class Store extends Records {
   private write(): boolean {
     try {
       this.flush();
+      if (this.refused) this.onBetter();
+      this.refused = false;
       return true;
     } catch (e) {
+      this.refused = true;
       this.onTrouble(e);
       this.save(AGAIN_MS);
       return false;
@@ -134,7 +172,7 @@ export class Store extends Records {
     if (!this.mine()) throw new Error('another copy of this bot has taken over');
     const began = performance.now();
     const tmp = `${this.file}.tmp`;
-    const text = JSON.stringify(this.data);
+    const text = JSON.stringify({ ...this.data, savedAt: Date.now() });
     // For this program only, encrypted or not.
     const out = openSync(tmp, 'w', 0o600);
     try {
@@ -146,14 +184,15 @@ export class Store extends Records {
     renameSync(tmp, this.file);
     if (this.outdated) {
       copyFileSync(this.file, copyOf(this.file));
-      for (const old of damagedOnes(this.file)) rmSync(old);
+      // Among them the copy that was being made when the bot was killed.
+      for (const old of [`${copyOf(this.file)}.tmp`, ...damagedOnes(this.file)]) rmSync(old, { force: true });
       this.outdated = false;
     }
     this.gather = Math.max(GATHER_MS, REST * (performance.now() - began));
   }
 }
 
-/** The file as it was at the last start. */
+/** The file as it was at the last start, or a day ago at most. */
 const copyOf = (file: string) => `${file}.bak`;
 /** Files that could not be read any more. They are put aside, one next to the other, because somebody may still get something out of them. */
 const aside = (file: string) => `${file}.damaged-${new Date().toISOString().replace(/[:.]/g, '-')}`;
@@ -185,7 +224,7 @@ function parse(file: string, sealer?: Sealer): Data {
   return data;
 }
 
-/** What is kept: in the file, or if that is damaged or gone, in the copy made at the last start. Nothing if there never was any. */
+/** What is kept: in the file, or if that is damaged or gone, in the copy next to it. Nothing if there never was any. */
 function read(file: string, sealer?: Sealer): { data?: Data; notice?: string } {
   const copy = copyOf(file);
   const there = existsSync(file);
@@ -204,7 +243,7 @@ function read(file: string, sealer?: Sealer): { data?: Data; notice?: string } {
     data = parse(copy, sealer);
   } catch (e) {
     // Starting with an empty memory would write it over what is there, and lose everybody for good.
-    throw new Error(`${file} ${trouble}. The copy from the last start does not help either: ${messageOf(e)}. Set the DATA_KEY they were saved with. If that is set already, repair the file, or move both away to start with an empty memory.`);
+    throw new Error(`${file} ${trouble}. The copy next to it does not help either: ${messageOf(e)}. Set the DATA_KEY they were saved with. If that is set already, repair the file, or move both away to start with an empty memory.`);
   }
   let kept = '';
   if (there) {
@@ -213,5 +252,5 @@ function read(file: string, sealer?: Sealer): { data?: Data; notice?: string } {
     kept = ` The unreadable file is kept as ${basename(put)} until the next time somebody asks to be forgotten.`;
   }
   // The copy has opened with the same key, so it is not the key.
-  return { data, notice: `${basename(file)} ${there ? 'is damaged' : trouble}. I went on with the copy from the last start, so what people told me after that is lost.${kept}` };
+  return { data, notice: `${basename(file)} ${there ? 'is damaged' : trouble}. I went on with the copy next to it, which is a day old at most, so what people told me since is lost.${kept}` };
 }
