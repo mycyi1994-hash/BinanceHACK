@@ -19,7 +19,7 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf } from '
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT } from '../src/core/config.js';
 import { shortAddress, tailOf } from '../src/core/format.js';
-import { heard, listen } from './walk/heard.js';
+import { heard, heardAt, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
@@ -276,7 +276,8 @@ async function proveWords(p: any, press: (what: string) => Promise<unknown> = (w
   await p.locator('.stampmark').waitFor();
   return words;
 }
-const asked = async (p: any) => Number((await p.locator('h1').innerText()).match(/\d+/)![0]);
+/** Before the question stands, for whoever listens, how the last answer was. */
+const asked = async (p: any) => Number((await p.locator('h1').innerText()).match(/\d+/g)!.at(-1));
 /** From the home screen: the 24 words are written down and proved, so that a browser lets money in. */
 async function wordsKept(p: any): Promise<void> {
   await home(p);
@@ -296,7 +297,9 @@ const acts: Record<string, () => Promise<void>> = {
     const p = await stage.phone(newOne());
     await visit(p);
     await p.locator('#open').waitFor();
-    check('welcome: shows the public record with the trader covered, and says it is unofficial', /거래한 사람/.test(await text(p)) && /만든 것이 아닙니다/.test(await text(p)));
+    // Seen, the picture stands above the claim. Heard, it would be a riddle there.
+    const heardFirst: boolean = await p.evaluate("!!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.hero')) & Node.DOCUMENT_POSITION_FOLLOWING)");
+    check('welcome: shows the public record with the trader covered, and says it is unofficial', /거래한 사람/.test(await text(p)) && /만든 것이 아닙니다/.test(await text(p)) && heardFirst, `the claim is heard first: ${heardFirst}`);
     await p.locator('#lang').click();
     await p.getByText('Not who made it.').waitFor();
     check('language: one tap changes every word to English', /Open an account/.test(await text(p)) && !/[가-힣]/.test((await text(p)).replace('한국어', '')), (await text(p)).slice(0, 120));
@@ -330,10 +333,14 @@ const acts: Record<string, () => Promise<void>> = {
     check('word check: a wrong answer is noticed', new RegExp(`${n}번 단어가 아니었습니다`).test(await text(p, '#hint')), await text(p, '#hint'));
     await pause(500);
     check('word check: after a wrong answer it starts over, so trying does not help', /3개 중 1번째/.test(await text(p)));
+    // The colour of the button and the line below are for the eye. The title is what a screen reader says next.
+    const titles = [await text(p, 'h1')];
     for (let i = 0; i < 3; i++) {
       await p.locator(`.choices [data-with="${await right()}"]`).click();
       await pause(450);
+      titles.push(await text(p, 'h1'));
     }
+    check('word check: whoever cannot see it hears how the answer was before the next question', new RegExp(`^${n}번 단어가 아니었습니다\\. .* \\d+번 단어는 무엇인가요\\?$`).test(titles[0]) && titles.slice(1, 3).every((x) => /^맞습니다\. \d+번 단어는 무엇인가요\?$/.test(x)), titles.join(' | '));
     await p.locator('.stampmark').waitFor();
     check('word check: three right answers finish it', /단어가 맞습니다/.test(await text(p)));
     await p.locator('#home').click();
@@ -444,8 +451,8 @@ const acts: Record<string, () => Promise<void>> = {
     // The glass takes a third of a second to slide over them.
     await pause(400);
     const veiled = await text(p);
-    // Not even below the glass is anything left of them then.
-    const beneath: string = await p.evaluate("document.getElementById('app').textContent");
+    // Not even below the glass is anything left of them then, nor in what a screen reader says instead.
+    const beneath: string = await p.evaluate("document.getElementById('app').textContent + [...document.querySelectorAll('#app [aria-label]')].map((e) => e.ariaLabel).join(' ')");
     await p.reload();
     await home(p);
     await p.locator('[data-do=offer]').first().waitFor();
@@ -1685,7 +1692,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('a browser that is too old, or has a part switched off: it says so and what helps, and nothing of the connection', [tooOld, await text(o)].every((x) => /너무 오래됐거나 기능 일부가 꺼져/.test(x) && /iOS 16\.4/.test(x) && !/인터넷/.test(x)) && (await o.locator('.splash button').count()) === 0, tooOld);
     // The browser complains about what was taken from it here.
     for (const w of [world, inside]) w.errors.splice(0, Infinity, ...w.errors.filter((e) => !/ERR_FAILED/.test(e)));
-    old.errors.splice(0, Infinity, ...old.errors.filter((e) => !/SyntaxError|WebAssembly/.test(e)));
+    // Firefox only tells where something was noted, and not what.
+    old.errors.splice(0, Infinity, ...old.errors.filter((e) => !/SyntaxError|WebAssembly|\/start\.ts:/.test(e)));
   },
 
   async 'on an iPhone'() {
@@ -2072,6 +2080,8 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(p, 'others');
     /** Where the sum of the page in front lies, or the glass over it. */
     const sumAt = (page: string) => p.locator(`#versus .paper${page} .sum`).evaluate((e: Element) => { const { left, top, height } = e.getBoundingClientRect(); return [left, top, height].map(Math.round).join(); });
+    // Read a little further down already: below the red page stands less, and still nothing may jump.
+    await p.evaluate(() => scrollTo({ top: 120, behavior: 'instant' }));
     await pause(700);
     const glass = await sumAt(':not(.naked)');
     await p.locator('#versus .naked .apart').click();
@@ -2334,7 +2344,8 @@ const acts: Record<string, () => Promise<void>> = {
     let arrive = () => {};
     const arrived = new Promise<void>((ok) => (arrive = ok));
     await late.route('**/*.woff2', async (r: any) => (await arrived, r.fallback()));
-    await visit(late, `${web}?screen=practice`);
+    // For some browsers a page has not loaded as long as its font is still on its way.
+    await late.goto(`${web}?screen=practice`, { waitUntil: 'commit' });
     await late.locator('[data-do=buy], #else').first().click();
     await late.locator('#amount').waitFor();
     await choose(late, 'PEPE');
@@ -2385,6 +2396,8 @@ const acts: Record<string, () => Promise<void>> = {
       ['lower case', dot(90, undefined, 'four'), '<p>Three · four</p>'],
       ['lower case', '<button style="display:flex;gap:4px;height:50px"><span>open</span> it</button>', '<button style="display:flex;gap:4px;height:50px">Open <span>it</span></button>'],
       ['covered', arrow(20), arrow(30)],
+      ['glued', '<p>18:42<small style="margin-left:8px">Example</small></p>', '<p>18:42 <small>Example</small></p>'],
+      ['glued', '<p><b>Two</b><i style="padding-left:9px">USDT</i></p>', '<p style="display:flex;gap:9px"><b>Two</b><i>USDT</i></p>'],
       ['small', field('<div style="position:absolute;inset:0 0 70px"></div><div style="position:absolute;inset:70px 0 0"></div>'), field('<button style="position:absolute;right:0;bottom:0;width:120px;height:50px">Ok</button>')],
     ];
     if (inChromium) pairs.push(['mute', '<button style="width:90px;height:50px;opacity:1">Press</button>', '<button style="width:90px;height:50px">Press</button>']);
@@ -2697,10 +2710,39 @@ const acts: Record<string, () => Promise<void>> = {
     /** How often something was said that holds these words. */
     const times = async (what: RegExp) => (await heard(p)).filter((x) => what.test(x)).length;
     const twice = async () => (await heard(p)).filter((x, i, all) => all.indexOf(x) !== i);
+    /** Where the keyboard has gone since, and with it the voice, and when. */
+    await p.evaluate("(window.went = []), document.addEventListener('focusin', (e) => went.push([e.target.localName, performance.now()]))");
+    const went = (): Promise<Array<[string, number]>> => p.evaluate('went');
     await p.locator('#home').click();
     await home(p);
     await pause(1200);
-    check('heard: the balance once it is there, and only once', (await times(/^Your balance: \$54\.00$/)) === 1, (await heard(p)).join(' | '));
+    const [first, title] = [(await heardAt(p))[0], (await went()).at(-1)!];
+    check('heard: the balance once it is there, and only once, and it does not cut off the title', (await times(/^Your balance: \$54\.00$/)) === 1 && title[0] === 'h1' && first - title[1] >= 500, `${Math.round(first - title[1])} ms after the ${title[0]}: ${(await heard(p)).join(' | ')}`);
+    const named = await p.locator('[data-do=coin]', { hasText: 'PEPE' }).getAttribute('aria-label');
+    check('heard: of a coin each number with its name, for the eye tells them apart by their place', named === 'PEPE $0.000004, Worth $4.00, You have 1,000,000, Since you bought +5.3%', named!);
+    // A screen reader that loses the button it was on says the title of the new screen only if that comes a moment later.
+    await p.evaluate('void (went.length = 0)');
+    await p.locator('[data-do=settings]').press('Enter');
+    await until(() => p.evaluate("document.activeElement.localName === 'h1'"));
+    const ways = await went();
+    check('heard: the title of a new screen, a moment after the button that was pressed is gone', ways.map(([what]) => what).join() === 'button,main,h1' && ways[2][1] - ways[1][1] >= 200, ways.map(([what, at]) => `${what} ${Math.round(at - ways[0][1])}`).join(', '));
+    await p.locator('#back').click();
+    await home(p);
+    if (inChromium) {
+      // Whatever listens for a press itself makes Firefox tell a screen reader that all in it can be clicked, each title and each word.
+      await p.locator('[data-do=coin]').first().click();
+      await p.locator('.sheet').waitFor();
+      const cdp = await p.context().newCDPSession(p);
+      const listening: string[] = [];
+      for (const what of ['body', '#app', '.screen', '#body', '.over', '.sheet', '.inner']) {
+        const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector('${what}')` });
+        const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+        if (listeners.some((l: { type: string }) => l.type === 'click')) listening.push(what);
+      }
+      check('heard: no title and no text is called something that can be pressed', !listening.length, listening.join());
+      await p.locator('#closesheet').click();
+      await p.locator('.over').waitFor({ state: 'detached' });
+    }
 
     await p.locator('[data-do=buy], #else').first().click();
     await p.locator('#pick').click();

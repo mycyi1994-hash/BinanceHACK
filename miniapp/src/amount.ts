@@ -119,7 +119,7 @@ const amountHtml = (name: string) =>
 const keypadHtml = () => {
   /** What the sign on a key does not say to those who listen. */
   const names: Record<string, string> = { '.': t().point, del: t().erase };
-  return `<div class="keys">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${names[k] ? ` aria-label="${names[k]}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
+  return `<div class="keys" role="group" aria-label="${t().pad}">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'].map((k) => `<button data-key="${k}"${names[k] ? ` aria-label="${names[k]}"` : ''}>${k === 'del' ? icon('del') : k}</button>`).join('')}</div>`;
 };
 
 /** Connects the number, the pad and the keyboard. Returns a function that draws the number again. */
@@ -226,8 +226,8 @@ export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: {
   // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
   const below = o.get ? '' : `<p id="about" class="worth num${token.symbol === CASH_SYMBOL ? ' gone' : ''}"></p>`;
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
-    <p id="hint" class="quiet" role="alert"></p><p id="typed" class="quiet" role="status"></p>
-    <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
+    <p id="hint" class="quiet" aria-live="assertive" aria-atomic="true"></p><p id="typed" class="quiet" aria-live="polite" aria-atomic="true"></p>
+    <div class="chips" id="chips" role="group" aria-label="${o.title}">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have || later ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
 

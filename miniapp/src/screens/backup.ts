@@ -51,11 +51,13 @@ const quiz = (first: boolean): Screen => () => {
   let asked = ask();
   let at = 0;
   let waiting = false;
-  const page = show(`${topRow({ back: needsArrow() })}<div id="ask"></div><p id="hint" class="hint" role="alert"></p><div class="foot">${pill('again', w.again, 'soft')}${pill('skip', w.skip, 'bare')}</div>`);
-  const draw = () => {
+  const page = show(`${topRow({ back: needsArrow() })}<div id="ask"></div><p id="hint" class="hint"></p><div class="foot">${pill('again', w.again, 'soft')}${pill('skip', w.skip, 'bare')}</div>`);
+  /** `heard`: how the last answer was. The eye sees that beside the next question, and whoever listens hears it before that. */
+  const draw = (heard = '') => {
     const right = all[asked[at]];
+    const question = w.ask(asked[at] + 1);
     const answers = pickSome([right, ...pickSome([...new Set(all)].filter((x) => x !== right), 3)], 4);
-    page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${w.ask(asked[at] + 1)}</h1><p class="sub">${w.askSub}</p>
+    page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${heard && `<span class="quiet">${heard} </span>`}${question}</h1><p class="sub">${w.askSub}</p>
       <div class="choices" translate="no">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
   };
   /** The next question, after the answer was seen for a moment. Taps in between count for nothing. */
@@ -66,8 +68,8 @@ const quiz = (first: boolean): Screen => () => {
       if (page.live) go();
     }, 420);
   };
-  const again = () => {
-    draw();
+  const again = (heard?: string) => {
+    draw(heard);
     readOut(page.root.querySelector('h1'));
   };
   page.acts({
@@ -76,11 +78,12 @@ const quiz = (first: boolean): Screen => () => {
       const wrong = word !== all[asked[at]];
       buzz(wrong ? 'error' : 'pick');
       button.classList.add(wrong ? 'shake' : 'right');
-      page.fill('hint', wrong ? w.wrong(asked[at] + 1) : '');
+      const how = wrong ? w.wrong(asked[at] + 1) : w.right;
+      page.fill('hint', wrong ? how : '');
       if (wrong) {
         [asked, at] = [ask(), 0];
-        next(again);
-      } else if (++at < asked.length) next(again);
+        next(() => again(how));
+      } else if (++at < asked.length) next(() => again(how));
       else {
         setWordsChecked();
         next(() => restart(home, right(first), 'forward'));
@@ -114,7 +117,7 @@ export function restore(): Screen {
       ${state.wallet ? `<div class="notices">${remark('alert', w.aside, 'warn')}<button id="see" class="link">${w.seeWords}${icon('chev', 16)}</button></div>` : ''}
       <div class="ask counted"><textarea id="words" class="field" rows="6" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>
         <p class="said num" id="count"></p></div>
-      <p id="hint" class="hint below" role="alert"></p><div id="near" class="chips" role="group" aria-label="${w.near}" translate="no"></div>
+      <p id="hint" class="hint below" aria-live="assertive" aria-atomic="true"></p><div id="near" class="chips" role="group" aria-label="${w.near}" translate="no"></div>
       <div class="foot">${pill('go', w.go)}</div>`);
     const field = page.el<HTMLTextAreaElement>('words');
     const say = (what: string) => page.fill('hint', esc(what));

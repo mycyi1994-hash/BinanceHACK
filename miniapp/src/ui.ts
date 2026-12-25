@@ -6,10 +6,10 @@ import { amount, cash, dollars, held, inGroups, pad, percent } from '../../src/c
 import { datesIn } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
-import { type Icon, barOf, bound, discOf, esc, icon, kv, logo, onPage } from './marks';
+import { type Icon, barOf, bound, claim, discOf, esc, icon, kv, logo, onPage } from './marks';
 import { state, t } from './state';
 
-export { bound, esc, icon, type Icon, kv, logo };
+export { bound, claim, esc, icon, type Icon, kv, logo };
 
 /** A value that nobody gets to read. For a screen reader it says "hidden". */
 export const bar = (width?: number) => barOf(t().paper.hidden, width);
@@ -118,9 +118,9 @@ export const outcomeOf = (got: number, cost: number): string => dotted(signed(go
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
-/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. */
-export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string }) =>
-  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
+/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `said`: what whoever listens hears of it instead. */
+export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; said?: string }) =>
+  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
 
 /** A coin to choose in a list. The check stands behind the name of the one that is chosen already, so that the figures on the right stay in one column. */
 export const choice = (c: Coin, on: boolean, sub: string, right = '') =>

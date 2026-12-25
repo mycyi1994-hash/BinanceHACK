@@ -1,7 +1,7 @@
 // The web page as HTML, one function per part. Nothing here touches the browser: the build writes
 // the English page into the file, so link previews, search engines and slow connections get all of
 // it, and main.ts draws the same parts again in Korean and for what the visitor does in the chat.
-import { barOf, bound, discOf, esc, icon, logo, onPage, twoPages } from '../../miniapp/src/marks';
+import { barOf, bound, claim, discOf, esc, icon, logo, onPage, twoPages } from '../../miniapp/src/marks';
 import { POPULAR } from '../../src/bot/choosing';
 import { WORDS } from '../../src/bot/texts';
 import { type Coin, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
@@ -62,7 +62,7 @@ export const EXAMPLE_SLIP = { time: '18:42:07', ...EXAMPLE_TRADE };
 /** One entry of the public record: a page of black glass, with a bar where a name would be. */
 export const slip = (lang: Lang, s: Slip): string => {
   const w = SITE[lang].paper;
-  const rows: Array<[string, string]> = [[w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`], [w.paid, esc(s.paid)], [w.got, esc(s.got)]];
+  const rows: Array<[string, string]> = [[w.time, `${esc(s.time)} <small>${esc(s.note)}</small>`], [w.paid, esc(s.paid)], [w.got, esc(s.got)]];
   const page = (head: string, name: string, who: string) => ({ same: onPage(head, w.anyone, rows), whose: w.trader, name, who });
   return bound(twoPages([page(w.cap, w.here, barOf(w.hidden)), page(w.asOrdinary, w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`)]));
 };
@@ -95,7 +95,7 @@ const hero = (lang: Lang, bot: Bot): string => {
   <div class="sides">
   <div class="out">
     <div class="say-it">
-      <h1>${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}</h1>
+      ${claim(`${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}`)}
       <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
       <p class="lead">${w.hero.sub(...KINDS.map((s) => shelfOf(chain, s, lang).length) as [number, number, number])}</p>
       <div class="begin"><div class="ways">${ways(lang, bot)}</div>${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}</div>
@@ -150,7 +150,7 @@ const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '
  * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each step others made, or for `each` of them, in
  * the order in which they came. Yours is the lime one and the last, so that it lies above whatever it passes.
  */
-function crowd(made: number, each: number, label: string): string {
+function crowd(made: number, each: number): string {
   const n = Math.ceil(made / each) + 1;
   const step = Math.min(19, 92 / Math.sqrt(n));
   const you = Math.floor(n * 0.42);
@@ -161,7 +161,7 @@ function crowd(made: number, each: number, label: string): string {
   };
   const coins = [...Array.from({ length: n - 1 }, (_, i) => `<circle ${seat(i < you ? i : i + 1)}/>`), `<circle class="you" ${seat(you)}/>`];
   const rings = [36, 67, 98].map((r) => `<circle r="${r}"/>`).join('');
-  return `<svg viewBox="-100 -100 200 200" role="img" aria-label="${esc(label)}"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
 }
 
 /** Everything in that section that changes when the slider or the amount moves. */
@@ -181,7 +181,7 @@ export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): 
     level: v.level,
     say: bound(`<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`),
     dots: bound(text),
-    crowd: crowd(made, each, text),
+    crowd: crowd(made, each),
     counted: bound((marks ? w.counted : w.older)(many(c.day), many(c.week))),
     waited: bound(w.waits[wait]),
   };
@@ -213,8 +213,8 @@ const hide = (lang: Lang): string => {
       <div class="panel">
         <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
         <input type="range" id="wait" min="0" max="${WAITS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
-        <div class="ends small sub"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
-        <div class="line-of"><span class="sub">${w.amount}</span><div class="seg" id="size" role="group" aria-label="${w.amount}" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
+        <div class="ends small sub" aria-hidden="true"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
+        <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg" id="size" role="group" aria-label="${w.amount}" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
       </div>
       <p class="small sub">${w.rule}</p>
@@ -241,7 +241,7 @@ const steps = (lang: Lang): string => {
   return `
 <section class="steps" id="how">
   <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
-  <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i>${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i], w.alt[i])}</li>`).join('')}</ol>
+  <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i], w.alt[i])}</li>`).join('')}</ol>
 </section>`;
 };
 
@@ -295,7 +295,7 @@ export const locked = (lang: Lang): string => {
   /** As much of it as a locked phone shows. */
   const start = (text: string) => text.split(/\n\n+/).slice(0, 2).join('\n');
   return `<div class="phone"><div>
-      <p class="clock">${icon('lock', 20, 2.4)}<time>03:12</time></p>
+      <p class="clock" aria-hidden="true">${icon('lock', 20, 2.4)}<time>03:12</time></p>
       <ul class="notes">${said.map(([when, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${when}</time></span><p>${message(start(text), SITE[lang].paper)}</p></li>`).join('')}</ul>
     </div></div>`;
 };

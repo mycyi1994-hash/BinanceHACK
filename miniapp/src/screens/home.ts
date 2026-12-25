@@ -60,8 +60,13 @@ function holdingRow(h: Holding, still = false): string {
   const result = resultOf(h);
   const written = (text: string, width: number) => (still ? publicly(text) : mine(text, width));
   const number = (n: number) => written(isCash ? held.cash(n) : held.amount(n), 2.6);
-  return coinRow(coin(h.symbol, h.token), {
+  const heard = (what: string, text: string) => `${what} ${discreet() ? t().paper.hidden : text}`;
+  const c = coin(h.symbol, h.token);
+  return coinRow(c, {
     act: still ? undefined : 'coin', with: h.token.address,
+    // The eye sees by its place which number is which. Whoever listens needs a word before each.
+    said: isCash || nameless || !h.price || h.value === undefined ? undefined
+      : [`${coinLabel(c)} $${price(h.price)}`, heard(t().coin.worth, held.dollars(h.value)), heard(t().coin.have, held.amount(h.amount)), result === undefined ? '' : `${t().home.since} ${percent(result)}`].filter(Boolean).join(', '),
     sub: isCash ? t().cash : nameless ? t().coin.unlisted : h.price ? `$${price(h.price)}` : t().coin.noPrice,
     figure: h.value === undefined ? '—' : written(held.dollars(h.value), 3.2),
     // Of cash there are as many dollars as there are of it, so the number stands there once.
@@ -252,6 +257,9 @@ function noteCame(l: Look): number | undefined {
 
 const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin"><span class="disc flat"></span><span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
 
+/** So long the title of the screen is being said. What is said in the same moment would be cut off by it. */
+const TITLE_MS = 1000;
+
 export function home(): void {
   if (!state.practice && !state.wallet) return welcome();
   const w = t().home;
@@ -261,9 +269,9 @@ export function home(): void {
     <div class="homebar">${segments('eyes', w.view, [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('set')}</button></div>
     <h1 id="head" class="quiet">${others ? w.others : w.balance}</h1>
     <div class="purse${others ? ' turned' : ''}" id="purse"><div>
-      <div class="front"><div class="over-sum"><span class="name">${w.balance}</span><span id="cover"></span></div><p class="balance"><span id="total" class="num"></span></p><p id="line" class="num"></p></div>
+      <div class="front"><div class="over-sum"><span class="name" aria-hidden="true">${w.balance}</span><span id="cover"></span></div><p class="balance"><span id="total" class="num"></span></p><p id="line" class="num"></p></div>
       <div class="back" id="versus"></div></div></div>
-    <p id="news" class="quiet" role="status"></p>
+    <p id="news" class="quiet" aria-live="polite" aria-atomic="true"></p>
     <div id="body"><div id="ways"></div><div id="notices" class="notices"></div><div id="hidden"></div>${BOXES.map((id) => `<div id="${id}"></div>`).join('')}<div id="eye"></div></div>`, 'home');
   const total = page.el('total');
   const body = page.el('body');
@@ -285,17 +293,24 @@ export function home(): void {
 
   /** What comes up here by itself is said, too, to those who listen instead of look: the sum when it is there, and the head of every new notice. */
   let known: string[] | undefined;
+  let unsaid: string[] = [];
   let quiet: ReturnType<typeof setTimeout> | undefined;
+  const openedAt = performance.now();
   const tell = (l?: Look) => {
     if (others) return;
     const all = [...(l && !unread(l) ? [w.balance] : []), ...[...page.root.querySelectorAll('#ways h2, #notices b')].map((x) => x.textContent!.split(' ·')[0])];
     const news = known && all.filter((x) => !known!.includes(x));
     known = all;
     if (!news?.length) return;
-    page.fill('news', news.map((x) => (x === w.balance ? `${x}: ${total.textContent || t().paper.hidden}` : esc(x))).join('. '));
-    // Heard by then. An amount that is covered later must not stand here any longer.
+    unsaid.push(...news);
     clearTimeout(quiet);
-    quiet = setTimeout(() => page.fill('news', ''), 5000);
+    quiet = setTimeout(() => {
+      if (others) return;
+      page.fill('news', unsaid.map((x) => (x === w.balance ? `${x}: ${total.textContent || t().paper.hidden}` : esc(x))).join('. '));
+      unsaid = [];
+      // Heard by then. An amount that is covered later must not stand here any longer.
+      quiet = setTimeout(() => page.fill('news', ''), 5000);
+    }, Math.max(0, openedAt + TITLE_MS - performance.now()));
   };
 
   const draw = () => {
@@ -394,6 +409,8 @@ export function home(): void {
   };
   /** Draws the screen anew, and lets what stands in this box come in instead of being there at once. */
   const comeIn = (box: HTMLElement) => {
+    // Now there may be less to show below. The page would jump up, and what has just been pressed away from under the finger.
+    page.root.style.minHeight = window.scrollY > 0 ? `${window.innerHeight - page.root.getBoundingClientRect().top}px` : '';
     box.classList.remove('swap');
     draw();
     void box.offsetWidth;

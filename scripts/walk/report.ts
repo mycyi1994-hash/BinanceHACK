@@ -4,17 +4,17 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
-import { inChromium, inWebkit, watching } from './windows.js';
+import { STUCK, inChromium, watching } from './windows.js';
 
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. WebKit leaves out the gap between two sentences where a line ends between them. */
+/** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. Only Chromium tells of the gap between two sentences where a line ends between them. */
 export const text = async (p: any, sel = '#app'): Promise<string> => {
   const said = (await p.locator(sel).innerText()).replace(/[\p{Extended_Pictographic}\u2060]/gu, '').replace(/\s+/g, ' ').trim();
-  return inWebkit ? said.replace(/(\p{L}[.!?])(?=[\p{Lu}\p{Script=Hangul}\d])/gu, '$1 ') : said;
+  return !inChromium ? said.replace(/(\p{L}[.!?])(?=[\p{Lu}\p{Script=Hangul}\d])/gu, '$1 ') : said;
 };
 
 const LOOKS = readFileSync(new URL('./looks.js', import.meta.url), 'utf8');
@@ -101,6 +101,10 @@ export async function until(is: () => boolean | Promise<boolean>, ms = 15_000): 
 
 let failed = 0;
 let passed = 0;
+/** Acts that were broken off because the browser itself was stuck. */
+let stuck = 0;
+/** The walk ends with this number when nothing has failed, but the browser was stuck in one of its acts: it has to be walked once more. */
+const AGAIN = 75;
 export const check = (label: string, ok: boolean, detail = '') => {
   if (ok) passed++;
   else failed++;
@@ -113,15 +117,15 @@ export const inReadme = (command: string): number =>
 
 export function asTheReadmeSays(command: string): void {
   // Fewer things can be asked of the other engines, and of a part.
-  if (!inChromium || command.startsWith('part of')) return;
+  if (!inChromium || stuck || command.startsWith('part of')) return;
   const made = passed + failed;
   if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
 }
 
 /** Prints the result and ends the program: 1 if anything failed. */
 export function conclude(more = ''): never {
-  console.log(`\n${failed ? `${failed} check(s) FAILED` : 'all checks passed'} (${passed})${more}`);
-  process.exit(failed ? 1 : 0);
+  console.log(`\n${failed ? `${failed} check(s) FAILED` : stuck ? `nothing failed, but the browser stood still in ${stuck} act(s): once more, please` : 'all checks passed'} (${passed})${more}`);
+  process.exit(failed ? 1 : stuck ? AGAIN : 0);
 }
 
 /**
@@ -137,15 +141,17 @@ export async function perform(command: string, acts: Record<string, () => Promis
     const [name, act] = chosen.shift() ?? [];
     if (!name) return;
     await watching(act!, (e, showed) => {
-      failed++;
+      const itself = showed.includes(STUCK);
+      if (itself) stuck++;
+      else failed++;
       const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec((e as Error)?.stack ?? '')?.[0];
-      console.log(`FAIL ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
+      console.log(`${itself ? 'STUCK' : 'FAIL'} ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
       showed.forEach((what, i) => console.log(`     its window ${i + 1} showed: ${what}`));
     });
     return next();
   };
-  // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it.
-  await Promise.all(Array.from({ length: inWebkit ? 3 : 2 * availableParallelism() }, next));
+  // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it. Firefox lets a window that is not in front draw seldom.
+  await Promise.all(Array.from({ length: inChromium ? 2 * availableParallelism() : 3 }, next));
   if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
   for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);

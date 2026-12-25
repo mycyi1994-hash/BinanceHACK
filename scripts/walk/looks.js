@@ -6,6 +6,8 @@
 // a mouse 28 × 28, text 4.5 : 1 against its ground (3 : 1 when it is large), and nothing smaller than 11 points.
 (() => {
   const EDGE = 14, FINGER = matchMedia('(any-pointer: coarse)').matches ? 44 : 28, SMALLEST = 11;
+  /** WebKit counts up to two pixels at the edge of a thing to its neighbour, which is as large for that. Elsewhere one is lost where something begins between two pixels. */
+  const LOST = navigator.vendor.startsWith('Apple') ? 2 : 1;
   /** These reach from side to side on purpose. */
   const WIDE = 'html, body, #app, .screen, .hero, .over, .shade, .sheet, .stays, .foot, .splash, .in, .night, .steps, .first, .limits, .coins *, .bar-top, .key *';
   const W = innerWidth;
@@ -45,7 +47,10 @@
 
   // ---------- colours ----------
   const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
-  const rgba = (css) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = css; canvas.fillRect(0, 0, 1, 1); const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  const read = (css) => { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = css; canvas.fillRect(0, 0, 1, 1); const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data; return [r, g, b, a / 255]; };
+  /** Each colour is read once, and not for every piece of text anew. */
+  const known = new Map();
+  const rgba = (css) => known.get(css) ?? (known.set(css, read(css)), known.get(css));
   const over = (f, b) => [0, 1, 2].map((i) => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
   const light = ([r, g, b]) => { const [x, y, z] = [r, g, b].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
   const contrast = (a, b) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
@@ -243,21 +248,19 @@
     const menu = document.querySelector(':popover-open'), m = menu?.getBoundingClientRect();
     if (m && !menu.contains(el) && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) continue;
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
-    // Large enough itself, and nothing lies over one of its sides. Safari looks at whole pixels, and of what begins between two it would find less than there is.
-    const [mx, my] = [r.left + r.width / 2, r.top + r.height / 2];
-    const missed = [[r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].find(([px, py]) => !hits(px, py));
-    if (Math.min(r.width, r.height) >= FINGER - 0.5 && !missed) continue;
-    /** How wide and how high it can be hit around a point on its middle line. A place that begins between two pixels loses one of them here, but not under a finger. */
+    /** How wide and how high it can be hit around a point on its middle line. */
     const room = (y, far) => {
       const x = r.left + r.width / 2;
       const reach = (dx, dy) => { let n = 0; while (n < far && hits(x + dx * (n + 0.5), y + dy * (n + 0.5))) n += 0.5; return n; };
       return hits(x, y) ? [Math.max(reach(-1, 0) + reach(1, 0), Math.min(r.width, FINGER)), reach(0, -1) + reach(0, 1)] : [0, 0];
     };
-    const enough = ([w, h]) => w >= FINGER - 1 && h >= FINGER - 1;
+    const enough = ([w, h]) => w >= FINGER - LOST && h >= FINGER - LOST;
     const middle = room(r.top + r.height / 2, FINGER / 2);
     if (!middle[0] || enough(middle)) continue;
     // A high field with a smaller button in its corner is hit above that.
     if (r.height > 2 * FINGER && [0.25, 0.75].some((part) => enough(room(r.top + r.height * part, FINGER)))) continue;
+    const [mx, my] = [r.left + r.width / 2, r.top + r.height / 2];
+    const missed = [[r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].find(([px, py]) => !hits(px, py));
     const instead = missed && document.elementFromPoint(...missed);
     found.add(`small: ${name(el)} can be hit on ${middle.map(Math.round).join(' × ')}${instead ? `, at its edge ${name(instead)} is hit` : ''}`);
   }
@@ -269,6 +272,22 @@
     const called = (h) => [...(h.getAttribute('aria-labelledby') ?? '').split(' ').map((id) => document.getElementById(id)?.innerText), h.innerText, ...[...h.querySelectorAll('[aria-label]')].map((x) => x.getAttribute('aria-label'))].join(' ').trim();
     const titles = [...document.querySelectorAll('.screen h1')].filter((h) => h.checkVisibility({ visibilityProperty: true }));
     if (titles.length !== 1 || !called(titles[0])) found.add(`title: ${titles.length} of them${titles.length === 1 ? ', without a word' : ''}`);
+  }
+  // Two words that run on in one line, with only a margin between them, are read out as one. A sign may stand close to its number.
+  const pieces = document.createTreeWalker(top, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  /** Whether nothing but what runs on in the line lies between a text and the box. */
+  const runsOn = (n, box) => { for (let e = n.parentElement; e !== box; e = e.parentElement) if (getComputedStyle(e).display !== 'inline') return false; return !/flex|grid/.test(getComputedStyle(box).display); };
+  for (let n, before; (n = pieces.nextNode()); ) {
+    if (n.nodeType === 1 || !n.data.trim()) { if (n.nodeType === 1 ? /^(BR|svg|IMG|INPUT)$/.test(n.nodeName) : /\s/.test(n.data)) before = undefined; continue; }
+    if (n.parentElement.closest('[aria-hidden=true], [aria-label], script, style, noscript, .quiet') || !seen(n.parentElement)) continue;
+    if (before && /[\p{L}\p{N}%.)”]$/u.test(before.data) && /^[\p{L}\p{N}$“(]/u.test(n.data)) {
+      let box = n.parentElement;
+      while (!box.contains(before)) box = box.parentElement;
+      const [a, b] = [[before, before.length - 1], [n, 0]].map(([text, i]) => { const r = document.createRange(); r.setStart(text, i); r.setEnd(text, i + 1); return r.getBoundingClientRect(); });
+      const size = parseFloat(getComputedStyle(n.parentElement).fontSize);
+      if (a.width && b.width && Math.abs(a.bottom - b.bottom) < size && b.left - a.right > 0.14 * size && runsOn(before, box) && runsOn(n, box)) found.add(`glued: “${before.data.trim().slice(-20)}” and “${n.data.trim().slice(0, 20)}” stand apart, and are read as one word`);
+    }
+    before = n;
   }
   for (const el of top.querySelectorAll('[aria-label]')) if (/[0-9A-Za-z]{30}/.test(el.getAttribute('aria-label'))) found.add(`endless: ${name(el)} is one word of ${el.getAttribute('aria-label').length} letters`);
   for (const el of top.querySelectorAll('.cover')) if (el.getAttribute('role') !== 'img') found.add(`read out: ${name(el)} lies under a bar`);

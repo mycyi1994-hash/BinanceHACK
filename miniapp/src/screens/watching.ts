@@ -54,7 +54,7 @@ export const typeDigits = (replace: boolean, next?: Screen, just?: string): Scre
   const w = t().known;
   const page = show(`${topRow({ back: needsArrow() })}${after(just, w.digits)}<p class="sub">${sentences(w.digitsSub)}</p>
     <label class="digits"><input id="digits" inputmode="numeric" autocomplete="one-time-code" maxlength="${DIGITS}" aria-label="${w.digits}" aria-describedby="hint"><span id="tiles" aria-hidden="true"></span></label>
-    <p id="hint" class="hint" role="alert"></p>
+    <p id="hint" class="hint" aria-live="assertive" aria-atomic="true"></p>
     <div class="stack">${remark('alert', w.digitsNone)}</div>
     <div class="foot">${pill('anew', w.digitsAgain, 'soft')}${pill('no', t().later, 'bare')}</div>`);
   const field = page.el<HTMLInputElement>('digits');

@@ -56,7 +56,7 @@ async function enter(world: World, look: Look, first?: (p: any) => Promise<unkno
   await p.locator('#wrote').click();
   await p.locator('.choices').waitFor();
   for (let i = 0; i < 3; i++) {
-    const asked = Number((await p.locator('h1').innerText()).match(/\d+/)![0]);
+    const asked = Number((await p.locator('h1').innerText()).match(/\d+/g)!.at(-1));
     await p.locator(`.choices [data-with="${words[asked - 1]}"]`).click();
     await p.waitForTimeout(450);
   }

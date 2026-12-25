@@ -10,18 +10,27 @@ import { setTimeout as pause } from 'node:timers/promises';
  */
 export const engine = process.env.BROWSER ?? 'chromium';
 export const inWebkit = engine === 'webkit';
+export const inFirefox = engine === 'firefox';
 /** Some things are only to be had from Chromium's tools for programmers. Elsewhere they are left out. */
 export const inChromium = engine === 'chromium';
 
 /**
- * No act needs this long. A window can stand still for ever (seen on December 25, 2026: its main thread waited for
+ * No act needs this long. A window can stand still for ever (seen twice on December 25, 2026: its main thread waited for
  * something inside the browser, and nothing in it ran any more), and most questions to it have no end of their own.
  */
 const LONGEST_MS = 5 * 60_000;
 
-const ofTheAct = new AsyncLocalStorage<any[]>();
+/** A window, and Chromium's way of breaking off whatever runs in it. It has to be there before something runs for ever. */
+interface Window {
+  page: any;
+  tools: Promise<any>;
+}
+const ofTheAct = new AsyncLocalStorage<Window[]>();
 /** To be told of every window that is opened. */
-export const opened = (page: any): void => void ofTheAct.getStore()?.push(page);
+export const opened = (page: any): void => void ofTheAct.getStore()?.push({ page, tools: inChromium ? page.context().newCDPSession(page).catch(() => undefined) : Promise.resolve() });
+
+/** The browser itself is stuck. Nothing can be said about the page then, neither good nor bad. */
+export const STUCK = 'the browser stands still: nothing runs in this window any more, and nothing in it can be broken off';
 
 /**
  * Runs an act. If it stops, `stopped` hears why, and what each of its windows showed. A window that nobody needs any more
@@ -35,11 +44,16 @@ export const watching = (act: () => Promise<void>, stopped: (why: unknown, showe
     await Promise.race([act(), tooLong]).catch(async (e) => stopped(e, await Promise.all(windows.map(shownIn))));
     clearTimeout(limit);
     // One that stands still does not close either.
-    await Promise.race([Promise.all(windows.map((page) => page.context().close().catch(() => undefined))), pause(5_000)]);
+    await Promise.race([Promise.all(windows.map(({ page }) => page.context().close().catch(() => undefined))), pause(5_000)]);
   });
 
-const shownIn = async (page: any): Promise<string> => {
+const shownIn = async ({ page, tools }: Window): Promise<string> => {
   if (page.isClosed()) return 'closed';
-  const said: string = await page.locator('body').innerText({ timeout: 2000 }).catch(() => 'no answer: it stands still');
-  return `${new URL(page.url()).search.slice(0, 60)} ${said.replace(/\s+/g, ' ').trim().slice(0, 400)}`.trim();
+  const said = (): Promise<string | undefined> => page.locator('body').innerText({ timeout: 2000 }).catch(() => undefined);
+  const now = await said();
+  if (now !== undefined) return `${new URL(page.url()).search.slice(0, 60)} ${now.replace(/\s+/g, ' ').trim().slice(0, 400)}`.trim();
+  if (!inChromium) return 'no answer';
+  // A loop in the page can be broken off, and then the page answers again.
+  await Promise.race([tools.then((t) => t?.send('Runtime.terminateExecution')).catch(() => undefined), pause(3_000)]);
+  return (await said()) === undefined ? STUCK : 'no answer: something in the page never came to its end';
 };

@@ -16,7 +16,7 @@ import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
-import { inChromium, inWebkit } from './walk/windows.js';
+import { inChromium, inFirefox, inWebkit } from './walk/windows.js';
 
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
@@ -647,6 +647,8 @@ const acts: Record<string, () => Promise<void>> = {
     const newest = () => p.locator('#slips > .twice').last();
     const front = async () => `${await newest().getAttribute('data-at')}: ${await text(p, '#slips > .twice:last-child > .paper:nth-child(1) .apart')} | ${await text(p, '#slips > .twice:last-child > .paper:nth-child(2) .apart')}`;
     const lies = await front();
+    // In a window that lies behind another one, Firefox moves nothing and hears no key.
+    await p.bringToFront();
     await newest().locator('.apart:not([disabled])').click();
     const laid = await until(async () => /^1: This trade \| Trader 0x1234…5678$/.test(await front()), 3_000);
     // Whoever goes by keyboard is on the line that looks out now. A second press in the same breath would count as part of the first.
@@ -896,7 +898,8 @@ const acts: Record<string, () => Promise<void>> = {
     const forKorean = await letters(q);
     // Safari may take those that hold Korean once more, out of what it has kept.
     const once = (all: string) => all.replace(inWebkit ? /(?<=coin-faces),wanted-(sans|few)$/ : '', '');
-    check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === 'nata-sans,wanted-few then coin-faces' && once(forKorean) === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
+    // Firefox does not tell of a file who has asked for it.
+    if (!inFirefox) check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === 'nata-sans,wanted-few then coin-faces' && once(forKorean) === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
     await q.locator('#chips button').first().click();
     await q.locator('.keys .go').click();
     await q.locator('#slips > .twice').nth(1).waitFor({ state: 'attached' });
@@ -941,7 +944,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('the published app opens an account', new URL(p.url()).pathname === `${PATH}app/`, p.url());
     const english = await opening(p);
     // The calculating part comes on its own, behind the first screen: whoever is new here needs it a little later.
-    check('the published app: every part of it is asked for ahead, and nothing jumps while it opens', english.late.join() === 'index_bg.wasm' && english.twice.length + english.jumps.length === 0, JSON.stringify(english));
+    // Firefox does not tell of a file who has asked for it.
+    if (!inFirefox) check('the published app: every part of it is asked for ahead, and nothing jumps while it opens', english.late.join() === 'index_bg.wasm' && english.twice.length + english.jumps.length === 0, JSON.stringify(english));
     check('without the bot, Telegram never hears of it', ![...hosts].some((h) => /telegram/.test(h)), [...hosts].join(' '));
     // Each of the two builds has written down whose code went into it.
     await p.locator('#home').click();
@@ -969,7 +973,7 @@ const acts: Record<string, () => Promise<void>> = {
     }
     // What such a link has brought, Safari would load once more. Chromium does not, so here only the link itself can be seen.
     const links = await p.locator('link[rel=preload][as=fetch]').count();
-    check('with an account in it, the calculating part is asked for ahead as well, and only once', again.late.length + again.twice.length + again.jumps.length + links === 0, `${JSON.stringify(again)} ${links}`);
+    if (!inFirefox) check('with an account in it, the calculating part is asked for ahead as well, and only once', again.late.length + again.twice.length + again.jumps.length + links === 0, `${JSON.stringify(again)} ${links}`);
     // Where the app used to be: the page now stands there.
     await p.goto(`${HOME}?screen=deposit`);
     await p.getByText('First, your 24 words').waitFor();

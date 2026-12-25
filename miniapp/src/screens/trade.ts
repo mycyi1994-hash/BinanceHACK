@@ -150,7 +150,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
   const kinds = shelves.length > 1 ? `<div id="kinds" class="chips" role="group" aria-label="${w.kind}"></div>` : '';
   // The question and the search stay in sight while the list goes by below them.
-  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}<p id="count" class="quiet" role="status"></p></div><div id="shelves"></div>`, head, long ? 'tall' : '');
+  const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}<p id="count" class="quiet" aria-live="polite" aria-atomic="true"></p></div><div id="shelves"></div>`, head, long ? 'tall' : '');
 
   let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {

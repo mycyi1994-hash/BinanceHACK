@@ -97,7 +97,7 @@ const where: Screen = () => {
       <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
     </div>
-    <div id="only" class="notices"><div id="usdt"></div><p id="looking" class="looking said" role="status"></p></div>
+    <div id="only" class="notices"><div id="usdt"></div><p id="looking" class="looking said" aria-live="polite" aria-atomic="true"></p></div>
     <div id="why"><h2 class="part">${t().eye.tipsHead}</h2>${facts([['eye', ...w.why.from], ['wait', w.why.rest[0], `${w.why.rest[1]} <span id="pace"></span>`]])}</div>
     <div id="second"><h2 class="part">${w.second}</h2><div class="card"><p class="said">${w.secondSub}</p>${pill('copyaccount', w.copyAccount, 'soft')}</div></div>
     <div class="foot" id="foot"></div>`);
