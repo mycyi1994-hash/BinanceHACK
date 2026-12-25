@@ -154,9 +154,10 @@
         const [a, b] = [goesOn && !i ? '' : words[i][0], next[0]];
         const leans = /^(?:수(?:는|도|만)?|때(?:는|도|만|마다|까지)?|뒤(?:에|로)?|번(?:에|만|째)?|데|지|중|것\S*)[.,]?$/;
         const parted = leans.test(b) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !leans.test(a) && !/^\d/.test(b)) || (/\d$/.test(a) && /^\p{L}/u.test(b));
-        // As wide as this there is not always a line for it.
+        // As wide as this there is not always a line for it, by what it measures or by how `bound` guesses it.
+        const guess = [...`${a} ${b}`].reduce((n, c) => n + (/\p{Script=Hangul}/u.test(c) ? 0.87 : /\p{Lu}/u.test(c) ? 0.72 : /[\p{Ll}\d]/u.test(c) ? 0.63 : 0.3), 0);
         const wide = () => [words[i], next].reduce((n, w) => n + rangeIn(parts, w.index, w.index + w[0].length).getBoundingClientRect().width, size / 3);
-        if (parted && topOf(next.index) - topOf(words[i].index + a.length - 1) > size * 0.6 && wide() < size * 6.8) found.add(`parted: “${a} / ${b}” in ${name(el)}`);
+        if (parted && guess <= 7 && topOf(next.index) - topOf(words[i].index + a.length - 1) > size * 0.6 && wide() < size * 6.8) found.add(`parted: “${a} / ${b}” in ${name(el)}`);
       });
     }
     // A dot between two things belongs between them, not at the end of a line or in front of the next.
@@ -244,7 +245,8 @@
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
     // Large enough itself, and nothing lies over one of its sides. Safari looks at whole pixels, and of what begins between two it would find less than there is.
     const [mx, my] = [r.left + r.width / 2, r.top + r.height / 2];
-    if (Math.min(r.width, r.height) >= FINGER - 0.5 && [[r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].every(([px, py]) => hits(px, py))) continue;
+    const missed = [[r.left + 1.5, my], [r.right - 1.5, my], [mx, r.top + 1.5], [mx, r.bottom - 1.5]].find(([px, py]) => !hits(px, py));
+    if (Math.min(r.width, r.height) >= FINGER - 0.5 && !missed) continue;
     /** How wide and how high it can be hit around a point on its middle line. A place that begins between two pixels loses one of them here, but not under a finger. */
     const room = (y, far) => {
       const x = r.left + r.width / 2;
@@ -256,7 +258,8 @@
     if (!middle[0] || enough(middle)) continue;
     // A high field with a smaller button in its corner is hit above that.
     if (r.height > 2 * FINGER && [0.25, 0.75].some((part) => enough(room(r.top + r.height * part, FINGER)))) continue;
-    found.add(`small: ${name(el)} can be hit on ${middle.map(Math.round).join(' × ')}`);
+    const instead = missed && document.elementFromPoint(...missed);
+    found.add(`small: ${name(el)} can be hit on ${middle.map(Math.round).join(' × ')}${instead ? `, at its edge ${name(instead)} is hit` : ''}`);
   }
 
   // ---------- for those who listen, and those who go by keyboard ----------

@@ -78,12 +78,17 @@ jobs:
           SIGN_IN: browser
       - name: The web page, pressed through in a real browser
         run: npm run walk:page
-  # Safari shows pages with this engine, and so does every app on an iPhone, Telegram among them.
-  iphone:
+  # WebKit is what Safari shows pages with, and every app on an iPhone, Telegram among them. Firefox is what many use who
+  # care for their privacy.
+  engines:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
     env:
-      BROWSER: webkit
+      BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -91,19 +96,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm install --global playwright@1.63.0 && playwright install --with-deps webkit
+      - run: npm install --global playwright@1.63.0 && playwright install --with-deps ${{ matrix.engine }}
       - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
       - run: npm run site:build
-      - name: The phone app, pressed through in the engine of iPhones
+      - name: The phone app, pressed through in this engine
         run: npm run walk:money -- --shots shots/app
         continue-on-error: true
-      - name: The web page, pressed through in the engine of iPhones
+      - name: The web page, pressed through in this engine
         run: npm run walk:page -- --shots shots/page
         continue-on-error: true
       - name: How it has drawn them
         uses: actions/upload-artifact@v4
         with:
-          name: iphone
+          name: ${{ matrix.engine }}
           path: shots
           retention-days: 5
   image:

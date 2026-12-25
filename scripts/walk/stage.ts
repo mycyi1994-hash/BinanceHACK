@@ -28,7 +28,7 @@ import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START, recordsIn } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
-import { engine, inWebkit, opened } from './windows.js';
+import { engine, inChromium, inWebkit, opened } from './windows.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const TOKEN = '123456:made-up-token-for-a-local-walk';
@@ -349,7 +349,7 @@ export const COARSE = ['--font-render-hinting=full'];
 export async function openBrowser(args: string[] = []) {
   let browser: any;
   try {
-    browser = await createRequire(import.meta.url)('playwright')[engine].launch({ args: inWebkit ? [] : args });
+    browser = await createRequire(import.meta.url)('playwright')[engine].launch({ ...(inChromium && { args }), ...(process.env.FIREFOX && { channel: 'moz-firefox', executablePath: process.env.FIREFOX }) });
   } catch (e) {
     console.error(`This needs Playwright: npm install --no-save playwright && npx playwright install ${engine}\n${String(e).slice(0, 300)}`);
     process.exit(2);
@@ -387,8 +387,8 @@ export async function openBrowser(args: string[] = []) {
       const page = await ctx.newPage();
       opened(page);
       page.setDefaultTimeout(30_000);
-      // WebKit has no such switch from outside. There an iPhone would enlarge the letter that the app measures, see `#letter` in style.css, and whatever goes by it, before anything of the page runs.
-      if (o.text && inWebkit) await ctx.addInitScript({ content: `new MutationObserver((_, all) => { if (!document.body) return; all.disconnect(); const s = document.createElement('style'); s.textContent = 'html:root:root { font-size: ${106.25 * o.text}%; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); }).observe(document, { childList: true, subtree: true });` });
+      // Only Chromium has such a switch from outside. An iPhone would enlarge the letter that the app measures, see `#letter` in style.css, and whatever goes by it, before anything of the page runs.
+      if (o.text && !inChromium) await ctx.addInitScript({ content: `new MutationObserver((_, all) => { if (!document.body) return; all.disconnect(); const s = document.createElement('style'); s.textContent = 'html:root:root { font-size: ${106.25 * o.text}%; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); }).observe(document, { childList: true, subtree: true });` });
       else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
         const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);

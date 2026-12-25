@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
-import { inWebkit, watching } from './windows.js';
+import { inChromium, inWebkit, watching } from './windows.js';
 
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
@@ -41,7 +41,7 @@ const FACE = `function () {
 }`;
 /** Buttons that look the same under a finger as without one: whoever presses them does not know whether they have been heard. */
 async function mute(p: any): Promise<string[]> {
-  if (inWebkit) return [];
+  if (!inChromium) return [];
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
@@ -112,8 +112,8 @@ export const inReadme = (command: string): number =>
   Number(new RegExp(`\`npm run ${command}\`[^|]*?\\b(\\d+) checks`).exec(readFileSync(new URL('../../README.md', import.meta.url), 'utf8'))?.[1]);
 
 export function asTheReadmeSays(command: string): void {
-  // Fewer things can be asked of the other engine, and of a part.
-  if (inWebkit || command.startsWith('part of')) return;
+  // Fewer things can be asked of the other engines, and of a part.
+  if (!inChromium || command.startsWith('part of')) return;
   const made = passed + failed;
   if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
 }
