@@ -652,11 +652,11 @@ describe('mini app server', () => {
     const buttons = () => sent.at(-1)!.replies[0].buttons!.flat().map((b) => b.text);
     await call(85, 'account', { ...account().body, backedUp: true });
     expect(sent.at(-1)!.replies[0].text).toContain('I am now watching this account');
-    expect(buttons()).toEqual(['Add money', '← Menu']);
+    expect(buttons()).toEqual(['Deposit', '← Menu']);
     await call(85, 'account', { ...account().body, replace: true });
-    expect(buttons()).toEqual(['Write down my 24 words', 'Add money', '← Menu']);
+    expect(buttons()).toEqual(['Write down my 24 words', 'Deposit', '← Menu']);
     await call(85, 'account', { ...account().body, replace: true, backedUp: true });
-    expect(buttons()).toEqual(['Add money', '← Menu']);
+    expect(buttons()).toEqual(['Deposit', '← Menu']);
   });
 
   it('never writes a deposit address into the chat, whatever is asked there', async () => {
@@ -670,7 +670,7 @@ describe('mini app server', () => {
     expect(said.length).toBeGreaterThan(15);
     expect(JSON.stringify(said).toLowerCase()).not.toContain(body.depositAddress.toLowerCase().slice(2));
     // Every way to add or send money leads to the phone, which knows the address from its own key.
-    const ways = said.flatMap((r) => r.buttons?.flat() ?? []).filter((b) => /^(Add money|Send|Open the deposit screen|Open the send screen)$/.test(b.text));
+    const ways = said.flatMap((r) => r.buttons?.flat() ?? []).filter((b) => /^(Deposit|Send|Open the deposit screen|Open the send screen)$/.test(b.text));
     expect(new Set(ways.map((b) => b.webApp))).toEqual(new Set(['https://example.test/?screen=deposit', 'https://example.test/?screen=withdraw']));
   });
 

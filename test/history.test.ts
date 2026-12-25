@@ -521,15 +521,6 @@ describe('a step of which the reading server shows only what it brought, and not
     expect(await before.read()).toEqual([true, 57]);
   });
 
-  it('is whole when only an older phone has not said that the fee left with it', async () => {
-    const { store, read, word, arrives, marks } = await setup();
-    word({ leaves: undefined });
-    arrives();
-    marks();
-    expect(await read()).toEqual([true, 39.95]);
-    expect(store.user(7).positions).toMatchObject([{ symbol: 'PEPE', amount: 2_300_000 }]);
-  });
-
   it('is not half of what the phone has told when it is another transaction, or another coin: that is said at once', async () => {
     const other = await setup();
     other.word({ state: 'done', hash: tx(9).hash });

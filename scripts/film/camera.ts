@@ -189,6 +189,12 @@ export class Camera {
       await real(12);
     }
   }
+  /** Lets days go by while the app is closed. */
+  async leap(seconds: number): Promise<void> {
+    await this.film('shut');
+    this.story += seconds * 1000;
+    await this.film('turn', seconds * 1000);
+  }
   /** Waits until something is there, without a picture of the waiting. */
   async until(selector: string, inApp = true): Promise<void> {
     for (let i = 0; i < 1000; i++) {

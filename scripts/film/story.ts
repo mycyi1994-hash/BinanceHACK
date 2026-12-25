@@ -3,6 +3,7 @@
 // without taking pictures.
 import { spawn } from 'node:child_process';
 import { renderSVG } from 'uqr';
+import { tailOf } from '../../src/core/format.js';
 import { HOME_PAGE } from '../../src/core/places.js';
 import { EXAMPLE } from '../walk/example.js';
 import { ROOT } from '../walk/stage.js';
@@ -26,7 +27,7 @@ const record: Play = async (c) => {
   await c.cue('public');
   await line.to('your', 0.1);
   await c.film('toggle', '#who', 'lit');
-  await line.end(0.4);
+  await line.end(0.25);
 
   await c.cue('anyone');
   line = c.say('anyone');
@@ -40,13 +41,13 @@ const record: Play = async (c) => {
   await c.cue('paid');
   await line.to('winning', 0.3);
   await c.cue('winning');
-  await line.end(0.4);
+  await line.end(0.2);
 
   await c.cue('copy');
   line = c.say('copy');
   await line.to('copy');
   await c.cue('copies');
-  await line.end(0.6);
+  await line.end(0.5);
   await c.wipe('cream');
 };
 
@@ -64,10 +65,12 @@ const glass: Play = async (c) => {
   await c.cue('everyone');
   await line.to('Not', 0.1);
   await c.cue('noone');
-  await line.end(0.4);
+  await line.end(0.3);
   await c.cue('name');
   line = c.say('what');
-  await line.end(0.55);
+  await line.to('tells', 0.35);
+  await c.cue('tells');
+  await line.end(0.8);
   await c.wipe('mine');
 };
 
@@ -87,6 +90,31 @@ const behind = (replies: Array<{ buttons?: Array<Array<{ webApp?: string }>> }>)
 
 const WHOLE = [1.03, 195, 382, 1080, 405] as const;
 
+/** What is ordered, twice: minutes after the deposit, and a week later. */
+const ORDER = 'buy $10 PEPE';
+const DAY = 86_400;
+/** The bot has counted the others anew, as its server does every ten minutes. Now it may have something to say. */
+async function counted(c: Camera): Promise<void> {
+  for (const { reply, told: said } of c.stage.engine.moments()) {
+    await c.film('bot', reply);
+    said();
+  }
+}
+/** The order goes into the chat, and the bot starts to write. */
+async function order(c: Camera, each: number): Promise<void> {
+  await c.type('#line', ORDER, each);
+  await c.film('write', '#line', '');
+  await c.film('me', ORDER);
+  await c.run(0.2);
+  await c.film('typing', true);
+}
+async function answer(c: Camera) {
+  const replies = await c.stage.engine.onText(ID, ORDER);
+  await c.film('typing', false);
+  for (const r of replies) await c.film('bot', r);
+  return replies;
+}
+
 const open: Play = async (c) => {
   const { engine } = c.stage;
   engine.see(ID, 'en');
@@ -98,14 +126,14 @@ const open: Play = async (c) => {
   await c.run(0.03);
   await c.look(...WHOLE, 0.7);
   await c.cue('open');
-  await c.run(0.5);
+  await c.run(0.4);
   const line = c.say('open');
   await line.to('one', 0.75);
   await c.tap('#open');
   await c.until('.stampmark');
   await line.to('key', 0.5);
   await c.look(1.5, 195, 250, 1080, 405, 0.8);
-  await line.end(0.5);
+  await line.end(0.35);
 };
 
 const deposit: Play = async (c) => {
@@ -113,24 +141,24 @@ const deposit: Play = async (c) => {
   await hear(c);
   await c.look(...WHOLE, 0.6);
   await c.slide(false);
-  await c.run(0.45);
+  await c.run(0.4);
+  // The 24 words are written down before that. This is left out, and the small print says so.
+  await c.film('keep', 'words-checked-v1', tailOf(c.stage.store.user(ID).account!.payAddress));
   await visit(c, '.qr', 'screen=deposit');
   // The address is an example, see ../walk/example.ts. The code beside it opens the web page.
-  await c.film('html', '.qr', renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }), true);
+  await c.film('html', '.qr', renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }), true);
   await c.slide(true);
   await c.run(0.3);
   const line = c.say('deposit');
-  await line.to('exchange');
   Object.assign(c.world.deposit, { token: 100n * 10n ** 18n, gas: 10n ** 15n });
+  await line.to('USDT', -0.5);
   await c.skip(7);
   await c.until('#move');
   await line.to('This', 0.3);
-  await c.look(1.5, 195, 330, 1080, 405, 0.8);
-  await line.end(0.3);
-  await c.look(...WHOLE, 0.5);
-  await c.run(0.3);
+  await c.look(1.5, 195, 330, 1080, 405, 0.7);
+  await line.end(0.2);
   await c.tap('#move');
-  await c.run(0.35);
+  await c.run(0.3);
 };
 
 const write: Play = async (c) => {
@@ -140,16 +168,13 @@ const write: Play = async (c) => {
   for (const ms of [0, 400]) await c.film('step', ms, ms);
   await c.stage.look(ID, c.world);
   await c.cue('write');
+  await c.look(...WHOLE, 0.5);
   await c.slide(false);
   await hear(c);
   await c.run(0.45);
   const line = c.say('write');
   await c.look(1.32, 195, 520, 1080, 460, 0.6);
-  await c.type('#line', 'buy 10 usdt of pepe', 0.06);
-  await c.film('write', '#line', '');
-  await c.film('me', 'buy 10 usdt of pepe');
-  await c.run(0.25);
-  await c.film('typing', true);
+  await order(c, 0.07);
   for (const thing of ['pepe', 'tesla', 'gold']) {
     await line.to(thing, 0.1);
     await c.cue(thing);
@@ -157,23 +182,62 @@ const write: Play = async (c) => {
   await line.end(0.1);
 };
 
-const approve: Play = async (c) => {
-  await c.cue('approve');
+const warn: Play = async (c) => {
+  await c.cue('warn');
   await c.skip(150);
-  const replies = await c.stage.engine.onText(ID, 'buy 10 usdt of pepe');
-  await c.film('typing', false);
-  for (const r of replies) await c.film('bot', r);
+  await answer(c);
   await c.run(0.25);
+  const line = c.say('warn');
+  await c.look(1.5, 195, 500, 1080, 405, 0.8);
+  await line.to('warns', 0.15);
+  await c.film('mark', 'link', 'bad');
+  await line.end(0.25);
+};
+
+const wait: Play = async (c) => {
+  await c.cue('wait');
+  const line = c.say('wait');
+  const button = '.keys [data-does^="wait:"]';
+  const does = await c.film('does', button);
+  await line.to('tell', 0.35);
+  await c.tap(button, {
+    inApp: false,
+    then: async () => {
+      for (const r of await c.stage.engine.onButton(ID, does)) await c.film('bot', r);
+    },
+  });
+  await line.end(0.3);
+  // Days go by. The bot counts, and speaks up once enough others have come in between.
+  await c.leap(1.6 * DAY);
+  await c.stage.look(ID, c.world);
+  await counted(c);
+  await c.leap(0.6 * DAY);
+  await c.film('day', 'Two days later');
+  await counted(c);
+  await c.until('.day + .msg', false);
+  await c.run(3.1);
+};
+
+const approve: Play = async (c) => {
+  await c.leap(5 * DAY);
+  await c.cue('approve');
+  await c.film('day', 'A week after the deposit');
+  await c.run(0.3);
   const line = c.say('approve');
+  await order(c, 0.04);
+  await c.skip(2);
+  const replies = await answer(c);
+  await line.to('hard', 0.2);
+  await c.film('mark', 'link', 'good');
   await line.to('You', 0.75);
   await visit(c, '#approve:not([disabled])', behind(replies));
+  await c.cue('yes');
   await c.tap('.keys [data-app]', { inApp: false, then: () => c.slide(true) });
   await c.look(...WHOLE, 0.6);
   await line.to('and', 0.2);
-  await c.film('scrollApp', '.paper', 330, 900);
-  await c.look(1.5, 195, 440, 1080, 405, 0.8);
+  await c.look(1.5, 195, 372, 1080, 405, 0.8);
   await line.to('before', 0.1);
-  await c.look(1.2, 195, 480, 1080, 480, 0.6);
+  await c.look(1.2, 195, 460, 1080, 460, 0.6);
   await line.end(0.1);
   c.world.outcome = 'pending';
   c.world.stages = Array(2).fill('validating').concat(Array(200).fill('proofGeneration'));
@@ -190,6 +254,8 @@ const proof: Play = async (c) => {
   await c.cue('fast');
   c.speed = 8;
   const line = c.say('proof');
+  // The glass closes over the address while this is said.
+  await c.look(1.4, 195, 330, 1080, 405, 0.9);
   await line.end(-0.5);
   c.world.stages = Array(200).fill('broadcast');
   await c.run(0.9);
@@ -215,7 +281,7 @@ const flip: Play = async (c) => {
   await hear(c);
   await c.look(...WHOLE, 0.6);
   await c.slide(false);
-  await c.run(0.75);
+  await c.run(0.7);
   await visit(c, '[data-do=coin]');
   await c.slide(true);
   await c.run(0.3);
@@ -224,27 +290,19 @@ const flip: Play = async (c) => {
   await c.tap('#eyes [data-at="1"]', { stay: true });
   await c.film('on', 'night');
   await c.film('lift');
-  await line.end(0.4);
+  await line.end(0.6);
 };
 
 const ordinary: Play = async (c) => {
-  await c.until('.level');
+  await c.until('[data-do=answer]');
   await c.cue('ordinary');
-  await c.film('scrollApp', '#versus', 210, 700);
-  await c.look(1.5, 195, 340, 1080, 405, 0.7);
+  await c.look(1.4, 195, 330, 1080, 405, 0.7);
   const line = c.say('ordinary');
-  await line.to('ordinary', 0.1);
+  await line.to('ordinary', 0.45);
+  await c.tap('#versus .naked .apart', { stay: true });
   await c.film('on', 'naked');
-  await line.end(0.7);
-};
-
-const honest: Play = async (c) => {
-  await c.cue('honest');
-  const line = c.say('honest');
-  await c.film('on', 'night');
-  await c.film('scrollApp', '.level', 230, 900);
-  await c.look(1.5, 195, 380, 1080, 405, 0.9);
-  await line.end(0.65);
+  await c.film('lift');
+  await line.end(0.9);
   await c.wipe('cream');
 };
 
@@ -252,7 +310,7 @@ const honest: Play = async (c) => {
 
 const crowd: Play = async (c) => {
   await c.cue('start');
-  await c.run(0.5);
+  await c.run(0.35);
   let line = c.say('crowd');
   await line.to('bot', 0.2);
   await c.film('wait', 2, 700);
@@ -260,12 +318,12 @@ const crowd: Play = async (c) => {
   await c.film('wait', 4, 700);
   await line.end(0.3);
   line = c.say('week');
-  await line.to('week', 0.3);
+  await line.to('Give', 0.2);
   await c.film('wait', 6, 1000);
   await line.to('Which', 0.35);
   await c.cue('which');
   await c.film('toggle', '#crowd', 'others');
-  await line.end(0.9);
+  await line.end(1.1);
   await c.wipe('mine');
 };
 
@@ -290,13 +348,17 @@ const watch: Play = async (c) => {
 
 // ---------- 6. it cannot pay ----------
 
+/** Of what it prints, these can be read in the time there is. The small print says that there is more. */
+const READ = [/^\d\./, /does not find the key that signs/, /Signed with each of the/, /^The server can look/];
 /** Runs the command for real and hands back what it printed. */
 async function proveServer(): Promise<string[]> {
   const run = spawn(process.execPath, ['--disable-warning=DEP0151', '--import', 'tsx', 'scripts/prove-server.ts'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'] });
   let out = '';
   for await (const chunk of run.stdout) out += chunk;
   const lines = out.split('\n').map((l) => l.trimEnd());
-  return lines.slice(0, lines.findIndex((l) => l.startsWith('What this does not show'))).filter(Boolean);
+  const shown = READ.flatMap((what) => lines.filter((l) => what.test(l))).sort((a, b) => lines.indexOf(a) - lines.indexOf(b));
+  if (shown.length !== 7) throw new Error(`prove:server prints something else now:\n${out}`);
+  return shown;
 }
 const shown = (l: string) =>
   /^\d\./.test(l) ? `<b>${l}</b>` : l.startsWith('   ok') ? `   <i>ok</i>${l.slice(5)}` : l.startsWith('The server can look') ? `<mark>${l}</mark>` : l;
@@ -320,7 +382,7 @@ const prove: Play = async (c) => {
   const rest = output.slice(0, -1);
   for (const l of rest) {
     await c.film('print', shown(l));
-    await c.run(2.6 / rest.length);
+    await c.run(2.8 / rest.length);
   }
   await line.to('cannot', 0.1);
   await c.film('print', shown(output.at(-1)!));
@@ -340,19 +402,17 @@ const limits: Play = async (c) => {
   await c.cue('out');
   await line.to('crowd', 0.4);
   await c.cue('small');
-  await line.end(0.7);
+  await line.end(0.6);
   await c.wipe('end');
 };
 
 // ---------- 8. the end ----------
 
 const end: Play = async (c) => {
-  await c.film('html', '#qr', renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }));
+  await c.film('html', '#qr', renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }));
   await c.cue('start');
   await c.run(0.5);
   let line = c.say('try');
-  await line.to('Or', 0.2);
-  await c.cue('yours');
   await line.end(0.8);
   await c.cue('look');
   await c.run(0.25);
@@ -361,13 +421,13 @@ const end: Play = async (c) => {
   await c.cue('there');
   await line.to('Who', 0.15);
   await c.cue('not');
-  await line.end(2.4);
+  await line.end(2.6);
 };
 
 export const STORY: Array<{ scene: string; parts: Record<string, Play> }> = [
   { scene: 'record', parts: { record } },
   { scene: 'glass', parts: { glass } },
-  { scene: 'phone', parts: { open, deposit, write, approve, proof, done, flip, ordinary, honest } },
+  { scene: 'phone', parts: { open, deposit, write, warn, wait, approve, proof, done, flip, ordinary } },
   { scene: 'crowd', parts: { crowd } },
   { scene: 'watch', parts: { watch } },
   { scene: 'prove', parts: { prove } },

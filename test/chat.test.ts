@@ -134,7 +134,7 @@ describe('the receipt of a sale', () => {
     // Nothing of it is on the chain, so there is no record to open.
     expect(labels(await trade('buy 50 pepe'))).toEqual([['What others see'], ['← Menu']]);
     w.prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.2);
-    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What the public record would show of a real trade\n/);
+    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What others would see of a real trade\n/);
   });
 
   it('leaves no gap between what was there, what was given and what is left', async () => {
@@ -149,14 +149,14 @@ describe('the receipt of a sale', () => {
     expect(Math.abs(all - n(bought, / → ([\d,]+) PEPE/))).toBeLessThanOrEqual(1);
   });
 
-  it('shows below it what the public record shows: the person is a black bar', async () => {
+  it('shows below it what others see: the person is a black bar', async () => {
     const w = await holding();
     const id = await w.order('buy 10 pepe');
     await w.tell(w.phone.send(id));
     w.came();
     await w.tell(w.phone.say(id, { state: 'done', hash: HASH }));
     const first = only(w);
-    expect(said(first)).toMatch(/👁️ What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
+    expect(said(first)).toMatch(/👁️ What others see\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
     expect(labels(first)).toEqual([['What others see', 'Public record'], ['← Menu']]);
     expect(presses(first)).toEqual(['+eye', `https://bscscan.com/tx/${HASH}`, '+menu']);
   });
@@ -171,7 +171,7 @@ describe('what nobody has told the bot of', () => {
     w.wait(3 * MINUTE);
     await w.read();
     const asked = w.came();
-    expect(asked.map(said)).toEqual([expect.stringContaining(elsewhere('purchase', '45.55 USDT', '1,063,000 FLOKI')), expect.stringContaining('Coins were swapped. By you?</b>\n63,000 FLOKI → 100,000 PEPE (fee included)')]);
+    expect(asked.map(said)).toEqual([expect.stringContaining(elsewhere('purchase', '45.55 USDT', '1,063,000 FLOKI')), expect.stringContaining('Coins were swapped. Was that you?</b>\n63,000 FLOKI → 100,000 PEPE (fee included)')]);
     for (const r of asked) {
       expect(labels(r)).toEqual([['That was not me'], ['What others see', 'Public record'], ['← Menu']]);
       expect([presses(r)[0], r.quiet]).toEqual(['+notme', false]);
@@ -327,7 +327,7 @@ describe('a refusal shows the way on', () => {
     // Now a higher limit would not help.
     const [no] = await w.say('buy 300 pepe');
     expect(said(no)).toBe('No order was made. You have 57.30 USDT to spend, and this order needs 300 USDT.');
-    expect(labels(no)).toEqual([['Buy for 55 USDT'], ['Add money', '← Menu']]);
+    expect(labels(no)).toEqual([['Buy for 55 USDT'], ['Deposit', '← Menu']]);
   });
 
   it('with too little money: as much as is there, with something left over for the fee, in a number that others type too', async () => {
@@ -338,7 +338,7 @@ describe('a refusal shows the way on', () => {
     await w.read();
     const [no] = await w.say('buy 80 pepe');
     expect(said(no)).toBe('No order was made. You have 57.30 USDT to spend, and this order needs 80 USDT.');
-    expect(labels(no)).toEqual([['Buy for 55 USDT'], ['Add money', '← Menu']]);
+    expect(labels(no)).toEqual([['Buy for 55 USDT'], ['Deposit', '← Menu']]);
     w.account.pay('USDT', 7.2);
     await w.read();
     // Of 50.1 not 50: a little more than the fee has to stay.
@@ -346,7 +346,7 @@ describe('a refusal shows the way on', () => {
     w.account.pay('USDT', 49.2);
     await w.read();
     // With 0.9 USDT there is nothing to offer.
-    expect(labels((await w.say('buy 80 pepe'))[0])).toEqual([['Add money', '← Menu']]);
+    expect(labels((await w.say('buy 80 pepe'))[0])).toEqual([['Deposit', '← Menu']]);
   });
 
   it('over the day’s limit: what is left of it, and nothing once it is used up', async () => {
@@ -490,7 +490,7 @@ describe('what others see', () => {
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait a while after you add money. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
+        'To hide better', '• Wait a while after a deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
         '• Do not sell or send exactly what you bought, or exactly half of it.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
@@ -673,7 +673,7 @@ describe('the pages of the chat', () => {
   it('the menu holds what is needed every day, and “More” the rest', async () => {
     const w = await chatOf();
     const [menu] = await w.press('menu');
-    expect(labels(menu)).toEqual([['Buy', 'Sell'], ['Balance', 'What others see'], ['Price alerts', 'Scheduled buys'], ['Add money', 'Send'], ['Open my wallet', 'More']]);
+    expect(labels(menu)).toEqual([['Buy', 'Sell'], ['Balance', 'What others see'], ['Price alerts', 'Scheduled buys'], ['Deposit', 'Send'], ['Open my wallet', 'More']]);
     const [more] = await w.press('more');
     expect(presses(more)).toEqual(['rules', 'help', 'lang:ko', 'practice:on', 'forget', 'menu']);
     expect(said(more)).toContain('Practice runs on pretend money.');

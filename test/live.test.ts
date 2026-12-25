@@ -196,9 +196,8 @@ describe('the conversation in live mode', () => {
     const report = phone.say(id, { state: 'done', hash });
     // What was traded, in the shape of the record that everybody can read.
     expect(text(report)).toContain(receipt('purchase', '30 USDT', '3,000,000 PEPE'));
-    expect(text(report)).toMatch(/What the public record shows\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)<\/blockquote>/);
+    expect(text(report)).toMatch(/What others see\n<blockquote>Coin, amount, time: public\nTrader: █+ \(hidden\)\nAn ordinary bot: your address<\/blockquote>/);
     // Said once, with the first trade.
-    expect(text(report)).toContain('With an ordinary trading bot, your wallet address would be where the black bar is.');
     expect(report[0].buttons!.flat().find((b) => b.url)!.url).toBe(`https://bscscan.com/tx/${hash}`);
     expect(text(report)).toContain('BscScan sees your IP address and which trade you look at');
     expect(report[0].replaces).toBe(id);
@@ -231,7 +230,7 @@ describe('the conversation in live mode', () => {
     played.trade(...phone.trade(order!.id));
     const sold = text(await look());
     expect(sold).toContain(receipt('sale', '2,994,000 PEPE', '23.90 USDT'));
-    expect(sold).not.toContain('With an ordinary trading bot');
+    expect(sold).not.toContain('An ordinary bot');
     // Money that came back from a sale is not a "deposit".
     expect(sold).not.toContain('in the hidden account');
     expect(store.user(7).cash).toBeCloseTo(93.85, 9);
@@ -401,7 +400,7 @@ describe('the conversation in live mode', () => {
       said.push(text(phone.say(id, { state: 'done' })));
     }
     // What an ordinary bot would have shown is worth a line the first time only.
-    expect(said.map((s) => s.includes('With an ordinary trading bot'))).toEqual([true, false, false]);
+    expect(said.map((s) => s.includes('An ordinary bot: your address'))).toEqual([true, false, false]);
     expect(bought(store.user(7))).toBe(300);
     expect(text(await engine.onText(7, 'buy 100 pepe'))).toContain('Your limit is 300 USDT per day. You have spent 300 USDT today, and this buy would make it 400 USDT.');
   });
@@ -462,7 +461,7 @@ describe('the conversation in live mode', () => {
     const { store, prices, engine, phone, played, look, open } = liveEngine();
     await open(['USDT', 50], ['PEPE', 1_000_000]);
     /** Where the menu leads whoever wants to add or send money. */
-    const ways = async () => (await engine.onText(7, 'menu'))[0].buttons!.flat().filter((b) => /^(Add money|Send)$/.test(b.text)).map((b) => b.webApp ?? b.data);
+    const ways = async () => (await engine.onText(7, 'menu'))[0].buttons!.flat().filter((b) => /^(Deposit|Send)$/.test(b.text)).map((b) => b.webApp ?? b.data);
     expect(await ways()).toEqual(['https://example.test/?screen=deposit', 'https://example.test/?screen=withdraw']);
     await engine.onText(7, 'practice');
     // Pretend money comes from the chat. The deposit screen of the real account is no place for it.
@@ -710,12 +709,13 @@ describe('the conversation in live mode', () => {
     expect(asked).toEqual([]);
 
     const clean = await engine.onButton(7, 'search');
-    expect(text(clean)).toContain('Your address is not there</b>');
+    expect(text(clean)).toContain('Your address is not in this record</b>');
     expect(buttons(clean)).toEqual([`https://bscscan.com/tx/${hash}`, 'eye']);
     expect(asked).toEqual([[hash, account.depositAddress]]);
     expect(await engine.search(7)).toEqual({ hash, found: false });
     answer = 'found';
-    expect(text(await engine.onButton(7, 'search'))).toContain('Your address is there</b>');
+    // That must never happen, so it does not only say what it found, but what to do now.
+    expect(text(await engine.onButton(7, 'search'))).toMatch(/Your address is in this record<\/b>\n\nThat should never happen: [^\n]* Please stop trading here and tell us:\ngithub\.com\/[^\n]*\/security\n/);
     answer = 'silent';
     const silent = await engine.onButton(7, 'search');
     expect(text(silent)).toContain('No public server has answered.');
@@ -833,7 +833,7 @@ describe('steps that nobody has announced', () => {
     const said = text(await look());
     expect(said).toContain(elsewhere('purchase', '10.05 USDT', '1,063,000 PEPE'));
     expect(said).toContain('not through me');
-    expect(said).not.toMatch(/What the public record shows|█/);
+    expect(said).not.toMatch(/What others see|█/);
     expect(bought(store.user(7))).toBeCloseTo(10.05, 9);
     expect(engine.totals().trades).toBe(1);
     // The phone claims it afterwards: then what was paid is known without the fee.
@@ -863,7 +863,7 @@ describe('steps that nobody has announced', () => {
     expect(text(await look())).toContain('A coin has arrived</b>\n1,000,000 PEPE\n');
     played.trade(['PEPE', 1_000_000], ['FLOKI', 90_000]);
     tick(121_000);
-    expect(text(await look())).toContain('Coins were swapped. By you?</b>\n1,000,000 PEPE → 90,000 FLOKI (fee included)\n');
+    expect(text(await look())).toContain('Coins were swapped. Was that you?</b>\n1,000,000 PEPE → 90,000 FLOKI (fee included)\n');
   });
 
   it('a trade that is only half to be read yet is not taken for a payment', async () => {
@@ -877,7 +877,7 @@ describe('steps that nobody has announced', () => {
     expect(await engine.onBalances(7, cashOnly, half)).toEqual([]);
     tick(121_000);
     const said = text(await look());
-    expect(said).toContain('A purchase was made. By you?');
+    expect(said).toContain('A purchase was made. Was that you?');
     expect(said).not.toContain('left your hidden account');
   });
 

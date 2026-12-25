@@ -367,7 +367,7 @@ async function day(seed: number, rules: Rules): Promise<{ faults: string[]; diar
     const times = chat.filter((m) => m.text.includes(`→ ${shown(d.brings)} PEPE`));
     // Of a step that the phone has shown to its end the chat may stay silent. An order's end is always told there.
     fault(times.length > 1 || (!times.length && (d.order !== undefined || d.elsewhere === true)), `that ${d.id} went through was said ${times.length} times`);
-    for (const m of times) fault(/^❓ .* By you\?/.test(m.text) !== (d.heard === undefined || d.heard > m.at), `${said(m)}, and it was ${d.id}`);
+    for (const m of times) fault(/^❓ .* Was that you\?/.test(m.text) !== (d.heard === undefined || d.heard > m.at), `${said(m)}, and it was ${d.id}`);
   }
   /** Each of these messages speaks of another step than the others, and it has to be one of these. */
   const eachOf = (what: RegExp, may: (d: Deed, at: number) => boolean) => {

@@ -67,7 +67,8 @@
     for (let a = el; a; a = a.parentElement) {
       const s = getComputedStyle(a);
       if (/url\(/.test(s.backgroundImage)) return [];
-      const stops = solids(s.backgroundImage);
+      // A glass that is waiting to be drawn over the words has no width yet, and is no ground.
+      const stops = /^0(px|%)/.test(s.backgroundSize) ? [] : solids(s.backgroundImage);
       if (stops.length) { deepest = stops; break; }
       // The thumb of a switch is drawn under the half that is chosen.
       const thumb = el.matches('.seg > [aria-pressed=true]') && a.matches('.seg') ? rgba(getComputedStyle(a, '::before').backgroundColor) : undefined;
@@ -121,7 +122,7 @@
       if (!slides(el) && !el.closest('.coins') && (r.left < EDGE - 0.5 || r.right > W - EDGE + 0.5)) found.add(`edge: ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     }
     if (size < SMALLEST) found.add(`tiny: ${name(el)} is ${size} px`);
-    if (/^\s*[a-z]/.test(node.textContent) && lines.at(-1)?.node === node && !el.closest(AS_IT_IS) && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
+    if (/^\s*[a-z]/.test(node.textContent) && lines.at(-1)?.node === node && !el.closest(AS_IT_IS) && node.previousSibling?.nodeName !== 'BR' && begins(node)) found.add(`lower case: ${name(el)} begins with “${node.textContent.trim().slice(0, 24)}”`);
     // Addresses and the log may break anywhere. A word, a name or a number may not, and what Korean adds to a word stays with it.
     if (!el.closest('.long, .addr, pre, code'))
       for (const word of node.textContent.matchAll(/[\p{L}\p{N}.,$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
@@ -135,7 +136,7 @@
     if (!el.closest('.long, .addr, pre, code')) {
       const words = [...node.data.matchAll(/[^\s\u00a0]+/g)];
       // After "<b>승인</b>" it begins with the rest of a word, which is none of its own.
-      const goesOn = /^\S/.test(node.data) && node.previousSibling?.nodeType === 1 && getComputedStyle(node.previousSibling).display.startsWith('inline');
+      const goesOn = /^\S/.test(node.data) && node.previousSibling?.nodeType === 1 && node.previousSibling.nodeName !== 'BR' && getComputedStyle(node.previousSibling).display.startsWith('inline');
       const topOf = (i) => { const one = document.createRange(); one.setStart(node, i); one.setEnd(node, i + 1); return one.getBoundingClientRect().top; };
       words.slice(1).forEach((next, i) => {
         const [a, b] = [goesOn && !i ? '' : words[i][0], next[0]];
@@ -188,12 +189,21 @@
       if (Math.hypot(near(x, t.left, t.right), near(y, t.top + t.height * 0.22, t.bottom - t.height * 0.24)) < far - 0.5) found.add(`covered: the arrow lies on ${name(text)}`);
     }
   }
+  // A camera finds a code by the white around it: four of its squares on every side, in the code's own box, whatever that lies on.
+  for (const box of top.querySelectorAll('.qr')) {
+    const code = box.querySelector('svg'), dark = box.querySelector('svg path');
+    if (!dark || !seen(box)) continue;
+    const [r, c] = [box.getBoundingClientRect(), dark.getBoundingClientRect()];
+    const square = code.getBoundingClientRect().width / (code.viewBox.baseVal.width / 10);
+    const free = Math.min(c.left - r.left, r.right - c.right, c.top - r.top, r.bottom - c.bottom) / square;
+    if (free < 3.9) found.add(`code: only ${free.toFixed(1)} squares of white around ${name(box)}`);
+  }
   // Two texts on one spot. The ends of a line may touch.
   for (let i = 0; i < lines.length; i++)
     for (let j = i + 1; j < lines.length; j++) {
       const [a, b] = [lines[i], lines[j]];
       // The coins of the first screen stand behind its card on purpose, and older records lie under the newest.
-      if (a.node === b.node || a.el.closest('.over') !== b.el.closest('.over') || a.el.closest('.bar-top') !== b.el.closest('.bar-top') || [a, b].some((x) => x.el.closest('.hero .disc, .slips > :not(:last-child)'))) continue;
+      if (a.node === b.node || a.el.closest('.over') !== b.el.closest('.over') || a.el.closest('.bar-top') !== b.el.closest('.bar-top') || [a, b].some((x) => x.el.closest('.hero .disc, .slips > :not(:last-child), .twice .same[aria-hidden=true]'))) continue;
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       const fixed = (x) => { for (let e = x.el; e && !e.matches('.over'); e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) return true; return false; };
       if (w > 3 && h > Math.min(a.r.height, b.r.height) * 0.45 && fixed(a) === fixed(b)) found.add(`overlap: ${name(a.el)} and ${name(b.el)}`);
@@ -216,6 +226,9 @@
     if (getComputedStyle(el).display === 'inline' || (el.parentElement.localName !== 'div' && [...el.parentElement.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))) continue;
     // Half out of its window, it is waiting to be pulled in.
     if (left(r, el.parentElement).height < r.height - 1 || r.top < under(el) || covered(r, el)) continue;
+    // Of what lies half below an open menu, the rest waits until the menu is gone.
+    const menu = document.querySelector(':popover-open'), m = menu?.getBoundingClientRect();
+    if (m && !menu.contains(el) && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) continue;
     const hits = (px, py) => { const e = document.elementFromPoint(px, py); return px < 1 || py < 1 || px > W - 1 || py > innerHeight - 1 || (e && (el === e || el.contains(e) || e.control === el || e.closest('label')?.control === el)); };
     /** How wide and how high it can be hit around a point on its middle line. A place that begins between two pixels loses one of them here, but not under a finger. */
     const room = (y, far) => {

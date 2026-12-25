@@ -304,10 +304,7 @@ export function ordering(desk: Desk, ahead: (u: UserRecord, order: Order) => { t
     const coins = some(u, { symbol, amount: side === 'buy' ? received : given });
     const cash = some(u, { symbol: CASH_SYMBOL, amount: side === 'buy' ? given : received });
     const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
-    const receipt = [
-      `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice)}`,
-      ...(o.first ? [w.whoseBar] : []),
-    ].join('\n');
+    const receipt = `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice, o.first)}`;
     return {
       text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash ? `\n\n${w.recordNote}` : ''),
       buttons: receiptButtons(u, o.hash, o.elsewhere),

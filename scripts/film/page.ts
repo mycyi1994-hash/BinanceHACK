@@ -37,8 +37,8 @@ const coin = (symbol: string) => coinOf(symbol, 'en', chain.tokens.find((t) => t
 const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
-  // Counted over ten days of December 2026.
-  ['small', 'eye', 'A small crowd', 'About fifteen deposits, payments and trades a day.'],
+  // Counted in December 2026.
+  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -76,23 +76,26 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       </div>
       <i class="the-wall" ${at('strike', { how: 'pass' })}></i>
       <div class="slogan"><h1><span ${at('everyone')}>Everyone sees<br>the trade.</span><br><span ${at('noone')}>Not <span class="mine secret">who</span> made it.</span></h1></div>
-      <div class="lime-side" ${at('name', { how: 'side' })}><div class="wall">${discOf()}${discOf('🐸')}</div><div>${logo(96)}<h2>AnomaEASY</h2><p>Private trading in Telegram,<br>inside AnomaPay<br>on BNB Chain</p></div></div>`,
+      <div class="lime-side" ${at('name', { how: 'side' })}><div class="wall">${discOf()}${discOf('🐸')}</div><div>${logo(96)}<h2>AnomaEASY</h2><p>Private trading in Telegram,<br>inside AnomaPay<br>on BNB Chain</p>
+        <div class="saysit" ${at('tells', { how: 'pop' })}><span class="meter" data-level="easy"><i></i><i></i><i></i></span><b>Easy to link to you.</b><small>It says so before you trade.</small></div></div></div>`,
   },
   phone: {
     on: 'mine',
     html: `
       ${big('open', ['One tap', 'opens an account.'], { out: 'deposit', sub: 'The key that moves your money is made<br>on your phone, and it stays there.' })}
-      ${big('deposit', ['Add USDT.'], { out: 'write', sub: 'From any wallet or exchange.<br>This step is public, and the app says so.' })}
-      ${big('write', ['Then just', 'write it.'], { out: 'approve', sub: 'Memecoins, stock tokens, coins, gold.<br>31 things to trade.' })}
-      <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'approve', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
-      ${big('approve', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
+      ${big('deposit', ['Put in USDT.'], { out: 'write', sub: 'From any wallet or exchange.<br>This step is public, and the app says so.' })}
+      ${big('write', ['Then just', 'write it.'], { out: 'warn', sub: 'Memecoins, stock tokens, coins, gold.<br>31 things to trade.' })}
+      <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'warn', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
+      ${big('warn', ['Too soon?', 'It says so.'], { out: 'wait', sub: 'The money went in minutes ago.<br>That gives you away.' })}
+      ${big('wait', ['Let it tell', 'you when.'], { out: 'approve', sub: 'It counts the others on BNB Chain,<br>and tells you.' })}
+      ${big('approve', ['A week later:', 'well hidden.'], { out: 'yes', sub: 'The same order as before.' })}
+      ${big('yes', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
       ${big('proof', ['Good money.', 'No name on it.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. It takes about a minute.' })}
-      ${big('done', ['The public record', 'says just this.'], { out: 'flip' })}
-      ${big('flip', ['Now see', 'what others see.'], { out: 'ordinary' })}
-      ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'], { out: 'honest' })}
-      ${big('honest', ['It tells you', 'when a guess', 'is easy.'])}
+      ${big('done', ['The public record', 'says just this.'], { out: 'flip', sub: 'In red: what an ordinary bot writes.' })}
+      ${big('flip', ['One switch:', 'what others see.'], { out: 'ordinary' })}
+      ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'])}
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
-      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. With real money it has traded on BNB Chain too.</p>
+      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. With real money, the app has made one deposit and one trade on BNB Chain. Left out: writing down 24 words.</p>
       <div id="phone">
         <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20, 2.4)}</button></form></div>
         <div class="mini" id="mini"><div class="mini-top"><span id="way">${icon('x', 20)}Close</span><b>AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
@@ -129,7 +132,8 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
         <div class="pays" ${at('pays', { out: 'command', how: 'pop' })}><small>Your phone</small>${icon('key', 54)}<b>The key that moves money</b></div>
       </div>
       <div class="lost" ${at('server', { out: 'command' })}><p>Drained from the users of bots that could pay</p><div><span><b>$3 million</b>of one bot, September 2024</span><span><b>$953,000</b>of another, October 2026</span></div></div>
-      <div class="terminal" ${at('command')}><div class="lights"><i></i><i></i><i></i></div><pre id="screen"><div>$ <b id="typed"></b></div></pre></div>`,
+      <div class="terminal" ${at('command')}><div class="lights"><i></i><i></i><i></i></div><pre id="screen"><div>$ <b id="typed"></b></div></pre></div>
+      <p class="fine-print" ${at('command')}>Shortened: it makes 14 checks. The app inside Telegram comes from this server, too. What that means stands on the web page.</p>`,
   },
   limits: {
     on: 'naked',
@@ -143,8 +147,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
   end: {
     on: 'end',
     html: `
-      ${big('start', ['Try it now,', 'in your browser.'], { out: 'look', sub: 'Pretend money, real prices, no account.' })}
-      <div class="search yours" ${at('yours', { out: 'look' })}>${icon('search', 28)}<span class="num">Your wallet address, 0x…</span></div>
+      ${big('start', ['Try it now,', 'in your browser.'], { out: 'look', sub: 'Pretend money, real prices, no account.<br>Or look up your own wallet address.' })}
       <div class="qr-card" ${at('start', { out: 'look', how: 'pop', i: 5 })}><div id="qr"></div><p>mycyi1994-hash.github.io/BinanceHACK</p></div>
       <div class="let"><p ${at('there')}>The trade is there for everyone.</p><p ${at('not')}>Who made it is not.</p><h1 ${at('look')}>Let them look.</h1></div>
       <div class="lean" ${at('look', { how: 'print', i: 3 })}>${slip('en', { time: '18:42:07', paid: '3 USDT', got: '742,500 PEPE', note: '' })}</div>
@@ -302,7 +305,26 @@ const film = {
     p.style.transform = `translate(${toX - x * scale}px, ${toY - y * scale}px) scale(${scale})`;
   },
   me: (text: string) => put(`<span class="t">${esc(text)}</span>`, 'm me'),
-  bot: (r: Reply) => put(`<div class="m bot">${message(uncover(r.text), SITE.en.paper)}</div>${r.buttons?.length ? `<div class="keys">${r.buttons.map((line) => `<div>${line.map((b) => `<button${b.webApp ? ' data-app="yes"' : ''} class="${KEY[b.style ?? 'plain']}"><span class="t">${esc(b.text)}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`, 'msg', r.card ?? r.replaces, r.replaces),
+  bot: (r: Reply) => put(`<div class="m bot">${message(uncover(r.text), SITE.en.paper)}</div>${r.buttons?.length ? `<div class="keys">${r.buttons.map((line) => `<div>${line.map((b) => `<button${b.webApp ? ' data-app="yes"' : ''} data-does="${esc(b.data ?? '')}" class="${KEY[b.style ?? 'plain']}"><span class="t">${esc(b.text)}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`, 'msg', r.card ?? r.replaces, r.replaces),
+  /** A day between two messages, as Telegram writes it. */
+  day: (text: string) => put(`<span>${esc(text)}</span>`, 'day'),
+  /** What a button of the bot asks for. */
+  does: (selector: string) => document.querySelector<HTMLElement>(selector)!.dataset.does!,
+  /** Draws the eye to what the bot says about this order. */
+  mark(word: string, how: 'bad' | 'good') {
+    const said = [...document.querySelectorAll('#log .m.bot')].at(-1)!;
+    [...said.querySelectorAll('b')].find((b) => b.textContent!.includes(word))!.classList.add('marked', how);
+  },
+  /** Something that the app has noted before the film shows it. */
+  keep: (name: string, value: string) => localStorage.setItem(name, value),
+  /** The app is closed, so that nothing in it runs while days go by. */
+  shut: () =>
+    new Promise<void>((ok) => {
+      const f = frame();
+      if (!f?.src || f.src === 'about:blank') return ok();
+      f.onload = () => ok();
+      f.src = 'about:blank';
+    }),
   typing(yes: boolean) {
     if (yes) put('<i></i><i></i><i></i>', 'm bot typing');
     else document.querySelector('.typing')?.remove();
@@ -316,6 +338,8 @@ const film = {
         new MutationObserver(() => showExample(doc, EXAMPLE)).observe(doc, EVERYTHING);
         showExample(doc, EXAMPLE);
         watch.observe(doc, EVERYTHING);
+        // The film presses with a finger, and no ring is drawn around what a finger has pressed.
+        doc.head.append(Object.assign(doc.createElement('style'), { textContent: ':focus-visible { outline: 0 !important }' }));
         ok();
       };
       f.src = address;

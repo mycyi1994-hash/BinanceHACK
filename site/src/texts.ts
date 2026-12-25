@@ -10,7 +10,7 @@ const en = {
   nav: { seen: 'What others see', hidden: 'How well hidden', limits: 'What it cannot hide' },
   source: 'Source code',
   wallet: { have: 'Your wallet is in this browser.', open: 'Open it' },
-  paper: { cap: 'BNB Chain public record', anyone: 'Anyone can read it', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden', covered: 'Covered. Press to see it.' },
+  paper: { ordinary: 'An ordinary bot', cap: 'BNB Chain public record', anyone: 'Anyone can read it', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden', covered: 'Covered. Press to see it.' },
   eyes: { view: 'View', mine: 'You see', others: 'Others see' },
   /** The three colours of the page, and what each stands for: yours, exposed, hidden. */
   key: { mine: 'Only you can spend it', naked: 'What other bots show', glass: 'How well hidden? It tells you' },
@@ -19,12 +19,12 @@ const en = {
 
   hero: {
     one: 'Everyone sees the trade.', two: ['Not ', 'who', ' made it.'],
-    sub: 'A Telegram bot for memecoins, stock tokens and coins on BNB Chain. It trades inside <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a>, a private payment system, so your wallet address is on none of your trades.',
+    sub: 'A Telegram bot for memecoins, stock tokens and coins on BNB Chain. <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a> takes your wallet address off the trade. The bot tells you, before you approve, if a stranger could still find you.',
     telegram: 'Open in Telegram', app: 'Open the app', film: 'Film', length: '2:19',
     /** The same in the bar at the top. On a phone, "more" is only for those who listen: next to the name it is clear what opens. */
     bar: { telegram: 'Open<span class="more"> in Telegram</span>', app: 'Open<span class="more"> the app</span>', back: 'Try it' },
     soon: 'The bot is not live on Telegram yet.<br>The same bot runs in the chat on this page.',
-    out: 'This is what the public record says', outYours: 'You just traded. With real money, the public record would say this',
+    out: 'The same trade. Only your address is missing.', outYours: 'You just traded. With real money, the public record would say this',
     outNote: 'An ordinary bot writes your wallet address where this one covers it.',
     found: 'See what a stranger finds',
     example: 'Example', now: 'Just now',
@@ -38,18 +38,20 @@ const en = {
     prices: { none: 'pretend money', live: 'live prices, pretend money', made: 'example prices, pretend money' },
     madeUp: 'The price source does not answer right now, so this page uses example prices.',
     again: 'Start over', placeholder: 'Type to the bot', send: 'Send', typing: 'The bot is typing', failed: 'Something went wrong here. Please try that again.',
-    first: ['buy 10 PEPE', 'can you take my money?', 'buy 25 Tesla', 'alert BNB +5%'],
+    first: ['buy $10 PEPE', 'can you take my money?', 'buy $25 Tesla', 'alert BNB +5%'],
     /** The line above them: what is worth doing next. */
     guide: {
-      order: 'Try it: press “buy 10 PEPE”',
+      order: 'Try it: press “buy $10 PEPE”',
       approve: 'Now press “Approve”',
       need: 'Something has to be bought before it can fall: press “Approve”',
+      sell: 'Press “Sell all” and read what the bot finds',
+      read: 'Read the line with the eye before you approve',
       others: 'Done. Press “Others see” at the top',
       fall: 'Now make the price fall: the bot speaks first',
       look: 'See what a stranger finds about this',
     },
     traded: ['what others see', 'balance'],
-    fallen: ['what others see', 'buy 5 BNB every day at 9', 'limits'],
+    fallen: ['what others see', 'buy $5 BNB every day at 9', 'limits'],
     fall: (coin: string, pct: number) => `Make ${coin} fall ${pct}%`,
     fell: (coin: string, pct: number) => `You made ${coin} fall ${pct}%, on this page only`,
   },
@@ -104,7 +106,7 @@ const en = {
 
   hide: {
     head: 'How well hidden?<br>The bot tells you.',
-    sub: 'How well you are hidden varies. If you put money in and trade a minute later, a stranger can guess that it was you. Wait, and other users come in between, which makes it harder.',
+    sub: 'If you put money in and trade a minute later, a stranger can guess that it was you. So you wait once, after you put money in, until enough other users have come in between. Not before every trade. The slider shows how long that takes right now.',
     put: 'You put in 100 USDT and trade', later: 'later',
     amounts: ['10 USDT', 'All of it'],
     waits: ['1 minute', '10 minutes', '1 hour', '6 hours', '1 day', '3 days', '1 week'],
@@ -129,10 +131,10 @@ const en = {
     list: [
       ['Open an account', 'One tap. Nobody asks for a name or an email. The key that moves money is made on your phone and stays there.'],
       ['Put in a little USDT', 'Send it to your own deposit address. The bot tells you when it is there, and one tap moves it in. The first time you also need about a cent of BNB.'],
-      ['Order in the chat, approve in the app', 'Type “buy 10 PEPE”. The app shows what it costs and what others will see. Money moves only when you press “Approve”.'],
+      ['Order in the chat, approve in the app', 'Type “buy $10 PEPE”. The app shows what it costs and what others will see. Money moves only when you press “Approve”.'],
       ['Check what others see', 'About a minute later the trade is done. One switch shows your account the way others see it.'],
     ] as Array<[string, string]>,
-    alt: ['The first screen of the app, with the button that opens an account', 'The deposit address as a QR code and as text, with the button that copies it', 'The end of the approval screen: what others will see, and the button that moves the money', 'The account as others see it, covered with black glass, and next to it what an ordinary bot would show'],
+    alt: ['The first screen of the app, with the button that opens an account', 'The deposit address as a QR code and as text, with the button that copies it', 'The approval screen: what others will see, the fee, and the button that moves the money', 'The account as others see it, covered with black glass. Behind it, in red, looks out what an ordinary bot would show: the address'],
   },
 
   who: {
@@ -151,7 +153,7 @@ const en = {
       ['Everyone else', 'The trades, not whose they are.', '#', 'The trade, not whose it is', '#', 'No'],
     ],
     prove: 'Do not take our word for it',
-    proveSub: 'On every change to the code, a test opens an account the way a phone does, takes everything the bot’s server has and tries to pay with it. It cannot.',
+    proveSub: 'On every change to the code, a test opens an account the way a phone does, takes everything the bot’s server has and tries to pay with it. It cannot. What somebody who breaks in could still do stands <a href="#limits">further down</a>.',
     proof: { test: 'The test', runs: 'Every run of it' },
     cases: {
       head: 'What happens to bots that can pay',
@@ -181,8 +183,9 @@ const en = {
       ['The trade itself', 'What was swapped, how much and when is in the public record. Only your address is missing.'],
       ['Money going in and out', 'Your deposit address and the address you send to are ordinary ones. Everyone can see them, and the amounts.'],
       ['A small crowd', 'AnomaPay on BNB Chain is young. # The smaller the crowd, the easier a guess. That is why the bot counts it for you.'],
+      ['A large sum', 'Everyone can see how much lies in AnomaPay in all. Whoever trades a large part of it is easy to find, however long they wait.'],
       ['AnomaPay’s own servers', 'They do the work that hides you. So they see each trade with its amounts, and can add up what you have. They get no name, and no key that moves money.'],
-      ['The bot’s server', 'Someone who breaks in could read your balance, but not pay with what is there. They could show you a changed app the next time you open it in Telegram, and that one could take your money.'],
+      ['The bot’s server', 'Someone who breaks in could read your balance, but not pay with what is there. They could write to you as the bot and show you a changed app when you open it in Telegram, and that one could take your money.'],
       ['Telegram', 'It could read your orders and the bot’s answers. Its app on your phone also keeps your key, so you trust it the way you trust the phone. The app works without Telegram, too, but then nobody warns you.'],
     ] as Array<[string, string]>,
     /** Stands where the text above has a "#": counted just now, or on an earlier day. */
@@ -196,17 +199,17 @@ const en = {
     bot: 'Ask the bot in the chat', say: 'questions',
     else: 'Ask something else on GitHub',
     list: [
+      ['AnomaPay has an app of its own. What does this bot add?', 'You can trade privately in their app, too. Here you also learn whether it worked: before you approve, the bot says how easily a stranger could tell that this trade is yours, and what would hide it better. It watches prices and your hidden balance, and speaks first. An order is one line of chat. Anoma describes its own Telegram bot as <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">a way to pay your Telegram contacts and to manage what you have</a>.'],
       ['What is AnomaPay?', '<a href="https://anomapay.app/" rel="noopener" target="_blank">A private payment system</a> by Anoma. You put money in from an ordinary address. What you do inside is written to the public record without saying who did it.'],
-      ['AnomaPay has an app of its own. What does this bot add?', 'You can trade privately in their app, too. This bot tells you before and after each trade how well you are hidden. It watches prices and your scheduled buys, and speaks first. An order is one line of chat. Anoma describes its own Telegram bot as <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">a way to pay your Telegram contacts and to manage what you have</a>.'],
       ['Did Anoma or Binance make this?', 'No. AnomaEASY is an independent, open-source project. It uses AnomaPay’s public servers and Anoma’s open-source toolkit.'],
       ['What does it cost?', 'The bot takes nothing. AnomaPay charges a fee for carrying out a trade. It was about 0.03 USDT when we traded for real. The price can also be a little worse than the market’s. The app shows both before you approve.'],
-      ['How long does a trade take?', 'About a minute. That is how long AnomaPay needs to hide who did it, so this is not a tool for being first. You can close the app, and the bot tells you when it is done.'],
+      ['How long does a trade take?', 'About a minute. That is how long our deposit and our trade with real money took until they stood on the chain. Anoma names <a href="https://anoma.net/blog/introducing-anomapay-v2" rel="noopener" target="_blank">13 seconds for a typical transaction</a>. The time goes into hiding who did it, so this is not a tool for being first. You can close the app, and the bot tells you when it is done.'],
       ['Are the stock tokens real shares?', 'No. Each is a token made to follow the share price, not the share itself.'],
       ['What if I lose my phone?', 'Your 24 words bring everything back on a new one. Without the words nobody can do that: not the bot, and not us.'],
       ['What if the bot disappears?', 'Your money is in AnomaPay, not with the bot. Your 24 words open the same account in any browser, without the bot. Without them it would be out of reach, because inside Telegram only this bot can get at the key on your phone. So the app shows you where to send money only after you have written them down.'],
       ['What if AnomaPay stops?', 'Then nobody can trade or take money out until it runs again, here or in any other app. In November 2026 AnomaPay <a href="https://anoma.net/blog/introducing-anomapay-v2" rel="noopener" target="_blank">froze accounts for a time</a>, to protect the money in them while a fault was being repaired. Put in only what you can wait for.'],
       ['Where does it work?', 'Wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.'],
-      ['Should I use a lot of money?', 'No. This is new and nobody has audited it. A real deposit and a real trade have gone through, with very little money. Start like that.'],
+      ['Should I use a lot of money?', 'No. This is new and nobody has audited it. With real money we have made one deposit and one trade in the app so far, both very small. Selling and sending money out were only tried against stand-ins for AnomaPay. So start with very little.'],
     ] as Array<[string, string]>,
   },
 
@@ -229,7 +232,7 @@ const ko: SiteWords = {
   nav: { seen: '남이 보는 것', hidden: '얼마나 잘 숨었나', limits: '숨겨 주지 못하는 것' },
   source: '소스 코드',
   wallet: { have: '이 브라우저에 내 지갑이 있습니다.', open: '지갑 열기' },
-  paper: { cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐', covered: '가려짐. 누르면 보입니다.' },
+  paper: { ordinary: '보통 봇이었다면', cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐', covered: '가려짐. 누르면 보입니다.' },
   eyes: { view: '보기', mine: '내가 보는 것', others: '남이 보는 것' },
   key: { mine: '돈은 나만 씁니다', naked: '보통 봇은 다 보입니다', glass: '얼마나 숨었는지 말해 줍니다' },
 
@@ -237,11 +240,11 @@ const ko: SiteWords = {
 
   hero: {
     one: '거래는 보여도,', two: ['', '누군지', '는 안 보입니다.'],
-    sub: 'BNB Chain의 밈코인, 주식 토큰, 코인을 사고파는 텔레그램 봇입니다. 거래한 사람을 가려 주는 결제 시스템 <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a> 안에서 거래해서, 어느 거래에도 내 지갑 주소가 남지 않습니다.',
+    sub: 'BNB Chain의 밈코인, 주식 토큰, 코인을 사고파는 텔레그램 봇입니다. 지갑 주소는 <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a>가 거래에서 지워 줍니다. 그래도 들킬 거래라면, 승인하기 전에 봇이 말해 줍니다.',
     telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상', length: '2분 19초',
     bar: { telegram: '<span class="more">텔레그램에서 </span>열기', app: '앱 열기', back: '써 보기' },
     soon: '텔레그램 봇은 아직 열지 않았습니다.<br>같은 봇이 이 페이지 채팅창에서 돌고 있습니다.',
-    out: '공개 기록에는 이렇게 남습니다', outYours: '방금 거래하셨습니다. 진짜 돈이었다면 공개 기록에 이렇게 남습니다',
+    out: '같은 거래입니다. 내 주소만 없습니다.', outYours: '방금 거래하셨습니다. 진짜 돈이었다면 공개 기록에 이렇게 남습니다',
     outNote: '보통 봇은 여기 가려진 자리에 내 지갑 주소를 적습니다.',
     found: '남이 무엇을 찾는지 보기',
     example: '예시', now: '방금',
@@ -260,6 +263,8 @@ const ko: SiteWords = {
       order: '써 보세요. “페페 10달러 사”를 누르세요',
       approve: '이제 “승인”을 누르세요',
       need: '먼저 사야 떨어집니다. “승인”을 누르세요',
+      sell: '“전부 판매”를 누르고, 봇이 무엇을 찾는지 읽어 보세요',
+      read: '승인하기 전에 눈 표시가 있는 줄을 읽어 보세요',
       others: '끝났습니다. 맨 위 “남이 보는 것”을 누르세요',
       fall: '이제 가격을 떨어뜨려 보세요. 봇이 먼저 말을 겁니다',
       look: '남이 이 거래에서 무엇을 찾는지 보세요',
@@ -318,7 +323,7 @@ const ko: SiteWords = {
 
   hide: {
     head: '얼마나 잘 숨었는지도<br>봇이 말해 줍니다',
-    sub: '얼마나 잘 숨는지는 그때그때 다릅니다. 돈을 넣고 1분 뒤에 거래하면 내가 했다는 것을 남이 짐작할 수 있습니다. 기다리면 그사이 다른 이용자들도 AnomaPay를 써서 짐작하기 어려워집니다.',
+    sub: '돈을 넣고 1분 뒤에 거래하면 내가 했다는 것을 남이 짐작할 수 있습니다. 그래서 돈을 넣은 뒤 한 번, 다른 이용자들이 충분히 끼어들 때까지 기다립니다. 거래할 때마다가 아닙니다. 지금은 얼마나 걸리는지, 기다리는 시간을 바꿔 가며 볼 수 있습니다.',
     put: '100 USDT를 넣고, 거래는', later: '뒤에',
     amounts: ['10 USDT', '전부'],
     waits: ['1분', '10분', '1시간', '6시간', '하루', '3일', '일주일'],
@@ -344,7 +349,7 @@ const ko: SiteWords = {
       ['채팅에서 주문하고 앱에서 승인합니다', '“페페 10달러 사”라고 보냅니다. 드는 돈과 남에게 보일 것이 앱에 나옵니다. 돈은 “승인”을 눌러야 움직입니다.'],
       ['남이 보는 것을 확인합니다', '1분쯤 뒤 거래가 끝납니다. 스위치를 누르면 내 계좌가 남에게 보이는 모습 그대로 나옵니다.'],
     ],
-    alt: ['계좌 만들기 버튼이 있는 앱의 첫 화면', 'QR 코드와 글자로 나온 입금 주소. 그 아래에 복사 버튼', '승인 화면의 아래쪽. 남에게 보일 것과, 돈을 움직이는 버튼', '검은 유리로 가려진, 남에게 보이는 내 계좌. 그 옆은 보통 봇을 썼을 때 보이는 것'],
+    alt: ['계좌 만들기 버튼이 있는 앱의 첫 화면', 'QR 코드와 글자로 나온 입금 주소. 그 아래에 복사 버튼', '승인 화면. 남에게 보일 것, 수수료, 돈을 움직이는 버튼', '검은 유리로 가려진, 남에게 보이는 내 계좌. 그 뒤로 보통 봇이었다면 보였을 주소가 빨갛게 나와 있음'],
   },
 
   who: {
@@ -361,7 +366,7 @@ const ko: SiteWords = {
       ['그 밖의 모두', '거래만 봅니다. 누가 했는지는 모릅니다.', '#', '거래만, 누구 것인지는 모름', '#', '아니요'],
     ],
     prove: '말로만 믿지 마세요',
-    proveSub: '코드를 바꿀 때마다 시험이 하나 돕니다. 폰이 하는 그대로 계좌를 열고, 봇 서버에 있는 것을 전부 꺼내 그것으로 돈을 보내 봅니다. 보낼 수 없습니다.',
+    proveSub: '코드를 바꿀 때마다 시험이 하나 돕니다. 폰이 하는 그대로 계좌를 열고, 봇 서버에 있는 것을 전부 꺼내 그것으로 돈을 보내 봅니다. 보낼 수 없습니다. 그래도 침입한 사람이 할 수 있는 일은 <a href="#limits">아래</a>에 적었습니다.',
     proof: { test: '시험 코드', runs: '지금까지의 실행 기록' },
     cases: {
       head: '돈을 보낼 수 있는 봇에 생긴 일',
@@ -390,8 +395,9 @@ const ko: SiteWords = {
       ['거래 자체', '무엇을 얼마나 언제 바꿨는지는 공개 기록에 남습니다. 빠지는 것은 내 주소뿐입니다.'],
       ['들어오고 나가는 돈', '입금 주소와 돈을 보내는 주소는 보통 주소입니다. 주소도 금액도 누구나 볼 수 있습니다.'],
       ['아직 적은 사람 수', 'BNB Chain의 AnomaPay는 나온 지 얼마 안 됐습니다. # 적을수록 짐작하기 쉽습니다. 그래서 봇이 대신 세어 줍니다.'],
+      ['큰 금액', 'AnomaPay에 모두 얼마가 들어 있는지는 누구나 볼 수 있습니다. 그 가운데 큰 몫을 거래하면, 아무리 기다려도 눈에 띕니다.'],
       ['AnomaPay 서버', '나를 가려 주는 일을 하는 곳입니다. 그래서 거래를 금액까지 하나하나 보고, 가진 돈도 더해 볼 수 있습니다. 이름과 돈을 움직이는 열쇠는 받지 않습니다.'],
-      ['봇 서버', '누가 침입하면 잔고를 읽을 수는 있어도, 거기 있는 것으로 돈을 보낼 수는 없습니다. 하지만 다음에 텔레그램에서 앱을 열 때 가짜 앱을 보여 줄 수 있고, 그 앱은 돈을 가져갈 수 있습니다.'],
+      ['봇 서버', '누가 침입하면 잔고를 읽을 수는 있어도, 거기 있는 것으로 돈을 보낼 수는 없습니다. 하지만 봇 이름으로 메시지를 보내고, 텔레그램에서 앱을 열 때 가짜 앱을 보여 줄 수 있습니다. 그 앱은 돈을 가져갈 수 있습니다.'],
       ['텔레그램', '내 주문과 봇의 대답을 볼 수 있습니다. 내 열쇠도 폰의 텔레그램 앱이 보관하니, 폰을 믿는 만큼 그 앱도 믿는 셈입니다. 앱은 텔레그램 없이도 되지만, 그러면 제때 알려 주는 봇도 없습니다.'],
     ],
     few: (n) => `최근 7일 동안 다른 이용자들의 입금, 송금, 거래는 ${n}건쯤이었습니다.`,
@@ -403,17 +409,17 @@ const ko: SiteWords = {
     bot: '채팅에서 봇에게 물어보기', say: '질문',
     else: '다른 질문은 GitHub에 남겨 주세요',
     list: [
+      ['AnomaPay에도 앱이 있는데, 이 봇은 무엇이 다른가요?', '거래한 사람을 가리는 것은 AnomaPay 앱에서도 됩니다. 이 봇은 정말로 가려졌는지까지 말해 줍니다. 승인하기 전에, 누가 했는지 남이 얼마나 쉽게 알 수 있는지와 어떻게 하면 더 잘 숨는지 알려 줍니다. 가격과 비공개 계좌의 잔고를 지켜보다가 먼저 말을 겁니다. 주문은 채팅 한 줄이면 됩니다. Anoma는 자기네 텔레그램 봇을 <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">텔레그램 연락처와 돈을 주고받고 자산을 관리하는 봇</a>으로 소개합니다.'],
       ['AnomaPay가 무엇인가요?', 'Anoma가 만든, <a href="https://anomapay.app/" rel="noopener" target="_blank">거래한 사람을 가려 주는 결제 시스템</a>입니다. 보통 주소에서 돈을 넣습니다. 그 안에서 한 일은 공개 기록에 남지만, 누가 했는지는 적히지 않습니다.'],
-      ['AnomaPay에도 앱이 있는데, 이 봇은 무엇이 다른가요?', '거래한 사람을 가리는 것은 AnomaPay 앱에서도 됩니다. 이 봇은 거래하기 전과 뒤에 내가 얼마나 잘 숨었는지 알려 줍니다. 가격과 예약 구매를 지켜보다가 먼저 말을 겁니다. 주문은 채팅 한 줄이면 됩니다. Anoma는 자기네 텔레그램 봇을 <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">텔레그램 연락처와 돈을 주고받고 자산을 관리하는 봇</a>으로 소개합니다.'],
       ['Anoma나 Binance가 만든 것인가요?', '아닙니다. AnomaEASY는 비공식 오픈소스 프로젝트입니다. AnomaPay의 공개 서버와 Anoma의 오픈소스 도구를 씁니다.'],
       ['비용은 얼마인가요?', '봇은 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 앱에 나옵니다.'],
-      ['거래는 얼마나 걸리나요?', '1분쯤 걸립니다. AnomaPay가 누가 했는지 가리는 데 걸리는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다. 앱을 닫아도 되고, 끝나면 봇이 알려 줍니다.'],
+      ['거래는 얼마나 걸리나요?', '1분쯤 걸립니다. 진짜 돈으로 입금하고 거래했을 때 체인에 올라가기까지 그만큼 걸렸습니다. Anoma는 <a href="https://anoma.net/blog/introducing-anomapay-v2" rel="noopener" target="_blank">보통 13초</a>라고 소개합니다. 누가 했는지 가리는 데 드는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다. 앱을 닫아도 되고, 끝나면 봇이 알려 줍니다.'],
       ['주식 토큰은 진짜 주식인가요?', '아닙니다. 주가를 따라가도록 만든 토큰이지, 주식 그 자체는 아닙니다.'],
       ['폰을 잃어버리면요?', '24개 단어가 있으면 새 폰에서 전부 되찾습니다. 단어가 없으면 봇도, 만든 사람도 되찾아 줄 수 없습니다.'],
       ['봇이 사라지면요?', '돈은 봇이 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 봇 없이도 아무 브라우저에서나 같은 계좌를 엽니다. 단어가 없으면 돈을 꺼낼 수 없습니다. 텔레그램 안에서는 이 봇만 폰에 있는 열쇠를 꺼낼 수 있기 때문입니다. 그래서 앱은 단어를 적어 둔 다음에야 입금 주소를 보여 줍니다.'],
       ['AnomaPay가 멈추면요?', '다시 돌 때까지는 이 앱에서도 다른 앱에서도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치는 동안 돈을 지키려고 <a href="https://anoma.net/blog/introducing-anomapay-v2" rel="noopener" target="_blank">한동안 계좌를 멈춘 일</a>이 있었습니다. 기다릴 수 있는 돈만 넣으세요.'],
       ['어디서 쓸 수 있나요?', 'AnomaPay가 서비스하는 곳에서 됩니다. 예를 들어 미국에서는 안 됩니다. 연습은 어디서나 됩니다.'],
-      ['큰돈을 넣어도 되나요?', '아니요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 아주 적은 돈으로 진짜 입금과 진짜 거래까지는 해 봤습니다. 그 정도로 시작하세요.'],
+      ['큰돈을 넣어도 되나요?', '아니요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 진짜 돈으로는 지금까지 앱에서 한 번 입금하고 한 번 거래해 봤고, 둘 다 아주 적은 돈이었습니다. 판매와 송금은 AnomaPay를 흉내 낸 서버로만 해 봤습니다. 그러니 아주 적은 돈으로 시작하세요.'],
     ],
   },
 

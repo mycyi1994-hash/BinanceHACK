@@ -15,7 +15,7 @@ import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../sessi
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { raw } from '../trouble';
-import { coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { deposit } from './deposit';
 import { type Foresight, foretell, foretelling } from './eye';
 import { home } from './home';
@@ -47,7 +47,7 @@ export function send(first = CASH_SYMBOL): Screen {
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>${canScan() ? `<button id="scan" class="chip">${icon('scan', 18)}${w.scan}</button>` : ''}<button id="paste" class="chip">${w.paste}</button></div>
+      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>${canScan() ? `<button id="scan" class="chip">${icon('scan', 18)}${w.scan}</button>` : ''}<button id="paste" class="chip"></button></div>
       <div id="kind" aria-live="polite"></div><div id="places"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
     const field = page.el<HTMLTextAreaElement>('to');
@@ -63,7 +63,8 @@ export function send(first = CASH_SYMBOL): Screen {
         // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
         mine?.length ? `<div class="stack">${group(mine.map(own))}</div>` : '',
         known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), dotted(dateOf(x.step.at), discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))))))}` : '',
-        `<h2 class="part">${w.kinds}</h2>${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}`,
+        // Whoever has sent money from here has read this. It lies on no card, because nothing in it can be pressed.
+        known.length ? '' : `<h2 class="part">${w.kinds}</h2><div class="told-only">${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}</div>`,
       ].join('');
     };
     /** `finished`: the person has gone on from the field, so what stands there is meant to be a whole address. */
@@ -79,6 +80,7 @@ export function send(first = CASH_SYMBOL): Screen {
       // The address of an own account that was copied from its deposit screen: everybody would see what arrives there.
       const twin = mine?.find((m) => m.open.toLowerCase() === address?.toLowerCase());
       page.fill('places', text ? '' : places());
+      page.fill('paste', text ? w.empty : w.paste);
       const about =
         to && twin ? facts([['eye', w.isMine, w.isMineSub]]) + group([own(twin)])
         : to && facts(to.kind === 'wallet' ? [['eye', w.isOpen, w.isOpenSub], ['alert', w.exchange, w.exchangeSub], ['again', w.notBack, w.notBackSub]] : [['lock', w.isHidden, w.hiddenSub]]);
@@ -88,6 +90,12 @@ export function send(first = CASH_SYMBOL): Screen {
     field.addEventListener('input', () => read());
     field.addEventListener('change', () => read(true));
     page.on('paste', async () => {
+      // With something in it the same button empties the field.
+      if (field.value.trim()) {
+        field.value = '';
+        field.focus();
+        return read();
+      }
       // Where the clipboard cannot be read, the field is ready for pasting by hand.
       field.focus();
       const text = await navigator.clipboard?.readText?.().catch(() => '');
@@ -153,9 +161,7 @@ function howMuch(to: To, symbol: string): Screen {
     );
     attachEntry(page, entry);
     page.on('pick', () => {
-      const row = (x: typeof h) =>
-        `<button class="coin${x.symbol === symbol ? ' on' : ''}" data-do="choose" data-with="${esc(x.symbol)}"${x.symbol === symbol ? ' aria-current="true"' : ''}>${disc(coin(x.symbol, x.token))}<span><b>${label(coin(x.symbol, x.token))}</b><span class="sub num">${owned(x.amount, x.symbol)}</span></span></button>`;
-      const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map(row))}`, t().home.have);
+      const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map((x) => choice(coin(x.symbol, x.token), x.symbol === symbol, owned(x.amount, x.symbol))))}`, t().home.have);
       s.acts({
         choose: (next) => {
           buzz('pick');
@@ -194,8 +200,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
         <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
         <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <div id="rows" class="after" aria-live="polite"></div>
     <div id="paper" class="after">${to.kind === 'wallet' ? glance(paper.openSent, paper.sender, 5.4) : glance(paper.openHidden, paper.whoWhom, 8)}</div>
+    <div id="rows" class="after" aria-live="polite"></div>
     <div class="foot stick">${pill('go', r.okSend, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
   let ready: { p: Priced; bal: Balances } | undefined;
   let counted: { marks?: Mark[] } | undefined;

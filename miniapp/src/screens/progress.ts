@@ -1,15 +1,19 @@
 // What a money step looks like while it is on its way, and the two ways it can end that are not
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
+import type { Leg } from '../../../src/core/config';
+import { shortAddress } from '../../../src/core/format';
+import { SHARED } from '../../../src/core/shared-words';
 import { ago } from '../clock';
 import { dealOf, failedOf, givenOf, isUnclear, mayRepeat, titleOf } from '../closing';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
 import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
+import { addressOf } from '../pair';
 import type { Stage } from '../purse';
 import { state, t } from '../state';
 import { inTelegram } from '../telegram';
 import { aftermath, priceGone } from '../trouble';
-import { coin, disc, dotted, note, pill, remark, sentences, steps, topRow } from '../ui';
+import { bar, coin, disc, dotted, leg, note, paper, pill, remark, sentences, steps, topRow } from '../ui';
 import { home } from './home';
 import { message, toAccount, toChat } from './message';
 import { over } from './order';
@@ -21,7 +25,8 @@ export function outcome(): void {
   if (!j) return restart(home);
   if (!j.end) return onItsWay(j);
   clearJob();
-  turnInto(j.end.ok ? receipt(j) : j.end.pending ? pending : failed(j));
+  // The receipt of a trade grows out of this very screen: nothing that is on both of them moves.
+  turnInto(j.end.ok ? receipt(j) : j.end.pending ? pending : failed(j), j.end.ok && 'paid' in j.what && document.querySelector('.ofrecord') ? 'none' : 'forward');
 }
 
 /** The row a stage belongs to. Any other stage is around the signature. */
@@ -53,6 +58,12 @@ function rowsOf(j: Job) {
   });
 }
 
+/** One step of several: which one, and what is happening in it. */
+const stepOf = (rows: ReturnType<typeof rowsOf>) => {
+  const i = rows.findIndex((r) => r.at === 'now');
+  return `<div class="row atstep"><span class="dots" aria-hidden="true">${rows.map((_, n) => `<i class="${n < i ? 'on' : n === i ? 'at' : ''}"></i>`).join('')}</span><span><b>${rows[i].text}</b>${rows[i].sub ? `<small>${rows[i].sub}</small>` : ''}</span></div>`;
+};
+
 /** How far round the light on the coin is: nearly there at the expected time, and never quite before the end. */
 function fullness(seconds: number, expect: number): number {
   if (expect <= 0) return 0.04;
@@ -61,11 +72,23 @@ function fullness(seconds: number, expect: number): number {
 /** The same of a step right now, as the styles take it. */
 export const lightOf = (j: Job): string => String(j.since ? fullness(ago(j.since) / 1000, j.expect) : fullness(0, 0));
 
+/**
+ * The page of the public record as it will be, in the very place where the receipt shows it. The coin and the sums are
+ * public and stay to be read. What the minute is for is the last line: the glass closes over who it was, as fast as the work goes on.
+ */
+function inTheMaking(j: Job, w: Extract<Job['what'], { paid: Leg }>): string {
+  const p = t().paper;
+  const r = t().receipt;
+  const about = w.kind === 'buy' ? w.got : w.paid;
+  return `<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l filling')}</span><h1>${(w.kind === 'buy' ? r.buying : r.selling)(leg(about.amount, about.symbol))}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
+    <h2 class="part">${p.seen}</h2>
+    ${paper([[p.paid, leg(w.paid.amount, w.paid.symbol)], [p.got, leg(w.got.amount, w.got.symbol)], [p.sentBy, 'AnomaPay'], [p.trader, `<span class="closing"><span class="yours">${shortAddress(addressOf(!!j.practice))}</span>${bar(9)}</span>`]], { left: j.practice ? p.example : p.cap, right: p.soonThere })}`;
+}
+
 function onItsWay(j: Job): void {
   const w = t().progress;
   const about = j.what.kind === 'buy' ? j.what.got : givenOf(j.what);
-  // The coin loses its face and gets it back, as the proof does with whoever owns it.
-  const page = show(`${topRow()}<div class="making" id="fill">${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p class="lead num">${dealOf(j.what)}</p><p id="clock" class="sub num" aria-hidden="true"></p></div>
+  const page = show(`${topRow()}<div class="making${'paid' in j.what ? ' ofrecord' : ''}" id="fill">${'paid' in j.what ? inTheMaking(j, j.what) : `${disc(coin(about.symbol), 'l filling')}<h1>${titleOf(j.what)}</h1><p class="lead num">${dealOf(j.what)}</p><p id="clock" class="sub num" aria-hidden="true"></p>`}</div>
     <div class="group" id="rows"></div><p id="said" class="quiet" role="status"></p><p id="free" class="quiet" role="status"></p>
     <div class="foot" id="foot"></div>`, 'going');
   let said = '';
@@ -82,10 +105,11 @@ function onItsWay(j: Job): void {
     if (j.end) return outcome();
     const counted = j.since ? ago(j.since) / 1000 : 0;
     const pace = !j.since ? '' : counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect);
-    page.fill('clock', j.practice ? w.short : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
+    page.fill('clock', j.practice ? SHARED[state.lang].shortened : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
     page.el('fill').style.setProperty('--full', lightOf(j));
     const rows = rowsOf(j);
-    page.fill('rows', steps(rows));
+    // The record above shows what is being done. In words there is only the step it is at.
+    page.fill('rows', 'paid' in j.what ? stepOf(rows) : steps(rows));
     page.fill('foot', below());
     // Whoever listens hears the step that begins, and once whether they may leave: not the whole list at every step.
     const { text, sub } = rows.find((r) => r.at === 'now')!;

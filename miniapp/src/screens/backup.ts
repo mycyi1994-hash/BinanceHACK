@@ -15,7 +15,7 @@ export const words = (first = false): Screen => () => {
   const w = t().backup;
   // Under the glass there is nothing: the words come into the page when somebody asks for them.
   const list = (known?: string[]) => `<div class="words"><ol${known ? '' : ' aria-hidden="true"'}>${Array.from({ length: 24 }, (_, i) => `<li><i class="num">${i + 1}</i><span>${known ? esc(known[i]) : '·····'}</span></li>`).join('')}</ol>
-    ${known ? '' : `<button class="veil" data-do="show">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
+    ${known ? '<span class="veil off" aria-hidden="true"></span>' : `<button class="veil" data-do="show">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
     <div id="list">${list()}</div><p class="said below">${w.only}</p>
     <div class="foot" id="foot">${pill('show', w.show)}${first ? pill('later', t().later, 'bare') : ''}</div>`);

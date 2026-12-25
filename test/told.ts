@@ -16,4 +16,4 @@ export const told = (replies: Array<Pick<Reply, 'text' | 'buttons'>>): string =>
 /** How the message about a trade begins that the person has made. */
 export const receipt = (side: 'purchase' | 'sale', paid: string, got: string): string => `Your ${side} is done</b>\n${paid} → ${got}`;
 /** And about one that nobody has told the bot of. */
-export const elsewhere = (side: 'purchase' | 'sale', paid: string, got: string): string => `A ${side} was made. By you?</b>\n${paid} → ${got} (fee included)`;
+export const elsewhere = (side: 'purchase' | 'sale', paid: string, got: string): string => `A ${side} was made. Was that you?</b>\n${paid} → ${got} (fee included)`;

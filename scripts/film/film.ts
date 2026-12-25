@@ -27,7 +27,7 @@ if (unknown.length) {
 }
 
 /** The time in the story when the film begins, in Seoul. */
-const START = Date.parse('2026-12-28T18:36:00+09:00');
+const START = Date.parse('2026-12-17T18:36:00+09:00');
 
 /** The page is 1440 points wide and the film 2560 pixels, so that small letters stay sharp. */
 const SCALE = draft ? 1 : 16 / 9;
@@ -48,6 +48,8 @@ async function work(number: number): Promise<void> {
     {
       now,
       browser: STILL,
+      // Every six hours, for nine days back.
+      counted: Array.from({ length: 37 }, (_, i) => 216 - 6 * i),
       vite: {
         // Each worker has its own, so that they do not get in each other's way.
         cacheDir: `${ROOT}/node_modules/.vite-film-${number}`,
@@ -94,7 +96,7 @@ async function work(number: number): Promise<void> {
 // ---------- all of them: side by side, then joined ----------
 
 /** Who films what. Each list takes about as long as the others. */
-const SHARES = [['record', 'glass', 'crowd'], ['open', 'deposit', 'write', 'approve'], ['proof', 'done', 'flip', 'ordinary', 'honest'], ['watch', 'prove', 'limits', 'end']];
+const SHARES = [['record', 'glass', 'crowd', 'limits'], ['open', 'deposit', 'write', 'warn', 'wait'], ['approve', 'proof', 'done', 'flip', 'ordinary'], ['watch', 'prove', 'end']];
 if (SHARES.flat().sort().join() !== [...PARTS].sort().join()) throw new Error('A part of the story is filmed by nobody, or twice: see SHARES');
 
 async function film(): Promise<void> {
@@ -102,7 +104,7 @@ async function film(): Promise<void> {
   if (draft) return;
   const said = join();
   subtitles(said);
-  forThePage(said);
+  forThePage();
   await square(said);
 }
 

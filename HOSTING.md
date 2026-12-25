@@ -20,8 +20,8 @@ Any host works that runs a Docker image all the time, gives it an https address 
 3. Under **Settings**, choose a region outside the United States: AnomaPay does not answer a server there. The bot
    would run all the same, but it could not learn of new coins (see [below](#good-to-know)).
 4. Under **Variables**, add `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather); guard it like money, see
-   [below](#the-address-and-the-token-are-part-of-everybodys-key)), `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`: let a password
-   manager make one of 20 characters or more, and keep it there. Add
+   [below](#the-address-and-the-token-are-part-of-everybodys-key)), `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`:
+   let a password manager make one of 20 characters or more, and keep it there. Add
    `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` as well. With it an old version may finish its last messages when a
    new one goes up; by itself Railway gives it no time at all.
 5. Add a **Volume** with the mount path `/data`. What the bot knows about people lies there in one file,

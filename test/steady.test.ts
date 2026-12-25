@@ -728,7 +728,7 @@ describe('steps under way', () => {
       const { engine, account, wait, said, u, entry } = await somebody();
       const hash = account.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
       wait(3 * MINUTE);
-      expect(await said()).toMatch(/By you\?<\/b>\n10\.05 USDT → [^\n]* \(fee included\)/);
+      expect(await said()).toMatch(/Was that you\?<\/b>\n10\.05 USDT → [^\n]* \(fee included\)/);
       // A phone that only hands something over now cannot mean this one: its own is still to come.
       engine.onStep(1, { ...buying, id: 'later', ago: 1000, state: 'handed' });
       engine.onStep(1, { ...buying, id: 'later', ago: 1000, state: 'failed' });

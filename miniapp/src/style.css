@@ -31,7 +31,7 @@ h1 + .sub { margin-top: 10px; }
 .titled { display: flex; align-items: flex-start; gap: 12px; }
 .titled h1 { flex: 1; min-width: 0; }
 .titled.top { gap: 4px; margin: 0 0 0 -10px; }
-.titled.top :is(h1, .kindof) { margin-top: 5px; }
+.titled.top h1 { margin-top: 5px; }
 .titled.top .kindof { margin-top: 7px; margin-left: 8px; }
 .kindof { flex: none; margin-top: 2px; padding: 6px 14px; border-radius: 100px; background: var(--ink); color: var(--bg); font-size: .8235rem; line-height: 1.3; font-weight: 800; }
 .kindof.pretend { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--panel-2); }
@@ -54,9 +54,10 @@ h2.part, .head { margin: 30px 4px 10px; }
 .said b { color: var(--ink); }
 .moment { white-space: nowrap; }
 .tiny { font-size: .7647rem; line-height: 1.42; }
-h2.part + p.said { margin: -4px 4px 10px; }
+:is(h2.part, .head) + p.said { margin: -4px 4px 10px; }
 .said.below { margin: 10px 4px 0; }
 .group.below, .field.below { margin-top: 14px; }
+.card.below { margin-top: 24px; }
 .after:not(:empty) { margin-top: 12px; }
 
 /* ---------- groups ---------- */
@@ -80,7 +81,6 @@ h2.part + p.said { margin: -4px 4px 10px; }
 .coin .r { flex: 0 1 auto; min-width: min-content; margin-left: auto; text-align: right; }
 .coin .r b { white-space: nowrap; }
 .coin.title { padding: 0 48px 14px 0; }
-.coin.on::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); flex: none; }
 .row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding-block: 10px; }
 .row > :first-child { min-width: 0; flex: 1; }
 /* A sign in front of it: the text stands next to that. */
@@ -90,6 +90,10 @@ h2.part + p.said { margin: -4px 4px 10px; }
 /* What a yes would mean, or what can be chosen: one thing in each row. */
 .row.fact { align-items: flex-start; padding-block: 13px; }
 .row.fact b { font-weight: 700; }
+/* What is only told lies on no card: whatever stands on one can be pressed. */
+.told-only .group { background: none; }
+.told-only .row.fact { padding-inline: 4px; }
+.told-only .group > * + *::before { content: none; }
 /* Two accounts, and with each what choosing it would mean. */
 .which .kv { padding: 13px 0 0; }
 .which .said { padding: 3px 0 13px; }
@@ -105,7 +109,8 @@ h2.part + p.said { margin: -4px 4px 10px; }
 /* It is about the row above: no line between the two, and its sign stands under the coin. */
 .group > .look::before { display: none; }
 .row.look { align-items: flex-start; margin-top: -6px; padding-bottom: 14px; font-size: .8824rem; line-height: 1.4; }
-.row.look > svg:first-child { flex: none; margin: 1px 11px 0; color: var(--grey); }
+/* Its sign stands under the middle of the coin above it, however large the signs are. */
+.row.look > svg:first-child { flex: none; margin: 1px calc((var(--under, 44px) - var(--i, 24) * var(--sign) / 17) / 2) 0; color: var(--grey); }
 .row.look > span { flex: 1; min-width: 0; }
 .row.look > svg:last-child { align-self: center; }
 .row.look.good > svg:first-child { color: var(--up); }
@@ -172,14 +177,9 @@ button.note:active { opacity: .7; }
 .brand { display: flex; align-items: center; gap: 9px; margin-left: 10px; font-weight: 900; letter-spacing: -.03em; white-space: nowrap; }
 .brand svg { display: block; width: 30px; height: 30px; }
 .lang { white-space: nowrap; min-height: 44px; padding: 0 10px; font-size: .8824rem; font-weight: 700; }
-.hero { position: relative; flex: 1; display: grid; align-content: center; min-height: 230px; margin: 0 calc(var(--side) * -1); padding: 20px 26px 24px 44px; overflow: hidden; }
-.hero::before, .hero::after { content: ''; position: absolute; left: 50%; top: 50%; width: 330px; height: 330px; margin: -165px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent); box-shadow: 0 0 0 66px var(--bg), 0 0 0 67px color-mix(in srgb, var(--ink) 11%, transparent); }
-.hero::after { width: 200px; height: 200px; margin: -100px; box-shadow: none; }
-.hero > * { z-index: 1; }
-.hero .disc { position: absolute; }
-/* The two coins look out from behind the record, whole, however little room the slogan leaves. */
-.hero .known { --s: 104px; left: 20px; top: max(3px, calc(50% - 166px)); rotate: -9deg; }
-.hero .hidden { --s: 84px; right: 10px; top: min(calc(50% + 40px), calc(100% - var(--s) - 3px)); z-index: 0; }
+.hero { flex: 1; display: grid; align-content: center; padding: 14px 0 26px; }
+/* First the address lies open on both pages. The glass goes over it, and the page where it stays open comes out below. */
+.hero .twice > .naked:last-child { animation: lookout .5s 1.6s cubic-bezier(.3, .8, .25, 1) backwards; }
 .slogan { font-size: calc(38px + .7 * var(--more)); line-height: 1.12; letter-spacing: -.04em; }
 :root[lang='en'] .slogan { font-size: calc(30px + .8 * var(--more)); line-height: 1.16; letter-spacing: -.035em; }
 
@@ -205,8 +205,41 @@ button.note:active { opacity: .7; }
 #total { display: block; font-size: calc((60px + .4 * var(--more)) * var(--fit, 1)); line-height: 1; font-weight: 900; letter-spacing: -.025em; white-space: nowrap; }
 #line { min-height: 1.5em; margin-top: 10px; font-size: .8824rem; font-weight: 600; }
 /* A covered sum: a bar as high as its figures, of the same glass in both looks. */
-.purse .front .bar { background: linear-gradient(#3d3d42, #161618 55%); }
-#total .bar { height: .74em; vertical-align: -.02em; border-radius: 8px; }
+#total .bar { height: .74em; vertical-align: -.02em; border-width: 2px; border-radius: .2em; }
+
+/* The other side of it is as large as this one, and the sum lies in the same place under the glass. */
+.purse .back .twice { grid-template-rows: minmax(176px, auto); padding: 0; }
+.purse .back .paper { display: flex; flex-direction: column; padding: 16px 18px 0; background: linear-gradient(158deg, #29292d, #0b0b0c 46%) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
+.purse .back .paper.naked { background: var(--naked); }
+.purse .back .same { flex: 1; display: flex; flex-direction: column; }
+.purse .back .cap { justify-content: flex-end; padding: 0; text-align: right; text-wrap: balance; }
+.purse .back .name { flex: none; margin-right: 12px; color: var(--on-glass); }
+.purse .back .balance { margin-top: auto; padding: 0; }
+.purse .back .sum { display: block; font-size: 60px; line-height: 1; font-weight: 900; letter-spacing: -.025em; }
+.purse .back .sum .bar { height: .74em; vertical-align: -.02em; border-width: 2px; border-radius: .2em; }
+.purse .back .holds { height: 0; font-size: .8824rem; font-weight: 600; }
+.purse .back .naked .balance { margin-top: 6px; } .purse .back .naked .sum { font-size: 52px; } .purse .back .naked .holds { height: auto; margin: 3px 0 auto; }
+.purse .back .apart { --peek: calc(2.71rem * var(--zoom, 1)); border-top: 1px solid #ffffff24; padding-bottom: 2px; font-size: .9412rem; }
+.purse .back .naked .apart { border-color: #ffffff4d; }
+/* The line above it belongs to the page in front. */
+.purse .back .apart:not(:disabled) { border-color: transparent; }
+@media (max-width: 340px) { .purse .back .apart { font-size: .8235rem; } .purse .back .naked .apart .open { padding-inline: .3em; } }
+.purse.turned { position: relative; z-index: 1; margin-bottom: calc(2.765rem * var(--zoom, 1)); }
+:root[data-text='huge'] .purse.turned { margin-bottom: calc(4rem * var(--zoom, 1)); }
+/* Seen with the eyes of others the whole page is as black as the glass. As an ordinary bot leaves it, all of it is red. */
+html, body, #app, .group, .homebar .seg, .homebar .seg::before { transition: background-color .45s; }
+:root[data-eyes='open'] { --bg: var(--naked); --ring: #fff; }
+:root[data-eyes='open'] :is(.homebar, .head, #eye .said) { color: #fff; }
+:root[data-eyes='open'] .ribbon { background: #ab0a16; color: #fff; } :root[data-eyes='open'] .ribbon button:first-of-type { color: var(--ink); }
+:root[data-eyes='open'] .homebar .seg { background: #ab0a16; }
+:root[data-eyes='open'] .homebar .seg button:not([aria-pressed='true']) { color: #ffe3e3; }
+:root[data-eyes='open'] .paper.naked { box-shadow: 0 0 0 2px #ffffff52, 0 12px 26px -8px #0008; }
+.fading .group { background: linear-gradient(var(--card), transparent); }
+.fading .group > * + *::before { opacity: .5; }
+.row.look.told { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: start; margin-top: -4px; min-height: 0; }
+.row.look.told:only-child { margin-top: 0; padding-block: 14px; }
+.told .meter { width: 34px; margin: 7px 0 0; justify-self: center; gap: 3px; } .told .meter i { height: 6px; }
+.told :is(b, small)[data-level='easy'] { color: var(--down); } .told :is(b, small)[data-level='possible'] { color: var(--mid); } .told :is(b, small)[data-level='hard'] { color: var(--up); } .told small[data-level] { font-weight: 700; }
 
 .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .act { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 76px; padding: 8px 2px; border-radius: 15px; background: var(--card); font-size: .8235rem; line-height: 1.2; font-weight: 700; text-align: center; transition: transform .15s var(--quick); }
@@ -256,14 +289,12 @@ button.note:active { opacity: .7; }
 .leg .worth { grid-column: 1 / -1; min-height: 1.42em; font-size: .8824rem; font-weight: 600; color: var(--grey); }
 .token { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 172px; padding: 4px 12px 4px 7px; border-radius: 100px; background: var(--bg); font-weight: 800; line-height: 1.15; }
 button.token:not(:disabled):active { opacity: .6; }
-.flip { position: absolute; z-index: 1; left: calc(50% - var(--disc, 44px) / 2); top: calc(50% - var(--disc, 44px) / 2); width: var(--disc, 44px); height: var(--disc, 44px); border-radius: 50%; display: grid; place-items: center; background: #131313; color: var(--mine); box-shadow: 0 0 0 5px var(--bg); transition: transform .25s cubic-bezier(.3, .9, .3, 1); }
-button.flip:active { transform: rotate(180deg); }
+.flip { --disc: 30px; position: absolute; z-index: 1; left: calc(50% - var(--disc) / 2); top: calc(50% - var(--disc) / 2); width: var(--disc); height: var(--disc); border-radius: 50%; display: grid; place-items: center; background: #131313; color: var(--mine); box-shadow: 0 0 0 4px var(--bg); }
 :root[data-theme='dark'] .flip { background: #000; }
 /* The same on the last look: nothing to press, everything a little closer. */
 .pair.fixed .leg { min-height: 0; padding-block: 7px 11px; }
 .pair.fixed .figure { font-size: calc((30px + .8 * var(--more)) * var(--fit, 1)); }
 .pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
-.pair.fixed .flip { --disc: 30px; box-shadow: 0 0 0 4px var(--bg); }
 .pair + .said { padding: 0 4px; }
 .mid { color: var(--mid); }
 
@@ -291,9 +322,25 @@ button.flip:active { transform: rotate(180deg); }
 .making .disc { --s: 128px; margin-bottom: 20px; }
 .making .disc > i { animation: turn 7s ease-in-out infinite; }
 @keyframes turn { 0%, 28% { transform: none; opacity: 1; } 40% { transform: rotateY(90deg); opacity: 0; } 72% { transform: rotateY(90deg); opacity: 0; } 84%, 100% { transform: none; opacity: 1; } }
-/* While its face is gone, the coin wears what lies over everything that is hidden. */
-.making .disc::after { content: ''; position: absolute; inset: 21%; border-radius: 50%; background: var(--hatch); opacity: 0; animation: veiled 7s ease-in-out infinite; }
-@keyframes veiled { 0%, 36% { opacity: 0; } 46%, 66% { opacity: 1; } 76%, 100% { opacity: 0; } }
+/* The coin is public and keeps its face. It is the trader the glass closes over, from left to right, while the rim fills. */
+.making.ofrecord { display: block; justify-items: normal; padding: 0; text-align: left; }
+.going .making.ofrecord { margin-top: 0; }
+.ofrecord .disc { --s: 96px; margin: 0; } .ofrecord .disc > i { animation: none; }
+.ofrecord .kv:last-child { align-items: center; }
+.closing { display: inline-grid; align-items: center; }
+.closing > * { grid-area: 1 / 1; }
+.yours { justify-self: end; padding: 0 .45em; border-radius: .36em; background: var(--mine); color: var(--on-mine); line-height: 1.24; white-space: nowrap; }
+.closing .bar { width: 100% !important; clip-path: inset(-2px calc(100% - 100% * var(--full, 0)) -2px -2px); }
+.ofrecord + .group { margin-top: 14px; }
+.row.atstep { display: grid; gap: 8px; padding-block: 14px; } .atstep .dots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; margin: 0; }
+.atstep .dots i { width: auto; height: 5px; } .atstep .dots i.at { background: var(--mine); box-shadow: inset 0 0 0 1px #13131333; animation: busy 1.6s ease-in-out infinite; }
+.atstep b { font-weight: 800; }
+/* Grown out of the wait: the last of the glass falls shut, the sign that it is there comes, and the other page looks out from behind. */
+.grown .gotten .with { animation: none; } .grown .tick { animation: pop .4s .08s cubic-bezier(.2, 1.4, .4, 1) both; }
+.grown .draw .bar { animation: none; }
+.grown .twice > .naked:last-child { animation: lookout .5s .45s cubic-bezier(.3, .8, .25, 1) backwards; }
+@keyframes lookout { from { transform: scale(.956); } }
+.grown .group.below, .grown .foot { animation: come .35s .5s both; }
 .line { --dot: calc(24 * var(--sign) / 17); list-style: none; padding: 18px 16px 0; }
 .line li { position: relative; padding: 0 0 20px calc(14px + var(--dot)); color: var(--grey); font-weight: 600; line-height: 1.38; }
 .line li::before { content: ''; position: absolute; left: 0; top: 0; width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--panel); }
@@ -332,7 +379,6 @@ button.flip:active { transform: rotate(180deg); }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--ink); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 9px; height: 9px; border-radius: 50%; }
-.legend :last-child { margin-left: auto; }
 .legend + .tiny { margin: 2px 0 14px; }
 .level + .tiny { margin-top: 10px; }
 .tiny + .meter { margin-top: 5px; }
@@ -398,6 +444,9 @@ button.short:active { opacity: .7; }
 .words li > i { font-size: max(11px, .8667em); font-weight: 600; min-width: 1.4em; text-align: right; opacity: .72; }
 .words ol[aria-hidden] { visibility: hidden; }
 .words .veil { position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; border-radius: 20px; border: 2px solid transparent; background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; color: #fff; text-align: center; font-weight: 700; }
+/* Pressed, the glass slides off, as it does everywhere else. */
+.words .veil.off { pointer-events: none; animation: unveil .5s cubic-bezier(.5, .05, .2, 1) both; }
+@keyframes unveil { from { clip-path: inset(0 0 0 0 round 20px); } to { clip-path: inset(0 0 0 100% round 20px); } }
 /* The answers lie where the thumb is, the question where the eye begins. */
 .screen:has(.choices) #ask { flex: 1; display: flex; flex-direction: column; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 20px; }
@@ -414,6 +463,7 @@ button.short:active { opacity: .7; }
 /* ---------- address, fields ---------- */
 .addr { display: inline-flex; flex-wrap: wrap; gap: 2px 7px; font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0; justify-content: center; }
 .addr i:first-child, .addr i:last-child { font-weight: 900; }
+.coin.on b > .i { margin-left: 6px; vertical-align: -.13em; }
 .long { overflow-wrap: anywhere; word-break: break-all; font-size: .8824rem; line-height: 1.5; font-weight: 600; }
 .whom .addr { justify-content: flex-start; font-size: 1rem; }
 .whom #whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
@@ -432,8 +482,14 @@ button.short:active { opacity: .7; }
 .nums li::before { content: counter(step); position: absolute; left: 0; top: .02em; display: grid; place-items: center; width: calc(22 * var(--em, 1rem) / 17); height: calc(22 * var(--em, 1rem) / 17); border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .7059rem; font-weight: 800; }
 .nums b { color: var(--ink); white-space: nowrap; }
 .where { display: grid; justify-items: center; gap: 12px; margin-top: 16px; padding: 16px; border-radius: 20px; background: var(--card); text-align: center; }
-.qr { width: 168px; padding: 10px; border-radius: 15px; background: #fff; }
+/* A camera needs four empty squares of white around a code, also where all the rest is dark. They are part of the
+   picture, so that they are as large as its squares. By day the card is as white as that. */
+.qr { width: 188px; margin: -8px 0; border-radius: 15px; overflow: hidden; background: #fff; }
+:root[data-theme='dark'] .qr { margin: 0; }
 .qr svg { display: block; width: 100%; height: auto; }
+/* On a sheet there is nothing else to look at. The address of AnomaPay is long, and its picture is as fine as that. */
+.sheet .qr { width: min(252px, 66vw); margin: -10px 0; }
+:root[data-theme='dark'] .sheet .qr { margin: 0; }
 .state { margin-top: 18px; }
 .state:has(> h2:first-child) { margin-top: 0; }
 .state:empty { display: none; }
@@ -466,7 +522,8 @@ button.short:active { opacity: .7; }
 .day { content-visibility: auto; contain-intrinsic-height: auto calc(var(--rows) * 68px + 50px); }
 pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(--panel); font: 500 .7059rem/1.5 ui-monospace, monospace; white-space: pre-wrap; max-height: 46dvh; overflow: auto; }
 
-.splash .mark { transform-box: fill-box; transform-origin: left; animation: strike .7s cubic-bezier(.7, 0, .2, 1) infinite alternate; }
+.splash .mark { transform-box: fill-box; transform-origin: left; animation: written .7s cubic-bezier(.7, 0, .2, 1) infinite alternate; }
+@keyframes written { from { transform: scaleX(0); } }
 
 /* ---------- on top ---------- */
 .over { position: fixed; inset: 0; z-index: 10; }
@@ -508,8 +565,6 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 
 /* Low phones, and phones where Telegram's own bar takes its share. */
 @media (max-height: 760px) {
-  .hero .known { --s: 78px; left: 16px; }
-  .hero .hidden { --s: 74px; }
   .gotten .disc { --s: 72px; }
   .gotten .with { margin-bottom: 12px; }
   .gotten .with > .tick { width: 28px; height: 28px; }
@@ -517,9 +572,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .foot.stick:not(.whole):has(> .bare:last-child) { bottom: -56px; }
 }
 @media (max-height: 700px) {
-  /* No room for the two coins next to the record. */
-  .hero { min-height: 176px; padding: 6px var(--side) 12px; }
-  .hero .disc { display: none; }
+  .hero { padding: 6px 0 16px; }
   .leg { min-height: 92px; padding-block: 6px 8px; }
   .leg .figure { font-size: calc((32px + .8 * var(--more)) * var(--fit, 1)); }
   .making .disc { --s: 96px; margin-bottom: 14px; }
@@ -529,7 +582,6 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .slogan, :root[lang='en'] .slogan { font-size: calc(26px + .8 * var(--more)); }
   .welcome .foot { padding-top: 14px; }
   .welcome .pill { min-height: 48px; }
-  .hero { min-height: 158px; }
   .leg { min-height: 78px; padding-block: 4px 6px; }
   .pair.fixed .leg { padding-block: 4px 10px; }
   .entering .pair { margin-bottom: 8px; }
@@ -538,12 +590,6 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .entering .pill { min-height: 50px; }
   /* With a sentence above its button it would cover half of what there is to read. */
   .foot.stick:has(> .said) { position: static; }
-}
-/* What others see, with an address made of the widest letters. */
-@media (max-width: 374px) {
-  .two { font-size: .8824rem; }
-  .two :is(th, td) + :is(th, td) { padding-left: 10px; }
-  .two thead th { font-size: .7647rem; }
 }
 @media (max-width: 350px) {
   :root { --side: 16px; }
@@ -558,12 +604,12 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .group > * { padding-inline: 12px; }
   .group .kv { gap: 8px; }
   .group > * + *::before { inset: 0 12px auto var(--in, 12px); }
-  /* The price of a coin begins below the arrow here. */
-  button.flip { --disc: 36px; box-shadow: 0 0 0 4px var(--bg); }
-  button.flip::after { content: ''; position: absolute; inset: -4px; }
   .coin { --in: 58px; gap: 10px; }
   .coin b { font-size: .8824rem; }
   .coin > .disc { --s: 36px; }
+  /* What belongs to a row stands below its words here, too. */
+  .row.look { --under: 36px; gap: 10px; }
+  .row.look.told { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 10px; }
   #notices > .note { --coin: 36px; gap: 10px; padding-inline: 12px; }
   .words { padding: 12px 12px 12px 8px; }
   .words ol { gap: 2px 4px; }
@@ -575,6 +621,7 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .picks .chip { padding: 0 6px; }
   .glance .both > :last-child { flex: 0 99 auto; }
   .titled { gap: 8px; }
+  .titled.top h1 { margin-top: 9px; font-size: calc(20px + .8 * var(--more)); }
   .kindof { padding: 5px 11px; }
 }
 @media (max-width: 350px) and (max-height: 600px) {
@@ -614,15 +661,11 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root[data-text] .acts { grid-template-columns: 1fr 1fr; }
 :root[data-text] .act { grid-auto-flow: column; justify-content: center; align-items: center; min-height: 60px; }
 :root[data-text] .token { max-width: 100%; }
-/* What others see: the name of a line stands above its two values. */
-:root[data-text] .two { font-size: min(.9412rem, 5.4vw / var(--zoom), 23px / var(--zoom)); }
-:root[data-text] .two thead th { font-size: .875em; }
-:root[data-text] .two :is(table, thead, tbody, th, td) { display: block; }
-:root[data-text] .two tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-:root[data-text] .two tbody tr + tr { margin-top: 8px; }
-:root[data-text] .two :is(th, td) + :is(th, td) { padding-left: 0; text-align: left; }
-:root[data-text] .two thead td { display: none; }
-:root[data-text] .two tbody th { grid-column: 1 / -1; }
+/* The side in front is only as high as what it says. The one behind it says more. */
+:root[data-text='huge'] .purse:not(.turned) .back { position: absolute; inset: 0 0 auto; }
+/* Whose card it is, and below that how much of it others see. */
+:root[data-text='huge'] .purse .back .over-sum { flex-wrap: wrap; }
+:root[data-text='huge'] .purse .back .cap { justify-content: flex-start; text-align: left; }
 /* The words in two columns, and then in one. */
 :root[data-text] .words ol { grid-template-rows: repeat(12, auto); grid-template-columns: repeat(2, auto); }
 :root[data-text] .words li { font-size: calc(1rem * var(--fit, 1)); }
@@ -666,6 +709,8 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root[data-text='huge'] :is(.note, .row.fact) { flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] :is(.note, .row.fact) > span:not(.disc) { order: 1; flex: 1 0 100%; }
 :root[data-text='huge'] .row.look > svg:last-child { display: none; }
+/* A shortened address stays in one piece. */
+:root[data-text='huge'] .row[data-do='to'] b { font-size: min(1em, 7.2vw / var(--zoom, 1)); }
 :root[data-text='huge'] .seg { grid-template-columns: 1fr; border-radius: 22px; }
 :root[data-text='huge'] .row:has(> .seg) { flex-wrap: wrap; }
 :root[data-text='huge'] .row:has(> .seg) > :first-child { flex: 1 1 auto; }
@@ -673,6 +718,12 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root[data-text='huge'] .line li { padding-left: calc(8px + var(--dot)); }
 :root[data-text='huge'] .seg::before { inset: 4px 4px 50%; border-radius: 18px; }
 :root[data-text='huge'] .seg[data-at='1']::before { transform: translateY(100%); }
+/* These two words are short, and the height is needed for the keys and the button below them. */
+:root[data-text='huge'] #side { grid-template-columns: 1fr 1fr; border-radius: 100px; }
+:root[data-text='huge'] #side button { padding-inline: 12px; font-size: min(.8824rem, 8vw / var(--zoom, 1)); }
+:root[data-text='huge'] #side::before { inset: 4px 50% 4px 4px; border-radius: 100px; }
+:root[data-text='huge'] #side[data-at='1']::before { transform: translateX(100%); }
+:root[data-text='huge'] .keys button { height: clamp(44px, 6.4vh, 54px); }
 
 /* In a window as low as at 400 % zoom, or on a phone held sideways, what stays in sight would leave no room for the rest. */
 @media (max-height: 420px) { .foot.stick, .foot.stick.whole, .sheet .stays { position: static; } }

@@ -392,7 +392,7 @@ export async function openBrowser(args: string[] = []) {
 }
 
 /** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings. */
-export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[] } = {}) {
+export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; counted?: number[] } = {}) {
   await initSdkNode();
   const vite = await createServer({
     ...o.vite,
@@ -415,7 +415,8 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   let counting: number | undefined;
   const engine = new Engine({
     store, sealer, chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now,
-    crowd: { get marks() { return marksAgo(now(), [168, 24, 12, 2, 1.5, 1, 0.5, 0], counting === undefined ? undefined : haveOf(store.user(counting))); } },
+    // How many hours ago it has counted the others.
+    crowd: { get marks() { return marksAgo(now(), o.counted ?? [168, 24, 12, 2, 1.5, 1, 0.5, 0], counting === undefined ? undefined : haveOf(store.user(counting))); } },
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });

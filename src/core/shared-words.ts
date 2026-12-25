@@ -32,6 +32,8 @@ export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n
 const en = {
   /** On buttons. */
   b: { waitCrowd: 'Tell me when I am better hidden', keepSome: 'Sell nearly all instead' },
+  /** Below a trade with pretend money: nobody should think that a real one is as quick. */
+  shortened: 'Practice is shortened. A real trade takes about a minute.',
   when: (p: PlanTime) => {
     const at = `${pad(p.hour)}:${pad(p.minute)}`;
     return p.every === 'day' ? `every day around ${at}` : p.every === 'week' ? `every ${DAYS_EN[p.weekday ?? 1]} around ${at}` : `every month on the ${ordinal(p.monthday ?? 1)} around ${at}`;
@@ -47,7 +49,7 @@ const en = {
     verdict: {
       trade: { easy: 'A stranger could easily link your last trade to you.', possible: 'With a lucky guess, a stranger could link your last trade to you.', hard: 'Going by time and amount, your last trade is hard to link to you.' },
       payment: { easy: 'A stranger could easily link your last payment to your deposit.', possible: 'With a lucky guess, a stranger could link your last payment to your deposit.', hard: 'Going by time and amount, your last payment is hard to link to your deposit.' },
-      now: { easy: 'If you trade now, a stranger could easily link it to you.', possible: 'If you trade now, a stranger could link it to you with a lucky guess.', hard: 'If you trade now, time and amount alone hardly tell that it was you.' },
+      now: { easy: 'If you trade now, a stranger could easily link it to you.', possible: 'If you trade now, a stranger could link it to you with a lucky guess.', hard: 'If you trade now, time and amount alone would hardly give you away.' },
     } as Record<Verdict['about'], Record<Level, string>>,
     /** The same as a question and its answer, where there is room for both. */
     ask: {
@@ -141,6 +143,7 @@ const nobodyKo = ({ paid }: Step, end: 'now' | 'then' | 'so') =>
 
 const ko: typeof en = {
   b: { waitCrowd: '숨기 좋을 때 알려 주기', keepSome: '거의 전부만 팔기' },
+  shortened: '연습이라 짧게 줄였습니다. 진짜 거래는 1분쯤 걸립니다.',
   when: (p) => {
     const at = `${pad(p.hour)}:${pad(p.minute)}`;
     return p.every === 'day' ? `매일 ${at}쯤` : p.every === 'week' ? `매주 ${DAYS_KO[p.weekday ?? 1]} ${at}쯤` : `매달 ${p.monthday ?? 1}일 ${at}쯤`;

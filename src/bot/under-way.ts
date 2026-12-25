@@ -204,7 +204,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
     // What came back of a payment is only its change.
     if (!s.paid) return whole || (waits && !g.got && s.got?.symbol === left.symbol && s.at >= g.at - CLOCKS_MS);
     const noCoin = !!g.got && !s.got && s.paid.amount >= left.amount * (1 - 1e-4);
-    const noChange = g.leaves !== undefined && s.paid.amount > left.amount * (1 + 1e-4);
+    const noChange = s.paid.amount > left.amount * (1 + 1e-4);
     return whole && waits && s.paid.symbol === left.symbol && (noCoin || noChange);
   }
 
