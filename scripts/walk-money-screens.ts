@@ -5,7 +5,7 @@
 //   npm run walk:money                  prints one line per check; exits 1 if any fails
 //   npm run walk:money -- --shots DIR   also saves pictures of the screens
 //   npm run walk:money -- --only=WORD   only the acts whose name holds that word
-//   BROWSER=webkit npm run walk:money   the same in the engine of iPhones
+//   BROWSER=webkit npm run walk:money   the same in the engine of iPhones, or with firefox in Firefox
 //   SIGN_IN=browser npm run walk:money  whatever begins in the chat opens in the phone's browser, not inside Telegram
 // What is real and what is a stand-in is written at the top of scripts/walk/stage.ts. No real
 // money and no real AnomaPay transaction is involved.
@@ -24,7 +24,7 @@ import { NEXT_FORWARDER } from './walk/records.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { type Look, type World, COARSE, chain, goThrough, inPages, newWorld, openStage } from './walk/stage.js';
-import { inWebkit } from './walk/windows.js';
+import { inChromium, inWebkit } from './walk/windows.js';
 
 const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
 const { web, engine, store, sent, signedIn, loggedIn } = stage;
@@ -2079,8 +2079,7 @@ const acts: Record<string, () => Promise<void>> = {
     const comes = await p.locator('#eye').evaluate((e: Element) => e.classList.contains('swap'));
     const red = `${await text(p, '#versus .naked')} ${await text(p, '#eye')}`;
     check('an ordinary bot: address, balance, coins and trades in the open', comes && /보통 봇이었다면 \$54\.00 .*0x\w{4}…\w{4} .*가진 것 누구나 봄 .*PEPE .*공개 기록에 있는 것 누구나 봄 .*거래한 사람 0x\w{4}…\w{4}/.test(red), red);
-    await pause(700);
-    check('an ordinary bot: the sum stands in the very place where the glass was', (await sumAt('.naked')) === glass, `${glass} -> ${await sumAt('.naked')}`);
+    check('an ordinary bot: the sum stands in the very place where the glass was', await until(async () => (await sumAt('.naked')) === glass, 3_000), `${glass} -> ${await sumAt('.naked')}`);
     const around = [
       await tint(p, 'body', 'backgroundColor'), /df0f1d|223, 15, 29/i.test((await p.locator('meta[name=theme-color]').first().getAttribute('content'))!),
       await p.evaluate("document.activeElement === document.querySelector('#versus .apart:not(:disabled)')"), await p.locator('#eye button.coin, #eye [data-do=coin]').count(),
@@ -2359,7 +2358,7 @@ const acts: Record<string, () => Promise<void>> = {
       <div><button aria-pressed="true">this</button><button aria-pressed="false">that</button></div>
       <button style="outline:none">none</button><button style="outline:3px solid #eee">pale</button><div style="overflow:hidden"><button style="outline:3px solid #000">cut</button></div><button style="opacity:1">deaf</button></main>`);
     const kinds = new Set((await measure(bad)).map((x) => x.replace(/^ring: (none|cut off|\d)?.*/s, 'ring $1').split(':')[0].replace(/\d$/, 'pale')));
-    const meant = ['faint', 'tiny', 'edge', 'lower case', 'torn', 'cut off', 'overlap', 'small', 'dot', 'lost', 'title', 'endless', 'read out', 'same', ...(inWebkit ? [] : ['mute', 'ring none', 'ring cut off', 'ring pale'])];
+    const meant = ['faint', 'tiny', 'edge', 'lower case', 'torn', 'cut off', 'overlap', 'small', 'dot', 'lost', 'title', 'endless', 'read out', 'same', ...(!inChromium ? [] : ['mute', 'ring none', 'ring cut off', 'ring pale'])];
     check('and the measure does find what is wrong with a page made for it', meant.every((x) => kinds.has(x)), `${[...kinds].join(', ')} | not found: ${meant.filter((x) => !kinds.has(x)).join(', ')}`);
     // What a finger hits can only be tried where one has scrolled to, in a page as well as in a sheet.
     const deep = '<p style="height:3000px;margin:0">Long</p><button style="width:20px;height:20px;margin:9px;padding:0;outline:3px solid #000">X</button>';
@@ -2388,7 +2387,7 @@ const acts: Record<string, () => Promise<void>> = {
       ['covered', arrow(20), arrow(30)],
       ['small', field('<div style="position:absolute;inset:0 0 70px"></div><div style="position:absolute;inset:70px 0 0"></div>'), field('<button style="position:absolute;right:0;bottom:0;width:120px;height:50px">Ok</button>')],
     ];
-    if (!inWebkit) pairs.push(['mute', '<button style="width:90px;height:50px;opacity:1">Press</button>', '<button style="width:90px;height:50px">Press</button>']);
+    if (inChromium) pairs.push(['mute', '<button style="width:90px;height:50px;opacity:1">Press</button>', '<button style="width:90px;height:50px">Press</button>']);
     const told: string[] = [];
     for (const [, ...both] of pairs)
       for (const html of both) {

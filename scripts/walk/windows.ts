@@ -5,10 +5,13 @@ import { setTimeout as pause } from 'node:timers/promises';
 
 /**
  * The engine that a walk goes through: Chromium, or with `BROWSER=webkit` the one of Safari, which every app on an iPhone
- * shows its pages with. What is only to be had from Chromium's tools for programmers is left out there.
+ * shows its pages with, or with `BROWSER=firefox` that of Firefox. `FIREFOX=` where a Firefox lies that was installed
+ * without Playwright.
  */
-export const inWebkit = process.env.BROWSER === 'webkit';
-export const engine = inWebkit ? 'webkit' : 'chromium';
+export const engine = process.env.BROWSER ?? 'chromium';
+export const inWebkit = engine === 'webkit';
+/** Some things are only to be had from Chromium's tools for programmers. Elsewhere they are left out. */
+export const inChromium = engine === 'chromium';
 
 /**
  * No act needs this long. A window can stand still for ever (seen on December 25, 2026: its main thread waited for

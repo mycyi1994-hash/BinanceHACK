@@ -16,7 +16,7 @@ import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
-import { inWebkit } from './walk/windows.js';
+import { inChromium, inWebkit } from './walk/windows.js';
 
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
@@ -292,6 +292,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('a word it does not know: it asks, and makes no order', await until(async () => /Did I read that right\?/.test(await last(p))) && (await p.locator('#log .msg:last-child .go').count()) === 0, await last(p));
     await type(p, 'are you official?');
     check('a question: it is answered in the chat', await until(async () => /I am unofficial and open source/.test(await last(p))), await last(p));
+    // The chat is still gliding there. What a press meets may be another button by then.
+    await p.waitForTimeout(700);
     await p.locator('#log .msg:last-child .keys button', { hasText: 'More questions' }).click();
     check('and the others are a press away', await until(async () => (await p.locator('#log .msg:last-child .keys button').count()) === TOPICS.length + 1), await last(p));
     await type(p, `look at this! https://dexscreener.com/bsc/${poolOf(findToken(chain, 'PEPE')!.address)}`);
@@ -1113,7 +1115,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, nothing jumps while the slider moves, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
 
     // An iPhone that lies on its side: at one end the camera lies over the page, at the other the corners are round. Only Chromium can be told so.
-    if (inWebkit) return;
+    if (!inChromium) return;
     const CAMERA = 59;
     const { p: side } = await visitor({ lang: 'en', width: 844, height: 390 });
     await (await side.context().newCDPSession(side)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: CAMERA, right: CAMERA, bottom: 21 } });

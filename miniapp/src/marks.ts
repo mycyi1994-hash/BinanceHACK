@@ -54,8 +54,9 @@ function held(text: string, goesOn: boolean): string {
  * The browsers of iPhones as Apple made them from April to October 2026 end a line after any punctuation mark, so also
  * within "0.5%", of which "5%" then stands on the next line. (WebKit 311090 to 324360 with `word-break: keep-all`, see
  * https://bugs.webkit.org/show_bug.cgi?id=327360.) They do not where a text ends, nor in one of nothing but Latin letters
- * and numbers. So a text is cut there, by an empty comment that nobody sees, and a number is a text of its own, which is
- * still read out in one piece.
+ * and numbers, if the HTML holds a comment: without one they take a faster way, on which every text counts as Korean
+ * where a single letter is. So a text is cut there, by an empty comment that nobody sees, and a number is a text of its
+ * own with one in front of it, which is still read out in one piece.
  */
 export function cut(text: string): string {
   const CUT = '<!---->';
@@ -65,7 +66,7 @@ export function cut(text: string): string {
     const latin = run[0] <= '\xff';
     const whole = latin && MARK.test(run);
     // Where the one before has ended with a mark, or either of the two is a number with a mark in it.
-    const apart = i > 0 && (whole || MARK.test(runs[i - 1].at(-1)! + run[0]) || (!latin && MARK.test(runs[i - 1])));
+    const apart = whole || (i > 0 && (MARK.test(runs[i - 1].at(-1)! + run[0]) || (!latin && MARK.test(runs[i - 1]))));
     return `${all}${apart ? CUT : ''}${latin ? run : run.replace(new RegExp(MARK, 'gu'), `$&${CUT}`)}`;
   }, '');
 }

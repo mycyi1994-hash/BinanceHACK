@@ -86,20 +86,21 @@ describe('words that belong together', () => {
 
 /** The texts that a piece of HTML becomes, those of one element next to each other. */
 const textsOf = (html: string): string[][] => html.split(/<[^!][^>]*>/).map((x) => x.split('<!---->').map((t) => t.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))));
-/** Where WebKit ends a line from 311090 to 324360 although no space is there, see `nextBreakableSpace` in its BreakablePositions.h. */
+/** Where WebKit ends a line from 311090 to 324360 although no space is there, see `nextBreakableSpace` in its BreakablePositions.h. Without a comment in the HTML every text of it counts as Korean. */
 const tornIn = (texts: string[]): string[] =>
-  texts.flatMap((t) => (/^[\0-\xff]*$/.test(t) ? [] : [...t.matchAll(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}](?=[^ \n])/gu)].map((x) => `${t.slice(Math.max(0, x.index - 6), x.index + 1)}|${t.slice(x.index + 1, x.index + 7)}`)));
+  texts.flatMap((t) => (texts.length > 1 && /^[\0-\xff]*$/.test(t) ? [] : [...t.matchAll(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}](?=[^ \n])/gu)].map((x) => `${t.slice(Math.max(0, x.index - 6), x.index + 1)}|${t.slice(x.index + 1, x.index + 7)}`)));
 
 describe('for the iPhones that end a line after every punctuation mark', () => {
   it('a text is cut where they would, and a number is a text of its own', () => {
     const cuts = (text: string) => cut(text).replaceAll('<!---->', '|');
     expect(cuts('받는 양이 이보다 0.5%\u2060까지 적을 수 있습니다.')).toBe('받는 양이 이보다| 0.5%|\u2060까지 적을 수 있습니다.');
-    expect(cuts('3.80 USDT → 1,000,000\u00a0PEPE')).toBe('3.80 USDT |→| 1,000,000\u00a0PEPE');
+    expect(cuts('3.80 USDT → 1,000,000\u00a0PEPE')).toBe('|3.80 USDT |→| 1,000,000\u00a0PEPE');
+    expect(cuts('Now 8.82 USDT.')).toBe('|Now 8.82 USDT.');
     expect(cuts('설정의 “이\u00a0폰의 다른 계좌”\u2060에서')).toBe('설정의 “|이\u00a0폰의 다른 계좌”|\u2060에서');
     expect(cuts('0x1234…5678, 테슬라(TSLAB)\u2060를')).toBe('0x1234…|5678, 테슬라|(TSLAB)|\u2060를');
-    expect(cuts('&#34;가&#34;')).toBe('&#34;|가|&#34;');
-    // Nothing to cut: no mark that goes on, or not a letter that would call for it.
-    for (const text of ['구매했습니다. 다음은 판매입니다.', '1,000,000 PEPE for 10.50 USDT', '10 USDT → 5 PEPE', '']) expect(cut(text)).toBe(text);
+    expect(cuts('&#34;가&#34;')).toBe('|&#34;|가|&#34;');
+    // Nothing to cut: no mark that goes on.
+    for (const text of ['구매했습니다. 다음은 판매입니다.', '10 USDT → 5 PEPE', 'Bought. Next?', '']) expect(cut(text)).toBe(text);
   });
 
   it('they tear none of what the app and the page say, and nothing else of it changes', () => {
