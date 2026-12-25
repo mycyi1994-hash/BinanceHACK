@@ -306,7 +306,8 @@ export function home(): void {
     clearTimeout(quiet);
     quiet = setTimeout(() => {
       if (others) return;
-      page.fill('news', unsaid.map((x) => (x === w.balance ? `${x}: ${total.textContent || t().paper.hidden}` : esc(x))).join('. '));
+      // While the glass slides over the sum, the sum still stands below it.
+      page.fill('news', unsaid.map((x) => (x === w.balance ? `${x}: ${discreet() ? t().paper.hidden : total.textContent}` : esc(x))).join('. '));
       unsaid = [];
       // Heard by then. An amount that is covered later must not stand here any longer.
       quiet = setTimeout(() => page.fill('news', ''), 5000);
