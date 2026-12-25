@@ -14,7 +14,7 @@ import { findToken } from '../src/core/config.js';
 import { PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
-import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
+import { check, drawn, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
 import { inChromium, inFirefox, inWebkit } from './walk/windows.js';
 
@@ -148,8 +148,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('the counter comes from the chain', /just now: 18 hidden records from the last 24 hours, 126 from the last 7 days/.test(await text(p, '#counted')), await text(p, '#counted'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
-      // Safari may change to another size of it meanwhile, and gives this up.
-      await img.evaluate((i: HTMLImageElement) => i.decode().catch(() => i.decode()));
+      await drawn(img);
     }
     const shown = await p.evaluate(() => [...document.images].map((i) => `${i.currentSrc.split('/').at(-1)} ${i.naturalWidth}`));
     check('each of the four steps shows its piece of the app', shown.join() === 'en-open.webp 680,en-deposit.webp 680,en-approve.webp 680,en-others.webp 680', shown.join(', '));
@@ -209,7 +208,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('dark: the page follows the device', await p.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor !== 'rgb(255, 255, 255)'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
-      await img.evaluate((i: HTMLImageElement) => i.decode());
+      await drawn(img);
     }
     const night: string[] = await p.evaluate(() => [...document.images].map((i) => i.currentSrc.split('/').at(-1)!));
     check('dark: the pieces of the app are dark too', night.length === 4 && night.every((name) => /^en-\w+-dark\.webp$/.test(name)), night.join(' '));
@@ -911,9 +910,21 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(p);
     const wait = p.locator('#wait');
     const level = () => p.locator('#verdict .level').getAttribute('data-level');
+    await p.mouse.move(700, 400);
+    await p.mouse.wheel(0, 40);
     await wait.scrollIntoViewIfNeeded();
     const walked = await until(async () => (await wait.inputValue()) === '1');
     check('the slider shows by itself what waiting does, and stops at one day', walked && (await until(async () => (await wait.inputValue()) === '4')), await text(p, '#waited'));
+    // A screen reader goes down the page without a wheel and without a finger. While it reads, nothing may change.
+    const { p: heardOnly } = await visitor({ lang: 'en' });
+    await arrive(heardOnly);
+    await heardOnly.locator('#wait').scrollIntoViewIfNeeded();
+    const stands: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      await pause(300);
+      stands.push(await heardOnly.locator('#wait').inputValue());
+    }
+    check('and it stands still for whoever has the page read out', stands.join() === '4,4,4,4', stands.join());
     await wait.fill('0');
     const meter = () => p.locator('#meter').getAttribute('data-level');
     check('a minute after the deposit: easy to guess, and the bar below says so too', (await level()) === 'easy' && /minute/.test(await text(p, '#verdict')) && (await meter()) === 'easy', await text(p, '#verdict'));

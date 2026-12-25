@@ -450,6 +450,7 @@ const acts: Record<string, () => Promise<void>> = {
     const over = await slides();
     // The glass takes a third of a second to slide over them.
     await pause(400);
+    await until(async () => (await p.locator('.slide').count()) === 0, 3_000);
     const veiled = await text(p);
     // Not even below the glass is anything left of them then, nor in what a screen reader says instead.
     const beneath: string = await p.evaluate("document.getElementById('app').textContent + [...document.querySelectorAll('#app [aria-label]')].map((e) => e.ariaLabel).join(' ')");

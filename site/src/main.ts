@@ -188,6 +188,13 @@ function shuffle(): void {
 }
 
 /**
+ * Somebody turns a wheel, draws with a finger or presses something: they look. A screen reader brings the page along
+ * without any of that, and what changes while it is being read out makes no sense.
+ */
+let looks = false;
+for (const by of ['wheel', 'touchmove', 'pointerdown']) addEventListener(by, () => (looks = true), { once: true, passive: true });
+
+/**
  * The first time that part comes into view the slider walks from one minute to one day by itself,
  * and the crowd grows with it. It stops as soon as somebody takes the slider.
  */
@@ -204,7 +211,7 @@ function walkSlider(): void {
   new IntersectionObserver((seen, me) => {
     if (!seen[0].isIntersecting) return;
     me.disconnect();
-    go(0);
+    if (looks) go(0);
   }, { threshold: 1 }).observe(slider);
 }
 /** From here on the visitor moves it, and what it says is read out as well. */

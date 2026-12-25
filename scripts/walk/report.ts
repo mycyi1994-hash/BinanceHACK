@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
-import { STUCK, inChromium, watching } from './windows.js';
+import { STUCK, inChromium, inFirefox, watching } from './windows.js';
 
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
@@ -94,6 +94,18 @@ export async function shot(p: any, name: string, down = true): Promise<void> {
   faults.push(...(await measure(p, down)).map((x) => `${name}: ${x}`));
   if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` });
 }
+/** A picture is there to be seen. Its browser may change to another size of it meanwhile, and gives this up then. */
+export const drawn = (img: any): Promise<void> =>
+  img.evaluate(async (i: HTMLImageElement) => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await i.decode();
+      } catch (e) {
+        if (tries === 9) throw e;
+        await new Promise((ok) => setTimeout(ok, 200));
+      }
+    }
+  });
 export async function until(is: () => boolean | Promise<boolean>, ms = 15_000): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end; await pause(100)) if (await is()) return true;
   return false;
@@ -150,8 +162,8 @@ export async function perform(command: string, acts: Record<string, () => Promis
     });
     return next();
   };
-  // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it. Firefox lets a window that is not in front draw seldom.
-  await Promise.all(Array.from({ length: inChromium ? 2 * availableParallelism() : 3 }, next));
+  // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it. Firefox all but stops a window that is not in front.
+  await Promise.all(Array.from({ length: inChromium ? 2 * availableParallelism() : inFirefox ? 1 : 3 }, next));
   if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
   for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);
