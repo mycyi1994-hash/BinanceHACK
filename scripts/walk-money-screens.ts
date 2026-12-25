@@ -346,7 +346,7 @@ const acts: Record<string, () => Promise<void>> = {
     const about = await text(p, '.sheet');
     await p.locator('.sheet #right').click();
     await p.locator('#amount').waitFor();
-    check('home: a coin on offer opens with its price, its last hour and its last day, and leads to buying it', offers.length === 3 && /BANANA 바나나 \$0\.0121 \+12\.4%/.test(flat(offers[0])) && /\$0\.0121 .*1시간 \+2\.1% · 24시간 \+12\.4%/.test(about) && /BANANA/.test(await text(p, '#pick')), `${flat(offers.join(' | '))} -> ${about} -> ${await text(p, '#pick')}`);
+    check('home: a coin on offer opens with its price, its last hour and its last day, and leads to buying it', offers.length === 3 && /BANANA 바나나 포 스케일 \$0\.0121 \+12\.4%/.test(flat(offers[0])) && /\$0\.0121 .*1시간 \+2\.1% · 24시간 \+12\.4%/.test(about) && /BANANA/.test(await text(p, '#pick')), `${flat(offers.join(' | '))} -> ${about} -> ${await text(p, '#pick')}`);
     await goBack(p);
     await home(p);
 
@@ -2063,11 +2063,12 @@ const acts: Record<string, () => Promise<void>> = {
     await home(p);
     await p.locator('[data-do=coin]').first().focus();
     const row = await place();
-    // A price that changes is written into what stands there. Nothing is put in its place.
+    // A price that changes is written into what stands there. Nothing is put in its place. The list of
+    // prices is kept for 20 seconds, and this screen looks every 15, so it may take three looks.
     await p.evaluate('window.__had = document.activeElement');
     const worth = await total(p);
     world.moved.PEPE = 1.4;
-    const changed = await until(async () => (await total(p)) !== worth, 40_000);
+    const changed = await until(async () => (await total(p)) !== worth, 60_000);
     check('by keyboard: a new price changes a number and nothing around it', changed && (await p.evaluate('document.activeElement === window.__had')), `${worth} | ${await total(p)}`);
     await p.locator('[data-do=coin]').first().press('Enter');
     await p.locator('.sheet').waitFor();

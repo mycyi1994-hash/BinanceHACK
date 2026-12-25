@@ -237,7 +237,7 @@ const acts: Record<string, () => Promise<void>> = {
     const alert = await open();
     check('the price falls: the bot speaks first, sells nothing by itself, and which coin it is lies under a cover', /A coin is down/.test(alert) && /Nothing is sold until you approve/.test(alert) && /I cover coins and amounts/.test(alert) && !/pepe|usdt/i.test(alert) && (await p.locator('#log .veil').count()) === 1, alert.slice(0, 160));
     // The trade is the same as before, but it is worth less now.
-    const result = async () => /Profit or loss (\S+)$/.exec(await text(p, '.answer.naked .paper'))?.[1] ?? '';
+    const result = async () => /Profit or loss (\S+)/.exec(await text(p, '.answer.naked .paper'))?.[1] ?? '';
     check('looked up: the result there falls with the price', await until(async () => (await result()) === '−1.2%'), `${naked.slice(-22)}, then ${await result()}`);
     const tall = () => p.locator('#log .msg').last().evaluate((e: HTMLElement) => e.offsetHeight);
     const height = await tall();
