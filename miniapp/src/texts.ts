@@ -10,7 +10,7 @@ type Pair = [title: string, sub: string];
 
 const en = {
   otherLang: '한국어',
-  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
+  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', pad: 'Number pad', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
   buy: 'Buy', sell: 'Sell', add: 'Deposit', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today',
   unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay or Binance. It takes no fee itself; AnomaPay does. For adults (18+).',
   /** Beside the app, on the screen of a computer. */
@@ -78,7 +78,7 @@ const en = {
     show: 'Show the words', veil: 'Look around first. Nobody else should see or hear this.', wrote: 'I wrote them down',
     ask: (n: number) => `Which word is number ${n}?`, askSub: 'Look at your paper.',
     of: (i: number, n: number) => `${i} of ${n}`,
-    wrong: (n: number) => `That was not word ${n}. Look at your paper, then we start over with other words.`,
+    right: 'That is right.', wrong: (n: number) => `That was not word ${n}. Look at your paper, then we start over with other words.`,
     again: 'See the words again', skip: 'Skip this check',
     okHead: 'Your words are right', okSub: 'Keep the paper where only you will find it. If this phone is gone, these words bring everything back.',
   },
@@ -423,7 +423,7 @@ export type PhoneWords = typeof en;
 
 const ko: PhoneWords = {
   otherLang: 'English',
-  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
+  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', pad: '숫자판', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
   buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘',
   unofficial: '비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상만 쓸 수 있습니다.',
   desk: { head: '폰에서 쓰는<br>앱입니다.', sub: '이 창에서도 똑같이 됩니다. 여기서 만든 계좌는 이 브라우저에 있고, 24개 단어로 폰에서 되찾을 수 있습니다.', scan: '폰 카메라로 비추면 폰에서 앱이 열립니다.' },
@@ -487,7 +487,7 @@ const ko: PhoneWords = {
     show: '단어 보기', veil: '주변에 보거나 듣는 사람이 없는지 먼저 확인하세요.', wrote: '다 적었습니다',
     ask: (n) => `${n}번 단어는 무엇인가요?`, askSub: '적어 둔 종이를 보세요.',
     of: (i, n) => `${n}개 중 ${i}번째`,
-    wrong: (n) => `${n}번 단어가 아니었습니다. 종이를 확인해 보세요. 다른 단어로 다시 묻겠습니다.`,
+    right: '맞습니다.', wrong: (n) => `${n}번 단어가 아니었습니다. 종이를 확인해 보세요. 다른 단어로 다시 묻겠습니다.`,
     again: '단어 다시 보기', skip: '확인 건너뛰기',
     okHead: '단어가 맞습니다', okSub: '종이는 나만 아는 곳에 두세요. 폰이 없어져도 이 단어가 전부 되찾아 줍니다.',
   },

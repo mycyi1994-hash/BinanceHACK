@@ -145,7 +145,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .slips > :nth-last-child(3) { transform: translate(-20px, -15px) rotate(2.4deg); }
 .slips .paper .kv, .sametrade .kv { padding: 4px 0; }
 .sametrade { display: none; }
-.slips .paper .kv small, .sametrade .kv small { margin-left: 8px; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
+.slips .paper .kv small, .sametrade .kv small { margin-left: 4px; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
 .twice .paper.naked .kv small { color: #fff; }
 @keyframes come-out { from { transform: translateX(103%); } }
 .told a, .guide a { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }

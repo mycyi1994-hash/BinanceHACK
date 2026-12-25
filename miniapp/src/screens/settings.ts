@@ -52,7 +52,7 @@ export function settings(): void {
       wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
       real ? onOff('practice', w.practice, !!practice) : '',
       real && !wallet ? row('open', w.open) : '',
-      `<div class="row"><span><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
+      `<div class="row"><span aria-hidden="true"><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
     ])}</div>
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([

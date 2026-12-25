@@ -8,6 +8,7 @@ import { explain, raw } from './trouble';
 import { type PillKind, bound, esc, fit, icon } from './ui';
 
 export type Screen = () => void | Promise<void>;
+type Acts = Record<string, (value: string, button: HTMLElement) => unknown>;
 
 /** One drawn screen. When it has been left, late answers write into it without any effect. */
 export interface Page {
@@ -26,7 +27,7 @@ export interface Page {
   /** Runs `fn` when that element is pressed. If it takes a while, the element waits, and if it fails, the person hears why. */
   on: (id: string, fn: (button: HTMLElement) => unknown) => void;
   /** The same for buttons that may be drawn later or anew: found by `data-do="name"` or their id. `data-with` is handed over. */
-  acts: (handlers: Record<string, (value: string, button: HTMLElement) => unknown>) => void;
+  acts: (handlers: Acts) => void;
 }
 
 const app = () => document.getElementById('app')!;
@@ -53,6 +54,9 @@ function settle(root: HTMLElement): void {
   addEventListener('mousedown', letFall);
   falling = setTimeout(() => removeEventListener('mousedown', letFall), SETTLE_MS);
 }
+
+/** Whoever is at no button and in no field is at the page itself, or at the frame that all screens stand in. */
+const nowhere = (e: Element | null) => !e || e === document.body || e === app();
 
 /** What a button does. It cannot be pressed again meanwhile, and a failure is said instead of swallowed. */
 async function press(button: HTMLElement, work: () => unknown): Promise<void> {
@@ -97,7 +101,7 @@ export function changing(button: HTMLButtonElement): (text: string, kind: PillKi
     if (!act) return;
     rest = setTimeout(() => {
       button.disabled = false;
-      if (here && (document.activeElement ?? document.body) === document.body) button.focus({ preventScroll: true });
+      if (here && nowhere(document.activeElement)) button.focus({ preventScroll: true });
       here = false;
     }, RETHINK_MS);
   };
@@ -144,6 +148,21 @@ function putInto(box: HTMLElement, next: HTMLElement): void {
   else if (instead) readOut(instead === next ? box : instead);
 }
 
+/**
+ * What the buttons of each screen and each sheet do. It is the whole document that listens for a press, and not the
+ * screen: of whatever listens itself, Firefox tells a screen reader that everything in it can be clicked, each title and
+ * each word.
+ */
+const doing = new WeakMap<Element, Acts[]>();
+function act(e: MouseEvent): void {
+  const button = (e.target as HTMLElement).closest<HTMLElement>('[data-do], button[id]');
+  for (let at: Element | null = button; at; at = at.parentElement)
+    for (const handlers of doing.get(at) ?? []) {
+      const fn = handlers[button!.dataset.do ?? button!.id];
+      if (fn) void press(button!, () => fn(button!.dataset.with ?? '', button!));
+    }
+}
+
 function pageOf(root: HTMLElement): Page {
   const has = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
   const el = <T extends HTMLElement>(id: string) => {
@@ -178,23 +197,36 @@ function pageOf(root: HTMLElement): Page {
       const button = has(id);
       button?.addEventListener('click', () => void press(button, () => fn(button)));
     },
-    acts: (handlers) =>
-      root.addEventListener('click', (e) => {
-        const button = (e.target as HTMLElement).closest<HTMLElement>('[data-do], button[id]');
-        const fn = button && handlers[button.dataset.do ?? button.id];
-        if (fn) void press(button, () => fn(button.dataset.with ?? '', button));
-      }),
+    acts: (handlers) => {
+      // The same listener again changes nothing.
+      document.addEventListener('click', act);
+      doing.set(root, [...(doing.get(root) ?? []), handlers]);
+    },
   };
 }
 
 // ---------- drawing ----------
 
-/** Someone who cannot see a change hears the title of what is new. */
+/** So long a screen reader gets to notice that the button it was on is gone. */
+const NOTICED_MS = 250;
+/**
+ * Someone who cannot see a change hears the title of what is new. Not in the same moment: a screen reader that loses the
+ * button it was on looks for a place by itself, finds the new title, and believes to have been there all along. It says
+ * nothing then. So for a moment it is held by the frame that all screens stand in.
+ */
 export function readOut(title: HTMLElement | null): void {
   if (!title) return;
   // What can be reached by keyboard anyway stays so.
   if (title.tabIndex < 0) title.tabIndex = -1;
-  title.focus({ preventScroll: true });
+  const say = () => title.focus({ preventScroll: true });
+  if (!nowhere(document.activeElement)) return say();
+  const frame = app();
+  // Only for that moment. Otherwise whatever is pressed on an iPhone would bring the listener here, to the beginning.
+  frame.tabIndex = -1;
+  frame.addEventListener('blur', () => frame.removeAttribute('tabindex'), { once: true });
+  frame.focus({ preventScroll: true });
+  // Whoever has gone somewhere meanwhile is left there.
+  setTimeout(() => title.isConnected && nowhere(document.activeElement) && say(), NOTICED_MS);
 }
 
 /**
@@ -433,7 +465,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
       setTimeout(() => root.remove(), LEAVE_MS);
     }
     // Back to where one was. The screen below may have been drawn anew meanwhile, or that button is gone for good.
-    const there = before !== document.body && before?.isConnected ? before : mark ? app().querySelector<HTMLElement>(mark) : null;
+    const there = !nowhere(before) && before?.isConnected ? before : mark ? app().querySelector<HTMLElement>(mark) : null;
     if (there) there.focus({ preventScroll: true });
     else readOut(app().querySelector('h1'));
     follow();

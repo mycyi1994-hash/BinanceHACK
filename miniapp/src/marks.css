@@ -152,6 +152,9 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .twice > .paper:has(> .apart:active) { translate: 0 6px; }
 .twice[data-at='0'] > :last-child, .twice[data-at='1'] > :first-child { z-index: 0; transform: translateY(var(--peek)) scale(.956); transform-origin: bottom; }
 .twice .apart { --ring: #fff; flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
+/* Drawn smaller, it would be a little too low for a finger. So all of the strip that looks out can be pressed. */
+.twice .apart { position: relative; }
+.twice .apart::before { content: ''; position: absolute; inset: -4px 0 0; }
 .twice .apart > :first-child { display: grid; font-weight: 500; color: var(--on-glass-soft); }
 /* Two names for one line. Only the one that is right now is read out, too. */
 .twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity .25s, visibility .25s; }

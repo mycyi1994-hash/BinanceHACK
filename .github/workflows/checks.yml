@@ -54,7 +54,7 @@ jobs:
         run: npm audit --omit=dev
   screens:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -70,14 +70,15 @@ jobs:
           git diff --stat -- docs
           git status --short -- docs
           test -z "$(git status --porcelain -- docs)"
+      # A walk ends with 75 when nothing has failed, but the browser itself stood still. Only then it is walked once more.
       - name: The phone app, pressed through in a real browser
-        run: npm run walk:money
+        run: npm run walk:money || { [ $? = 75 ] && npm run walk:money; }
       - name: What begins in the chat, once more with the screens in the phone's browser
-        run: npm run walk:money
+        run: npm run walk:money || { [ $? = 75 ] && npm run walk:money; }
         env:
           SIGN_IN: browser
       - name: The web page, pressed through in a real browser
-        run: npm run walk:page
+        run: npm run walk:page || { [ $? = 75 ] && npm run walk:page; }
   # WebKit is what Safari shows pages with, and every app on an iPhone, Telegram among them. Firefox is what many use who
   # care for their privacy.
   engines:

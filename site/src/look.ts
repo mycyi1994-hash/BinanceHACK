@@ -193,7 +193,7 @@ export const look = (lang: Lang): string => {
       <label class="field">${icon('search', 26)}<input id="address" type="search" maxlength="600" enterkeyhint="search" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.label}" aria-describedby="oops told"></label>
       <button class="pill" id="go">${w.go}</button>
     </form>
-    <p class="oops" id="oops" role="alert"></p>
+    <p class="oops" id="oops" aria-live="assertive" aria-atomic="true"></p>
     <div class="under small"><p id="told">${w.told}</p><button type="button" class="linky" id="pot">${w.pot.link}</button></div>
     <div class="whose" id="whose">${caption(first)}</div>
     <div class="answers" id="answers">${cards(lang, first)}</div>

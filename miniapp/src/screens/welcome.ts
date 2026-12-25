@@ -7,7 +7,7 @@ import { botWatches, linkQuietly, needsDigits, newAccount, notWatched, setLang, 
 import { state, t } from '../state';
 import { closeApp, inBrowserTelegram, inTelegram, telegramUser, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
+import { claim, esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
 import { restore, words } from './backup';
 import { home, startWith, toPractice } from './home';
 import { type Way, message } from './message';
@@ -43,8 +43,8 @@ function first(): void {
     { head: [r.asOrdinary, p.anyone], rows, who: open(address), name: r.ordinary },
   ]);
   const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
+    ${claim(w.head, 'slogan')}<p class="sub">${sentences(w.sub)}</p>
     <div class="hero">${both}</div>
-    <h1 class="slogan">${w.head}</h1><p class="sub">${sentences(w.sub)}</p>
     <div class="foot">${real && forReal ? pill('open', w.open) + openNote() + pill('try', w.tryIt, 'soft') : pill('try', w.tryIt) + (real ? pill('open', w.open, 'soft') + openNote() : '')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
   page.on('lang', () => {
     setLang(state.lang === 'ko' ? 'en' : 'ko');

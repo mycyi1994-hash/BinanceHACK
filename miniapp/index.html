@@ -39,8 +39,9 @@
         <noscript><p lang="en">This app makes your keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 앱은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>
       </div>
     </main>
-    <div id="toast" role="status" aria-live="polite"></div>
-    <p id="aloud" class="quiet" role="status"></p>
+    <!-- What speaks by itself. As a "status" an empty one would be read out as well, as "status bar". -->
+    <div id="toast" aria-live="polite" aria-atomic="true"></div>
+    <p id="aloud" class="quiet" aria-live="polite" aria-atomic="true"></p>
     <script type="module" src="./src/start.ts"></script>
   </body>
 </html>

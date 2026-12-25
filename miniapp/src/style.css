@@ -11,6 +11,7 @@
 
 /* ---------- the screen ---------- */
 /* A screen that slides in from the side must not make the page wider: it could be pulled sideways, and stay so. */
+#app:focus { outline: none; }
 #app { max-width: 430px; margin: 0 auto; background: var(--bg); min-height: var(--vh); overflow-x: clip; }
 .screen { display: flex; flex-direction: column; min-height: var(--room); padding: calc(16px + var(--top)) var(--side) 0; }
 /* Buttons at the very top bring some air of their own, and what ends without a button gets it here. */
@@ -188,7 +189,9 @@ button.note:active { opacity: .7; }
 .brand { display: flex; align-items: center; gap: 9px; margin-left: 10px; font-weight: 900; letter-spacing: -.03em; white-space: nowrap; }
 .brand svg { display: block; width: 30px; height: 30px; }
 .lang { white-space: nowrap; min-height: 44px; padding: 0 10px; font-size: .8824rem; font-weight: 700; }
-.hero { flex: 1; display: grid; align-content: center; padding: 14px 0 26px; }
+/* The picture stands above the words. Whoever listens hears first what it shows. */
+.welcome > .top { order: -2; }
+.hero { order: -1; flex: 1; display: grid; align-content: center; padding: 14px 0 26px; }
 /* First the address lies open on both pages. The glass goes over it, and the page where it stays open comes out below. */
 .hero .twice:not(.swapped) > .naked:last-child { animation: lookout .5s 1.6s cubic-bezier(.3, .8, .25, 1) backwards; }
 .slogan { font-size: calc(38px + .7 * var(--more)); line-height: 1.12; letter-spacing: -.04em; }
@@ -499,7 +502,8 @@ button.short:active { opacity: .7; }
 /* The deposit address: its picture, its text, and what may be sent there. */
 .nums { display: grid; gap: 10px; margin-top: 12px; list-style: none; counter-reset: step; font-size: .9412rem; }
 .nums li { position: relative; padding-left: calc(10px + 22 * var(--em, 1rem) / 17); line-height: 1.42; counter-increment: step; }
-.nums li::before { content: counter(step); position: absolute; left: 0; top: .02em; display: grid; place-items: center; width: calc(22 * var(--em, 1rem) / 17); height: calc(22 * var(--em, 1rem) / 17); border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .7059rem; font-weight: 800; }
+/* With the thinnest of all spaces behind it, or it would be read out as one word with what follows. */
+.nums li::before { content: counter(step) '\200a'; position: absolute; left: 0; top: .02em; display: grid; place-items: center; width: calc(22 * var(--em, 1rem) / 17); height: calc(22 * var(--em, 1rem) / 17); border-radius: 50%; background: var(--ink); color: var(--bg); font-size: .7059rem; font-weight: 800; }
 .nums b { color: var(--ink); white-space: nowrap; }
 .where { display: grid; justify-items: center; gap: 12px; margin-top: 16px; padding: 16px; border-radius: 20px; background: var(--card); text-align: center; }
 /* A camera needs four empty squares of white around a code, also where all the rest is dark. They are part of the

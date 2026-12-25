@@ -392,10 +392,12 @@ export async function openBrowser(args: string[] = []) {
       else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
         const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);
-        page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(m.text().slice(0, 200)));
+        page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(`${m.text().slice(0, 200)}${inChromium ? '' : ` at ${m.location().url}:${m.location().lineNumber}`}`));
         // WebKit lets the program of a page that has been left already begin all the same, and it finds nothing there to draw in.
         const left = (e: unknown) => inWebkit && /null is not an object .*childElementCount/.test(String(e));
-        page.on('pageerror', (e: any) => left(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+        // And Firefox complains of a font that was still coming when somebody left.
+        const gone = (e: unknown) => /downloadable font: download failed .*status=2152398850/.test(String(e));
+        page.on('pageerror', (e: any) => left(e) || gone(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;
     },

@@ -1,7 +1,8 @@
 // Small pieces of HTML that the phone app and the web page draw the same way. Their look is in
 // marks.css: lime is what only you see, black glass what everybody else gets to see of you.
+import { esc, textOf } from '../../src/core/html';
 
-export { esc } from '../../src/core/html';
+export { esc };
 
 const PATHS = {
   plus: 'M12 5v14M5 12h14',
@@ -93,6 +94,9 @@ export const bound = (html: string): string =>
     const whole = held(text, tag.startsWith('</')).replace(/[”’)%](?=\p{Script=Hangul})|…(?=[\p{L}\d])/gu, '$&\u2060');
     return tag + (tears() ? cut(whole) : whole);
   });
+
+/** The claim, with a word in it that is struck out. Drawn in pieces, it would be read out in pieces. */
+export const claim = (html: string, className = ''): string => `<h1${className && ` class="${className}"`} aria-label="${esc(textOf(html))}">${html}</h1>`;
 
 /** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
 export const icon = (name: Icon, size = 24, stroke = 2) =>

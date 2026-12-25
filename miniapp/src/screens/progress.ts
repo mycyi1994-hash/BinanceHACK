@@ -73,7 +73,7 @@ function inTheMaking(j: Job): string {
 function onItsWay(j: Job): void {
   const w = t().progress;
   const page = show(`${topRow()}${inTheMaking(j)}
-    <div class="group" id="rows"></div><p id="said" class="quiet" role="status"></p><p id="free" class="quiet" role="status"></p>
+    <div class="group" id="rows"></div><p id="said" class="quiet" aria-live="polite" aria-atomic="true"></p><p id="free" class="quiet" aria-live="polite" aria-atomic="true"></p>
     <div class="foot" id="foot"></div>`);
   let said = '';
   // An order came from the chat, so the way leads back there. Everything else began in the account.
