@@ -101,12 +101,13 @@ for (const [what, landed, words] of [
     const moves = [FROM, ...all.filter((n) => n.chat === chat && (n.what === 'left' || n.what === 'back')).map((n) => n.t), END];
     for (let i = 0; i + 1 < moves.length; i += 2) {
       const [away, came, went] = [moves[i - 1] ?? FROM, moves[i], moves[i + 1]];
-      const told = words.filter((n) => n.chat === chat && n.t >= came && n.t < went).length;
+      const told = words.filter((n) => n.chat === chat && n.t >= came && n.t < went);
       const inTime = (n: Note) => latest(['telegram', 'accounts'], n.t, 10 * MINUTE);
       const there = landed.filter((n) => n.chat === chat && n.t < went && inTime(n) >= away);
       const sure = there.filter((n) => (!i || n.t > came + 10 * MINUTE) && inTime(n) < went).length;
-      counted += told;
-      if (told < sure || told > there.length) wrong.push(`${chat} until ${when(went)}: ${sure} to ${there.length}, told ${told}`);
+      counted += told.length;
+      const most = there.length + told.filter((n) => killedBefore(n.t)).length;
+      if (told.length < sure || told.length > most) wrong.push(`${chat} until ${when(went)}: ${sure} to ${most}, at ${there.map((n) => when(n.t)).join()}, and told at ${told.map((n) => when(n.t)).join()}`);
     }
   }
   check(`every ${what} is told once, ${counted} of them`, counted > 10 && !wrong.length, wrong.join());

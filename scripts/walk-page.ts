@@ -148,7 +148,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('the counter comes from the chain', /just now: 18 hidden records from the last 24 hours, 126 from the last 7 days/.test(await text(p, '#counted')), await text(p, '#counted'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
-      await img.evaluate((i: HTMLImageElement) => i.decode());
+      // Safari may change to another size of it meanwhile, and gives this up.
+      await img.evaluate((i: HTMLImageElement) => i.decode().catch(() => i.decode()));
     }
     const shown = await p.evaluate(() => [...document.images].map((i) => `${i.currentSrc.split('/').at(-1)} ${i.naturalWidth}`));
     check('each of the four steps shows its piece of the app', shown.join() === 'en-open.webp 680,en-deposit.webp 680,en-approve.webp 680,en-others.webp 680', shown.join(', '));

@@ -681,6 +681,10 @@ describe('telegram wiring', () => {
     const chosen = kept(1);
     await setProfile(chosen.bot, undefined, picture);
     expect(chosen.calls.some((c) => c.method === 'setMyProfilePhoto')).toBe(false);
+    // It is part of what is built. Where nobody has built that, there is none, and that is no trouble.
+    const bare = kept(0);
+    await setProfile(bare.bot, undefined, `${picture}.not`);
+    expect(bare.calls.some((c) => c.method === 'setMyProfilePhoto')).toBe(false);
   });
 
   it('takes a typed secret out of the chat before it says anything, and says so if that fails', async () => {

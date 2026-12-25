@@ -1,4 +1,5 @@
 // The Telegram side: turns chat updates into engine calls and engine replies into messages.
+import { existsSync } from 'node:fs';
 import { Bot, GrammyError, InlineKeyboard, InputFile } from 'grammy';
 import type { InlineKeyboardButton } from 'grammy/types';
 import { secretIn } from '../core/backup.js';
@@ -328,7 +329,7 @@ const UNUSED = { can_join_groups: false, supports_inline_queries: false, support
 /**
  * What people read before they press Start, the command list, and the button next to the message
  * box, in both languages. `picture`: a JPG file for a bot that has no picture yet. One that whoever
- * runs the bot has chosen stays. Throws if a part could not be set; the others are set all the same,
+ * runs the bot has chosen stays, and without the file there is none. Throws if a part could not be set; the others are set all the same,
  * and only what is still missing is set when it is called again. `inside`: the phone screens open
  * inside Telegram, at this address.
  */
@@ -353,7 +354,7 @@ export async function setProfile({ api }: Pick<Bot, 'api'>, inside?: string, pic
     const now = await api.getMe();
     if (Object.keys(UNUSED).some((x) => now[x as keyof typeof UNUSED])) await api.setMySettings(UNUSED);
   });
-  if (picture) {
+  if (picture && existsSync(picture)) {
     parts.push(async () => {
       const { id } = await api.getMe();
       if ((await api.getUserProfilePhotos(id, { limit: 1 })).total_count === 0) await api.setMyProfilePhoto({ type: 'static', photo: new InputFile(picture) });

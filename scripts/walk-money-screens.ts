@@ -1717,6 +1717,44 @@ const acts: Record<string, () => Promise<void>> = {
     check('on an iPhone: a sheet that is closed again leads back to the button that has opened it, and not to the top of the screen', back === 'coin', back);
     check('a sheet: pushed at, the page below it does not move, and afterwards it does', lies > 0 && below === lies && free, `${lies}, ${below}, ${await at()}`);
 
+    // A number stays in one piece on every line that has room for it, and so does what Korean adds to a word.
+    const parted: Record<string, string> = await p.evaluate(() => {
+      const SAID = ['3.80 USDT → 1,000,000\u00a0PEPE', '1분쯤 걸립니다. 받는 양이 이보다 0.5%\u2060까지 적을\u00a0수 있습니다.', '설정의 “이\u00a0폰의 다른 계좌”\u2060에서 다시 열\u00a0수 있습니다.', '🔶 5 USDT of BNB. Price now 871.20 USDT.', '합쳐서 $2,374.05 이상'];
+      const WAYS: Record<string, Record<string, string>> = {
+        'as it is': {}, 'no pretty lines': { textWrap: 'wrap' }, 'balanced': { textWrap: 'balance' }, 'break-word': { overflowWrap: 'break-word' }, 'never in a word': { overflowWrap: 'normal' },
+        'as in English': { wordBreak: 'normal' }, 'phrases': { wordBreak: 'auto-phrase' }, 'plain and break-word': { textWrap: 'wrap', overflowWrap: 'break-word' }, 'plain and never': { textWrap: 'wrap', overflowWrap: 'normal' },
+      };
+      const box = document.body.appendChild(document.createElement('div'));
+      const found: Record<string, string> = {};
+      for (const [way, style] of Object.entries(WAYS)) {
+        let [many, where] = [0, new Set<string>()];
+        for (const said of SAID) {
+          box.removeAttribute('style');
+          Object.assign(box.style, { position: 'absolute', top: '0', visibility: 'hidden' }, style);
+          box.textContent = said;
+          const text = box.firstChild!;
+          for (let width = 130; width <= 390; width += 2) {
+            box.style.width = `${width}px`;
+            for (const word of said.matchAll(/[^\s\u00a0]+/g)) {
+              const tops = [...word[0]].map((_, i) => {
+                const one = document.createRange();
+                one.setStart(text, word.index + i);
+                one.setEnd(text, word.index + i + 1);
+                return Math.round([...one.getClientRects()].at(-1)?.top ?? 0);
+              });
+              const at = tops.findIndex((top, i) => i > 0 && top - tops[i - 1] > 8);
+              if (at > 0) where.add(`${word[0].slice(0, at)}|${word[0].slice(at)} in ${width}`), many++;
+            }
+          }
+        }
+        found[way] = `${many}${many ? ` (${[...where].filter((_, i, all) => i % Math.ceil(all.length / 6) === 0).join(', ')})` : ''}`;
+      }
+      box.remove();
+      return found;
+    });
+    check('on an iPhone: a number stays in one piece, however wide the line is', parted['as it is'] === '0', parted['as it is']);
+    for (const [way, how] of Object.entries(parted)) console.log(`     ${way}: ${how}`);
+
     // The keyboard lies over the lower half of the window, and nothing but `visualViewport` says so.
     const keyboard = (up: boolean) => p.evaluate((px: number) => (window as any).__keyboard(px), up ? KEYS : 0);
     const clear = (what: string) => p.locator(what).last().evaluate((e: Element, keys: number) => Math.round(innerHeight - keys - e.getBoundingClientRect().bottom), KEYS);
