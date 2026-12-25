@@ -174,7 +174,7 @@ describe('the receipt of a sale', () => {
       return said(only(w)).split('</blockquote>')[1].split('\n\n')[0];
     };
     // Ten minutes after the deposit; three days later, with nobody who could count the others; and with many of them.
-    expect([await after('en', 0), await after('en', 3), await after('en', 3, 100)]).toEqual(['\n<b>But easy to link to you.</b>', '\n<b>But it can be narrowed down to a few people.</b>', '']);
+    expect([await after('en', 0), await after('en', 3), await after('en', 3, 100)]).toEqual(['\n<b>Even so: easy to link to you.</b>', '\n<b>Even so: it can be narrowed down to a few people.</b>', '']);
     // The news of a trade says nothing about another one that was made after it.
     const w = await chatOf();
     const [first, second] = [await w.order('buy 10 pepe'), await w.order('buy 5 pepe')];
@@ -191,7 +191,7 @@ describe('the receipt of a sale', () => {
     const late = said(only(w));
     expect(late).toContain('10 USDT →');
     expect(late).not.toContain('But ');
-    expect([await after('ko', 0), await after('ko', 3)]).toEqual(['\n<b>그래도 누가 했는지 쉽게 알 수 있습니다.</b>', '\n<b>그래도 누가 했는지 몇 사람으로 좁힐 수 있습니다.</b>']);
+    expect([await after('ko', 0), await after('ko', 3)]).toEqual(['\n<b>그래도 누군지 남이 쉽게 알 수 있습니다.</b>', '\n<b>그래도 누군지 남이 몇 사람으로 좁힐 수 있습니다.</b>']);
   });
 });
 
@@ -471,7 +471,7 @@ describe('an order that repeats a number', () => {
     w.news();
     const [most] = await w.press('sell:f:PEPE:97:r');
     expect(w.store.order(most.card!)).toMatchObject({ sellAmount: '11000000' });
-    expect(said(most)).toContain('as much as was bought');
+    expect(said(most)).toContain('as much as you bought');
     expect(labels(most)).toEqual([['Approve in my wallet'], ['Cancel']]);
   });
 
@@ -486,7 +486,7 @@ describe('an order that repeats a number', () => {
     await w.read();
     w.news();
     const [all] = await w.say('sell all pepe');
-    expect(said(all)).toContain('👁️ <b>Hard to link to you.</b> But this is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.');
+    expect(said(all)).toContain('👁️ <b>Hard to link to you.</b> But this is exactly as much as you bought, so everyone can tell that buyer and seller are the same person.');
     expect(labels(all)).toEqual([['Approve in my wallet'], ['Sell nearly all instead'], ['Cancel']]);
     const [most] = await w.press(presses(all)[1]!);
     expect(w.store.order(most.card!)).toMatchObject({ side: 'sell', sellAmount: '2500000' });
@@ -535,7 +535,7 @@ describe('what others see', () => {
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait two days to a week after a deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all.',
+        'To hide better', '• Wait two days to a week after each deposit, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone can see how much of each coin is in AnomaPay, so a large amount stands out.',
         '• Do not sell or send exactly what you bought, or exactly half of it.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
@@ -639,7 +639,7 @@ describe('waiting to be better hidden', () => {
     now = w.at;
     const [set] = await w.press('wait');
     // Twenty others are there within the hour, and then come up to twelve hours that nobody can work out.
-    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes a few hours\. Then I let up to 12 more hours pass, so that nobody can work out when I told you\.$/);
+    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
     expect(labels(set)).toEqual([['Stop waiting'], ['← Menu']]);
     for (const [perHour, words] of [[4, 'about half a day'], [0.9, 'about a day'], [0.25, 'about a day'], [0.08, 'about 4 days']] as const) {
       pace.perHour = perHour;

@@ -26,4 +26,9 @@
   var letters = document.currentScript.dataset[root.lang];
   if (letters) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: letters }));
   root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // Whoever opens many pages at once comes to this one later. Until then its first movement waits.
+  if (document.hidden) {
+    root.classList.add('unseen');
+    document.addEventListener('visibilitychange', function () { root.classList.remove('unseen'); }, { once: true });
+  }
 })();

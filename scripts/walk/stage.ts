@@ -28,7 +28,7 @@ import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START, recordsIn } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
-import { opened } from './windows.js';
+import { engine, inWebkit, opened } from './windows.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const TOKEN = '123456:made-up-token-for-a-local-walk';
@@ -347,14 +347,13 @@ export interface Look {
 export const COARSE = ['--font-render-hinting=full'];
 
 export async function openBrowser(args: string[] = []) {
-  let chromium: any;
+  let browser: any;
   try {
-    ({ chromium } = createRequire(import.meta.url)('playwright'));
-  } catch {
-    console.error('This needs Playwright: npm install --no-save playwright && npx playwright install chromium');
+    browser = await createRequire(import.meta.url)('playwright')[engine].launch({ args: inWebkit ? [] : args });
+  } catch (e) {
+    console.error(`This needs Playwright: npm install --no-save playwright && npx playwright install ${engine}\n${String(e).slice(0, 300)}`);
     process.exit(2);
   }
-  const browser = await chromium.launch({ args });
   return {
     close: () => browser.close(),
     /** A browser window. With a world it finds that world outside, without one the real internet. */
@@ -388,7 +387,8 @@ export async function openBrowser(args: string[] = []) {
       const page = await ctx.newPage();
       opened(page);
       page.setDefaultTimeout(30_000);
-      if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
+      if (o.text && inWebkit) await ctx.addInitScript({ content: `addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = 'html { font-size: ${106.25 * o.text}% !important; }'; document.head.append(s); });` });
+      else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
         const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);
         page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(m.text().slice(0, 200)));

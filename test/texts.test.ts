@@ -35,6 +35,18 @@ describe('texts', () => {
     });
   }
 
+  // 사기 is buying and also fraud, 삽니다 is "buys" and also "lives". Both were put right once and came back with new buttons.
+  it('no Korean text has a word for buying that says something else', () => {
+    const said = [PHONE.ko, SITE.ko, WORDS.ko, SHARED.ko].flatMap((words) => flat(words));
+    expect(said.filter(([, text]) => /사기(?! 전에)|승인하셔야 [삽팝]니다/.test(text))).toEqual([]);
+  });
+
+  it('the verdict right before a yes says who could tell, in both languages', () => {
+    const heads = (lang: 'en' | 'ko') => Object.values(SHARED[lang].eye.head);
+    expect(heads('ko').filter((head) => !/남이/.test(head))).toEqual([]);
+    expect(heads('en').filter((head) => !/to you|people/.test(head))).toEqual([]);
+  });
+
   // Telegram sends a message with an open tag back, and then the person hears nothing at all.
   it.each(['en', 'ko'] as const)('every text of the bot closes the tags it opens (%s)', (lang) => {
     const count = (text: string, tag: RegExp) => text.match(tag)?.map((found) => found.replace(/[</\s>]/g, '')).sort().join() ?? '';

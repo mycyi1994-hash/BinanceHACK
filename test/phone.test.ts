@@ -347,7 +347,7 @@ describe('the account on this phone', () => {
   it('is not promised when nothing on this phone keeps the key', async () => {
     const app = await open();
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => undefined });
-    await expect(app.newAccount()).rejects.toEqual(problem('keySilent'));
+    await expect(app.newAccount()).rejects.toEqual(problem('noStorageHere'));
     expect(app.state.wallet).toBeNull();
     phone.inTelegram = false;
     await expect(app.newAccount()).rejects.toEqual(problem('noStorage'));

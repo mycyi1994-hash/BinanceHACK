@@ -196,12 +196,12 @@ describe('the words for it', () => {
 
   it('say how many others it could have been, and what helps', () => {
     expect(both(judged([came(9 * DAY, 3000)], paying(2000)))).toEqual([
-      ['All other users together have less USDT than this in AnomaPay. Waiting does not help against that, a smaller amount does.', 'Easy to link to you.', 'All other users together have less USDT than this in AnomaPay.', 'more than all others had there together'],
-      ['다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누가 했는지 쉽게 알 수 있습니다.', '다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다.', '다른 이용자들이 가진 것을 다 합친 것보다 많음'],
+      ['All other users together have less USDT than this in AnomaPay. Waiting does not help against that, a smaller amount does.', 'Easy to link to you.', 'All other users together have less USDT than this in AnomaPay.', 'nobody else there had this much'],
+      ['다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누군지 남이 쉽게 알 수 있습니다.', '다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다.', '이만큼 가진 다른 이용자가 없음'],
     ]);
     expect(both(judged([came(9 * DAY, 3000)], paying(500)))).toEqual([
-      ['At most 3 other people can have that much USDT in AnomaPay. Waiting does not help against that, a smaller amount does.', 'It can be narrowed down to a few people.', 'At most 3 other people can have that much USDT in AnomaPay.', 'at most 3 others can have had that much there'],
-      ['AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누가 했는지 몇 사람으로 좁힐 수 있습니다.', 'AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다.', '이만큼 가진 다른 이용자는 많아야 3명'],
+      ['At most 3 other people can have that much USDT in AnomaPay. Waiting does not help against that, a smaller amount does.', 'It can be narrowed down to a few people.', 'At most 3 other people can have that much USDT in AnomaPay.', 'at most 3 others there could have had this much'],
+      ['AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누군지 남이 몇 사람으로 좁힐 수 있습니다.', 'AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다.', '이만큼 가진 다른 이용자는 많아야 3명'],
     ]);
     // One person is one person.
     expect(SHARED.en.eye.short(judged([came(9 * DAY, 3000)], paying(1000)))[1]).toBe('At most 1 other person can have that much USDT in AnomaPay.');
@@ -232,7 +232,7 @@ describe('the words for it', () => {
     const found = judged([came(12 * DAY, 100), buy(12 * DAY - 10 * MIN, 25, 6e6), sell(DAY, 2e6, 8.1)]);
     expect([SHARED.en.eye.why(found), SHARED.ko.eye.why(found)]).toEqual([
       'Nobody else had this much of the coin in AnomaPay. So everyone can tell that buyer and seller are the same person, and that purchase is easy to link to you.',
-      '그때 이 코인을 이만큼 가진 다른 이용자가 AnomaPay에 없었습니다. 그래서 산 사람과 판 사람이 같다는 것은 누구나 알 수 있고, 그 구매는 누가 했는지 쉽게 알 수 있습니다.',
+      '그때 이 코인을 이만큼 가진 다른 이용자가 AnomaPay에 없었습니다. 그래서 산 사람과 판 사람이 같다는 것은 누구나 알 수 있고, 그 구매는 누가 했는지 남이 쉽게 알 수 있습니다.',
     ]);
   });
 });

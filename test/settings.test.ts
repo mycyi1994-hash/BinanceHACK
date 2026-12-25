@@ -46,6 +46,8 @@ describe('the settings of the bot', () => {
     [{ MINIAPP_URL: 'bot.example' }, /^MINIAPP_URL is "bot\.example"/],
     [{ MINIAPP_URL: 'yes' }, /^MINIAPP_URL is "yes"/],
     [{ MINIAPP_URL: 'https://bot.example/?a=1' }, /^MINIAPP_URL is/],
+    // The phone screens are at the root of this server and nowhere else.
+    [{ MINIAPP_URL: 'https://bot.example/app' }, /^MINIAPP_URL is "https:\/\/bot\.example\/app"\. .* with nothing behind the name/],
     [{ PORT: 'web' }, /^PORT is "web"/],
     [{ PORT: '65536' }, /^PORT is "65536"/],
     [{ OPERATOR_CHAT_ID: '@somebody' }, /^OPERATOR_CHAT_ID is "@somebody"\. It has to be a number/],

@@ -28,11 +28,11 @@ html.hold #page { animation: hold 3s step-end !important; }
 
 a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 .wrap { width: min(1296px, 100% - 2 * var(--edge)); margin-inline: auto; }
-main > section { padding: clamp(72px, 8.4vw, 124px) 0; }
+main > section { padding: clamp(72px, 7.2vw, 108px) 0; }
 h1, h2, h3, h4 { margin: 0; font-weight: 900; text-wrap: balance; }
-h1 { font-size: clamp(2.2rem, min(9.6cqi, 9.4svh), 5.4rem); line-height: 1.04; letter-spacing: -.034em; }
-h2 { font-size: clamp(2rem, 4.7vw, 4rem); line-height: 1.02; letter-spacing: -.032em; }
-.split h2 { font-size: clamp(2rem, 3.7vw, 3.1rem); }
+/* Nothing is as large as the claim. What a part further down is called stands about a third smaller. */
+h1 { font-size: clamp(2.2rem, min(10.5cqi, 10svh), 6.2rem); line-height: 1.04; letter-spacing: -.034em; }
+h2 { font-size: clamp(2rem, 3.7vw, 3.2rem); line-height: 1.04; letter-spacing: -.032em; }
 h3 { font-size: 1.2941rem; line-height: 1.16; letter-spacing: -.02em; }
 :root[lang='ko'] h1 { font-size: clamp(2.2rem, min(11.4cqi, 11.4svh), 6.6rem); line-height: 1.12; }
 :root[lang='ko'] h2 { line-height: 1.16; }
@@ -40,8 +40,8 @@ h3 { font-size: 1.2941rem; line-height: 1.16; letter-spacing: -.02em; }
 /* The tails of the line above stay free. Whoever wants to read the word once more points at it. */
 h1 .mine { padding: 0 .13em; border-radius: .13em; clip-path: inset(.09em 0 0 round .13em); }
 :root[lang='ko'] h1 .mine { clip-path: none; }
-h1.struck .secret:is(:hover, :active)::after { transform: scaleX(0); }
-.lead { font-size: 1.1765rem; line-height: 1.45; color: var(--grey); text-wrap: pretty; }
+h1 .secret:is(:hover, :active)::after { transform: scaleX(0); }
+.lead { font-size: 1.1765rem; line-height: 1.45; text-wrap: pretty; }
 .two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 64px; align-items: end; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px clamp(40px, 6vw, 96px); }
 h2 + .lead { margin-top: 22px; }
@@ -85,7 +85,7 @@ h2 + .lead { margin-top: 22px; }
 .chat { --ring: var(--ink); }
 
 /* ---------- the bar ---------- */
-.bar-top { position: sticky; z-index: 5; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 56px; padding-inline: var(--side) calc(var(--side) - 14px); font-size: calc(9px + .353rem); background: color-mix(in srgb, var(--bg) 93%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.bar-top { position: sticky; z-index: 5; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 56px; padding-inline: var(--side) calc(var(--side) - 14px); font-size: calc(9px + .353rem); background: var(--bg); }
 .bar-top .pill { width: auto; min-height: 44px; padding: 4px 16px; border-radius: 12px; font-size: 1em; text-decoration: none; white-space: nowrap; }
 /* The buttons of the first screen, once it has been scrolled away. */
 .later { visibility: hidden; opacity: 0; translate: 0 8px; transition: opacity .25s, translate .25s var(--quick), visibility .25s; }
@@ -101,20 +101,37 @@ h2 + .lead { margin-top: 22px; }
 
 /* ---------- the first screen ---------- */
 .hero { overflow-x: clip; }
-.sides { display: grid; grid-template-columns: minmax(0, 1fr) clamp(480px, 39vw, 640px); min-height: clamp(540px, calc(100svh - 110px), 880px); }
+.sides { display: grid; grid-template-columns: minmax(0, 1fr) clamp(480px, 39vw, 640px); min-height: clamp(540px, calc(100svh - 68px), 880px); }
 .out { display: flex; flex-direction: column; padding: 0 44px 0 var(--side); }
 .say-it { container-type: inline-size; padding-top: clamp(12px, 4.2svh, 52px); }
-.say-it .lead { max-width: 31em; margin: 20px 0 24px; }
-.say-it .note { max-width: 38em; margin-top: 14px; text-wrap: balance; }
+/* So wide that its first sentence, which says what this is, has a line of its own. */
+.say-it .lead { max-width: 40em; margin: 20px 0 24px; font-size: clamp(1rem, 2.38cqi, 1.1765rem); color: var(--grey); }
+.say-it .lead b { color: var(--ink); }
+.begin { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.say-it .note { flex: 1 1 19rem; max-width: 38em; text-wrap: balance; }
+
+/* The opening is one movement: a trade comes out of the wall, and once it lies there, the glass goes over whoever made it,
+   on the page of the record and in the claim above at the same moment. By then the claim has been read. */
+.hero { --close: 2.6s; }
+h1 .secret::after { animation: strike .55s var(--close) cubic-bezier(.7, 0, .2, 1) both; }
+/* Once it lies there, nothing of the lime and of the letters shows along its edge. */
+h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) both; }
+@keyframes under { to { background: #1f1f23; color: transparent; } }
+.out .draw .bar { animation-duration: .55s; animation-delay: var(--close); }
+:root.unseen .out *, :root.unseen .out *::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { h1 .secret::after, .out .draw .bar { animation-delay: var(--close) !important; } }
 
 /* What comes out of the wall. */
 .slot { margin: auto -44px 0 0; padding: 22px 0 28px; display: grid; grid-template-columns: minmax(8.82rem, 1fr) minmax(0, 26.6rem); gap: 28px; align-items: end; }
 .told { padding-bottom: 6px; }
 .told b { display: block; margin-bottom: 6px; font-size: 1.1176rem; line-height: 1.22; font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
+.told b span { display: inline-block; }
 .told small { display: block; text-wrap: balance; }
 .slips { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; clip-path: inset(-50px 0 -240px -60px); }
 /* The same trade twice: without its trader, and behind that as an ordinary bot leaves it. */
-.slips > .twice { grid-area: 1 / 1; width: 100%; animation: come-out 1s .25s cubic-bezier(.2, .75, .2, 1) both; transition: transform .5s; }
+.slips > .twice { grid-area: 1 / 1; width: 100%; animation: come-out 1s .7s cubic-bezier(.2, .75, .2, 1) both; transition: transform .5s; }
+/* One's own trade does not wait: whoever has just pressed the button looks for what happens. */
+.slips > :not(:only-child) { --close: 1.15s; animation-delay: .25s; }
 .slips .paper { padding-right: 40px; border-radius: 20px 0 0 20px; }
 /* Both are still in the wall with their right edge. */
 .slips .twice > .paper { transform-origin: 100% 100%; }
@@ -123,7 +140,6 @@ h2 + .lead { margin-top: 22px; }
 .slips > :nth-last-child(3) { transform: translate(-20px, -15px) rotate(2.4deg); }
 .slips .paper .kv, .sametrade .kv { padding: 4px 0; }
 .sametrade { display: none; }
-.slips .paper .bar { animation-delay: 1.15s; }
 .slips .paper .kv small, .sametrade .kv small { margin-left: 8px; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
 .twice .paper.naked .kv small { color: #fff; }
 @keyframes come-out { from { transform: translateX(103%); } }
@@ -134,7 +150,7 @@ h2 + .lead { margin-top: 22px; }
 /* The wall: a coin of black glass, seen from its edge. And one that rolls over it: which coin it is, both sides can see. */
 .wall { position: absolute; z-index: 2; inset: 0 auto 0 -8px; width: 16px; }
 .wall::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 6%, #63dcff66 13%, #c4fc5066 17%, #ffd76a66 21%, #ff7f6a66 26%, transparent 34% 58%, #ff7ad066 66%, #8c7bff66 73%, #59c8ff66 80%, transparent 90%), linear-gradient(90deg, #000, #55555c 18%, #141416 42%, #2f2f34 80%, #000); }
-.wall .disc { --s: clamp(76px, 8.1vw, 122px); position: absolute; z-index: 1; left: 50%; top: 40%; translate: -50% -50%; }
+.wall .disc { --s: clamp(76px, 8.1vw, 122px); position: absolute; z-index: 1; left: 50%; top: 47%; translate: -50% -50%; }
 .wall .disc > i, .coins .disc > i { transition: opacity .3s; }
 .coins .disc { position: absolute; }
 .coins .disc:first-child { --s: 96px; right: -30px; top: 13%; rotate: 16deg; }
@@ -244,7 +260,7 @@ h2 + .lead { margin-top: 22px; }
 
 /* ---------- looked up by a stranger ---------- */
 /* One white field with its button inside, as wide as the two cards that answer it. */
-.find { display: flex; align-items: center; gap: 8px; margin: clamp(32px, 4vw, 56px) 0 14px; padding: 8px 8px 8px 22px; border-radius: 20px; background: #fff; color: #131313; scroll-margin-top: 18px; }
+.find { display: flex; align-items: center; gap: 8px; margin: clamp(28px, 2.8vw, 40px) 0 12px; padding: 8px 8px 8px 22px; border-radius: 20px; background: #fff; color: #131313; scroll-margin-top: 18px; }
 .find:has(input:focus-visible) { outline: 3px solid var(--mine); outline-offset: 3px; }
 .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; cursor: text; }
 .field input { flex: 1; min-width: 0; height: 56px; padding: 0; border: 0; outline: 0; background: none; color: inherit; color-scheme: light; font-size: clamp(1rem, 1.7vw, 1.2941rem); font-weight: 700; letter-spacing: -.02em; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
@@ -258,9 +274,9 @@ h2 + .lead { margin-top: 22px; }
 .under .linky { flex: none; padding-block: 11px; margin-block: -11px; }
 .whole { white-space: nowrap; }
 .whole svg { margin-left: .22em; vertical-align: -.08em; }
-.whose { margin: clamp(36px, 4.4vw, 60px) 0 24px; }
-.whose h3 { font-size: clamp(1.4118rem, 2.5vw, 1.8824rem); margin-bottom: 6px; }
-.whose p { max-width: 72em; color: var(--grey); text-wrap: pretty; }
+.whose { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: clamp(28px, 2.8vw, 40px) 0 18px; }
+.whose h3 { font-size: 1.4118rem; }
+.whose p { flex: 1 1 24rem; max-width: 72em; color: var(--grey); text-wrap: pretty; }
 .whose a { font-weight: 700; color: var(--ink); }
 .facts { display: block; }
 /* Line by line next to each other: both cards share the heights of their rows. There are four at most. */
@@ -329,7 +345,8 @@ h2 + .lead { margin-top: 22px; }
 .pieces h3 { display: flex; gap: 10px; margin-bottom: 8px; }
 .pieces h3 i { flex: none; display: grid; place-items: center; width: 1.647rem; height: 1.647rem; margin-top: -1px; border-radius: 50%; background: var(--pill); color: var(--on-pill); font-size: .8235rem; letter-spacing: 0; }
 .pieces p { font-size: .9412rem; color: var(--grey); }
-.pieces picture { display: grid; align-content: center; padding: 14px 6px 12px; background: var(--bg); aspect-ratio: 340 / 384; }
+/* The picture comes first: that is what somebody sees who only passes by. */
+.pieces picture { order: -1; display: grid; align-content: center; padding: 14px 6px 12px; background: var(--bg); aspect-ratio: 340 / 384; }
 .pieces img { display: block; width: 100%; height: auto; }
 /* The last one is black by day as well, and so is what lies around it. */
 .pieces li:last-child picture { background: #0c0c0d; }
@@ -337,7 +354,7 @@ h2 + .lead { margin-top: 22px; }
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
 .who { overflow-x: clip; }
-table { width: 100%; margin-top: clamp(36px, 4.4vw, 60px); border-collapse: separate; border-spacing: 0; border-radius: 20px; background: var(--card); text-align: left; }
+table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: 20px; background: var(--card); text-align: left; }
 th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflow-wrap: break-word; text-wrap: balance; }
 tr > :first-child { padding-left: 26px; }
 tbody tr > * { border-top: 1px solid var(--line); }
@@ -346,7 +363,7 @@ tbody th { font-size: 1.1765rem; font-weight: 900; letter-spacing: -.028em; }
 tr > :first-child small { display: none; }
 td:last-child { font-weight: 800; white-space: nowrap; }
 td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weight: 800; }
-.cards { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; margin-top: 24px; }
+.cards { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; margin-top: clamp(32px, 3.4vw, 48px); }
 .cards > * { padding: 26px; border-radius: 20px; }
 .proof { display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 2px solid transparent; color: var(--on-glass-soft); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
 .proof h3 { font-size: 1.7647rem; color: #fff; }
@@ -363,9 +380,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .first { background: var(--mine); color: #131313; --pill: #131313; --on-pill: #fff; }
 .first .split { align-items: end; }
 .first .says { align-self: center; padding-bottom: clamp(48px, 6vw, 88px); }
-.first .lead { color: inherit; max-width: 29em; }
+.first .lead { max-width: 29em; }
 .first .pill { width: auto; margin: 26px 0 18px; padding-inline: 24px; }
-.first .says .small { max-width: 34em; }
+.first .says .small { max-width: 34em; text-wrap: pretty; }
 /* A locked phone at night, black glass all over. It stands behind the shelf, whose edge cuts it off. */
 .phone { justify-self: center; width: min(23.77rem, 100%); padding: 9px 9px 0; border: 2px solid transparent; border-bottom: 0; border-radius: 60px 60px 0 0; background: linear-gradient(#09090a, #09090a) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
 .phone > div { padding: 22px 11px 26px; border-radius: 49px 49px 0 0; background: var(--grain), radial-gradient(70% 34% at 86% 0, #6fa19f 0, #245058 34%, #2c2450 62%, #0b0b0c 100%), #0b0b0c; }
@@ -377,6 +394,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .notes li:first-child { margin-inline: -44px; padding: 16px 20px 17px; background: #fff; box-shadow: 0 22px 34px -20px rgba(8, 8, 10, .75); }
 .notes p { white-space: pre-wrap; font-size: .8824rem; line-height: 1.45; }
 .notes li:first-child p { font-size: 1rem; }
+/* It comes when one gets there. */
+.notes.draw li:first-child { animation: arrives .5s .35s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes arrives { from { opacity: 0; transform: scale(.86); } }
 .who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; font-size: .7647rem; font-weight: 700; color: #635a5b; margin-bottom: 5px; white-space: nowrap; }
 .who-says time { margin-left: auto; font-variant-numeric: tabular-nums; }
 .shelf { padding-top: 34px; border-top: 2px solid #131313; }
@@ -402,7 +422,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 /* Red once more is what lies open. Here it is what stays open even with this bot. */
 .limits { background: var(--naked); color: #fff; }
 .limits .lead { color: var(--on-naked-soft); }
-.limits h2 { font-size: clamp(2.6rem, 7.2vw, 6.3rem); line-height: .96; letter-spacing: -.036em; }
+/* Only this is as large as the claim. */
+.limits h2 { font-size: clamp(2.6rem, 5.6vw, 6.2rem); line-height: .98; letter-spacing: -.034em; }
 :root[lang='ko'] .limits h2 { line-height: 1.08; }
 /* Above what everybody can see, below who sees more than that. */
 .limits dl { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: clamp(36px, 4.4vw, 60px); padding: 1px 0 0 1px; }
@@ -412,7 +433,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .limits dd { font-size: .9412rem; color: var(--on-naked-soft); }
 .questions .split { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 .questions .split > :first-child { position: sticky; top: 96px; align-self: start; }
-.questions h2 { font-size: clamp(2rem, 4.7vw, 4rem); }
 .questions .disc { --s: 132px; margin-top: 34px; rotate: -10deg; }
 .questions .disc > i { font: 900 76px/1 'Nata Sans', sans-serif; }
 .questions details { border-top: 1.5px solid var(--panel-2); }
@@ -431,7 +451,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .end .wrap { display: flex; flex-direction: column; }
 .end h2 { margin: clamp(28px, 4vw, 56px) 0 clamp(28px, 4vw, 52px) -.05em; font-size: min(11.6vw, 10.4rem); line-height: .94; letter-spacing: -.045em; }
 :root[lang='ko'] .end h2 { font-size: min(9.6vw, 8.4rem); line-height: 1.1; }
-.end .lead { margin-bottom: 24px; color: var(--ink); }
+.end .lead { margin-bottom: 24px; }
 .last { order: -1; display: flex; justify-content: space-between; align-items: center; gap: 40px; }
 /* "Let them look": here they find nothing, so the page of an ordinary bot stays away. */
 .last .twice { flex: 0 1 22.94rem; margin-right: 24px; padding: 0; transform: rotate(-6deg); }
@@ -445,13 +465,11 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 
 /* ---------- lower: a laptop with the bars of its browser ---------- */
 @media (min-width: 60.0625em) and (max-height: 51.875em) {
-  .sides { min-height: max(500px, calc(100svh - 100px)); }
+  .sides { min-height: max(500px, calc(100svh - 68px)); }
   .key a { min-height: 44px; }
-  h1 { font-size: clamp(2rem, min(9.6cqi, 8.3svh), 5.4rem); }
-  :root[lang='ko'] h1 { font-size: clamp(2rem, min(11.4cqi, 10.4svh), 6.6rem); }
+  :root[lang='ko'] h1 { font-size: clamp(2rem, min(11.4cqi, 11svh), 6.6rem); }
   .say-it { padding-top: 2.6svh; }
-  .say-it .lead { margin: 12px 0 16px; font-size: 1.0588rem; max-width: 36em; }
-  .say-it .note { margin-top: 10px; }
+  .say-it .lead { margin: 14px 0 18px; }
   .say-it .pill { min-height: 48px; }
   .slot { padding: 14px 0 20px; }
   .slips .paper .kv { padding: 2px 0; }
@@ -461,6 +479,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .real { margin-top: 8px; }
 }
 @media (min-width: 60.0625em) and (max-height: 43.75em) {
+  h1 { font-size: clamp(2rem, min(10.5cqi, 9.1svh), 6.2rem); }
   .say-it { padding-top: 1.8svh; }
   .slot { padding: 6px 0 14px; }
   .chat-top { padding-block: 5px; }
@@ -469,7 +488,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 
 /* ---------- narrower ---------- */
 @media (max-width: 77.5em) {
-  .say-it .lead { max-width: min(31em, 100% - 36px); }
   .ways .pill { padding-inline: 19px; }
   .slot { grid-template-columns: minmax(7.06rem, 1fr) minmax(0, 22.35rem); gap: 20px; }
   .slips .cap { font-size: .7059rem; }
@@ -519,7 +537,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .told { padding: 0; text-align: center; }
   .told b { font-size: 1.1176rem; }
   .told small { display: block; }
-  .say-it .lead { max-width: 31em; }
+  .say-it .lead { max-width: 31em; font-size: 1.1765rem; }
   /* Here the wall lies flat, and the record comes down out of it. */
   .slips { justify-items: center; clip-path: inset(0 -40px -240px); }
   .slips > .twice { width: min(23.55rem, 100%); animation-name: come-down; }
@@ -551,7 +569,14 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .last { order: 0; }
   .end h2 { margin-top: 0; }
   .fine { margin-top: 40px; }
-  .crowd-dots { width: min(100%, 400px); }
+  /* The slider stands right below the coins that it moves, so that both are in the window. */
+  .hide .split { display: flex; flex-direction: column; gap: 0; }
+  .hide :is(.ask-it, .crowd-side) { display: contents; }
+  #crowdeyes, .crowd-dots, .tells, #counted { order: 1; align-self: center; text-align: center; }
+  #crowdeyes { margin-top: 28px; }
+  .crowd-dots { width: min(100%, 360px); }
+  .hide .panel { order: 2; margin-top: 18px; }
+  .hide .ask-it > .small, #counted { order: 3; }
   .fine { flex-direction: column; align-items: start; }
   /* Two columns of the table are left: what each one sees, now in a sentence under the name, and whether they can spend it. */
   tr > :not(:first-child, :last-child) { display: none; }
@@ -571,8 +596,14 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .lead { font-size: 1.0588rem; }
   .ways .pill { flex: 1; padding-inline: 10px; gap: 6px; }
   .coins { display: none; }
-  .key { grid-template-columns: 1fr; }
-  .key a { min-height: 52px; padding: 6px 20px; font-size: 1.0588rem; }
+  /* The window of a phone's browser ends at about 660 pixels. The ways in stand above that line, and what has to be read below it. */
+  .say-it { display: flex; flex-direction: column; }
+  .begin { display: contents; }
+  .say-it .sametrade { margin-bottom: 18px; }
+  .say-it .lead { order: 1; margin: 20px 0 12px; font-size: 1.0588rem; }
+  .say-it .note { order: 2; flex: none; }
+  /* The part they lead to first is right below. */
+  .key { display: none; }
   /* The button stands below, so that more of an address can be read. */
   .find { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px; }
   .field { padding-inline: 10px; gap: 10px; }
@@ -605,6 +636,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .lang { padding: 0 8px; }
   .in-top { flex-direction: column; align-items: stretch; gap: 10px; }
   .keys button { padding-inline: 2px; font-size: .7647rem; letter-spacing: -.03em; }
+  h2 { font-size: 1.7rem; }
   .phone { width: 100%; }
   .notes li { padding: 11px 12px 12px; }
   .notes li:first-child { margin-inline: -18px; padding: 13px 14px 14px; }
@@ -616,7 +648,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .bar-top { font-size: min(9px + .353rem, 4.9vw); }
   .lang { padding: 0 4px; }
   .seg button { padding-inline: 10px; font-size: min(.8824rem, 6.9vw); }
-  h2, .split h2, .questions h2 { font-size: min(2rem, 10.6vw); }
+  h2 { font-size: min(2rem, 10.6vw); }
   h3 { font-size: min(1.2941rem, 11vw); }
   .limits h2 { font-size: min(2.6rem, 23vw); }
   .limits dt { font-size: min(1.4118rem, 11.4vw); }

@@ -17,7 +17,7 @@ What matters most:
 - anything that tells a stranger who made a trade;
 - any way for one person to read or change what belongs to another.
 
-What is known already, and why it cannot be helped, stands in the README under
+What is known already, and why it cannot be helped, is in the README under
 [What it cannot hide](README.md#what-it-cannot-hide).
 
 Holes in AnomaPay itself, in its servers, its contracts or its toolkit, belong to the

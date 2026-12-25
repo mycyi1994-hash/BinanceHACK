@@ -5,7 +5,7 @@ import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } 
 import { layable, twice } from '../pair';
 import { botWatches, linkQuietly, newAccount, notWatched, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
 import { state, t } from '../state';
-import { closeApp, inTelegram, telegramUser } from '../telegram';
+import { closeApp, inBrowserTelegram, inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
 import { esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
 import { restore, words } from './backup';
@@ -100,9 +100,9 @@ const created = (how: How, told?: Promise<unknown>): Screen => () => {
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
   const bot = () => (botWatches() ? watched : unwatchedNote());
   const page = show(`${topRow()}<div class="${restored ? 'word' : 'gotten'}"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1></div>
-    ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub[inTelegram ? 'bot' : 'phone'], at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
+    ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept === 'browser' && inBrowserTelegram ? 'page' : state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub[inTelegram ? 'bot' : 'phone'], at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
     <div id="bot" class="notices" aria-live="polite">${told ? watched : bot()}</div>
-    <div class="foot">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`, restored ? 'saying' : '');
+    <div class="foot stick">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`, restored ? 'saying' : '');
   void told?.then(() => page.fill('bot', bot()));
   page.acts({ watch: toWatching });
   page.on('words', () => restart(home, words(true), 'forward'));
@@ -152,7 +152,7 @@ function closed(head: string, sub: string, other?: Way): Screen {
 export const otherBot: Screen = () => message({ head: t().keys.otherBot, sub: t().keys.otherBotSub, mark: ['alert', 'bad'], ways: [{ id: 'shut', text: t().close, go: closeApp }] })();
 
 /** Telegram opened the page, but its script did not come: neither the bot nor the key can be reached. */
-export const cutFromTelegram: Screen = () => message({ head: t().keys.broken, sub: t().keys.brokenSub, mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: () => location.reload() }] })();
+export const cutFromTelegram: Screen = () => message({ head: t().keys.cut, sub: t().keys.cutSub, mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: () => location.reload() }] })();
 
 /** Another page has put this one inside itself. It could lay something of its own over the buttons. */
 export const framed: Screen = () => message({ head: t().keys.framed, sub: t().keys.framedSub, mark: ['alert', 'bad'], ways: [{ id: 'alone', text: t().keys.framedDo, go: () => window.open(location.href, '_blank', 'noopener') }] })();

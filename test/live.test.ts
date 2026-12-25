@@ -592,7 +592,7 @@ describe('the conversation in live mode', () => {
     // Right after the deposit the first button is to wait, not to buy.
     expect(arrived[0].buttons!.flat().map((b) => [b.data, b.style])).toEqual([['+wait', 'primary'], ['+buy', undefined]]);
     tick(3 * 3600_000);
-    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes about half a day\./);
+    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you when you are better hidden<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes about half a day\./);
     expect(await round(engine)).toEqual([]);
     // After five hours 20 were added, but one of them is the person's own deposit.
     tick(2 * 3600_000);
@@ -615,7 +615,7 @@ describe('the conversation in live mode', () => {
     const told = await round(engine);
     expect(told).toHaveLength(1);
     // It is better, and not yet good: what it says now is what the card of an order would say.
-    expect(told[0].reply.text).toMatch(/You are better hidden now<\/b>\n\nSince your money came in, other users have made about 1\d deposits, payments and trades\. If you trade now, a stranger could still narrow it down to a few people\. It gets hard in about \d days?, at a guess\.$/);
+    expect(told[0].reply.text).toMatch(/You are better hidden now<\/b>\n\nSince your money came in, other users have made about 1\d deposits, payments and trades\. If you trade now, a stranger could still narrow it down to a few people\. It should be hard to tell in about \d days?\.$/);
     expect(text(await engine.onText(7, 'buy 30 pepe'))).toContain('It can be narrowed down to a few people.');
     expect(store.user(7).waitForCrowd).toBeFalsy();
     expect(await round(engine)).toEqual([]);
@@ -642,7 +642,7 @@ describe('the conversation in live mode', () => {
     tick(4 * 60_000);
     const card = await engine.onText(7, 'buy 30 pepe');
     const put = await engine.onButton(7, card[0].buttons![1][0].data!);
-    expect(text(put)).toContain('I bring your order back then.');
+    expect(text(put)).toContain('I will bring your order back then.');
     expect([store.order(orderIn(card))!.status, store.user(7).putOff]).toEqual(['cancelled', { side: 'buy', amount: 30, symbol: 'PEPE' }]);
     tick(2 * 3600_000);
     const [back] = await round(engine);
@@ -651,7 +651,7 @@ describe('the conversation in live mode', () => {
     expect(back.reply.buttons![0]).toEqual([{ text: 'Open the order I put off', webApp: expect.stringMatching(/\?buy=PEPE&amount=30$/), style: 'success' }]);
     // It stays put off for whoever would rather wait on.
     const [on] = back.reply.buttons!.at(-1)!;
-    expect(text(await engine.onButton(7, on.data!))).toContain('I bring your order back then.');
+    expect(text(await engine.onButton(7, on.data!))).toContain('I will bring your order back then.');
     // It is gone with the waiting, and an order that is on its way cannot be put off.
     await engine.onButton(7, 'unwait');
     expect(store.user(7).putOff).toBeUndefined();
@@ -688,7 +688,7 @@ describe('the conversation in live mode', () => {
     await open(['USDT', 100]);
     tick(4 * 60_000);
     const soon = await engine.onText(7, 'buy 30 pepe');
-    expect(text(soon)).toMatch(/👁️ <b>Easy to link to you\.<\/b> That is if your money came from an ordinary address\. The money went in only 4 minutes ago\.$/);
+    expect(text(soon)).toMatch(/👁️ <b>Easy to link to you\.<\/b> Only if your money came from an ordinary address\. The money went in only 4 minutes ago\.$/);
     expect(soon[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Tell me when I am better hidden', 'Cancel']);
     // Waiting takes the place of the order.
     const wait = await engine.onButton(7, soon[0].buttons![1][0].data!);
@@ -707,11 +707,11 @@ describe('the conversation in live mode', () => {
     expect(text(await engine.onText(7, 'buy 30 pepe'))).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
     // Not for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
     const all = await engine.onText(7, 'sell all my pepe');
-    expect(text(all)).toMatch(/👁️ <b>Easy to link to you\.<\/b> That is if your money came from an ordinary address\. Exactly as much as was bought\.$/);
+    expect(text(all)).toMatch(/👁️ <b>Easy to link to you\.<\/b> Only if your money came from an ordinary address\. Exactly as much as you bought\.$/);
     expect(all[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Sell nearly all instead', 'Cancel']);
     const [most] = await engine.onButton(7, all[0].buttons![1][0].data!);
     expect(most.text).toContain('Sell 96% of your Pepe (PEPE)</b>\n\n🐸 3,000,000 PEPE (rounded)\n');
-    expect(most.text).toMatch(/👁️ <b>It can be narrowed down to a few people\.<\/b> .*About as much as was bought\.$/);
+    expect(most.text).toMatch(/👁️ <b>It can be narrowed down to a few people\.<\/b> .*About as much as you bought\.$/);
     expect(store.order(orderIn(all))!.status).toBe('cancelled');
     expect(store.order(most.card!)).toMatchObject({ status: 'pending', sellAmount: '3000000' });
     for (const share of ['half', '25%', '75%', '97%']) expect(text(await engine.onText(7, `sell ${share} pepe`)), share).toContain('👁️ <b>It can be narrowed down to a few people.</b>');
@@ -729,7 +729,7 @@ describe('the conversation in live mode', () => {
     const last = async (words: string) => text(await engine.onText(7, words)).split('👁️ ')[1];
     expect(await last('buy 2000 pepe')).toBe('<b>Hard to link to you.</b> All other users together have less USDT than this in AnomaPay.');
     store.update(7, (u) => (u.trail![0].got!.amount = 3000));
-    expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> That is if your money came from an ordinary address. All other users together have less USDT than this in AnomaPay.');
+    expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> Only if your money came from an ordinary address. All other users together have less USDT than this in AnomaPay.');
     expect(await last('buy 100 pepe')).toBe('<b>Hard to link to you.</b> At most 18 other people can have that much USDT in AnomaPay.');
     // 1,000 of it are gone, says the phone. The count knows that already, and the last reading of the account does not.
     const order = orderIn(await engine.onText(7, 'buy 1000 pepe'));
@@ -869,7 +869,11 @@ describe('steps that the phone makes on its own screens', () => {
     engine.onStep(7, { id: '1', ago: 0, state: 'going', paid: { symbol: 'USDT', amount: 5 }, open: true });
     engine.onStep(7, { id: '2', ago: 0, state: 'going', got: { symbol: 'USDT', amount: 20 } });
     tick(11 * 60_000);
-    expect(text(await look())).toMatch(/No sign of it after 10 minutes<\/b>\nSending 5 USDT\n[^]*No sign of it after 10 minutes<\/b>\nMoving 20 USDT into your hidden account\n/);
+    const said = text(await look());
+    expect(said).toMatch(/No sign of it after 10 minutes<\/b>\nSending 5 USDT\n[^]*No sign of it after 10 minutes<\/b>\nMoving 20 USDT into your hidden account\n/);
+    // Only a payment has no time limit: whoever took it for not done, as they may a deposit, would perhaps pay twice.
+    const [payment, deposit] = said.split('Moving 20 USDT');
+    expect([/can still go out late/, /I treat it as not done/].map((one) => [one.test(payment), one.test(deposit)])).toEqual([[true, false], [false, true]]);
     expect(await look()).toEqual([]);
   });
 

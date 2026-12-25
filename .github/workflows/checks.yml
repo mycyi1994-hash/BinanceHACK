@@ -61,6 +61,28 @@ jobs:
         run: npm run walk:money
       - name: The web page, pressed through in a real browser
         run: npm run walk:page
+  # Safari shows pages with this engine, and so does every app on an iPhone, Telegram among them.
+  iphone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BROWSER: webkit
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm install --global playwright@1.63.0 && playwright install --with-deps webkit
+      - run: echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+      - run: npm run site:build
+      - name: The phone app, pressed through in the engine of iPhones
+        run: npm run walk:money
+        continue-on-error: true
+      - name: The web page, pressed through in the engine of iPhones
+        run: npm run walk:page
+        continue-on-error: true
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15

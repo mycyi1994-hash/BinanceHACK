@@ -317,6 +317,7 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
   /**
    * A trade is done. What was traded comes first, then what the public record shows of it.
    * `cost`: what the coins of a sale had cost.
+   * `first`: what to know about the public record is said once, and not below every trade.
    * `fee`: of a practice trade, in the coin that was given. A real one is told on the phone, before the yes and after it.
    * `elsewhere`: neither the chat nor the phone has told of it. So the bot asks whether it was the
    * person at all. What was given is then only known together with AnomaPay's fee.
@@ -329,7 +330,7 @@ export function ordering(desk: Desk, { ahead, allTheSame }: Onlooker) {
     const line = side === 'buy' ? { paid: cash, got: coins } : { paid: coins, got: cash };
     const receipt = `${w.done(side)}\n${w.receipt(line, changeOf(received, o.cost))}${practice ? w.cashLeft(some(u, { symbol: side === 'buy' ? CASH_SYMBOL : symbol, amount: o.fee! }), u.practice!.cash) : ''}${w.inPublic(practice, o.first, allTheSame(u, practice, given, received))}${side === 'buy' && o.first ? w.watched(u.rules.stopLossPct, u.rules.takeProfitPct) : ''}`;
     return {
-      text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash ? `\n\n${w.recordNote}` : ''),
+      text: bookTag(u, practice) + (o.elsewhere ? w.elsewhere(side, line) : receipt) + (o.hash && o.first ? `\n\n${w.recordNote}` : ''),
       buttons: receiptButtons(u, o.hash, o.elsewhere, side === 'buy' && !o.elsewhere ? symbol : undefined),
       // An alarm rings, however late it comes.
       ...(o.elsewhere && { quiet: false }),

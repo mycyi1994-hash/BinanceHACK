@@ -3,6 +3,13 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
+ * The engine that a walk goes through: Chromium, or with `BROWSER=webkit` the one of Safari, which every app on an iPhone
+ * shows its pages with. What is only to be had from Chromium's tools for programmers is left out there.
+ */
+export const inWebkit = process.env.BROWSER === 'webkit';
+export const engine = inWebkit ? 'webkit' : 'chromium';
+
+/**
  * No act needs this long. A window can stand still for ever (seen on December 25, 2026: its main thread waited for
  * something inside the browser, and nothing in it ran any more), and most questions to it have no end of their own.
  */

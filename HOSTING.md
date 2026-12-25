@@ -24,12 +24,12 @@ Any host works that runs a Docker image all the time, gives it an https address 
    let a password manager make one of 20 characters or more, and keep it there. Add
    `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` as well. With it an old version may finish its last messages when a
    new one goes up; by itself Railway gives it no time at all.
-5. Add a **Volume** with the mount path `/data`. What the bot knows about people lies there in one file,
+5. Add a **Volume** with the mount path `/data`. What the bot knows about people is kept there in one file,
    encrypted with `DATA_KEY`. Without the volume it is gone with every new version, and without the key nobody
    can read it, you neither.
 6. Under **Settings → Networking → Public Networking**, press **Generate Domain** (port `8787`). That will do to try
    things out. Before you let anybody in, read [the next part](#the-address-and-the-token-are-part-of-everybodys-key).
-7. Under **Settings**, add a healthcheck with the path `/health`. It fails only when the bot stands still and a new
+7. Under **Settings**, add a healthcheck with the path `/health`. It fails only when the bot is stuck and a new
    start would help, not when Telegram is away.
 8. Deploy again. The log should end with `Telegram answers. The bot is here: https://t.me/…`. If something is not set
    rightly, the log says what, in one line.
@@ -45,7 +45,7 @@ setting.
 
 ## The address and the token are part of everybody's key
 
-People's keys lie on their phones, in storage that Telegram keeps for your bot alone. As Telegram describes it, any
+People's keys are on their phones, in storage that Telegram keeps for your bot alone. As Telegram describes it, any
 page that your bot's buttons open may ask for them. And every button the bot has ever sent leads to the one address
 it had that day. So whoever answers at that address can reach those keys, and so can whoever has the bot's token.
 
@@ -56,7 +56,7 @@ it had that day. So whoever answers at that address can reach those keys, and so
   Networking → Custom Domain**. Enter the two records it shows you, a CNAME and a TXT, where you bought the domain,
   and set `MINIAPP_URL` = `https://` and the name. From then on you can change the host and keep the address.
 - **Never give an address up that the bot has used**, neither your domain nor the one that your host made for you.
-- Older versions of Telegram, before 9.0, keep nothing of that kind. There the key lies in the browser storage of the
+- Older versions of Telegram, before 9.0, keep nothing of that kind. There the key is in the browser storage of the
   address itself, and is out of reach under any other.
 
 The app makes everybody write down their 24 words before it shows where to send money. With them an account opens
@@ -80,7 +80,7 @@ the same limits and the same approval on the phone apply after that.
 
 - **Backups.** Everything is in one file, `/data/store.json`, and it opens only with `DATA_KEY`. Keep both, in two
   different places. On Railway the **Backups** tab of the service makes a copy a day, and `railway volume files
-  download /store.json ./store.json` brings one home. (The `store.json.bak` beside it is no backup: it lies on the same
+  download /store.json ./store.json` brings one home. (The `store.json.bak` beside it is no backup: it is on the same
   disk.) An old copy still holds people who have said `/forget` since, so do not collect them.
 - **`DATA_KEY` is lost.** Nobody's money is touched: the keys to it are on the phones. Move `store.json` and
   `store.json.bak` away, set a new key and start. The next time somebody opens the app, it offers to let the bot watch
@@ -106,7 +106,7 @@ server asks it for one thing only: the list of coins, every six hours. From a co
 gets no answer, tells you so, and goes on with the list it was built with. Orders do not depend on it.
 
 **When something is down.** The bot sits out an outage of Telegram, of AnomaPay or of the price list, and goes on by
-itself. What happened to somebody's money in the meantime is kept until it stands in their chat, and says when it was.
+itself. What happened to somebody's money in the meantime is kept until it has reached their chat, and says when it was.
 The phones go by the server's clock when their own is wrong, so you also hear of it when the server's clock does not
 agree with the chain's.
 

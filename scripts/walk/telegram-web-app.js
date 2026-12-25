@@ -57,7 +57,11 @@
     };
   };
 
-  window.__telegram = Object.assign(seen, { pressBack: () => onBack.forEach((fn) => fn()), say: (event) => (on[event] ?? []).forEach((fn) => fn()) });
+  /** How high the page may be, as Telegram says it. Until it has, that is the whole window. */
+  const high = (height) => ['height', 'stable-height'].forEach((name) => document.documentElement.style.setProperty(`--tg-viewport-${name}`, height));
+  high('100vh');
+
+  window.__telegram = Object.assign(seen, { high: (px) => high(`${px}px`), pressBack: () => onBack.forEach((fn) => fn()), say: (event) => (on[event] ?? []).forEach((fn) => fn()) });
   window.Telegram = {
     WebApp: {
       initData, initDataUnsafe: { user }, version, platform,
@@ -68,10 +72,13 @@
       close: () => void seen.closed++,
       openLink: (url) => void seen.links.push(url),
       // The window stays open until the page says that it has what it wanted: __telegram.show(code) holds one in front of it.
+      // Before 7.7 Telegram did not say that somebody had closed it by hand, and the script opens no second one.
       showScanQrPopup: since('6.4', 'scanning', ({ text }, read) => {
+        if (seen.scanning !== undefined) throw new Error('WebAppScanQrPopupOpened');
         seen.scanning = text;
         seen.show = (code) => void (read(code) === true && (seen.scanning = undefined));
       }),
+      closeScanQrPopup: since('6.4', 'scanning', () => void (seen.scanning = undefined)),
       onEvent: (event, fn) => void (on[event] ??= []).push(fn),
       setHeaderColor: since('6.1', 'setHeaderColor', (c) => void (seen.colours.header = c)),
       setBackgroundColor: since('6.1', 'setBackgroundColor', (c) => void (seen.colours.ground = c)),

@@ -15,7 +15,7 @@ import { type Screen, back, copyText, go, needsArrow, repeat, restart, show, tur
 import { movedIn } from '../notes';
 import { botWatches, countedFor, expectMoney, isDust, lastLook, turnedAway, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { buzz } from '../telegram';
+import { buzz, inBrowserTelegram } from '../telegram';
 import { contractsIn, raw } from '../trouble';
 import { bound, coin, disc, facts, group, grouped, icon, note, nums, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
 import { failure, topUp } from './answers';
@@ -54,7 +54,7 @@ function pretend(): void {
  */
 export const gate: Screen = () => {
   const w = t().deposit;
-  message({ head: w.gate, sub: w.gateSub[state.kept === 'browser' ? 'browser' : 'telegram'], mark: ['pen', 'calm'], ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
+  message({ head: w.gate, sub: w.gateSub[state.kept !== 'browser' ? 'telegram' : inBrowserTelegram ? 'page' : 'browser'], mark: ['pen', 'calm'], ways: [{ id: 'words', text: w.gateDo, go: () => go(words(true)) }] })();
 };
 
 /** Nothing can be moved in from here right now, or nothing at all. */

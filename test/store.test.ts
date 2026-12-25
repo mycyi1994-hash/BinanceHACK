@@ -110,7 +110,7 @@ describe('what lies on the disk', () => {
     const engine = new Engine({ store, sealer: new Sealer(), chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://example.test', now: () => now });
     engine.see(5, 'en');
     for (const said of ['menu', 'balance', 'limits', 'alerts', 'plans', 'eye', 'deposit', 'withdraw', 'sell', 'buy 10 pepe', 'cancel', 'practice']) expect(text(await engine.onText(5, said)), said).not.toMatch(/undefined|NaN|null/);
-    expect(text(await engine.onText(5, 'limits'))).toContain('Tell me when a coin rises: +50%');
+    expect(text(await engine.onText(5, 'limits'))).toContain('Alert when a coin you bought rises: +50%');
     // PEPE is worth 9.4 now, which is more than ten percent below the 12 that were paid.
     expect((await engine.tick()).map((w) => [w.userId, /is down/.test(w.reply.text)])).toEqual([[5, true]]);
     expect(text(await engine.onText(6, 'balance'))).toContain('You have no account here yet');
@@ -318,7 +318,7 @@ describe('what a person wants gone', () => {
     store.onTrouble = () => undefined;
     // The place where the new file is put together is taken.
     mkdirSync(`${file}.tmp`);
-    expect(text(engine.stopWatching(HER))).toContain('an older copy still lies there. I try again every minute');
+    expect(text(engine.stopWatching(HER))).toContain('an older copy is still there. I try again every minute');
     expect(text(await engine.onButton(HER, 'forget:yes'))).toMatch(/Forgotten, but not yet erased.*I try again every minute/s);
     expect(store.has(HER)).toBe(false);
     rmSync(`${file}.tmp`, { recursive: true });

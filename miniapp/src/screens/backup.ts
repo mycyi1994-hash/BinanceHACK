@@ -14,9 +14,10 @@ import { opened } from './welcome';
 /** `first`: the next step is putting money in, so the way leads there afterwards. */
 export const words = (first = false): Screen => () => {
   const w = t().backup;
-  // Under the glass there is nothing: the words come into the page when somebody asks for them.
-  const list = (known?: string[]) => `<div class="words"><ol${known ? '' : ' aria-hidden="true"'}>${Array.from({ length: 24 }, (_, i) => `<li><i class="num">${i + 1}</i><span>${known ? esc(known[i]) : '·····'}</span></li>`).join('')}</ol>
-    ${known ? '<span class="veil off" aria-hidden="true"></span>' : `<button class="veil" data-do="show">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
+  // Under the glass there is nothing: the words come into the page when somebody asks for them. No browser may translate
+  // them, as many do with every page in a foreign language: whoever wrote those down would have nothing.
+  const list = (known?: string[]) => `<div class="words" translate="no"><ol${known ? '' : ' aria-hidden="true"'}>${Array.from({ length: 24 }, (_, i) => `<li><i class="num">${i + 1}</i><span>${known ? esc(known[i]) : '·····'}</span></li>`).join('')}</ol>
+    ${known ? '<span class="veil off" aria-hidden="true"></span>' : `<button class="veil" data-do="show" translate="yes">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
     <div id="list">${list()}</div><p class="said below">${w.only}</p>
     <div class="foot" id="foot">${pill('show', w.show)}${first ? pill('later', t().later, 'bare') : ''}</div>`);
@@ -55,7 +56,7 @@ const quiz = (first: boolean): Screen => () => {
     const right = all[asked[at]];
     const answers = pickSome([right, ...pickSome([...new Set(all)].filter((x) => x !== right), 3)], 4);
     page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${w.ask(asked[at] + 1)}</h1><p class="sub">${w.askSub}</p>
-      <div class="choices">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
+      <div class="choices" translate="no">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
   };
   /** The next question, after the answer was seen for a moment. Taps in between count for nothing. */
   const next = (go: () => void) => {
@@ -113,7 +114,7 @@ export function restore(): Screen {
       ${state.wallet ? `<div class="notices">${remark('alert', w.aside, 'warn')}<button id="see" class="link">${w.seeWords}${icon('chev', 16)}</button></div>` : ''}
       <div class="ask counted"><textarea id="words" class="field" rows="6" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>
         <p class="said num" id="count"></p></div>
-      <p id="hint" class="hint below" role="alert"></p><div id="near" class="chips" role="group" aria-label="${w.near}"></div>
+      <p id="hint" class="hint below" role="alert"></p><div id="near" class="chips" role="group" aria-label="${w.near}" translate="no"></div>
       <div class="foot">${pill('go', w.go)}</div>`);
     const field = page.el<HTMLTextAreaElement>('words');
     const say = (what: string) => page.fill('hint', esc(what));

@@ -114,8 +114,10 @@ async function putSafely(place: Place, name: string, value: string): Promise<boo
  */
 export async function keep(name: string, value: string): Promise<Kept> {
   let kept: Kept | undefined;
-  for (const place of places()) {
-    const there = await place.get(name).catch(() => undefined);
+  // All are asked at once here as well, so that storages which stay silent cost one wait.
+  const asked = places().map((place) => ({ place, answer: place.get(name).catch(() => undefined) }));
+  for (const { place, answer } of asked) {
+    const there = await answer;
     // Not to be looked at, or asleep: something may lie there that writing would destroy.
     if (!there || there.asleep) continue;
     if (there.value && there.value !== value) {

@@ -235,7 +235,7 @@ describe('what is never made into an order', () => {
     const { store, say } = await talk();
     const px = MADE_UP_PRICES.WBNB;
     for (const [text, asks] of [[`buy bnb at ${Math.round(px * 0.9)}`, 'Buy?'], [`sell half my bnb when it is above ${Math.round(px * 1.2)}`, 'Sell half of it?'], ['buy $10 pepe if it drops 10%', 'Buy for 10 USDT?']]) {
-      expect(said(await say(text)), text).toMatch(/^(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n\nNow [\d.,]+ USDT\. It has to (rise|fall) another \d+%\.\n\nWhen it is there, I ask you: <b>.*<\/b>\nNothing is traded until you approve\.$/);
+      expect(said(await say(text)), text).toMatch(/^(🔶 BNB|🐸 PEPE) (above|below) [\d.,]+ USDT\n\nNow [\d.,]+ USDT\. It has to (rise|fall) another \d+%\.\n\nWhen the price is there, I will ask you: <b>.*<\/b>\nNothing is traded until you approve\.$/);
       expect(said(await say(text)), text).toContain(`<b>${asks}</b>`);
     }
     // Said twice, each of them is there once.

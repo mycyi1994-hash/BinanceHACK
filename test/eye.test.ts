@@ -124,14 +124,14 @@ describe('how well a trade would be hidden right now, on the own side of the car
     const app = await open();
     // Thirty hidden records a day by others, which is what half as many steps leave.
     const after = (ago: number) => card(app.standing(looked([came(ago, 60)]), marks(300)));
-    expect(after(10 * MIN)).toMatchObject({ level: 'easy', says: 'Easy to link to you.', ends: ['Other users: none', 'Hard in about 3 days'] });
+    expect(after(10 * MIN)).toMatchObject({ level: 'easy', says: 'Easy to link to you.', ends: ['No other users since', 'Better in about 3 days'] });
     // Ten times as many come, so that nobody can tell how many of them came in these ten minutes. How long it takes can still be said.
-    expect(card(app.standing(looked([came(10 * MIN, 60)]), marks(3000)))).toMatchObject({ level: 'easy', ends: ['Hard in about a day'] });
+    expect(card(app.standing(looked([came(10 * MIN, 60)]), marks(3000)))).toMatchObject({ level: 'easy', ends: ['Better in about a day'] });
     // Minutes after a trade that spent exactly what had come in. That number can be found again, so when it gets hard is not only a matter of how many come.
     expect(card(app.standing(looked([came(2 * DAY, 60), buy(10 * MIN, 60, 1_000_000)]), marks(3000)))).toMatchObject({ level: 'possible', ends: [] });
-    expect(after(DAY)).toEqual({ level: 'possible', says: 'It can be narrowed down to a few people.', part: '29%', ends: ['Other users: about 15', 'Hard in about 2 days'] });
-    expect(after(2 * DAY + 12 * HOUR)).toMatchObject({ level: 'possible', part: '74%', ends: ['Other users: about 37', 'Hard in about a day'] });
-    expect(after(4 * DAY)).toEqual({ level: 'hard', says: 'Hard to link to you.', part: '100%', ends: ['Other users: about 60'] });
+    expect(after(DAY)).toEqual({ level: 'possible', says: 'It can be narrowed down to a few people.', part: '29%', ends: ['≈15 steps by others', 'Better in about 2 days'] });
+    expect(after(2 * DAY + 12 * HOUR)).toMatchObject({ level: 'possible', part: '74%', ends: ['≈37 steps by others', 'Better in about a day'] });
+    expect(after(4 * DAY)).toEqual({ level: 'hard', says: 'Hard to link to you.', part: '100%', ends: ['≈60 steps by others'] });
   });
 
   it('never waits for a count that nobody has: then it can be asked for', async () => {
@@ -162,7 +162,7 @@ describe('how well a trade would be hidden right now, on the own side of the car
     };
     const early = sheet(DAY);
     expect(textOf(early)).toMatch(/^If you traded right now, could a stranger link it to you\?/);
-    expect([count(early, 'id="better"'), textOf(early)]).toEqual([1, expect.stringMatching(/It gets hard in about [23] days, at a guess\./)]);
+    expect([count(early, 'id="better"'), textOf(early)]).toEqual([1, expect.stringMatching(/It should be hard to tell in about [23] days\./)]);
     const late = sheet(5 * DAY);
     expect([count(late, 'id="better"'), /at a guess/.test(textOf(late))]).toEqual([0, false]);
   });
@@ -197,12 +197,12 @@ describe('the answer to who made it', () => {
     // Three of ten days lie between the two: 90 of 300 records, of which four are one's own. Two records are one step.
     const some = await panel(past, 300);
     expect(places(some)).toBe(`${'●'.repeat(43)}◎${'○'.repeat(7)}`);
-    expect(textOf(some)).toMatch(/Other users: about 43You\s*From about 50 on, the time alone gives little away\./);
+    expect(textOf(some)).toMatch(/≈43 steps by othersYou\s*Above about 50, the time alone gives little away\./);
     const many = await panel(past, 1000);
     expect(places(many)).toBe(`${'●'.repeat(50)}◎`);
-    expect(textOf(many)).toContain('Other users: about 148');
+    expect(textOf(many)).toContain('≈148 steps by others');
     const none = await panel(past, 0);
-    expect([places(none), textOf(none).includes('Other users: none')]).toEqual([`◎${'○'.repeat(50)}`, true]);
+    expect([places(none), textOf(none).includes('No other users since')]).toEqual([`◎${'○'.repeat(50)}`, true]);
   });
 
   it('is no picture of a crowd where an amount or a few minutes gave it away', async () => {
@@ -227,17 +227,17 @@ describe('the answer to who made it', () => {
     const back = [...past, sell(HOUR, 1_156_000, 5.2)];
     // Sold just what was bought, a few days after the deposit: two rules were missed.
     const both = rules(await panel(back, 300));
-    expect(both[0]).toEqual(['Next time', true, 'Wait two days to a week after a deposit. Once is enough, not before every trade. | Do not sell or send exactly what you bought, or exactly half of it. | ']);
+    expect(both[0]).toEqual(['Next time', true, 'Wait two days to a week after each deposit, not before every trade. | Do not sell or send exactly what you bought, or exactly half of it. | ']);
     expect(both.map(([head, hit, rows]) => [head, hit, count(String(rows), ' | ')])).toEqual([['Next time', true, 2], ['Also', false, 4]]);
     // An amount like the one that came in.
     expect(rules(await panel([came(4 * DAY, 137.42), buy(DAY, 137.36, 31_780_000)], 300))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
     // Nearly all of what came in, and only a few minutes later.
     expect(rules(await panel([came(4 * DAY, 100), buy(DAY, 95, 21_900_000)], 3000))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
-    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait two days to a week after a deposit. Once is enough, not before every trade. | ');
+    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait two days to a week after each deposit, not before every trade. | ');
     // More than all others have there, in cash and in a coin.
     const lying = (there: Record<string, number>) => marks(3000).map((m) => ({ ...m, there }));
-    expect(rules(await panel([came(9 * DAY, 5000), buy(DAY, 2000, 460e6)], lying({ USDT: 3000 + 1840 })))[0][2]).toBe('Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all. | ');
-    expect(rules(await panel([came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), sell(DAY, 500_000, 2.2)], lying({ PEPE: 656_000 })))[0][2]).toBe('Wait two days to a week after a deposit. Once is enough, not before every trade. | Choose coins that other users have in AnomaPay, too. | ');
+    expect(rules(await panel([came(9 * DAY, 5000), buy(DAY, 2000, 460e6)], lying({ USDT: 3000 + 1840 })))[0][2]).toBe('Keep amounts small. Everyone can see how much of each coin is in AnomaPay, so a large amount stands out. | ');
+    expect(rules(await panel([came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), sell(DAY, 500_000, 2.2)], lying({ PEPE: 656_000 })))[0][2]).toBe('Wait two days to a week after each deposit, not before every trade. | Choose coins that other users have in AnomaPay, too. | ');
     // Well hidden: nothing was missed, so nothing is preached.
     expect(await panel(past, 1000)).not.toContain('tipshead');
   });
@@ -388,18 +388,18 @@ describe('what a stranger will make of a step, before the yes', () => {
 
   it('is two short lines that lead to the rest, and goes with the step until its receipt', async () => {
     const f = (await ahead([came(10 * MIN, 60)]))!;
-    expect(drawn(f.html)).toEqual(['easy', ['easy', 'Easy to link to you.'], ['That is if your money came from an ordinary address. The money went in only 10 minutes ago.']]);
+    expect(drawn(f.html)).toEqual(['easy', ['easy', 'Easy to link to you.'], ['Only if your money came from an ordinary address. The money went in only 10 minutes ago.']]);
     expect([count(f.html, 'data-do="explain"'), f.found, f.better]).toEqual([1, { level: 'easy', unsure: ['in'] }, undefined]);
     f.explain();
     expect(shown.sheets).toHaveLength(1);
-    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.What would helpWait two days to a week after a deposit\. Once is enough, not before every trade\.Also/s);
+    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.What would helpWait two days to a week after each deposit, not before every trade\.Also/s);
     // The way back is drawn only where it has more than one step.
     expect(shown.sheets[0]).not.toContain('class="line way"');
     const far = (await ahead([came(4 * DAY, 60), buy(4 * DAY - 9 * MIN, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
     far.explain();
     expect(textOf(shown.sheets[1].match(/class="line way">(.*?)<\/ol>/s)![1])).toMatch(/^A trade right now.*Bought PEPE.*Received/s);
     // What gives it away is that the number stands in two records. That is the reason already, and is not said a second time.
-    expect(count(textOf(shown.sheets[1]), /xactly as much as was bought/)).toBe(2);
+    expect(count(textOf(shown.sheets[1]), /xactly as much as you bought/)).toBe(2);
     expect(textOf(shown.sheets[1])).not.toContain('so everyone can tell');
   });
 
@@ -414,7 +414,7 @@ describe('what a stranger will make of a step, before the yes', () => {
   it('warns of a number that stands in two records, and says that not all of it would be better', async () => {
     const f = (await ahead([buy(4 * DAY, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
     // It leads to nobody yet, so there is no level: nothing for the meter, and nothing for the receipt.
-    expect(drawn(f.html)).toEqual([undefined, ['possible', 'This is exactly as much as was bought, so everyone can tell that buyer and seller are the same person.'], []]);
+    expect(drawn(f.html)).toEqual([undefined, ['possible', 'This is exactly as much as you bought, so everyone can tell that buyer and seller are the same person.'], []]);
     expect([f.found, f.better]).toEqual([undefined, 'less']);
     f.explain();
     expect(sheetText()).toContain('Do not sell or send exactly what you bought, or exactly half of it.');
@@ -554,7 +554,7 @@ describe('what a step is called', () => {
       { kind: 'in', at: NOW - 6 * DAY, got: pepe(5) }, sell(5 * DAY, 5, 1), { kind: 'out', at: NOW - DAY, paid: usdt(3.05), withFee: true },
       buy(3 * DAY, 2, 1000), { kind: 'trade', at: NOW - 2 * DAY, paid: pepe(500), got: { symbol: 'CAKE', amount: 3 } },
     ];
-    expect(rows(past, 1)).toEqual({ Paid: '1,000,000 PEPE with fee', Got: '6 USDT', 'Sent by': 'AnomaPay', 'Sent from': '0xabab…c1d2', 'Profit or loss': '+$1.00 · +20%' });
+    expect(rows(past, 1)).toEqual({ Paid: '1,000,000 PEPE with fee', Got: '6 USDT', 'Handled by': 'AnomaPay', 'Sent from': '0xabab…c1d2', 'Profit or loss': '+$1.00 · +20%' });
     expect(rows(past, 2)['Profit or loss']).toBe('−$1.00 · −20%');
     // A buy, coins that somebody sent, money sent out, and one coin for another: three of those are not three dollars.
     expect([0, 4, 5, 7].map((at) => rows(past, at)['Profit or loss'])).toEqual([undefined, undefined, undefined, undefined]);
@@ -568,7 +568,7 @@ describe('what a step is called', () => {
     ]);
     // The list of practice steps is short, so there each sale brings its own number.
     app.state.practice = {} as never;
-    expect([rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0), rows(past, 1)]).toEqual([{ Paid: '1,000,000 PEPE', Got: '6 USDT', 'Sent by': 'AnomaPay', 'Sent from': '0x1234…5678', 'Profit or loss': '+$2.00 · +50%' }, expect.not.objectContaining({ 'Profit or loss': expect.anything() })]);
+    expect([rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0), rows(past, 1)]).toEqual([{ Paid: '1,000,000 PEPE', Got: '6 USDT', 'Handled by': 'AnomaPay', 'Sent from': '0x1234…5678', 'Profit or loss': '+$2.00 · +50%' }, expect.not.objectContaining({ 'Profit or loss': expect.anything() })]);
     app.setDiscreet(true);
     expect(rows([{ ...sell(DAY, 1_000_000, 6), cost: 4 }], 0)['Profit or loss']).toBe('');
   });

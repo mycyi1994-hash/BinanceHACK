@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Message } from 'grammy/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
@@ -33,6 +34,26 @@ const tap = (data: string, messageId = 1) => ({
   update_id: updateId++,
   callback_query: { id: String(updateId), from: person(), chat_instance: 'x', data, message: { message_id: messageId, date: 0, chat: { id: 5, type: 'private' as const, first_name: 'U' } } },
 });
+
+/** What Telegram's editor makes of it. */
+const inBlocks = (...blocks: object[]) => ({ blocks });
+
+/** Every kind of message that Telegram knows. What it adds one day does not pass the types until it stands in one of these lists. */
+const READ = ['text', 'entities', 'rich_message'] as const;
+const ANSWERED = ['animation', 'audio', 'document', 'live_photo', 'paid_media', 'photo', 'sticker', 'story', 'video', 'video_note', 'voice', 'widget', 'contact', 'dice', 'game', 'poll', 'venue', 'location', 'checklist'] as const;
+/** Telegram's own notes, and what belongs in groups, channels, shops and gifts. */
+const LEFT_ALONE = [
+  'boost_added', 'channel_chat_created', 'chat_background_set', 'chat_owner_changed', 'chat_owner_left', 'chat_shared', 'checklist_tasks_added', 'checklist_tasks_done', 'community_chat_added', 'community_chat_joined',
+  'community_chat_removed', 'connected_website', 'delete_chat_photo', 'direct_message_price_changed', 'forum_topic_closed', 'forum_topic_created', 'forum_topic_edited', 'forum_topic_reopened', 'general_forum_topic_hidden',
+  'general_forum_topic_unhidden', 'gift', 'gift_upgrade_sent', 'giveaway', 'giveaway_completed', 'giveaway_created', 'giveaway_winners', 'group_chat_created', 'invoice', 'left_chat_member', 'managed_bot_created',
+  'message_auto_delete_timer_changed', 'migrate_from_chat_id', 'migrate_to_chat_id', 'new_chat_members', 'new_chat_photo', 'new_chat_title', 'paid_message_price_changed', 'paid_messages_waived', 'passport_data', 'pinned_message',
+  'poll_option_added', 'poll_option_deleted', 'proximity_alert_triggered', 'refunded_payment', 'successful_payment', 'suggested_post_approval_failed', 'suggested_post_approved', 'suggested_post_declined', 'suggested_post_info',
+  'suggested_post_paid', 'suggested_post_refunded', 'supergroup_chat_created', 'ton_wallet_transfer', 'unique_gift', 'users_shared', 'video_chat_ended', 'video_chat_participants_invited', 'video_chat_scheduled', 'video_chat_started',
+  'web_app_data', 'write_access_allowed',
+] as const;
+type Known = (typeof READ)[number] | (typeof ANSWERED)[number] | (typeof LEFT_ALONE)[number];
+type Forgotten = Exclude<keyof Message, keyof Message.MediaMessage | Known>;
+export const nothingForgotten: [Forgotten] extends [never] ? true : Forgotten = true;
 
 /** What is set of the bot's page in Telegram, with the language where it is for one only. */
 const nameOf = ({ method, payload }: { method: string; payload: any }) => `${method}${payload.language_code ? `:${payload.language_code}` : ''}`;
@@ -570,6 +591,18 @@ describe('telegram wiring', () => {
     expect(await setNow()).toEqual({ failed: undefined, set: [] });
   });
 
+  it('switches off what it has no answers for: groups, topics and being asked from other chats', async () => {
+    const now: Record<string, unknown> = { id: 99, can_join_groups: true, supports_inline_queries: false, supports_guest_queries: true, can_connect_to_business: false, has_topics_enabled: false, can_read_all_group_messages: false };
+    const { bot, calls } = setup({ answer: (m, payload) => (m === 'setMySettings' ? (Object.assign(now, payload), undefined) : m === 'getMe' ? { ok: true, result: { ...now } } : undefined) });
+    const set = async () => {
+      calls.length = 0;
+      await setProfile(bot);
+      return calls.filter((c) => c.method === 'setMySettings').map((c) => c.payload);
+    };
+    expect(await set()).toEqual([{ can_join_groups: false, supports_inline_queries: false, supports_guest_queries: false, can_connect_to_business: false, has_topics_enabled: false }]);
+    expect(await set(), 'all of it is off').toEqual([]);
+  });
+
   it('gives itself a picture only while it has none', async () => {
     const kept = (total_count: number) => setup({ answer: (m) => (m === 'getMe' ? { ok: true, result: { id: 99 } } : m === 'getUserProfilePhotos' ? { ok: true, result: { total_count, photos: [] } } : undefined) });
     const picture = new URL('../miniapp/public/logo.jpg', import.meta.url).pathname;
@@ -624,6 +657,28 @@ describe('telegram wiring', () => {
     // Every one of them goes, but five answers in twenty seconds are enough, and four were given above.
     expect(calls.filter((c) => c.method === 'deleteMessage')).toHaveLength(9);
     expect(sent()).toHaveLength(1);
+  });
+
+  it('takes it out of whatever Telegram Premium can write as well: headings, lists, tables, lists to tick off', async () => {
+    const words = seedToWords(newSeed());
+    const kinds: Record<string, unknown> = {
+      'as a paragraph of the editor': of({ rich_message: inBlocks({ type: 'paragraph', text: [{ type: 'bold', text: 'my words: ' }, words] }) }),
+      'as a numbered list of the editor': of({ rich_message: inBlocks({ type: 'list', items: words.split(' ').map((w, i) => ({ label: `${i + 1}.`, blocks: [{ type: 'paragraph', text: w }] })) }) }),
+      'as a table of the editor': of({ rich_message: inBlocks({ type: 'table', cells: [0, 6, 12, 18].map((at) => words.split(' ').slice(at, at + 6).map((text) => ({ text, align: 'left', valign: 'top' }))) }) }),
+      'folded away in the editor': of({ rich_message: inBlocks({ type: 'details', summary: 'open me', blocks: [{ type: 'paragraph', text: words }] }) }),
+      'in a changed message of the editor': { update_id: updateId++, edited_message: { ...of({ rich_message: inBlocks({ type: 'paragraph', text: words }) }).message, message_id: 78, edit_date: 1 } },
+      'as a list to tick off': of({ checklist: { title: 'my words', tasks: words.split(' ').map((text, id) => ({ id, text })) } }),
+      'as a poll': of({ poll: { id: 'x', question: 'which?', options: words.split(' ').map((text) => ({ persistent_id: text, text, voter_count: 0 })) } }),
+    };
+    for (const [name, update] of Object.entries(kinds)) {
+      const { hear, calls, engine } = setup();
+      engine.see(5, 'en');
+      await hear(update);
+      const { message_id } = Object.values(update as object)[1];
+      expect(calls.map((c) => c.method), name).toEqual(['deleteMessage', 'sendMessage']);
+      expect(calls[0].payload, name).toEqual({ chat_id: 5, message_id });
+      expect(calls[1].payload.text, name).toContain('That looked like secret words. I deleted your message');
+    }
   });
 
   it('takes it out at once, even while an earlier message is still being answered', async () => {
@@ -694,14 +749,32 @@ describe('telegram wiring', () => {
     expect(store.has(5)).toBe(false);
   });
 
+  it('reads what was written in Telegram’s own editor like anything else, also when it is corrected', async () => {
+    const { hear, sent, calls } = setup();
+    await hear(text('/start practice'));
+    calls.length = 0;
+    const order = (coin: string, message_id: number) => ({ message_id, rich_message: inBlocks({ type: 'heading', size: 1, text: [{ type: 'bold', text: 'buy' }, ' 10 ', { type: 'italic', text: coin }] }) });
+    await hear(of(order('pepe', 71)));
+    expect(calls[0]).toMatchObject({ method: 'sendChatAction', payload: { action: 'typing' } });
+    expect(sent().at(-1)!.payload.text).toMatch(/PEPE/);
+    const corrected = { update_id: updateId++, edited_message: { ...of(order('cake', 71)).message, edit_date: 1 } };
+    await hear(corrected);
+    expect(sent()).toHaveLength(2);
+    expect(sent().at(-1)!.payload.text).toMatch(/Cake/i);
+    await hear({ ...corrected, update_id: updateId++ });
+    expect(sent(), 'the same once more, with nothing changed').toHaveLength(2);
+  });
+
   it('says once that it reads only text, for a whole album too, and nothing to what Telegram itself writes', async () => {
     const file = { file_id: 'x', file_unique_id: 'x' };
     const photo = { photo: [{ ...file, width: 1, height: 1 }] };
     const kinds = [
       photo, { sticker: { ...file, type: 'regular', width: 1, height: 1, is_animated: false, is_video: false } }, { voice: { ...file, duration: 1 } }, { video_note: { ...file, length: 1, duration: 1 } }, { document: file },
       { audio: { ...file, duration: 1 } }, { video: { ...file, width: 1, height: 1, duration: 1 } }, { animation: { ...file, width: 1, height: 1, duration: 1 }, document: file }, { contact: { phone_number: '1', first_name: 'x' } },
-      { location: { latitude: 1, longitude: 1 } }, { poll: { id: 'x' } }, { dice: { emoji: '🎲', value: 1 } }, { story: { id: 1 } }, { paid_media: { star_count: 1, paid_media: [] } }, { game: { title: 'x' } }, { checklist: { title: 'x', tasks: [] } },
-    ];
+      { location: { latitude: 1, longitude: 1 } }, { poll: { id: 'x', question: 'x', options: [] } }, { dice: { emoji: '🎲', value: 1 } }, { story: { id: 1 } }, { paid_media: { star_count: 1, paid_media: [] } }, { game: { title: 'x' } }, { checklist: { title: 'x', tasks: [] } },
+      { live_photo: { ...file, width: 1, height: 1, duration: 1 }, ...photo }, { widget: { html: 'x' } }, { venue: { title: 'x', address: 'x' }, location: { latitude: 1, longitude: 1 } },
+    ] satisfies Array<Partial<Record<(typeof ANSWERED)[number], unknown>>>;
+    expect(kinds.flatMap((kind) => Object.keys(kind)).filter((x, i, all) => all.indexOf(x) === i).sort()).toEqual([...ANSWERED].sort());
     for (const kind of kinds) {
       const { hear, sent } = setup();
       await hear(of(kind));
@@ -714,6 +787,20 @@ describe('telegram wiring', () => {
     const notes = [{ message_auto_delete_timer_changed: { message_auto_delete_time: 86_400 } }, { pinned_message: text('x').message }, { chat_background_set: { type: {} } }, { write_access_allowed: {} }, { something_new: {} }];
     for (const note of notes) await quiet.hear(of(note));
     expect(quiet.sent()).toEqual([]);
+  });
+
+  it('shows that the answer to a button is on its way, unless it is there at once', async () => {
+    const { hear, calls, engine } = setup();
+    await hear(tap('menu'));
+    expect(calls.map((c) => c.method)).not.toContain('sendChatAction');
+    calls.length = 0;
+    const press = engine.onButton.bind(engine);
+    engine.onButton = async (...a) => (await new Promise((ok) => setTimeout(ok, 700)), press(...a));
+    await hear(tap('menu'));
+    expect(calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'sendChatAction', 'editMessageText']);
+    // Not once more afterwards.
+    await new Promise((ok) => setTimeout(ok, 600));
+    expect(calls).toHaveLength(3);
   });
 
   it('lets what can wait arrive without a sound', async () => {

@@ -25,7 +25,7 @@ describe('an address that somebody looks up', () => {
   afterEach(() => void vi.useRealTimers());
 
   it('is said to be empty only if nothing lies there and nothing was ever sent from there', () => {
-    for (const reading of [true, false]) expect(told({ past: undefined }, {}, 'en', reading)).toMatch(/^ Nothing there yet 0xabcd…abcd has never sent anything on BNB Chain, and none of AnomaPay’s coins lies there\. Below is the example again\. /);
+    for (const reading of [true, false]) expect(told({ past: undefined }, {}, 'en', reading)).toMatch(/^ Nothing there yet 0xabcd…abcd has never sent anything on BNB Chain, and holds none of AnomaPay’s coins\. Below is the example again\. /);
     const somebody: Record<string, Partial<Found>> = {
       'holds something': { holds: [{ symbol: 'WBNB', amount: 0.01 }] },
       'has sent something': { sent: 3 },
