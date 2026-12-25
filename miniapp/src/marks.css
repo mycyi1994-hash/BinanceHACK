@@ -5,7 +5,8 @@
 @font-face { font-family: 'Nata Sans'; src: url('./fonts/nata-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'Wanted Sans'; src: url('./fonts/wanted-sans.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: 'Wanted Few'; src: url('./fonts/wanted-few.woff2') format('woff2'); font-weight: 400 900; font-display: swap; }
-@font-face { font-family: 'Coin Faces'; src: url('./fonts/coin-faces.woff2') format('woff2'); font-display: swap; }
+/* A coin stays blank until its own face has come: for a moment it would have another one, in colour. */
+@font-face { font-family: 'Coin Faces'; src: url('./fonts/coin-faces.woff2') format('woff2'); font-display: block; }
 
 :root {
   --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4;
@@ -62,6 +63,8 @@ body {
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; }
+/* Whatever can be pressed answers the finger, if only by growing paler. What does something else instead says so where it is described. */
+:where(button:not(:disabled):active, a[href]:active, summary:active) { opacity: .6; }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 h1, h2, h3 { text-wrap: balance; }
 h1:focus, .sheet:focus { outline: none; }
@@ -144,7 +147,9 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .paper.naked .open { background: none; padding: 0; margin: 0; }
 /* The same trade twice. What is only on one of the two pages looks out from behind the other. */
 .twice { --peek: calc(2.765rem * var(--zoom, 1)); position: relative; z-index: 1; display: grid; padding-bottom: var(--peek); }
-.twice > .paper { z-index: 1; grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 0; box-shadow: 0 8px 20px -6px #0b0b0c80; transition: transform .45s cubic-bezier(.3, .8, .25, 1); }
+.twice > .paper { z-index: 1; grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 0; box-shadow: 0 8px 20px -6px #0b0b0c80; transition: transform .45s cubic-bezier(.3, .8, .25, 1), translate .15s var(--quick); }
+/* Under a finger it comes out a little already. */
+.twice > .paper:has(> .apart:active) { translate: 0 6px; }
 .twice[data-at='0'] > :last-child, .twice[data-at='1'] > :first-child { z-index: 0; transform: translateY(var(--peek)) scale(.956); transform-origin: bottom; }
 .twice .apart { --ring: #fff; flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
 .twice .apart > :first-child { display: grid; font-weight: 500; color: var(--on-glass-soft); }

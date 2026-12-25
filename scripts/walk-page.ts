@@ -16,6 +16,7 @@ import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
+import { inWebkit } from './walk/windows.js';
 
 const PORT = 5205;
 const PATH = '/BinanceHACK/';
@@ -122,9 +123,26 @@ const acts: Record<string, () => Promise<void>> = {
     const file = readFileSync(`${ROOT}/docs/index.html`, 'utf8');
     check('the file itself holds the whole English page, for link previews and slow connections', /Everyone sees the trade\./.test(file) && /What it cannot hide/.test(file) && /og:image" content="https:\/\//.test(file));
     const { p, hosts } = await visitor({ lang: 'en' });
+    // Whoever opens many pages at once has this one lie behind another tab for a while.
+    await p.addInitScript(() => {
+      let behind = true;
+      Object.defineProperty(document, 'hidden', { get: () => behind });
+      Object.assign(window, { look: () => document.dispatchEvent(new Event((behind = false, 'visibilitychange'))) });
+    });
     await arrive(p);
     check('first screen: what it is, and the bot already talking in practice', /Everyone sees the trade\./.test(await text(p, 'h1')) && /Practice is on/.test(await text(p, '#log')), (await text(p, '#log')).slice(0, 90));
-    check('first screen: the word that nobody sees goes under the glass', await until(() => p.locator('h1.struck').count()));
+    // Of the claim's own word and of the trader on the record: how much is still open, in percent.
+    const open = (): Promise<number[]> => p.evaluate(() => [getComputedStyle(document.querySelector('h1 .secret')!, '::after'), getComputedStyle(document.querySelector('#slips .same ~ .apart .bar')!)].map((s) => Number(/(\d[\d.]*)%/.exec(s.clipPath)?.[1] ?? 0)));
+    const apart: number[] = [];
+    await pause(3_500);
+    const waits = (await open()).join();
+    await p.evaluate('look()');
+    const closed = await until(async () => {
+      const [word, trader] = await open();
+      apart.push(Math.abs(word - trader));
+      return !word && !trader;
+    });
+    check('first screen: once somebody looks at it, the word that nobody sees goes under the glass, and in the same moment the trader on the record', waits === '100,100' && closed && Math.max(...apart) < 25, `${waits} open before, then at most ${Math.round(Math.max(...apart))}% apart`);
     check('no wallet in this browser: nothing is said about one', !(await p.locator('#have').isVisible()));
     await until(async () => /just now/.test(await text(p, '#counted')));
     check('the counter comes from the chain', /just now: 18 hidden records from the last 24 hours, 126 from the last 7 days/.test(await text(p, '#counted')), await text(p, '#counted'));
@@ -169,7 +187,7 @@ const acts: Record<string, () => Promise<void>> = {
     // With a single one of these in it, a program means nothing to Safari before iOS 16.4: not one line of it runs.
     const unread = readdirSync(`${ROOT}/docs/app/assets`).filter((f) => f.endsWith('.js') && /\(\?<[=!]/.test(readFileSync(`${ROOT}/docs/app/assets/${f}`, 'utf8')));
     check('the app holds nothing that an iPhone of some years ago could not even read', unread.length === 0, unread.join(' '));
-    check('without JavaScript: the app says so at once, and nothing else', /^This wallet makes its keys.*자바스크립트가 필요합니다/.test(await text(dark)) && !/longer than usual/.test(await text(dark)), await text(dark));
+    check('without JavaScript: the app says so at once, and nothing else', /^This app makes your keys.*자바스크립트가 필요합니다/.test(await text(dark)) && !/longer than usual/.test(await text(dark)), await text(dark));
   },
 
   async 'when nothing outside answers'() {
@@ -427,7 +445,7 @@ const acts: Record<string, () => Promise<void>> = {
     await field.fill(NOBODY);
     await field.press('Enter');
     await until(async () => /Nothing there yet/.test(await whose()));
-    check('an address that nobody ever used: it says so, and shows the example again', /0xc3c3.*has never sent anything on BNB Chain, and none of AnomaPay’s coins lies there/.test(await whose()) && /742,500 PEPE/.test(await naked()), await whose());
+    check('an address that nobody ever used: it says so, and shows the example again', /0xc3c3.*has never sent anything on BNB Chain, and holds none of AnomaPay’s coins/.test(await whose()) && /742,500 PEPE/.test(await naked()), await whose());
 
     await type(p, 'buy 10 pepe');
     await p.locator('#log .keys .go').click();
@@ -539,7 +557,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('pressed again while that order waits: no second one', (await p.locator('#log .me').count()) === 2 && (await p.locator('#log .go').count()) === 1, await text(p, '#log'));
     await p.locator('#lang').click();
     await p.locator('#log .go').waitFor();
-    check('another language in the middle of it: the order is asked for again in Korean, and the wish is still known', /10 USDT로 페페 \(PEPE\) 구매/.test(await last(p)) && /^먼저 사야 떨어집니다/.test(await guide()) && (await button()) === '채팅창에서 PEPE 12% 떨어뜨려 보기', `${await guide()} ${await last(p)}`);
+    check('another language in the middle of it: the order is asked for again in Korean, and the wish is still known', /10 USDT로 페페 \(PEPE\) 구매/.test(await last(p)) && /^먼저 사야 떨어뜨려 볼 수 있습니다/.test(await guide()) && (await button()) === '채팅창에서 PEPE 12% 떨어뜨려 보기', `${await guide()} ${await last(p)}`);
     await p.locator('#log .go').click();
     check('approved: the coin falls by itself, and the bot asks', (await until(async () => /산 코인이 10% 이상 내렸습니다/.test(await last(p)))) && (await slips()) === 2, await last(p));
     const lines = await p.locator('#log').locator('.msg, .me, .aside').count();
@@ -692,7 +710,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chips .now').click();
     await until(async () => /산 코인이/.test(await last(p)));
     // What the bot finds out about this sale is the best that there is to read here, so nobody should miss it.
-    const asks = await until(async () => (await guide()) === '“전부 판매”를 누르고, 봇이 무엇을 찾는지 읽어 보세요');
+    const asks = await until(async () => (await guide()) === '“전부 판매”를 누르고, 봇이 무엇을 알아내는지 읽어 보세요');
     await p.locator('#log .msg:last-child .keys button').first().click();
     const finds = await until(async () => /산 사람과 판 사람이 같다는/.test(await last(p)));
     check('fallen: it sends one to the sale that the bot offers, and there it says that buyer and seller are the same person', asks && finds && (await guide()) === '승인하기 전에 눈 표시가 있는 줄을 읽어 보세요' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
@@ -729,7 +747,7 @@ const acts: Record<string, () => Promise<void>> = {
     await type(q, '도움말');
     const quiet = await until(async () => (await guide(q)) === '');
     await type(q, '페페 10달러 사');
-    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => (await guide(q)) === '봇이 말립니다. “일주일 뒤로 넘기기”를 누르세요')), await guide(q));
+    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => (await guide(q)) === '봇이 말립니다. “일주일 뒤로 건너뛰기”를 누르세요')), await guide(q));
     const row = q.locator('#chips');
     const more = await row.getAttribute('class');
     await row.evaluate((e: Element) => e.scrollTo({ left: 9_999, behavior: 'instant' }));
@@ -813,20 +831,19 @@ const acts: Record<string, () => Promise<void>> = {
     };
     const inEnglish = await subtitles();
     check('English subtitles are on, and only those', inEnglish.length === 1 && inEnglish[0][0] === 'en' && inEnglish[0][1] > 25, inEnglish.join(' '));
-    const push = async () => {
-      const was = await p.evaluate(() => scrollY);
-      await p.mouse.move(20, 450);
-      await p.mouse.wheel(0, 300);
-      await pause(600);
-      return (await p.evaluate(() => scrollY)) - was;
-    };
-    const below = await push();
+    const at = (): Promise<number> => p.evaluate(() => scrollY);
+    const push = async () => (await p.mouse.move(20, 450), await p.mouse.wheel(0, 300));
+    const lies = await at();
+    await push();
+    await pause(600);
+    const below = await at();
     check('everything it needs is there', asked.length > 1 && asked.every((u) => existsSync(`${ROOT}/docs/film/${u.split('/').at(-1)}`)), asked.join(' '));
     await p.keyboard.press('Escape');
     const gone = () => until(async () => (await p.locator('.cinema').count()) === 0);
     check('Escape closes it, and it stops', await gone());
-    const free = await push();
-    check('the page below it stays where it is, and moves again afterwards', below === 0 && free > 0, `${below}, then ${free}`);
+    await push();
+    const free = await until(async () => (await at()) > lies, 5_000);
+    check('the page below it stays where it is, and moves again afterwards', below === lies && free, `${lies}, ${below}, ${await at()}`);
     await p.locator('#lang').click();
     await p.locator('.end a.film').click();
     const inKorean = await subtitles();
@@ -893,10 +910,14 @@ const acts: Record<string, () => Promise<void>> = {
     const legend = await text(p, '.tells');
     await p.locator('#size [data-at="1"]').click();
     check('all of the deposit gives it away, however long the wait', (await level()) === 'easy' && /as much as came in/.test(await text(p, '#verdict')), await text(p, '#verdict'));
+    const places = (): Promise<string[]> => p.locator('#crowd .all circle').evaluateAll((all: SVGElement[]) => all.map((c) => c.style.transform));
+    const lay = await places();
     await p.locator('#crowdeyes [data-at="1"]').click();
+    const lie = await places();
     check('seen by others, the own dot is one of many: in the place of its colour stands a question', /^The lime one is you\./.test(legend) && (await text(p, '.tells')) === 'Which one is you?', `${legend} then ${await text(p, '.tells')}`);
     const own = () => p.locator('#crowd .you').evaluate((e: Element) => getComputedStyle(e).fill === getComputedStyle(e.parentElement!.firstElementChild!).fill);
-    check('and nothing about it is different any more', await until(own));
+    const stayed = lie.filter((x, i) => x === lay[i]).length;
+    check('and nothing about it is different any more. All of them have changed places as well, so that nobody knows it from before', (await until(own)) && [...lie].sort().join() === [...lay].sort().join() && stayed < lay.length / 2, `${stayed} of ${lay.length} where they were`);
     await p.locator('#crowdeyes [data-at="0"]').click();
     // What others do leaves about two records each time: 18 a day are 126 in a week, and those are 63 steps. One more dot is the own one.
     check('the dots are what others did, not their records', /The others are deposits, payments and trades by other users\.$/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 64 && /On average, one deposit, payment or trade leaves about two/.test(await text(p, '#counted')), `${await p.locator('#crowd .all circle').count()} dots`);
@@ -1052,6 +1073,8 @@ const acts: Record<string, () => Promise<void>> = {
           // "Everyone sees / the trade. / Not who made it.", and one line less in Korean. No word is left over.
           const lines = await p.locator('h1').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
           if (lines > (lang === 'ko' ? 2 : 3)) bad.push(`${lang} ${width}: the headline takes ${lines} lines`);
+          const [claim, name] = await p.evaluate(() => ['h1', 'main > section:not(.limits) h2'].map((s) => Math.max(...[...document.querySelectorAll(s)].map((h) => parseFloat(getComputedStyle(h).fontSize)))));
+          if (name > claim * 0.96) bad.push(`${lang} ${width}: the claim stands in ${Math.round(claim)} px, and what a part is called in ${Math.round(name)}`);
           const last = await p.locator('.end h2').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
           if (last > 1) bad.push(`${lang} ${width}: the last words take ${last} lines`);
           const heights: number[] = await p.evaluate(() => {
@@ -1074,7 +1097,8 @@ const acts: Record<string, () => Promise<void>> = {
     );
     check('from 320 to 2560 pixels: nothing sticks out, is torn or too small, nothing jumps while the slider moves, and on every wide window the slip of paper is on the first screen', bad.length === 0, bad.join(' ; '));
 
-    // An iPhone that lies on its side: at one end the camera lies over the page, at the other the corners are round.
+    // An iPhone that lies on its side: at one end the camera lies over the page, at the other the corners are round. Only Chromium can be told so.
+    if (inWebkit) return;
     const CAMERA = 59;
     const { p: side } = await visitor({ lang: 'en', width: 844, height: 390 });
     await (await side.context().newCDPSession(side)).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: CAMERA, right: CAMERA, bottom: 21 } });

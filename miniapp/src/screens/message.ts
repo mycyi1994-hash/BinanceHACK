@@ -51,6 +51,6 @@ export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: (
 
 export function logSheet(): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.log}</h2><p class="said">${w.logSub}</p><pre class="log" tabindex="0">${esc(diagnostics() || w.logEmpty)}</pre><div class="foot">${pill('copylog', t().copy)}</div>`, w.log);
+  const s = sheet(`<h2>${w.log}</h2><p class="said">${w.logSub}</p><pre class="log" tabindex="0">${esc(diagnostics() || w.logEmpty)}</pre><div class="foot stick">${pill('copylog', t().copy)}</div>`, w.log);
   s.on('copylog', () => copyText(diagnostics()));
 }

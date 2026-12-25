@@ -195,7 +195,7 @@ function plannedSheet(id: string, changed: () => void): void {
 function addressSheet(title: string, sub: string, address: string, code = false): void {
   const words = address.startsWith('0x') && code ? grouped(address) : esc(address);
   const shown = code ? `<div class="where"><div class="qr" role="img" aria-label="${t().deposit.code}">${renderSVG(address, { border: 4, ecc: 'L' })}</div><p class="long">${words}</p></div>` : `<p class="long card">${words}</p>`;
-  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p>${shown}<div class="foot">${pill('copy', t().copy)}</div>`, title);
+  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p>${shown}<div class="foot stick">${pill('copy', t().copy)}</div>`, title);
   s.on('copy', () => copyText(address));
 }
 

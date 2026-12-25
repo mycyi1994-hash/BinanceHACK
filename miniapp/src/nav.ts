@@ -205,7 +205,7 @@ function keepClear(scrolls: HTMLElement, stays: HTMLElement | null, edge: 'top' 
   if (!stays) return;
   new ResizeObserver(() => {
     const covers = getComputedStyle(stays).position === 'sticky' ? stays.offsetHeight + 6 : 0;
-    scrolls.style.setProperty(`scroll-padding-${edge}`, covers ? `${covers}px` : '');
+    scrolls.style.setProperty(`scroll-padding-${edge}`, covers ? `calc(${covers}px + ${scrolls === document.documentElement ? 'var(--inset)' : '0px'})` : '');
   }).observe(stays);
 }
 
@@ -448,7 +448,9 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   page.on('closesheet', () => close());
   root.querySelector('.shade')!.addEventListener('click', () => close());
   pullable(root.querySelector<HTMLElement>('.grab')!, box, close);
-  keepClear(root.querySelector<HTMLElement>('.inner')!, root.querySelector('.stays'), 'top');
+  const inner = root.querySelector<HTMLElement>('.inner')!;
+  keepClear(inner, inner.querySelector('.stays'), 'top');
+  keepClear(inner, inner.querySelector('.foot.stick'), 'bottom');
   box.focus({ preventScroll: true });
   follow();
   return { ...page, get live() { return root.isConnected && !root.inert; }, close };
@@ -457,7 +459,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
 // ---------- the toast ----------
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-/** One line at the bottom that goes away by itself (HTML). `long`: a sentence, such as why something failed. */
+/** One line at the upper edge that goes away by itself (HTML). `long`: a sentence, such as why something failed. */
 export function toast(html: string, long = false): void {
   // In the page from the start, or a screen reader would not notice that something is said here.
   const box = document.getElementById('toast');

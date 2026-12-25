@@ -417,9 +417,9 @@ describe('the phone wallet against stand-in servers', () => {
     world.outcome = { status: 'pending' };
     const e = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step).catch((x) => x);
     expect(e).toBeInstanceOf(PendingError);
-    expect(explain(e, 'ko')).toContain('지금 같은 것을 다시 하지 마세요');
+    expect(explain(e, 'ko')).toContain('지금 똑같이 다시 하지 마세요');
     expect(explain(e, 'ko')).not.toContain('실패');
-    expect(explain(e, 'en')).toMatch(/Your request is with AnomaPay.*do not do the same thing again now/);
+    expect(explain(e, 'en')).toMatch(/Your request is with AnomaPay.*do not repeat this now/);
     expect(explain(e, 'en')).not.toContain('fail');
     // The same money must not be offered for a second try while the first may still go through.
     expect(wallet.usable(bal.unspent)).toEqual({ usable: [], settling: true, torn: false });
@@ -790,7 +790,7 @@ describe('the phone wallet against stand-in servers', () => {
       const e = await again.swap(usdt, pepe, p.amount, p.quote, theirs.unspent, step, { shownFee: p.fee }).catch((x) => x);
       expect(e).toBeInstanceOf(PendingError);
       // Whether AnomaPay has it is not known, and so not claimed.
-      expect(explain(e, 'en')).toMatch(/It may or may not have reached AnomaPay\. .*do not do the same thing again now/);
+      expect(explain(e, 'en')).toMatch(/It may or may not have reached AnomaPay\. .*do not repeat this now/);
       expect(again.usable(theirs.unspent)).toEqual({ usable: [], settling: true, torn: false });
     }
     expect(taken).toBe(0);

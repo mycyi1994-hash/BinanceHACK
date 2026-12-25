@@ -51,7 +51,7 @@ export function readSettings(env: Record<string, string | undefined>): BotSettin
   // Railway names the service's public domain itself, without the https:// in front.
   const railway = get('RAILWAY_PUBLIC_DOMAIN');
   const miniAppUrl = (get('MINIAPP_URL') ?? (railway && `https://${railway}`))?.replace(/\/+$/, '');
-  if (miniAppUrl && !isAddress(miniAppUrl, 'https:')) wrong.push(`MINIAPP_URL is "${miniAppUrl}". It has to be the public address of this server and begin with https://, or Telegram does not open it.`);
+  if (miniAppUrl && (!isAddress(miniAppUrl, 'https:') || new URL(miniAppUrl).pathname !== '/')) wrong.push(`MINIAPP_URL is "${miniAppUrl}". It has to be the public address of this server and begin with https://, with nothing behind the name. Telegram finds no phone screens at any other address.`);
 
   const dataKey = get('DATA_KEY');
   const missing = [!dataKey && 'DATA_KEY', !miniAppUrl && 'MINIAPP_URL'].filter(Boolean);

@@ -204,8 +204,9 @@ async function sections(): Promise<void> {
   await css(p, `
     html { scroll-behavior: auto !important; scroll-padding: 0 !important; }
     /* A little higher than the picture, so that its last line of dots does not mix with the section below. */
-    main > section { height: 814px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
+    main > section { height: 822px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
     main > .first { align-content: end; }
+    .first .split { zoom: 1.24; }
     .bar-top, .hero, .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
     .who h2 { font-size: 48px; }
     .who th, .who td { padding-block: 15px; }

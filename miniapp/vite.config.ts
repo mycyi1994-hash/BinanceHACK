@@ -3,6 +3,7 @@ import { type Plugin, defineConfig } from 'vite';
 import { licences } from '../scripts/licences';
 import { BACKEND_URL, INDEXER_URL } from '../src/core/anomapay';
 import { ADDRESS_NODES, RECORD_NODES } from '../src/core/nodes';
+import { HOME_PAGE } from '../src/core/places';
 
 // The built page holds the key that moves money, so it may load code only from itself (and
 // Telegram's own script) and may talk only to the servers it needs: AnomaPay, public BNB Chain
@@ -28,6 +29,16 @@ const lockDown = (): Plugin => ({
     if (!html.includes(FIRST)) throw new Error(`index.html has no ${FIRST} to put the locks behind`);
     return html.replace(FIRST, `${FIRST}\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />\n    <meta name="referrer" content="no-referrer" />`);
   },
+});
+
+/** What a chat shows of a link to the app. For that it needs full addresses. */
+const preview = (): Plugin => ({
+  name: 'link-preview',
+  transformIndexHtml: () =>
+    Object.entries({
+      'og:title': 'AnomaEASY: the app', 'og:image': `${HOME_PAGE}og.png`, 'og:image:width': '1200', 'og:image:height': '630', 'twitter:card': 'summary_large_image',
+      'og:description': 'Trade on BNB Chain, and your wallet address is not in the public record of the trade. Try it with pretend money first.',
+    }).map(([property, content]) => ({ tag: 'meta', attrs: { [property.startsWith('og:') ? 'property' : 'name']: property, content }, injectTo: 'head' as const })),
 });
 
 /**
@@ -56,7 +67,7 @@ export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // Relative paths, so the same build works at the bot server's root and under a sub-path on a static host.
   base: './',
-  plugins: [lockDown(), inOneGo(), licences()],
+  plugins: [lockDown(), preview(), inOneGo(), licences()],
   // No file is written into another, however small: letters may come only from the app's own address, see `font-src`.
   build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.

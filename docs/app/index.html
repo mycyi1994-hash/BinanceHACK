@@ -17,6 +17,8 @@
          With letters of its own: those of the app are still on their way, and the sign would jump when they come. */
       html { background: #f5ecec; color: #131313 }
       @media (prefers-color-scheme: dark) { html { background: #0c0c0d; color: #f7f1f1 } }
+      /* On the wide screen of a computer the app stands on a dark ground, see "a wide window" in src/style.css. */
+      @media (min-width: 700px) and (min-height: 640px) { html:not([data-in]) { background: #0b0b0c; color: #f7f1f1 } }
       body { margin: 0 }
       .splash { display: grid; place-content: center; justify-items: center; gap: 20px; min-height: 100vh; min-height: 100dvh; padding: 24px; box-sizing: border-box; font: 500 16px/1.5 system-ui, sans-serif; text-align: center; word-break: keep-all }
       .splash p { max-width: 300px; margin: 0; visibility: hidden; animation: late 0s 12s forwards !important }
@@ -26,14 +28,20 @@
       #toast { opacity: 0 }
     </style>
     <noscript><style>.splash p { display: none } .splash noscript p { display: block; animation: none !important; visibility: visible }</style></noscript>
-    <script type="module" crossorigin src="./assets/index-CUAeoqTb.js"></script>
+    <script type="module" crossorigin src="./assets/index-D-4V6ait.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-Ct5FWWRu.js">
     <link rel="modulepreload" crossorigin href="./assets/opened-CxLJKLdE.js">
-    <link rel="modulepreload" crossorigin href="./assets/main-ohoiDuEJ.js">
+    <meta property="og:title" content="AnomaEASY: the app">
+    <meta property="og:image" content="https://mycyi1994-hash.github.io/BinanceHACK/og.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta property="og:description" content="Trade on BNB Chain, and your wallet address is not in the public record of the trade. Try it with pretend money first.">
+    <link rel="modulepreload" crossorigin href="./assets/main-_4roXPtc.js">
     <link rel="modulepreload" crossorigin href="./assets/utils-CV4PQoMQ.js">
     <link rel="modulepreload" crossorigin href="./assets/withTimeout-9WgaC-J9.js">
     <link rel="modulepreload" crossorigin href="./assets/secp256k1-DbwR4vRR.js">
-    <link rel="preload" as="style" crossorigin href="./assets/main-C1PizQGn.css">
+    <link rel="preload" as="style" crossorigin href="./assets/main-MtgJjLOl.css">
   </head>
   <body>
     <main id="app">
@@ -42,7 +50,7 @@
         <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요. 그래도 안 되면 브라우저가 너무 오래된 것일 수 있습니다.</p>
         <p class="old" lang="en">This browser cannot open the app. It is too old, or a part of it is switched off. On an iPhone, update to iOS 16.4 or later. In Lockdown Mode, make an exception for this page or for Telegram.</p>
         <p class="old" lang="ko">이 브라우저로는 앱을 열 수 없습니다. 너무 오래됐거나 기능 일부가 꺼져 있습니다. 아이폰이라면 iOS 16.4 이상으로 업데이트해 주세요. 잠금 모드라면 이 페이지나 텔레그램을 예외로 해 주세요.</p>
-        <noscript><p lang="en">This wallet makes its keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 지갑은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>
+        <noscript><p lang="en">This app makes your keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 앱은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>
       </div>
     </main>
     <div id="toast" role="status" aria-live="polite"></div>

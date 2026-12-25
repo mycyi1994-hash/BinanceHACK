@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
 import type { World } from './stage.js';
-import { watching } from './windows.js';
+import { inWebkit, watching } from './windows.js';
 
 const shotsAt = process.argv.indexOf('--shots');
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
@@ -20,6 +20,8 @@ const RESTS = `Promise.race([
   Promise.allSettled(document.getAnimations().filter((a) => a.effect.getTiming().iterations !== Infinity).map((a) => a.finished)),
   new Promise((ok) => setTimeout(ok, 3000)),
 ]).then(() => undefined)`;
+/** Lets everything that has just begun to move arrive at once. An observer is told of it one frame later. */
+const ENDS = `new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => { for (const a of document.getAnimations()) if (a.effect.getTiming().iterations !== Infinity) a.finish(); ok(); }))))`;
 /** Scrolls to a place in the screen that is open, or in the sheet above it, and tells where it has come to. */
 const scroll = (to: string) => `(() => { const s = document.querySelector('.over .inner') ?? document.scrollingElement, at = s.scrollTop; s.scrollTo({ top: ${to}, behavior: 'instant' }); return s.scrollTop; })()`;
 /** Words that belong together and may come to stand on two lines, because the place that wrote them forgot `bound`. */
@@ -28,18 +30,52 @@ async function unbound(p: any): Promise<string[]> {
   const [is, should] = [written, bound(written)].map((html) => html.split(/<[^>]*>/));
   return is.flatMap((text, i) => (text === should[i] ? [] : [`unbound: “${text.slice(0, 80)}”`]));
 }
+/** How a button and all that is in it looks, once whatever is changing in it has arrived. */
+const FACE = `function () {
+  this.getAnimations({ subtree: true }).forEach((a) => a.effect.getTiming().iterations === Infinity || a.finish());
+  const of = (e, part) => { const s = getComputedStyle(e, part); return [s.backgroundColor, s.backgroundImage, s.color, s.opacity, s.transform, s.scale, s.translate, s.filter, s.boxShadow, s.textDecorationLine].join(); };
+  return [this, ...this.querySelectorAll('*')].map((e) => of(e) + of(e, '::before') + of(e, '::after')).join('|');
+}`;
+/** Buttons that look the same under a finger as without one: whoever presses them does not know whether they have been heard. */
+async function mute(p: any): Promise<string[]> {
+  if (inWebkit) return [];
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'button:not(:disabled), a[href], summary' });
+  const found: string[] = [];
+  for (const nodeId of nodeIds) {
+    const { object } = await cdp.send('DOM.resolveNode', { nodeId });
+    const ask = async (code: string) => (await cdp.send('Runtime.callFunctionOn', { objectId: object.objectId, functionDeclaration: code, returnByValue: true })).result.value;
+    // One that has answered once need not be pressed again when the page has only been scrolled.
+    const name = await ask('function () { if (this.pressed) return ""; this.pressed = true; return !this.closest("[inert]") && this.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && this.getClientRects().length ? (this.id ? "#" + this.id : this.className || this.localName) + " “" + (this.innerText || this.ariaLabel || "").replace(/\\s+/g, " ").trim().slice(0, 24) + "”" : ""; }');
+    if (!name) continue;
+    const was = await ask(FACE);
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['active'] });
+    const is = await ask(FACE);
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+    // Nothing of it may still be fading when the next one looks.
+    await ask(FACE);
+    if (was === is) found.push(`mute: ${name} looks the same when it is pressed`);
+  }
+  await cdp.detach();
+  return found;
+}
 /** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in what one only sees after scrolling. */
 export async function measure(p: any, down = true): Promise<string[]> {
   // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
   await p.evaluate(RESTS);
   // Only after a key does a browser draw the ring around what has the keyboard.
   await p.keyboard.press('Shift');
-  const found = new Set<string>([...(await p.evaluate(LOOKS)), ...(await unbound(p))]);
+  const found = new Set<string>([...(await p.evaluate(LOOKS)), ...(await unbound(p)), ...(await mute(p))]);
   if (!down) return [...found];
   const first: number = await p.evaluate(scroll('at'));
   for (let at = first, last = -1; at !== last; ) {
     last = at;
     at = await p.evaluate(scroll('at + s.clientHeight * 0.7'));
+    // What comes into sight there may only now begin to move.
+    if (at !== last) await p.evaluate(ENDS);
     if (at !== last) for (const x of await p.evaluate(LOOKS)) found.add(x);
   }
   await p.evaluate(scroll(String(first)));
@@ -73,6 +109,8 @@ export const inReadme = (command: string): number =>
   Number(new RegExp(`\`npm run ${command}\`[^|]*?\\b(\\d+) checks`).exec(readFileSync(new URL('../../README.md', import.meta.url), 'utf8'))?.[1]);
 
 export function asTheReadmeSays(command: string): void {
+  // Fewer things can be asked of the other engine.
+  if (inWebkit) return;
   const made = passed + failed;
   if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
 }

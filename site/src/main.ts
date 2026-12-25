@@ -158,6 +158,37 @@ function showFilm(play: boolean): void {
 
 // ---------- how well hidden ----------
 
+const coinsOf = (box: ParentNode) => [...box.querySelectorAll<SVGElement>('.all circle')];
+/** Where a coin is at this moment, also on its way. */
+const placeOf = (coin: SVGElement): string => getComputedStyle(coin).transform;
+/** Each of them costs a slow laptop time in every frame. */
+const canMove = (coins: SVGElement[]) => !still.matches && coins.length <= 200;
+
+/** Another crowd instead of the one that lies there. Whoever was in it moves over, and who is new comes in: so one can see what waiting does. */
+function deal(svg: string): void {
+  const box = el('crowd');
+  const were = coinsOf(box).map(placeOf);
+  box.innerHTML = svg;
+  const coins = coinsOf(box);
+  if (!were.length || !canMove(coins)) return;
+  const mine = were.pop()!;
+  coins.forEach((c, i) => {
+    const from = i === coins.length - 1 ? mine : were[i];
+    c.animate([from ? { transform: from } : { transform: `${c.style.transform} scale(0)` }, {}], { duration: 400, delay: from ? 0 : Math.min(120, 15 * (i - were.length)), easing: 'cubic-bezier(.3, .9, .3, 1)', fill: 'backwards' });
+  });
+}
+
+/** "Which one is you?" is no question for somebody who has kept an eye on the lime one. So all of them change places, three times over. */
+function shuffle(): void {
+  const coins = coinsOf(el('crowd'));
+  const ways = coins.map((c) => [placeOf(c)]);
+  for (let turn = 0; turn < 3; turn++) {
+    const free = coins.map((c) => c.style.transform);
+    for (const [i, c] of coins.entries()) ways[i].push((c.style.transform = free.splice(Math.floor(Math.random() * free.length), 1)[0]));
+  }
+  if (canMove(coins)) coins.forEach((c, i) => c.animate(ways[i].map((transform) => ({ transform, easing: 'cubic-bezier(.5, 0, .3, 1)' })), { duration: 1_050, delay: 180, fill: 'backwards' }));
+}
+
 /**
  * The first time that part comes into view the slider walks from one minute to one day by itself,
  * and the crowd grows with it. It stops as soon as somebody takes the slider.
@@ -191,7 +222,7 @@ function measure(): void {
   el('wait').style.setProperty('--at', String(wait / 6));
   el('verdict').innerHTML = h.say;
   el('meter').dataset.level = h.level;
-  el('crowd').innerHTML = h.crowd;
+  deal(h.crowd);
   el('dots').textContent = h.dots;
   el('counted').textContent = h.counted;
 }
@@ -212,7 +243,7 @@ const inView = new IntersectionObserver((all) => {
   }
 });
 function drawLater(): void {
-  for (const part of document.querySelectorAll('.answer.hidden, .who tr:last-child')) inView.observe(part);
+  for (const part of document.querySelectorAll('.answer.hidden, .who tr:last-child, .notes')) inView.observe(part);
 }
 
 /** Is there a wallet of the app in this browser? Only whether, never what. */
@@ -235,9 +266,6 @@ function fade(box: HTMLElement, across: boolean): void {
 
 function begin(): void {
   el('have').classList.toggle('gone', !hasWallet());
-  // Long enough to be read before it goes.
-  const title = document.querySelector('h1')!;
-  void document.fonts.ready.then(() => setTimeout(() => title.classList.add('struck'), 2_600));
   past.disconnect();
   past.observe(document.querySelector('.hero .ways')!);
   el('back').onclick = toChat;
@@ -263,7 +291,7 @@ function begin(): void {
   };
   el('again').onclick = () => {
     el('slips').innerHTML = exampleSlip(lang);
-    el('outcap').textContent = bound(SITE[lang].hero.out);
+    el('outcap').innerHTML = bound(SITE[lang].hero.out);
     el('outnote').textContent = '';
     stranger.forget();
     chat.stop();
@@ -298,7 +326,10 @@ function begin(): void {
     size = Number(at);
     measure();
   });
-  onSwitch('crowdeyes', (at) => el('hidden').classList.toggle('others', at === '1'));
+  onSwitch('crowdeyes', (at) => {
+    el('hidden').classList.toggle('others', at === '1');
+    if (at === '1') shuffle();
+  });
   measure();
   makeRoom();
   walkSlider();

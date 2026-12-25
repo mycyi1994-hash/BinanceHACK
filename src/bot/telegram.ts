@@ -12,6 +12,7 @@ import { HOLD_S } from './listen.js';
 import { Operator } from './operator.js';
 import type { Announce } from './post.js';
 import type { Records, UserRecord } from './records.js';
+import { wordsOf } from './said.js';
 import { WORDS } from './texts.js';
 import { Gate, Lines } from './turns.js';
 
@@ -218,7 +219,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
       }).catch(notAnswered);
     };
     const written = ctx.message ?? ctx.editedMessage;
-    const text = written?.text ?? written?.caption ?? '';
+    const text = wordsOf(written);
     if (written && secretIn(text)) {
       // The secret of an account leaves the chat at once: before the limit, before its turn, and
       // whatever kind of message it came in.
@@ -237,7 +238,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
       if (warned.take(id)) void send(ctx.chat.id, [{ text: words(id).tooFast }]).catch(notAnswered);
       return;
     }
-    if (written?.text) typed.note(id, { message: written.message_id, text });
+    if (written?.text || written?.rich_message) typed.note(id, { message: written.message_id, text });
     inTurn(next);
   });
   chat.command('start', async (ctx) => send(ctx.chat.id, await engine.onStart(ctx.from.id, ctx.match)));
@@ -248,20 +249,23 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     const { accounts, trades, practising, practiceTrades } = engine.totals();
     await send(ctx.chat.id, [{ text: `${accounts} accounts, ${trades} trades\n${practising} people tried practice, ${practiceTrades} practice trades` }]);
   });
-  chat.on(['message:text', 'edited_message:text'], async (ctx) => {
+  chat.on(['message:text', 'edited_message:text', 'message:rich_message', 'edited_message:rich_message'], async (ctx) => {
     // Reading the chain or a price can take a moment; the chat shows that something is happening.
     void ctx.replyWithChatAction('typing').catch(() => undefined);
-    await answerText(ctx.chat.id, ctx.from.id, ctx.msg.text, ctx.msg.message_id);
+    await answerText(ctx.chat.id, ctx.from.id, wordsOf(ctx.msg), ctx.msg.message_id);
   });
   // A photo, a voice message, a sticker: say so instead of staying silent. What Telegram itself
   // writes into a chat, such as "message pinned", needs no answer.
-  chat.on(['message:file', 'message:paid_media', 'message:story', 'message:contact', 'message:location', 'message:poll', 'message:dice', 'message:game', 'message:checklist'], async (ctx) => {
+  chat.on(['message:file', 'message:paid_media', 'message:story', 'message:contact', 'message:location', 'message:poll', 'message:dice', 'message:game', 'message:checklist', 'message:widget'], async (ctx) => {
     const { onlyText, b } = words(ctx.from.id);
     if (unreadable.take(ctx.from.id)) await send(ctx.chat.id, [{ text: onlyText, buttons: [[{ text: b.menu, data: 'menu' }]] }]);
   });
   chat.on('callback_query:data', async (ctx) => {
     void ctx.answerCallbackQuery().catch(() => undefined);
-    await send(ctx.chat.id, await engine.onButton(ctx.from.id, ctx.callbackQuery.data), ctx.callbackQuery.message?.message_id);
+    // The wheel on the button is gone with that. An answer that has to be fetched first shows that it is on its way.
+    const slow = setTimeout(() => void ctx.replyWithChatAction('typing').catch(() => undefined), 500);
+    const replies = await engine.onButton(ctx.from.id, ctx.callbackQuery.data).finally(() => clearTimeout(slow));
+    await send(ctx.chat.id, replies, ctx.callbackQuery.message?.message_id);
   });
   bot.catch((err) => notAnswered(err.error));
 
@@ -274,6 +278,9 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
 }
 
 const walletButton = (lang: Lang, url: string) => ({ type: 'web_app' as const, text: WORDS[lang].profile.menuButton, web_app: { url: `${url}/` } });
+
+/** What a bot can be asked in besides its own chat, and in topics. This one has no answers there, and would seem to be broken. */
+const UNUSED = { can_join_groups: false, supports_inline_queries: false, supports_guest_queries: false, can_connect_to_business: false, has_topics_enabled: false };
 
 /**
  * What people read before they press Start, the command list, and the button next to the message
@@ -300,6 +307,10 @@ export async function setProfile({ api }: Pick<Bot, 'api'>, miniAppUrl?: string,
     const button = walletButton('en', miniAppUrl);
     parts.push(make(button, () => api.getChatMenuButton(), () => api.setChatMenuButton({ menu_button: button })));
   }
+  parts.push(async () => {
+    const now = await api.getMe();
+    if (Object.keys(UNUSED).some((x) => now[x as keyof typeof UNUSED])) await api.setMySettings(UNUSED);
+  });
   if (picture) {
     parts.push(async () => {
       const { id } = await api.getMe();

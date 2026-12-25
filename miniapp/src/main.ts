@@ -4,6 +4,7 @@
 import { bytesToHex } from 'viem';
 import { whenForeign } from './bot';
 import { sureOfTime } from './clock';
+import { setTheDesk } from './desk';
 import { resume, underWay } from './job';
 import { type Place, type Wish, wishOf } from './links';
 import { log } from './log';
@@ -74,6 +75,7 @@ followTheme();
 keepFitting();
 pressAsElsewhere();
 clearOfKeyboard();
+if (!inTelegram) setTheDesk();
 openFrame(back);
 ownLang();
 whenForeign(() => end(otherBot));

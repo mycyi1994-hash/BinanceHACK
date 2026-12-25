@@ -194,9 +194,11 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
   if (!state.me) await askBot();
   await loadToolkit();
   const wallet = new Wallet(seed);
-  const kept = await keep(SEED_KEY, bytesToHex(seed)).catch((e) => {
+  const kept = await keep(SEED_KEY, bytesToHex(seed)).catch(async (e) => {
     log(`key not kept: ${raw(e)}`);
-    throw new Trouble({ code: inTelegram ? 'keySilent' : 'noStorage' });
+    // Only where a storage of Telegram's gives no answer may there be a key that cannot be read right now.
+    const { asleep, silent } = await recall(SEED_KEY, isSeed);
+    throw new Trouble({ code: !inTelegram ? 'noStorage' : asleep || silent.some((x) => x !== 'browser') ? 'keySilent' : 'noStorageHere' });
   });
   if (state.wallet) memory.write(ASIDE_KEY, { ...putAside(), [tail(state.wallet)]: now() });
   state.kept = kept;

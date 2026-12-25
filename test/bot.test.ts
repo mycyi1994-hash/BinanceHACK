@@ -447,7 +447,7 @@ describe('scheduled buys', () => {
     expect(store.user(1).practice!.positions).toEqual([]);
     expect(await round(engine)).toEqual([]); // asked once
 
-    r = await press([due[0].reply], '지금 사기');
+    r = await press([due[0].reply], '지금 구매');
     expect(said(r)).toContain('가격 900 USDT');
     r = await press(r, '승인');
     expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 + PRACTICE_FEE });

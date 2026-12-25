@@ -221,7 +221,7 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     const [due, ...more] = await engine.tick();
     expect(more).toEqual([]);
     expect(due.reply.text).toMatch(/Time for your scheduled buy, but it is not possible right now[^]*PEPE[^]*AnomaPay does not trade this coin at the moment\. I will ask again next time\./);
-    expect(labels(due.reply)).toEqual(['Stop these buys']);
+    expect(labels(due.reply)).toEqual(['Delete this schedule']);
     due.told();
     expect(await engine.tick()).toEqual([]);
     traded(true, 'PEPE');

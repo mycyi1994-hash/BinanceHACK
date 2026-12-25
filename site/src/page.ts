@@ -98,8 +98,7 @@ const hero = (lang: Lang, bot: Bot): string => {
       <h1>${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}</h1>
       <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
       <p class="lead">${w.hero.sub(...KINDS.map((s) => shelfOf(chain, s, lang).length) as [number, number, number])}</p>
-      <div class="ways">${ways(lang, bot)}</div>
-      ${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}
+      <div class="begin"><div class="ways">${ways(lang, bot)}</div>${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}</div>
     </div>
     <div class="slot">
       <p class="told"><b id="outcap">${w.hero.out}</b><small class="small sub" id="outnote"></small></p>
@@ -117,7 +116,7 @@ const hero = (lang: Lang, bot: Bot): string => {
       <div class="chips" id="chips"></div>
       <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20, 2.4)}</button></form>
     </section>
-    <p class="small real">${w.hero.real}</p>
+    ${bot.on ? `<p class="small real">${w.hero.real}</p>` : ''}
   </div>
   </div>
 </div>
@@ -147,16 +146,20 @@ const othersIn = (wait: number, marks?: Mark[]): number | undefined => {
 const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
-/** The crowd as coins of black glass, laid out like a sunflower's seeds: one for each step others made, or for `each` of them. Yours is the lime one. */
+/**
+ * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each step others made, or for `each` of them, in
+ * the order in which they came. Yours is the lime one and the last, so that it lies above whatever it passes.
+ */
 function crowd(made: number, each: number, label: string): string {
   const n = Math.ceil(made / each) + 1;
   const step = Math.min(19, 92 / Math.sqrt(n));
   const you = Math.floor(n * 0.42);
-  const coins = Array.from({ length: n }, (_, i) => {
+  const seat = (i: number) => {
     const r = step * Math.sqrt(i + 0.5) - (n === 1 ? step * 0.7 : 0);
     const a = i * 2.399963;
-    return `<circle cx="${(r * Math.cos(a)).toFixed(1)}" cy="${(r * Math.sin(a)).toFixed(1)}" r="${(step * 0.6).toFixed(2)}"${i === you ? ' class="you"' : ''}/>`;
-  });
+    return `style="transform:translate(${(r * Math.cos(a)).toFixed(1)}px,${(r * Math.sin(a)).toFixed(1)}px)" r="${(step * 0.6).toFixed(2)}"`;
+  };
+  const coins = [...Array.from({ length: n - 1 }, (_, i) => `<circle ${seat(i < you ? i : i + 1)}/>`), `<circle class="you" ${seat(you)}/>`];
   const rings = [36, 67, 98].map((r) => `<circle r="${r}"/>`).join('');
   return `<svg viewBox="-100 -100 200 200" role="img" aria-label="${esc(label)}"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
 }
@@ -249,17 +252,18 @@ const who = (lang: Lang): string => {
   const bar = barOf(SITE[lang].paper.hidden, 7);
   const cell = (text: string) => (text === '#' ? bar : text);
   const more = (to: string, text: string) => `<a href="${SOURCE}/${to}" rel="noopener" target="_blank">${text}${icon('out', 15, 2.6)}</a>`;
+  const cards = `<div class="cards">
+      <div class="proof"><h3>${w.prove}</h3><p>${w.proveSub}</p><p>${more('blob/HEAD/scripts/prove-server.ts', w.proof.test)}${more('actions/workflows/checks.yml', w.proof.runs)}</p></div>
+      <div class="cases"><h3>${w.cases.head}</h3><dl>${w.cases.list.map(([lost, whose]) => `<div><dt>${lost}</dt><dd>${whose}</dd></div>`).join('')}</dl><p>${w.cases.end}</p></div>
+    </div>`;
   // Where the table has no room for its columns, a sentence under each name says what they say, and in the end a second one.
   return `
 <section class="who" id="who">
   <div class="wrap">
     <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
+    ${cards}
     <table><thead><tr><td><small>${w.sees}</small></td>${w.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small><small class="spend">${w.cols[3]}: <b>${cells[3]}</b></small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    <div class="cards">
-      <div class="proof"><h3>${w.prove}</h3><p>${w.proveSub}</p><p>${more('blob/HEAD/scripts/prove-server.ts', w.proof.test)}${more('actions/workflows/checks.yml', w.proof.runs)}</p></div>
-      <div class="cases"><h3>${w.cases.head}</h3><dl>${w.cases.list.map(([lost, whose]) => `<div><dt>${lost}</dt><dd>${whose}</dd></div>`).join('')}</dl><p>${w.cases.end}</p></div>
-    </div>
   </div>
 </section>`;
 };
@@ -328,7 +332,7 @@ const limits = (lang: Lang): string => {
   return `
 <section class="limits" id="limits">
   <div class="wrap">
-    <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
+    <h2>${w.head}</h2>
     <dl>${w.list.map(([name, text]) => `<div><dt>${name}</dt><dd>${text.replace('#', `<span id="few">${fewOthers(lang)}</span>`)}</dd></div>`).join('')}</dl>
   </div>
 </section>`;
@@ -360,5 +364,5 @@ const end = (lang: Lang, bot: Bot): string => {
 export const page = (lang: Lang, bot: Bot): string =>
   bound(
     `<a class="strip gone" id="have" href="./app/"><span>${SITE[lang].wallet.have}</span><b>${SITE[lang].wallet.open}${icon('chev', 16, 2.4)}</b></a>` +
-      bar(lang, bot) + `<main>${hero(lang, bot)}${look(lang)}${hide(lang)}${first(lang)}${who(lang)}${limits(lang)}${steps(lang)}${questions(lang)}</main>` + end(lang, bot),
+      bar(lang, bot) + `<main>${hero(lang, bot)}${look(lang)}${steps(lang)}${hide(lang)}${first(lang)}${who(lang)}${limits(lang)}${questions(lang)}</main>` + end(lang, bot),
   );

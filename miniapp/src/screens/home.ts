@@ -107,7 +107,7 @@ function coinSheet(q: Quoted | Holding): void {
      ${facts ? group(facts) : ''}
      ${q.chart ? group([`<button class="row" data-do="chart"><span><b>${w.chart}</b><small>${w.chartNote}</small></span>${icon('out', 18)}</button>`], facts ? 'more' : '') : ''}
      ${[c.shelf === 'stock' ? w.stock : '', h?.cost && state.me && (state.practice || botWatches()) ? w.watched(state.me.rules.stopLossPct, state.me.rules.takeProfitPct) : ''].filter(Boolean).map((x) => `<p class="said below">${sentences(x)}</p>`).join('')}
-     ${ways.length ? `<div class="foot${ways.length > 1 ? ' two' : ''}">${ways.join('')}</div>` : ''}`,
+     ${ways.length ? `<div class="foot stick${ways.length > 1 ? ' two' : ''}">${ways.join('')}</div>` : ''}`,
     coinLabel(c),
   );
   const open = (screen: Screen) => {

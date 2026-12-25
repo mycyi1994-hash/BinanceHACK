@@ -284,7 +284,7 @@ describe('the answers', () => {
 
   it('say the same as the web page', () => {
     const facts = {
-      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'being first', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'one real share lies behind each', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
+      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'racing others to a coin', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'each is backed by one real share', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
       ko: ['0.03 USDT쯤', '진짜 돈으로 거래해 봤을 때', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
     };
     for (const lang of ['en', 'ko'] as const) {
@@ -323,7 +323,7 @@ describe('the answers', () => {
 describe('a word that nobody knows', () => {
   it('is named, when it stands alone', async () => {
     const { say } = await talk();
-    expect(said(await say('leverage'))).toMatch(/^“leverage” is not a coin on AnomaPay’s list, and no word that I know/);
+    expect(said(await say('leverage'))).toMatch(/^“leverage” is not a coin on AnomaPay’s list, and not a word I know/);
     expect(said(await say('lev er age'))).toMatch(/^I did not understand that/);
     expect(keys(await say('lev er age'))).toEqual(['help', 'ask', 'menu']);
     await say('buy 10 usdt');

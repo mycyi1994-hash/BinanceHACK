@@ -26,6 +26,7 @@ interface TelegramWebApp {
   openLink(url: string): void;
   /** The window closes once the answer is `true`. */
   showScanQrPopup?(o: { text?: string }, read: (text: string) => boolean): void;
+  closeScanQrPopup?(): void;
   onEvent(event: string, fn: () => void): void;
   setHeaderColor(color: string): void;
   setBackgroundColor(color: string): void;
@@ -50,6 +51,8 @@ declare global {
 export const tg = globalThis.window?.Telegram?.WebApp;
 /** False when the page is opened in an ordinary browser: there is no bot behind it, and nothing is sent to one. */
 export const inTelegram = Boolean(tg?.initData);
+/** Telegram itself runs in a browser and shows this page inside its own. Safari keeps what such a page stores only until it is closed. */
+export const inBrowserTelegram = inTelegram && window.top !== window.self;
 /** Telegram opened the page, but its script did not come. The key may lie in Telegram's storage, out of reach. */
 export const cutOff = byTelegram && !inTelegram;
 
@@ -132,7 +135,12 @@ export function openLink(url: string): void {
 /** Telegram on a phone has a window that reads QR codes. Elsewhere a press would do nothing at all. */
 export const canScan = (): boolean => inTelegram && /^(ios|android)/.test(tg!.platform ?? '') && tg!.isVersionAtLeast('6.4') && Boolean(tg!.showScanQrPopup);
 /** Opens it. `read` gets what stands in the first code that it sees. */
-export const scanCode = (hint: string, read: (text: string) => void) => since('6.4', (t) => t.showScanQrPopup?.({ text: hint }, (text) => (read(text), true)));
+export const scanCode = (hint: string, read: (text: string) => void) =>
+  since('6.4', (t) => {
+    // Before 7.7 nobody says that the window was closed by hand, and Telegram's script opens no second one while it takes the first for open.
+    t.closeScanQrPopup?.();
+    t.showScanQrPopup?.({ text: hint }, (text) => (read(text), true));
+  });
 
 /** The places Telegram offers for keeping something on this phone, the better one first. Older apps have none. */
 export function telegramStores(): Array<['secure' | 'device', TelegramStorage]> {

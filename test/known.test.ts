@@ -131,7 +131,7 @@ describe('being forgotten', () => {
     const store = new Store(join(folder, 'data', 'store.json'));
     store.onTrouble = () => undefined;
     const { engine, forget } = setup({}, store);
-    for (const [lang, stays] of [['en', 'an older copy still lies there'], ['ko', '예전 사본이 아직 남아 있습니다']] as const) {
+    for (const [lang, stays] of [['en', 'an older copy is still there'], ['ko', '예전 사본이 아직 남아 있습니다']] as const) {
       for (const diskIsBack of [false, true]) {
         engine.onAccount(HER, newAccount());
         engine.setLang(HER, lang);

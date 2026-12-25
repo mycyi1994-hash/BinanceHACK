@@ -111,7 +111,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     const w = words(u);
     const news = hearSteps(u, steps);
     for (const { g, from, minutes } of way.giveUp(u)) {
-      news.push({ text: w.lost(nameOf(u, g), minutes), buttons: [[{ text: w.b.balance, data: `${BELOW}bal` }, ...menuBelow(u)]], ...cardOf(g, from) });
+      news.push({ text: w.lost(nameOf(u, g), minutes, !!g.paid && !g.got), buttons: [[{ text: w.b.balance, data: `${BELOW}bal` }, ...menuBelow(u)]], ...cardOf(g, from) });
     }
     return news;
   }

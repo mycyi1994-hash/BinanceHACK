@@ -149,6 +149,10 @@ describe('the key on this phone', () => {
     const found = recall(NAME, fits);
     await vi.advanceTimersByTimeAsync(5_100);
     expect(await found).toMatchObject({ value: A, kept: 'browser', silent: ['secure', 'device'] });
+    // Nor when a key is to be kept: somebody has pressed "Open an account" and looks at a wheel.
+    const kept = keep(NAME, B);
+    await vi.advanceTimersByTimeAsync(5_100);
+    expect(await kept).toBe('browser');
   });
 
   it('is the one that was kept last, also when an older one lies in a better place', async () => {

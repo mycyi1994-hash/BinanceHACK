@@ -2,14 +2,17 @@
 @import './marks.css';
 
 :root[data-in='telegram'] { --vh: var(--tg-viewport-stable-height, 100dvh); }
-:root { --side: 20px; --keys: 0px; }
+/* `--keys`: how far the keyboard reaches into the window. `--room`: what is left above it. Telegram may have taken the keyboard off its height
+   already, so it is not taken off twice. `--above`: how much of the screen below shows over a sheet, and that is never where Telegram has buttons
+   of its own. `--inset` and `--shift`: how far from the edges of a wide window the screen stands, and how far from its middle. */
+:root { --side: 20px; --keys: 0px; --room: min(var(--vh), 100dvh - var(--keys)); --above: max(40px, var(--top) + 12px); --inset: 0px; --shift: 0px; }
 /* The keyboard lies over the bar at the lower edge of an iPhone. */
 :root[data-keys] { --bottom: 0px; }
 
 /* ---------- the screen ---------- */
 /* A screen that slides in from the side must not make the page wider: it could be pulled sideways, and stay so. */
 #app { max-width: 430px; margin: 0 auto; background: var(--bg); min-height: var(--vh); overflow-x: clip; }
-.screen { display: flex; flex-direction: column; min-height: calc(var(--vh) - var(--keys)); padding: calc(16px + var(--top)) var(--side) 0; }
+.screen { display: flex; flex-direction: column; min-height: var(--room); padding: calc(16px + var(--top)) var(--side) 0; }
 /* Buttons at the very top bring some air of their own, and what ends without a button gets it here. */
 .screen > :is(.top, .ribbon, .homebar):first-child { margin-top: -8px; }
 .screen:not(:has(.foot)) { padding-bottom: calc(24px + var(--bottom)); }
@@ -17,12 +20,12 @@
 .foot.two { grid-template-columns: 1fr 1fr; }
 /* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen.
    With the keyboard up, that is so as soon as it can be pressed, but it does not lie over the words that are proposed. */
-.foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: var(--keys); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+.foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: calc(var(--keys) + var(--inset)); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
 .foot > .said { padding: 0 4px 4px; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
 .top > :last-child { justify-self: end; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: background .15s var(--quick); }
-.round:active { background: var(--panel); }
+.round:active { background: var(--panel); opacity: 1; }
 h1 { --h: calc(30px + .8 * var(--more)); font-size: calc(var(--h) * var(--fit, 1)); line-height: 1.18; font-weight: 900; letter-spacing: -.03em; }
 /* It gives way by its size. Torn in two, what is left of "BNB" would be the name of another coin. */
 h1[data-fit] { max-width: 100%; overflow-wrap: normal; }
@@ -70,7 +73,7 @@ h2.part, .head { margin: 30px 4px 10px; }
 .group > * { position: relative; width: 100%; padding-inline: 16px; }
 .group > * + *::before { content: ''; position: absolute; inset: 0 16px auto var(--in, 16px); height: 1px; background: var(--line); }
 .group > button { transition: background .15s var(--quick); }
-.group > button:active { background: color-mix(in srgb, var(--panel) 60%, var(--card)); }
+.group > button:active { background: color-mix(in srgb, var(--panel) 60%, var(--card)); opacity: 1; }
 /* The list cuts off what sticks out of it, so the ring lies inside its row. */
 .group > :focus-visible { outline-offset: -3px; border-radius: 20px; }
 .group .kv { font-size: .9412rem; gap: 12px; }
@@ -235,7 +238,7 @@ button.note:active { opacity: .7; }
 @media (max-width: 340px) { .purse .back .apart { font-size: .8235rem; } .purse .back .naked .apart .open { padding-inline: .3em; } }
 .purse.turned { position: relative; z-index: 1; margin-bottom: calc(2.765rem * var(--zoom, 1)); }
 :root[data-text='huge'] .purse.turned { margin-bottom: calc(4rem * var(--zoom, 1)); }
-:root[data-text='huge'] .purse .back .balance { padding-bottom: 9px; }
+:root[data-text='huge'] .purse .back .balance { padding-block: 7px 9px; }
 /* Seen with the eyes of others the whole page is as black as the glass. As an ordinary bot leaves it, all of it is red. */
 html, body, #app, .group, .homebar .seg, .homebar .seg::before { transition: background-color .45s; }
 :root[data-eyes='open'] { --bg: var(--naked); --ring: #fff; }
@@ -265,7 +268,7 @@ html, body, #app, .group, .homebar .seg, .homebar .seg::before { transition: bac
 .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .act { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 76px; padding: 8px 2px; border-radius: 15px; background: var(--card); font-size: .8235rem; line-height: 1.2; font-weight: 700; text-align: center; transition: transform .15s var(--quick); }
 .act:first-child { background: var(--pill); color: var(--on-pill); }
-.act:active { transform: scale(.95); }
+.act:active { transform: scale(.95); opacity: 1; }
 /* A step on its way: the light round its coin grows from second to second. */
 #going { transition: --full 1s linear; }
 #going .num { white-space: nowrap; }
@@ -338,7 +341,7 @@ button.token:not(:disabled):active { opacity: .6; }
 .entering .chips { margin-top: auto; }
 .keys { display: grid; grid-template-columns: repeat(3, 1fr); padding-top: 10px; }
 .keys button { height: clamp(44px, 7.4vh, 62px); font-size: calc(26px + .5 * var(--more)); font-weight: 700; text-align: center; display: grid; place-items: center; border-radius: 15px; transition: background .15s; }
-.keys button:active { background: var(--panel-2); transition: none; }
+.keys button:active { background: var(--panel-2); opacity: 1; transition: none; }
 .entering .foot { margin-top: 0; padding-top: 8px; }
 
 /* ---------- on its way ---------- */
@@ -510,7 +513,7 @@ button.short:active { opacity: .7; }
 .state:has(> h2:first-child) { margin-top: 0; }
 .state:empty { display: none; }
 #only .looking:not(:empty) { margin-top: 6px; }
-.field { display: block; width: 100%; padding: 14px 16px; border: 0; border-radius: 15px; background: var(--card); font-size: 1rem; line-height: 1.42; resize: none; outline: none; }
+.field { display: block; width: 100%; padding: 14px 16px; border: 0; border-radius: 15px; background: var(--card); font-size: max(16px, 1rem); line-height: 1.42; resize: none; outline: none; }
 .field:focus { box-shadow: inset 0 0 0 2.5px var(--ink); }
 .field::placeholder { color: var(--faint); opacity: 1; }
 /* A field with its button inside. */
@@ -520,20 +523,25 @@ button.short:active { opacity: .7; }
 .ask #scan { right: auto; left: 8px; display: flex; align-items: center; gap: 6px; }
 /* How far it has got, in the corner of the field. */
 .counted .field { padding-bottom: 36px; }
-/* With the keyboard below it there is room for three lines, or the words that are proposed would lie behind that. */
-:root[data-keys] .counted .field { max-height: calc(4.26rem + 50px); overflow-y: auto; }
+/* With the keyboard below it there is room for four lines and no advice, or the words that are proposed would lie behind that.
+   The lines are pushed up in the field then, so the number stands above it instead of on them. */
+:root[data-keys] .counted .field { max-height: calc(5.68rem + 28px); padding-bottom: 14px; overflow-y: auto; }
+:root[data-keys] .counted > .said { right: 4px; bottom: calc(100% + 6px); background: none; }
+:root[data-keys] .screen:has(.counted) > .sub { display: none; }
 :root[data-keys] .screen .foot { padding-bottom: 12px; }
 .counted > .said { position: absolute; right: 16px; bottom: 10px; padding-left: 10px; background: var(--card); }
 #near:not(:empty) { margin-top: 10px; }
 .find { display: flex; border-radius: 15px; background: var(--panel); color: var(--grey); }
 .find label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-left: 14px; }
 .find:focus-within { box-shadow: inset 0 0 0 2.5px var(--ink); }
-.find input { flex: 1; min-width: 0; height: 48px; text-overflow: ellipsis; border: 0; background: none; outline: none; color: var(--ink); -webkit-appearance: none; appearance: none; }
+/* An iPhone enlarges the whole page when a field with smaller letters is tapped. */
+.find input { flex: 1; min-width: 0; height: 48px; font-size: max(16px, 1rem); text-overflow: ellipsis; border: 0; background: none; outline: none; color: var(--ink); -webkit-appearance: none; appearance: none; }
 .find input::-webkit-search-cancel-button { display: none; }
 .find input::placeholder { color: var(--grey); opacity: 1; }
 .find button { width: 48px; display: grid; place-items: center; }
 .find button[hidden] { display: none; }
 .find button span { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--grey); color: var(--panel); }
+.find button:active { opacity: 1; }
 .find button:active span { background: var(--ink); }
 .shelf { display: flex; justify-content: space-between; gap: 12px; font-size: .8824rem; font-weight: 800; color: var(--grey); margin: 20px 4px 8px; }
 .shelf span { padding-right: 12px; font-size: .8235rem; font-weight: 600; }
@@ -545,16 +553,22 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 @keyframes written { from { transform: scaleX(0); } }
 
 /* ---------- on top ---------- */
-.over { position: fixed; inset: 0; z-index: 10; }
+.over { position: fixed; inset: var(--inset) 0 var(--inset) calc(2 * var(--shift)); z-index: 10; }
 /* What lies below stays where it is, whoever pushes at it. */
 :root:has(> body > .over:not(.leaving)) { overflow: hidden; padding-right: var(--bar); }
 .shade { position: absolute; inset: 0; background: var(--shade); animation: fade .2s both; }
-.sheet { --ground: var(--bg); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--vh) - 40px - var(--keys)); overflow: hidden; background: var(--ground); border-radius: 24px 24px 0 0; animation: rise .32s cubic-bezier(.2, .9, .25, 1) both; transition: translate .2s var(--quick); }
+.sheet { --ground: var(--bg); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--room) - var(--above)); overflow: hidden; background: var(--ground); border-radius: 24px 24px 0 0; animation: rise .32s cubic-bezier(.2, .9, .25, 1) both; transition: translate .2s var(--quick); }
 :root[data-theme='dark'] .sheet { --ground: #171516; }
 .sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
-.sheet.tall { height: calc(var(--vh) - 40px - var(--keys)); }
+/* As high as it may be, see above. */
+.sheet.tall { height: var(--vh); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 2px; background: var(--ground); }
 .stays .chips { margin: 10px 0 6px; }
+/* While a name is typed on a phone, what is found counts more than the question and the shelves. */
+:root[data-keys] .sheet.tall .stays > :is(h2, #kinds) { display: none; }
+:root[data-keys] .sheet.tall .find { margin-right: 46px; }
+/* The field lies where the question was, right below the edge that a sheet is pulled down by. */
+:root[data-keys] .sheet.tall .grab { height: 28px; }
 .over.leaving { pointer-events: none; }
 .leaving .shade { animation: unfade .2s both; }
 .leaving .sheet { animation: sink .2s cubic-bezier(.5, 0, .9, .4) both; }
@@ -571,10 +585,14 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 :root:not([data-text]) .sheet .inner > h2:first-child + :is(.sub, .said) { margin-top: -6px; }
 .sheet .group + .group { margin-top: 12px; }
 .sheet .foot { margin-top: 20px; padding: 0; }
+/* On a low phone, what a sheet is there for stays in sight, too. Where something is to be read first, the button comes after it. */
+.sheet .foot.stick { bottom: calc(-18px - var(--bottom)); margin-block: 0 calc(-18px - var(--bottom)); padding: 20px var(--side) calc(18px + var(--bottom)); background: linear-gradient(transparent, var(--ground) 20px); }
 .sheet .big { margin-bottom: 14px; font-size: calc(38px + .7 * var(--more)); line-height: 1.1; font-weight: 900; letter-spacing: -.02em; }
 .sheet .big > span { display: block; font-size: calc(1em * var(--fit, 1)); white-space: nowrap; }
 .sheet .big small { display: block; margin-top: 6px; font-size: .8824rem; font-weight: 700; letter-spacing: -.012em; }
-#toast { position: fixed; left: 50%; bottom: calc(20px + var(--bottom) + var(--keys)); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100% - 32px); padding: 14px 18px; border-radius: 15px; background: var(--ink); color: var(--bg); font-weight: 700; font-size: .8824rem; transform: translate(-50%, 24px); opacity: 0; pointer-events: none; transition: transform .25s, opacity .25s; }
+/* At the upper edge: below, it would lie on the buttons, and look like one of them. */
+#toast { position: fixed; left: calc(50% + var(--shift)); top: calc(var(--top) + var(--inset) + 8px); z-index: 20; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(calc(100% - 32px), 390px); min-height: 44px; padding: 10px 18px; border-radius: 22px; background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px #0b0b0c40; font-weight: 700; font-size: .8824rem; line-height: 1.35; transform: translate(-50%, -24px); opacity: 0; pointer-events: none; transition: transform .25s var(--quick), opacity .25s; }
+#toast > .i:first-child { box-sizing: border-box; width: 22px; height: 22px; margin-left: -6px; padding: 4px; border-radius: 50%; background: var(--mine); color: var(--on-mine); }
 #toast.up { transform: translate(-50%, 0); opacity: 1; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes unfade { to { opacity: 0; } }
@@ -588,15 +606,15 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
 .screen.back { animation: behind .24s cubic-bezier(.2, .8, .2, 1) both; }
 .swap { animation: swap .32s cubic-bezier(.2, .8, .2, 1) both; }
 
-/* Low phones, and phones where Telegram's own bar takes its share. */
-@media (max-height: 760px) {
+/* Low phones, and phones where Telegram's own bar takes its share. In a wide window the frame takes 44 pixels. */
+@media (max-height: 760px), (min-width: 700px) and (max-height: 804px) {
   .gotten .disc { --s: 72px; }
   .gotten .with { margin-bottom: 12px; }
   .gotten .with > .tick { width: 28px; height: 28px; }
   /* The one that matters stays in sight; "not now" comes with the end of the screen. */
-  .foot.stick:not(.whole):has(> .bare:last-child) { bottom: calc(var(--keys) - 56px); }
+  .foot.stick:not(.whole):has(> .bare:last-child) { bottom: calc(var(--keys) + var(--inset) - 56px); }
 }
-@media (max-height: 700px) {
+@media (max-height: 700px), (min-width: 700px) and (max-height: 744px) {
   .hero { padding: 6px 0 16px; }
   .leg { min-height: 92px; padding-block: 6px 8px; }
   .leg .figure { font-size: calc((32px + .8 * var(--more)) * var(--fit, 1)); }
@@ -763,5 +781,53 @@ pre.log { margin: 12px 0 0; padding: 14px; border-radius: 15px; background: var(
   .switch::after, .line li.done::before, .places i.on:not(.me), .legend i.on:not(.me), .dots i.on { background: CanvasText; }
   [aria-checked='true'] > .switch, .line li.now::before { background: Highlight; }
 }
-/* On a computer the app is one column with air around it. */
+
+/* ---------- a wide window ---------- */
+/* One column with air around it. */
 @media (min-width: 600px) { html, body { background: var(--panel); } #app { box-shadow: 0 0 0 1px var(--line); } }
+/* Where there is room to spare, the app keeps the shape of a phone. Its screens go on scrolling with the page, below a
+   frame that is so wide that it covers all that lies around it. Inside Telegram the window is Telegram's own. */
+@media (min-width: 700px) and (min-height: 640px) {
+  :root:not([data-in]) { --inset: max(22px, (100dvh - 900px) / 2); --vh: calc(100dvh - 2 * var(--inset)); --top: 8px; --around: #0b0b0c; scrollbar-width: none; }
+  :root:not([data-in]), :root:not([data-in]) body { background: var(--around); }
+  :root:not([data-in]) body { padding-left: calc(2 * var(--shift)); }
+  :root:not([data-in]) #app { margin-block: var(--inset); box-shadow: none; }
+  :root:not([data-in]) body::before, :root:not([data-in]) body::after {
+    content: ''; position: fixed; z-index: 30; pointer-events: none; inset: calc(var(--inset) - var(--out)) calc(50% - 215px - var(--out) - var(--shift)) calc(var(--inset) - var(--out)) calc(50% - 215px - var(--out) + var(--shift)); border-radius: calc(40px + var(--out));
+  }
+  :root:not([data-in]) body::before { --out: 0px; box-shadow: 0 0 0 9px #050506, 0 0 0 200vmax var(--around); }
+  /* Its edge catches the light, like all black glass here. */
+  :root:not([data-in]) body::after { --out: 11px; --dull: #4a4a50; border: 1.5px solid transparent; background: conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+}
+/* With a mouse, whatever can be pressed says so before it is. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.pill, .act, .chip, .link, .lang, .apart, button.token):not(:disabled, :active):hover { opacity: .86; }
+  :is(.round, .keys button):not(:active):hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+  .over-sum .round:not(:active):hover { background: color-mix(in srgb, var(--on-mine) 8%, transparent); }
+  :is(.group > button, button.card):not(:active):hover { background: color-mix(in srgb, var(--panel) 30%, var(--card)); }
+}
+/* Text on a computer is read from further away than on a phone, and is a little smaller there on every page. */
+@media (min-width: 700px) and (min-height: 640px) and (pointer: fine) { :root:not([data-in]) { font-size: 100%; } }
+#desk { display: none; }
+@media (min-width: 1080px) and (min-height: 640px) {
+  :root:not([data-in]) { --shift: min(200px, 12.5vw); }
+  #desk { --ring: #fff; display: block; position: fixed; inset: 0; z-index: 31; pointer-events: none; color: #f7f1f1; }
+  #desk .beside { position: absolute; left: calc(50% + var(--shift) - 655px); top: 50%; translate: 0 -50%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 18px; width: 350px; }
+  #desk .beside > a { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 8px; min-height: 44px; margin-left: -4px; font-weight: 800; color: inherit; text-decoration: none; pointer-events: auto; }
+  #desk [lang] { display: none; }
+  :root:not([lang='ko']) #desk [lang='en'], :root[lang='ko'] #desk [lang='ko'] { display: contents; }
+  #desk h2 { grid-column: 1 / -1; margin: 22px 0 14px; font-size: 2.875rem; line-height: 1.06; font-weight: 900; letter-spacing: -.034em; }
+  #desk p { grid-column: 1 / -1; font-size: 1.0625rem; line-height: 1.45; color: #bdb4b5; }
+  #desk b { grid-area: 4 / 2; font-size: .9375rem; line-height: 1.4; }
+  #desk .code { grid-area: 4 / 1; width: 124px; margin-top: 32px; padding: 14px; border-radius: 20px; background: #fff; }
+  #desk b { margin-top: 32px; }
+  #desk .code svg { display: block; width: 100%; height: auto; }
+  /* Whoever is to send money to a code in the app must not see a second one. */
+  :root:has(.qr) #desk :is(.code, b) { visibility: hidden; }
+  /* The light and the coins of the web page. */
+  #desk .glow { position: absolute; inset: 0 0 0 calc(50% + var(--shift) + 245px); background: radial-gradient(96% 60% at 108% 4%, #b9d6d1 0, #6fa19f 15%, #245058 34%, #2c2450 54%, #10090f 74%, #0b0b0c00 96%); }
+  #desk .disc { position: absolute; }
+  #desk .disc:nth-child(1) { --s: 104px; left: 34%; top: 16%; rotate: 14deg; }
+  #desk .disc:nth-child(2) { --s: 60px; left: 12%; top: 43%; rotate: -10deg; }
+  #desk .disc:nth-child(3) { --s: 82px; left: 52%; top: 66%; rotate: -14deg; }
+}

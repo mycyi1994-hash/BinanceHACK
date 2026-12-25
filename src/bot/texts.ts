@@ -45,7 +45,7 @@ const tells = (sentence: string, { symbol }: Coin) =>
   /\d/.test(sentence) || (['en', 'ko'] as const).flatMap((lang) => [symbol, coinOf(symbol, lang).short, coinOf(symbol, lang).name]).some((name) => sentence.toLowerCase().includes(name.toLowerCase()));
 /** What was taken out of the memory still lies on a disk that takes no changes. */
 const NOT_ERASED: Record<Lang, string> = {
-  en: 'My disk does not take the change at the moment, so an older copy still lies there. I try again every minute until it is gone.',
+  en: 'My disk does not take the change at the moment, so an older copy is still there. I try again every minute until it is gone.',
   ko: '지금 제 디스크에 쓸 수가 없어서 예전 사본이 아직 남아 있습니다. 지워질 때까지 1분마다 다시 해 보겠습니다.',
 };
 /** What to do when somebody else knows the words of an account. `old`: they may be those of an earlier one. */
@@ -98,7 +98,7 @@ const en = {
     approve: 'Approve', approveOnPhone: 'Approve in my wallet', cancel: 'Cancel', again: 'Try again',
     words: 'Write down my 24 words', moveIn: 'Move it into my hidden account', openDeposit: 'Open the deposit screen', openSend: 'Open the send screen',
     eyeOnPhone: 'Open in my wallet', search: 'Find my address', publicRecord: 'Public record', chart: 'Chart',
-    sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', buyNow: 'Buy now', onceMore: 'Buy once more', stopPlan: 'Stop these buys',
+    sellAll: 'Sell all', sellHalf: 'Sell half', keep: 'Keep it', skip: 'Skip this time', buyNow: 'Buy now', onceMore: 'Buy once more', stopPlan: 'Delete this schedule',
     alertMe: 'Alert me instead', newAlert: '+ New alert', newPlan: '+ New scheduled buy',
     memes: 'Memecoins', stocks: 'Stocks', coins: 'Coins', all: 'All', most: 'Nearly all', tradeList: 'What can I trade?',
     changeLimit: 'Change my limits', lines: 'When a coin falls or rises', perTrade: 'Per buy', perDay: 'Per day', fall: 'When it falls', rise: 'When it rises', noLimit: 'No limit', off: 'Off',
@@ -132,7 +132,7 @@ const en = {
   /** Above the card of the order that is shown again then. */
   weekPassed: '⏩ <b>A week has passed</b>, in practice only.\n\n',
   practiceToppedUp: (money: number) => `You now have ${held.cash(money)} pretend USDT.`,
-  practiceOff: 'Practice is off. Your practice money stays where it is: send <code>practice</code> to go back.',
+  practiceOff: 'Practice is off. Your pretend money stays where it is: send <code>practice</code> to go back.',
   accountOpen:
     '✅ <b>Your account is open (step 1 of 3)</b>\n\n' +
     'The key that moves money is on this phone and nowhere else. I hold view-only keys. They show me everything that happens in this account, so I can warn you in time, but I can never spend your money.\n\n' +
@@ -154,7 +154,7 @@ const en = {
     '<b>What you can type</b>\n\n' +
     '<code>buy $10 PEPE</code>: for 10 USDT\n' +
     '<code>sell half PEPE</code>\n' +
-    '<code>sell half PEPE at 2x</code>: I ask you when it is there\n' +
+    '<code>sell half PEPE at 2x</code>: I will ask you when the price is there\n' +
     '<code>alert BNB above 1000</code>\n' +
     '<code>buy $5 BNB every day at 9</code>\n\n' +
     'Or just a word: <code>balance</code>, <code>others see</code>, <code>deposit</code>, <code>send</code>, <code>limits</code>, <code>coins</code>, <code>practice</code>\n\n' +
@@ -164,7 +164,7 @@ const en = {
     '\n\n<i>Unofficial and open source, not made by Anoma, AnomaPay, Binance or Telegram. The bot takes no fee; AnomaPay does.</i>',
   unclear: `I did not understand that.${TRY.en}`,
   /** One word, which may have been the name of a coin. */
-  noWord: (word: string) => `“${esc(word)}” is not a coin on AnomaPay’s list, and no word that I know.${TRY.en}`,
+  noWord: (word: string) => `“${esc(word)}” is not a coin on AnomaPay’s list, and not a word I know.${TRY.en}`,
   noAddress: (address: string, wallet: boolean) =>
     `${esc(address)} is not the address of a coin on AnomaPay’s list, so there is nothing to trade there.${wallet ? '\n\nIf it belongs to somebody you want to pay, open “Send” in your wallet and paste it.' : ''}`,
   noLink: 'I do not know the coin behind that link, so it is probably not on AnomaPay’s list. To be sure, type its name.',
@@ -226,9 +226,9 @@ const en = {
       'Your account from there does not open here. But you can send money from it to your AnomaPay address here (in the wallet’s settings), and a stranger sees nothing of that.',
     private:
       '<b>Can others tell that it was me?</b>\n\nNot from the public record. It shows which coin, how much and when, but not who.\n\nThey can still guess, for example when you trade right after your money came in. “What others see” tells you how easy that is.\n\n' +
-      'AnomaPay’s servers see each trade, but get no name. I see your balance and your trades, to warn you in time. Telegram could read this chat.',
+      'AnomaPay’s servers see each trade and your IP address, but get no name. I see your balance and your trades, to warn you in time. Telegram could read this chat.',
     wait:
-      '<b>Why wait, and how long?</b>\n\nEveryone can see your deposit and its time. A trade minutes later looks like yours. Once other users have come in between, it could be theirs, too. At the moment it takes two days to a week until that is hard to tell.\n\n' +
+      '<b>Why wait, and how long?</b>\n\nEveryone can see your deposit and its time. A trade minutes later looks like yours. Once other users have been active in between, it could be one of theirs, too. At the moment it takes two days to a week until that is hard to tell.\n\n' +
       'You wait once per deposit, not before every trade. You can also trade at once: then I say before you approve that it is easy to link to you.',
     safe:
       '<b>Can you take my money?</b>\n\nNo. The key that moves money is on your phone. I only have view-only keys: I can look, but not pay. I look because I could not warn you by myself otherwise. If you would rather not have that, use the wallet alone, in a browser. It still warns you before each trade.\n\n' +
@@ -237,11 +237,11 @@ const en = {
       '<b>What if I lose my phone?</b>\n\nYour 24 words bring everything back: open the wallet on a new phone and press “Restore with 24 words”. Without them nobody can do that, not even I.\n\n' +
       'You find them in the wallet’s settings. Write them on paper, and never type them into a chat.',
     cost:
-      '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT when we traded for real. The price can also be a little worse than the market’s. The wallet shows both before you approve. After that you get exactly what it says, or nothing is traded and your money stays.\n\n' +
-      'Your first deposit also needs about a cent of BNB.',
+      '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT when we traded for real. The price can also be a little worse than the market’s. The wallet shows both before you approve. After that you get what it says, at most half a percent less, or nothing is traded and your money stays.\n\n' +
+      'Your first deposit also costs a network fee: about a cent, in BNB.',
     time:
-      '<b>How long does a trade take?</b>\n\nAbout a minute. That is how long AnomaPay needs to hide who did it, so I am no tool for being first.\n\n' +
-      'You can close the wallet meanwhile. I tell you here when it is done.',
+      '<b>How long does a trade take?</b>\n\nAbout a minute. That is how long AnomaPay needs to hide who did it, so I am not for racing others to a coin.\n\n' +
+      'You can close the wallet meanwhile. I will tell you here when it is done.',
     where:
       '<b>Who can use it?</b>\n\nAdults (18+), for personal use, wherever AnomaPay serves. It does not serve the United States, for example. Practice works everywhere.\n\n' +
       'Nobody asks for a name, an email or papers.',
@@ -249,7 +249,7 @@ const en = {
       '<b>What if it all stops?</b>\n\nIf I stop: your money is in AnomaPay, not with me. Your 24 words open the same account in any browser, without me. Without them it would be out of reach, because inside Telegram only this bot can get at the key on your phone.\n\n' +
       'If AnomaPay stops: nobody can trade or take money out until it runs again. In November 2026 it froze accounts for a time while a fault was being repaired. Put in only what you can wait for.',
     stocks:
-      '<b>Are the stock tokens real shares?</b>\n\nNot the share itself: what you hold is a token. Anoma says that one real share lies behind each, kept by a custodian.\n\n' +
+      '<b>Are the stock tokens real shares?</b>\n\nNot the share itself: what you hold is a token. Anoma says that each is backed by one real share, kept by a custodian.\n\n' +
       'You buy and sell them here like any coin: for USDT, and without your address in the record.',
     advice:
       '<b>What should I buy?</b>\n\nThat is for you to decide. I give no advice, and I do not know where a price goes.\n\n' +
@@ -260,7 +260,7 @@ const en = {
   } as Record<Topic, string>,
   /** A question about a coin. Its price is all there is to say. */
   aboutCoin: (c: Coin, px: number | undefined) =>
-    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? 'No price at the moment' : `Price now ${price(px)} USDT`}\n\n${c.shelf === 'stock' ? 'A token, not the share itself. Anoma says that one real share lies behind each, kept by a custodian.\n\n' : ''}I can tell you the price, and when it moves. Whether it is worth buying is for you to decide.`,
+    `${c.emoji} <b>${title(c)}</b>\n${px === undefined ? 'No price at the moment' : `Price now ${price(px)} USDT`}\n\n${c.shelf === 'stock' ? 'A token, not the share itself. Anoma says that each is backed by one real share, kept by a custodian.\n\n' : ''}I can tell you the price, and when it moves. Whether it is worth buying is for you to decide.`,
 
   // ---------- choosing ----------
   list: (memes: string, stocks: string, coins: string) =>
@@ -321,15 +321,15 @@ const en = {
     sending: (what: string) => `Sending ${esc(what)}`,
     adding: (what: string) => `Moving ${esc(what)} into your hidden account`,
   },
-  lost: (step: string, minutes: number) =>
-    `⚠️ <b>No sign of it after ${minutes} minutes</b>\n${cover(step)}\n\nI treat it as not done and have stopped waiting. Your balance shows what you really have.`,
+  lost: (step: string, minutes: number, payment = false) =>
+    `⚠️ <b>No sign of it after ${minutes} minutes</b>\n${cover(step)}\n\n${payment ? 'It most likely did not go out. But a payment has no time limit and can still go out late, so look into the history in your wallet before you send it again.' : 'I treat it as not done and have stopped waiting. Your balance shows what you really have.'}`,
   done: (side: 'buy' | 'sell') => `✅ <b>Your ${side === 'buy' ? 'purchase' : 'sale'} is done</b>`,
   /** `change`: of a sale, against what the coins had cost. */
   receipt: (r: RecordLine, change?: number) => cover(swapOf(r) + (change === undefined ? '' : `, ${percent(change)} compared with what you paid`)),
   /** After the first purchase: that somebody watches it from now on. How far it may fall or rise until then. */
   watched: (fall: number | null, rise: number | null) => {
     const line = [fall !== null && `falls ${fall}%`, rise !== null && `rises ${rise}%`].filter(Boolean).join(' or ');
-    return line && `\n\n🔔 I tell you when it ${line}.`;
+    return line && `\n\n🔔 I will tell you when it ${line}.`;
   },
   /** `fee`: without it the numbers would not add up. */
   cashLeft: (fee: string, money: number) => `\nAnomaPay fee: ${cover(fee)}\nLeft to spend: ${cover(have(money))}`,
@@ -350,7 +350,7 @@ const en = {
   /** `moved`: the person has moved it in from the deposit address. Else it may have come from another AnomaPay account, and then nobody sees it. */
   arrived: (n: number, total: number, first: boolean, moved: boolean) =>
     `💵 <b>Now in your hidden account</b>\n${cover(USDT(n) + (Math.abs(total - n) < 0.01 ? '' : `. You have ${have(total)} to spend.`))}\n\n` +
-    `👁️ ${moved ? 'A stranger can see that this money came in. If you trade right away, that trade is' : 'If it came from an ordinary address, a stranger can see that. A trade right away is then'} easy to link to you. After two days to a week it gets hard.` +
+    `👁️ ${moved ? 'A stranger can see that this money came in. If you trade right away, that trade is' : 'If it came from an ordinary address, a stranger can see that. A trade right away is then'} easy to link to you. After two days to a week it is hard to tell.` +
     (first ? '\n\n<b>Last of 3 steps:</b> your first trade. Shall I tell you when you are better hidden?' : ''),
   arrivedCoin: (what: string, known: 'price' | 'name' | 'nothing') =>
     `📥 <b>${known === 'nothing' ? 'An unknown coin' : 'A coin'} has arrived</b>\n${cover(cap(esc(what)))}\n\n` +
@@ -360,15 +360,15 @@ const en = {
   leftUnasked: (what: string) =>
     `⚠️ <b>Did you send this money?</b>\n\n${cover(cap(esc(what)))} left your hidden account, and your wallet did not tell me about it. If you sent it yourself, all is well.\n\n<b>If not, somebody else knows your 24 words. Move your money now.</b>\n${MOVE_AWAY.en()}`,
   waiting: (n: number) =>
-    `📥 <b>Your deposit has arrived</b>\n\n${cover(USDT(n))} is still at your deposit address, where everyone can see it. The next screen moves it into your hidden account.`,
+    `📥 <b>Your deposit has arrived</b>\n\n${cover(USDT(n))} is still at your deposit address, where everyone can see it. Move it into your hidden account on the next screen.`,
   /** `first`: nothing has ever come in, so that address still has to pay for its one permission. */
   deposit: (first: boolean) =>
     '➕ <b>Deposit</b>\n\n' +
     '1. Open the deposit screen. Your deposit address is only there. Never trust one that is written in a chat.\n' +
     `2. Send USDT to it on <b>BNB Chain (BEP20)</b>, best straight from an exchange.${first ? ' <b>The first time only</b>, send a tiny bit of BNB there too: the network fee takes about a cent of it.' : ''}\n` +
-    '3. I tell you here when it has arrived. One tap in the wallet then moves it into your hidden account.\n\n' +
+    '3. I will tell you here when it has arrived. One tap in the wallet then moves it into your hidden account.\n\n' +
     '👁️ <b>To hide well</b>\n' +
-    '• Send it from an exchange. Then only the exchange knows whose address this is. From a wallet that people know, everyone sees that it put money in.\n' +
+    '• Send it from an exchange. Then no stranger can tell whose address this is. The exchange can. If it comes from a wallet that people know, everyone sees that this wallet put money in.\n' +
     '• Let it rest for two days to a week before you trade. That is once per deposit, not before every trade.\n\n' +
     'A stranger can see the deposit itself. Your trades after it carry no address.',
   depositPractice: 'In practice you get pretend money instead of making a deposit. In a real account, the deposit screen would open here.',
@@ -395,7 +395,7 @@ const en = {
   eye: {
     ...SHARED.en.eye,
     /** Below "Trader: hidden", where a trade that is done can be linked all the same. */
-    but: (answer: string) => `But ${answer[0].toLowerCase()}${answer.slice(1)}`,
+    but: (answer: string) => `Even so: ${answer[0].toLowerCase()}${answer.slice(1)}`,
     title: '👁️ <b>What others see</b>',
     nothing: 'Nothing about you is public yet.',
     /** `records`: how many hidden records of others the answer rests on. */
@@ -427,12 +427,12 @@ const en = {
   },
   /** `days`: about how long until there are enough others. `order`: one was put off with it. */
   waitCrowdSet: (days: number | undefined, order: boolean) =>
-    `🔔 <b>I will tell you</b>\n\nI wait until enough other users have used AnomaPay.${days === undefined ? ' How long that takes cannot be said right now.' : ` At a guess, that takes ${SHARED.en.span(days)}.`} Then I let up to 12 more hours pass, so that nobody can work out when I told you.${order ? '\n\nI bring your order back then.' : ''}`,
+    `🔔 <b>I will tell you when you are better hidden</b>\n\nI wait until enough other users have used AnomaPay.${days === undefined ? ' How long that takes cannot be said right now.' : ` At a guess, that takes ${SHARED.en.span(days)}.`} After that I will wait up to 12 more hours, so that nobody can work out when I told you.${order ? '\n\nI will bring your order back then.' : ''}`,
   notWaiting: 'All right. I am not waiting any more.',
   /** `well`: there are so many that the time gives nothing away. Else `days`: about how long that takes from now. `putOff`: the order that waited for this. */
   goodMoment: (others: number, well: boolean, days: number | undefined, putOff: string | undefined) =>
     `👁️ <b>You are ${well ? 'well' : 'better'} hidden now</b>\n\nSince your money came in, other users have made ${stepsEn(others)}. ` +
-    (well ? 'Going by the time, a trade is hard to link to you now.' : `If you trade now, a stranger could still narrow it down to a few people. ${days === undefined ? 'The longer you wait, the harder it gets.' : `It gets hard in ${SHARED.en.span(days)}, at a guess.`}`) +
+    (well ? 'Going by the time, a trade is hard to link to you now.' : `If you trade now, a stranger could still narrow it down to a few people. ${days === undefined ? 'The longer you wait, the harder it gets.' : `It should be hard to tell in ${SHARED.en.span(days)}.`}`) +
     (putOff ? `\n\nThe order you put off: ${cover(putOff)}` : ''),
 
   /** They wait to be better hidden, and for a day nobody could say how many others there are. */
@@ -467,7 +467,7 @@ const en = {
   /** What somebody wants to do later, in few words, and as a question. */
   later: SHARED.en.later,
   laterAsk: (wish: Later) => `${cap(en.later(wish))}?`,
-  laterSet: (wish: Later) => `When it is there, I ask you: <b>${en.laterAsk(wish)}</b>\nNothing is traded until you approve.`,
+  laterSet: (wish: Later) => `When the price is there, I will ask you: <b>${en.laterAsk(wish)}</b>\nNothing is traded until you approve.`,
   laterDue: (c: Coin, target: number, now: number, change: number, wish: Later) =>
     `🔔 <b>${esc(coinLabel(c))} reached ${price(target)} USDT</b>\n\nNow ${price(now)} USDT, ${percent(change)} since you asked.\n\n${cover(en.laterAsk(wish))} Nothing is ${wish.side === 'buy' ? 'bought' : 'sold'} until you approve.`,
   /** A price stays away, so nobody watches what they asked for. */
@@ -477,7 +477,7 @@ const en = {
 
   when: SHARED.en.when,
   plans: (lines: string[]) =>
-    `🗓️ <b>Scheduled buys</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap one below to stop it.` : 'None yet.'}\n\nTo add one, type <code>buy $5 BNB every day at 9</code> or <code>buy $20 Tesla every Monday at 8pm</code>.\n\nI only ask. Every buy still needs your approval.`,
+    `🗓️ <b>Scheduled buys</b>\n\n${lines.length ? `${lines.join('\n')}\n\nTap one below to delete it.` : 'None yet.'}\n\nTo add one, type <code>buy $5 BNB every day at 9</code> or <code>buy $20 Tesla every Monday at 8pm</code>.\n\nI only ask. Every buy still needs your approval.`,
   planLine: (c: Coin, n: number, when: string) => `${c.emoji} ${USDT(n)} of ${esc(coinLabel(c))}, ${when}`,
   /** The same on a button. */
   planShort: (c: Coin, n: number, p: PlanTime) =>
@@ -493,13 +493,13 @@ const en = {
   planSkipped: 'Skipped. I will ask again next time.',
   planGoing: 'This scheduled buy is already on its way. I will tell you here when it is done.',
   planDone: (when: string) => `This scheduled buy is already done: ${when}. I will ask again next time.`,
-  planStopped: 'Stopped. I will not ask for this one again.',
-  tooManyPlans: (most: number) => `I keep up to ${most} scheduled buys. Please stop one first.`,
+  planStopped: 'Deleted. I will not ask for this one again.',
+  tooManyPlans: (most: number) => `I keep up to ${most} scheduled buys. Please delete one first.`,
 
   // ---------- limits ----------
   limit: (n: number | null) => (n === null ? 'no limit' : USDT(n)),
   settings: (r: { trade: string; day: string; fall: string; rise: string; covered: boolean }) =>
-    `⚙️ <b>Settings</b>\n\nMost per buy: ${r.trade}\nMost per day: ${r.day}\nTell me when a coin falls: ${r.fall}\nTell me when a coin rises: ${r.rise}\nCover coins and amounts: ${r.covered ? 'on' : 'off'}\n\nI take no order above your limits. If you buy in the wallet itself, it asks you once more.\n\nCovered: what I send by myself shows coins and amounts only after a tap, so that nobody reads them on your lock screen. Price alerts are not covered.`,
+    `⚙️ <b>Settings</b>\n\nMaximum per buy: ${r.trade}\nMaximum per day: ${r.day}\nAlert when a coin you bought falls: ${r.fall}\nAlert when a coin you bought rises: ${r.rise}\nCover coins and amounts: ${r.covered ? 'on' : 'off'}\n\nI take no order above your limits. If you buy in the wallet itself, it asks you once more.\n\nCovered: what I send by myself shows coins and amounts only after a tap, so that nobody reads them on your lock screen. Price alerts are not covered.`,
   /** Below the first message in which something is covered. */
   covered: '<i>I cover coins and amounts, so that nobody reads them on your lock screen. Tap to see them. You can change this in the settings.</i>',
   offWord: 'off',
@@ -528,7 +528,7 @@ const en = {
 
   // ---------- the bot's own page in Telegram ----------
   profile: {
-    short: 'Trade on BNB Chain without your address on it. The record shows the trade, not who made it. Unofficial, open source.',
+    short: 'Trade on BNB Chain without showing your address. Everyone sees the trade, not who made it. Unofficial, open source.',
     about:
       'Everyone sees the trade. Not who made it.\n\n' +
       '• Trades run inside AnomaPay, so the public record never says who traded\n' +
@@ -555,17 +555,17 @@ const ko: Words = {
     approve: '승인', approveOnPhone: '지갑에서 승인하기', cancel: '취소', again: '다시 해 보기',
     words: '24개 단어 적어 두기', moveIn: '비공개 계좌로 옮기기', openDeposit: '입금 화면 열기', openSend: '보내기 화면 열기',
     eyeOnPhone: '지갑에서 보기', search: '내 주소 찾아보기', publicRecord: '공개 기록', chart: '차트',
-    sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', buyNow: '지금 사기', onceMore: '한 번 더 사기', stopPlan: '예약 지우기',
+    sellAll: '전부 판매', sellHalf: '절반 판매', keep: '그냥 두기', skip: '이번은 건너뛰기', buyNow: '지금 구매', onceMore: '한 번 더 구매', stopPlan: '예약 지우기',
     alertMe: '사지 말고 알림만', newAlert: '+ 알림 추가', newPlan: '+ 예약 추가',
     memes: '밈코인', stocks: '주식 토큰', coins: '코인', all: '전부', most: '거의 전부', tradeList: '살 수 있는 것 보기',
     changeLimit: '한도 바꾸기', lines: '내릴 때·오를 때 알림', perTrade: '한 번에', perDay: '하루에', fall: '내릴 때', rise: '오를 때', noLimit: '제한 없음', off: '끄기',
     cover: '금액 가리기', uncover: '금액 그대로 보이기',
-    stopWaiting: '기다리지 않기', waitMore: '그때 다시 알려 주기', putOff: '미뤄 둔 주문 열기', notNow: '지금은 안 함',
-    wasMe: '제가 보냈습니다', notMe: '제가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요', up: (pct) => `${pct}% 오르면`, down: (pct) => `${pct}% 내리면`,
+    stopWaiting: '기다리지 않기', waitMore: '그때 다시 알림 받기', putOff: '미뤄 둔 주문 열기', notNow: '지금은 안 함',
+    wasMe: '내가 보냈습니다', notMe: '내가 한 것이 아닙니다', forget: '모두 지우기', myData: '내 정보 지우기', yes: '네, 맞습니다', no: '아니요', up: (pct) => `${pct}% 오르면`, down: (pct) => `${pct}% 내리면`,
     claudeNow: 'Claude에게 묻기', claudeNo: '묻지 않기', claudeOn: 'Claude 도움 켜기', claudeOff: 'Claude 도움 끄기',
     questions: '자주 묻는 것', moreQuestions: '다른 질문', history: '거래 내역 열기',
   },
-  buyFor: (n) => `${USDT(n)}어치 사기`,
+  buyFor: (n) => `${USDT(n)}어치 구매`,
   planFor: (n) => `${USDT(n)}로 예약하기`,
   practiceTag: '🧪 <i>연습</i>\n\n',
 
@@ -583,9 +583,9 @@ const ko: Words = {
     '🧪 <b>연습을 시작합니다</b>\n\n' +
     `가짜 돈 ${held.cash(money)} USDT가 있습니다. 가격은 진짜이고 돈은 가짜라서, 실제로는 아무것도 사고팔지 않습니다.\n\n` +
     '코인을 누르면 살 수 있습니다. <code>페페 10달러 사</code>라고 보내도 됩니다.',
-  weekPassed: '⏩ <b>일주일이 지났습니다.</b> 연습에서만 그렇습니다.\n\n',
+  weekPassed: '⏩ <b>일주일을 건너뛰었습니다.</b> 연습에서만 됩니다.\n\n',
   practiceToppedUp: (money) => `가짜 돈이 ${held.cash(money)} USDT가 됐습니다.`,
-  practiceOff: '연습을 끝냈습니다. 연습 돈은 그대로 두었습니다. <code>연습</code>이라고 보내면 돌아갑니다.',
+  practiceOff: '연습을 끝냈습니다. 가짜 돈은 그대로 두었습니다. <code>연습</code>이라고 보내면 돌아갑니다.',
   accountOpen:
     '✅ <b>계좌가 생겼습니다 (3단계 중 1단계)</b>\n\n' +
     '돈을 움직이는 열쇠는 이 폰에만 있습니다. 제가 가진 것은 보기 전용 열쇠입니다. 이 계좌에서 일어나는 일을 전부 보고 제때 알려 드릴 수 있지만, 돈을 움직일 수는 없습니다.\n\n' +
@@ -673,20 +673,20 @@ const ko: Words = {
       '<b>AnomaPay 앱이 있는데, 이 봇은 무엇이 다른가요?</b>\n\n그 앱에서도 비공개로 거래할 수 있습니다. 여기서는 승인하기 전에, 누가 했는지 남이 얼마나 쉽게 알 수 있는지와 어떻게 하면 더 잘 숨는지도 알려 드립니다. 비공개 계좌의 잔고를 지켜보다가 먼저 말을 걸고, 주문은 채팅 한 줄이면 됩니다.\n\n' +
       '거기서 쓰던 계좌를 여기서 열 수는 없습니다. 대신 그 계좌에서 이 지갑의 AnomaPay 주소(지갑 설정에 있습니다)로 돈을 보낼 수 있습니다. 남에게는 보이지 않습니다.',
     private:
-      '<b>누가 했는지 정말 안 보이나요?</b>\n\n공개 기록에는 안 보입니다. 어떤 코인을 얼마나 언제 거래했는지만 남습니다.\n\n그래도 짐작은 할 수 있습니다. 돈이 들어온 직후에 거래하면 그렇습니다. 얼마나 쉬운지는 “남이 보는 것”에서 알려 드립니다.\n\n' +
-      'AnomaPay 서버는 거래를 하나하나 보지만 이름은 모릅니다. 저는 제때 알려 드리려고 잔고와 거래를 봅니다. 텔레그램은 이 채팅을 볼 수 있습니다.',
+      '<b>누가 했는지 정말 안 보이나요?</b>\n\n공개 기록에는 안 보입니다. 어떤 코인을 얼마나 언제 거래했는지만 남습니다.\n\n그래도 짐작은 할 수 있습니다. 돈이 들어온 직후에 거래하면 특히 쉽습니다. 얼마나 쉬운지는 “남이 보는 것”에서 알려 드립니다.\n\n' +
+      'AnomaPay 서버는 거래를 하나하나 보고 IP 주소도 보지만, 이름은 모릅니다. 저는 제때 알려 드리려고 잔고와 거래를 봅니다. 텔레그램은 이 채팅을 볼 수 있습니다.',
     wait:
-      '<b>왜, 얼마나 기다리나요?</b>\n\n입금은 시각까지 누구나 봅니다. 몇 분 뒤에 거래하면 같은 사람으로 보입니다. 그사이 다른 이용자들이 끼어들면, 그들의 거래일 수도 있게 됩니다. 지금은 이틀에서 일주일쯤 지나면 누가 했는지 알기 어려워집니다.\n\n' +
+      '<b>왜, 얼마나 기다리나요?</b>\n\n입금은 시각까지 누구나 봅니다. 몇 분 뒤에 거래하면 같은 사람으로 보입니다. 그사이 다른 이용자들의 거래가 많아지면 누구 것인지 알기 어려워집니다. 지금은 이틀에서 일주일쯤 걸립니다.\n\n' +
       '입금할 때마다 한 번이면 되고, 거래할 때마다 기다리지는 않습니다. 바로 거래할 수도 있습니다. 그러면 누가 했는지 남이 쉽게 알 수 있다고, 승인하기 전에 말해 드립니다.',
     safe:
       '<b>봇이 돈을 가져갈 수 있나요?</b>\n\n아니요. 돈을 움직이는 열쇠는 폰에 있습니다. 저에게는 보기 전용 열쇠만 있어서, 볼 수는 있어도 보낼 수는 없습니다. 보지 않으면 제가 먼저 알려 드릴 수도 없습니다. 그것도 싫으시면 브라우저에서 지갑만 쓰세요. 거래하기 전의 경고는 그대로 나옵니다.\n\n' +
-      '그래도 아주 적은 돈으로 시작하세요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 누가 제 서버에 침입하면, 다음에 여기서 지갑을 열 때 가짜 지갑을 보여 주고 돈을 가져갈 수도 있습니다.',
+      '그래도 아주 적은 돈으로 시작하세요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 누가 제 서버에 침입하면, 다음에 여기서 지갑을 열 때 조작된 지갑을 보여 주고 돈을 가져갈 수도 있습니다.',
     words:
       '<b>폰을 잃어버리면요?</b>\n\n24개 단어가 있으면 전부 되찾습니다. 새 폰에서 지갑을 열고 “24개 단어로 되찾기”를 누르세요. 단어가 없으면 저도, 다른 누구도 되찾아 드릴 수 없습니다.\n\n' +
       '단어는 지갑 설정에 있습니다. 종이에 적어 두고, 채팅에는 절대 적지 마세요.',
     cost:
-      '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 지갑에 나옵니다. 승인한 뒤에는 화면에 나온 만큼 받거나, 아니면 거래가 안 되고 돈은 그대로입니다.\n\n' +
-      '처음 입금할 때는 BNB도 1센트어치쯤 필요합니다.',
+      '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 지갑에 나옵니다. 승인하면 화면에 나온 만큼 받습니다. 0.5%까지는 적을 수 있고, 거래가 안 되면 돈은 그대로입니다.\n\n' +
+      '처음 입금할 때는 네트워크 수수료도 듭니다. BNB로 1센트어치쯤입니다.',
     time:
       '<b>거래는 얼마나 걸리나요?</b>\n\n1분쯤 걸립니다. AnomaPay가 누가 했는지 가리는 데 걸리는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다.\n\n' +
       '그동안 지갑을 닫아도 됩니다. 끝나면 여기로 알려 드립니다.',
@@ -695,7 +695,7 @@ const ko: Words = {
       '이름도, 이메일도, 신분증도 묻지 않습니다.',
     gone:
       '<b>서비스가 멈추면요?</b>\n\n제가 멈추면: 돈은 제가 아니라 AnomaPay 안에 있습니다. 24개 단어가 있으면 저 없이도 아무 브라우저에서나 같은 계좌를 엽니다. 단어가 없으면 돈을 꺼낼 수 없습니다. 텔레그램 안에서는 이 봇만 폰에 있는 열쇠를 꺼낼 수 있기 때문입니다.\n\n' +
-      'AnomaPay가 멈추면: 다시 돌 때까지는 아무도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치는 동안 한동안 계좌를 멈춘 일이 있었습니다. 기다릴 수 있는 돈만 넣으세요.',
+      'AnomaPay가 멈추면: 다시 돌 때까지는 아무도 거래하거나 돈을 뺄 수 없습니다. 2026년 11월에는 고장을 고치느라 한동안 계좌를 멈춘 일이 있었습니다. 기다릴 수 있는 돈만 넣으세요.',
     stocks:
       '<b>주식 토큰은 진짜 주식인가요?</b>\n\n주식 그 자체는 아니고, 갖게 되는 것은 토큰입니다. Anoma의 설명으로는 토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다.\n\n' +
       '여기서는 다른 코인처럼 USDT로 사고팝니다. 공개 기록에 주소가 남지 않는 것도 같습니다.',
@@ -732,9 +732,9 @@ const ko: Words = {
   notHeld: (c) => `${title(c)}: 가지고 있지 않습니다.`,
 
   buyCard: (c, spend, expected, px, onPhone) =>
-    `<b>${USDT(spend)}로 ${title(c)} 구매</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 삽니다. ${MINUTES}분 안에 하시면 됩니다.`,
+    `<b>${USDT(spend)}로 ${title(c)} 구매</b>\n\n${c.emoji} 약 ${some(expected, c)}\n가격 ${price(px)} USDT\n\n${onPhone ? '지갑에서 ' : ''}승인하기 전에는 사지 않습니다. ${MINUTES}분 동안 승인할 수 있습니다.`,
   sellCard: (c, units, share, expected, change, onPhone) =>
-    `<b>${title(c)} ${share >= 1 ? '전부' : `${partOf(share)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n구매가보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하셔야 팝니다. ${MINUTES}분 안에 하시면 됩니다.`,
+    `<b>${title(c)} ${share >= 1 ? '전부' : `${partOf(share)}%`} 판매</b>\n\n${c.emoji} ${some(units, c)}${share >= 1 ? '' : ' (딱 떨어지게)'}\n💵 약 ${USDT(expected)}${change === undefined ? '' : `\n구매가보다 ${percent(change)}`}\n\n${onPhone ? '지갑에서 ' : ''}승인하기 전에는 팔지 않습니다. ${MINUTES}분 동안 승인할 수 있습니다.`,
   paused: 'AnomaPay가 지금 BNB Chain 서비스를 멈춰 두었습니다. 돈은 그대로 있습니다. 나중에 다시 해 주세요.',
   noPrice: (c, since) => (since ? `${title(c)}: ${since}부터 가격이 들어오지 않습니다. 나중에 다시 해 주세요.` : `${title(c)} 가격을 지금 가져오지 못했습니다. 잠시 뒤 다시 해 주세요.`),
   crumb: (c) => `${title(c)}: 가진 것이 AnomaPay 수수료(0.03 USDT쯤)만큼도 안 됩니다. 거래해도 남는 것이 없습니다.`,
@@ -762,8 +762,8 @@ const ko: Words = {
     sending: (what) => `${esc(what)} 보내기`,
     adding: (what) => `비공개 계좌로 ${esc(what)} 옮기기`,
   },
-  lost: (step, minutes) =>
-    `⚠️ <b>${minutes}분이 지나도 확인되지 않습니다</b>\n${cover(step)}\n\n안 된 것으로 보고 그만 기다립니다. 실제로 가진 것은 잔고에서 볼 수 있습니다.`,
+  lost: (step, minutes, payment = false) =>
+    `⚠️ <b>${minutes}분이 지나도 확인되지 않습니다</b>\n${cover(step)}\n\n${payment ? '나가지 않았을 가능성이 큽니다. 하지만 송금에는 시간 제한이 없어 늦게라도 나갈 수 있습니다. 다시 보내기 전에 지갑의 거래 내역을 먼저 확인해 주세요.' : '안 된 것으로 보고 그만 기다립니다. 실제로 가진 것은 잔고에서 볼 수 있습니다.'}`,
   done: (side) => `✅ <b>${side === 'buy' ? '구매' : '판매'}가 끝났습니다</b>`,
   receipt: (r, change) => cover(swapOf(r) + (change === undefined ? '' : `, 구매가보다 ${percent(change)}`)),
   watched: (fall, rise) => {
@@ -772,10 +772,10 @@ const ko: Words = {
   },
   cashLeft: (fee, money) => `\nAnomaPay 수수료 ${cover(fee)}\n남은 돈 ${cover(have(money))}`,
   inPublic: (practice, first = false, still = '') => `\n\n👁️ ${practice ? '진짜 거래였다면 남이 볼 것' : '남이 보는 것'}\n<blockquote>코인, 금액, 시각: 누구나 볼 수 있음\n거래한 사람: ${bar('가려짐')}${first ? '\n보통 봇이었다면: 내 지갑 주소' : ''}</blockquote>${still}${first && practice ? `\n<i>${SHARED.ko.shortened}</i>` : ''}`,
-  chartNote: '<i>차트를 열면, 이 코인을 본 IP 주소를 DexScreener가 알게 됩니다.</i>',
-  recordNote: '<i>공개 기록을 열면, 이 거래를 본 IP 주소를 BscScan이 알게 됩니다.</i>',
-  elsewhere: (side, r) => `❓ <b>${side === 'buy' ? '구매' : '판매'}가 끝났습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
-  swapped: (r) => `❓ <b>코인을 바꿨습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
+  chartNote: '<i>차트를 열면 DexScreener가 IP 주소와 어떤 코인을 봤는지 알게 됩니다.</i>',
+  recordNote: '<i>공개 기록을 열면 BscScan이 IP 주소와 어떤 거래를 봤는지 알게 됩니다.</i>',
+  elsewhere: (side, r) => `❓ <b>제가 모르는 ${side === 'buy' ? '구매' : '판매'}가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
+  swapped: (r) => `❓ <b>제가 모르는 거래가 있었습니다. 직접 하셨나요?</b>\n${cover(swapOf(r))} (수수료 포함)\n\n${ko.notThroughMe}`,
   notThroughMe: '저를 거치지 않고 이 계좌로 한 거래입니다. 다른 기기에서 하셨을 수 있습니다. 직접 하셨다면 괜찮습니다. <b>아니라면 바로 아래 버튼을 누르세요.</b>',
   wasMe: '알겠습니다. 계속 지켜보겠습니다.',
   notMe: `⚠️ <b>그렇다면 누군가 24개 단어를 알아낸 것입니다. 지금 돈을 옮기세요.</b>\n\n${MOVE_AWAY.ko()}`,
@@ -798,7 +798,7 @@ const ko: Words = {
     `2. 거래소에서 그 주소로 USDT를 <b>BNB Chain(BEP20)</b>으로 보내세요.${first ? ' <b>처음 한 번만</b> BNB도 아주 조금 보내세요. 네트워크 수수료로 1센트어치쯤 씁니다.' : ''}\n` +
     '3. 도착하면 여기로 알려 드립니다. 그때 지갑에서 한 번 누르면 비공개 계좌로 옮겨집니다.\n\n' +
     '👁️ <b>잘 숨으려면</b>\n' +
-    '• 거래소에서 바로 보내세요. 그러면 이 주소가 누구 것인지 그 거래소만 압니다. 남이 아는 지갑에서 보내면, 그 지갑이 돈을 넣은 것을 누구나 봅니다.\n' +
+    '• 거래소에서 바로 보내세요. 그러면 이 주소가 누구 것인지 남이 알 수 없습니다. 거래소는 압니다. 남이 아는 지갑에서 보내면, 그 지갑이 돈을 넣은 것을 누구나 봅니다.\n' +
     '• 이틀에서 일주일쯤 두었다가 거래하세요. 거래할 때마다가 아니라 입금할 때마다 한 번입니다.\n\n' +
     '입금한 것까지는 남에게 보입니다. 그다음 거래에는 주소가 남지 않습니다.',
   depositPractice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에서 입금 화면이 열립니다.',
@@ -844,18 +844,18 @@ const ko: Words = {
       (found
         ? `🔎 <b>공개 기록에 주소가 있습니다</b>\n\n있어서는 안 되는 일입니다. 마지막 거래를 누가 했는지 누구나 알 수 있습니다. 거래를 멈추고 알려 주세요.\n${REPORT.replace('https://', '')}`
         : '🔎 <b>공개 기록에 주소가 없습니다</b>\n\n마지막 거래의 공개 기록을 전부 읽었지만 입금 주소는 없었습니다.') +
-      '\n\n기록은 공개 서버에서 받았습니다. 그 서버는 누군가 이 거래를 봤다는 것만 알고, 누구인지는 모릅니다. 직접 열면 어느 IP 주소에서 봤는지 BscScan이 알게 됩니다.',
+      '\n\n기록은 공개 서버에서 받았습니다. 그 서버는 누군가 이 거래를 봤다는 것만 알고, 누구인지는 모릅니다. 직접 열면 BscScan이 IP 주소를 알게 됩니다.',
     silent: '🔎 <b>지금은 찾아볼 수 없습니다</b>\n\n답하는 공개 서버가 없습니다. 잠시 뒤 다시 눌러 주세요.',
   },
   waitCrowdSet: (days, order) =>
     `🔔 <b>더 잘 숨을 때 알려 드리겠습니다</b>\n\n다른 이용자들이 AnomaPay를 충분히 쓸 때까지 기다립니다. ${days === undefined ? '얼마나 걸릴지는 지금 알 수 없습니다.' : `어림잡아 ${SHARED.ko.span(days)} 걸립니다.`} 그 뒤로도 길게는 12시간을 더 둡니다. 언제 알렸는지 남이 계산해 낼 수 없게 하려는 것입니다.${order ? '\n\n그때 이 주문을 다시 가져오겠습니다.' : ''}`,
   notWaiting: '알겠습니다. 기다리지 않겠습니다.',
   goodMoment: (others, well, days, putOff) =>
-    `👁️ <b>${well ? '이제 잘 숨습니다' : '전보다 잘 숨습니다'}</b>\n\n돈이 들어온 뒤로 다른 이용자들의 입금, 송금, 거래가 ${countOf(others)}건쯤 있었습니다. ` +
-    (well ? '지금 거래하면 시각만으로는 누가 했는지 알기 어렵습니다.' : `지금 거래하면 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다. ${days === undefined ? '기다릴수록 어려워집니다.' : `어림잡아 ${SHARED.ko.span(days)} 더 지나면 알기 어려워집니다.`}`) +
+    `👁️ <b>${well ? '이제 잘 숨을 수 있습니다' : '전보다 잘 숨을 수 있습니다'}</b>\n\n돈이 들어온 뒤로 다른 이용자들의 입금, 송금, 거래가 ${countOf(others)}건쯤 있었습니다. ` +
+    (well ? '지금 거래하면 시각만으로는 누가 했는지 알기 어렵습니다.' : `지금 거래하면 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다. ${days === undefined ? '기다릴수록 어려워집니다.' : `${SHARED.ko.span(days)} 더 지나면 남이 알기 어려워질 것입니다.`}`) +
     (putOff ? `\n\n미뤄 둔 주문: ${cover(putOff)}` : ''),
   noCount: (since) =>
-    `👁️ <b>숨기 좋은 때를 지금은 알 수 없습니다</b>\n\n${since}부터 답하는 공개 서버가 없어서, 다른 이용자들이 얼마나 썼는지 셀 수 없습니다. 계속 확인하고, 알게 되면 알려 드리겠습니다.\n\n기다리지 않으실 거라면, 입금한 뒤 되도록 오래 있다가 거래하세요. 한 시간보다 하루가 훨씬 낫습니다.`,
+    `👁️ <b>숨기 좋은 때를 지금은 알 수 없습니다</b>\n\n${since}부터 답하는 공개 서버가 없어서, 다른 이용자가 얼마나 있었는지 셀 수 없습니다. 계속 확인하고, 알게 되면 알려 드리겠습니다.\n\n기다리지 않으실 거라면, 입금한 뒤 되도록 오래 있다가 거래하세요. 한 시간보다 하루가 훨씬 낫습니다.`,
 
   late: (when) => `<i>${when}에 있었던 일입니다. 이제야 알려 드립니다.</i>`,
   stop: (c, change, cost, value, line) =>
@@ -874,7 +874,7 @@ const ko: Words = {
   alertSet: (line, now, change) => `${line}\n\n지금 ${price(now)} USDT. ${size(change) === '0%' ? '거의 다 왔습니다.' : `${size(change)} 더 ${change > 0 ? '올라야' : '내려야'} 합니다.`}`,
   ofCost: (pct, when) => ` 구매가보다 ${pct}% ${when === 'above' ? '높은' : '낮은'} 가격입니다.`,
   alertPassed: (c, now) => `${title(c)}: 이미 그 가격입니다. 지금 ${price(now)} USDT입니다.`,
-  alertFar: (c, target, now) => `${c.emoji} <b>${title(c)}</b>\n\n지금 가격은 ${price(now)} USDT인데, ${price(target)} USDT는 많이 떨어져 있습니다. 이 가격이 맞나요?`,
+  alertFar: (c, target, now) => `${c.emoji} <b>${title(c)}</b>\n\n지금 가격은 ${price(now)} USDT라 차이가 큽니다. ${price(target)} USDT가 맞나요?`,
   untraded: '\n\n지금은 AnomaPay에서 이 코인을 거래할 수 없습니다.',
   alertHit: (c, target, now, change) => `🔔 <b>${esc(coinLabel(c))}, ${price(target)} USDT에 닿았습니다</b>\n\n지금 ${price(now)} USDT, 알림을 건 뒤로 ${percent(change)}.\n\n아무것도 거래하지 않았습니다.`,
   later: SHARED.ko.later,
@@ -892,8 +892,8 @@ const ko: Words = {
   planLine: (c, n, when) => `${c.emoji} ${esc(coinLabel(c))} ${USDT(n)}어치, ${when}`,
   planShort: (c, n, p) => `${onButton(c)} ${USDT(n)}, ${p.every === 'day' ? '매일' : p.every === 'week' ? DAYS_KO[p.weekday ?? 1] : `${p.monthday ?? 1}일`} ${pad(p.hour)}:${pad(p.minute)}`,
   planSet: (line, next, zone, note) =>
-    `🗓️ <b>때가 되면 물어보겠습니다</b>\n\n${line}\n첫 번째: ${next}부터 한 시간 안${zone ? ` (${esc(zone)})` : ''}${note}\n\n살 때마다 승인이 필요합니다.\n\n👁️ 늘 같은 때에 같은 금액을 사면 한 사람이 사는 것임을 남이 알아챌 수 있습니다. 그래서 물어보는 시각을 매번 바꿉니다. 금액도 가끔 바꿔 보세요.`,
-  countInUtc: '\n\n지갑을 한 번 열기 전까지는 UTC로 셉니다. 그 뒤로는 계신 곳의 시간으로 셉니다.',
+    `🗓️ <b>때가 되면 물어보겠습니다</b>\n\n${line}\n첫 번째: ${next}부터 한 시간 안${zone ? ` (${esc(zone)})` : ''}${note}\n\n살 때마다 승인이 필요합니다.\n\n👁️ 늘 같은 때에 같은 금액만큼 사면, 모두 같은 사람의 거래라는 것을 남이 알아챌 수 있습니다. 그래서 물어보는 시각을 매번 바꿉니다. 금액도 가끔 바꿔 보세요.`,
+  countInUtc: '\n\n지갑을 한 번 열기 전까지는 세계 표준시(UTC)로 셉니다. 한국 시간보다 9시간 늦습니다. 그 뒤로는 계신 곳의 시간으로 셉니다.',
   planDue: (c, n, when, px) =>
     `🗓️ <b>예약한 구매 시간입니다</b>\n${cover(`${c.emoji} ${title(c)} ${USDT(n)}어치${px === undefined ? '' : `, 지금 가격 ${price(px)} USDT`}`)}\n${when}\n\n승인하기 전에는 아무것도 사지 않습니다.`,
   planUntraded: (line) => `🗓️ <b>예약한 구매 시간인데 지금은 살 수 없습니다</b>\n${cover(line)}\n\n지금은 AnomaPay에서 이 코인을 거래할 수 없습니다. 다음 예약 때 다시 물어보겠습니다.`,
@@ -906,7 +906,7 @@ const ko: Words = {
 
   limit: (n) => (n === null ? '제한 없음' : USDT(n)),
   settings: (r) =>
-    `⚙️ <b>설정</b>\n\n한 번에 최대: ${r.trade}\n하루에 최대: ${r.day}\n코인이 내리면 알림: ${r.fall}\n코인이 오르면 알림: ${r.rise}\n코인과 금액 가리기: ${r.covered ? '켜짐' : '꺼짐'}\n\n한도를 넘는 주문은 받지 않습니다. 지갑에서 직접 살 때는 한 번 더 묻습니다.\n\n가리기: 제가 먼저 보내는 소식의 코인과 금액은 눌러야 보입니다. 잠긴 화면에서 남이 읽지 못하게 하려는 것입니다. 가격 알림은 가리지 않습니다.`,
+    `⚙️ <b>설정</b>\n\n한 번에 최대: ${r.trade}\n하루에 최대: ${r.day}\n산 코인이 내리면 알림: ${r.fall}\n산 코인이 오르면 알림: ${r.rise}\n코인과 금액 가리기: ${r.covered ? '켜짐' : '꺼짐'}\n\n한도를 넘는 주문은 받지 않습니다. 지갑에서 직접 살 때는 한 번 더 묻습니다.\n\n가리기: 제가 먼저 보내는 소식의 코인과 금액은 눌러야 보입니다. 잠긴 화면에서 남이 읽지 못하게 하려는 것입니다. 가격 알림은 가리지 않습니다.`,
   covered: '<i>잠긴 화면에서 남이 읽지 못하도록 코인과 금액을 가렸습니다. 누르면 보입니다. 설정에서 바꿀 수 있습니다.</i>',
   offWord: '꺼짐',
   ruleAsk: {

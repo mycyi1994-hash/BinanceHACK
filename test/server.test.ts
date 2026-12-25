@@ -441,7 +441,7 @@ describe('mini app server', () => {
     const order = await ordered(83, 'buy 10 pepe');
     expect((await call(83, 'wait', { order })).body.waiting).toBe(true);
     expect(store.order(order)!.status).toBe('cancelled');
-    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, text: expect.stringContaining('I will tell you</b>') }] });
+    expect(sent.at(-1)).toMatchObject({ userId: 83, replies: [{ replaces: order, text: expect.stringContaining('I will tell you when you are better hidden</b>') }] });
     // An order of somebody else, one that is on its way or none at all: only the wish itself counts.
     const going = await ordered(83, 'buy 10 pepe');
     await take(83, going);

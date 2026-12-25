@@ -30,16 +30,24 @@ const KEYBOARD_PX = 100;
 export function clearOfKeyboard(): void {
   const view = window.visualViewport;
   if (!view) return;
+  /** How high the window is without a keyboard. Turned on its side, it is another one. On a computer a lower window is only that. */
+  let full = { width: 0, height: 0 };
+  const finger = window.matchMedia('(pointer: coarse)');
   const look = () => {
+    const { innerWidth: width, innerHeight: height } = window;
+    if (width !== full.width || height > full.height || !finger.matches) full = { width, height };
     // Enlarged with two fingers, the window shows less of the page as well.
     const typing = view.scale < 1.01 && !!document.activeElement?.matches('input:not([inputmode=none]), textarea');
-    const hidden = Math.round(window.innerHeight - view.offsetTop - view.height);
-    const up = typing && hidden > KEYBOARD_PX;
+    // It lies over the window, or the app around the page has made the window shorter for it.
+    const up = typing && full.height - view.height > KEYBOARD_PX;
     document.documentElement.toggleAttribute('data-keys', up);
-    document.documentElement.style.setProperty('--keys', `${up ? hidden : 0}px`);
+    document.documentElement.style.setProperty('--keys', `${up ? Math.max(0, Math.round(height - view.offsetTop - view.height)) : 0}px`);
   };
   view.addEventListener('resize', look);
   view.addEventListener('scroll', look);
+  // Where the app around the page makes the page shorter as well, only the window says so.
+  window.addEventListener('resize', look);
+  look();
 }
 /** Nothing more is to be typed: the keyboard goes, and what it lay over can be read. On a computer whoever goes by keyboard stays in the field. */
 export function closeKeyboard(field: HTMLElement): void {
