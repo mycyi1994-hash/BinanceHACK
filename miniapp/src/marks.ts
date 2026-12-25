@@ -169,11 +169,19 @@ export function layOnTop(strip: HTMLButtonElement): void {
 /** What somebody hears of a part of the page: a bar says its own word. */
 const heard = (e: Element): string =>
   (e.getAttribute('aria-label') ?? [...e.childNodes].map((n) => (n instanceof Element ? ` ${heard(n)} ` : n.textContent)).join('')).replace(/\s+/g, ' ').trim();
+let said: ReturnType<typeof setTimeout> | undefined;
+/** Says something to those who listen. Once it is heard it goes again: it would be read out once more at the end of the page, and an amount in it may be covered by then. */
+export function aloud(words: string): void {
+  const box = document.getElementById('aloud')!;
+  clearTimeout(said);
+  box.textContent = words;
+  if (words) said = setTimeout(() => (box.textContent = ''), 5000);
+}
 /** Whoever listens is on the strip of the other page after a press, so the one that lies on top now is read out: its name, all that it says, and who. */
 export function sayFront(both: HTMLElement): void {
   const [same, strip] = both.children[Number(both.dataset.at)].children;
   const [names, who] = strip.children;
-  document.getElementById('aloud')!.textContent = [...[...same.children].map(heard), `${heard(names.children[0])} ${heard(who)}`].join('. ');
+  aloud([...[...same.children].map(heard), `${heard(names.children[0])} ${heard(who)}`].join('. '));
 }
 
 /** What the app is known by: a speech bubble, and in it a line that nobody can read. */

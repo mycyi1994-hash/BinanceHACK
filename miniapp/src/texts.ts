@@ -299,7 +299,7 @@ const en = {
     met: (day: string) => `You have sent there before (${day}).`, unmet: 'This phone has no record of sending there. Compare the whole address, not only its ends.', unmetHidden: 'This phone has no record of sending there. Check that it is the right one.',
   },
   records: {
-    head: 'History', empty: 'Nothing has happened here yet.', in: 'Received', out: 'Sent', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`,
+    head: 'History', empty: 'Nothing has happened here yet.', in: 'Received', out: 'Sent', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`, came: (coin: string) => `Received ${coin}`, went: (coin: string) => `Sent ${coin}`,
     withFee: 'with fee', fee: 'AnomaPay fee', took: 'Took', seconds: (s: number) => `${s} s`, tookIn: 'Took (s)', onRecord: 'Public record', copyAll: 'Copy as a table', copied: 'Copied. Paste it into a spreadsheet.', mine: 'This list is not public. This phone makes it with your keys.', mineAndBot: 'This list is not public. This phone makes it with your keys, and the bot can do the same with its view-only keys.', pretend: 'All of this is practice. None of it is on the public record.',
     pay: 'Paid', sent: 'Sent', kindInHidden: 'This came from another AnomaPay account. Others cannot see it.', kindIn: 'If it came from an ordinary address, everyone can see that address and the amount.', kindOut: 'If it went to an ordinary address, everyone can see that address and the amount.',
   },
@@ -699,7 +699,7 @@ const ko: PhoneWords = {
     met: (day) => `전에도 이 주소로 보냈습니다(${day}).`, unmet: '이 폰에는 이 주소로 보낸 기록이 없습니다. 앞뒤만 보지 말고 전부 비교하세요.', unmetHidden: '이 폰에는 이 주소로 보낸 기록이 없습니다. 맞는 주소인지 확인하세요.',
   },
   records: {
-    head: '거래 내역', empty: '아직 아무 일도 없었습니다.', in: '입금', out: '송금', bought: (coin) => `${coin} 구매`, sold: (coin) => `${coin} 판매`,
+    head: '거래 내역', empty: '아직 아무 일도 없었습니다.', in: '입금', out: '송금', bought: (coin) => `${coin} 구매`, sold: (coin) => `${coin} 판매`, came: (coin) => `${coin} 입금`, went: (coin) => `${coin} 송금`,
     withFee: '수수료 포함', fee: 'AnomaPay 수수료', took: '걸린 시간', seconds: (s) => `${s}초`, tookIn: '걸린 시간 (초)', onRecord: '공개 기록', copyAll: '표로 복사', copied: '복사했습니다. 스프레드시트에 붙여 넣으세요.', mine: '이 목록은 공개되지 않습니다. 이 폰이 내 열쇠로 만든 것입니다.', mineAndBot: '이 목록은 공개되지 않습니다. 이 폰이 내 열쇠로 만든 것이고, 봇도 보기 전용 열쇠로 같은 목록을 만들 수 있습니다.', pretend: '모두 연습이라 공개 기록에는 없습니다.',
     pay: '낸 것', sent: '보낸 것', kindInHidden: '다른 AnomaPay 계좌에서 온 돈입니다. 남에게는 보이지 않습니다.', kindIn: '보통 주소에서 왔다면 그 주소와 금액이 누구에게나 보입니다.', kindOut: '보통 주소로 갔다면 그 주소와 금액이 누구에게나 보입니다.',
   },
