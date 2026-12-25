@@ -5,6 +5,7 @@ import { type Screen, back, go, needsArrow, readOut, restart, show } from '../na
 import { openWallet, setWordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
+import { closeKeyboard } from '../touch';
 import { bound, esc, fit, grow, icon, pill, remark, sentences, topRow } from '../ui';
 import { deposit } from './deposit';
 import { home } from './home';
@@ -132,6 +133,7 @@ export function restore(): Screen {
       // A slip is named as soon as the word is finished, not after all 24.
       help(typed);
       page.el<HTMLButtonElement>('go').disabled = n !== 24;
+      if (n === 24 && wordsToSeed(typed)) closeKeyboard(field);
     };
     field.addEventListener('input', count);
     count();

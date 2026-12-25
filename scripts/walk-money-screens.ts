@@ -86,7 +86,9 @@ const moved = (was: number[][], is: number[][]): string =>
 
 /** What colour something is to the eye. The styles know colours only by name, and a wrong name would turn a warning into praise. */
 const tint = (p: any, what: string, of: 'color' | 'backgroundColor' = 'color'): Promise<string> =>
-  p.locator(what).first().evaluate((e: Element, of: 'color' | 'backgroundColor') => {
+  p.locator(what).first().evaluate(async (e: Element, of: 'color' | 'backgroundColor') => {
+    // Not while it is still changing from one into another.
+    await Promise.allSettled(e.getAnimations().map((a) => a.finished));
     const [r, g, b] = getComputedStyle(e)[of].match(/[\d.]+/g)!.map(Number);
     return Math.max(r, g, b) < 70 ? 'black' : r > 1.6 * g && r > 1.6 * b ? 'red' : g > 200 && b < 130 ? 'lime' : g > r && g > b ? 'green' : r > b && g > b ? 'amber' : `${r} ${g} ${b}`;
   }, of);
@@ -1644,8 +1646,98 @@ const acts: Record<string, () => Promise<void>> = {
     await q.unroute(script);
     await q.locator('#again').click();
     await q.locator('#open').waitFor();
+    // A browser that cannot read the app, or that has no WebAssembly, as an iPhone in Lockdown Mode: there it is no use to load it again.
+    const old = newOne();
+    const o = await stage.phone(old);
+    await o.route('**/src/main.ts*', (r: any) => r.fulfill({ contentType: 'text/javascript', body: 'const (' }));
+    await o.goto(web);
+    await o.locator('.splash.old').waitFor();
+    const tooOld = await text(o);
+    await o.unroute('**/src/main.ts*');
+    await o.addInitScript({ content: 'delete globalThis.WebAssembly;' });
+    await visit(o);
+    await o.locator('.splash.old').waitFor();
+    check('a browser that is too old, or has a part switched off: it says so and what helps, and nothing of the connection', [tooOld, await text(o)].every((x) => /너무 오래됐거나 기능 일부가 꺼져/.test(x) && /iOS 16\.4/.test(x) && !/인터넷/.test(x)) && (await o.locator('.splash button').count()) === 0, tooOld);
     // The browser complains about what was taken from it here.
     for (const w of [world, inside]) w.errors.splice(0, Infinity, ...w.errors.filter((e) => !/ERR_FAILED/.test(e)));
+    old.errors.splice(0, Infinity, ...old.errors.filter((e) => !/SyntaxError|WebAssembly/.test(e)));
+  },
+
+  async 'on an iPhone'() {
+    // What Safari does otherwise, and with it every app there that shows a page, see walk/iphone.ts.
+    const KEYS = 336;
+    const p = await stage.phone(newOne(), { iphone: true, height: 690 });
+    await open(p);
+    await shows(p, '$54.00');
+    check('on an iPhone: the page listens to touches, or no button would look pressed there', (await p.evaluate('__listens.join()')).includes('touchstart'), await p.evaluate('__listens.join()'));
+
+    // A sheet: what lies below it stays where it is, and whoever has opened it is back there afterwards.
+    const at = () => p.evaluate(() => Math.round(scrollY));
+    /** How far the page has gone by that. Its coins lie further down than its beginning. */
+    const push = async () => {
+      const was = await at();
+      await p.mouse.move(195, 40);
+      await p.mouse.wheel(0, -300);
+      await pause(400);
+      return was - (await at());
+    };
+    await p.locator('[data-do=coin]').first().click();
+    await p.locator('.sheet').waitFor();
+    const below = await push();
+    await p.locator('#closesheet').click();
+    await p.locator('.over').waitFor({ state: 'detached' });
+    const place = await p.evaluate(() => (document.activeElement as HTMLElement).dataset.do ?? document.activeElement!.localName);
+    const free = await push();
+    check('on an iPhone: a sheet that is closed again leads back to the button that has opened it, and not to the top of the screen', place === 'coin', place);
+    check('a sheet: pushed at, the page below it does not move, and afterwards it does', below === 0 && free > 0, `${below}, then ${free}`);
+
+    // The keyboard lies over the lower half of the window, and nothing but `visualViewport` says so.
+    const keyboard = (up: boolean) => p.evaluate((px: number) => (window as any).__keyboard(px), up ? KEYS : 0);
+    const clear = (what: string) => p.locator(what).last().evaluate((e: Element, keys: number) => Math.round(innerHeight - keys - e.getBoundingClientRect().bottom), KEYS);
+    await visit(p);
+    await p.locator('[data-do=send]').click();
+    await p.locator('#to').click();
+    await keyboard(true);
+    await p.locator('#to').fill('0x1111');
+    await shot(p, 'keyboard-send');
+    const partly = await p.evaluate(() => document.activeElement!.id);
+    await p.locator('#to').fill('0x1111111111111111111111111111111111111111');
+    await until(() => p.evaluate(() => !document.documentElement.hasAttribute('data-keys')));
+    const said = await p.locator('#kind .fact').last().evaluate((e: Element) => innerHeight - e.getBoundingClientRect().bottom);
+    check('on an iPhone: with a whole address in the field the keyboard goes by itself, and what that address means can be read', partly === 'to' && said > 0 && (await clear('#next')) < 0, `${partly}, ${Math.round(said)}`);
+    await p.locator('#back').click();
+    await p.locator('[data-do=buy]').click();
+    await p.locator('#pick').click();
+    await p.locator('#find').click();
+    await keyboard(true);
+    await shot(p, 'keyboard-find');
+    // To the very end of the list.
+    await p.locator('.sheet [data-do=choose]').last().scrollIntoViewIfNeeded();
+    const last = await clear('.sheet [data-do=choose]');
+    check('on an iPhone: with the keyboard up, the last coin of the list can still be reached', last >= 0, String(last));
+    await keyboard(false);
+    const q = await stage.phone(newOne(), { iphone: true, height: 690 });
+    await visit(q);
+    await q.locator('#words').click();
+    // Always the same ones: of all orders of 24 words, one in 256 fits together by chance.
+    const right = seedToWords(Uint8Array.from({ length: 32 }, (_, i) => 7 * i + 1)).split(' ');
+    await q.locator('textarea#words').click();
+    await q.evaluate((px: number) => (window as any).__keyboard(px), KEYS);
+    // The right words, but the first two in each other's place: only the last look at all of them can tell.
+    const wrong = [right[1], right[0], ...right.slice(2)];
+    await q.locator('textarea#words').fill(`${wrong.slice(0, 23).join(' ')} des`);
+    await shot(q, 'keyboard-words');
+    const words = await q.locator('#near .chip').evaluateAll((all: Element[], keys: number) => all.map((e) => {
+      const { left, bottom, width } = e.getBoundingClientRect();
+      return bottom <= innerHeight - keys && document.elementFromPoint(left + width / 2, bottom - 4) === e ? 'free' : 'covered';
+    }), KEYS);
+    check('on an iPhone: with the keyboard up, the words that are proposed can be pressed, also behind 23 others', words.join() === 'free,free,free', words.join());
+    await q.locator('textarea#words').fill(wrong.join(' '));
+    const go = await q.locator('#go').evaluate((e: Element, keys: number) => Math.round(innerHeight - keys - e.getBoundingClientRect().bottom), KEYS);
+    const still = await q.evaluate(() => document.activeElement!.id);
+    check('on an iPhone: 24 words that do not fit together: the keyboard stays, and the button stands right above it', go >= 0 && go < 40 && still === 'words', `${go}, ${still}`);
+    await q.locator('textarea#words').fill(right.join(' '));
+    check('and when they do fit, the keyboard goes by itself', await until(() => q.evaluate(() => !document.documentElement.hasAttribute('data-keys')), 3_000));
   },
 
   async 'a phone whose clock is wrong'() {
@@ -2796,6 +2888,8 @@ const acts: Record<string, () => Promise<void>> = {
     await phone.locator('#approve').click();
     await phone.getByText('봇이 대답하지 않아 주문을 넘기지 않았습니다').waitFor();
     check('the bot does not answer at the yes: nothing is handed over, and the screen says so', world.submitted.length === 1 && store.order(o2.id)?.status === 'pending', (await text(phone)).slice(0, 160));
+    // The button rests for a moment before it means something else.
+    await phone.locator('#approve:not([disabled])').waitFor();
     await shot(phone, 'bot-away');
     world.away = false;
     await phone.getByRole('button', { name: '다시 하기' }).click();

@@ -5,6 +5,8 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://pay.v2.prod.heliax.app https://galileo.v2.prod.heliax.app https://bsc-rpc.publicnode.com https://bsc-dataseed.bnbchain.org https://bsc-dataseed1.binance.org https://bsc.rpc.sentio.xyz https://bsc.api.pocket.network https://api.dexscreener.com; base-uri 'none'; form-action 'none'; object-src 'none'" />
     <meta name="referrer" content="no-referrer" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- Or Safari makes a telephone number out of an address or an amount, and a press on it calls somebody. -->
+    <meta name="format-detection" content="telephone=no" />
     <meta name="theme-color" content="#f5ecec" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)" />
     <title>AnomaEASY</title>
@@ -18,25 +20,28 @@
       body { margin: 0 }
       .splash { display: grid; place-content: center; justify-items: center; gap: 20px; min-height: 100vh; min-height: 100dvh; padding: 24px; box-sizing: border-box; font: 500 16px/1.5 system-ui, sans-serif; text-align: center; word-break: keep-all }
       .splash p { max-width: 300px; margin: 0; visibility: hidden; animation: late 0s 12s forwards !important }
-      .splash.stuck p { animation: none !important; visibility: visible }
+      .splash:is(.stuck, .old) p { animation: none !important; visibility: visible }
+      .splash:not(.old) .old, .splash.old p:not(.old) { display: none }
       @keyframes late { to { visibility: visible } }
       #toast { opacity: 0 }
     </style>
     <noscript><style>.splash p { display: none } .splash noscript p { display: block; animation: none !important; visibility: visible }</style></noscript>
-    <script type="module" crossorigin src="./assets/index-DuleKdhP.js"></script>
+    <script type="module" crossorigin src="./assets/index-CUAeoqTb.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/preload-helper-Ct5FWWRu.js">
     <link rel="modulepreload" crossorigin href="./assets/opened-CxLJKLdE.js">
-    <link rel="modulepreload" crossorigin href="./assets/main-Q32pxsBS.js">
+    <link rel="modulepreload" crossorigin href="./assets/main-ohoiDuEJ.js">
     <link rel="modulepreload" crossorigin href="./assets/utils-CV4PQoMQ.js">
     <link rel="modulepreload" crossorigin href="./assets/withTimeout-9WgaC-J9.js">
     <link rel="modulepreload" crossorigin href="./assets/secp256k1-DbwR4vRR.js">
-    <link rel="preload" as="style" crossorigin href="./assets/main-Di_cKFFm.css">
+    <link rel="preload" as="style" crossorigin href="./assets/main-C1PizQGn.css">
   </head>
   <body>
     <main id="app">
       <div class="splash"><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><path d="M12 6h40a8 8 0 0 1 8 8v28a8 8 0 0 1-8 8H30L16 60V50h-4a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z" fill="#c4fc50" /><path class="mark" d="M17 22h30a5 5 0 0 1 5 5v2a5 5 0 0 1-5 5H17a5 5 0 0 1-5-5v-2a5 5 0 0 1 5-5z" fill="#131313" /></svg>
-        <p lang="en">This takes longer than usual. Check your connection, then close this screen and open it again.</p>
-        <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요.</p>
+        <p lang="en">This takes longer than usual. Check your connection, then close this screen and open it again. If that does not help, this browser may be too old.</p>
+        <p lang="ko">평소보다 오래 걸립니다. 인터넷을 확인하고, 화면을 닫았다가 다시 열어 주세요. 그래도 안 되면 브라우저가 너무 오래된 것일 수 있습니다.</p>
+        <p class="old" lang="en">This browser cannot open the app. It is too old, or a part of it is switched off. On an iPhone, update to iOS 16.4 or later. In Lockdown Mode, make an exception for this page or for Telegram.</p>
+        <p class="old" lang="ko">이 브라우저로는 앱을 열 수 없습니다. 너무 오래됐거나 기능 일부가 꺼져 있습니다. 아이폰이라면 iOS 16.4 이상으로 업데이트해 주세요. 잠금 모드라면 이 페이지나 텔레그램을 예외로 해 주세요.</p>
         <noscript><p lang="en">This wallet makes its keys on your own device, and for that it needs JavaScript. Please switch it on in this browser.</p><p lang="ko">이 지갑은 열쇠를 내 기기에서 만들기 때문에 자바스크립트가 필요합니다. 브라우저에서 켜 주세요.</p></noscript>
       </div>
     </main>

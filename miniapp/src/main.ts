@@ -22,6 +22,7 @@ import { findAccount, meet, ownLang, startPractising, stopPractising } from './s
 import { state } from './state';
 import './style.css';
 import { cutOff, followTheme, inTelegram, openFrame } from './telegram';
+import { clearOfKeyboard, pressAsElsewhere } from './touch';
 import { explain, raw } from './trouble';
 import { keepFitting } from './ui';
 
@@ -71,6 +72,8 @@ function followKey(e: StorageEvent): void {
 
 followTheme();
 keepFitting();
+pressAsElsewhere();
+clearOfKeyboard();
 openFrame(back);
 ownLang();
 whenForeign(() => end(otherBot));

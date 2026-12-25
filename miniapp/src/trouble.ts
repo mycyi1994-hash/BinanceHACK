@@ -106,7 +106,7 @@ export function aftermath(e: unknown, lang: Lang, practice: boolean): { money: s
   const { safe, there } = PHONE[lang].failed;
   const why = explain(e, lang);
   if (practice || unsettling(e)) return { money: '', why };
-  const sentences = why.split(/(?<=\.)\s+/);
+  const sentences = why.replace(/\.\s+/g, '.\n').split('\n');
   const own = sentences.find((s) => there.test(s));
   return { money: own ?? safe, why: sentences.filter((s) => s !== own).join(' ') };
 }

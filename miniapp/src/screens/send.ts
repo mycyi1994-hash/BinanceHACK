@@ -14,6 +14,7 @@ import type { Balances, Priced, Wanted } from '../purse';
 import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
+import { closeKeyboard } from '../touch';
 import { raw } from '../trouble';
 import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weekLater } from './answers';
@@ -86,6 +87,8 @@ export function send(first = CASH_SYMBOL): Screen {
         : to && facts(to.kind === 'wallet' ? [['eye', w.isOpen, w.isOpenSub], ['alert', w.exchange, w.exchangeSub], ['again', w.notBack, w.notBackSub]] : [['lock', w.isHidden, w.hiddenSub]]);
       page.fill('kind', no ? `<p class="hint below">${no}</p>` : about ? `<div class="stack">${about}</div>` : '');
       page.el<HTMLButtonElement>('next').disabled = !to;
+      // An address is as long as it is. What it means stands below the field, behind the keyboard.
+      if (to) closeKeyboard(field);
     };
     field.addEventListener('input', () => read());
     field.addEventListener('change', () => read(true));
@@ -98,10 +101,9 @@ export function send(first = CASH_SYMBOL): Screen {
         field.focus();
         return read();
       }
-      // Where the clipboard cannot be read, the field is ready for pasting by hand.
-      field.focus();
       const text = await navigator.clipboard?.readText?.().catch(() => '');
-      if (!text) return;
+      // Where the clipboard cannot be read, the field is ready for pasting by hand. Not before that: the keyboard would come up over the answer.
+      if (!text) return field.focus();
       field.value = text.trim();
       pasted = performance.now();
       read(true);
