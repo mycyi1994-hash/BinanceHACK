@@ -601,6 +601,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .questions summary, .else { gap: 12px; font-size: min(1.1176rem, 9vw); }
   .fine p + p { white-space: normal; }
   .keys button { flex: 1 0 auto; }
+  .chips { scroll-padding-inline: 12px; }
+  .chips.before { --before: 12px; }
+  .chips.after { --after: 12px; }
   .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; line-height: 1.2; }
   .row > div, .first .few > div { grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 50%), 1fr)); }
   tbody th { font-size: min(1.1765rem, 10vw); }
