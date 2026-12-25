@@ -134,9 +134,14 @@ for (const id of new Set(of('plan').map((n) => n.id as string))) {
   if (new Set(versions.map((n) => JSON.stringify(n.is))).size > 1) continue;
   const [chat, to] = [Number(id.split(' ')[0]), of('plan gone').find((n) => n.id === id)?.t ?? END];
   const asks = of('plan asked').filter((n) => n.id === id).map((n) => n.t);
+  /** When it began to rest, or went on. That is looked at once a minute. */
+  const turns = versions.filter((n, i) => i > 0 && n.on !== versions[i - 1].on).map((n) => n.t);
+  const rests = (t: number) => !versions.findLast((n) => n.t <= t)?.on;
+  for (const t of asks) if (rests(t) && !turns.some((at) => Math.abs(at - t) < 2 * MINUTE)) wrongly.push({ t, what: 'plan', chat, text: 'asked while it rests' });
   for (const t of dueTimes(versions[0].is, versions[0].t, to - HOUR - MINUTE)) {
     // An hour is how late it may be. Without prices or without Telegram it is not asked, but told of as missed.
     if (troubleOf(['telegram', 'prices'], t, t + HOUR) || away(chat, t, t + HOUR)) continue;
+    if (rests(t) || turns.some((at) => at > t - 2 * MINUTE && at < t + HOUR)) continue;
     asked++;
     const mine = asks.filter((a) => a >= t && a < t + HOUR + MINUTE);
     if (mine.length !== 1 && !(mine.length && killedBefore(mine.at(-1)!))) wrongly.push({ t, what: 'plan', chat, text: `asked ${mine.length} times: ${versions[0].is}` });

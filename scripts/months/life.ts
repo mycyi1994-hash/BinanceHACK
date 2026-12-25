@@ -112,10 +112,10 @@ const folk = people(world, rnd, tg, out, () => port, token);
 note('life', { no: world.life });
 
 const planned = new Map<string, string>();
-/** Looks what is planned, and what has become of it. */
+/** Looks what is planned, and what has become of it. What is planned in practice rests while its owner does not practise. */
 function look(): void {
-  const now = new Map<string, string>((store?.users() ?? []).flatMap((u) => (u.plans ?? []).map((p) => [`${u.id} ${p.id}`, JSON.stringify([p.every, p.hour, p.minute, p.weekday, p.monthday, u.tz])] as const)));
-  for (const [id, is] of now) if (planned.get(id) !== is) (planned.set(id, is), note('plan', { id, is: JSON.parse(is) }));
+  const now = new Map<string, string>((store?.users() ?? []).flatMap((u) => (u.plans ?? []).map((p) => [`${u.id} ${p.id}`, JSON.stringify({ is: [p.every, p.hour, p.minute, p.weekday, p.monthday, u.tz], on: Boolean(p.practice ? u.practice && u.practising : u.account) })] as const)));
+  for (const [id, how] of now) if (planned.get(id) !== how) (planned.set(id, how), note('plan', { id, ...JSON.parse(how) }));
   for (const id of planned.keys()) if (!now.has(id)) (planned.delete(id), note('plan gone', { id }));
 }
 function measure(): void {

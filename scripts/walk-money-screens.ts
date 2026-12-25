@@ -472,6 +472,19 @@ const acts: Record<string, () => Promise<void>> = {
     await slides();
     check('home: covered in the moment of leaving it, the amounts are not under the glass of the next screen either', !own.test(along) && !/\+1,000,000|−3\.8/.test(along), along.slice(0, 200));
     check('home: and the next one shows them again', off === 'slide off' && (await shows(p, '$54.00')) && /1,000,000/.test(await text(p)), off);
+    // A screen reader is told the sum a second after the screen has opened. In that very moment the glass slides over it.
+    await p.reload({ waitUntil: 'commit' });
+    const told: string = await p.evaluate(`new Promise((ok) => {
+      const look = () => {
+        if (!document.querySelector('#total')) return setTimeout(look, 10);
+        setTimeout(() => document.querySelector('[data-do=cover]').click(), 850);
+        setTimeout(() => ok(document.getElementById('news').textContent), 1_600);
+      };
+      look();
+    })`);
+    check('home: covered in the moment in which a screen reader is told the sum, it is not told', flat(told) === '내 잔고: 가려짐', flat(told));
+    await slides();
+    await shows(p, '$54.00');
     // What has moved most stands there with its price, and leads to buying just that.
     const offers = await p.locator('[data-do=offer]').allInnerTexts();
     await p.locator('[data-do=offer]').first().click();
@@ -2682,6 +2695,8 @@ const acts: Record<string, () => Promise<void>> = {
     await long.locator('#back').click();
     await home(long);
     const back = await at();
+    /** What stood on the screen at that moment, should it ever have been too short to go back to where one was. */
+    const high: string = back === left ? '' : await long.evaluate("' with ' + [...document.querySelectorAll('#body > *')].map((e) => `${e.id} ${e.offsetHeight}`).join(', ')");
     // Then a trade. Once it is approved the browser's list is wound back to where the amount was typed, and the
     // browser remembers how far that screen had been moved. The new one must be high enough to be moved as far.
     await long.setViewportSize({ width: 390, height: 440 });
@@ -2696,7 +2711,7 @@ const acts: Record<string, () => Promise<void>> = {
     await long.locator('#approve').click();
     await long.locator('.making').waitFor();
     await pause(500);
-    check('a new screen begins at its top, and the way back leads to where one was', left > 40 && begins === 0 && back === left && typed > 40 && read > 40 && (await at()) === 0, `home ${left}, history ${begins}, home ${back}, amount ${typed}, last look ${read}, on its way ${await at()}`);
+    check('a new screen begins at its top, and the way back leads to where one was', left > 40 && begins === 0 && back === left && typed > 40 && read > 40 && (await at()) === 0, `home ${left}, history ${begins}, home ${back}${high}, amount ${typed}, last look ${read}, on its way ${await at()}`);
   },
 
   async 'what those hear who cannot see the screen'() {

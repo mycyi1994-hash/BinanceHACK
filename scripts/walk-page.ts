@@ -64,10 +64,10 @@ const opening = (p: any): Promise<{ late: string[]; twice: string[]; jumps: numb
   p.evaluate(`new Promise((ok) => {
     const parts = performance.getEntriesByType('resource').filter((r) => r.name.includes('/app/assets/'));
     const first = parts.find((r) => r.name.includes('/index-')).responseEnd;
-    // The first program has asked for the letters. What it has asked for beside them left at the same moment, or in WebKit soon after.
+    // The first program has asked for the letters. What it has asked for beside them left at the same moment, and in WebKit all of it may leave a little later.
     const early = Math.max(...parts.filter((r) => r.name.endsWith('.woff2') && r.initiatorType === 'link').map((r) => r.startTime));
     const nameOf = (r) => r.name.split('/').pop().replace(/-[\\w-]{8}\\./, '.');
-    const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first : r.initiatorType !== 'link' && r.startTime > early + ${inWebkit ? 60 : 5})).map(nameOf);
+    const late = parts.filter((r) => (/[.](js|css)$/.test(r.name) ? r.startTime >= first + ${inWebkit ? 60 : 0} : r.initiatorType !== 'link' && r.startTime > early + ${inWebkit ? 60 : 5})).map(nameOf);
     const twice = parts.filter((r, i) => parts.findIndex((x) => x.name === r.name) !== i).map(nameOf);
     new PerformanceObserver((l) => ok({ late, twice, jumps: l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0.01).map((e) => e.value) })).observe({ type: 'layout-shift', buffered: true });
     setTimeout(() => ok({ late, twice, jumps: [] }), 500);
