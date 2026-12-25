@@ -8,6 +8,8 @@ export interface PriceSource {
   noneSince?(symbol: string): number | undefined;
   /** Which coin is traded in the pool at this address, if a price came from there. */
   coinAt?(pool: string): string | undefined;
+  /** Where a coin's chart can be seen: the page of the pool its price came from. */
+  chartOf?(symbol: string): string | undefined;
   /** Since when the source as a whole does not answer as it should, if it does not. */
   readonly troubledSince?: number;
 }

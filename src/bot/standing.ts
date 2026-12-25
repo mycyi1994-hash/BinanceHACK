@@ -4,7 +4,7 @@ import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { ROUND_AMOUNTS, asTyped } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { type LineHit, lineHits, recovered } from '../core/rules.js';
-import { type Every, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
+import { type Every, type Later, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
 import { planButton } from './choosing.js';
 import { type Desk, GAP_MS, markOf } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
@@ -28,7 +28,7 @@ interface Gap {
 }
 
 export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserRecord) => void } | undefined) {
-  const { bookTag, clock, coin, hasAccount, knownZone, lang, leadsNowhere, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
+  const { bookTag, clock, coin, hasAccount, knownZone, lang, laterButtons, leadsNowhere, moment, money, noPrice, o, practising, priceOf, pricesOf, random, ready, screen, store, tokenOf, toMenu, unpricedSince, words, zone } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserRecord) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
 
@@ -145,13 +145,9 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     const w = words(u);
     const c = coin(u, hit.symbol);
     const line = hit.line === 'stop' ? u.rules.stopLossPct! : u.rules.takeProfitPct!;
-    const sell = (text: string, share: number): Button => {
-      const webApp = screen(`?sell=${encodeURIComponent(hit.symbol)}&share=${share}${practice ? '&practice=1' : ''}`);
-      return webApp ? { text, webApp } : { text, data: `sell:f:${hit.symbol}:${share}:${markOf(practice)}` };
-    };
     const text = bookTag(u, practice) + (hit.line === 'stop' ? w.stop : w.profit)(c, hit.changePct, hit.cost, hit.value, line);
     if (!tokenOf(hit.symbol)) return { text: text + w.untraded, buttons: [toMenu(u)] };
-    return { text, buttons: [[sell(w.b.sellAll, 100), sell(w.b.sellHalf, 50)], [{ text: w.b.keep, data: `keep:${hit.symbol}` }]] };
+    return { text, buttons: [laterButtons(u, hit.symbol, { side: 'sell' }, practice), [{ text: w.b.keep, data: `keep:${hit.symbol}` }]] };
   }
 
   // ---------- price alerts ----------
@@ -161,7 +157,7 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     const list = u.alerts ?? [];
     const { stopLossPct: fall, takeProfitPct: rise } = u.rules;
     return {
-      text: w.alerts(list.map((a) => w.alertLine(coin(u, a.symbol), a.when, a.price)), fall, rise),
+      text: w.alerts(list.map((a) => `${w.alertLine(coin(u, a.symbol), a.when, a.price)}${a.then ? ` → ${w.later(a.then)}` : ''}${a.practice ? ' 🧪' : ''}`), fall, rise),
       buttons: [
         ...rowsThatFit(list.map((a) => ({ text: `✕ ${w.alertShort(coin(u, a.symbol), a.when, a.price)}`, data: `alert:del:${a.id}` }))),
         [{ text: w.b.newAlert, data: 'pick:alert' }],
@@ -188,46 +184,69 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
   }
 
   /** The price to wait for. "Up 10 dollars" is a distance, unless 10 dollars is about what the coin costs: then it is the price. But nothing can rise to less than it costs. */
-  function targetOf({ price, pct, when, move }: Omit<Line, 'token'>, px: number): number {
+  function targetOf({ price, pct, when, move }: Omit<Line, 'token'>, px: number, from = px): number {
     const way = when === 'below' ? -1 : 1;
-    if (price === undefined) return px * (1 + (way * pct!) / 100);
+    if (price === undefined) return from * (1 + (way * pct!) / 100);
     return move && (price < px / 2 || (way > 0 && price <= px)) ? px + way * price : price;
+  }
+
+  /** What one coin of a holding has cost, fees and all: the profit and loss of that holding is told from there. */
+  function paidFor(u: UserRecord, symbol: string): number | undefined {
+    const held = money(u, practising(u)).positions.find((p) => p.symbol === symbol);
+    return held && held.cost > 0 && held.amount > 0 ? held.cost / held.amount : undefined;
   }
 
   const isFar = (target: number, px: number) => target > px * FAR || target < px / FAR;
 
-  /** `sure`: the person has confirmed a price that is far away. `head`: what comes first once it is set. */
-  async function setAlert(u: UserRecord, ask: Line, sure = false, head = words(u).alertHead): Promise<Reply> {
+  /** What is to be done at a price, short enough for a button's data, and back. */
+  const markFor = ({ side, amount, share }: Later) => `${side[0]}${amount ?? share ?? ''}`;
+  const laterFrom = (mark = ''): Later | undefined => {
+    const [, side, n] = /^([bs])([\d.]*)$/.exec(mark) ?? [];
+    return side === 'b' ? { side: 'buy', ...(Number(n) > 0 && { amount: Number(n) }) } : side === 's' ? { side: 'sell', ...(Number(n) > 0 && { share: Number(n) }) } : undefined;
+  };
+
+  /** `sure`: the person has confirmed a price that is far away. `then`: what they want to do at that price. */
+  async function setAlert(u: UserRecord, ask: Line, { sure = false, then }: { sure?: boolean; then?: Later } = {}): Promise<Reply> {
     const w = words(u);
     const { token } = ask;
     const c = coin(u, token.symbol);
     if ((u.alerts ?? []).length >= MAX_ALERTS) return { text: w.tooManyAlerts(MAX_ALERTS), buttons: [[{ text: w.b.alerts, data: 'alerts' }]] };
     const px = await priceOf(token.symbol);
     if (px === undefined) return { text: noPrice(u, token.symbol), buttons: [[{ text: w.b.again, data: `alert:c:${token.symbol}` }], toMenu(u)] };
-    const target = targetOf(ask, px);
+    const paid = ask.ofCost ? paidFor(u, token.symbol) : undefined;
+    const target = targetOf(ask, px, paid);
     if (!(target > 0)) return { text: w.noAmount, buttons: [toMenu(u)] };
     const when = ask.when ?? (target >= px ? 'above' : 'below');
-    if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: tradeButtons(u, token.symbol) };
-    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), ...yesOrNo({ text: w.b.yes, data: `alert:x:${token.symbol}:${target}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }) };
+    const practice = practising(u);
+    if (when === 'above' ? px >= target : px <= target) return { text: w.alertPassed(c, px), buttons: then ? [laterButtons(u, token.symbol, then, practice), toMenu(u)] : tradeButtons(u, token.symbol) };
+    if (!sure && isFar(target, px)) return { text: w.alertFar(c, target, px), ...yesOrNo({ text: w.b.yes, data: `alert:x:${token.symbol}:${target}${then ? `:${markFor(then)}` : ''}`, style: 'primary' }, { text: w.b.no, data: `alert:c:${token.symbol}` }) };
     // Pressed twice, or asked for again: one is enough. "Up 10%" and "up 10 dollars" are not quite the
     // same price a second later, but the same way from a price that has hardly moved.
     const near = (x: number, y: number, by = 1e-9) => Math.abs(x / y - 1) < by;
     const kept = u.alerts?.find((a) => a.symbol === token.symbol && a.when === when && (near(a.price, target) || (near(a.from, px, 5e-3) && near(a.price, targetOf(ask, a.from)))));
     const alert: PriceAlert = kept ?? { id: newShortId(), symbol: token.symbol, when, price: target, from: px };
-    if (!kept) store.update(u.id, (x) => (x.alerts = [...(x.alerts ?? []), alert]));
+    // Named once more with something else to do there, it is that from now on.
+    store.update(u.id, (x) => {
+      if (then || !kept) Object.assign(alert, { then, practice: (then && practice) || undefined });
+      if (!kept) x.alerts = [...(x.alerts ?? []), alert];
+    });
     return {
-      text: head + w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (ask.odd ? w.oddWords(ask.odd) : ''),
+      text: (then ? '' : w.alertHead) + w.alertSet(w.alertLine(c, when, alert.price), px, (alert.price / px - 1) * 100) + (paid ? w.ofCost(ask.pct!, when) : '') + (then ? `\n\n${w.laterSet(then)}` : '') + (ask.odd ? w.oddWords(ask.odd) : ''),
       buttons: [[{ text: w.b.alerts, data: 'alerts' }, { text: w.b.menu, data: 'menu' }]],
     };
   }
 
-  /** "Buy BNB when it is at 800": the bot sets the alert, and says that it goes no further. */
-  async function instead(u: UserRecord, ask: Line & { side: 'buy' | 'sell' }): Promise<Reply | { guess: Wish }> {
+  /** "Buy 10 PEPE at 0.0000025", "sell half of it if it rises 20%": the bot remembers it, and asks for a yes when the price is there. It goes no further. */
+  async function whenThere(u: UserRecord, { side, amount, share, limit, ...ask }: Later & Line & { limit?: true }): Promise<Reply | { guess: Wish }> {
+    const w = words(u);
     const px = await priceOf(ask.token.symbol);
     // "Buy PEPE at 10 USDT": nobody waits for a million times the price. They mean the amount.
-    if (ask.side === 'buy' && px !== undefined && ask.price !== undefined && !ask.when && isFar(ask.price, px)) return { guess: { kind: 'buy', token: ask.token, spend: String(ask.price) } };
-    const set = await setAlert(u, ask, false, '');
-    return { ...set, text: `${words(u).notAlone}\n\n${set.text}` };
+    if (side === 'buy' && amount === undefined && px !== undefined && ask.price !== undefined && !ask.when && isFar(ask.price, px)) return { guess: { kind: 'buy', token: ask.token, spend: String(ask.price) } };
+    const { maxPerTrade } = u.rules;
+    if (side === 'buy' && maxPerTrade !== null && Number(amount) > maxPerTrade) return { text: w.noOrder + w.overTrade(maxPerTrade, amount!), buttons: [[{ text: w.b.changeLimit, data: 'rules' }, ...toMenu(u)]] };
+    // Whoever names a price to buy at takes a lower one as well.
+    const when = ask.when ?? (limit ? (side === 'buy' ? 'below' : 'above') : undefined);
+    return setAlert(u, { ...ask, ...(when && { when }) }, { then: { side, ...(amount !== undefined && { amount }), ...(share !== undefined && { share }) } });
   }
 
   function tradeButtons(u: UserRecord, symbol: string): Button[][] {
@@ -239,7 +258,10 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
 
   function priceReached(u: UserRecord, alert: PriceAlert, now: number): Reply {
     const w = words(u);
-    return { text: w.alertHit(coin(u, alert.symbol), alert.price, now, (now / alert.from - 1) * 100) + (tokenOf(alert.symbol) ? '' : w.untraded), buttons: tradeButtons(u, alert.symbol) };
+    const [c, change, practice] = [coin(u, alert.symbol), (now / alert.from - 1) * 100, alert.practice === true];
+    // The money it was about may be gone since: practice was left, or the account is another one's to watch.
+    if (!alert.then || !tokenOf(alert.symbol) || !books(u).includes(practice)) return { text: w.alertHit(c, alert.price, now, change) + (tokenOf(alert.symbol) ? '' : w.untraded), buttons: tradeButtons(u, alert.symbol) };
+    return { text: bookTag(u, practice) + w.laterDue(c, alert.price, now, change, alert.then), buttons: [laterButtons(u, alert.symbol, alert.then, practice), [{ text: w.b.notNow, data: 'drop' }]] };
   }
 
   /** A price alert or a scheduled buy that is no longer wanted. */
@@ -379,5 +401,5 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     return offer;
   }
 
-  return { tick, moments, alerts, pickAlertLine, pickWay, setAlert, instead, drop, plans, planNext, offerPlan };
+  return { tick, moments, alerts, pickAlertLine, pickWay, setAlert, laterFrom, whenThere, drop, plans, planNext, offerPlan };
 }

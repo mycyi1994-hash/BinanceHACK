@@ -518,6 +518,10 @@ describe('mini app server', () => {
     const { body } = await call(7, 'offer', { sell: 'PEPE', share: 50 });
     expect(store.order(body.id)).toMatchObject({ side: 'sell', sellAmount: '500000', userId: 7 });
     expect((await call(7, 'offer', { sell: 'PEPE', share: 0 })).status).toBe(409);
+    // A buy at a price that was named before: for so much, and never for an amount that nobody named.
+    await engine.onStart(178, 'practice');
+    expect(store.order((await call(178, 'offer', { buy: 'PEPE', amount: 10, practice: true })).body.id)).toMatchObject({ practice: true, side: 'buy', symbol: 'PEPE', sellAmount: '10' });
+    for (const amount of [undefined, 0, -1, '10', null]) expect((await call(178, 'offer', { buy: 'PEPE', amount, practice: true })).status, String(amount)).toBe(409);
     expect((await call(7, 'offer', { sell: 'TSLAB' })).body).toEqual({ error: 'refused', text: 'You have no Tesla (TSLAB).' });
     expect((await call(7, 'offer', { plan: 'nope' })).status).toBe(409);
     await engine.onText(73, 'buy 5 bnb every day at 9');

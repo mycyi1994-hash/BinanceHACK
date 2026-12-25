@@ -28,6 +28,10 @@ export interface Note {
 
 const plain = (hash: string) => hash.toLowerCase().replace(/^0x/, '');
 
+declare const asOthersReadIt: unique symbol;
+/** A step as others read it. The account's own records name other sums, so whatever shows the public record asks for one of these. */
+export type PublicStep = Step & { readonly [asOthersReadIt]: true };
+
 function all(): Record<string, Note> {
   const kept = memory.read(KEY);
   return kept && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, Note>) : {};
@@ -45,7 +49,7 @@ export function noteFor(s: Step): Note | undefined {
  * The past as the public record shows it, as far as this phone knows more of it than the account's
  * own records tell: what was paid without the fee, and whether an ordinary address was at the other end.
  */
-export function inPublic(past: Step[]): Step[] {
+export function inPublic(past: Step[]): PublicStep[] {
   const notes = all();
   return past.map((s) => {
     const n = s.hash ? notes[plain(s.hash)] : undefined;
@@ -54,7 +58,7 @@ export function inPublic(past: Step[]): Step[] {
     const paid = s.paid && typeof n.paid === 'number' ? { paid: { ...s.paid, amount: n.paid } } : { withFee };
     // Money that another account on this phone has sent here was noted as a hidden payment.
     return { ...rest, ...paid, ...(s.kind !== 'trade' && { open: n.kind !== 'hidden' }) };
-  });
+  }) as PublicStep[];
 }
 
 /** Where money was sent from this phone, the latest first, each place once with its last time. Older notes have hidden accounts only in short, and nothing can be sent there. */

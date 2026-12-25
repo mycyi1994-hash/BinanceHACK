@@ -121,7 +121,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     covered: !u.openly,
     waiting: !!u.waitForCrowd,
     plans: (u.plans ?? []).map(({ late: _, askedAt: __, order: ___, ...plan }) => plan),
-    alerts: (u.alerts ?? []).map(({ id, symbol, when, price }) => ({ id, symbol, when, price })),
+    alerts: (u.alerts ?? []).map(({ id, symbol, when, price, then, practice }) => ({ id, symbol, when, price, then, practice })),
     paysGas: !!payGas,
     coins: engine.coins(),
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
@@ -253,9 +253,9 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
     },
 
     'POST /api/offer': async ({ userId, body }) => {
-      const share = typeof body.share === 'number' ? body.share : undefined;
       const less = stringOf(body.less, 40);
-      const { order, reply } = await engine.offer(userId, { plan: stringOf(body.plan, 40), less, sell: stringOf(body.sell, 40), share, practice: body.practice === true });
+      const [plan, buy, sell] = [body.plan, body.buy, body.sell].map((x) => stringOf(x, 40));
+      const { order, reply } = await engine.offer(userId, { plan, less, buy, amount: amountOf(body.amount), sell, share: typeof body.share === 'number' ? body.share : undefined, practice: body.practice === true });
       if (!order) return refused(reply);
       // The card of the order that this one takes the place of shows the new one from now on.
       if (less) tell(userId, [{ ...reply, replaces: less }]);
@@ -267,7 +267,7 @@ export function phoneApi({ engine, store, mode, tell, onChanged, payGas }: Phone
       const units = amountOf(body.amount) ?? 0;
       const symbol = stringOf(body.symbol, 40) ?? '';
       const { do: what, side } = body;
-      if (what === 'on' || what === 'off' || what === 'top') {
+      if (what === 'on' || what === 'off' || what === 'top' || what === 'week') {
         if (what !== 'off') meet(q);
         engine.practice(userId, what);
         return me(userId);

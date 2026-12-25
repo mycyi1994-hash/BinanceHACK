@@ -7,8 +7,8 @@ export interface Wish {
   place?: Place;
   /** An order that was made in the chat. */
   order?: string;
-  /** An order that is only made now: a scheduled buy, or selling a share of a coin (in percent). */
-  offer?: { plan: string } | { sell: string; share: number };
+  /** An order that is only made now: a scheduled buy, one for so much cash, or selling a share of a coin (in percent). */
+  offer?: { plan: string } | { buy: string; amount: number } | { sell: string; share: number };
   /** It names an order, but not one that could be made out. Better none than another one. */
   broken?: boolean;
   /** Which money it is about: real, unless the link says otherwise. */
@@ -18,9 +18,13 @@ export interface Wish {
 export function wishOf(query: string): Wish {
   const q = new URLSearchParams(query);
   const practice = q.get('practice') === '1';
-  const [order, plan, sell] = [q.get('order'), q.get('plan'), q.get('sell')];
+  const [order, plan, buy, sell] = ['order', 'plan', 'buy', 'sell'].map((name) => q.get(name));
   if (order) return { practice, order };
   if (plan) return { practice, offer: { plan } };
+  if (buy) {
+    const amount = Number(q.get('amount'));
+    return amount > 0 && amount < 1e15 ? { practice, offer: { buy, amount } } : { practice, broken: true };
+  }
   if (sell) {
     const share = q.has('share') ? Number(q.get('share')) : 100;
     return share > 0 && share <= 100 ? { practice, offer: { sell, share } } : { practice, broken: true };

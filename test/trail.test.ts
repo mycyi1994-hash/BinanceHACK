@@ -328,13 +328,13 @@ describe('the words for it', () => {
     expect(ahead([before(9, 60)], five, { practice: true })[0]).toEqual(['Easy to link to you.', 'The money went in only 9 minutes ago.']);
     // An amount that stands in two records says more than the time does.
     expect(ahead([before(3 * 24 * 60, 137.42, true)], { ...five, paid: usdt(137.36) })).toEqual([['Easy to link to you.', 'Exactly as much as came in.'], ['누가 했는지 쉽게 알 수 있습니다.', '들어온 금액과 똑같은 금액입니다.']]);
-    expect(ahead([before(3 * 24 * 60, 60, true)], { ...five, paid: usdt(58.5) })).toEqual([['A lucky guess could link it to you.', 'About as much as came in.'], ['누가 했는지 짐작으로 맞힐 수도 있습니다.', '들어온 금액과 비슷한 금액입니다.']]);
+    expect(ahead([before(3 * 24 * 60, 60, true)], { ...five, paid: usdt(58.5) })).toEqual([['It can be narrowed down to a few people.', 'About as much as came in.'], ['누가 했는지 몇 사람으로 좁힐 수 있습니다.', '들어온 금액과 비슷한 금액입니다.']]);
     // Hours in which there was hardly anybody, some others, and others whom nobody could count.
     expect(ahead([before(3 * 60, 60, true)], five, { marks: counts(4) })).toEqual([['Easy to link to you.', 'Almost nobody else has used AnomaPay since the money went in.'], ['누가 했는지 쉽게 알 수 있습니다.', '돈이 들어간 뒤로 다른 이용자가 거의 없습니다.']]);
     expect(ahead([before(24 * 60, 60, true)], five, { marks: counts(100) })).toEqual([
-      ['A lucky guess could link it to you.', 'Only about 50 deposits, payments and trades by others since the money went in.'], ['누가 했는지 짐작으로 맞힐 수도 있습니다.', '돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 50건쯤뿐입니다.'],
+      ['It can be narrowed down to a few people.', 'Only about 50 deposits, payments and trades by others since the money went in.'], ['누가 했는지 몇 사람으로 좁힐 수 있습니다.', '돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 50건쯤뿐입니다.'],
     ]);
-    expect(ahead([before(24 * 60, 60, true)], five)[0]).toEqual(['A lucky guess could link it to you.', 'How many other users were active since is not known right now.']);
+    expect(ahead([before(24 * 60, 60, true)], five)[0]).toEqual(['It can be narrowed down to a few people.', 'How many other users were active since is not known right now.']);
     // Well hidden: there is nothing to add, wherever the money came from.
     for (const open of [true, undefined]) expect(ahead([before(6 * 24 * 60, 60, open)], five, { marks: counts(100) })).toEqual([['Hard to link to you.', ''], ['누가 했는지 알기 어렵습니다.', '']]);
     // A minute behind a sale that leads all the way home: it is that trade which gives this one away, and not the money that came in.

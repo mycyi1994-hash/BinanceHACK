@@ -8,8 +8,8 @@ import { type Parameters, type UserKeyring, TransferBuilder } from '@anomaorg/an
 import { type Hex, type PrivateKeyAccount, hexToBytes } from 'viem';
 import { PERMIT2 } from './chain.js';
 import type { ChainSettings, TokenInfo } from './config.js';
+import { base64, hexOf } from './format.js';
 
-const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 /** The official app gives the signature 30 minutes to be used. */
 const DEADLINE_SECONDS = 30 * 60;
 
@@ -37,7 +37,7 @@ function permitMessage(o: { chainId: number; token: Hex; amount: bigint; spender
     message: {
       permitted: { token: o.token, amount: o.amount },
       spender: o.spender,
-      nonce: BigInt(`0x${[...o.nonce].map((b) => b.toString(16).padStart(2, '0')).join('')}`),
+      nonce: BigInt(`0x${hexOf(o.nonce)}`),
       deadline: BigInt(o.deadline),
       // What the signature is bound to: exactly this deposit into exactly this hidden account.
       witness: { actionTreeRoot: `0x${o.actionTreeRoot.replace(/^0x/, '')}` as Hex },

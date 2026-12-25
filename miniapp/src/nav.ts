@@ -5,7 +5,7 @@ import { log } from './log';
 import { state, t } from './state';
 import { askBeforeClosing, buzz, inTelegram, lookWith, showBack } from './telegram';
 import { explain, raw } from './trouble';
-import { type PillKind, bound, esc, icon } from './ui';
+import { type PillKind, bound, esc, fit, icon } from './ui';
 
 export type Screen = () => void | Promise<void>;
 
@@ -43,9 +43,15 @@ let travelling: ReturnType<typeof setTimeout> | undefined;
 
 /** After a change the finger may still be on its way to what was there before: a second tap must not hit the new thing. */
 const SETTLE_MS = 300;
+/** Nor may it take the focus away from the new thing, or mark a word of it. */
+const letFall = (e: Event) => e.preventDefault();
+let falling: ReturnType<typeof setTimeout> | undefined;
 function settle(root: HTMLElement): void {
   root.style.pointerEvents = 'none';
   setTimeout(() => (root.style.pointerEvents = ''), SETTLE_MS);
+  clearTimeout(falling);
+  addEventListener('mousedown', letFall);
+  falling = setTimeout(() => removeEventListener('mousedown', letFall), SETTLE_MS);
 }
 
 /** What a button does. It cannot be pressed again meanwhile, and a failure is said instead of swallowed. */
@@ -66,7 +72,7 @@ async function press(button: HTMLElement, work: () => unknown): Promise<void> {
 }
 
 /** Longer than for a whole screen: here the button stays where it is and only means something else. */
-const RETHINK_MS = 500;
+export const RETHINK_MS = 500;
 
 /**
  * A button that changes what it is for: "getting the price", "approve", "try again". Returns the
@@ -126,6 +132,18 @@ function inPlaceOf(e: Element, box: Element, next: Element): HTMLElement {
   return (around.children[[...e.parentElement!.children].indexOf(e)] as HTMLElement | undefined) ?? around;
 }
 
+/** Puts what is new into `box`. Whoever had pressed something in it stays there, or goes on with what stands there now. */
+function putInto(box: HTMLElement, next: HTMLElement): void {
+  const here = box.contains(document.activeElement) ? document.activeElement! : undefined;
+  const mark = markOf(here ?? null);
+  // The button that was pressed may be gone, like one that shows the rest of a list.
+  const instead = here && inPlaceOf(here, box, next);
+  box.replaceChildren(...next.childNodes);
+  const again = mark && box.querySelector<HTMLElement>(mark);
+  if (again) again.focus({ preventScroll: true });
+  else if (instead) readOut(instead === next ? box : instead);
+}
+
 function pageOf(root: HTMLElement): Page {
   const has = <T extends HTMLElement>(id: string) => root.querySelector<T>(`#${id}`);
   const el = <T extends HTMLElement>(id: string) => {
@@ -147,15 +165,8 @@ function pageOf(root: HTMLElement): Page {
       filled.set(box, html);
       const next = box.cloneNode() as HTMLElement;
       next.innerHTML = bound(html);
-      if (takeOver(box, next)) return;
-      const here = box.contains(document.activeElement) ? document.activeElement! : undefined;
-      const mark = markOf(here ?? null);
-      // Without the button that was pressed, like one that shows the rest of a list, it goes on with what stands there now.
-      const instead = here && inPlaceOf(here, box, next);
-      box.replaceChildren(...next.childNodes);
-      const again = mark && box.querySelector<HTMLElement>(mark);
-      if (again) again.focus({ preventScroll: true });
-      else if (instead) readOut(instead === next ? box : instead);
+      if (!takeOver(box, next)) putInto(box, next);
+      if ('fit' in box.dataset) fit(box);
     },
     hide: (id, yes) => {
       const box = el(id);
@@ -206,6 +217,7 @@ export function show(html: string, className = ''): Page {
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = bound(html);
   app().replaceChildren(root);
+  root.querySelectorAll<HTMLElement>('h1:not(.quiet, .slogan)').forEach(fit);
   keepClear(document.documentElement, root.querySelector('.foot.stick'), 'bottom');
   if (motion !== 'none') {
     settle(root);

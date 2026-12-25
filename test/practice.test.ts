@@ -158,8 +158,10 @@ describe('the practice account in a browser', () => {
         await w.sendOut(tokenCalled(await w.chain(), CASH_SYMBOL)!, toUnits('20', 18), open, [], step, { shownFee: 0n });
         const { past } = await w.balances();
         const minutesAgo = [p.at, ...past.map((s) => s.at)].map((at) => Math.abs(Math.round((real() - at) / 60_000)));
-        // The pretend money was put in a week ago, as if it had always been there.
-        expect(minutesAgo, `${hours} hours`).toEqual([0, 7 * 24 * 60, 0, 0]);
+        // The pretend money has come in just now. A week goes by for everything at once, when it is asked for.
+        expect(minutesAgo, `${hours} hours`).toEqual([0, 0, 0, 0]);
+        await new BrowserBooks().week();
+        expect((await w.balances()).past.map((s) => Math.round((real() - s.at) / 60_000)), `${hours} hours`).toEqual([10_080, 10_080, 10_080]);
         await new BrowserBooks().top();
         expect(Math.abs((await w.balances()).past.at(-1)!.at - real()), `${hours} hours`).toBeLessThan(10_000);
       }

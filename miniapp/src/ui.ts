@@ -2,11 +2,11 @@
 // only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, dollars, held, inGroups, percent } from '../../src/core/format';
+import { amount, cash, dollars, held, inGroups, pad, percent } from '../../src/core/format';
 import { datesIn } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
-import { barOf, bound, discOf, esc, icon, type Icon, kv, logo } from './marks';
+import { type Icon, barOf, bound, discOf, esc, icon, kv, logo, onPage } from './marks';
 import { state, t } from './state';
 
 export { bound, esc, icon, type Icon, kv, logo };
@@ -22,12 +22,9 @@ export const wheel = '<i class="wheel" aria-hidden="true"></i>';
 /** What a screen that says one thing is about. Never a coin with nothing on it: that is one that others cannot see. */
 export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name, 30, 2.6)}</span>`;
 
-/**
- * A page of the public record, as everybody else gets it. `naked`: the way an ordinary bot leaves
- * it, in red. `plain`: without its headline, where the screen has already said what it is.
- */
-export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean; naked?: boolean } = {}) =>
-  `<div class="paper${o.naked ? ' naked' : ''}">${o.plain ? '' : `<div class="cap"><span>${o.left ?? t().paper.cap}</span><span class="num">${o.right ?? t().paper.anyone}</span></div>`}${rows.map(([k, v]) => kv(k, v)).join('')}</div>`;
+/** A page of the public record, as everybody else gets it. `plain`: without its headline, where the screen has already said what it is. */
+export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean } = {}) =>
+  `<div class="paper">${o.plain ? rows.map(([k, v]) => kv(k, v)).join('') : onPage(o.left ?? t().paper.cap, o.right ?? t().paper.anyone, rows)}</div>`;
 
 /**
  * The same in two lines, for a step that is not made yet: on the left what everybody will be able
@@ -80,7 +77,7 @@ export const topRow = (o: { back?: boolean; left?: string; middle?: string; righ
 export const coin = (symbol: string, token?: TokenInfo): Coin => coinOf(symbol, state.lang, token);
 export const disc = (c: Coin, as = '') => discOf(c.emoji, as);
 /** A hidden coin: the same glass, and nothing on it. */
-export const blank = (as = '') => discOf('', as);
+export const blank = () => discOf();
 /** No coin, only a sign: money that came in or went out. */
 export const flat = (name: Icon) => `<span class="disc flat" aria-hidden="true">${icon(name)}</span>`;
 export const label = (c: Coin) => esc(coinLabel(c));
@@ -212,13 +209,12 @@ export const ends = (address: string) => groups([...inGroups(address.slice(0, 8)
 
 // ---------- days and times, on the phone's own clock ----------
 
-const two = (n: number) => String(n).padStart(2, '0');
 /** "18:42". */
-export const timeOf = (at: number): string => `${two(new Date(at).getHours())}:${two(new Date(at).getMinutes())}`;
+export const timeOf = (at: number): string => `${pad(new Date(at).getHours())}:${pad(new Date(at).getMinutes())}`;
 /** "2026-12-22 18:42", for a spreadsheet. */
 export const stamp = (at: number): string => {
   const d = new Date(at);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${timeOf(at)}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${timeOf(at)}`;
 };
 /** "Dec 22" / "12월 22일". A date in another year names that, too. */
 export const dateOf = (at: number): string => {

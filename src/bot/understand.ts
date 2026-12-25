@@ -19,7 +19,9 @@ const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules'
 /** What the bot has an answer to, in words for the model. */
 const ABOUT: Record<Topic, string> = {
   what: 'what the bot or AnomaPay is, who made them, whether it is official, how it differs from others',
+  instead: 'why this bot and not AnomaPay\'s own app or bot, or whether their account from there works here',
   private: 'who can see their trades, or find out that it was them',
+  wait: 'why or how long to wait after a deposit, what "hard to link" or "narrowed down to a few people" means, how other users are counted',
   safe: 'whether their money is safe, who holds the key, scams, hacks',
   words: 'a lost or new phone, the 24 words, getting an account back',
   cost: 'fees',

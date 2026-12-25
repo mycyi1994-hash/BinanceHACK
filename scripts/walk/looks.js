@@ -7,7 +7,7 @@
 (() => {
   const EDGE = 14, FINGER = matchMedia('(any-pointer: coarse)').matches ? 44 : 28, SMALLEST = 11;
   /** These reach from side to side on purpose. */
-  const WIDE = 'html, body, #app, .screen, .hero, .over, .shade, .sheet, .stays, .foot, .splash, .bleed, .bleed > *, .in, .night, .steps, .first, .limits, .coins *, .bar-top, .key *';
+  const WIDE = 'html, body, #app, .screen, .hero, .over, .shade, .sheet, .stays, .foot, .splash, .in, .night, .steps, .first, .limits, .coins *, .bar-top, .key *';
   const W = innerWidth;
   const top = document.querySelector('.over .sheet') ?? document.querySelector('.screen') ?? document.body;
   const found = new Set();
@@ -109,7 +109,7 @@
   const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode, el = node.parentElement;
-    if (!node.textContent.trim() || !el || !seen(el) || el.closest('script, style, noscript, [aria-hidden=true] .ghost, option')) continue;
+    if (!node.textContent.trim() || !el || !seen(el) || el.closest('script, style, noscript, option')) continue;
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
     // For the ear alone. What the eye sees in its place is painted, see `.dotted`, and is looked at below.
     if (el.matches('.dotted > i > i')) continue;

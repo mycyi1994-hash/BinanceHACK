@@ -24,7 +24,7 @@ export interface Me {
   waiting: boolean;
   /** What was asked for in the chat: buys that the bot proposes when their time comes, and prices at which it writes. */
   plans?: Array<Omit<Plan, 'late' | 'askedAt' | 'order'>>;
-  alerts?: Array<Pick<PriceAlert, 'id' | 'symbol' | 'when' | 'price'>>;
+  alerts?: Array<Pick<PriceAlert, 'id' | 'symbol' | 'when' | 'price' | 'then' | 'practice'>>;
   /** The bot can pay the one network fee of a deposit address, if the person wants that. */
   paysGas: boolean;
   /** Coins that AnomaPay has put on its list, or taken off it, since this version was made. See `withCoins`. */

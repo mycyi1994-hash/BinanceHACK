@@ -23,7 +23,7 @@ import { eyeView } from './eye.js';
 import { Lately } from './lately.js';
 import { Limiter } from './limiter.js';
 import { menus } from './menus.js';
-import { type Ask, type Offer, type Ordering, ordering } from './ordering.js';
+import { type Ask, type Offer, type Ordering, laterOf, ordering } from './ordering.js';
 import { phoneNews } from './phone-news.js';
 import type { UserRecord } from './records.js';
 import { BELOW, type Button, type Reply, type Word } from './reply.js';
@@ -93,7 +93,7 @@ export class Engine {
     this.choose = choosing(this.desk);
     this.menus = menus(this.desk, this.choose);
     this.look = eyeView(this.desk);
-    this.orders = ordering(this.desk, this.look.ahead);
+    this.orders = ordering(this.desk, this.look);
     this.standing = standing(this.desk, this.orders, this.look.betterMoment);
     const way = underWay(this.desk);
     this.phone = phoneNews(this.desk, this.orders, way);
@@ -292,7 +292,7 @@ export class Engine {
       case 'alert':
         return [await this.standing.setAlert(u, intent)];
       case 'when': {
-        const reply = await this.standing.instead(u, intent);
+        const reply = await this.standing.whenThere(u, intent);
         return ['guess' in reply ? this.choose.confirm(u, reply.guess, intent.odd ?? []) : reply];
       }
       case 'cancel':
@@ -389,9 +389,14 @@ export class Engine {
         return this.look.eye(u);
       case 'wait':
         if (!this.desk.hasAccount(u)) break;
-        return this.waitForCrowd(u.id, a);
+        // Asked again under the news that this waited for: what was put off stays put off.
+        return a === 'on' ? this.look.waitForCrowd(u, u.putOff) : this.waitForCrowd(u.id, a);
       case 'unwait':
         return this.look.stopWaiting(u);
+      case 'week':
+        if (!u.practice) break;
+        this.menus.letWeekPass(u);
+        return a ? this.orders.weekLater(u, a) : this.look.eye(u);
       case 'search':
         return this.look.searched(u);
       case 'dep':
@@ -425,7 +430,7 @@ export class Engine {
       case 'alert':
         if (a === 'c' && token) return this.next(u, { purpose: 'alert', token });
         if (a === 'p' && token && Number(c)) return this.standing.setAlert(u, { token, pct: Math.abs(Number(c)), when: Number(c) > 0 ? 'above' : 'below' });
-        if (a === 'x' && token && more) return this.standing.setAlert(u, { token, price: Number(more) }, true);
+        if (a === 'x' && token && more) return this.standing.setAlert(u, { token, price: Number(more) }, { sure: true, then: this.standing.laterFrom(d) });
         if (a === 'del') {
           this.standing.drop(u, b);
           return this.standing.alerts(u);
@@ -468,10 +473,11 @@ export class Engine {
 
   // ---------- what the phone screens ask for and report ----------
 
-  /** The phone turns practice on or off, or asks for more pretend money. */
-  practice(userId: number, what: 'on' | 'off' | 'top'): void {
+  /** The phone turns practice on or off, asks for more pretend money, or lets a week go by there. */
+  practice(userId: number, what: 'on' | 'off' | 'top' | 'week'): void {
     const u = this.desk.store.user(userId);
     if (what === 'off') this.menus.leavePractice(u);
+    else if (what === 'week') this.menus.letWeekPass(u);
     else if (what === 'top') this.menus.addPretendMoney(u);
     else this.menus.startPractice(u);
   }
@@ -480,14 +486,16 @@ export class Engine {
   async offer(userId: number, ask: Ask): Promise<Offer> {
     const u = this.desk.store.user(userId);
     if (ask.practice === true ? !u.practice : !this.desk.hasAccount(u)) return { reply: { text: this.desk.words(u).noAccount } };
-    return ask.plan ? this.standing.offerPlan(u, ask.plan) : ask.less ? this.orders.sellLess(u, ask.less) : this.orders.offerSale(u, ask);
+    return ask.plan ? this.standing.offerPlan(u, ask.plan) : ask.less ? this.orders.sellLess(u, ask.less) : this.orders.offerTrade(u, ask);
   }
 
-  /** "Tell me when it is a better moment." An order that was about to be approved is dropped with it. */
+  /** "Tell me when I am better hidden." An order that was about to be approved is put off until then. */
   waitForCrowd(userId: number, orderId?: string): Reply {
     const u = this.desk.store.user(userId);
-    if (orderId) this.orders.cancel(u, orderId);
-    return this.look.waitForCrowd(u);
+    const order = orderId ? this.desk.store.order(orderId) : undefined;
+    // What was put off is what can still be cancelled. One that is on its way is not.
+    const off = order && !order.practice && this.orders.cancel(u, order.id) && order.status === 'cancelled' ? { ...laterOf(u, order), symbol: order.symbol } : undefined;
+    return this.look.waitForCrowd(u, off);
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));

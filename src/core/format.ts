@@ -1,4 +1,10 @@
-// Number formatting, shared by the chat and the phone so both show the same figure the same way.
+// How numbers, sums and bytes are written, shared by the chat and the phone so both show the same thing the same way.
+
+/** Bytes as text: two hex digits for each, or base64. */
+export const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+export const base64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
+/** A name that nobody can guess, made of so many random bytes. */
+export const randomName = (bytes: number): string => hexOf(crypto.getRandomValues(new Uint8Array(bytes)));
 
 const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
 /** Sets the thousands apart: "1234.5" becomes "1,234.5", and "1234.", which somebody is still typing, "1,234.". */
@@ -13,6 +19,9 @@ export const plain = (n: number): string => PLAIN.format(n);
 
 /** Cuts off instead of rounding. The hair on top is for sums such as 0.1 + 0.2, which computers get slightly wrong. */
 const down = (n: number, decimals: number) => Math.floor(n * 10 ** decimals * (1 + 1e-12)) / 10 ** decimals;
+
+/** Two digits for an hour, a minute, a day or a month: 9 is "09". */
+export const pad = (n: number) => String(n).padStart(2, '0');
 
 /** Cash amounts, written the way money is: 10, but 19.90. */
 export function cash(n: number): string {
@@ -64,6 +73,8 @@ export const tailOf = (address: string): string => address.slice(-12);
 export const shortAddress = (a: string): string => `${a.slice(0, a.startsWith('0x') ? 6 : 4)}…${a.slice(-4)}`;
 /** Plainly made up. It stands wherever an address has to be shown and there is none to show. */
 export const EXAMPLE_ADDRESS = '0x1234567890abcdef1234567890abcdef12345678';
+/** The trade that is shown where nobody has made one yet. */
+export const EXAMPLE_TRADE = { paid: '3 USDT', got: '742,500 PEPE' };
 /** All of it, in groups of four. The first and the last one are what the short form shows. */
 export const inGroups = (a: string): string[] => a.match(/^0x.{4}|.{1,4}/g) ?? [];
 /** The way back: an address that was copied in groups, or that a mail has broken in two. Signs that nobody sees go as well. */

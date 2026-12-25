@@ -1,5 +1,6 @@
 // Talking to the bot's own server. Only inside Telegram: in an ordinary browser there is no bot
 // behind the app, and nothing here is called.
+import { randomName } from '../../src/core/format';
 import { inTime, pause } from '../../src/core/patience';
 import { isBook } from '../../src/core/practice';
 import { RULE_CHOICES, isRule } from '../../src/core/rules';
@@ -81,8 +82,9 @@ export function problemOf(status: number, no: No): Problem {
 }
 
 /** For what is good to know but not needed: a bot that is slow or silent does not stand in the way. */
-export const askSoon = <T>(path: string, body?: unknown, ms = 4_000): Promise<{ status: number; data: T } | undefined> =>
-  Promise.race([api<T>(path, body).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), ms))]);
+const SOON_MS = 4_000;
+export const askSoon = <T>(path: string, body?: unknown): Promise<{ status: number; data: T } | undefined> =>
+  Promise.race([api<T>(path, body).catch(() => undefined), new Promise<undefined>((ok) => setTimeout(() => ok(undefined), SOON_MS))]);
 
 /** The same for a caller that needs a yes. */
 export async function ask<T>(path: string, body?: unknown, limit?: number): Promise<T> {
@@ -113,7 +115,7 @@ export async function askMe(path: string, body?: unknown): Promise<Me> {
 export const saidNo = (e: unknown): boolean => e instanceof Trouble && !('status' in e.problem && e.problem.status >= 500);
 
 /** A name for something that must happen only once. */
-export const newName = (): string => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+export const newName = (): string => randomName(12);
 
 /**
  * Asks again as long as no answer comes, for about `ms` milliseconds. Whatever changes something at

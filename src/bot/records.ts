@@ -3,9 +3,10 @@
 // Fields added after the first version are optional, so an older file still loads.
 import type { Extent } from '../core/balance.js';
 import type { Heard, Leg } from '../core/config.js';
+import { randomName } from '../core/format.js';
 import type { Lang } from '../core/lang.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
-import type { Plan, PriceAlert } from '../core/schedule.js';
+import type { Later, Plan, PriceAlert } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
 import type { Reply } from './reply.js';
 
@@ -120,6 +121,10 @@ export interface UserRecord extends Money {
   plans?: Plan[];
   /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */
   waitForCrowd?: true | number;
+  /** They had been told once and asked again: this time it takes so many others that the time gives nothing away. */
+  waitLonger?: true;
+  /** The order that they put off until then. */
+  putOff?: Later & { symbol: string };
   /** The button next to the message box, once this chat has one of its own: its language, and the address that it opens. */
   buttonLang?: Lang;
   buttonUrl?: string;
@@ -153,7 +158,7 @@ export interface Data {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitLonger: undefined, putOff: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;
@@ -231,12 +236,12 @@ export class Records {
     return Object.values(this.data.users);
   }
 
-  /** Keeps an order, and of each person only the newest ones. */
+  /** Keeps an order, and of each person only the newest ones. This one stays in any case: a clock that was set back would make it the oldest. */
   putOrder(order: Order): void {
     if (!this.has(order.userId)) return;
     this.data.orders[order.id] = order;
-    const mine = Object.values(this.data.orders).filter((o) => o.userId === order.userId).sort((a, b) => b.createdAt - a.createdAt);
-    for (const { id } of mine.slice(KEPT_ORDERS)) delete this.data.orders[id];
+    const others = Object.values(this.data.orders).filter((o) => o.userId === order.userId && o.id !== order.id).sort((a, b) => b.createdAt - a.createdAt);
+    for (const { id } of others.slice(KEPT_ORDERS - 1)) delete this.data.orders[id];
     this.save();
   }
 
@@ -286,8 +291,6 @@ export class Records {
   }
 }
 
-const randomHex = (bytes: number): string => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
-
-export const newOrderId = (): string => randomHex(9);
+export const newOrderId = (): string => randomName(9);
 /** For alerts and scheduled buys: short, because it travels in a button. */
-export const newShortId = (): string => randomHex(4);
+export const newShortId = (): string => randomName(4);

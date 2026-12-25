@@ -17,6 +17,7 @@ import { type Digest, AuthorityVerifyingKey, NullifierKey } from '@anomaorg/arm-
 import { type Hex, bytesToHex, hexToBytes, keccak256, stringToHex } from 'viem';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from './anomapay.js';
 import { type ChainSettings, SNAPSHOT, numberOf, tokenAt } from './config.js';
+import { base64 } from './format.js';
 import { type Moment, type OwnRecord, historyOf, momentOf } from './history.js';
 import { pause } from './patience.js';
 import type { Step } from './trail.js';
@@ -31,8 +32,6 @@ export interface ReadKeys {
 }
 
 const bare = (hex: string) => hex.toLowerCase().replace(/^0x/, '');
-
-const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 
 type Found = Awaited<ReturnType<typeof deserializeResourcesPayload>>[number];
 /** What stands in a record, and the mark that the chain will carry once it is used up (without 0x, like the official app asks for it). */
@@ -169,6 +168,10 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   // Not knowing whether it has caught up is no reason to show nothing.
   const status = async () => (await indexer.syncStatus(keys.discoveryPrivateKey).catch(() => [])).find((s) => s.chain_id === chain.chainId);
   const [marks, here] = await Promise.all([asked, strict ? asked.then(status) : status()]);
+  // Until it has caught up it lists nothing. So an empty list may be from just before that and this word from just after, and an
+  // account with money in it would be called empty. Without an answer to that, it has not said how far it is.
+  const more = !strict && here?.synced && !all.length ? await recordsOf(indexer, keys).catch(() => undefined) : [];
+  if (more?.length) return loadAccount(indexer, keys, chain, { handed, opened });
   const spent = new Map(marks.map((n) => [bare(n.tag), n]));
   // A transaction happens as a whole or not at all. So where something is listed that a request has
   // made, what it used up is gone, even if the indexer does not say so (yet).
@@ -195,7 +198,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
     steps: historyOf(past),
     records: traces,
     listed: all.length,
-    synced: here?.synced,
+    synced: more && here?.synced,
   };
 }
 

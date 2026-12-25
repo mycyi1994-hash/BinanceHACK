@@ -187,13 +187,13 @@ describe('a number of coins', () => {
     for (const [lang, text, line, button] of [
       ['ko', '테슬라 1주 사줘', 'TSLAB 1개는 약 402 USDT입니다', undefined],
       ['ko', '테슬라 한 주만 사줘', 'TSLAB 1개는 약 402 USDT입니다', undefined],
-      ['ko', '페페 100만개 사줘', 'PEPE 1,000,000개는 약 9.40 USDT입니다', 'buy:a:PEPE:9.4:r'],
+      ['ko', '페페 100만개 사줘', 'PEPE 1,000,000개는 약 9.40 USDT입니다', 'https://example.test/?buy=PEPE&amount=9.4'],
       ['en', 'buy 2 shares of tesla', '2 TSLAB would cost about 804 USDT', undefined],
-      ['en', 'buy 0.1 bnb', '0.1 BNB would cost about 88 USDT', 'buy:a:WBNB:88:r'],
+      ['en', 'buy 0.1 bnb', '0.1 BNB would cost about 88 USDT', 'https://example.test/?buy=WBNB&amount=88'],
     ] as const) {
       const reply = await told(lang, text);
       expect(reply.text, text).toContain(line);
-      expect(buttons(reply).find((b) => b.data?.startsWith('buy:a:') && b.text.includes('≈'))?.data, text).toBe(button);
+      expect(buttons(reply).find((b) => b.text.includes('≈'))?.webApp, text).toBe(button);
     }
   });
 
@@ -222,8 +222,7 @@ describe('a sale for an amount, or of a number of coins', () => {
     // The same as an answer, and pressed.
     await w.say('sell pepe');
     const [reply] = await w.say('20 usdt');
-    const [card] = await w.press(reply.buttons![0][0].data!);
-    expect(card.text).toContain('Sell 21% of your Pepe (PEPE)');
+    expect(reply.buttons![0][0].webApp).toMatch(/^https:\/\/example\.test\/\?sell=PEPE&share=21\.\d{1,4}$/);
     // Nothing that can be read in two ways, or that is no amount.
     for (const text of ['sell 10 or 20 dollars of pepe', 'sell -20 usdt of pepe', 'sell pepe']) expect((await w.say(text))[0].text, text).not.toContain('of that.');
   });

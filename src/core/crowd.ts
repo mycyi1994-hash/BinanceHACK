@@ -49,6 +49,16 @@ export interface Crowd {
   day: number;
   week: number;
 }
+/** So many hidden records are added on a usual day, going by five weeks up to December 25, 2026. */
+const USUAL = 30;
+/**
+ * About how many days it takes until so many more are there. The last day says little about the
+ * next ones, so it is weighed against a usual one. Held against those five weeks that was right to
+ * within a factor of two four times out of five, so it is told as a guess. Undefined after a day
+ * without any: then nobody can say.
+ */
+export const daysFor = (records: number, { day }: Crowd): number | undefined => (day > 0 ? Math.max(0, records) / Math.sqrt(day * USUAL) : undefined);
+
 export function crowdOf(marks: Mark[]): Crowd {
   const { at, total } = marks.at(-1)!;
   const since = (ms: number) => total - marks.find((m) => m.at >= at - ms)!.total;

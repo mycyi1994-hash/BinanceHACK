@@ -14,7 +14,7 @@ const line = (i: Intent): string => {
     case 'plan': return `plan ${i.token.symbol} ${i.spend} ${timeText(i.time)}`;
     case 'pick': return ['pick', i.purpose, i.token?.symbol, i.spend, i.fraction, i.shelf, i.time && timeText(i.time)].filter(Boolean).join(' ');
     case 'alert': return `alert ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}${i.move ? ' move' : ''}${i.odd ? ` (${i.odd.join(' ')})` : ''}`;
-    case 'when': return `when ${i.side} ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}`;
+    case 'when': return `when ${i.side} ${i.token.symbol} ${i.when ?? '?'} ${i.pct ? `${i.pct}%` : i.price}${i.ofCost ? ' of cost' : ''}`;
     case 'unsure': return `sure? ${line(i.guess)}${i.odd.length ? ` (${i.odd.join(' ')})` : ''}`;
     case 'cancel': return `cancel${i.token ? ` ${i.token.symbol}` : ''}`;
     case 'about': return `about ${i.topic}`;
@@ -458,8 +458,38 @@ describe('the way people write', () => {
   it('ends a loss or takes a profit by selling. With a number it is a line to be told of', () => {
     table([
       ['테슬라 손절해줘', 'pick sell TSLAB'], ['페페 반 익절해줘', 'sell PEPE 0.5'], ['take profit on pepe', 'pick sell PEPE'],
-      ['페페 손절 10%', 'rules'], ['페페 10% 손절해줘', 'rules'], ['stop loss on pepe', 'rules'],
+      ['페페 손절', 'pick sell PEPE'], ['페페 익절!!', 'pick sell PEPE'], ['페페 풀매도', 'sell PEPE 1'],
+      // A loss and a profit are told from what one has paid. "If it falls" is told from now.
+      ['페페 손절 10%', 'when sell PEPE below 10% of cost'], ['페페 -20% 손절', 'when sell PEPE below 20% of cost'], ['페페 100% 손절', 'rules'], ['페페 2배에 익절', 'when sell PEPE above 100% of cost'], ['take profit on pepe at 50%', 'when sell PEPE above 50% of cost'], ['페페 20% 떨어지면 팔아줘', 'when sell PEPE below 20%'], ['stop loss on pepe', 'rules'], ['손절', 'rules'],
     ]);
+  });
+
+  it('hears what is to be done at a price: for how much, how much of it, or only which way', () => {
+    const later = (text: string) => {
+      const i = parseIntent(chain, text);
+      return i.kind === 'when' ? [i.token.symbol, i.side, i.amount ?? i.share, i.pct ? `${i.when} ${i.pct}%${i.ofCost ? ' of cost' : ''}` : `${i.limit ? 'limit' : (i.when ?? '?')} ${i.price}`].filter((x) => x !== undefined).join(' ') : line(i);
+    };
+    const rows: Array<[string, string]> = [
+      ['buy $10 PEPE at 0.0000025', 'PEPE buy 10 limit 0.0000025'], ['buy 10 PEPE if it falls 10%', 'PEPE buy 10 below 10%'], ['when LINK hits 20 buy 10', 'LINK buy 10 ? 20'],
+      ['if PEPE hits 0.00001 sell 50%', 'PEPE sell 50 ? 0.00001'], ['sell half my PEPE at 0.00001', 'PEPE sell 50 limit 0.00001'], ['sell all my PEPE when it doubles', 'PEPE sell 100 above 100% of cost'],
+      ['페페 0.0000025에 10달러 사줘', 'PEPE buy 10 limit 0.0000025'], ['페페 30% 오르면 전부 팔아줘', 'PEPE sell 100 above 30%'], ['페페 20% 오르면 50% 팔아줘', 'PEPE sell 50 above 20%'],
+      ['페페 두 배 되면 절반 팔아줘', 'PEPE sell 50 above 100% of cost'], ['비앤비 800달러 되면 10달러 사줘', 'WBNB buy 10 ? 800'],
+      // What was left open stays open, and is asked when the price is there.
+      ['buy BNB when it is at 800', 'WBNB buy ? 800'], ['페페 30% 오르면 팔아줘', 'PEPE sell above 30%'], ['buy 1 share of tesla when it hits 300', 'TSLAB buy ? 300'], ['sell everything except 10% of PEPE if it rises 20%', 'PEPE sell above 20%'],
+      ['alert me when PEPE doubles', 'alert PEPE above 100%'],
+      // Less than a hundredth of a percent is no share, and a sign makes no amount.
+      ['if PEPE hits 0.00001 sell 0.001%', 'PEPE sell ? 0.00001'], ['buy -10 PEPE if it falls 10%', 'PEPE buy below 10%'],
+      // So many times what one has paid, as those say it who trade every day.
+      ['sell half my PEPE at 2x', 'PEPE sell 50 above 100% of cost'], ['sell pepe at x3', 'PEPE sell above 200% of cost'], ['sell all my pepe at 1.5x', 'PEPE sell 100 above 50% of cost'], ['take profit on pepe at 2x', 'PEPE sell 100 above 100% of cost'],
+      ['페페 2배에 절반 팔아줘', 'PEPE sell 50 above 100% of cost'], ['페페 세 배 가면 전부 팔아', 'PEPE sell 100 above 200% of cost'], ['페페 10배에 다 팔아줘', 'PEPE sell 100 above 900% of cost'],
+      ['sell half my pepe at +50%', 'PEPE sell 50 above 50% of cost'], ['페페 -20%에 다 팔아줘', 'PEPE sell 100 below 20% of cost'], ['buy $10 pepe at -10%', 'PEPE buy 10 below 10%'],
+      ['페페 3배 되면 알려줘', 'alert PEPE above 200%'], ['alert me when pepe hits 3x', 'alert PEPE above 200%'],
+      // With borrowed money nothing is bought here, and once the whole is no more than the whole.
+      ['buy pepe 2x', '? time'], ['페페 1배에 팔아', 'pick sell PEPE'], ['페페 50% 팔아', 'sell PEPE 0.5'],
+      // Without a sign it is a share of what is there.
+      ['페페 50%에 팔아', 'sell PEPE 0.5'], ['sell pepe at 50%', 'sell PEPE 0.5'],
+    ];
+    expect(rows.map(([text]) => [text, later(text)])).toEqual(rows);
   });
 
   it('asks the commonest things in many ways', () => {

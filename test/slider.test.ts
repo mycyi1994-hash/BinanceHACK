@@ -1,6 +1,6 @@
 // The slider on the web page says how well somebody would be hidden who waits. It has to say what the bot would say.
 import { describe, expect, it } from 'vitest';
-import { hiding } from '../site/src/page.js';
+import { countedThen, hiding } from '../site/src/page.js';
 import { type Mark, crowdOf } from '../src/core/crowd.js';
 import { stepsIn } from '../src/core/hiding.js';
 import { assess } from '../src/core/trail.js';
@@ -31,9 +31,19 @@ describe('the slider on the web page', () => {
 
   it('counts what came in that time, not a share of the week', () => {
     // 64 records in three days, and not the 106 that an even week would have had by then.
-    expect(hiding('en', 5, 0, uneven).say).toContain('With a lucky guess');
+    expect(hiding('en', 5, 0, uneven).say).toContain('They could narrow it down to a few people');
     expect(hiding('en', 5, 0, uneven).say).toMatch(new RegExp(`about\\s${stepsIn(64)}\\s`));
     expect(hiding('en', 6, 0, uneven).say).toContain('Hardly');
+  });
+
+  it('says what the bot in the chat says as long as no node has answered, too', () => {
+    for (const [wait, minutes] of WAITS.entries())
+      for (const [size, amount] of [10, 99.97].entries()) {
+        const trail = [{ kind: 'in' as const, at: NOW - minutes * 60_000, got: { symbol: 'USDT', amount: 100 }, open: true }];
+        const bot = assess(trail, NOW, { marks: countedThen(NOW), practice: true, plan: { kind: 'trade', paid: { symbol: 'USDT', amount } } })!;
+        expect([minutes, amount, bot.level]).toEqual([minutes, amount, hiding('en', wait, size).level]);
+      }
+    expect(crowdOf(countedThen(NOW))).toEqual({ total: 11_659, day: 18, week: 280 });
   });
 
   it('goes by an earlier count when no node answers, and says of which day that is', () => {

@@ -1,9 +1,10 @@
 // The menu and the pages behind it: first contact, language, practice, balance, money in and out,
 // and the settings.
+import { shelfOf } from '../core/coins.js';
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
 import type { Reason } from '../core/orders.js';
-import { newBook, topUp } from '../core/practice.js';
+import { newBook, topUp, weekLater } from '../core/practice.js';
 import { type Topic, TOPICS } from '../core/questions.js';
 import { type Rules, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { choosing } from './choosing.js';
@@ -16,7 +17,7 @@ import { pastOf } from './under-way.js';
 const SOON_MS = 10 * 60_000;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
+  const { bookTag, chain, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -29,7 +30,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const { b, start } = words(u);
     const create = mode === 'live' ? screen('?screen=create') : undefined;
     return {
-      text: text ?? start(mode === 'practice'),
+      text: text ?? start(mode === 'practice', shelfOf(chain, 'meme').length, shelfOf(chain, 'stock').length),
       ...(text === undefined && miniAppUrl && { picture: `${miniAppUrl}/hello-${lang(u)}.jpg` }),
       buttons: [
         [{ text: b.tryIt, data: 'practice:on', style: 'primary' }],
@@ -65,6 +66,8 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const fresh = store.update(u.id, (x) => Object.assign(x.practice!, topUp(x.practice!, clock())));
     return menu(fresh, words(u).practiceToppedUp(fresh.practice!.cash));
   }
+
+  const letWeekPass = (u: UserRecord): void => void store.update(u.id, (x) => (x.practice &&= weekLater(x.practice)));
 
   function menu(u: UserRecord, first = ''): Reply {
     const { b, menu } = words(u);
@@ -121,6 +124,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const on: Button[] = !ready(u)
       ? [{ text: b.tryIt, data: 'practice:on' }]
       : topic === 'private' ? [{ text: b.eye, data: 'eye' }]
+      : topic === 'wait' ? [...(hasAccount(u) && !u.waitForCrowd ? [{ text: b.waitCrowd, data: 'wait' }] : []), { text: b.eye, data: 'eye' }]
       : topic === 'words' ? toWallet(u).flat()
       : topic === 'stocks' ? [{ text: b.stocks, data: 'pick:buy:stock' }]
       : topic === 'advice' ? [{ text: b.tradeList, data: 'tokens' }, { text: b.newAlert, data: 'pick:alert' }]
@@ -305,5 +309,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return [{ text: words(u).notWatching(store.dropAccount(u.id)), buttons: toWallet(u) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letWeekPass, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

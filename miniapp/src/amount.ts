@@ -223,7 +223,8 @@ export function wantedOf({ amount, have }: Entry): Wanted {
  */
 export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
   const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? (later ? t().home.free : t().trade.have)(owned(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
-  const below = o.get ? '' : '<p id="about" class="worth num"></p>';
+  // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
+  const below = o.get ? '' : `<p id="about" class="worth num${token.symbol === CASH_SYMBOL ? ' gone' : ''}"></p>`;
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
     <p id="hint" class="quiet" role="alert"></p><p id="typed" class="quiet" role="status"></p>
     <div class="chips" id="chips">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>

@@ -4,10 +4,11 @@ import { barOf, bound, esc, icon, kv } from '../../miniapp/src/marks';
 import { dateText } from '../../src/bot/texts';
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, held, shortAddress } from '../../src/core/format';
+import { EXAMPLE_TRADE, amount, cash, held, shortAddress } from '../../src/core/format';
 import { type Lang, datesIn } from '../../src/core/lang';
 import type { Found } from '../../src/core/onlooker';
 import type { Deed } from '../../src/core/past';
+import { addressPage } from '../../src/core/places';
 import { SITE } from './texts';
 
 /** One line of a row: "Dec 24, 07:18", and then what happened. */
@@ -53,7 +54,7 @@ const withArrow = (text: string, arrow: 'out' | 'up'): string => {
 };
 /** The short form of an address, never torn in two. */
 const inOne = (address: string) => `<span class="whole">${shortAddress(address)}</span>`;
-const explorer = (address: string, text: string) => `<a href="https://bscscan.com/address/${address}" rel="noopener noreferrer" target="_blank">${withArrow(text, 'out')}</a>`;
+const explorer = (address: string, text: string) => `<a href="${addressPage(address)}" rel="noopener noreferrer" target="_blank">${withArrow(text, 'out')}</a>`;
 
 // ---------- what can stand there ----------
 
@@ -65,10 +66,10 @@ export function example(lang: Lang): Seen {
     text: w.example.text(`<button type="button" class="linky" id="tryit">${withArrow(w.example.link, 'up')}</button>`),
     heads: [w.ordinary, w.here],
     rows: [
-      { label: w.holds, lines: ['742,500 PEPE', tesla, '72 USDT'].map((text) => ({ text })) },
+      { label: w.holds, lines: [EXAMPLE_TRADE.got, tesla, '72 USDT'].map((text) => ({ text })) },
       { label: w.result, lines: [{ text: '+4.2%' }], sum: true },
       { label: w.in, lines: [{ text: '100 USDT' }], left: w.into('100 USDT') },
-      { label: w.trades, lines: [{ at: '18:42', text: '3 USDT → 742,500 PEPE' }, { at: '09:15', text: `25 USDT → ${tesla}` }] },
+      { label: w.trades, lines: [{ at: '18:42', text: `${EXAMPLE_TRADE.paid} → ${EXAMPLE_TRADE.got}` }, { at: '09:15', text: `25 USDT → ${tesla}` }] },
     ],
     notes: [`<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, `<p>${w.hereNote}</p>`],
   };
@@ -153,7 +154,8 @@ export function commonPot(lang: Lang, address: string, found: Found, prices: Rec
     title: w.pot.title,
     text: w.pot.text(inOne(address), explorer(address, w.found.link)),
     heads: [w.anyone, w.nowhere],
-    rows: holding(found, prices, w, lang),
+    // What all of it is worth stands on other sites, too. In red and large it would look like somebody's loss.
+    rows: [...holding(found, prices, w, lang).filter((r) => !r.sum), { label: w.pot.flow[0], lines: [{ text: w.pot.flow[1] }] }],
     instead: w.pot.whose,
     notes: [`<p>${w.pot.openNote}</p>`, `<p>${w.pot.note}</p>`],
   };

@@ -101,7 +101,6 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: 100px; background: var(--card); transition: transform .28s cubic-bezier(.3, .9, .3, 1), background .28s; }
 .seg[data-at='1']::before { transform: translateX(100%); }
 :root[data-theme='dark'] .seg::before { background: var(--panel-2); }
-.seg.wide { display: grid; }
 /* The switch between your eyes and everybody else's wears the two materials of the app. */
 .seg.eyes[data-at='0']::before { background: var(--mine); }
 .seg.eyes[data-at='0'] button[aria-pressed='true'] { color: var(--on-mine); }
@@ -157,7 +156,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 @media (max-width: 340px) { .twice .apart { gap: 6px; font-size: .8824rem; } }
 :root[data-text] .twice .apart { gap: 6px; font-size: .8824rem; }
 :root[data-text='huge'] .twice, :root[data-text='huge'] .purse .back .apart { --peek: calc(4rem * var(--zoom, 1)); }
-:root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; font-size: 1rem; }
+/* The page behind is drawn a little smaller, so its last line has to be a little higher than what shows of it. */
+:root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; min-height: calc(var(--peek) / .956 - 2px); font-size: 1rem; }
 :root[data-text='huge'] .twice .naked .apart .open { padding-inline: .3em; font-size: .86em; }
 .twice .naked .apart .open { padding: .1em .45em; background: #fff; color: var(--naked); }
 /* The one that comes to the front is drawn out from below, and laid on top. */

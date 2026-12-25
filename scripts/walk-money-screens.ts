@@ -12,6 +12,7 @@ import { wordlist } from '@scure/bip39/wordlists/english';
 import { renderSVG } from 'uqr';
 import { parseTransaction } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
+import { PHONE } from '../miniapp/src/texts.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf } from '../src/core/account.js';
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT } from '../src/core/config.js';
@@ -59,6 +60,39 @@ async function visit(p: any, at = web): Promise<void> {
   await p.goto('about:blank');
   await p.goto(at);
 }
+/** Where everything lies that a wait and its receipt both show, in windows of three sizes: the coin, the title, the page with its lines, and what the glass lies over. */
+async function placesOf(p: any): Promise<number[][]> {
+  const out: number[][] = [];
+  // By then the coin has sprung into its place, and the other page has come out from behind.
+  await pause(900);
+  for (const [width, height] of [[390, 690], [320, 568], [390, 844]] as const) {
+    await p.setViewportSize({ width, height });
+    out.push(
+      await p.evaluate(`(() => {
+        const page = document.querySelector('.making .paper, .twice > .paper, #page > .paper');
+        const at = (e, ...what) => what.map((x) => Math.round(e.getBoundingClientRect()[x]));
+        return [
+          ...at(document.querySelector('.gotten .disc'), 'left', 'top', 'width'), ...at(document.querySelector('.gotten h1'), 'top', 'height'), ...at(page, 'left', 'top', 'width'),
+          ...[...page.querySelectorAll('.kv, .apart')].flatMap((e) => at(e, 'top')), ...[...page.querySelectorAll('.bar')].flatMap((e) => at(e, 'left', 'top', 'width', 'height')),
+        ];
+      })()`),
+    );
+  }
+  return out;
+}
+/** What does not lie where it lay. Half a pixel may be rounded one way or the other. */
+const moved = (was: number[][], is: number[][]): string =>
+  was.map((x, i) => (x.length === is[i].length && x.every((n, k) => Math.abs(n - is[i][k]) <= 1) ? '' : `${x.join('/')} -> ${is[i].join('/')}`)).filter(Boolean).join(' | ');
+
+/** What colour something is to the eye. The styles know colours only by name, and a wrong name would turn a warning into praise. */
+const tint = (p: any, what: string, of: 'color' | 'backgroundColor' = 'color'): Promise<string> =>
+  p.locator(what).first().evaluate((e: Element, of: 'color' | 'backgroundColor') => {
+    const [r, g, b] = getComputedStyle(e)[of].match(/[\d.]+/g)!.map(Number);
+    return Math.max(r, g, b) < 70 ? 'black' : r > 1.6 * g && r > 1.6 * b ? 'red' : g > 200 && b < 130 ? 'lime' : g > r && g > b ? 'green' : r > b && g > b ? 'amber' : `${r} ${g} ${b}`;
+  }, of);
+/** What a button is to the eye: 'main' is black, the next step, and 'go' is lime and moves money. */
+const kindOf = (p: any, button: string): Promise<string> => p.locator(button).evaluate((e: Element) => e.className.replace('pill', '').trim() || 'main');
+
 /** A new account, straight to the home screen. */
 async function open(p: any, at = web): Promise<void> {
   await visit(p, at);
@@ -81,13 +115,32 @@ const home = async (p: any) => {
   await p.locator('.homebar').waitFor();
   await p.locator('[data-do=coin]').first().waitFor();
 };
+/** The title of the screen, and whether it is whole: no word of it, and no amount with its coin, stands on two lines or runs out of its place. */
+const titleOf = (p: any): Promise<{ said: string; whole: boolean }> =>
+  p.evaluate(`(() => {
+    const title = document.querySelector('h1'), lines = [];
+    const texts = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) for (const { 0: word, index } of texts.currentNode.nodeValue.matchAll(/[^ ]+/g)) {
+      const place = document.createRange();
+      place.setStart(texts.currentNode, index);
+      place.setEnd(texts.currentNode, index + word.length);
+      lines.push(new Set([...place.getClientRects()].map((r) => Math.round(r.top))).size);
+    }
+    const inside = title.scrollWidth <= title.clientWidth && title.offsetWidth <= title.parentElement.clientWidth;
+    return { said: title.innerText.replace(/\\s+/g, ' '), whole: inside && lines.every((n) => n === 1) };
+  })()`);
 /** What is shown of an AnomaPay address where the whole of it would be too much, without its gaps. */
 const endsOf = (address: string) => `${address.slice(0, 8)}…${address.slice(-8)}`;
 const total = async (p: any): Promise<string> => (await p.locator('#total').innerText()).trim();
 /** Waits until the home screen shows this sum. It keeps reading by itself. */
 const shows = (p: any, sum: string) => until(async () => (await total(p)) === sum, 20_000);
-/** Waits until the home screen says of nothing any more that it is still being written down. */
-const settled = (p: any) => until(async () => !/묶인 돈|방금 한 일은 잠시 뒤에|결과를 기다리는 중/.test(await text(p)), 20_000);
+/** What the home screen says as long as something is still being written down, in both languages. */
+const UNSETTLED = Object.values(PHONE).flatMap(({ home, pending }) => [...home.tied('|').split('|'), home.settling, pending.head]).map((said) => said.trim()).filter(Boolean);
+/** Waits until it says so of nothing any more. */
+const settled = (p: any) => until(async () => {
+  const now = await text(p);
+  return !UNSETTLED.some((said) => now.includes(said));
+}, 20_000);
 /** Turns the card on the home screen over, and waits for the answer to what a stranger could tell. */
 async function throughOthers(p: any): Promise<void> {
   await p.locator('#eyes [data-at="1"]').click();
@@ -232,8 +285,11 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('.stampmark').waitFor();
     check('account opened in one tap: says where the key is and what comes next', /이 브라우저에만 있습니다/.test(await text(p)) && /24개 단어 적어 두기/.test(await text(p)));
     check('account opened in a browser: there is no bot, so nothing is said of one', (await text(p, '#bot')) === '', await text(p, '#bot'));
-    await p.locator('#words').click();
-    await p.locator('#show').waitFor();
+    // Two taps in one breath: where the finger is, the button that uncovers the words has come up by then.
+    await p.locator('#words').dblclick();
+    await p.locator('.words').waitFor();
+    await pause(400);
+    check('24 words: a second tap in the same breath does not uncover them', (await p.locator('#show').count()) === 1);
     const covered = await p.locator('.words').innerText();
     check('24 words: not even in the page before "show" is pressed', !/[a-z]{3,}/.test(covered), flat(covered).slice(0, 60));
     await shot(p, 'words');
@@ -247,7 +303,7 @@ const acts: Record<string, () => Promise<void>> = {
     const answers = async (): Promise<string[]> => p.locator('.choices button').allInnerTexts();
     const [n, wrong] = [await asked(p), await right().then(async (r) => (await answers()).find((x) => x !== r)!)];
     await p.locator(`.choices [data-with="${wrong}"]`).click();
-    check('word check: a wrong answer is noticed', new RegExp(`${n}번째 단어가 아니었습니다`).test(await text(p, '#hint')), await text(p, '#hint'));
+    check('word check: a wrong answer is noticed', new RegExp(`${n}번 단어가 아니었습니다`).test(await text(p, '#hint')), await text(p, '#hint'));
     await pause(500);
     check('word check: after a wrong answer it starts over, so trying does not help', /3개 중 1번째/.test(await text(p)));
     for (let i = 0; i < 3; i++) {
@@ -263,14 +319,20 @@ const acts: Record<string, () => Promise<void>> = {
     // Another phone: the words bring the same account back.
     const q = await stage.phone(newOne());
     await visit(q);
-    await q.locator('#words').click();
+    await q.locator('#words').waitFor();
+    // The finger may still be where it was. So nothing on a screen that has just come can be pressed yet.
+    const rests = await q.evaluate(`new Promise((ok) => {
+      document.querySelector('#words').click();
+      setTimeout(() => ok(getComputedStyle([...document.querySelectorAll('.screen')].at(-1)).pointerEvents), 60);
+    })`);
+    check('a screen that has just come takes no tap for a moment', rests === 'none', String(rests));
     const field = q.locator('textarea');
     // A slip of the pen is named while the words are still being typed, but not before its word is finished.
     await field.fill(`1. ${words[0]} 2. brigde`);
     const early = await text(q, '#hint');
     await field.press('Space');
     const near = () => q.locator('#near button').allInnerTexts();
-    check('the 24 words on another phone: a slip is named as soon as its word is finished, and the word that was meant is offered', early === '' && /2번째 단어가 목록에 없습니다: “brigde”\. 혹시 이 단어인가요\?/.test(await text(q, '#hint')) && (await near())[0] === 'bridge', `${early} | ${await text(q, '#hint')} ${await near()}`);
+    check('the 24 words on another phone: a slip is named as soon as its word is finished, and the word that was meant is offered', early === '' && /2번 단어가 목록에 없습니다: “brigde”\. 혹시 이 단어인가요\?/.test(await text(q, '#hint')) && (await near())[0] === 'bridge', `${early} | ${await text(q, '#hint')} ${await near()}`);
     await q.locator('[data-do=take]').first().click();
     const mended = [await field.inputValue(), await text(q, '#hint'), ...(await near())];
     // The keyboard stays open, so the next word can be typed at once. It need not be typed to its end.
@@ -294,7 +356,7 @@ const acts: Record<string, () => Promise<void>> = {
     const middle = (await near()).join();
     check('the 24 words on another phone: longer words are proposed for the one in front of the cursor, wherever that is', middle === 'action,actor,actress', middle);
     await field.fill(`${words[0]} qqqqqqqq `);
-    check('the 24 words on another phone: for a word that is like none of them, no other is named', /2번째 단어가 목록에 없습니다: “qqqqqqqq”\./.test(await text(q, '#hint')) && !/혹시/.test(await text(q, '#hint')) && (await near()).length === 0, `${await text(q, '#hint')} ${await near()}`);
+    check('the 24 words on another phone: for a word that is like none of them, no other is named', /2번 단어가 목록에 없습니다: “qqqqqqqq”\./.test(await text(q, '#hint')) && !/혹시/.test(await text(q, '#hint')) && (await near()).length === 0, `${await text(q, '#hint')} ${await near()}`);
     await field.fill(words.slice(0, 23).join(' '));
     const short = await q.locator('#go').isDisabled();
     await field.fill(words.join(' '));
@@ -302,7 +364,7 @@ const acts: Record<string, () => Promise<void>> = {
     await field.fill([...words.slice(0, 23), 'zebraa'].join(' '));
     await q.locator('#go').click();
     const refused = await text(q, '#hint');
-    check('the 24 words on another phone: a word that does not exist is named, also when it is the last one', /24번째 단어가 목록에 없습니다: “zebraa”/.test(refused) && (await near()).join() === 'zebra' && (await keyIn(q)).browser === null, `${refused} ${await near()}`);
+    check('the 24 words on another phone: a word that does not exist is named, also when it is the last one', /24번 단어가 목록에 없습니다: “zebraa”/.test(refused) && (await near()).join() === 'zebra' && (await keyIn(q)).browser === null, `${refused} ${await near()}`);
     // One order in 256 is a right one too, of another account.
     const mixed = words.map((w, i) => words.with(i, words[(i + 1) % 24]).with((i + 1) % 24, w).join(' ')).find((x) => !wordsToSeed(x))!;
     await field.fill(mixed);
@@ -349,18 +411,32 @@ const acts: Record<string, () => Promise<void>> = {
 
     // Somebody else is looking on: one press covers what is one's own, and everything that is the same for everybody stays.
     const own = /54\.00|50\.00|\$4\.00|1,000,000|0\.20|53\.8|\b3\.8/;
-    await p.locator('[data-do=cover]').click();
+    /** Presses the eye, and says at once which way the glass slides. */
+    const slides = (): Promise<string> => p.evaluate("(document.querySelector('[data-do=cover]').click(), document.querySelector('#total .slide')?.className)");
+    const over = await slides();
     // The glass takes a third of a second to slide over them.
     await pause(400);
     const veiled = await text(p);
+    // Not even below the glass is anything left of them then.
+    const beneath: string = await p.evaluate("document.getElementById('app').textContent");
     await p.reload();
     await home(p);
     await p.locator('[data-do=offer]').first().waitFor();
     const still = await text(p);
     await shot(p, 'covered');
+    check('home: the glass slides over the amounts, and then nothing of them is left in the page below it', over === 'slide on' && !own.test(beneath), `${over} | ${beneath.slice(0, 200)}`);
     check('home: one press covers every amount of my own, and it stays that way', [veiled, still].every((x) => !own.test(x) && /PEPE \$0\.000004/.test(x) && /BANANA \$?/.test(x) && /\+5\.3%/.test(x)), still.slice(0, 260));
-    await p.locator('[data-do=cover]').click();
-    check('home: and the next one shows them again', (await shows(p, '$54.00')) && /1,000,000/.test(await text(p)));
+    const off = await slides();
+    // Covered again, and on to the next screen in the same breath: nothing of them comes along, not even unseen.
+    await pause(400);
+    await p.evaluate("(document.querySelector('[data-do=cover]').click(), document.querySelector('[data-do=records]').click())");
+    await listed(p);
+    const along: string = await p.evaluate("document.getElementById('app').textContent");
+    await goBack(p);
+    await home(p);
+    await slides();
+    check('home: covered in the moment of leaving it, the amounts are not under the glass of the next screen either', !own.test(along) && !/\+1,000,000|−3\.8/.test(along), along.slice(0, 200));
+    check('home: and the next one shows them again', off === 'slide off' && (await shows(p, '$54.00')) && /1,000,000/.test(await text(p)), off);
     // What has moved most stands there with its price, and leads to buying just that.
     const offers = await p.locator('[data-do=offer]').allInnerTexts();
     await p.locator('[data-do=offer]').first().click();
@@ -384,6 +460,16 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#find').fill('zzz');
     await p.locator('[data-do=clear]').click();
     check('choosing a coin: a name that is not there says so and why, and one press clears the search, in the field or below it', /그런 이름이 없습니다 여기서는 AnomaPay가 거래하는/.test(nothing) && nothing.endsWith(',0') && offered > 6 && cleared === `${offered},,false` && (await coins.count()) === offered && (await p.locator('#find').inputValue()) === '', `${offered} | ${nothing} | ${cleared}`);
+    // A contract is what many know a coin by, often with a link around it. One that is not on the list is no "name".
+    const pepe = chain.tokens.find((x) => x.symbol === 'PEPE')!.address;
+    const found: string[] = [];
+    for (const [pasted, shows] of [[pepe.toUpperCase().replace('0X', '0x'), /PEPE/], [`https://dexscreener.com/bsc/${pepe}`, /PEPE/], [`0x${'7'.repeat(40)}`, /^AnomaPay 목록에 없는 코인입니다 여기서는/]] as const) {
+      await p.locator('#find').fill(pasted);
+      await until(async () => shows.test(await text(p, '#shelves')) && (await coins.count()) < 2, 3000);
+      found.push(`${await coins.count()}: ${await text(p, '#shelves')}`);
+    }
+    await p.locator('#clear').click();
+    check('choosing a coin: its contract finds it, too, and one that is not listed is said to be missing', found.slice(0, 2).every((x) => /^1: .*PEPE/.test(x)) && /^0: AnomaPay 목록에 없는 코인입니다 여기서는/.test(found[2]), found.join(' | '));
     // What one holds comes first. One press leaves one kind of them, and typing looks among all of them again.
     const allOfThem = await text(p, '#shelves');
     await p.locator('[data-do=kind][data-with=stock]').click();
@@ -399,7 +485,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.goBack();
     await price(p, 'buy', 'PEPE', '3');
     const card = await text(p);
-    check('buy: every number before approving, and how the price is next to the market', /^PEPE 구매 진짜 돈 내는 것 3 USDT 받는 것 시장보다 −1% 742,500 PEPE/.test(card) && /수수료 0\.05 USDT · 1\.7%/.test(card) && /계좌에서 나가는 것 3\.05 USDT/.test(card) && /1분쯤/.test(card), card.slice(0, 190));
+    check('buy: every number before approving, and how the price is next to the market', /^PEPE 구매 진짜 돈 내는 것 3 USDT 받는 것 시장보다 −1% 742,500 PEPE/.test(card) && /수수료 0\.05 USDT · 1\.7%/.test(card) && /수수료까지 모두 3\.05 USDT/.test(card) && /1분쯤 걸립니다\. 딱 이만큼 받거나, 아니면 거래가 안 되고 돈은 그대로입니다/.test(card), card.slice(0, 330));
     check('buy: shows what others will see before the yes, and that the time is in it', /남이 보는 것 코인, 금액, 시각 거래한 사람 /.test(card) && !/0x/.test(card), card.slice(-150));
     await shot(p, 'review');
     // Changing the amount throws the price away: approve does not exist until a new price is there.
@@ -418,16 +504,22 @@ const acts: Record<string, () => Promise<void>> = {
     const fees = world.asked.fees;
     // Looked at in every frame: how high the coin and the clock stand.
     await p.evaluate(`window.__heights = new Set(); (function look() {
-      const high = (e) => (e ? e.offsetTop + high(e.offsetParent) : 0), [coin, clock] = ['.going .disc', '.going #clock'].map((x) => document.querySelector(x));
-      if (clock?.textContent) window.__heights.add([coin, clock].map(high).join('/'));
+      const high = (e) => (e ? e.offsetTop + high(e.offsetParent) : 0), [coin, clock] = ['.making .disc', '.making #clock'].map((x) => document.querySelector(x));
+      if (clock?.textContent && innerHeight === 844) window.__heights.add([coin, clock].map(high).join('/'));
       window.__look = requestAnimationFrame(look);
     })()`);
     await p.locator('#approve').click();
     const named = await p.locator('#rows', { hasText: 'AnomaPay가 하는 계산입니다' }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
     const during = await text(p);
+    const mine = shortAddress(addressesOf((await keyIn(p)).browser).open);
+    check('while waiting: the glass closes over the very address that an ordinary bot would have left there', (await text(p, '.making .yours')) === mine, `${await text(p, '.making .yours')}, not ${mine}`);
     check('while waiting: says what is on its way, names the stage, counts the seconds, shows AnomaPay\'s own estimate', named && /990,000 PEPE 사는 중 \d+초 지남 · 보통 1분쯤 남이 보는 것 .*낸 것 4 USDT 받은 것 990,000 PEPE/.test(during) && world.asked.durations === 1, during.slice(0, 120));
     await shot(p, 'progress');
+    const waited = await placesOf(p);
     await p.locator('.gotten ~ .twice').waitFor();
+    const jumps = moved(waited, await placesOf(p));
+    check('receipt: what was on the waiting screen already is where it was, in a window of any height', !jumps, jumps);
+    check('receipt: it grows out of the screen that has waited for it, and does not slide in', (await p.locator('.screen').last().getAttribute('class'))!.trim() === 'screen grown', (await p.locator('.screen').last().getAttribute('class'))!);
     const heights: string[] = await p.evaluate('cancelAnimationFrame(window.__look), [...window.__heights]');
     check('while waiting: whatever the steps below say, long or short, the coin and the clock never move', heights.length === 1, heights.join(' '));
     const done = await text(p);
@@ -436,14 +528,24 @@ const acts: Record<string, () => Promise<void>> = {
     check('one request sent, built from real records, with one fee question instead of two', world.submitted.length === 1 && consumed(one.body) >= 1 && created(one.body) >= 3 && world.asked.fees - fees === 1, `consumed ${consumed(one.body)}, created ${created(one.body)}`);
     await shot(p, 'receipt');
     const under = await text(p, '.twice');
+    const parts = "[...document.querySelectorAll('.twice .same')].map((x) => x.getAttribute('aria-hidden')).concat([...document.querySelectorAll('.twice .apart')].map((x) => x.disabled)).join()";
+    const atFirst = await p.evaluate(parts);
     await p.locator('.twice .naked .apart').click();
+    const turning = await p.evaluate("document.querySelector('.twice .naked').getAnimations().map((a) => a.animationName).join()");
     // The label of the line changes while the page is being drawn out.
     const drawn = await until(async () => /거래한 사람 0x[0-9a-fA-F]{4}/.test(await text(p, '#page')), 3_000);
     const means = await text(p, '.found[data-level=easy]');
     // Whoever listens gets the page that lies on top, and not the one behind it as well. Only what looks out can be
     // pressed, and whoever goes by keyboard is there now.
-    const unheard = await p.evaluate("[...document.querySelectorAll('.twice .same')].map((x) => x.getAttribute('aria-hidden')).concat([...document.querySelectorAll('.twice .apart')].map((x) => x.disabled), document.activeElement === document.querySelector('.twice .apart:not(:disabled)')).join()");
-    check('receipt: the same trade by an ordinary bot shows the address, and the line below says what that means', drawn && unheard === 'true,false,false,true,true' && /네\. 주소 하나로 다 보입니다/.test(means), `${under} -> ${await text(p, '#page')} | ${means} | ${unheard}`);
+    const unheard = `${atFirst} | ${await p.evaluate(parts)} | ${await p.evaluate("document.activeElement === document.querySelector('.twice .apart:not(:disabled)')")}`;
+    const theirs = await text(p, '.twice .naked .same');
+    // Pressed twice in a hurry, it is one press: the black page comes back, and stays.
+    await pause(600);
+    await p.locator('.twice .paper:not(.naked) .apart').dblclick();
+    await pause(200);
+    check('receipt: the other page is drawn out from behind at a press, and a second press in the same breath does not turn it again', turning === 'drawout' && (await p.locator('.twice').getAttribute('data-at')) === '0', `${turning} ${await p.locator('.twice').getAttribute('data-at')}`);
+    check('receipt: the same trade by an ordinary bot shows the address, and the line below says what that means', drawn && unheard === 'false,true,true,false | true,false,false,true | true' && /네\. 주소 하나로 다 보입니다/.test(means), `${unheard} | ${means} | ${under}`);
+    check('receipt: on the page of an ordinary bot the address itself has sent it, and no AnomaPay', theirs.endsWith(`보낸 곳 ${mine}`) && !/AnomaPay/.test(theirs) && (await tint(p, '.twice .naked', 'backgroundColor')) === 'red', theirs);
     await p.locator('#done').click();
     await home(p);
     const at = await text(p);
@@ -498,7 +600,7 @@ const acts: Record<string, () => Promise<void>> = {
     // Everything: nothing may be left over, so the fee is taken from the amount itself.
     await price(p, 'sell', 'PEPE', 'all');
     const all = await text(p);
-    check('sell all: the fee is counted in, nothing is left behind', /수수료 12,500 PEPE/.test(all) && /계좌에서 나가는 것 2,485,000 PEPE/.test(all) && world.quotedAmounts.at(-1) === 2_472_500n * 10n ** 18n, all.slice(0, 170));
+    check('sell all: the fee is counted in, nothing is left behind', /수수료 12,500 PEPE/.test(all) && /수수료까지 모두 2,485,000 PEPE/.test(all) && world.quotedAmounts.at(-1) === 2_472_500n * 10n ** 18n, all.slice(0, 170));
     // Bought for 3.80, 4.05 and 2.05 USDT, all fees included.
     const result = /손익 −\$0\.11 · −1\.1%/;
     check('sell all: what comes of it stands there before the yes', result.test(all), all.slice(170, 330));
@@ -510,7 +612,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('sell all: no crumb of the coin stays in the account', (await until(async () => !/PEPE \$0/.test(await text(p)), 20_000)) && /PEPE 판매/.test(await text(p)), (await text(p)).slice(0, 160));
     await p.locator('[data-do=record]').first().click();
     const sold = await text(p, '.sheet');
-    check('sell all: later on, its record says the same', /^PEPE 판매 /.test(sold) && result.test(sold), sold);
+    const publicly = await text(p, '.sheet .paper:not(.naked) .same');
+    check('sell all: later on, its record says the same, and the public page in it has the amount without the fee', /^PEPE 판매 /.test(sold) && result.test(sold) && /AnomaPay 수수료 12,500 PEPE/.test(sold) && /낸 것 2,472,500 PEPE 받은 것 [\d.]+ USDT 처리한 곳 AnomaPay$/.test(publicly), sold);
     await p.locator('#closesheet').click();
     await p.locator('.over').waitFor({ state: 'detached' });
     await p.locator('[data-do=records]').click();
@@ -541,7 +644,8 @@ const acts: Record<string, () => Promise<void>> = {
     await open(holder);
     await holder.locator('[data-do=coin]', { hasText: '테슬라' }).click();
     const stock = await text(holder, '.sheet');
-    check('a stock in the account: says that it follows the share price and is not the share', /테슬라 TSLAB · 주식 토큰 \$421\.10 1시간 \+0\.3% · 24시간 −1\.2%/.test(stock) && /주가를 따라가도록 만든 토큰이지, 주식 그 자체는 아닙니다/.test(stock), stock);
+    check('a stock in the account: says that it is a token and not the share, and what Anoma says of the share behind it', /테슬라 TSLAB · 주식 토큰 \$421\.10 1시간 \+0\.3% · 24시간 −1\.2%/.test(stock) && /주식 그 자체가 아니라 토큰입니다\. Anoma의 설명으로는 토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다/.test(stock), stock);
+    check('a coin: its chart is one press away, and it says who learns of that', /차트 DexScreener 사이트가 열립니다\. 이 코인을 본 IP 주소를 그곳이 알게 됩니다/.test(stock) && (await holder.locator('.sheet [data-do=chart]').count()) === 1, stock);
     // What goes away has another name when it is sold than when it is paid with.
     await holder.locator('.sheet #left').click();
     await holder.locator('#amount').waitFor();
@@ -665,7 +769,13 @@ const acts: Record<string, () => Promise<void>> = {
     await price(p, 'buy', 'PEPE', '5');
     const dear = await text(p, '#warn');
     const ways = `${await text(p, '#approve')} / ${await text(p, '#no')}`;
+    const wayOut = `${await kindOf(p, '#approve')} ${await tint(p, '#approve', 'backgroundColor')}`;
     check('a bad price: said in red, and the large button leads out of it', /시장 가격보다 21% 적게 받습니다/.test(dear) && (await p.locator('#warn .bad').count()) === 1 && (await text(p, '.pair .down')) === '시장보다 −21%' && ways === '그만두기 / 그래도 계속하기', `${dear} [${ways}]`);
+    await p.locator('#approve').click();
+    await p.locator('#amount').waitFor();
+    check('a bad price: that button does not wear the lime of the yes, and pressed it leads back to the amount', wayOut === 'main black' && world.submitted.length === 0, wayOut);
+    await p.locator('#see').click();
+    await p.locator('#no', { hasText: '그래도 계속하기' }).waitFor();
     await p.locator('#no').click();
     await p.locator('#approve.go:not([disabled])').waitFor();
     check('a bad price: nothing has gone out before the second yes', world.submitted.length === 0);
@@ -675,6 +785,38 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#done').click();
     await home(p);
     await settled(p);
+
+    // Whoever has said yes to a bad price has not said yes to one that is worse still.
+    const falling = newOne({ rate: 0.85 });
+    const f = await stage.phone(falling);
+    await open(f);
+    await home(f);
+    await price(f, 'buy', 'PEPE', '5');
+    await f.locator('#no', { hasText: '그래도 계속하기' }).click();
+    await f.locator('#approve.go:not([disabled])').waitFor();
+    falling.rate = 0.7;
+    await later(f, 30_000);
+    falling.now = () => Date.now() + 30_000;
+    await f.locator('#approve').click();
+    await f.getByText('가격이 움직였습니다').waitFor();
+    await f.locator('#approve:not([disabled])').waitFor();
+    const asksAgain = `${await text(f, '#approve')} / ${await text(f, '#no')}`;
+    check('a bad price that gets worse still: the yes was to the other one, so it is asked for again', asksAgain === '그만두기 / 그래도 계속하기' && falling.submitted.length === 0, asksAgain);
+
+    // Three in a hundred less is no bad price, but it is not the one that was approved either.
+    const sinking = newOne();
+    const n = await stage.phone(sinking);
+    await open(n);
+    await home(n);
+    await price(n, 'buy', 'PEPE', '5');
+    sinking.rate = 0.96;
+    await later(n, 30_000);
+    sinking.now = () => Date.now() + 30_000;
+    await n.locator('#approve').click();
+    await n.getByText('가격이 움직였습니다').waitFor();
+    await n.locator('#approve:not([disabled])').waitFor();
+    const lower = await text(n, '.pair');
+    check('a price that got a little worse is shown and asked for once more, and nothing has gone out', /1,188,000/.test(lower) && (await text(n, '#approve')) === '승인하고 구매' && sinking.submitted.length === 0, `${lower} ${await text(n, '#approve')}`);
 
     // Nothing to compare with: it does not pretend that all is well.
     const alone = await stage.phone(newOne({ down: true }));
@@ -706,11 +848,15 @@ const acts: Record<string, () => Promise<void>> = {
     risen.fee = 0.07;
     await later(q, 30_000);
     risen.now = () => Date.now() + 30_000;
+    // While AnomaPay works out the new price, the deal it is about stays on the screen.
+    await q.evaluate(`window.__bare = 0; new MutationObserver(() => {
+      if (/10% 넘게 올랐습니다/.test(document.querySelector('#warn')?.textContent ?? '') && !document.querySelector('#deal .pair')) window.__bare++;
+    }).observe(document.querySelector('#app'), { childList: true, subtree: true, characterData: true })`);
     await q.locator('#approve').click();
     const said = await until(async () => /10% 넘게 올랐습니다/.test(await text(q, '#warn')), 20_000);
     await q.locator('#approve:not([disabled])').waitFor();
     const anew = await text(q);
-    check('a fee that has risen by more than a tenth at the yes: said on the last look, next to the new one, and nothing goes out', said && /수수료 0\.07 USDT/.test(anew) && risen.submitted.length === 0, anew.slice(0, 260));
+    check('a fee that has risen by more than a tenth at the yes: said on the last look, next to the new one, and nothing goes out', said && /수수료 0\.07 USDT/.test(anew) && risen.submitted.length === 0 && (await q.evaluate('window.__bare')) === 0, anew.slice(0, 260));
     await q.locator('#approve').click();
     await q.locator('.gotten ~ .twice').waitFor();
     check('and with a second yes it goes through at the new fee', risen.submitted.length === 1 && /수수료 0\.07 USDT/.test(await text(q)), (await text(q)).slice(0, 120));
@@ -829,7 +975,7 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(p, 'unlisted-home');
     await row(contract).click();
     const sheet = await text(p, '.sheet');
-    check('no list: its page says what nobody knows, names the contract in full and what was paid, and offers nothing', /AnomaPay 목록에 없음.*이름도, 얼마나 있는지도 모릅니다/.test(sheet) && sheet.includes(contract) && /산 값 \$3\.00/.test(sheet) && !/—/.test(sheet) && !(await p.locator('.sheet .foot').count()), sheet);
+    check('no list: its page says what nobody knows, names the contract in full and what was paid, and offers nothing', /AnomaPay 목록에 없음.*이름도, 얼마나 있는지도 모릅니다/.test(sheet) && sheet.includes(contract) && /구매 금액 \$3\.00/.test(sheet) && !/—/.test(sheet) && !(await p.locator('.sheet .foot').count()), sheet);
     await shot(p, 'unlisted-sheet');
     await p.locator('#closesheet').click();
     await p.locator('[data-do=records]').click();
@@ -865,7 +1011,7 @@ const acts: Record<string, () => Promise<void>> = {
     for (const k of '1000') await p.locator(`[data-key="${k}"]`).click();
     await p.locator('#see').click();
     await p.locator('#go:not([disabled])').click();
-    await p.locator('.gotten').waitFor();
+    await until(async () => /보냈습니다/.test(await text(p)));
     check('not traded: sending starts with that coin, and it goes out', world.submitted.length === 1 && /1,000 PEPE 보냈습니다/.test(await text(p)), (await text(p)).slice(0, 120));
     await p.locator('#done').click();
     await home(p);
@@ -996,10 +1142,13 @@ const acts: Record<string, () => Promise<void>> = {
     const halfDone = await asksFirst(p);
     await p.evaluate('history.back()');
     await pause(400);
-    const stays = (await p.locator('.making').count()) === 1;
+    const stays = (await p.locator('.making').count()) === 1 && /몇 초만 이 화면에 있어 주세요/.test(await text(p, '#foot'));
+    const lit = () => p.locator('#fill').evaluate((e: HTMLElement) => Number(e.style.getPropertyValue('--full')));
     take();
     await p.locator('#foot', { hasText: '이 화면은 닫아도 됩니다' }).waitFor();
-    check('until AnomaPay has the trade, closing the page asks first and the way back does nothing; afterwards one may go', [atEase, halfDone, await asksFirst(p)].join(' ') === 'false, true, false,' && stays, [atEase, halfDone, await asksFirst(p), stays].join(' '));
+    const begun = await lit();
+    check('while waiting: the light round the coin goes on, and as fast as that the glass closes', begun >= 0.04 && begun < 0.9 && (await until(async () => (await lit()) > begun, 5000)), `${begun} -> ${await lit()}`);
+    check('until AnomaPay has the trade, it asks to stay, closing the page asks first and the way back does nothing; afterwards one may go', [atEase, halfDone, await asksFirst(p)].join(' ') === 'false, true, false,' && stays, [atEase, halfDone, await asksFirst(p), stays].join(' '));
     // A second window of the same browser: the same account, and the same money.
     const q = await p.context().newPage();
     await q.goto(web);
@@ -1018,8 +1167,14 @@ const acts: Record<string, () => Promise<void>> = {
     check('opened again: the trade on its way is taken up, with its seconds', /PEPE 사는 중 · \d+초째/.test(await text(p, '#notices')), await text(p, '#notices'));
     await p.locator('[data-do=job]').click();
     await p.locator('.making').waitFor();
+    // On a low phone somebody has scrolled down while waiting.
+    await p.setViewportSize({ width: 320, height: 568 });
+    await pause(400);
+    const down: number = await p.evaluate("(scrollTo({ top: 200, behavior: 'instant' }), scrollY)");
     world.stages = [];
     await p.locator('.gotten ~ .twice').waitFor();
+    check('receipt: it begins at its headline, also for whoever has scrolled down while waiting', down > 40 && (await until(async () => (await p.evaluate('scrollY')) === 0, 2_000)), `${down} -> ${await p.evaluate('scrollY')}`);
+    await p.setViewportSize({ width: 390, height: 844 });
     check('opened again: it ends in the same receipt', /742,500 PEPE 샀습니다/.test(await text(p)) && world.submitted.length === 1, (await text(p)).slice(0, 120));
     await p.locator('#done').click();
     check('opened again: the balance is right', await shows(p, '$53.92'), await total(p));
@@ -1065,7 +1220,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('between two readings: home goes on showing what was there last, and says that the rest shows up by itself', kept && (await total(p)) === '$20.00' && waits.test(await text(p)), await text(p));
     // Opened anew, it has nothing that it could go on showing.
     await visit(p);
-    const unread = await until(async () => (await total(p)) === '—', 20_000);
+    // What is on its way shimmers. A line there would look like a cover, or like nothing.
+    const unread = await until(async () => (await p.locator('#total .wait').count()) === 1 && waits.test(await text(p)), 20_000);
     const between = await text(p);
     await shot(p, 'between-home');
     check('between two readings, opened anew: home does not call the account empty either', unread && waits.test(between) && !/비어 있습니다/.test(between), between.slice(0, 260));
@@ -1080,7 +1236,7 @@ const acts: Record<string, () => Promise<void>> = {
     const q = await stage.phone(fresh);
     fresh.records.synced = false;
     await open(q);
-    await until(async () => (await total(q)) === '—', 20_000);
+    await until(async () => /불러오는 중입니다\. 20초쯤/.test(await text(q, '#line')) && (await q.locator('#total .wait').count()) === 1, 20_000);
     const first = await text(q);
     await shot(q, 'reading-home');
     const loading = await tries(q, 'reading');
@@ -1093,7 +1249,7 @@ const acts: Record<string, () => Promise<void>> = {
     const r = await stage.phone(bare);
     bare.records.synced = false;
     await open(r);
-    await until(async () => (await total(r)) === '—', 20_000);
+    await until(async () => /불러오는 중입니다\. 20초쯤/.test(await text(r, '#line')) && (await r.locator('#total .wait').count()) === 1, 20_000);
     await r.locator('#eyes [data-at="1"]').click();
     const seen = await text(r, '#eye');
     await shot(r, 'reading-others');
@@ -1166,14 +1322,19 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#see').click();
     await p.locator('#go:not([disabled])').waitFor();
     const last = await text(p);
-    check('send: one last look with the whole address, and nothing sent yet', world.submitted.length === 0 && /USDT 보내기 진짜 돈 받는 금액 20 USDT/.test(last) && last.replace(/[^0-9a-fx]/g, '').includes(`0x${'1'.repeat(40)}`) && /되돌릴 수 없습니다\. 이 폰에는 이 주소로 보낸 기록이 없습니다\. 앞뒤만 보지 말고 전부 비교하세요/.test(last) && /계좌에서 나가는 것 20\.05 USDT/.test(last) && /남이 보는 것 금액, 시각, 이 주소 보낸 사람 /.test(last), last);
+    check('send: one last look with the whole address, and nothing sent yet', world.submitted.length === 0 && /USDT 보내기 진짜 돈 받는 금액 20 USDT/.test(last) && last.replace(/[^0-9a-fx]/g, '').includes(`0x${'1'.repeat(40)}`) && /되돌릴 수 없습니다\. 이 폰에는 이 주소로 보낸 기록이 없습니다\. 앞뒤만 보지 말고 전부 비교하세요/.test(last) && /수수료까지 모두 20\.05 USDT/.test(last) && /남이 보는 것 금액, 시각, 이 주소 보낸 사람 /.test(last), last);
     await shot(p, 'send-check');
     const early = [await saysInTime(p, '#go', 390, 690), await saysInTime(p, '#go', 360, 640)];
     check('send: how easy it is to tell stands above the button, also on a low phone and before anybody scrolls', early.every(Boolean), early.join());
+    world.stages = Array(8).fill('proofGeneration');
     await p.locator('#go').click();
+    const making = await until(async () => /^20 USDT 보내는 중 .*남이 보는 것 .*받는 주소 0x1111…1111 금액 20 USDT 처리한 곳 AnomaPay 보낸 사람 /.test(await text(p)), 10_000);
+    const open20 = await placesOf(p);
     await p.getByText('보냈습니다').first().waitFor();
     const done = await text(p);
-    check('send: done, and the public page shows the payee but not the sender', world.submitted.length === 1 && /20 USDT 보냈습니다/.test(done) && /받는 주소 0x1111/.test(done), done.slice(0, 160));
+    const jumps = moved(open20, await placesOf(p));
+    const [page, behind] = [await text(p, '.twice .paper:not(.naked) .same'), await text(p, '.twice .naked .apart')];
+    check('send: while it is on its way and when it is done, the public page shows the payee but not the sender, whom an ordinary bot would show', making && world.submitted.length === 1 && /20 USDT 보냈습니다/.test(done) && /받는 주소 0x1111…1111 금액 20 USDT 처리한 곳 AnomaPay$/.test(page) && /보통 봇이었다면 0x(?!1111)[0-9a-fA-F]{4}…/.test(behind), `${making} ${page} | ${behind}`);
 
     const paid = world.submitted[0].body.resources.flatMap((r: any) => r.created?.witnessData?.TokenTransferEphemeralUnwrap?.receiverWalletAddress ?? []);
     check('send: and the request names the address that was typed', paid.join().toLowerCase() === `0x${'1'.repeat(40)}`, paid.join(' '));
@@ -1197,6 +1358,12 @@ const acts: Record<string, () => Promise<void>> = {
     check('send: with an address in the field, the button there empties it', full.join() === `0x${'1'.repeat(40)},지우기` && [await to.inputValue(), await text(p, '#paste')].join() === ',붙여넣기', full.join());
     await p.locator('#paste').click();
     check('send: one press takes the address from the clipboard', await until(async () => (await to.inputValue()) === theirs, 3_000), (await to.inputValue()).slice(0, 60));
+    // An ordinary address is short, so the button stays under the finger, and there it means the opposite now.
+    await to.fill('');
+    await p.evaluate(() => void (navigator.clipboard.readText = async () => `0x${'2'.repeat(40)}`));
+    await p.locator('#paste').dblclick();
+    await pause(700);
+    check('send: a second press in the same breath does not throw it out again', (await to.inputValue()) === `0x${'2'.repeat(40)}`, await to.inputValue());
     await to.fill(theirs);
     const field = await to.evaluate((f: HTMLTextAreaElement) => ({ cut: f.scrollHeight - f.clientHeight, free: document.getElementById('paste')!.getBoundingClientRect().top - (f.getBoundingClientRect().bottom - parseFloat(getComputedStyle(f).paddingBottom)) }));
     check('send: all of a long address can be read in its field, above the button', field.cut <= 1 && field.free >= -1, JSON.stringify(field));
@@ -1208,8 +1375,20 @@ const acts: Record<string, () => Promise<void>> = {
     await p.setViewportSize({ width: 390, height: 844 });
     await p.locator('[data-key="5"]').click();
     await p.locator('#see').click();
-    await p.locator('#go:not([disabled])').click();
+    await p.locator('#go:not([disabled])').waitFor();
+    // Nor is any place kept for it.
+    await pause(500);
+    const nobody = (await p.locator('#tell').innerHTML()).trim();
+    await p.locator('#go').click();
+    const closing = await until(async () => /^5 USDT 보내는 중 .*남이 보는 것 .*보낸 주소 0x\w{4}…\w{4} 받는 주소 \w{4}…\w{4} 금액 5 USDT$/.test(await text(p, '.making')), 10_000);
+    const glasses = await p.locator('.making .closing .bar').count();
+    const hidden5 = await placesOf(p);
     await p.getByText('보냈습니다').first().waitFor();
+    const jump = moved(hidden5, await placesOf(p));
+    check('send: while a hidden payment is on its way, the glass closes over who, to whom and how much', closing && glasses === 3, `${glasses} ${(await text(p)).slice(0, 160)}`);
+    check('send: where a stranger can read nothing, nothing is said of how easily one could tell', nobody === '' && (await p.locator('[data-do=others]').count()) === 0, nobody);
+    check('send: both receipts grow out of the wait, and nothing that is on both of them moves', !jumps && !jump, `${jumps} || ${jump}`);
+    world.stages = [];
     check('send: the public page of a hidden payment names neither person nor amount', !/0x|5 USDT/.test(await text(p, '#page')) && /남에게 보이지 않습니다/.test(await text(p, '#said')), await text(p, '#page'));
     await p.locator('#done').click();
     await home(p);
@@ -1222,7 +1401,13 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('[data-do=records]').click();
     await p.locator('#list [data-do=record]').first().click();
     const kept = await text(p, '.sheet');
-    check('records: a payment says what was sent, how much of it was the fee, and to whom', /^송금 .* 보낸 것 5\.05 USDT 수수료 포함 AnomaPay 수수료 0\.05 USDT 걸린 시간 .* 받는 주소 /.test(kept) && kept.replace(/\s/g, '').includes(endsOf(theirs)), kept);
+    check('records: a payment says what was sent, how much of it was the fee, and to whom', /^송금 남이 보는 것 BNB Chain 공개 기록 .*\d\d:\d\d 보낸 주소 받는 주소 금액 보낸 것 5\.05 USDT 수수료 포함 AnomaPay 수수료 0\.05 USDT 걸린 시간 .* 받는 주소 /.test(kept) && (await p.locator('.sheet #page .bar').count()) === 3 && kept.replace(/\s/g, '').includes(endsOf(theirs)), kept);
+    await p.locator('#closesheet').click();
+    await p.locator('.sheet').waitFor({ state: 'detached' });
+    await p.locator('#list [data-do=record]').nth(1).click();
+    await p.locator('.sheet .twice').waitFor();
+    const [seen, sheet] = [await text(p, '.sheet .paper:not(.naked) .same'), await text(p, '.sheet')];
+    check('records: one to an ordinary address is shown the way the public record shows it, without the fee, and all of the address stands below', /받는 주소 0x1111…1111 금액 20 USDT 처리한 곳 AnomaPay$/.test(seen) && /보통 봇이었다면 0x(?!1111)/.test(sheet) && /AnomaPay 수수료 0\.05 USDT/.test(sheet) && sheet.replace(/\s/g, '').includes(`0x${'1'.repeat(40)}`), sheet);
     await p.locator('#closesheet').click();
     check('send: the other person has the money', await shows(other, '$59.00'), await total(other));
     await other.locator('[data-do=records]').click();
@@ -1263,7 +1448,10 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(p, 'empty');
     await p.locator('#practise').click();
     await p.locator('.ribbon').waitFor();
+    await p.locator('#eyes [data-at="1"]').click();
     await p.locator('[data-do=leave]').click();
+    await p.locator('.empty #fill').waitFor();
+    check('home: whoever leaves practice from the side of the others is back on their own side', (await p.locator('#eyes').getAttribute('data-at')) === '0' && (await p.locator('.ribbon').count()) === 0);
     // Whoever has an address can be sent money. So none is given out before there is a way back to it, wherever somebody asks.
     await p.locator('[data-do=settings]').click();
     const gates: string[] = [];
@@ -1282,7 +1470,13 @@ const acts: Record<string, () => Promise<void>> = {
     await proveWords(p);
     await p.locator('#add').click();
     await p.locator('.qr svg').waitFor();
-    check('deposit: what to do in three steps, the address as text and as a picture, and which coin on which chain', (await p.locator('#sub li:not([hidden])').count()) === 3 && /BNB Chain\(BEP20\)/.test(await text(p, '#sub')) && /BNB도 아주 조금/.test(await text(p, '#sub')) && /다른 코인이나 다른 네트워크/.test(await text(p, '#usdt')), await text(p, '#sub'));
+    check('deposit: what to do in four steps, the last of them to wait, the address as text and as a picture, and which coin on which chain', (await p.locator('#sub li:not([hidden])').count()) === 4 && /거래소에서 이 주소로 USDT를 보냅니다\. 네트워크는 BNB Chain\(BEP20\)/.test(await text(p, '#sub')) && /BNB도 1센트어치쯤/.test(await text(p, '#sub')) && /이틀에서 일주일쯤 두었다가 거래합니다\.$/.test(await text(p, '#sub')) && /다른 코인이나 다른 네트워크/.test(await text(p, '#usdt')), await text(p, '#sub'));
+    check('deposit: from where to send it, and for how long to leave it alone, is told before anything is sent', /거래소에서 보내세요 .*남이 아는 지갑에서 보내면, 그 지갑이 돈을 넣은 것을 누구나 봅니다\. 좀 두었다가 거래하세요 .*입금할 때마다 한 번이면 되고/.test(await text(p, '#why')), await text(p, '#why'));
+    // Whoever only wants the address has it in the window, also where Telegram leaves less of it.
+    await p.setViewportSize({ width: 390, height: 690 });
+    await p.evaluate(() => scrollTo(0, 0));
+    const copy = (await p.locator('#copy').boundingBox())!;
+    check('deposit: the button that copies the address is there before anybody scrolls', copy.y + copy.height <= 690, `ends at ${Math.round(copy.y + copy.height)}`);
     // Money that goes to another address is gone. So whatever leads there is held against the key on this phone.
     const mine = addressesOf((await keyIn(p)).browser);
     const picture = await p.locator('.qr path').getAttribute('d');
@@ -1297,6 +1491,7 @@ const acts: Record<string, () => Promise<void>> = {
     world.deposit.gas = 10n ** 15n;
     await p.locator('#move').waitFor();
     check('deposit: before moving it in, shows what others will see', /남이 보는 것 시각 승인한 직후 보낸 주소 0x/.test(await text(p, '#state')));
+    check('deposit: how much it is stands in the head and on that page, and what it costs right above the button', (await text(p)).split('3 USDT').length === 3 && (await text(p, '#foot')) === '수수료는 없고 1분쯤 걸립니다. 비공개 계좌로 옮기기', await text(p));
     await shot(p, 'deposit-move');
     // Home says it first of all, and only once. Pressing it leads back to the button that moves it.
     await visit(p, web);
@@ -1307,16 +1502,22 @@ const acts: Record<string, () => Promise<void>> = {
     world.outcome = 'pending';
     await p.locator('#move').click();
     await until(() => world.submitted.length === 1);
+    check('deposit: while it goes in, nothing says that anybody is being hidden, for this step is public', (await until(async () => /숨은 기록으로 바꾸는 중/.test(await text(p, '#rows')))) && !/가리는/.test(await text(p)), await text(p));
+    const coming = await text(p, '.making');
+    check('deposit: while it goes in, the page that everybody gets of it is there already, with the own address and nothing under glass', /^3 USDT 옮기는 중 .*남이 보는 것 .*보낸 주소 0x\w{4}…\w{4} 받는 주소 AnomaPay 금액 3 USDT$/.test(coming) && (await p.locator('.making .bar').count()) === 0, coming);
+    const before = await placesOf(p);
     await p.locator('#home').click();
     await p.locator('[data-do=job]').waitFor();
     check('home while the very first money is moved in: says so, and does not ask for money', /비공개 계좌로 옮기는 중/.test(await text(p, '#notices')) && !/비어 있습니다|도착했습니다/.test(await text(p)) && (await p.locator('.empty, #fill').count()) === 0, await text(p));
     await p.locator('[data-do=job]').click();
     world.outcome = 'completed';
     await p.locator('#when').waitFor({ timeout: 60_000 });
+    const jumps = moved(before, await placesOf(p));
+    check('deposit: the receipt grows out of the wait, and nothing that is on both of them moves', !jumps, jumps);
     const approval = world.rawSent[0] ? parseTransaction(world.rawSent[0]) : undefined;
     const contract = chain.tokens.find((x) => x.symbol === 'USDT')!.address;
     check('deposit: one permission to the USDT contract, then one request', world.rawSent.length === 1 && approval?.to?.toLowerCase() === contract.toLowerCase() && approval.chainId === 56 && world.submitted.length === 1);
-    check('deposit: the receipt says that this step was public and cost no fee', /3 USDT가 비공개 계좌에 들어갔습니다 수수료 없음 · \d+초/.test(await text(p)) && /이 입금은 누구나 볼 수 있습니다/.test(await text(p, '#said')) && /시간을 좀 두세요/.test(await text(p, '.foot')), await text(p));
+    check('deposit: the receipt says that this step was public and cost no fee', /3 USDT가 비공개 계좌에 들어갔습니다 수수료 없음 · \d+초/.test(await text(p)) && /이 입금은 누구나 볼 수 있습니다/.test(await text(p, '#said')) && /이틀에서 일주일쯤 두세요/.test(await text(p, '.foot')), await text(p));
     await p.locator('#done').click();
     check('deposit: the money is in the hidden account', await shows(p, '$3.00'), await total(p));
     // A later deposit needs no permission any more.
@@ -1327,17 +1528,20 @@ const acts: Record<string, () => Promise<void>> = {
     check('deposit: a later one sends no second permission', world.rawSent.length === 1 && world.submitted.length === 2);
     await p.locator('#when').click();
     await p.locator('.told [data-level]').first().waitFor();
-    check('deposit: from there one press leads to when a trade would be better hidden', /지금 거래하면/.test(await text(p, '#eye')), (await text(p, '#eye')).slice(0, 200));
+    check('deposit: from there one press leads to when a trade would be better hidden', /지금 거래하면 누가 했는지 남이 알 수 있을까요\? 네, 쉽게 알 수 있습니다\. 어림잡아 \d+일쯤 뒤면 알기 어려워집니다/.test(await text(p, '#eye')), (await text(p, '#eye')).slice(0, 200));
     await p.locator('#eyes [data-at="0"]').click();
     check('deposit: both are there', await shows(p, '$8.00'), await total(p));
     await p.locator('[data-do=settings]').click();
     const told: string[] = [];
+    let alone = '';
     for (const which of ['address', 'account']) {
       await p.locator(`[data-do=${which}]`).click();
+      if (which === 'address') alone = await text(p, '.sheet');
       told.push((await p.locator('.sheet .long').innerText()).replace(/\s/g, ''), await copied(p, '#copy'));
       await p.locator('#closesheet').click();
       await p.locator('.over').waitFor({ state: 'detached' });
     }
+    check('settings: the deposit address, which stands alone there, says for which coin it is and on which network', /BNB Chain\(BEP20\)의 USDT만 보내세요/.test(alone), alone);
     check('settings: both addresses of the account, shown and copied, are those that the key on this phone opens', told.join() === [mine.open, mine.open, mine.hidden, mine.hidden].join(), told.join(' '));
     await manage(p);
     await p.locator('[data-do=rescue]').click();
@@ -1630,11 +1834,22 @@ const acts: Record<string, () => Promise<void>> = {
     const front = await text(p, '#versus .paper:not(.naked)');
     check('others see: neither balance nor coins nor address', /^내 잔고 남에게 안 보임/.test(front) && !/\d/.test(front) && (await p.locator('#versus .paper:not(.naked) .bar').count()) === 2, front);
     check('others see: honest about a trade right after the deposit', (await p.locator('.told [data-level]').first().getAttribute('data-level')) === 'easy', await text(p, '.told'));
-    const patient = await stage.phone(newOne());
+    const theirs = newOne();
+    const patient = await stage.phone(theirs);
     await open(patient);
     await home(patient);
     await pause(1000);
-    check('home: where a lucky guess is needed, nothing is said of it on the first side', (await patient.locator('[data-do=why]').count()) === 0);
+    check('home: where it can only be narrowed down, nothing is said of the last trade on the first side', (await patient.locator('[data-do=why]').count()) === 0);
+    // Without the bot nobody has counted the others, and no node is asked before the person wants to know.
+    const counted = () => theirs.requests.filter((r: string) => /0x252dba42/.test(r)).length;
+    const [unasked, before] = [await text(patient, '#hidden'), counted()];
+    await patient.locator('[data-do=stand]').click();
+    await patient.locator('.sheet').waitFor();
+    const [asked, sheet] = [counted(), await text(patient, '.sheet')];
+    await patient.locator('#closesheet').click();
+    await patient.locator('.over').waitFor({ state: 'detached' });
+    check('home: how well one would be hidden now is counted when somebody asks for it, and not before', unasked === '지금 거래하면 얼마나 잘 숨는지 확인하기' && before === 0 && asked > 0 && /^지금 거래하면 누가 했는지 남이 알 수 있을까요\? 몇 사람으로 좁힐 수 있습니다\..*어림잡아 \d+일쯤 뒤면 알기 어려워집니다/.test(sheet), `${unasked} | ${before} -> ${asked} | ${sheet}`);
+    check('home: from then on it stands there, how far it is and when it will be enough', /^지금 거래하면 누가 했는지 몇 사람으로 좁힐 수 있습니다\. 다른 이용자들 \d+건쯤 \d+일쯤 뒤면 어려움$/.test(await text(patient, '#hidden')), await text(patient, '#hidden'));
     const alone = await stage.phone(newOne({ past: [{ ...came, at: Date.now() - 3 * 3600_000 }, { ...bought, at: Date.now() - 3600_000 }] }));
     // Inside Telegram the bot knows how many others there were. Without it no node is asked on this side.
     await open(alone, `${web}?screen=create${signedIn(8686)}`);
@@ -1651,13 +1866,33 @@ const acts: Record<string, () => Promise<void>> = {
     check('others see: how many hidden records there are and how much money lies there, from the chain', /11,659/.test(crowd) && /거기에 모두 1,890 USDT가 있습니다/.test(crowd), crowd);
     check('others see: without the bot, only AnomaPay and the public servers see more than a stranger', /더 많이 볼 수 있는 곳 AnomaPay .* 공개 서버 /.test(hidden) && !/봇 서버|텔레그램/.test(hidden));
     await shot(p, 'others');
+    /** Where the sum of the page in front lies, or the glass over it. */
+    const sumAt = (page: string) => p.locator(`#versus .paper${page} .sum`).evaluate((e: Element) => { const { left, top, height } = e.getBoundingClientRect(); return [left, top, height].map(Math.round).join(); });
+    await pause(700);
+    const glass = await sumAt(':not(.naked)');
     await p.locator('#versus .naked .apart').click();
-    const red = await text(p, '#versus .naked');
-    check('an ordinary bot: address, balance, coins and trades in the open', /보통 봇이었다면 \$54\.00 코인 1종.*거래 1건.*0x\w{4}…\w{4}/.test(red), red);
-    await p.locator('#versus .apart:not(:disabled)').click();
+    // The cards come in with the red ground: white ones would flash on the black one.
+    const comes = await p.locator('#eye').evaluate((e: Element) => e.classList.contains('swap'));
+    const red = `${await text(p, '#versus .naked')} ${await text(p, '#eye')}`;
+    check('an ordinary bot: address, balance, coins and trades in the open', comes && /보통 봇이었다면 \$54\.00 .*0x\w{4}…\w{4} .*가진 것 누구나 봄 .*PEPE .*공개 기록에 있는 것 누구나 봄 .*거래한 사람 0x\w{4}…\w{4}/.test(red), red);
+    await pause(700);
+    check('an ordinary bot: the sum stands in the very place where the glass was', (await sumAt('.naked')) === glass, `${glass} -> ${await sumAt('.naked')}`);
+    const around = [
+      await tint(p, 'body', 'backgroundColor'), /df0f1d|223, 15, 29/i.test((await p.locator('meta[name=theme-color]').first().getAttribute('content'))!),
+      await p.evaluate("document.activeElement === document.querySelector('#versus .apart:not(:disabled)')"), await p.locator('#eye button.coin, #eye [data-do=coin]').count(),
+    ].join();
+    check('an ordinary bot: all around it is red as well, up to the bar of the browser; the keyboard is on the line that looks out now, and its coins are not to be pressed', around === 'red,true,true,0', around);
+    // Whoever goes away from there and comes back begins with the black page.
+    await p.locator('#eyes [data-at="0"]').click();
+    const calm = await until(async () => (await tint(p, 'body', 'backgroundColor')) !== 'red', 3_000);
+    await throughOthers(p);
+    check('others see: whoever comes back to this side finds the black page in front', calm && (await p.locator('#versus #page').getAttribute('data-at')) === '0', `${await p.locator('#versus #page').getAttribute('data-at')}`);
+    await p.locator('.purse .front').waitFor({ state: 'hidden' });
+    const bars = await tint(p, '.told .meter i', 'backgroundColor');
     await p.locator('[data-do=answer]').click();
     const advice = await text(p, '.sheet');
-    check('others see: what would have helped comes first, the rest after it', /다음에는 입금하고 시간을 좀 두세요/.test(advice) && (await p.locator('.sheet .tips li').count()) === 6, advice);
+    check('others see: easy to tell is said in red, and the bars next to it are red', bars === 'red' && (await tint(p, '.sheet .level')) === 'red' && (await tint(p, '.told :is(b, small)[data-level]')) === 'red', `${bars} ${await tint(p, '.sheet .level')} ${await tint(p, '.told :is(b, small)[data-level]')}`);
+    check('others see: what would have helped comes first, the rest after it', /다음에는 입금하고 이틀에서 일주일쯤 두세요/.test(advice) && (await p.locator('.sheet .tips li').count()) === 6, advice);
     await p.locator('#closesheet').click();
     await p.locator('.over').waitFor({ state: 'detached' });
     // The card itself turns back, too.
@@ -1667,10 +1902,18 @@ const acts: Record<string, () => Promise<void>> = {
     await home(p);
     await pause(1000);
     check('home: once the other side was looked at, the last trade is not brought up again', (await row.count()) === 0, await text(p, '#notices'));
+    // A press that was meant for something on the card, and finds the card still turning.
+    await p.evaluate(`(document.querySelector('#eyes [data-at="1"]').click(), document.querySelector('.purse .front').click())`);
+    check('home: a press on the card while it turns does not turn it back', (await p.locator('#eyes').getAttribute('data-at')) === '1');
+    await p.locator('.purse .front').waitFor({ state: 'hidden' });
+    await p.locator('#eyes [data-at="0"]').click();
     await p.locator('[data-do=records]').click();
     await listed(p);
     check('records: the list is worked out from the own keys', /PEPE 구매/.test(await text(p, '#list')) && /입금/.test(await text(p, '#list')), (await text(p)).slice(0, 140));
     await shot(p, 'records');
+    await p.locator('#list [data-do=record]').first().click();
+    await p.locator('.sheet .twice .naked .apart').click();
+    check('records: on the sheet of a trade, too, a press lays the page of an ordinary bot on top', (await until(async () => /거래한 사람 0x/.test(await text(p, '.sheet .twice .naked')), 3_000)) && (await p.locator('.sheet .twice').getAttribute('data-at')) === '1', await text(p, '.sheet .twice'));
   },
 
   async 'a step that a stranger could tie to me'() {
@@ -1684,8 +1927,11 @@ const acts: Record<string, () => Promise<void>> = {
     const t = await stage.phone(fresh);
     await open(t, `${web}?screen=create${signedIn(ID)}`);
     await until(() => Boolean(store.user(ID).account));
+    await home(t);
+    const card = () => text(t, '#hidden');
+    check('home: minutes after the deposit it says that a trade now is easy to tie to me, and about how long that stays so', await until(async () => /^지금 거래하면 누가 했는지 쉽게 알 수 있습니다\. 다른 이용자들 없음 \d+일쯤 뒤면 어려움$/.test(await card())), await card());
     await price(t, 'buy', 'PEPE', '10');
-    check('last look: minutes after the deposit it says that this is easy to tie to me, and offers to tell me when it is better', (await told(t, /누가 했는지 쉽게 알 수 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\. 돈이 들어간 지 \d+분밖에 안 됐습니다/)) && (await text(t, '#no')) === '숨기 좋을 때 알려 주기', `${await text(t, '#tell')} [${await text(t, '#no')}]`);
+    check('last look: minutes after the deposit it says that this is easy to tie to me, and offers to tell me when it is better', (await told(t, /누가 했는지 쉽게 알 수 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\. 돈이 들어간 지 \d+분밖에 안 됐습니다/)) && (await text(t, '#no')) === '더 잘 숨을 때 알려 주기' && (await kindOf(t, '#no')) === 'main', `${await text(t, '#tell')} [${await text(t, '#no')}]`);
     await shot(t, 'soon');
     const windows = [[390, 690], [360, 640], [320, 568]] as const;
     const early = [];
@@ -1697,29 +1943,71 @@ const acts: Record<string, () => Promise<void>> = {
     await price(t, 'buy', 'PEPE', '10');
     check('last look: it is offered once, and a yes is still possible', (await told(t, /쉽게 알 수 있습니다/)) && (await text(t, '#no')) === '취소' && (await t.locator('#approve').isEnabled()));
 
+    // "Tell me when I am better hidden", and then the person buys all the same. The bot's answer comes while the trade is being handed over.
+    const late = newOne({ holds: [['USDT', '80']], past: [came(0.15)] });
+    const u = await stage.phone(late);
+    await open(u, `${web}?screen=create${signedIn(6467)}`);
+    await until(() => Boolean(store.user(6467).account));
+    await home(u);
+    let word!: () => void;
+    const answered = new Promise<void>((ok) => (word = ok));
+    await u.route('**/api/wait', async (r: any) => (await answered, r.fallback()));
+    late.stages = ['pending', ...Array(8).fill('proofGeneration')];
+    await price(u, 'buy', 'PEPE', '3');
+    const offers = await until(async () => (await text(u, '#no')) === '더 잘 숨을 때 알려 주기', 5_000);
+    if (offers) await u.locator('#no').click();
+    await u.locator('#approve').click();
+    await u.locator('#clock').waitFor();
+    word();
+    await pause(1500);
+    check('telegram: a late "I will tell you" does not take somebody away from the trade they have approved since', offers && (await u.locator('#clock').count()) === 1, (await text(u)).slice(0, 120));
+    await u.unroute('**/api/wait');
+
+    // Everything there is, for a purchase and for a payment: what is offered instead speaks of that, and not of a sale.
+    const whole = newOne({ holds: [['USDT', '60']], past: [{ ...came(0.15), got: { symbol: 'USDT', amount: 60 } }] });
+    const e = await stage.phone(whole);
+    await open(e);
+    await home(e);
+    await e.locator('[data-do=buy], #else').first().click();
+    await choose(e, 'PEPE');
+    await e.locator('#have').click();
+    await e.locator('#see').click();
+    await e.locator('#approve:not([disabled])').waitFor();
+    const spends = await until(async () => (await text(e, '#no')) === '거의 전부만 쓰기', 5_000);
+    await goBack(e);
+    await goBack(e);
+    await home(e);
+    await e.locator('[data-do=send]').click();
+    await e.locator('#to').fill(`0x${'1'.repeat(40)}`);
+    await e.locator('#next').click();
+    await e.locator('#have').click();
+    await e.locator('#see, #next').first().click();
+    await e.locator('#go:not([disabled])').waitFor();
+    check('last look: with everything there is, a purchase and a payment offer to spend or to send a little less, not to sell', spends && (await until(async () => (await text(e, '#no')) === '거의 전부만 보내기', 5_000)), await text(e, '#no'));
+
     // Bought minutes after the deposit two days ago, and now all of it is to be sold.
     const all = newOne({ holds: [['USDT', '49.9'], ['PEPE', '2311904']], past: atOnce() });
     const p = await stage.phone(all);
     await open(p);
     await price(p, 'sell', 'PEPE', 'all');
-    check('last look: a sale of just what was bought is easy to tie to me, and a little less is offered', (await told(p, /쉽게 알 수 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\. 산 수량과 똑같은 수량입니다/)) && (await text(p, '#no')) === '거의 전부만 팔기', `${await text(p, '#tell')} [${await text(p, '#no')}]`);
+    check('last look: a sale of just what was bought is easy to tie to me, and a little less is offered', (await told(p, /쉽게 알 수 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\. 산 수량과 똑같은 수량입니다/)) && (await text(p, '#no')) === '거의 전부만 팔기' && (await kindOf(p, '#no')) === 'main', `${await text(p, '#tell')} [${await text(p, '#no')}]`);
     await p.locator('[data-do=explain]').click();
     const reasons = await text(p, '.sheet');
-    check('last look: one press on it tells the rest: the way back to the deposit, and what to do another time', /누가 했는지 남이 알 수 있을까요\? 네, 쉽게 알 수 있습니다\..*지금 하는 거래 산 수량과 똑같은 수량 PEPE 구매 입금 .* 뒤 입금 .*다음에는 .*산 수량 그대로나 딱 절반을 팔거나 보내지 마세요/.test(reasons), reasons);
+    check('last look: one press on it tells the rest: the way back to the deposit, and what can be done about it', /누가 했는지 남이 알 수 있을까요\? 네, 쉽게 알 수 있습니다\..*지금 하는 거래 산 수량과 똑같은 수량 PEPE 구매 입금 .* 뒤 입금 .*지금 할 수 있는 것 .*산 수량 그대로나 딱 절반을 팔거나 보내지 마세요/.test(reasons), reasons);
     await shot(p, 'judgement');
     await p.locator('#closesheet').click();
     await p.locator('.over').waitFor({ state: 'detached' });
     await p.locator('#no').click();
     await until(async () => /2,200,000/.test(await text(p, '.pair')));
     await p.locator('#approve:not([disabled])').waitFor();
-    check('last look: most of it, as a number somebody could have typed, is not as easy', (await told(p, /짐작으로 맞힐 수도 있습니다/)) && /파는 것 2,200,000 PEPE/.test(await text(p)) && (await text(p, '#no')) === '취소', `${await text(p, '.pair')} ${await text(p, '#tell')}`);
+    check('last look: most of it, as a number somebody could have typed, is not as easy', (await told(p, /몇 사람으로 좁힐 수 있습니다/)) && /파는 것 2,200,000 PEPE/.test(await text(p)) && (await text(p, '#no')) === '취소', `${await text(p, '.pair')} ${await text(p, '#tell')}`);
     check('last look: with real money no chain node is asked for a count that would tell it of a trade to come', counts(all) === 0 && counts(fresh) === 0);
     await p.locator('#approve').click();
     await p.locator('.gotten ~ .twice').waitFor({ timeout: 60_000 });
     const again = await text(p, '[data-do=others]');
     await p.locator('[data-do=others]').click();
     await p.locator('.told [data-level]').first().waitFor();
-    check('receipt: what was said before the yes stands there again, and leads to what others see', /누가 했는지 남이 알 수 있을까요\? 짐작으로 맞힐 수도 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\./.test(again), again);
+    check('receipt: what was said before the yes stands there again, and leads to what others see', /누가 했는지 남이 알 수 있을까요\? 몇 사람으로 좁힐 수 있습니다\. 보통 주소에서 온 돈이라면 그렇습니다\./.test(again), again);
 
     // Nearly all of two purchases is as much as the first one. To offer that again would lead round in circles.
     const twice = newOne({ holds: [['USDT', '27.9'], ['PEPE', '11491204']], past: [came(48), ...[[47.8, 50.05, 11_049_235], [40, 2.05, 441_969]].map(([h, paid, got]) => ({ kind: 'trade' as const, at: ago(h), paid: { symbol: 'USDT', amount: paid }, withFee: true, got: { symbol: 'PEPE', amount: got } }))] });
@@ -1738,6 +2026,12 @@ const acts: Record<string, () => Promise<void>> = {
     await stage.look(6466, rich);
     await price(large, 'buy', 'PEPE', '10');
     const ten = (await told(large, /알기 어렵습니다/)) && (await text(large, '#tell'));
+    await large.locator('[data-do=explain]').click();
+    await large.locator('.sheet').waitFor();
+    const greens = [await tint(large, '.sheet .level'), await tint(large, '#tell b'), await tint(large, '#tell .meter i', 'backgroundColor')].join();
+    await large.locator('#closesheet').click();
+    await large.locator('.over').waitFor({ state: 'detached' });
+    check('last look: hard to tell is said in green, and so are the bars next to it', greens === 'green,green,green', greens);
     await shot(large, 'well-hidden');
     for (let i = 0; i < 2; i++) await goBack(large);
     await home(large);
@@ -1928,6 +2222,25 @@ const acts: Record<string, () => Promise<void>> = {
     const before = await told();
     await p.addStyleTag({ content: '#letter#letter i { width: 17px; font-size: 34px; }' });
     check('larger text on an Android phone, where only the letters grow, is noticed as well', before === ' 1' && (await until(async () => (await told()) === 'huge 2', 3000)), `${before} | ${await told()}`);
+    await p.addStyleTag({ content: '.sheet .big { font-size: 76px !important; }' });
+    await p.locator('[data-do=offer][data-with=PEPE]').click();
+    const lines = await p.locator('#price').evaluate((e: HTMLElement) => {
+      const all = document.createRange();
+      all.selectNodeContents(e);
+      return `${e.innerText} on ${all.getClientRects().length}, ${e.scrollWidth <= e.clientWidth ? 'in' : 'over'}`;
+    });
+    check('and the price on the sheet of a coin stays on one line, or it would be read as another one', lines === '$0.000004 on 1, in', lines);
+    // The same for the titles, which name an amount and its coin.
+    await p.locator('#closesheet').click();
+    await p.addStyleTag({ content: ':root { --more: 60px !important; }' });
+    await price(p, 'buy', 'WBNB', '10');
+    const titles = [await titleOf(p)];
+    await p.locator('#approve').click();
+    await p.locator('.making').waitFor();
+    titles.push(await titleOf(p));
+    await p.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
+    titles.push(await titleOf(p));
+    check('and no title is torn: it gives way by its size', titles.length === 3 && titles.every(({ whole }) => whole), titles.map(({ said, whole }) => said + (whole ? '' : ' (torn)')).join(' | '));
   },
 
   async 'other windows, and other ways to look at it'() {
@@ -1958,6 +2271,35 @@ const acts: Record<string, () => Promise<void>> = {
       requestAnimationFrame(look);
     })`);
     check('a screen that slides in never makes the page wider than the phone', over === 0 && (await slides.locator('#to').isVisible()), `${over} px`);
+
+    // In the middle of its box a number floats, and the name of it as well.
+    const floating: string[] = [];
+    for (const [text, height] of [[1, 844], [1, 690], [1, 600], [1.35, 844]] as const) {
+      const p = await stage.phone(newOne(), { text, height });
+      const boxes = async (where: string) => {
+        await p.locator('.chip[data-n="5"]').click();
+        await pause(400);
+        const far: number[] = await p.evaluate(`[...document.querySelectorAll('.leg')].flatMap((box) => {
+          const [all, name, much] = [box, box.querySelector('.label'), box.querySelector('.figure')].map((e) => e.getBoundingClientRect());
+          return [name.top - all.top, all.bottom - much.bottom].map(Math.round);
+        })`);
+        if (far.some((n) => n > 20)) floating.push(`${where}, ${height} high, text ${text}: ${far.join()}`);
+      };
+      await open(p);
+      await home(p);
+      // In a low window the arrow between two boxes would lie on the words, so there they do stay in the middle.
+      if (height > 640) {
+        await p.locator('[data-do=buy]').click();
+        await boxes('buying');
+        await goBack(p);
+        await home(p);
+      }
+      await p.locator('[data-do=send]').click();
+      await p.locator('#to').fill(`0x${'1'.repeat(40)}`);
+      await p.locator('#next').click();
+      await boxes('sending');
+    }
+    check('in a box for an amount the name stands at the top and the number at the foot, however high the window and however large the text', !floating.length, floating.join(' | '));
 
     // As low as a window gets at 400 % zoom, or a phone that is held sideways.
     const low = await stage.phone(newOne(), { lang: 'en', width: 320, height: 256 });
@@ -2093,7 +2435,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('[data-do=explain]').waitFor();
     await pause(300);
     const review = await heard(p);
-    check('heard: the last look with its numbers, and nothing of it before they are there', review.filter((x) => /You get/.test(x)).length === 1 && /You pay 10 USDT You get .*2,\d{3},\d{3} PEPE/.test(review.join(' ')) && (await twice()).length === 0, review.join(' | '));
+    check('heard: the last look with its numbers, and nothing of it before they are there', review.filter((x) => /You get .*PEPE/.test(x)).length === 1 && /You pay 10 USDT You get .*2,\d{3},\d{3} PEPE/.test(review.join(' ')) && (await twice()).length === 0, review.join(' | '));
 
     world.stages = Array(8).fill('proofGeneration');
     await listen(p);
@@ -2129,6 +2471,14 @@ const acts: Record<string, () => Promise<void>> = {
     world.deposit.token = usdt(30);
     await until(async () => (await times(/30 USDT/)) > 0, 30_000);
     check('heard: that money has arrived at the deposit address', (await times(/30 USDT has arrived/)) >= 1, (await heard(p)).join(' | '));
+    // With large text, a title that is written anew is made to fit again.
+    const large = await p.addStyleTag({ content: ':root { --more: 60px !important; }' });
+    world.deposit.token = usdt(1_234_567);
+    await until(async () => /1,234,567/.test(await text(p, 'h1')), 30_000);
+    const longer = await titleOf(p);
+    check('large text: a title that changes by itself is not torn either', longer.said === '1,234,567 USDT has arrived' && longer.whole, `${longer.said}${longer.whole ? '' : ' (torn)'}`);
+    await large.evaluate((e: Element) => e.remove());
+    world.deposit.token = usdt(30);
 
     // Whoever goes by keyboard stays where they were, or comes to what stands there instead.
     const place = () => p.evaluate("(document.activeElement === document.body ? 'nowhere' : [document.activeElement.localName, document.activeElement.id, document.activeElement.innerText].join(' ')).replace(/\\s+/g, ' ')");
@@ -2170,6 +2520,12 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#approve:not([disabled])').waitFor();
     const verdict = await until(async () => (await p.locator('#tell [data-level]').count()) > 0, 1_000);
     check('practice: how well one is hidden stands there before the yes can be pressed by somebody quick', early && verdict, await text(p, '#tell'));
+    // The pretend money has only just come in, as real money would have. So the first thing anybody sees is what this is for: a warning, and what waiting changes.
+    const red = [await text(p, '#tell'), await text(p, '#no')];
+    await p.locator('#no').click();
+    const green = await until(async () => /^7일 전에 넣은 진짜 돈이라면: 누가 했는지 알기 어렵습니다\.$/.test(await text(p, '#tell')) && (await text(p, '#no')) === '취소');
+    check('practice: the first order is easy to tie to me, a week goes by at one press, and then it is hard', /^진짜 돈이라면: 누가 했는지 쉽게 알 수 있습니다\. 돈이 들어간 지 1분밖에 안 됐습니다\.$/.test(red[0]) && red[1] === '일주일 뒤로 넘기기' && green && /일주일이 지났습니다/.test(await text(p, '#toast')), `${red.join(' [')}] -> ${await text(p, '#tell')} [${await text(p, '#no')}]`);
+    await p.locator('#approve:not([disabled])').waitFor();
     check('practice: the last look says that the money is pretend', /가짜 돈/.test(await text(p)), (await text(p)).slice(0, 80));
     await p.locator('#approve').click();
     await p.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
@@ -2203,7 +2559,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#see').click();
     await p.locator('#go:not([disabled])').click();
     await p.locator('#done').waitFor({ timeout: 40_000 });
-    check('practice: a payment is said to be practice too', /연습이라/.test(await text(p, '#said')) && /누구나 볼 수 있/.test(await text(p, '#said')), await text(p, '#said'));
+    check('practice: a payment is said to be practice too', /연습이라/.test(await text(p, '#said')) && /^공개 기록 예시 .*받는 주소 0x1111/.test(await text(p, '.twice')), `${await text(p, '#said')} ${await text(p, '.twice')}`);
     await p.locator('#done').click();
     check('practice: sending everything leaves nothing behind', await shows(p, '$0.00'), await total(p));
     await p.locator('.empty').waitFor();
@@ -2493,6 +2849,12 @@ const acts: Record<string, () => Promise<void>> = {
     const card = (await engine.onText(ID, 'buy 5 usdt of pepe')).pop()!;
     const link = card.buttons?.flat().find((x: any) => x.webApp)?.webApp as string;
     await visit(t, at(new URL(link).search.slice(1)));
+    await t.locator('#approve:not([disabled])').waitFor();
+    await until(async () => (await text(t, '#no')) === 'Let a week pass');
+    const warned = await text(t, '#tell');
+    await t.locator('#no').click();
+    await until(async () => /put in 7 days ago/.test(await text(t, '#tell')));
+    check('telegram practice: a week goes by for the order from the chat as well, and it is still the same one', /^If this were real money: Easy to link to you\./.test(warned) && /put in 7 days ago: Hard to link to you\.$/.test(await text(t, '#tell')) && store.order(card.card!)?.status === 'pending', `${warned} -> ${await text(t, '#tell')}`);
     await t.locator('#approve:not([disabled])').click();
     await t.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
     check('telegram practice: an order from the chat is approved on the phone like a real one', /You bought/.test(await text(t)) && /practice/i.test(await text(t)) && /If this were real money, put in 7 days ago: [a-z]/.test(await text(t)) && world.submitted.length === 0, (await text(t)).slice(0, 140));
@@ -2544,8 +2906,7 @@ const acts: Record<string, () => Promise<void>> = {
     };
     const order = async (p: any, id: number, start: any[]) => {
       const coin = await press(id, start, 'PEPE');
-      const card = await press(id, coin.replies, '10 USDT');
-      await visit(p, (await press(id, card.replies, 'Approve in my wallet')).opens);
+      await visit(p, (await press(id, coin.replies, '10 USDT')).opens);
       await p.locator('#approve:not([disabled])').waitFor();
       await tap(p, '#approve');
       await p.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
@@ -2556,7 +2917,7 @@ const acts: Record<string, () => Promise<void>> = {
     const a = await stage.phone(newOne({ blocked: true }), { lang: 'en' });
     await order(a, A, (await press(A, await engine.onStart(A), 'pretend money')).replies);
     const practice = lap();
-    check('taps: from Start to a first practice trade, five', practice === 5 && store.user(A).practice!.positions.length === 1, String(practice));
+    check('taps: from Start to a first practice trade, four', practice === 4 && store.user(A).practice!.positions.length === 1, String(practice));
 
     engine.see(B, 'en');
     const world = newOne({ holds: [] });
@@ -2579,7 +2940,7 @@ const acts: Record<string, () => Promise<void>> = {
     const money = lap();
     await order(p, B, (await press(B, await stage.news(B, world), 'Buy')).replies);
     const trade = lap();
-    check('taps: with real money two for the account, six for the 24 words, four to put money in, five for the trade', [account, proof, money, trade].join() === '2,6,4,5', [account, proof, money, trade].join(' + '));
+    check('taps: with real money two for the account, six for the 24 words, four to put money in, four for the trade', [account, proof, money, trade].join() === '2,6,4,4', [account, proof, money, trade].join(' + '));
   },
 
   async 'a second phone'() {
@@ -2629,6 +2990,14 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#no:not([disabled])', { hasText: '그래도' }).waitFor();
     check('my own limit: whoever goes over it all the same has not said yes to a much worse price', dear && world.submitted.length === 0 && /그만두기/.test(await text(p, '#approve')), `${await text(p, '#warn')} [${await text(p, '#approve')} / ${await text(p, '#no')}]`);
     world.rate = 1;
+
+    // The bot does not answer. The phone knows the limit, and what was spent today.
+    await visit(p, `${web}?${signedIn(ID)}`);
+    await home(p);
+    world.away = true;
+    await price(p, 'buy', 'PEPE', '7');
+    check('my own limit: when the bot is silent, the phone holds the purchase against it by itself', (await until(async () => /지금 한도는 한 번에 5 USDT인데, 이번 주문은 7 USDT/.test(await text(p, '#warn')), 9_000)) && (await until(async () => (await text(p, '#approve')) === '그만두기')), `${await text(p, '#warn')} [${await text(p, '#approve')}]`);
+    world.away = false;
 
     // The other half of these settings: whether the bot covers coins and amounts in what it says by itself.
     await visit(p, `${web}?${signedIn(ID)}`);
@@ -3034,7 +3403,10 @@ const acts: Record<string, () => Promise<void>> = {
 async function everyScreen(as: string, look: Look, world = newOne()): Promise<any> {
   const p = await stage.phone(world, look);
   const see = (name: string) => shot(p, `${as}-${name}`);
-  const press = (what: string) => p.locator(what).first().click();
+  const press = (what: string) =>
+    p.locator(what).first().click().catch(async (e: Error) => {
+      throw new Error(`${e.message} ${as}: ${(await text(p)).slice(0, 300)}`);
+    });
   /** Opens a sheet, looks at it and closes it again. */
   const sheet = async (what: string, name: string) => {
     await press(what);
@@ -3075,6 +3447,8 @@ async function everyScreen(as: string, look: Look, world = newOne()): Promise<an
   await sheet('[data-do=answer]', 'answer');
   await sheet('[data-do=helper]', 'helper');
   await press('#eyes [data-at="0"]');
+  // As long as the card turns, a press for the eye on it could land beside it.
+  await p.locator('.purse .back').waitFor({ state: 'hidden' });
   await press('[data-do=cover]');
 
   await press('[data-do=buy]');

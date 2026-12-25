@@ -1,7 +1,7 @@
 // Questions typed into the chat, and what people paste there: which answer they get, and that none
 // of it is ever taken for an order.
-import { describe, expect, it } from 'vitest';
 import { wordlist } from '@scure/bip39/wordlists/english';
+import { describe, expect, it } from 'vitest';
 import { SITE } from '../site/src/texts.js';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
@@ -117,6 +117,27 @@ describe('a question', () => {
     all('? unclear', ['what', 'why?', '왜', '뭐', '🚀', '…']);
     // All 24 in one breath, or somebody who laughs.
     all('? unclear', [seedToWords(new Uint8Array(32).fill(7)).replace(/ /g, ''), 'ha'.repeat(20)]);
+  });
+});
+
+describe('a question about what the bot itself says', () => {
+  it('how long to wait is not how long a trade takes, and "hard to link" is about no coin', () => {
+    all('about wait', ['how long do I have to wait?', 'how long after a deposit?', 'when should I trade?', 'why should i wait a week?', 'how long until i am hidden?', 'what does hard to link mean?', 'what is a lucky guess?', 'how do you count the others?', 'do I have to wait before every trade?', 'tell me when I am better hidden']);
+    all('about wait', ['얼마나 기다려야 해?', '며칠 기다려야 돼?', '언제 거래하면 돼?', '입금하고 얼마나 있다가 사야 돼?', '돈 넣고 바로 사면 어떻게 돼?', '왜 기다려야 해?', '언제 숨겨져?', '어떻게 셌어?', '짐작으로 맞힌다는 게 뭐야', '더 잘 숨을 때 알려줘']);
+    all('about time', ['how long does a trade take?', 'how long do I wait until it is done?', '입금하면 얼마나 걸려?', '거래 언제 끝나?']);
+    all('deposit', ['입금하고 기다리는데 안 들어와요', '3일 전에 입금했는데 안 보여']);
+  });
+
+  it('why it looks at a balance is a question about safety, and no wish to see it', () => {
+    all('about safe', ['why should a bot’s server see my balance?', 'why does the bot see my balance', 'why do you know my balance?', '봇 서버가 왜 내 잔고를 보나요?', '왜 내 잔고를 봐?', '내 거래를 왜 아는 거야?']);
+    all('balance', ['my balance', 'show me my balance', '잔고 보여줘', '내 잔고']);
+  });
+
+  it('why not AnomaPay itself, in both languages', () => {
+    all('about instead', ['why not use anomapay directly?', 'does anoma have its own telegram bot?', 'can i use my anomapay account here?', '아노마페이 앱이랑 뭐가 달라?', '아노마페이 있는데 왜 이걸 써?', 'anomapay 계좌 여기서 돼?']);
+    all('about what', ['what is anoma?', '아노마페이가 뭐야']);
+    all('buy LINK 10', ['buy 10 LINK', '링크 10달러 사']);
+    all('buy XAN 10', ['XAN 10달러 사']);
   });
 });
 
@@ -255,14 +276,16 @@ describe('the answers', () => {
   it('lead on to what they are about, where there is such a place', async () => {
     const [plain, wallet] = [await talk(), await talk({ mode: 'live', miniAppUrl: 'https://bot.example' })];
     const on = async (topic: Topic, { press } = plain) => keys(await press(`ask:${topic}`)).slice(0, -2);
+    // Practice has nothing to wait for, so there is only the way to what others see.
+    expect([await on('wait'), await on('instead')]).toEqual([['eye'], []]);
     expect(await Promise.all((['private', 'stocks', 'advice', 'history', 'words', 'cost'] as const).map((t) => on(t)))).toEqual([['eye'], ['pick:buy:stock'], ['tokens', 'pick:alert'], [], [], []]);
     expect([await on('history', wallet), await on('words', wallet)]).toEqual([['https://bot.example/?screen=records&practice=1'], ['https://bot.example/']]);
   });
 
   it('say the same as the web page', () => {
     const facts = {
-      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'being first', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'not the share itself', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
-      ko: ['0.03 USDT쯤', '진짜 돈으로 거래해 봤을 때', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '주식 그 자체는 아닙니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
+      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'being first', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'one real share lies behind each', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
+      ko: ['0.03 USDT쯤', '진짜 돈으로 거래해 봤을 때', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
     };
     for (const lang of ['en', 'ko'] as const) {
       const [bot, page] = [JSON.stringify(WORDS[lang].answers), JSON.stringify(SITE[lang])];

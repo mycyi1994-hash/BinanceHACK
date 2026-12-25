@@ -1,15 +1,15 @@
 import './style.css';
-import { bound, icon } from '../../miniapp/src/marks';
+import { bound, icon, layOnTop, mayTurn } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
-import { amount, cash } from '../../src/core/format';
+import { amount, cash, pad } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
-import { type Bot, START_WAIT, chain, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
+import { type Bot, START_WAIT, chain, countedThen, exampleSlip, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
 import { Stranger } from './stranger';
 import { SITE } from './texts';
 
@@ -18,6 +18,8 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
 const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
 const crowd = new CrowdReader(chain);
+/** What the bot in the chat goes by. */
+const company = { get marks() { return crowd.marks ?? countedThen(Date.now()); } };
 
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
 /** There from the first drawing on. */
@@ -28,10 +30,9 @@ let wait = START_WAIT;
 let size = 0;
 let taken = false;
 
-const two = (n: number) => String(n).padStart(2, '0');
 const clock = (at: number, seconds = false) => {
   const d = new Date(at);
-  return `${two(d.getHours())}:${two(d.getMinutes())}${seconds ? `:${two(d.getSeconds())}` : ''}`;
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}${seconds ? `:${pad(d.getSeconds())}` : ''}`;
 };
 /** "3 USDT", "742,500 PEPE". */
 const leg = (l: Leg | undefined) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coinOf(l.symbol, lang).short}` : '');
@@ -55,7 +56,10 @@ function onSwitch(id: string, act: (at: string) => void): void {
 
 /** The other side of the page as everybody else sees it: struck out, line by line. */
 function shut(on: boolean): void {
-  if (on) chat.others();
+  if (on) {
+    chat.others();
+    showSlip();
+  }
   slide(el('eyes'), on ? '1' : '0');
   el('in').classList.toggle('shut', on);
   el('own').textContent = bound(SITE[lang].hero[on ? 'shut' : 'own']);
@@ -63,10 +67,22 @@ function shut(on: boolean): void {
   for (const part of ['log', 'guide', 'chips', 'ask']) el(part).inert = on;
 }
 
+/** On a phone what gets out stands below the chat. Whoever looks at the other side now came to see that, so it is brought into the window. */
+function showSlip(): void {
+  if (!tradesOf(chat).length) return;
+  // The place itself, not the slip: that one may still be on its way down out of the wall.
+  const place = el('slips');
+  const { top, bottom } = place.getBoundingClientRect();
+  if (top < 0 || bottom > innerHeight) place.scrollIntoView({ block: 'center', behavior: still.matches ? 'instant' : 'smooth' });
+}
+
 /** Another slip of paper comes out. The older ones stay underneath. */
 function print(step: Step, isNew = true): void {
   const w = SITE[lang].hero;
   const slips = el('slips');
+  // Whichever page of the older one was on top: under a new slip it is the black one again.
+  const turned = slips.querySelector<HTMLButtonElement>('.twice[data-at="1"] .apart[data-at="0"]');
+  if (turned) layOnTop(turned);
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
   el('outcap').textContent = bound(w.outYours);
@@ -76,18 +92,25 @@ function print(step: Step, isNew = true): void {
   setTimeout(() => now?.remove(), 60_000);
 }
 
+// The same as in the app: a press on the line that looks out from behind another page lays its own one on top.
+document.addEventListener('click', (e) => {
+  const strip = (e.target as Element).closest<HTMLButtonElement>('button.apart');
+  if (strip && mayTurn()) layOnTop(strip);
+});
+
 const tradesOf = (c: Chat): Step[] => (c.book?.trail ?? []).filter((s) => s.kind === 'trade');
 
 /** `before`: the page is drawn in another language, and whoever has traded already keeps all of it. */
 function newChat(before?: Chat): void {
-  let last: Step | undefined;
+  /** What came out of the last trade that has a slip. The trade itself may have been moved back by a week since. */
+  let last: Leg | undefined;
   /** Gives every trade its slip that has none yet. */
   const printed = (isNew: boolean) => {
     const trades = tradesOf(chat);
-    for (const trade of trades.slice(trades.indexOf(last!) + 1).slice(-3)) print(trade, isNew);
-    last = trades.at(-1);
+    for (const trade of trades.slice(last ? trades.findIndex((t) => t.got === last) + 1 : 0).slice(-3)) print(trade, isNew);
+    last = trades.at(-1)?.got;
   };
-  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
+  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, company, () => {
     printed(true);
     el('fall').innerHTML = fallText(lang, chat.falls);
     if (chat.book) stranger.traded(chat.book, chat.rates, clock);
@@ -233,9 +256,9 @@ function begin(): void {
     if (el('in').classList.contains('shut')) shut(false);
   };
   el('again').onclick = () => {
-    el('slips').innerHTML = '';
+    el('slips').innerHTML = exampleSlip(lang);
     el('outcap').textContent = bound(SITE[lang].hero.out);
-    el('outnote').textContent = bound(SITE[lang].hero.outNote);
+    el('outnote').textContent = '';
     stranger.forget();
     chat.stop();
     newChat();

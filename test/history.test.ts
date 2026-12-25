@@ -342,6 +342,24 @@ describe('an account that is read again and again', () => {
     expect(said).toEqual(['records', 'marks?', 'marks!', 'how far?', 'records']);
   });
 
+  it('does not call an account empty that the server has only caught up on between two of its answers', async () => {
+    const { make, keys } = await setup();
+    const mine = [make('USDT', '10', 1)];
+    let caughtUp = false;
+    // Until it has read all of the past it lists nothing. Here that is done just after it was asked for the list.
+    const records = vi.fn(async () => (caughtUp ? mine : ((caughtUp = true), [])));
+    const busy = serving({ records, syncStatus: async () => [{ chain_id: 56, synced: caughtUp }] });
+    expect(await loadAccount(busy, keys, chain)).toMatchObject({ steps: [{ got: { amount: 10 } }], synced: true });
+    // Where there really is nothing, it is asked just once more.
+    mine.length = 0;
+    records.mockClear();
+    expect(await loadAccount(busy, keys, chain)).toMatchObject({ steps: [], listed: 0, synced: true });
+    expect(records).toHaveBeenCalledTimes(2);
+    // Without an answer to that, it is not said to be empty.
+    records.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline'));
+    expect((await loadAccount(busy, keys, chain)).synced).toBeUndefined();
+  });
+
   it('is kept by the bot in between, and forgotten with the account', async () => {
     const { keyring, keys, make, server, indexer, opens } = await setup();
     server.listed = [make('USDT', '10', 1), make('USDT', '20', 2)];

@@ -63,7 +63,7 @@ export function trade(first: Side, wanted?: string): Screen {
       const [picture, head, sub] =
         side === 'buy' ? [sign('wait', 'calm'), w.noOffer, w.noOfferSub]
         : later ? [wheel, w.tied, w.tiedSub]
-        : !bal.synced ? [wheel, w.loading, t().home.syncing]
+        : !bal.synced ? [wheel, w.loading, w.loadingSub]
         : others ? [sign('wait', 'calm'), w.noneTraded, w.noneTradedSub]
         : [sign('minus', 'calm'), w.noCoins, w.noCoinsSub];
       const page = show(`${top()}<div class="word">${picture}<h1>${head}</h1><p class="sub">${sentences(sub)}</p></div><div class="foot">${side === 'buy' || picture === wheel ? '' : pill('other', t().buy)}</div>`, 'saying');
@@ -163,12 +163,16 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     return `<b>$${price(m.price)}</b><span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
   };
   const row = (c: Coin): string => choice(c, c.symbol === now, esc(c.shelf === 'stock' ? c.symbol : c.name), figures(c));
-  // Both languages and the ticker are searched, whichever language the screen is in.
-  const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name].map((x) => x.toLowerCase());
+  const contracts = new Map(l.chain.tokens.map((x) => [x.symbol, x.address]));
+  // Both languages, the ticker and the contract are searched, whichever language the screen is in.
+  const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name, contracts.get(c.symbol) ?? ''].map((x) => x.toLowerCase());
   let pause: ReturnType<typeof setTimeout> | undefined;
   /** `typing`: more may follow at once. */
   const draw = (typing = false) => {
-    const query = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
+    const typed = (page.has<HTMLInputElement>('find')?.value ?? '').trim().toLowerCase();
+    // A contract may come with a link around it.
+    const contract = typed.match(/0x[\da-f]{40}/)?.[0];
+    const query = contract ?? typed;
     // Whoever types a name does not know on which shelf it stands.
     if (query) only = 'all';
     page.fill('kinds', (['all', ...shelves.map((s) => s.kind)] as Kind[]).map((k) => `<button class="chip" data-do="kind" data-with="${k}" aria-pressed="${k === only}">${w.kinds[k]}</button>`).join(''));
@@ -183,7 +187,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     clearTimeout(pause);
     // Half a Korean syllable is in no name. What was found stays until the rest of it had time to come.
     if (!html && typing) return void (pause = setTimeout(draw, 400));
-    page.fill('shelves', html || `<div class="nothing"><b>${w.none}</b><p class="sub">${sentences(buying ? w.noneSub : w.noneMine)}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
+    page.fill('shelves', html || `<div class="nothing"><b>${contract ? w.noneAt : w.none}</b><p class="sub">${sentences(buying ? w.noneSub : w.noneMine)}</p><button class="pill soft" data-do="clear">${w.clearSearch}</button></div>`);
     page.fill('count', !query ? '' : html ? w.found(found.reduce((n, s) => n + s.list.length, 0)) : w.none);
   };
   draw();

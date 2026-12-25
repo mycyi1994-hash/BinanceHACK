@@ -228,6 +228,8 @@ const PHRASES: Array<[RegExp, string]> = [
   // "10% of all my PEPE" is a tenth, not everything.
   [/\bof all\b/g, ' of '],
   [/올인|풀매수|몰빵/g, ' 사 전부 '],
+  [/풀매도/g, ' 전부 팔아 '],
+  [/\bdoubles\b/g, ' rises 100% '],
   // What time. A "§t" is done with and not looked at again.
   [/(?<![\d:])(\d{1,2}):(\d{2})(?: ?([ap]m)(?![a-z]))?(?:에|마다)?(?![a-z\d])/g, ' §t$1:$2 §$3 '],
   [/\bhalf past (\d{1,2})(?: ?([ap]m)\b)?/g, ' §t$1:30 §$2 '],
@@ -268,6 +270,22 @@ const PHRASES: Array<[RegExp, string]> = [
   [/(?:두|세|네|\d+) ?번(?:씩|만)?(?=\s|$)|(?:주|월|일|하루에?) ?\d+ ?회/g, ' §odd '],
 ];
 
+const TIMES_OF: Record<string, number> = { 두: 2, 세: 3, 네: 4, 다섯: 5, 열: 10 };
+/** "3배에 팔아", "sell half at 2x": by how much a price has risen then. "Buy it 2x" would be with borrowed money, and that is not on offer. */
+function multiples(text: string): string {
+  const selling = /\b(?:sell|exit|tp|profits?)\b|팔|익절|매도|처분/.test(text);
+  const risen = (times: number) => (times > 1 ? `${Math.round((times - 1) * 100)}%` : undefined);
+  return text
+    .replace(/(?<![\d.])(?:(두|세|네|다섯|열)|(\d{1,3}(?:\.\d{1,2})?)) ?배(?:로|가|까지|쯤)?(?=에?(?:\s|$))/g, (all, word: string | undefined, n: string) => {
+      const pct = risen(word ? TIMES_OF[word] : Number(n));
+      return pct ? ` +${pct}` : all;
+    })
+    .replace(/(?:\b(goes|is|hits|does|reaches|at|it) )?(?:\bup )?\b(?:(\d{1,3}(?:\.\d{1,2})?)x|x(\d{1,3}(?:\.\d{1,2})?))\b/g, (all, before: string | undefined, n: string | undefined, behind: string) => {
+      const pct = selling || (before && !/^(?:at|it)$/.test(before)) ? risen(Number(n ?? behind)) : undefined;
+      return pct ? ` rises ${pct} ` : all;
+    });
+}
+
 /** Lower case, one space between words, and nothing left that is neither a letter, a number nor a sign with a meaning. */
 function tidy(raw: string): { text: string; broken: boolean } {
   const plain = raw
@@ -299,7 +317,7 @@ function tidy(raw: string): { text: string; broken: boolean } {
     // These say something only inside a number, or in front of one.
     .replace(/(?<!\d)[.:]|[.:](?!\d)|\/(?![\p{L}\d])|(?<![\p{L}\d])\/|[+-](?!\$?\d)|(?<=\d)-/gu, ' ');
   const oneSpace = (t: string) => t.replace(/\s+/g, ' ');
-  return { text: oneSpace(PHRASES.reduce((t, [from, to]) => oneSpace(t.replace(from, to)), oneSpace(` ${text} `))).trim(), broken };
+  return { text: oneSpace(PHRASES.reduce((t, [from, to]) => oneSpace(t.replace(from, to)), oneSpace(multiples(` ${text} `)))).trim(), broken };
 }
 
 // ---------- one word ----------

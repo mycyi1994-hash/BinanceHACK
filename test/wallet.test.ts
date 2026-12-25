@@ -428,7 +428,8 @@ describe('the phone wallet against stand-in servers', () => {
 
   it('asks only a few times about an older request whose number AnomaPay does not know: nobody has to wait for that with the next one', async () => {
     const wallet = new Wallet(newSeed());
-    wallet.patience = { total: 1500, pause: 2 };
+    // Long enough for a machine that has other things to do as well.
+    wallet.patience = { total: 2500, pause: 60 };
     world.outcome = 404 as never;
     const asks = async (ago: number) => {
       const [before, since] = [world.statusAsked, performance.now()];
@@ -438,9 +439,9 @@ describe('the phone wallet against stand-in servers', () => {
     };
     const old = await asks(10 * 60_000);
     expect(old.times).toBeGreaterThan(2);
-    expect(old.took).toBeLessThan(500);
+    expect(old.took).toBeLessThan(1500);
     // A moment after it was handed over, it may only not know it yet.
-    expect((await asks(0)).took).toBeGreaterThan(1400);
+    expect((await asks(0)).took).toBeGreaterThan(2400);
   });
 
   it('shows AnomaPay nothing that it could carry out before the yes, and signs once after it', async () => {

@@ -9,21 +9,23 @@ import { SHARED } from '../../../src/core/shared-words';
 import { type Step, lastTrade } from '../../../src/core/trail';
 import { ago, now } from '../clock';
 import { dealOf, failedOf, givenOf, isUnclear, saidOf, titleOf } from '../closing';
-import { cover, discreet, mine } from '../discreet';
+import { cover, discreet, mine, publicly } from '../discreet';
 import { type Holding, type Quoted, isTraded, moversOf } from '../holdings';
 import { type Job, askAgain, clearJob, hear, isOpen, job, watch } from '../job';
 import { log } from '../log';
+import { mayTurn, sayFront } from '../marks';
 import { memory } from '../memory';
 import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from '../nav';
 import { isUnsure } from '../purse';
-import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look, lookForMoney, marketOf, startPractising, stopPractising, wordsChecked } from '../session';
+import { type Look, arrived, askBot, askToBeTold, botWatches, countedFor, lastLook, look, lookForMoney, marketOf, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram, lookWith, openLink } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
 import { bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
+import { topUp, weekLater } from './answers';
 import { words } from './backup';
 import { deposit } from './deposit';
-import { type Findings, answerSheet, countOthers, eyePanel, giveaway, helperSheet, lookUpLastTrade, openPanel, versus } from './eye';
+import { type Findings, answerSheet, cameInAt, countOthers, eyePanel, giveaway, helperSheet, isFresh, lookUpLastTrade, openPanel, standing, versus } from './eye';
 import { lightOf, outcome } from './progress';
 import { recordSheet, records, stepRow } from './records';
 import { review } from './review';
@@ -35,8 +37,8 @@ import { welcome } from './welcome';
 
 /** Which side of the card is shown: what you see, or what others see. Kept while the app is open. */
 let others = false;
-/** The next look at the home screen starts with what others see. */
-export const startWithOthers = () => void (others = true);
+/** With which side the next look at the home screen starts. */
+export const startWith = (side: 'mine' | 'others') => void (others = side === 'others');
 
 /** At most this many notices are shown at once; the rest is one tap away. */
 const NOTICES = 2;
@@ -56,11 +58,12 @@ function holdingRow(h: Holding, still = false): string {
   const isCash = h.symbol === CASH_SYMBOL;
   const nameless = isNameless(h.symbol);
   const result = resultOf(h);
-  const number = (n: number) => mine(isCash ? held.cash(n) : held.amount(n), 2.6);
+  const written = (text: string, width: number) => (still ? publicly(text) : mine(text, width));
+  const number = (n: number) => written(isCash ? held.cash(n) : held.amount(n), 2.6);
   return coinRow(coin(h.symbol, h.token), {
     act: still ? undefined : 'coin', with: h.token.address,
     sub: isCash ? t().cash : nameless ? t().coin.unlisted : h.price ? `$${price(h.price)}` : t().coin.noPrice,
-    figure: h.value === undefined ? '—' : mine(held.dollars(h.value), 3.2),
+    figure: h.value === undefined ? '—' : written(held.dollars(h.value), 3.2),
     // Of cash there are as many dollars as there are of it, so the number stands there once.
     below: nameless ? '' : h.free < h.amount ? t().home.free(number(h.free)) : isCash ? '' : dotted(number(h.amount), result === undefined ? '' : change(result)),
   });
@@ -99,10 +102,11 @@ function coinSheet(q: Quoted | Holding): void {
   const ways = waysFor(q);
   const page = sheet(
     `<div class="coin title">${disc(c)}<span><b>${label(c)}</b><span class="sub">${isCash ? t().cash : nameless ? w.unlisted : c.shelf === 'stock' ? dotted(esc(c.symbol), t().trade.stocks) : esc(c.name)}</span></span></div>
-     ${isCash || nameless ? '' : `<div class="big num">${q.price ? `$${price(q.price)}` : '—'}${moves.length ? `<small>${dotted(...moves)}</small>` : ''}</div>`}
+     ${isCash || nameless ? '' : `<div class="big num"><span id="price">${q.price ? `$${price(q.price)}` : '—'}</span>${moves.length ? `<small>${dotted(...moves)}</small>` : ''}</div>`}
      ${isCash || isTraded(q) ? '' : `<p class="sub">${nameless ? w.unlistedText : w.untraded}</p>`}
      ${facts ? group(facts) : ''}
-     ${c.shelf === 'stock' ? `<p class="said below">${w.stock}</p>` : ''}
+     ${q.chart ? group([`<button class="row" data-do="chart"><span><b>${w.chart}</b><small>${w.chartNote}</small></span>${icon('out', 18)}</button>`], facts ? 'more' : '') : ''}
+     ${[c.shelf === 'stock' ? w.stock : '', h?.cost && state.me && (state.practice || botWatches()) ? w.watched(state.me.rules.stopLossPct, state.me.rules.takeProfitPct) : ''].filter(Boolean).map((x) => `<p class="said below">${sentences(x)}</p>`).join('')}
      ${ways.length ? `<div class="foot${ways.length > 1 ? ' two' : ''}">${ways.join('')}</div>` : ''}`,
     coinLabel(c),
   );
@@ -110,6 +114,10 @@ function coinSheet(q: Quoted | Holding): void {
     page.close();
     go(screen);
   };
+  // On two lines it would be read as another price.
+  const figure = page.has('price');
+  if (figure) fit(figure);
+  page.acts({ chart: () => openLink(q.chart!) });
   page.on('only', () => open(send(q.symbol)));
   page.on('left', () => open(isCash ? send() : trade('sell', q.symbol)));
   page.on('right', () => open(isCash ? trade('buy') : trade('buy', q.symbol)));
@@ -151,7 +159,11 @@ function noticesOf(error: unknown, easy: boolean): string[] {
     if (unwatchedNote()) out.push(unwatchedNote());
     if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
-  if (easy) out.push(note('alert', `${state.practice ? `${SHARED[state.lang].eye.unreal()} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}`, { sub: w.why, kind: 'warn', act: 'why' }));
+  if (easy) {
+    const { eye } = SHARED[state.lang];
+    const says = eye.verdict.trade.easy.replace(/\.$/, '');
+    out.push(note('alert', state.practice ? eye.supposed(says) : says, { sub: w.why, kind: 'warn', act: 'why' }));
+  }
   return out;
 }
 
@@ -230,6 +242,14 @@ function restOf(l: Look): string[] {
   return [picture.unpriced ? `<p class="said below">${w.unpriced}</p>` : '', have || offers, latest, have && offers];
 }
 
+/** When money last came in, as this phone saw it: so that how well one is hidden has its place before the account is read. */
+const cameName = () => `came-v1-${state.practice ? 'practice' : tailOf(state.wallet!.payAddress)}`;
+function noteCame(l: Look): number | undefined {
+  const at = cameInAt(l);
+  if (l.bal.synced && String(at ?? '') !== (memory.get(cameName()) ?? '')) memory.set(cameName(), String(at ?? ''));
+  return at;
+}
+
 const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin"><span class="disc flat"></span><span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
 
 export function home(): void {
@@ -244,7 +264,7 @@ export function home(): void {
       <div class="front"><div class="over-sum"><span class="name">${w.balance}</span><span id="cover"></span></div><p class="balance"><span id="total" class="num"></span></p><p id="line" class="num"></p></div>
       <div class="back" id="versus"></div></div></div>
     <p id="news" class="quiet" role="status"></p>
-    <div id="body"><div id="ways"></div><div id="notices" class="notices"></div>${BOXES.map((id) => `<div id="${id}"></div>`).join('')}<div id="eye"></div></div>`, 'home');
+    <div id="body"><div id="ways"></div><div id="notices" class="notices"></div><div id="hidden"></div>${BOXES.map((id) => `<div id="${id}"></div>`).join('')}<div id="eye"></div></div>`, 'home');
   const total = page.el('total');
   const body = page.el('body');
   /** Whether others are shown what an ordinary bot would have left them. */
@@ -259,8 +279,9 @@ export function home(): void {
   let askedAt = 0;
   let allNotices = false;
   const found: Findings = {};
-  /** How many others there were, as far as this phone knows without asking a public node about it. */
+  /** How many others there were, as far as this phone knows without asking a public node about it, and whether that has been looked up. */
   let marks: Mark[] | undefined;
+  let counted = false;
 
   /** What comes up here by itself is said, too, to those who listen instead of look: the sum when it is there, and the head of every new notice. */
   let known: string[] | undefined;
@@ -282,16 +303,22 @@ export function home(): void {
     const l = lastLook();
     if (others && l) noteSeen(l);
     page.fill('cover', `<button class="round" data-do="cover" aria-label="${discreet() ? w.show : w.hide}">${icon(discreet() ? 'blind' : 'eye', 22)}</button>`);
-    page.fill('total', l && !unread(l) ? mine(held.dollars(l.picture.total), 3.4) : l || error ? '—' : wait(3));
+    // What is still on its way shimmers. A black line on the lime would look like a cover.
+    page.fill('total', l && !unread(l) ? mine(held.dollars(l.picture.total), 3.4) : error ? '—' : wait(3));
     // A long sum gets smaller instead of breaking into two lines.
     fit(total);
     page.fill('line', l ? underTheSum(l) : '');
     page.fill('versus', versus(l, !l && !error, red, swapped));
+    page.root.querySelectorAll<HTMLElement>('#versus .sum').forEach(fit);
 
-    const notices = noticesOf(error, Boolean(l && unseen(l) && giveaway(l, marks)));
+    const easy = Boolean(l && unseen(l) && giveaway(l, marks));
+    const notices = noticesOf(error, easy);
     const more = notices.length - NOTICES;
     // On the other side of the switch only what is about the picture itself.
     page.fill('ways', others ? '' : isEmpty(l, error) || (l && untried(l)) ? firstStep(l) : waysOn());
+    // For the first days after money came in. Whoever practises and has not traded yet is to do that first, and what is said of the last trade is enough for once.
+    const fresh = !error && !easy && isFresh(l ? noteCame(l) : Number(memory.get(cameName())) || undefined) && !(l && (isEmpty(l, error) || untried(l)));
+    page.fill('hidden', others || !fresh ? '' : standing(counted ? l : undefined, marks ?? found.marks ?? undefined));
     page.fill('notices', others && l ? '' : allNotices || more <= 0 ? notices.join('') : `${notices.slice(0, NOTICES).join('')}<button class="link" data-do="notices">${w.came(more)}</button>`);
     const rest = others ? [] : l ? restOf(l) : error || isEmpty(l, error) ? [] : ['', ghosts()];
     BOXES.forEach((id, i) => page.fill(id, rest[i] ?? ''));
@@ -320,9 +347,10 @@ export function home(): void {
       draw();
     });
     // From the first try it is one press to the last look, and there it has to be known already.
-    if (unseen(l) || untried(l))
-      void countedFor(l.chain, practice).then((counted) => {
-        marks = counted;
+    if (unseen(l) || untried(l) || isFresh(cameInAt(l)))
+      void countedFor(l.chain, practice).then((all) => {
+        marks = all;
+        counted = true;
         draw();
       });
   };
@@ -350,6 +378,27 @@ export function home(): void {
     return l && isUnsure(l.bal) ? 5000 : 15_000;
   };
 
+  /** What somebody can do who is not hidden well yet: be told when they are, or let the time go by where that costs nothing. */
+  const waits = (): { text: string; act: () => unknown } | undefined => {
+    const { b } = SHARED[state.lang];
+    if (practice) return { text: b.week, act: () => weekLater(home) };
+    if (!inTelegram || !botWatches() || state.me?.waiting) return undefined;
+    return {
+      text: b.waitCrowd,
+      act: async () => {
+        await askToBeTold();
+        buzz('success');
+        toast(t().review.willTell);
+      },
+    };
+  };
+  /** Draws the screen anew, and lets what stands in this box come in instead of being there at once. */
+  const comeIn = (box: HTMLElement) => {
+    box.classList.remove('swap');
+    draw();
+    void box.offsetWidth;
+    box.classList.add('swap');
+  };
   const flip = (to: boolean) => {
     if (others === to) return;
     others = to;
@@ -361,19 +410,19 @@ export function home(): void {
     page.el('eyes').dataset.at = to ? '1' : '0';
     page.el('purse').classList.toggle('turned', to);
     page.root.querySelectorAll('#eyes button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === Number(to))));
-    body.classList.remove('swap');
-    draw();
-    void body.offsetWidth;
-    body.classList.add('swap');
+    comeIn(body);
     study();
   };
   page.el('eyes').addEventListener('click', (e) => {
     const at = (e.target as HTMLElement).closest<HTMLElement>('button')?.dataset.at;
-    if (at) flip(at === '1');
+    if (!at) return;
+    mayTurn();
+    flip(at === '1');
   });
-  // The card itself turns over, too. Whoever is marking a number on it does not mean that.
+  // The card itself turns over, too. Whoever is marking a number on it does not mean that, nor does a press that was
+  // meant for something on the card and finds it still turning.
   page.el('purse').addEventListener('click', (e) => {
-    if (!(e.target as HTMLElement).closest('button') && !getSelection()?.toString()) flip(!others);
+    if (!(e.target as HTMLElement).closest('button') && !getSelection()?.toString() && mayTurn()) flip(!others);
   });
   page.acts({
     settings: () => go(settings),
@@ -423,22 +472,31 @@ export function home(): void {
       draw();
     },
     answer: () => answerSheet(lastLook()!, found),
+    stand: async () => {
+      const l = lastLook()!;
+      // Nobody has counted the others for this person yet. Now they ask for it.
+      found.marks ??= marks;
+      if (!found.marks) await countOthers(l, found, draw);
+      answerSheet(l, found, { better: waits() });
+    },
     ordinary: (to) => {
+      if (!mayTurn()) return;
       red = to === '1';
       swapped = true;
+      // Once it lies there it is not drawn out again by whatever is news here.
+      setTimeout(() => (swapped = false), 700);
       buzz('tap');
       wear();
-      draw();
+      // White cards on a ground that is still black would flash.
+      comeIn(page.el('eye'));
+      sayFront(page.el('page'));
       // Whoever goes by keyboard goes on at the line that looks out now.
       page.root.querySelector<HTMLElement>('#versus .apart:not(:disabled)')?.focus({ preventScroll: true });
     },
     helper: helperSheet,
     report: () => openLink(REPORT),
     top: async () => {
-      await state.practice?.books.top();
-      balancesChanged();
-      buzz('success');
-      toast(`${icon('plus', 18, 3)} 100 USDT`);
+      await topUp();
       await refresh(0);
     },
     leave: leavePractice,

@@ -38,7 +38,8 @@ const STILL = ['--run-all-compositor-stages-before-draw', '--disable-threaded-an
 // ---------- one worker: films the parts it was given ----------
 
 async function work(number: number): Promise<void> {
-  const world = newWorld({ holds: [], outcome: 'completed', expiryIn: 90 });
+  // The fee is about what AnomaPay took from the trade with real money.
+  const world = newWorld({ holds: [], outcome: 'completed', expiryIn: 90, fee: 0.03 });
   let camera: Camera | undefined;
   const now = () => camera?.story ?? START;
   world.now = now;
@@ -50,6 +51,8 @@ async function work(number: number): Promise<void> {
       browser: STILL,
       // Every six hours, for nine days back.
       counted: Array.from({ length: 37 }, (_, i) => 216 - 6 * i),
+      // The bot is not set up to pay the first network fee for anybody.
+      helper: false,
       vite: {
         // Each worker has its own, so that they do not get in each other's way.
         cacheDir: `${ROOT}/node_modules/.vite-film-${number}`,
@@ -135,7 +138,7 @@ function join(): Said[] {
     '-filter_complex', `${voices};${said.map((_, i) => `[v${i}]`).join('')}amix=inputs=${said.length}:normalize=0,apad,atrim=0:${at.toFixed(3)},loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[a]`,
     '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', '+faststart', `${DIR}/AnomaEASY.mp4`,
   ], { stdio: 'inherit' });
-  console.log(`film/AnomaEASY.mp4, ${Math.floor(at / 60)}:${String(Math.round(at % 60)).padStart(2, '0')}`);
+  console.log(`film/AnomaEASY.mp4, ${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}`);
   return said;
 }
 

@@ -107,12 +107,12 @@ h2 + .lead { margin-top: 22px; }
 .told { padding-bottom: 6px; }
 .told b { display: block; margin-bottom: 6px; font-size: 1.1176rem; line-height: 1.22; font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
 .told small { display: block; text-wrap: balance; }
-.slips { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; clip-path: inset(-50px 0 -50px -60px); }
+.slips { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; clip-path: inset(-50px 0 -240px -60px); }
 /* The same trade twice: without its trader, and behind that as an ordinary bot leaves it. */
 .slips > .twice { grid-area: 1 / 1; width: 100%; animation: come-out 1s .25s cubic-bezier(.2, .75, .2, 1) both; transition: transform .5s; }
 .slips .paper { padding-right: 40px; border-radius: 20px 0 0 20px; }
 /* Both are still in the wall with their right edge. */
-.slips .twice > .naked { transform-origin: 100% 100%; }
+.slips .twice > .paper { transform-origin: 100% 100%; }
 .slips > :not(:last-child) > .naked { visibility: hidden; }
 .slips > :not(:last-child) { transform: translate(-12px, -8px) rotate(1.2deg); }
 .slips > :nth-last-child(3) { transform: translate(-20px, -15px) rotate(2.4deg); }
@@ -160,12 +160,17 @@ h2 + .lead { margin-top: 22px; }
 .msg .m.bot:not(:last-child) { width: 100%; border-bottom-right-radius: 5px; }
 .m .paper { margin: 9px 0 11px; border-radius: 15px; padding: 10px 14px; font-size: .8235rem; }
 .m .paper .kv { padding: 4px 0; }
+.m .twice { --peek: 2.2353rem; margin: 9px 0 15px; }
+.m .twice > .paper { margin: 0; padding-bottom: 0; }
+.m .twice .apart { gap: 8px; font-size: inherit; }
+@media (max-width: 340px) { .m .twice .naked .apart { font-size: .7059rem; } }
 .say { font-weight: 700; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; border-radius: 4px; }
 /* What the bot says by itself: coins and amounts lie under glass until somebody taps it. */
 .veil { display: inline-block; max-width: 100%; vertical-align: top; text-align: left; border-radius: 4px; }
-.veil > span { border-radius: 4px; background: linear-gradient(#3d3d42, #161618 55%) no-repeat 0 50% / 100% 84%; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: transparent; transition: opacity .15s; }
+/* The same glass as everywhere else. It lies on lines of text and may not be higher than they are, so the light on its two edges is painted on. */
+.veil > span { --slab: linear-gradient(#55555d, #29292e 24%, #17171a 62%, #29292e); border-radius: 4px; background: linear-gradient(90deg, #0000 40%, #63dcff 50%, #c4fc50 57%, #ff7f6a 66%, #0000 75%) 0 8.6% / 100% 1.5px, linear-gradient(90deg, #0000 60%, #59c8ff 74%, #ff7ad0 95%) 0 91.4% / 100% 1.5px, var(--slab) 0 50% / 100% 84%; background-repeat: no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: transparent; transition: opacity .15s; }
 .veil > span * { color: transparent; }
-.paper .veil > span, :root[data-theme='dark'] .chat .veil > span { background-image: var(--struck); }
+.paper .veil > span, :root[data-theme='dark'] .chat .veil > span { --slab: var(--struck); }
 .seen { outline: 0; animation: seen .35s; }
 @keyframes seen { from { color: transparent; } }
 /* What only some want to know. */
@@ -219,6 +224,7 @@ h2 + .lead { margin-top: 22px; }
 .in.shut .chips button { border-color: transparent; box-shadow: none; }
 .in.shut .m .paper { border-color: transparent; background: #ffffff14; color: transparent; }
 .in.shut .m .paper *, .in.shut .t i { color: transparent; }
+.in.shut .m .paper.naked { visibility: hidden; }
 .in.shut #ask button, .in.shut #again, .in.shut .guide { visibility: hidden; }
 .in.shut #ask input::placeholder { color: transparent; }
 
@@ -320,6 +326,8 @@ h2 + .lead { margin-top: 22px; }
 .pieces p { font-size: .9412rem; color: var(--grey); }
 .pieces picture { display: grid; align-content: center; padding: 14px 6px 12px; background: var(--bg); aspect-ratio: 340 / 384; }
 .pieces img { display: block; width: 100%; height: auto; }
+/* The last one is black by day as well, and so is what lies around it. */
+.pieces li:last-child picture { background: #0c0c0d; }
 
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
@@ -357,7 +365,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .phone { justify-self: center; width: min(23.77rem, 100%); padding: 9px 9px 0; border: 2px solid transparent; border-bottom: 0; border-radius: 60px 60px 0 0; background: linear-gradient(#09090a, #09090a) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
 .phone > div { padding: 22px 11px 26px; border-radius: 49px 49px 0 0; background: var(--grain), radial-gradient(70% 34% at 86% 0, #6fa19f 0, #245058 34%, #2c2450 62%, #0b0b0c 100%), #0b0b0c; }
 .clock { display: grid; justify-items: center; gap: 2px; margin-bottom: 20px; color: #fff; }
-.clock time { font-size: min(21vw, 5rem); line-height: 1; font-weight: 800; letter-spacing: -.05em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock time { font-size: min(21vw, 5rem); line-height: 1; font-weight: 800; letter-spacing: -.04em; white-space: nowrap; }
 .notes { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .notes li { padding: 12px 16px 13px; border-radius: 22px; background: #f7f1f1; }
 /* The one that woke the phone. */
@@ -392,9 +400,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .limits h2 { font-size: clamp(2.6rem, 7.2vw, 6.3rem); line-height: .96; letter-spacing: -.036em; }
 :root[lang='ko'] .limits h2 { line-height: 1.08; }
 /* Above what everybody can see, below who sees more than that. */
-.limits dl { display: grid; grid-template-columns: repeat(12, 1fr); margin-top: clamp(36px, 4.4vw, 60px); padding: 1px 0 0 1px; }
-.limits dl > :nth-child(-n+4) { grid-column: span 3; }
-.limits dl > :nth-child(n+5) { grid-column: span 4; }
+.limits dl { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: clamp(36px, 4.4vw, 60px); padding: 1px 0 0 1px; }
 .limits dl div { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 248px; margin: -1px 0 0 -1px; padding: 22px 22px 24px; border: 1px solid #ffffff99; border-radius: 15px; }
 .limits dt { font-size: 1.6471rem; line-height: 1.04; font-weight: 900; letter-spacing: -.025em; text-wrap: balance; }
 :root[lang='ko'] .limits dt { line-height: 1.2; }
@@ -490,8 +496,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .steps .pieces { grid-template-columns: repeat(4, min(17.06rem, 100vw - 2 * var(--side))); width: auto; margin-inline: 0; padding: 0 var(--side) 12px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--side); gap: 0 12px; }
   .pieces li { scroll-snap-align: start; }
   .limits dl { grid-template-columns: 1fr 1fr; }
-  .limits dl > div:nth-child(n) { grid-column: auto; }
-  .limits dl > div:first-child { grid-column: 1 / -1; min-height: 0; }
 }
 @media (max-width: 60em) {
   :root { --side: 24px; }
@@ -513,10 +517,10 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .told small { display: block; }
   .say-it .lead { max-width: 31em; }
   /* Here the wall lies flat, and the record comes down out of it. */
-  .slips { justify-items: center; clip-path: inset(0 -40px -60px); }
+  .slips { justify-items: center; clip-path: inset(0 -40px -240px); }
   .slips > .twice { width: min(23.55rem, 100%); animation-name: come-down; }
   .slips .paper { padding: 20px 16px 0; border-radius: 0 0 20px 20px; }
-  .slips .twice > .naked { transform-origin: 50% 100%; }
+  .slips .twice > .paper { transform-origin: 50% 100%; }
   /* The proof stands right below the claim. What comes out of the wall comes once somebody has traded. */
   .sametrade { display: grid; gap: 12px; justify-items: center; margin: 22px 0 6px; }
   .sametrade .twice { width: min(23.55rem, 100%); }
@@ -576,7 +580,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }
   .panel { padding: 18px 16px 20px; }
-  .verdict .level { font-size: 1.6471rem; }
+  .verdict .level { font-size: min(1.6471rem, 11vw); }
   .line-of { flex-wrap: wrap; }
   .cases dl { grid-template-columns: 1fr; gap: 18px; }
   .row > div, .first .few > div { grid-template-columns: repeat(4, 1fr); }
@@ -645,7 +649,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 }
 /* Letters so large that the name and the address do not fit beside each other any more. */
 @media (max-width: 17em) {
-  .twice { --peek: 5rem; }
+  .twice, .m .twice { --peek: 5rem; }
   .twice .kv { flex-wrap: wrap; }
   .twice .kv > :last-child { margin-left: auto; white-space: nowrap; }
   .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; }
