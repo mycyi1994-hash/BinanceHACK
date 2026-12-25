@@ -11,7 +11,7 @@ import { textOf } from '../src/core/html.js';
 import type { Step } from '../src/core/trail.js';
 
 const shown = vi.hoisted(() => ({ sheets: [] as string[], toasts: [] as string[] }));
-vi.mock('../miniapp/src/telegram.js', () => ({ inTelegram: false, tg: undefined, telegramUser: () => undefined, languageTag: () => 'en-US', telegramStores: () => [], buzz: () => undefined, openLink: () => undefined }));
+vi.mock('../miniapp/src/telegram.js', () => ({ inTelegram: false, withBot: false, tg: undefined, telegramUser: () => undefined, languageTag: () => 'en-US', telegramStores: () => [], buzz: () => undefined, openLink: () => undefined }));
 vi.mock('../miniapp/src/nav.js', () => ({
   sheet: (html: string) => {
     shown.sheets.push(html);

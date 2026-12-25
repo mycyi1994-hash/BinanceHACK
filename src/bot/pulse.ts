@@ -40,13 +40,28 @@ export class Pulse {
     attempt();
   }
 
+  /** Told when somebody who was silent answers again. */
+  onBack: (who: string, minutes: number) => void = () => undefined;
+  /** Whose silence has been told. */
+  private named = new Set<string>();
+
   answered(who: string): void {
+    const silent = this.now() - (this.lastAnswer.get(who) ?? this.now());
     this.lastAnswer.set(who, this.now());
+    this.named.delete(who);
+    if (silent > SILENT_MS) this.onBack(who, Math.round(silent / 60_000));
   }
 
   /** Who has not answered for ten minutes. */
   silent(): string[] {
     return [...this.lastAnswer].filter(([, at]) => this.now() - at > SILENT_MS).map(([who]) => who);
+  }
+
+  /** Who has fallen silent since this was asked last. Each is named once, and then not until they have answered in between. */
+  newlySilent(): string[] {
+    const now = this.silent().filter((who) => !this.named.has(who));
+    for (const who of now) this.named.add(who);
+    return now;
   }
 
   health(): Health {

@@ -10,7 +10,7 @@ import { mine } from '../discreet';
 import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { buzz, inTelegram, openLink } from '../telegram';
+import { buzz, openLink, withBot } from '../telegram';
 import { Trouble } from '../trouble';
 import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, grouped, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
@@ -58,7 +58,7 @@ export function settings(): void {
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
       row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
-      inTelegram && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
+      withBot && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
       row('manage', w.manage, { sub: w.manageSub }),
     ])}<div id="others"></div>` : ''}
     <h2 class="part">${w.aboutHead}</h2>${group([

@@ -68,6 +68,9 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
     };
   }
 
+  /** What stands in the chat while a page in the phone's browser asks for it, see codes.ts. */
+  const codeFor = (userId: number, digits: string): Reply => ({ text: words(store.user(userId)).code(digits) });
+
   /** Whether this is the account that is looked after here. The phone may hold another one by now, or this chat may. */
   function isWatched(userId: number, tail: string | undefined): boolean {
     const u = store.user(userId);
@@ -156,5 +159,5 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
     if (hasAccount(u) && (word.paid || word.got)) way.hear(u, { ...word, at: clock() - ago });
   }
 
-  return { isWatched, onAccount, takeOrder, giveBack, onOrder, onStep };
+  return { codeFor, isWatched, onAccount, takeOrder, giveBack, onOrder, onStep };
 }

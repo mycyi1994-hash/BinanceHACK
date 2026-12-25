@@ -24,9 +24,10 @@ const readSign = (file: string): string => {
 
 /** A copy of the bot: whether it works with the file, and what it was told. Its time runs a hundred times as fast. */
 function copy(file: string) {
-  const it = { works: false, waited: 0, lost: 0, end: () => {} };
+  const it = { works: false, waited: 0, lost: 0, cutOff: false, end: () => {} };
   const begun = claim(file, { onWait: () => (it.waited += 1), onLost: () => (it.lost += 1), signMs: 30, silentMs: 120, lookMs: 5 }).then((release) => {
     it.works = true;
+    it.cutOff = release.cutOff;
     it.end = release;
     ends.push(release);
   });
@@ -48,7 +49,8 @@ describe('the claim to a data file', () => {
     expect([first.it.works, first.it.waited, second.it.works, second.it.waited]).toEqual([true, 0, false, 1]);
     first.it.end();
     await second.begun;
-    expect([second.it.works, first.it.lost]).toEqual([true, 0]);
+    // The first one ended in order, however long that took.
+    expect([second.it.works, second.it.cutOff, first.it.lost]).toEqual([true, false, 0]);
     second.it.end();
     expect(existsSync(`${file}.lock`)).toBe(false);
     // Whoever has given it up does not put its sign up again.
@@ -63,8 +65,10 @@ describe('the claim to a data file', () => {
     killed.it.end();
     writeFileSync(`${file}.lock`, 'one that was killed');
     const began = performance.now();
-    await copy(file).begun;
+    const next = copy(file);
+    await next.begun;
     expect(performance.now() - began).toBeGreaterThan(110);
+    expect(next.it.cutOff).toBe(true);
   });
 
   it('goes to only one of several that have waited for it', async () => {

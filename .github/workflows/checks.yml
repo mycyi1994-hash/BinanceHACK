@@ -59,12 +59,16 @@ jobs:
           test -z "$(git status --porcelain -- docs)"
       - name: The phone app, pressed through in a real browser
         run: npm run walk:money
+      - name: What begins in the chat, once more with the screens in the phone's browser
+        run: npm run walk:money
+        env:
+          SIGN_IN: browser
       - name: The web page, pressed through in a real browser
         run: npm run walk:page
   # Safari shows pages with this engine, and so does every app on an iPhone, Telegram among them.
   iphone:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     env:
       BROWSER: webkit
     steps:
@@ -92,7 +96,7 @@ jobs:
       - name: The server starts and answers
         run: |
           # No real token here, so Telegram is out of reach on purpose: the server waits for it.
-          docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e MINIAPP_URL=https://bot.example anomaeasy
+          docker run -d --name bot -p 8787:8787 --add-host api.telegram.org:127.0.0.1 -e BOT_TOKEN=1:none -e MODE=live -e DATA_KEY=not-a-secret-just-a-test -e PUBLIC_URL=https://bot.example anomaeasy
           for i in $(seq 20); do curl -fs http://localhost:8787/health && break; sleep 1; done
           curl -fs http://localhost:8787/ | grep -q '<title>AnomaEASY</title>' && exit 0
           docker logs bot; exit 1

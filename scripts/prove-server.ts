@@ -16,7 +16,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
 import { Engine } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { createMiniAppServer } from '../src/bot/server.js';
+import { createPhoneServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { signInitData } from '../src/bot/telegram-auth.js';
 import { Watcher } from '../src/bot/watcher.js';
@@ -63,13 +63,13 @@ const USER = 712_345_678;
 const file = join(folder, 'store.json');
 const sealer = new Sealer(DATA_KEY);
 const store = new Store(file, sealer);
-const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', miniAppUrl: 'https://bot.example' });
+const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://bot.example' });
 
 /** AnomaPay's reading server, played by a list: what it holds for this account. */
 const held: IndexedRecord[] = [];
 const indexer = { records: async () => [...held], spent: async () => [], syncStatus: async () => [{ chain_id: chain.chainId, synced: true }], addKeys: async () => undefined } as unknown as AnomaPayIndexer;
 const watcher = new Watcher({ store, sealer, engine, chain, indexer, post: { tell: () => undefined, say: () => undefined } });
-const web = createMiniAppServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, tell: () => undefined });
+const web = createPhoneServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, tell: () => undefined });
 await new Promise<void>((ok) => web.listen(0, '127.0.0.1', ok));
 
 /** Stands on the line between phone and server and writes down every byte the phone sends. */

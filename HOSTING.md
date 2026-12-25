@@ -20,7 +20,7 @@ Any host works that runs a Docker image all the time, gives it an https address 
 3. Under **Settings**, choose a region outside the United States: AnomaPay does not answer a server there. The bot
    would run all the same, but it could not learn of new coins (see [below](#good-to-know)).
 4. Under **Variables**, add `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather); guard it like money, see
-   [below](#the-address-and-the-token-are-part-of-everybodys-key)), `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`:
+   [below](#the-address-is-part-of-everybodys-key)), `MODE` = `live`, `PORT` = `8787` and `DATA_KEY`:
    let a password manager make one of 20 characters or more, and keep it there. Add
    `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` = `15` as well. With it an old version may finish its last messages when a
    new one goes up; by itself Railway gives it no time at all.
@@ -28,36 +28,77 @@ Any host works that runs a Docker image all the time, gives it an https address 
    encrypted with `DATA_KEY`. Without the volume it is gone with every new version, and without the key nobody
    can read it, you neither.
 6. Under **Settings → Networking → Public Networking**, press **Generate Domain** (port `8787`). That will do to try
-   things out. Before you let anybody in, read [the next part](#the-address-and-the-token-are-part-of-everybodys-key).
-7. Under **Settings**, add a healthcheck with the path `/health`. It fails only when the bot is stuck and a new
-   start would help, not when Telegram is away.
-8. Deploy again. The log should end with `Telegram answers. The bot is here: https://t.me/…`. If something is not set
+   things out. Before you let anybody in, read [below](#the-address-is-part-of-everybodys-key).
+7. Tell Telegram that this address is your bot's: send [@BotFather](https://t.me/BotFather) `/setdomain`, choose the
+   bot, and send it the address. The buttons of the bot open your phone's browser there, and Telegram then tells the
+   page who has pressed them. Without it the bot answers, but no page knows whose it is.
+8. Under **Settings**, add a healthcheck with the path `/health`. It fails only when the bot is stuck and a new
+   start would help, not when Telegram is away. And set the **restart policy** to *Always*, which every paid plan has:
+   by itself Railway starts a bot that has ended [ten times at most](https://docs.railway.com/deployments/restart-policy),
+   and then leaves it off.
+9. Deploy again. The log should end with `Telegram answers. The bot is here: https://t.me/…`. If something is not set
    rightly, the log says what, in one line.
-9. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. It greets you there
-   at every start, and tells you when something breaks. From then on `/stats` tells you, and nobody else, how many
-   people are there and how much they have traded: numbers only.
-10. For a web page of your own, switch on **Settings → Pages** in your fork (your branch, folder `/docs`). Put its
+10. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. It greets you there at
+    every start and says how many people it knows, tells you when something breaks and when that is over, and why it
+    stops if it has to. From then on `/stats` tells you, and nobody else, how many people are there and how much they
+    have traded: numbers only.
+11. What it cannot tell you is that it is gone. [`awake.yml`](.github/workflows/awake.yml) looks after that twice an hour, once it
+    knows the address: in your fork, under **Settings → Secrets and variables → Actions → Variables**, add `BOT_URL`. GitHub writes a
+    mail when nobody answers, to [whoever switched the workflow on last](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
+    So that this is you: **Actions → awake → ⋯ → Disable workflow**, then **Enable workflow**. In a fork it is
+    [off at first](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows), so there the second is enough.
+12. For a web page of your own, switch on **Settings → Pages** in your fork (your branch, folder `/docs`). Put its
     address and your repository into `src/core/places.ts`. In `site/index.html`, change `<meta name="bot" content="no"`
     to `yes`, and the address behind `data-link` to that of your bot. Run `npm run site:build` and push `docs/`.
 
-The bot sets its own name, picture, texts and commands in Telegram. [`.env.example`](.env.example) explains every
-setting.
+The bot sets its own picture, texts and commands in Telegram, and switches off what it has no answers for: groups,
+topics, and being asked from other chats. What only you can set stands at @BotFather, under `/mybots`, your bot, **Edit
+Bot**:
 
-## The address and the token are part of everybody's key
+- **Name**: what stands above the chat.
+- **Privacy Policy**: an address where it says who sees what, such as the part [*Who sees what*](https://mycyi1994-hash.github.io/BinanceHACK/#who)
+  of the web page. Otherwise Telegram shows a text of its own, and that one speaks of statistics that this bot does not keep.
+- **Description Picture**: what people see before they press Start. `miniapp/public/hello-en.jpg` fits.
 
-People's keys are on their phones, in storage that Telegram keeps for your bot alone. As Telegram describes it, any
-page that your bot's buttons open may ask for them. And every button the bot has ever sent leads to the one address
-it had that day. So whoever answers at that address can reach those keys, and so can whoever has the bot's token.
+[`.env.example`](.env.example) explains every setting.
 
-- **Guard `BOT_TOKEN` like the money itself.** Whoever has it can write to everybody as your bot, and a page that they
-  open from there can reach the keys that Telegram keeps for it. If it ever gets out, revoke it at @BotFather at once,
-  before anything else.
+## In the phone's browser, or inside Telegram
+
+The phone screens can open in two ways, and one setting chooses.
+
+**In the phone's browser** (`MINI_APP=off`, or nothing at all). The bot is an ordinary bot. Its buttons open the
+browser, by default the one that Telegram has built in, and Telegram asks once whether the page may know who has
+pressed them. Before a page gets to show an account to the bot, the bot writes four digits into the chat, and they have
+to be typed on the page: anybody could send your people a link that carries their own sign-in.
+
+**Inside Telegram** (`MINI_APP=on`). The screens open as a Mini App. That is nicer: no sign-in, no digits, a button beside
+the message box, a camera that reads addresses. And the key lies in the phone's secure storage, which Telegram lends to
+Mini Apps only.
+
+Then why is it off? [Telegram's terms](https://telegram.org/tos/bot-developers) (part 7) want every Mini App that has to do with
+crypto to be based on the TON blockchain, and AnomaPay runs on BNB Chain. The
+[guidelines](https://core.telegram.org/bots/blockchain-guidelines) add: "Regular Telegram bots that do not have a Mini App component
+are exempt." Whoever does not comply may lose the bot, and the terms (part 10) say that the Telegram account behind it
+may be banned, too. We have not seen how strictly Telegram looks after small bots, and do not guess. It is your bot and your
+account, so you decide. Whoever wants to be certain asks [@BotSupport](https://t.me/BotSupport).
+
+Choose once, before the first real person comes. The two keep their keys in different places on the phone. After a
+change nobody finds their account by itself: they get it back with their 24 words.
+
+## The address is part of everybody's key
+
+People's keys are on their phones, in what a browser keeps for the address of your bot alone. Any page at that address
+can read them. And every button the bot has ever sent leads to the one address it had that day. So whoever answers at
+that address can reach those keys.
+
+- **Guard `BOT_TOKEN` like the money itself.** Whoever has it can write to everybody as your bot, and lead them to a page
+  of their own. Inside Telegram (`MINI_APP=on`) such a page can even reach the keys, because Telegram keeps them for the
+  bot and not for the address. If the token ever gets out, revoke it at @BotFather at once, before anything else.
 - **Use a domain of your own**, from before the first real person opens an account. On Railway: **Settings →
   Networking → Custom Domain**. Enter the two records it shows you, a CNAME and a TXT, where you bought the domain,
-  and set `MINIAPP_URL` = `https://` and the name. From then on you can change the host and keep the address.
+  set `PUBLIC_URL` = `https://` and the name, and send `/setdomain` with it. From then on you can change the host and
+  keep the address.
 - **Never give an address up that the bot has used**, neither your domain nor the one that your host made for you.
-- Older versions of Telegram, before 9.0, keep nothing of that kind. There the key is in the browser storage of the
-  address itself, and is out of reach under any other.
 
 The app makes everybody write down their 24 words before it shows where to send money. With them an account opens
 anywhere, whatever becomes of this address.
@@ -89,12 +130,12 @@ the same limits and the same approval on the phone apply after that.
 - **A new version.** Press **Sync fork** on GitHub. Your host builds it, and the new copy waits until the old one has
   written everything down.
 - **A new token.** If the old one may have got out, send @BotFather `/revoke` at once and put the new one into
-  `BOT_TOKEN`. Nothing else changes. A new *bot* is something else: Telegram keeps each bot's storage apart, so nobody's account is there,
-  and people get theirs back only with their 24 words.
+  `BOT_TOKEN`. Nothing else changes. With `MINI_APP=on`, a new *bot* is something else: Telegram keeps each bot's storage
+  apart, so nobody's account is there, and people get theirs back only with their 24 words.
 - **Another host.** Stop the old copy first, take `store.json` and `DATA_KEY` along, and keep the address. If it has to
-  change, set `MINIAPP_URL`: the bot renews the button beside the message box in every chat by itself. Buttons in old
-  messages still lead to the old address.
-- **Stopping for good.** Whoever has not written down their 24 words reaches their key only through this bot. So tell
+  change, set `PUBLIC_URL` and send `/setdomain` anew. Buttons in old messages still lead to the old address, and the
+  keys stay behind there: a browser keeps them for one address only. People get their accounts back with their 24 words.
+- **Stopping for good.** Whoever has not written down their 24 words reaches their key only at this address. So tell
   people first, and give them time. Then leave the phone screens where they are: `npm run miniapp:build` makes plain
   files in `miniapp/dist`, and any host for web pages will do. Without a server the app still opens the account, shows
   the words, trades and pays. Do not delete the bot at @BotFather, and do not give up the address.
@@ -111,8 +152,8 @@ The phones go by the server's clock when their own is wrong, so you also hear of
 agree with the chain's.
 
 **One copy.** Only one may run with one token and one data file. A second one waits until the first has stopped, so a
-new version takes over with everything the old one knew. If the file is ever damaged, the bot goes on with the copy
-from its last start, keeps the damaged one, and tells you.
+new version takes over with everything the old one knew. If the file is ever damaged, the bot goes on with a copy
+that is at most a day old, keeps the damaged one, and tells you.
 
 **How many people.** That one file is good for a few thousand. It is written anew as a whole after changes, and nobody
 gets an answer meanwhile: with made-up accounts that took less than a tenth of a second for 1,000 people and half a

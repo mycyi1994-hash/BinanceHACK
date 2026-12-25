@@ -1,5 +1,6 @@
-// Who opened this page. Telegram says so in the address, and only then is Telegram's own script
-// loaded: in an ordinary browser this page, which holds a key, runs nobody else's code.
+// Who opened this page. Telegram says so in the address, in one of two ways: it has opened the page
+// inside itself, or in the phone's browser and with a sign-in. Only inside Telegram is Telegram's own
+// script loaded: in a browser this page, which holds a key, runs nobody else's code.
 
 /** Where that script is. The copy of this app that is served without a bot names none. */
 const script = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="telegram-script"]')?.content;
@@ -12,6 +13,41 @@ const script = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="t
 const telegramAround = () => window.TelegramWebviewProxy !== undefined || 'notify' in (window.external ?? {}) || window.parent !== window;
 
 export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash) && telegramAround();
+
+const LOGIN_KEY = 'login-v1';
+/** What this app writes into its own links, see links.ts. Everything else is Telegram's, and it signs every field. */
+const OURS = new Set(['screen', 'practice', 'order', 'plan', 'buy', 'sell', 'amount', 'share']);
+
+/**
+ * In the phone's browser: a button of the bot was pressed, and Telegram has added who did that. It leaves the address
+ * at once, so that nobody passes it on with the page, and is kept as long as this window is open. Only the bot's server
+ * can check it. This link, too, may have come from somebody else. So before the bot is shown an account, it wants to
+ * hear what it has just written into the chat, see `linkBot` in session.ts.
+ */
+function takeLogin(): string | undefined {
+  if (!script || byTelegram) return undefined;
+  const all = [...new URLSearchParams(location.search)];
+  const theirs = all.filter(([name]) => !OURS.has(name));
+  const found = theirs.some(([name]) => name === 'hash') ? String(new URLSearchParams(theirs)) : undefined;
+  try {
+    if (!found) return sessionStorage.getItem(LOGIN_KEY) ?? undefined;
+    const rest = String(new URLSearchParams(all.filter(([name]) => OURS.has(name))));
+    history.replaceState(history.state, '', `${location.pathname}${rest && `?${rest}`}${location.hash}`);
+    sessionStorage.setItem(LOGIN_KEY, found);
+  } catch {
+    // A browser that keeps nothing. After a reload the bot does not know this window any more.
+  }
+  return found;
+}
+export const login = takeLogin();
+/** The bot does not take it, or no longer. Loaded again, the app does without the bot. */
+export function forgetLogin(): void {
+  try {
+    sessionStorage.removeItem(LOGIN_KEY);
+  } catch {
+    // Then it was not kept either.
+  }
+}
 
 /** Goes on after ten seconds at the latest. Whether it worked shows in `cutOff` of telegram.ts. */
 export async function loadTelegram(): Promise<void> {

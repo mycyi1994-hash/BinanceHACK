@@ -19,7 +19,7 @@ import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from 
 import { isUnsure } from '../purse';
 import { type Look, arrived, askBot, askToBeTold, botWatches, countedFor, lastLook, look, lookForMoney, marketOf, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { buzz, inTelegram, lookWith, openLink } from '../telegram';
+import { buzz, lookWith, openLink, withBot } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
 import { bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
 import { topUp, weekLater } from './answers';
@@ -155,9 +155,9 @@ function noticesOf(error: unknown, easy: boolean): string[] {
     if (l?.chain.enabled === false) out.push(note('alert', w.paused, { sub: w.pausedSub, kind: 'warn' }));
     // An empty account says it in larger letters, see `firstStep`.
     if (toMoveIn() > 0n && !isEmpty(l, error)) out.push(note('down', cameIn(), { sub: w.waitingSub, act: 'deposit' }));
-    if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub[inTelegram ? 'bot' : 'phone'], act: 'words' }));
+    if (!wordsChecked()) out.push(note('pen', w.words, { sub: w.wordsSub[withBot ? 'bot' : 'phone'], act: 'words' }));
     if (unwatchedNote()) out.push(unwatchedNote());
-    if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
+    if (withBot && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
   if (easy) {
     const { eye } = SHARED[state.lang];
@@ -356,7 +356,7 @@ export function home(): void {
   };
   const refresh = async (maxAge: number): Promise<number> => {
     // It did not answer when the app was opened. Nothing here waits for it.
-    if (inTelegram && !state.me) void askBot().then(draw, (e) => log(`bot: ${raw(e)}`));
+    if (withBot && !state.me) void askBot().then(draw, (e) => log(`bot: ${raw(e)}`));
     try {
       const l = await look(maxAge);
       error = undefined;
@@ -382,7 +382,7 @@ export function home(): void {
   const waits = (): { text: string; act: () => unknown } | undefined => {
     const { b } = SHARED[state.lang];
     if (practice) return { text: b.week, act: () => weekLater(home) };
-    if (!inTelegram || !botWatches() || state.me?.waiting) return undefined;
+    if (!withBot || !botWatches() || state.me?.waiting) return undefined;
     return {
       text: b.waitCrowd,
       act: async () => {

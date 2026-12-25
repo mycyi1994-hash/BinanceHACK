@@ -26,7 +26,7 @@ const en = {
     sub: 'An address gets followed and copied. Trades here carry none.',
     open: 'Open an account', tryIt: 'Try it with pretend money', haveWords: 'Restore with 24 words',
     blockedSub: 'Real money does not work from here. Pretend money does: the same screens, the real prices.', anyway: 'Open an account anyway',
-    openNote: 'The bot gets a key that can see this account but never spend from it. To go without the bot, open this app in a browser.',
+    openNote: { inside: 'The bot gets a key that can see this account but never spend from it. To go without the bot, open this app in a browser.', page: 'The bot gets a key that can see this account but never spend from it. On the next screen you can leave the bot out.' },
   },
 
   created: {
@@ -41,7 +41,7 @@ const en = {
   },
   known: {
     head: 'You already have an account',
-    sub: 'The bot is watching an account of yours, but its key is not on this phone. That happens with a new phone, or after the app was installed again.',
+    sub: 'The bot is watching an account of yours, but its key is not here. That happens with a new phone, in another browser, or after the app was installed again.',
     botHead: 'The bot is watching another account',
     botSub: 'Which one do you want to use here?',
     theirs: 'The bot watches', theirsSub: 'If your money is in this one, restore it with its 24 words.',
@@ -56,6 +56,10 @@ const en = {
     askInstead: 'It watches one account at a time. If you say yes, it stops watching the other one. The money there stays where it is.',
     askWhose: (name: string, link: boolean) => `This page was opened from the Telegram account <b>${name}</b>. If that is not yours${link ? ', or if somebody sent you the link' : ''}, stop here: that person would see this account.`,
     askLink: 'If somebody sent you the link to this page, stop here: that person would see this account.', yes: 'Yes, watch it', no: 'No, leave it',
+    /** The four digits that connect an account with one's own chat, where the page is open in the phone's browser. */
+    digits: 'Type the four digits from your chat', digitsSub: 'The bot has just sent them to you in Telegram. They connect this account with your chat, and with nobody else’s.',
+    digitsNone: 'If there are none in your own chat, somebody else has sent you the link to this page. Stop here: that person would see this account.',
+    digitsAgain: 'Send me new digits', digitsSent: 'New digits are in your chat',
   },
   /** The place where the key lies gives no answer, or this page is not alone on the screen. */
   keys: {
@@ -362,6 +366,8 @@ const en = {
     odd: 'AnomaPay’s server sent something this app cannot read. Your money is where it was. Please try again in a few minutes.',
     newContracts: 'AnomaPay now names new programs to hold your money, and this version of the app does not know them. It may be an ordinary update. If it is not, you could lose the money. If you are not sure, wait for a new version of this app.',
     signedOut: 'This screen was opened too long ago. Close it and open it again from the chat.',
+    signedIn: 'Telegram has not told this page who you are, so the bot cannot answer it. Go back to the chat, press the button once more, and leave the box for signing in ticked.',
+    wrongDigits: 'Those are not the digits in your chat. Please look once more.', digitsOver: 'Those digits are no longer good. New ones are on their way into your chat.',
     otherBot: 'Another bot has opened this page. Close it and open AnomaEASY from its own chat.',
     tooMany: 'That was a lot at once. Please wait a minute and try again.',
     botDown: 'The bot’s server does not answer right now. Please try again in a minute.',
@@ -431,7 +437,7 @@ const ko: PhoneWords = {
     sub: '주소가 남으면 누군가 보고 그대로 따라 합니다. 여기서는 거래에 주소가 남지 않습니다.',
     open: '계좌 만들기', tryIt: '가짜 돈으로 해 보기', haveWords: '24개 단어로 되찾기',
     blockedSub: '여기서는 진짜 돈으로 할 수 없습니다. 같은 화면과 진짜 가격으로, 돈만 가짜로 전부 해 볼 수 있습니다.', anyway: '그래도 계좌 만들기',
-    openNote: '봇은 이 계좌를 볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다. 봇 없이 쓰려면 이 앱을 브라우저에서 여세요.',
+    openNote: { inside: '봇은 이 계좌를 볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다. 봇 없이 쓰려면 이 앱을 브라우저에서 여세요.', page: '봇은 이 계좌를 볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다. 다음 화면에서 봇 없이 쓰기로 할 수 있습니다.' },
   },
 
   created: {
@@ -446,7 +452,7 @@ const ko: PhoneWords = {
   },
   known: {
     head: '이미 계좌가 있습니다',
-    sub: '봇이 이미 내 계좌 하나를 보고 있는데, 그 열쇠가 이 폰에는 없습니다. 폰을 바꾸거나 앱을 다시 설치하면 이렇게 됩니다.',
+    sub: '봇이 이미 내 계좌 하나를 보고 있는데, 그 열쇠가 여기에는 없습니다. 폰이나 브라우저를 바꾸거나 앱을 다시 설치하면 이렇게 됩니다.',
     botHead: '봇이 다른 계좌를 보고 있습니다',
     botSub: '여기서 어느 계좌를 쓸까요?',
     theirs: '봇이 보는 계좌', theirsSub: '돈이 이 계좌에 있다면 24개 단어로 되찾으세요.',
@@ -461,6 +467,9 @@ const ko: PhoneWords = {
     askInstead: '봇은 한 번에 한 계좌만 봅니다. 켜면 다른 계좌는 더 보지 않습니다. 그 계좌의 돈은 그대로 있습니다.',
     askWhose: (name, link) => `텔레그램 계정 <b>${name}</b>에서 연 화면입니다. 내 계정이 아니${link ? '거나 다른 사람이 보낸 링크로 들어왔다' : '라'}면 여기서 멈추세요. 그 사람이 이 계좌를 보게 됩니다.`,
     askLink: '다른 사람이 보낸 링크로 들어왔다면 여기서 멈추세요. 그 사람이 이 계좌를 보게 됩니다.', yes: '네, 지켜보기', no: '아니요, 그냥 두기',
+    digits: '채팅에 온 숫자 4개를 입력하세요', digitsSub: '봇이 방금 텔레그램으로 보냈습니다. 이 숫자로 이 계좌가 내 채팅하고만 이어집니다.',
+    digitsNone: '내 채팅에 숫자가 오지 않았다면 다른 사람이 보낸 링크로 연 화면입니다. 여기서 멈추세요. 그 사람이 이 계좌를 보게 됩니다.',
+    digitsAgain: '새 숫자 받기', digitsSent: '새 숫자를 채팅으로 보냈습니다',
   },
   keys: {
     noStore: '이 브라우저는 아무것도 저장하지 않습니다',
@@ -757,6 +766,8 @@ const ko: PhoneWords = {
     odd: 'AnomaPay 서버의 응답을 읽을 수 없습니다. 돈은 그대로 있습니다. 몇 분 뒤에 다시 해 주세요.',
     newContracts: 'AnomaPay가 돈을 맡는 프로그램을 새것으로 바꿨는데, 이 앱은 그 프로그램을 모릅니다. 정상적인 교체일 수도 있지만, 아니라면 돈을 잃을 수 있습니다. 확실하지 않으면 이 앱의 새 버전을 기다리세요.',
     signedOut: '이 화면을 연 지 너무 오래됐습니다. 닫고 채팅에서 다시 열어 주세요.',
+    signedIn: '누구인지 텔레그램이 이 화면에 알려 주지 않아서 봇이 답할 수 없습니다. 채팅으로 돌아가 버튼을 다시 누르고, 로그인 칸의 체크를 그대로 두세요.',
+    wrongDigits: '채팅에 온 숫자와 다릅니다. 다시 한번 봐 주세요.', digitsOver: '이 숫자는 이제 쓸 수 없습니다. 새 숫자를 채팅으로 보내고 있습니다.',
     otherBot: '다른 봇이 연 화면입니다. 닫고 AnomaEASY 채팅에서 다시 여세요.',
     tooMany: '한꺼번에 너무 많이 했습니다. 1분쯤 뒤에 다시 해 주세요.',
     botDown: '봇 서버가 지금 대답하지 않습니다. 1분쯤 뒤에 다시 해 주세요.',

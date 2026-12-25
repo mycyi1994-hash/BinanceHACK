@@ -7,13 +7,15 @@ import { type ChainSettings, checkedSettings } from '../core/config.js';
 
 /**
  * Renews `chain` each time it is called, and hands it to `keep` for the next start. Whatever goes
- * wrong, the bot goes on with what it has, and whoever runs it hears of it once for as long as it
- * lasts.
+ * wrong, the bot goes on with what it has, and whoever runs it hears of it once, and once more when
+ * it is `over`.
  */
-export function renewal(chain: ChainSettings, read: () => Promise<unknown>, report: (what: string, why?: unknown) => void, keep: (chain: ChainSettings) => void = () => undefined): () => Promise<void> {
+export function renewal(chain: ChainSettings, read: () => Promise<unknown>, report: (what: string, why?: unknown) => void, { keep, over }: { keep?: (chain: ChainSettings) => void; over?: (what: string) => void } = {}): () => Promise<void> {
   let told = '';
   const say = (what: string, why?: unknown) => {
-    if (what && what !== told) report(what, why);
+    if (what === told) return;
+    if (what) report(what, why);
+    else over?.(told);
     told = what;
   };
   return async () => {
@@ -23,7 +25,7 @@ export function renewal(chain: ChainSettings, read: () => Promise<unknown>, repo
       return say('AnomaPay’s list of coins could not be read from here. The bot goes on with the one it has, so it does not know coins that were added since', e);
     }
     if (!chain.enabled) return say('AnomaPay has switched BNB Chain off. People see what they have, but cannot trade until it is back');
-    keep(chain);
+    keep?.(chain);
     if (chain.strange) return say('AnomaPay names contracts that this version does not know. Every phone asks before it signs for them. Look for a new version of AnomaEASY', chain.strange);
     say('');
   };

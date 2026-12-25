@@ -11,7 +11,7 @@ import { type Screen, restart, show, toast } from '../nav';
 import { bothWays, layable, onePage, seenOf } from '../pair';
 import { askToBeTold, botWatches } from '../session';
 import { state, t } from '../state';
-import { buzz, inTelegram, openLink } from '../telegram';
+import { buzz, openLink, withBot } from '../telegram';
 import { coin, disc, dotted, figure, group, icon, leg, outcomeOf, pill, topRow } from '../ui';
 import { home, startWith } from './home';
 import { toChat } from './message';
@@ -59,7 +59,7 @@ export const receipt = (j: Job): Screen => () => {
   const [fee, under] = [feeOf(j), textUnder(j)];
   const facts = [isTrade ? leg(w.paid.amount, w.paid.symbol) : '', w.kind === 'add' ? r.free : fee ? r.fee(fee) : '', practice ? r.practiced : seconds ? r.took(seconds) : ''];
   // Right after a deposit a trade is easy to link to it. So the next step is to wait, and the bot knows for how long.
-  const canTell = inTelegram && botWatches() && !state.me?.waiting;
+  const canTell = withBot && botWatches() && !state.me?.waiting;
   const wait = canTell ? [pill('tellme', SHARED[state.lang].b.waitCrowd), pill('done', t().done, 'bare')] : [pill('done', t().done), pill('when', r.when, 'bare')];
   const last = j.order ? pill('chat', toChat().text) : w.kind === 'add' ? [`<p class="said">${r.addedWait}</p>`, ...wait].join('') : pill('done', t().done);
   const about = isTrade ? w.got : givenOf(w);

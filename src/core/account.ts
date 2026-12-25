@@ -1,5 +1,5 @@
 // An AnomaPay account is a set of keys made on the device. There is no sign-up: the address
-// exists as soon as the keys do. This file runs on the phone (mini app); the bot server only
+// exists as soon as the keys do. This file runs on the phone; the bot server only
 // ever receives what `viewKeysOf` returns.
 //
 // The caller must have run the toolkit's `initSdk()` first.

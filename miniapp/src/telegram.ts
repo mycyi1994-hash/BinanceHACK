@@ -1,6 +1,6 @@
 // The parts of Telegram's mini app interface this app uses, each with an answer for an ordinary
 // browser, where none of it exists. https://core.telegram.org/bots/webapps
-import { byTelegram } from './opened';
+import { byTelegram, login } from './opened';
 
 type Callback<T> = (error: string | null, value?: T, canRestore?: boolean) => void;
 
@@ -49,8 +49,10 @@ declare global {
 }
 
 export const tg = globalThis.window?.Telegram?.WebApp;
-/** False when the page is opened in an ordinary browser: there is no bot behind it, and nothing is sent to one. */
+/** The page is open inside Telegram, with Telegram's frame around it and Telegram's storage for keys. */
 export const inTelegram = Boolean(tg?.initData);
+/** A bot is behind this page, and Telegram has said who is here: inside Telegram, or in the phone's browser. Without one, nothing is sent to any. */
+export const withBot = inTelegram || login !== undefined;
 /** Telegram itself runs in a browser and shows this page inside its own. Safari keeps what such a page stores only until it is closed. */
 export const inBrowserTelegram = inTelegram && window.top !== window.self;
 /** Telegram opened the page, but its script did not come. The key may lie in Telegram's storage, out of reach. */
@@ -58,7 +60,7 @@ export const cutOff = byTelegram && !inTelegram;
 
 /** Whose Telegram this is: the number that never changes, and a name to show. */
 export const telegramUser = (): { id: string; name: string } | undefined => {
-  const user = inTelegram ? tg?.initDataUnsafe?.user : undefined;
+  const user = inTelegram ? tg?.initDataUnsafe?.user : (Object.fromEntries(new URLSearchParams(login)) as { id?: string; first_name?: string; username?: string });
   return user?.id ? { id: String(user.id), name: user.username ? `@${user.username}` : (user.first_name ?? '') } : undefined;
 };
 
@@ -89,8 +91,8 @@ export const askBeforeClosing = (yes: boolean) => since('6.2', (t) => (yes ? t.e
 export const buzz = (kind: 'tap' | 'pick' | 'success' | 'error') =>
   since('6.1', ({ HapticFeedback: h }) => (kind === 'tap' ? h.impactOccurred('light') : kind === 'pick' ? h.selectionChanged() : h.notificationOccurred(kind)));
 
-/** Back to the chat. */
-export const closeApp = () => tg?.close();
+/** Back to the chat. `bot`: its name in Telegram, for the way there from a browser. */
+export const closeApp = (bot?: string): void => (inTelegram ? tg!.close() : bot ? location.assign(`https://t.me/${bot}`) : undefined);
 
 /** The bars around the page take its colour, Telegram's own and a browser's, so the app does not look framed. */
 function paintFrame(): void {

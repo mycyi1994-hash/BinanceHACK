@@ -1179,15 +1179,20 @@ describe('the phone wallet against stand-in servers', () => {
       const no = await wallet.balances().catch((e) => e);
       expect(no).toMatchObject(refusal('forgetful'));
       expect([explain(no, 'en'), explain(no, 'ko')]).toEqual([expect.stringMatching(/not showing all of your account right now\. Nothing is lost\. Your money is where it was\./), expect.stringMatching(/내역을 다 보여 주지 않습니다\. 없어진 것은 없습니다\. 돈은 그대로 있습니다\./)]);
-      expect(JSON.parse(kept.get(note)!)).toEqual({ made: 5, used: 2, lessSince: now() });
-      // After a day it is taken for the truth.
+      expect(JSON.parse(kept.get(note)!)).toEqual({ made: 5, used: 2, less: [0, 0], lessSince: now() });
+      // Nor after a week: an account that has had all this does not have nothing.
+      vi.setSystemTime(Date.now() + 7 * 86_400_000);
+      await expect(wallet.balances()).rejects.toMatchObject(refusal('forgetful'));
+      // Of a first deposit the block may have been replaced. After a day that is taken for the truth.
+      kept.set(note, JSON.stringify({ made: 1, used: 0 }));
+      await expect(wallet.balances()).rejects.toMatchObject(refusal('forgetful'));
       vi.setSystemTime(Date.now() + 23 * 3600_000);
       await expect(wallet.balances()).rejects.toMatchObject(refusal('forgetful'));
       vi.setSystemTime(Date.now() + 3600_000);
       await expect(wallet.balances()).resolves.toMatchObject({ of: wallet.payAddress });
       expect(JSON.parse(kept.get(note)!)).toEqual({ made: 0, used: 0 });
       // Whatever else stands there is no note.
-      for (const odd of ['x', '5', 'null', '{}', '{"made":"5","used":2}', '{"made":5}', '{"made":5,"used":2,"lessSince":"soon"}']) {
+      for (const odd of ['x', '5', 'null', '{}', '{"made":"5","used":2}', '{"made":5}', '{"made":5,"used":2,"lessSince":"soon"}', '{"made":5,"used":2,"less":3}']) {
         kept.set(note, odd);
         await expect(wallet.balances(), odd).resolves.toMatchObject({ of: wallet.payAddress });
       }

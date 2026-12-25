@@ -23,7 +23,7 @@ import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Balances, Purse } from './purse';
 import { type Me, purse, state } from './state';
-import { inTelegram, languageTag, telegramUser } from './telegram';
+import { inTelegram, languageTag, telegramUser, withBot } from './telegram';
 import { Trouble, raw } from './trouble';
 import { Wallet } from './wallet';
 
@@ -52,7 +52,7 @@ function speak(lang: Lang): void {
 /** The language chosen here before, or the one this device is set to. */
 export const ownLang = () => speak(langOf(memory.get(LANG_KEY) ?? languageTag()));
 
-const practising = () => new PracticeWallet(inTelegram ? new ServerBooks() : new BrowserBooks(), (chain) => sourcesOf(chain).prices);
+const practising = () => new PracticeWallet(withBot ? new ServerBooks() : new BrowserBooks(), (chain) => sourcesOf(chain).prices);
 
 let asked = 0;
 let heard = 0;
@@ -75,12 +75,12 @@ async function learn(path: string, body?: unknown): Promise<void> {
 
 /** Asks the bot who this is. Without an answer everything stays as it was. */
 export async function askBot(): Promise<void> {
-  if (inTelegram) await learn('/api/me');
+  if (withBot) await learn('/api/me');
 }
 
-/** At the opening: what this phone remembers, and inside Telegram what the bot says, if it answers soon. */
+/** At the opening: what this phone remembers, and what the bot says, if there is one and it answers soon. */
 export async function meet(): Promise<void> {
-  await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(inTelegram ? 4_000 : 0)]);
+  await Promise.race([askBot().catch((e) => log(`bot: ${raw(e)}`)), pause(withBot ? 4_000 : 0)]);
   const { me } = state;
   if (memory.get(LANG_LEFT_KEY) !== null) tellLang();
   else if (me?.lang) speak(me.lang);
@@ -100,7 +100,7 @@ export function setLang(lang: Lang): void {
 
 /** The chat follows. The screen does not wait for it, and if the bot does not hear it now, it is told the next time. */
 function tellLang(): void {
-  if (!inTelegram) return;
+  if (!withBot) return;
   const { lang } = state;
   memory.set(LANG_LEFT_KEY, '1');
   ask('/api/settings', { lang }).then(
@@ -122,10 +122,10 @@ let wishes = 0;
  */
 export async function startPractising(still = () => true): Promise<boolean> {
   const wish = ++wishes;
-  if (inTelegram) await learn('/api/practice', { do: 'on' });
+  if (withBot) await learn('/api/practice', { do: 'on' });
   if (!still()) {
     // Unless they have asked for it again somewhere else by now.
-    if (inTelegram && wish === wishes) tellLeft();
+    if (withBot && wish === wishes) tellLeft();
     return false;
   }
   memory.set(PRACTISING_KEY, '1');
@@ -148,7 +148,7 @@ export function stopPractising(): void {
   if (!state.practice) return;
   state.practice = null;
   memory.drop(PRACTISING_KEY);
-  if (inTelegram) tellLeft();
+  if (withBot) tellLeft();
 }
 
 // ---------- the account on this phone ----------
@@ -286,7 +286,7 @@ const noteLink = (wallet: Wallet, off = false) => memory.write(LINKED_KEY, { ...
  */
 export function botWatches(): boolean {
   const { me, wallet } = state;
-  if (!inTelegram || !wallet || me?.payAddress !== wallet.payAddress) return false;
+  if (!withBot || !wallet || me?.payAddress !== wallet.payAddress) return false;
   const link = linkOf(wallet);
   return link ? link.user === telegramUser()?.id : state.kept !== 'browser';
 }
@@ -301,18 +301,26 @@ export function otherWatched(): string | undefined {
 export type Link = 'none' | 'linked' | 'other';
 
 /**
+ * In the phone's browser this page may have been opened by somebody else's link, and it would show the account to that
+ * person. So the bot writes four digits into the chat of whoever Telegram has named, and wants to hear them from here.
+ */
+export const needsDigits = withBot && !inTelegram;
+export const askForDigits = (): Promise<unknown> => ask('/api/code', {});
+
+/**
  * Gives the bot what it needs to watch this account: its two addresses and the view-only keys.
  * Whoever this Telegram belongs to sees everything that happens in it from then on, so it is only
  * called where the person was told that before, or has said yes to it. When the bot already watches
- * another account, nothing is replaced unless `replace` says so. Throws when the bot did not take it.
+ * another account, nothing is replaced unless `replace` says so. `code`: the digits, see `needsDigits`. Throws when the
+ * bot did not take it.
  */
-export async function linkBot(replace = false): Promise<Link> {
+export async function linkBot(replace = false, code?: string): Promise<Link> {
   const { wallet } = state;
-  if (!inTelegram || !wallet || state.me?.mode === 'practice') return 'none';
+  if (!withBot || !wallet || state.me?.mode === 'practice') return 'none';
   // Known already: then this account's keys need not leave the phone just to be refused.
   if (!replace && otherWatched()) return 'other';
   const take = inOrder();
-  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace, backedUp: wordsChecked() });
+  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace, code, backedUp: wordsChecked() });
   const watched = status === 200 ? wallet.payAddress : status === 409 ? data.payAddress : undefined;
   if (!watched) throw new Trouble(problemOf(status, data));
   noteLink(wallet);
@@ -333,7 +341,7 @@ export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
 /** The bot could watch this account and does not: worth a word, unless the person wants it so. Nothing is given to it without them. */
 export function notWatched(): boolean {
   const { me, wallet } = state;
-  if (!inTelegram || !wallet || !me || me.mode === 'practice' || botWatches()) return false;
+  if (!withBot || !wallet || !me || me.mode === 'practice' || botWatches()) return false;
   const link = linkOf(wallet);
   return !(link?.off && link.user === telegramUser()?.id);
 }
@@ -355,7 +363,7 @@ const countedByBot = async (): Promise<Mark[] | undefined> => (await askSoon<{ m
 const sources = new WeakMap<ChainSettings, { prices: DexScreenerPrices; crowd: CrowdReader }>();
 export function sourcesOf(chain: ChainSettings) {
   let found = sources.get(chain);
-  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: inTelegram ? countedByBot : undefined }) }));
+  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: withBot ? countedByBot : undefined }) }));
   return found;
 }
 

@@ -287,12 +287,15 @@ describe('alerts and other things of the moment', () => {
     const caught = new Promise((ok) => process.once('unhandledRejection', ok));
     post.say([word('c', { told: () => { throw new Error('a mishap'); } })]);
     await vi.advanceTimersByTimeAsync(1000);
-    vi.useRealTimers();
     expect(await caught).toEqual(new Error('a mishap'));
     telegram.takes = 0;
-    post.say([word('c')]);
-    await new Promise((ok) => setTimeout(ok, 5));
-    expect(said()).toEqual(['c', 'c']);
+    // It stands there. Nobody is to read it every half minute because the bot cannot note that.
+    for (const [hours, times] of [[0.01, 1], [5.9, 1], [0.2, 2]] as const) {
+      await vi.advanceTimersByTimeAsync(hours * 60 * MINUTE);
+      post.say([word('c')]);
+      await soon();
+      expect(said()).toEqual(Array(times).fill('c'));
+    }
   });
 });
 
@@ -303,7 +306,7 @@ describe('the whole bot, while Telegram does not take a message', () => {
   async function whole() {
     const [store, sealer, prices] = [new Records(), new Sealer(), new MadeUpPrices()];
     const chain = chainOf(SNAPSHOT);
-    const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test/' });
+    const engine = new Engine({ store, sealer, chain, prices, mode: 'live', appUrl: 'https://example.test/' });
     const { bot, announce, idle } = createBot('1:TEST', engine, store, { botInfo: { id: 1, is_bot: true, first_name: 'b', username: 'b' } as never, apartMs: 0, onHere: (id) => post.here(id) });
     const post = new Post(store, announce, () => undefined);
     let node = 0n;

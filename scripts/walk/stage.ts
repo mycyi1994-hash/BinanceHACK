@@ -13,9 +13,9 @@ import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint2
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
-import { createMiniAppServer } from '../../src/bot/server.js';
+import { createPhoneServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
-import { signInitData } from '../../src/bot/telegram-auth.js';
+import { signInitData, signLogin } from '../../src/bot/telegram-auth.js';
 import { haveOf } from '../../src/bot/under-way.js';
 import type { ViewKeys } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
@@ -399,6 +399,9 @@ export async function openBrowser(args: string[] = []) {
   };
 }
 
+/** SIGN_IN=browser: wherever an act opens the app from the chat, that happens in the phone's browser and not inside Telegram. The bot is an ordinary bot then. */
+export const inPages = process.env.SIGN_IN === 'browser';
+
 /** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings; `helper: false` is a bot that pays nobody's network fee. */
 export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; counted?: number[]; helper?: false } = {}) {
   await initSdkNode();
@@ -422,7 +425,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   /** Whose money lies in AnomaPay besides that of the others, when the bot counts it. */
   let counting: number | undefined;
   const engine = new Engine({
-    store, sealer, chain, mode: 'live', miniAppUrl: `http://localhost:${ports.web}`, now,
+    store, sealer, chain, mode: 'live', appUrl: `http://localhost:${ports.web}`, now,
     // How many hours ago it has counted the others.
     crowd: { get marks() { return marksAgo(now(), o.counted ?? [168, 24, 12, 2, 1.5, 1, 0.5, 0], counting === undefined ? undefined : haveOf(store.user(counting))); } },
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
@@ -431,9 +434,9 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   /** The bot's gas helper, as far as the phone sees it: who has asked it to pay, and what it does then (nothing, unless an act says so). */
   const gas = { asked: [] as number[], pays: new Map<number, () => void>() };
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
-  const apiServer = createMiniAppServer({
+  const apiServer = createPhoneServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    tell: post, onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
+    tell: post, say: (id, reply) => post(id, [reply]), botName: () => 'AnomaEASYbot', onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
   });
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);
@@ -456,13 +459,20 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
     },
     /** What Telegram adds to the address when it opens the app for this person, now or `ago` seconds ago. Before version 9.0 it kept no keys. */
     signedIn: (id: number, lang: 'en' | 'ko' = 'ko', version = '9.1', token = TOKEN, name = 'T', ago = 0) =>
+      inPages ? `#login&${signLogin({ id, first_name: name }, token, Math.floor(Date.now() / 1000) - ago)}` :
       `#tgWebAppData=${encodeURIComponent(signInitData({ id, first_name: name, language_code: lang }, token, Math.floor(Date.now() / 1000) - ago))}&tgWebAppVersion=${version}&tgWebAppPlatform=ios`,
+    /** The same where the app opens in the phone's browser instead: what Telegram adds behind the `?` once somebody has agreed to sign in there. */
+    loggedIn: (id: number, name = 'T', token = TOKEN, ago = 0) => signLogin({ id, first_name: name, username: `${name.toLowerCase()}_${id}` }, token, Math.floor(Date.now() / 1000) - ago),
     /** The phone app: open `web` in it. */
-    async phone(world: World, o: Look = {}) {
+    async phone(world: World, { telegram = inPages ? 'none' : undefined, ...o }: Look = {}) {
       const page = await browser.window(o, world);
-      await page.context().addInitScript((w: unknown) => ((window as any).__walk = w), { patience: o.patience, telegram: o.telegram });
+      if (inPages) {
+        const go = page.goto.bind(page);
+        page.goto = (at: string, ...more: unknown[]) => go(at.replace(/(\?[^#]*)?#login&/, (_, query?: string) => `${query ? `${query}&` : '?'}`), ...more);
+      }
+      await page.context().addInitScript((w: unknown) => ((window as any).__walk = w), { patience: o.patience, telegram });
       // What the Telegram app puts into every page that it shows.
-      if (o.telegram !== 'none') await page.context().addInitScript({ content: 'window.TelegramWebviewProxy = { postEvent() {} };' });
+      if (telegram !== 'none') await page.context().addInitScript({ content: 'window.TelegramWebviewProxy = { postEvent() {} };' });
       return page;
     },
     /** Any other page, such as the web page. */

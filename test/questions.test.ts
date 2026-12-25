@@ -46,7 +46,7 @@ describe('a question', () => {
     ['words', ['I lost my phone', 'seed phrase', 'how do I restore my account', 'i got a new phone', 'where are my 24 words?', '폰 잃어버리면', '개인키', '새 폰으로 옮기려면', '비밀번호 까먹었어']],
     ['cost', ['fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
     ['time', ['how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
-    ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
+    ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'does telegram allow this', '텔레그램이 이런 봇 허용해?', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
     ['gone', ['what if the bot disappears', 'what happens when AnomaPay stops', 'is anomapay down?', '봇이 멈추면', '아노마페이가 망하면', '서비스 종료되면']],
     ['stocks', ['are the stocks real?', 'do I get dividends', '진짜 주식이야?', '배당 나와?']],
     ['advice', ['what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
@@ -251,7 +251,7 @@ const keys = (replies: Reply[]) => (replies.at(-1)!.buttons ?? []).flat().map((b
 describe('the answers', () => {
   it('stand behind a button each, get through to Telegram, and lead back to the others', async () => {
     for (const lang of ['en', 'ko'] as const)
-      for (const o of [{ practice: true }, { practice: false }, { practice: true, mode: 'live' as const, miniAppUrl: 'https://bot.example' }]) {
+      for (const o of [{ practice: true }, { practice: false }, { practice: true, mode: 'live' as const, appUrl: 'https://bot.example' }]) {
         const { press } = await talk({ lang, ...o });
         expect(keys(await press('help'))).toContain('ask');
         const list = await press('ask');
@@ -274,7 +274,7 @@ describe('the answers', () => {
   });
 
   it('lead on to what they are about, where there is such a place', async () => {
-    const [plain, wallet] = [await talk(), await talk({ mode: 'live', miniAppUrl: 'https://bot.example' })];
+    const [plain, wallet] = [await talk(), await talk({ mode: 'live', appUrl: 'https://bot.example' })];
     const on = async (topic: Topic, { press } = plain) => keys(await press(`ask:${topic}`)).slice(0, -2);
     // Practice has nothing to wait for, so there is only the way to what others see.
     expect([await on('wait'), await on('instead')]).toEqual([['eye'], []]);
@@ -346,7 +346,7 @@ describe('a word that nobody knows', () => {
     const without = await talk();
     const plain = await without.say(STRANGER);
     expect([said(plain), keys(plain)]).toEqual(['0x1111…1111 is not the address of a coin on AnomaPay’s list, so there is nothing to trade there.', ['tokens', 'menu']]);
-    const { say } = await talk({ mode: 'live', miniAppUrl: 'https://bot.example' });
+    const { say } = await talk({ mode: 'live', appUrl: 'https://bot.example' });
     const reply = await say(STRANGER);
     expect(said(reply)).toContain('open “Send” in your wallet and paste it');
     expect(keys(reply)).toEqual(['tokens', 'wd', 'menu']);
@@ -415,7 +415,7 @@ describe('"yes", typed', () => {
   });
 
   it('names the button of the wallet where the wallet approves', async () => {
-    const { say } = await talk({ mode: 'live', miniAppUrl: 'https://bot.example' });
+    const { say } = await talk({ mode: 'live', appUrl: 'https://bot.example' });
     const [card] = await say('buy 10 pepe');
     expect(said(await say('yes'))).toContain(`Please press “${card.buttons![0][0].text}” below`);
   });

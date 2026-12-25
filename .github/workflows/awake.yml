@@ -1,0 +1,28 @@
+# Looks twice an hour whether the bot is awake, and turns red when it is not. GitHub then writes a mail to whoever has
+# switched this workflow on last. The bot cannot say by itself that it is gone. Its address belongs under Settings → Secrets
+# and variables → Actions → Variables, as BOT_URL, without a slash at the end. Without it nothing is looked at.
+name: awake
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  awake:
+    if: vars.BOT_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: It answers, and Telegram answers it
+        env:
+          URL: ${{ vars.BOT_URL }}
+          REST: 90
+        run: |
+          for try in 1 2 3 4 5; do
+            said=$(curl -sS --max-time 20 --write-out ' %{http_code}' "$URL/health" 2>&1) || true
+            echo "$said"
+            # That Telegram is silent is the one thing the bot cannot tell in Telegram.
+            case "$said" in *Telegram*) ;; *' 200') exit 0 ;; esac
+            sleep "$REST"
+          done
+          exit 1

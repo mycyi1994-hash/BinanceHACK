@@ -31,6 +31,11 @@ export class Gate {
 
   constructor(private apart: number) {}
 
+  /** Many are waiting: nothing that could be left out should be sent now. */
+  get crowded(): boolean {
+    return this.awaited.length > 5;
+  }
+
   pass(first: boolean): Promise<void> {
     return new Promise((ok) => {
       (first ? this.awaited : this.others).push(ok);

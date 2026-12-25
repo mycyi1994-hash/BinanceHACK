@@ -264,6 +264,7 @@ const who = (lang: Lang): string => {
     ${cards}
     <table><thead><tr><td><small>${w.sees}</small></td>${w.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small><small class="spend">${w.cols[3]}: <b>${cells[3]}</b></small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    <p class="keeps">${w.keeps}</p>
   </div>
 </section>`;
 };

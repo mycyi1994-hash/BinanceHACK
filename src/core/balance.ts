@@ -236,12 +236,12 @@ export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chai
 export interface Extent {
   made: number;
   used: number;
-  /** Since when the indexer has been showing less than this. */
+  /** The indexer is showing less than this: how much, and since when that and nothing else. */
+  less?: [made: number, used: number];
   lessSince?: number;
 }
 
-/** What keeps showing less for so long is taken for the truth: it may be a block that was replaced on the chain. */
-const LESS_MS = 86_400_000;
+const DAY_MS = 86_400_000;
 
 /**
  * What stands on a chain stays there. So a reading with fewer records than one before it, or with
@@ -249,12 +249,18 @@ const LESS_MS = 86_400_000;
  * would read "0 USDT", or offer money that is long spent. `before`: what was kept of the readings
  * so far. `lacks`: something is missing for certain, whatever there was before. Returns what to
  * keep from now on, and whether this reading is to be believed.
+ *
+ * A block may be replaced on the chain, and a step with it. So what shows the same, and less, for so
+ * many `days` is taken for the truth. One that changes meanwhile is that of a server which is only
+ * just coming back, and no chain forgets all that an account has ever done.
  */
-export function weigh({ records, unspent }: Pick<Account, 'records' | 'unspent'>, before: Extent | undefined, at: number, lacks = false): { extent: Extent; whole: boolean } {
+export function weigh({ records, unspent }: Pick<Account, 'records' | 'unspent'>, before: Extent | undefined, at: number, lacks = false, days = 1): { extent: Extent; whole: boolean } {
   const extent = { made: records.length, used: records.length - unspent.length };
-  const { made, used, lessSince = at } = before ?? { made: 0, used: 0 };
+  const { made, used, less, lessSince = at }: Extent = before ?? { made: 0, used: 0 };
   if (!lacks && extent.made >= made && extent.used >= used) return { extent, whole: true };
-  return at - lessSince >= LESS_MS ? { extent, whole: true } : { extent: { made, used, lessSince }, whole: false };
+  const since = less?.[0] === extent.made && less[1] === extent.used ? lessSince : at;
+  const emptied = extent.made === 0 && made > 1;
+  return at - since >= days * DAY_MS && !emptied ? { extent, whole: true } : { extent: { made, used, less: [extent.made, extent.used], lessSince: since }, whole: false };
 }
 
 /** Sums unspent records per coin, in each coin's smallest unit. */

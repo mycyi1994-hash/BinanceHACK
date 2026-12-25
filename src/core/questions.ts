@@ -56,8 +56,8 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ['history', /\b(?:history|transactions?|trades|past orders|statement|export|csv|tax(?:es)?)\b/, /내역|기록|세금|영수증|(?:내|지난|최근) ?거래/],
   [
     'where',
-    /\b(?:kyc|passport|id card|identity|verif\w+|sign ?up|regist\w+|e-?mail|phone number|how old|under ?age|minor|country|countries|(?:in|from) the us|usa|united states|america|region|available in|(?:il)?legal|allowed|banned|who can use|where (?:can i use|does (?:it|this) work))\b/,
-    /신분증|(?<!수익 ?)인증|가입|이메일|전화번호|나이|미성년|몇 ?살|나라|국가|미국|한국|해외|외국|합법|불법|(?:누가|어디서?) ?(?:쓸|쓰|써|사용|돼|되)/,
+    /\b(?:kyc|passport|id card|identity|verif\w+|sign ?up|regist\w+|e-?mail|phone number|how old|under ?age|minor|country|countries|(?:in|from) the us|usa|united states|america|region|available in|(?:il)?legal|allow(?:s|ed)?|banned|who can use|where (?:can i use|does (?:it|this) work))\b/,
+    /신분증|(?<!수익 ?)인증|가입|이메일|전화번호|나이|미성년|몇 ?살|나라|국가|미국|한국|해외|외국|합법|불법|허용|금지|(?:누가|어디서?) ?(?:쓸|쓰|써|사용|돼|되)/,
   ],
   [
     'what',

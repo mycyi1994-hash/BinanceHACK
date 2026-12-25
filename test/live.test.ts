@@ -131,7 +131,7 @@ function liveEngine(extra: Partial<ConstructorParameters<typeof Engine>[0]> = {}
   const sealer = new Sealer();
   const prices = new MadeUpPrices();
   let now = Date.UTC(2026, 11, 22, 3);
-  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test/', now: () => now, ...extra });
+  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', appUrl: 'https://example.test/', now: () => now, ...extra });
   const { keyring, account } = accountFor();
   /** The account as the chain has it, and one reading of it by the bot. */
   const played = new PlayedAccount(() => now);
@@ -926,6 +926,34 @@ describe('steps that nobody has announced', () => {
     expect(said.buttons![0][0].webApp).toBe('https://example.test/');
   });
 
+  it('what was done while the bot was off is asked about as well, but it says that it could not know, and raises no alarm', async () => {
+    const { store, played, look, open, tick, at } = liveEngine();
+    await open(['USDT', 100], ['FLOKI', 90_000]);
+    const from = at();
+    const off = vi.spyOn(store, 'wasOff').mockImplementation((t) => t >= from && t < from + 3600_000);
+    played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
+    tick(121_000);
+    const [bought] = await look();
+    expect(text([bought])).toContain('A purchase was made while I was off. Was that you?</b>\n10.05 USDT → 1,063,000 PEPE (fee included)\n\nI was not running at that time, so your wallet could not tell me about it.');
+    played.trade(['PEPE', 1_063_000], ['FLOKI', 5_000]);
+    tick(121_000);
+    expect(text(await look())).toContain('Coins were swapped while I was off. Was that you?</b>');
+    played.pay('USDT', 40);
+    tick(121_000);
+    const [sent] = await look();
+    expect(text([sent])).toMatch(/^❓ <b>Money was sent while I was off\. Was that you\?<\/b>\n\n40 USDT left your hidden account, and your wallet could not tell me about it\./);
+    // Whoever it was not still reads what to do, and can say so.
+    expect(sent.text).toContain('If not, somebody else knows your 24 words.');
+    for (const r of [bought, sent]) expect([r.quiet, r.buttons!.flat().length > 1]).toEqual([false, true]);
+    for (const t of [bought.text, sent.text]) expect(t).not.toContain('did not tell me');
+    // After that it is there again, and what it does not know is an alarm.
+    tick(3600_000);
+    played.pay('USDT', 5);
+    tick(121_000);
+    expect(text(await look())).toMatch(/^⚠️ <b>Did you send this money\?/);
+    expect(off).toHaveBeenCalled();
+  });
+
   it('a coin that somebody sends is told at once, and one coin turned into another too', async () => {
     const { played, look, open, tick } = liveEngine();
     await open(['USDT', 100]);
@@ -1077,30 +1105,102 @@ describe('the watcher: view-only keys in, notices out', () => {
   });
 
   it('does not believe a reading server that has forgotten something, and says so if that lasts', async () => {
-    const { store, account, engine, watcher, sent, trouble, wait } = setup();
+    const { store, account, engine, watcher, sent, wait } = setup();
     // The account as it was read last: 50 USDT, from four records of which two are used up.
     store.update(7, (u) => Object.assign(u, { cash: 50, syncedAt: 1, extent: { made: 4, used: 2 } }));
+    watcher.here(7);
     // Now it says that there is nothing.
     expect(await watcher.tick()).toEqual({ read: 0, unread: 1 });
     expect(store.user(7)).toMatchObject({ cash: 50, syncedAt: 1 });
     wait(9 * 60_000);
     await watcher.tick();
-    expect(trouble).toEqual([]);
+    expect([watcher.short, watcher.answers]).toEqual([false, false]);
     wait(60_000);
     await watcher.tick();
-    expect(trouble).toEqual(['AnomaPay’s reading server does not show all of an account']);
-    // After a day it is taken for the truth. Nobody is told of anything that came or went.
+    expect([watcher.short, watcher.answers]).toEqual([true, false]);
+    // Somebody comes whose account has never had anything in it. That it reads as empty proves nothing.
+    engine.onAccount(9, accountFor().account);
+    watcher.here(9);
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 1 });
+    expect(watcher.answers).toBe(false);
+    store.update(7, (u) => (u.blocked = true));
+    expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
+    expect(watcher.answers).toBe(false);
+    store.update(7, (u) => (u.blocked = undefined));
+    // Once it answers again, those that are still short have their ten minutes to catch up.
+    vi.spyOn(watcher, 'syncUser').mockImplementationOnce(async () => (Object.assign(watcher, { proof: true }), true));
+    await watcher.tick();
+    expect([watcher.answers, watcher.short]).toEqual([true, false]);
+    wait(10 * 60_000);
+    expect(watcher.short).toBe(true);
+    watcher.here(7);
+    await watcher.tick();
+    expect(watcher.answers).toBe(false);
+    store.remove(9);
+    // However long it lasts, an account that had all this does not have nothing.
+    wait(3 * 86_400_000);
+    watcher.here(7);
+    expect(await watcher.tick()).toEqual({ read: 0, unread: 1 });
+    expect(store.user(7)).toMatchObject({ cash: 50, extent: { made: 4, used: 2 } });
+    // Where there was only a first deposit, its block may have been replaced. After a day that is taken for the truth. Nobody is told of anything that came or went.
+    store.update(7, (u) => (u.extent = { made: 1, used: 0 }));
+    expect(await watcher.tick()).toEqual({ read: 0, unread: 1 });
     wait(86_400_000);
     watcher.here(7);
     expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
     expect(store.user(7)).toMatchObject({ cash: 0, extent: { made: 0, used: 0 } });
-    expect(sent).toEqual([]);
+    expect([sent, watcher.short, watcher.answers]).toEqual([[], false, true]);
+    // When several accounts show less at the same time, it is the server, and a day is not enough.
+    const other = accountFor();
+    engine.onAccount(8, other.account);
+    for (const id of [7, 8]) store.update(id, (u) => (u.extent = { made: 1, used: 0 }));
+    for (const days of [0, 1, 5]) {
+      wait(days * 86_400_000);
+      for (const id of [7, 8]) watcher.here(id);
+      expect(await watcher.tick(), `${days}`).toEqual({ read: 0, unread: 2 });
+    }
     // Another account has nothing to do with what was read of this one.
+    store.dropAccount(8);
     store.update(7, (u) => (u.extent = { made: 4, used: 2 }));
     engine.onAccount(7, accountFor().account, { swap: true });
     expect(store.user(7).extent).toBeUndefined();
     expect(await watcher.tick()).toEqual({ read: 1, unread: 0 });
     expect(account.payAddress).not.toBe(store.user(7).account!.payAddress);
+  });
+
+  it('reads every account closely for ten minutes after a start, and then that of whoever is here', async () => {
+    const { store, engine, watcher, wait } = setup();
+    for (const id of [8, 9, 21, 22, 23]) engine.onAccount(id, accountFor().account);
+    expect(store.users()).toHaveLength(6);
+    const read = async () => (await watcher.tick()).read;
+    for (let i = 0; i < 19; i++, wait(30_000)) expect(await read(), `${i}`).toBe(6);
+    wait(60_000);
+    // Each of the others comes up once in ten rounds.
+    const quiet = [];
+    for (let i = 0; i < 10; i++, wait(30_000)) quiet.push(await read());
+    expect(quiet.reduce((a, b) => a + b)).toBe(6);
+    watcher.here(9);
+    const again = [];
+    for (let i = 0; i < 10; i++, wait(30_000)) again.push(await read());
+    expect(again.reduce((a, b) => a + b)).toBe(15);
+  });
+
+  it('writes into the log once an hour that accounts cannot be read, and not for each of them in every round', async () => {
+    const { engine, watcher, said, log, wait } = setup();
+    engine.onAccount(8, accountFor().account);
+    said.refuses = 503;
+    for (let i = 0; i < 10; i++, wait(30_000)) expect(await watcher.tick()).toEqual({ read: 0, unread: 2 });
+    expect(log).toEqual(['2 accounts not read: GET /tags failed: 503']);
+    // What is tried again after somebody pressed something says nothing of its own.
+    vi.useFakeTimers();
+    watcher.soon(7);
+    await vi.advanceTimersByTimeAsync(60_000);
+    vi.useRealTimers();
+    expect(log).toHaveLength(1);
+    wait(3600_000);
+    watcher.here(7);
+    await watcher.tick();
+    expect(log).toHaveLength(2);
   });
 
   it('asks for everybody\'s deposit address in the same question, whoever is here', async () => {
@@ -1201,12 +1301,19 @@ describe('the watcher: view-only keys in, notices out', () => {
   });
 
   it('says that the deposit addresses could not be read, once a round and not once a person', async () => {
-    const { engine, watcher, node, log, sent } = setup(toUnits('5', 18));
+    const { engine, watcher, node, log, sent, wait } = setup(toUnits('5', 18));
     engine.onAccount(8, accountFor().account);
     node.down = true;
     expect(await watcher.lookAtDeposits()).toBe(false);
     expect(log).toEqual(['2 deposit addresses not read: HTTP request failed.']);
+    // Nor in every round of a day on which nothing answers.
+    for (let i = 0; i < 119; i++) wait(30_000), await watcher.lookAtDeposits();
+    expect(log).toHaveLength(1);
+    wait(60_000);
+    await watcher.lookAtDeposits();
+    expect(log).toHaveLength(2);
     // The hidden accounts do not wait for these nodes.
+    for (const id of [7, 8]) watcher.here(id);
     expect(await watcher.tick()).toEqual({ read: 2, unread: 0 });
     node.down = false;
     expect(await watcher.lookAtDeposits()).toBe(true);

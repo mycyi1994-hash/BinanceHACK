@@ -140,7 +140,7 @@ describe('the bot’s own question', () => {
   });
 
   it('is forgotten after ten minutes, after any other message, and when the money changes', async () => {
-    const { store, say, press, wait } = await talk({ mode: 'live', miniAppUrl: 'https://example.test/' });
+    const { store, say, press, wait } = await talk({ mode: 'live', appUrl: 'https://example.test/' });
     await press('buy:c:PEPE');
     wait(11 * 60_000);
     expect(said(await say('15'))).toContain('did not understand');
@@ -696,7 +696,7 @@ describe('small talk', () => {
   it('is answered shortly, and practice can be left by saying so', async () => {
     const { say } = await talk();
     expect(said(await say('thank you'))).toBe('You are welcome.');
-    const { store, say: tell } = await talk({ mode: 'live', miniAppUrl: 'https://example.test/' });
+    const { store, say: tell } = await talk({ mode: 'live', appUrl: 'https://example.test/' });
     expect(store.user(ME).practising).toBe(true);
     await tell('stop practice');
     expect(store.user(ME).practising).toBe(false);
@@ -705,7 +705,7 @@ describe('small talk', () => {
 
 describe('every button made from a typed sentence', () => {
   it('stays within Telegram’s 64 bytes, for every coin and the longest amount', async () => {
-    const { say } = await talk({ mode: 'live', miniAppUrl: 'https://example.test/' });
+    const { say } = await talk({ mode: 'live', appUrl: 'https://example.test/' });
     const amount = '1234567.12345678';
     for (const { symbol } of tradableTokens(chain).filter((t) => t.symbol !== 'USDT')) {
       for (const text of [`buy ${symbol} for ${amount} usdt pronto`, `buy ${symbol} for ${amount} usdt every month on the 28th at 23:59 pronto`, `alert ${symbol} above ${amount}`, `buy ${symbol} every month on the 28th at 23:59`, `alert ${symbol}`]) {

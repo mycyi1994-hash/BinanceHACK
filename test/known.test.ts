@@ -28,7 +28,7 @@ const newAccount = () => {
 function setup(o: Partial<PhoneApiOptions> = {}, store = new Store()) {
   const prices = new MadeUpPrices();
   const sealer = new Sealer();
-  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test' });
+  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', appUrl: 'https://example.test' });
   const told: string[] = [];
   const api = phoneApi({ engine, store, mode: 'live', tell: (userId, replies) => void told.push(...replies.map((r) => `${userId}: ${r.text}`)), ...o });
   /** The phone asks, with a Korean Telegram around it. */
@@ -61,6 +61,8 @@ const LOOKS: Record<string, object[]> = {
   'POST /api/offer': [{ plan: 'x' }, { less: 'x' }, { sell: 'PEPE', share: 100 }, { sell: 'PEPE', share: 100, practice: true }],
   'POST /api/practice': [{ do: 'off' }, { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 }, { do: 'send', symbol: 'USDT', amount: 5 }, { do: 'nonsense' }],
   'POST /api/settings': [{ lang: 'ko', rules: { maxPerTrade: -5 } }],
+  // Inside Telegram there are no digits to ask for.
+  'POST /api/code': [{}],
   'POST /api/account': [{}],
   'GET /api/order/:id': [{}],
   'POST /api/order/:id/approve': [{}],
@@ -161,6 +163,18 @@ describe('being forgotten', () => {
     await forget();
     for (const [route, bodies] of Object.entries(LOOKS)) for (const body of bodies) await ask(route, body);
     expect([store.users(), told]).toEqual([[], []]);
+  });
+
+  it('starts anew with the digits that connect an account from the browser: the ones from before are gone', async () => {
+    const said: string[] = [];
+    const { ask, store, forget } = setup({ say: (userId, reply) => void said.push(`${userId}: ${reply.text}`) });
+    const digits = () => /<code>(\d{4})<\/code>/.exec(said.at(-1)!)![1];
+    expect((await ask('POST /api/code', {}, { byLogin: true })).status).toBe(200);
+    expect(store.user(HER)).toMatchObject({ lang: 'ko', tz: 'Asia/Seoul' });
+    const before = digits();
+    await forget();
+    expect((await ask('POST /api/account', { ...newAccount(), code: before }, { byLogin: true })).body).toEqual({ error: 'no-code' });
+    expect(store.users()).toEqual([]);
   });
 
   it('is not undone by what was waiting for a price, or for its message to arrive', async () => {

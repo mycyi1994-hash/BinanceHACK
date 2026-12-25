@@ -22,6 +22,8 @@ const PAUSE_MS = 25_000;
 const LONGEST_PAUSE_MS = 10 * 60_000;
 /** News that comes later than this says when it happened. An account that lies still is read every five minutes. */
 const LATE_MS = 10 * 60_000;
+/** What stands in a chat and cannot be noted as told is a fault of the bot. It is not said again for so long. */
+const STUCK_MS = 6 * 3600_000;
 /** What is kept for one person: the newest. */
 const KEPT = 20;
 
@@ -32,6 +34,8 @@ export class Post {
   private bringing = new Set<number>();
   /** The words of the moment that are on their way. */
   private saying = new Set<string>();
+  /** Those that stand in a chat and could not be noted as told: until when they are not said again. Without that they would be in every round, day and night. */
+  private stuck = new Map<string, number>();
   /** Who is being told just now why something is covered. */
   private explaining = new Set<number>();
   private jobs = new Set<Promise<void>>();
@@ -56,11 +60,14 @@ export class Post {
   say(words: Word[]): void {
     for (const { userId, about, reply, told } of words) {
       const name = `${userId} ${about}`;
-      if (this.saying.has(name) || this.rests(userId)) continue;
+      if (this.saying.has(name) || performance.now() < (this.stuck.get(name) ?? 0) || this.rests(userId)) continue;
       this.saying.add(name);
       this.run(async () => {
         try {
-          if (await this.hand(userId, reply, false, () => this.store.has(userId) && !this.store.user(userId).blocked)) told();
+          if (!(await this.hand(userId, reply, false, () => this.store.has(userId) && !this.store.user(userId).blocked))) return;
+          this.stuck.set(name, performance.now() + STUCK_MS);
+          told();
+          this.stuck.delete(name);
         } finally {
           this.saying.delete(name);
         }

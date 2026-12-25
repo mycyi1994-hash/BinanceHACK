@@ -9,6 +9,7 @@ import { type Opened, balancesOf, loadSettled, weigh } from '../core/balance.js'
 import { balancesAt } from '../core/chain.js';
 import { type ChainSettings, cashToken, numberOf, tokenCalled } from '../core/config.js';
 import type { Engine } from './engine.js';
+import { Limiter } from './limiter.js';
 import { reasonOf } from './operator.js';
 import type { Post } from './post.js';
 import type { Account, Records } from './records.js';
@@ -34,6 +35,8 @@ export interface WatcherOptions {
 const AT_ONCE = 5;
 /** Whoever was here within this time has the account read in every round. */
 const LATELY_MS = 2 * 3600_000;
+/** Who was here before the start nobody knows. So for that long every account is read in every round. */
+const AFTER_START_MS = 10 * 60_000;
 /** Everybody else's is read in one round out of so many, each in its turn. */
 const QUIET_ROUNDS = 10;
 /** So far a public node may be behind. If it is further, the one before it named a time that has not come yet. */
@@ -54,6 +57,10 @@ export class Watcher {
   private opened = new WeakMap<Account, Opened>();
   private startedAt: number;
   private round = 0;
+  /** In the last round an account was read in which something has happened. */
+  private proof = false;
+  /** What keeps failing does so for everybody and in every round. One line an hour says as much as thousands. */
+  private lines: Limiter;
   private planned = new Map<number, Array<ReturnType<typeof setTimeout>>>();
 
   constructor(private o: WatcherOptions) {
@@ -61,6 +68,7 @@ export class Watcher {
     this.log = o.log ?? (() => undefined);
     this.now = o.now ?? Date.now;
     this.startedAt = this.now();
+    this.lines = new Limiter(1, 3600_000, this.now);
     o.store.whenLeaving((userId) => {
       this.lastHere.delete(userId);
       this.plan(userId, []);
@@ -75,7 +83,7 @@ export class Watcher {
   /** The accounts to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
   private accounts() {
     const turn = this.round++ % QUIET_ROUNDS;
-    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt) < LATELY_MS || this.o.store.awaits(id);
+    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt - LATELY_MS + AFTER_START_MS) < LATELY_MS || this.o.store.awaits(id);
     return this.o.store.users().filter((u) => u.account?.sealedViewKeys && !u.blocked && (close(u.id) || u.id % QUIET_ROUNDS === turn));
   }
 
@@ -104,13 +112,13 @@ export class Watcher {
     // The account may have been replaced or taken out while we were reading the old one.
     const u = this.o.store.user(userId);
     if (!this.o.store.has(userId) || u.account?.payAddress !== account.payAddress) return false;
-    const { extent, whole } = weigh(found, u.extent, this.now(), this.o.engine.lacks(userId, found.steps));
+    // One account may have lost a step with a block that was replaced. When several show less at the same time, it is the server.
+    const several = this.o.store.users().some((x) => x.id !== userId && x.extent?.less);
+    const { extent, whole } = weigh(found, u.extent, this.now(), this.o.engine.lacks(userId, found.steps), several ? 7 : 1);
     if (JSON.stringify(extent) !== JSON.stringify(u.extent)) this.o.store.update(userId, (x) => (x.extent = extent));
-    if (!whole) {
-      // A server that is only a little behind the others catches up by itself.
-      if (this.now() - extent.lessSince! >= SHORT_MS) this.o.onTrouble?.('AnomaPay’s reading server does not show all of an account', 'It shows less than it did before, or what a trade brought and not what was paid for it. The chat goes on showing what was read last. If it stays that way for a day, the smaller picture is taken for the truth.');
-      return false;
-    }
+    if (!whole) return false;
+    // An account in which nothing has ever happened looks the same when the server has forgotten everything.
+    if (extent.made) this.proof = true;
     const seen: Record<string, number> = {};
     for (const [symbol, units] of balancesOf(found.unspent, this.o.chain)) seen[symbol] = numberOf(units, tokenCalled(this.o.chain, symbol)!);
     this.o.post.tell(userId, await this.o.engine.onBalances(userId, seen, found.steps));
@@ -127,6 +135,10 @@ export class Watcher {
     this.plan(userId, this.o.store.awaits(userId) ? [10_000, 25_000, 40_000, 55_000, 70_000, 90_000, 120_000, 180_000] : [4_000, 20_000, 50_000]);
   }
 
+  private note(what: string, many: number, why: unknown): void {
+    if (this.lines.take(what)) this.log(`${many} ${what} not read: ${reasonOf(why)}`);
+  }
+
   /** Reads after so many milliseconds each. The newest plan replaces the older one, so looks do not pile up. */
   private plan(userId: number, at: number[]): void {
     for (const t of this.planned.get(userId) ?? []) clearTimeout(t);
@@ -134,7 +146,8 @@ export class Watcher {
     const timers = at.map((ms, i) =>
       setTimeout(() => {
         if (i === at.length - 1) this.planned.delete(userId);
-        void this.syncUser(userId).catch((e) => this.log(`sync failed: ${String(e)}`));
+        // If that fails, the rounds go on trying, and say so.
+        void this.syncUser(userId).catch(() => undefined);
       }, ms).unref(),
     );
     if (timers.length) this.planned.set(userId, timers);
@@ -151,32 +164,50 @@ export class Watcher {
     const token = cashToken(this.o.chain);
     // A node that is behind still shows money that has moved on, and it would be told as new.
     const isNews = (at: number) => at > this.seenAt || this.seenAt - at >= LAG_MS;
-    const found = await this.readDeposits(asked.map((a) => a.address), token.address as Hex, isNews).catch((e) => this.log(`${asked.length} deposit addresses not read: ${reasonOf(e)}`));
+    const found = await this.readDeposits(asked.map((a) => a.address), token.address as Hex, isNews).catch((e) => this.note('deposit addresses', asked.length, e));
     if (!found) return false;
     this.seenAt = found.at;
     for (const [i, { id, address }] of asked.entries()) {
       // The account may have been replaced or taken out while its address was being read.
       if (this.o.store.user(id).account?.depositAddress !== address) continue;
-      this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
+      try {
+        this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
+      } catch (e) {
+        this.o.onTrouble?.('The deposit of one person could not be told', e);
+      }
     }
     return true;
   }
 
-  /**
-   * One round over the accounts, a few at a time. Run on a timer. The counts let whoever runs
-   * the bot hear when no account can be read any more.
-   */
+  /** One round over the accounts, a few at a time. Run on a timer. Returns how many were read, and how many could not be. */
   async tick(): Promise<{ read: number; unread: number }> {
     const count = { read: 0, unread: 0 };
     const accounts = this.accounts();
+    let why: unknown;
+    this.proof = false;
     while (accounts.length) {
       await Promise.all(
         accounts.splice(0, AT_ONCE).map(async (u) => {
-          const read = await this.syncUser(u.id).catch((e) => (this.log(`sync failed: ${String(e)}`), false));
+          const read = await this.syncUser(u.id).catch((e) => ((why = e), false));
           count[read ? 'read' : 'unread'] += 1;
         }),
       );
     }
+    if (why !== undefined) this.note('accounts', count.unread, why);
+    const answers = this.proof || (count.unread === 0 && !this.lessFor(0));
+    if (answers && !this.answers) this.answersSince = this.now();
+    this.answers = answers;
     return count;
+  }
+
+  /** Whether AnomaPay's reading server did its work in the last round, as far as anybody can tell. */
+  answers = true;
+  private answersSince = -Infinity;
+  /** For ten minutes it has been showing less of an account than it did before. One that is only a little behind the others, or has just come back, catches up by itself. */
+  get short(): boolean {
+    return this.lessFor(SHORT_MS) && this.now() - this.answersSince >= SHORT_MS;
+  }
+  private lessFor(ms: number): boolean {
+    return this.o.store.users().some(({ extent }) => extent?.less && this.now() - extent.lessSince! >= ms);
   }
 }

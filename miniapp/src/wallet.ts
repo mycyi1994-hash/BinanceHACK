@@ -80,7 +80,7 @@ class Recent {
 /** What stands in the browser under a name of ours may still be anything. */
 function extentIn(kept: unknown): Extent | undefined {
   const x = kept as Extent | null;
-  return Number.isInteger(x?.made) && Number.isInteger(x?.used) && ['number', 'undefined'].includes(typeof x?.lessSince) ? x! : undefined;
+  return Number.isInteger(x?.made) && Number.isInteger(x?.used) && ['number', 'undefined'].includes(typeof x?.lessSince) && (x!.less === undefined || Array.isArray(x!.less)) ? x! : undefined;
 }
 
 /** The requests of an account, as far as what stands there can be one. */

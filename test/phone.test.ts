@@ -12,13 +12,23 @@ import { initSdkNode } from '../src/bot/sdk-node.js';
 import { newSeed } from '../src/core/account.js';
 import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
 
-const phone = vi.hoisted(() => ({ inTelegram: true, user: '7', tag: 'ko-KR', stores: [] as unknown[] }));
+/** `login`: the page is open in the phone's browser, and Telegram has signed that it is this person. `forgotten`: the app has dropped that. */
+const phone = vi.hoisted(() => ({ inTelegram: true, login: undefined as string | undefined, forgotten: false, user: '7', tag: 'ko-KR', stores: [] as unknown[] }));
+vi.mock('../miniapp/src/opened.js', () => ({
+  get login() {
+    return phone.login;
+  },
+  forgetLogin: () => void (phone.forgotten = true),
+}));
 vi.mock('../miniapp/src/telegram.js', () => ({
   get inTelegram() {
     return phone.inTelegram;
   },
+  get withBot() {
+    return phone.inTelegram || phone.login !== undefined;
+  },
   tg: { initData: 'signed-by-telegram' },
-  telegramUser: () => (phone.inTelegram ? { id: phone.user, name: 'M' } : undefined),
+  telegramUser: () => (phone.inTelegram || phone.login ? { id: phone.user, name: 'M' } : undefined),
   languageTag: () => phone.tag,
   telegramStores: () => phone.stores,
   buzz: () => undefined,
@@ -72,7 +82,7 @@ beforeAll(() => initSdkNode());
 beforeEach(() => {
   kept = new Map();
   page = {};
-  Object.assign(phone, { inTelegram: true, user: '7', tag: 'ko-KR', stores: [] });
+  Object.assign(phone, { inTelegram: true, login: undefined, forgotten: false, user: '7', tag: 'ko-KR', stores: [] });
   Object.assign(bot, { asked: [], answer: () => [200, me()] });
   anomaPay = 200;
   vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k), key: (i: number) => [...kept.keys()][i] ?? null, get length() { return kept.size; } });
@@ -349,6 +359,15 @@ describe('the account on this phone', () => {
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => undefined });
     await expect(app.newAccount()).rejects.toEqual(problem('noStorageHere'));
     expect(app.state.wallet).toBeNull();
+    // A place of Telegram's that gives no answer may hold one that is only out of reach.
+    vi.useFakeTimers();
+    const mute = () => undefined;
+    phone.stores = [['secure', { getItem: mute, setItem: mute, removeItem: mute } satisfies TelegramStorage]];
+    const refused = expect(app.newAccount()).rejects.toEqual(problem('keySilent'));
+    await vi.advanceTimersByTimeAsync(20_000);
+    await refused;
+    phone.stores = [];
+    vi.useRealTimers();
     phone.inTelegram = false;
     await expect(app.newAccount()).rejects.toEqual(problem('noStorage'));
   });
@@ -626,6 +645,51 @@ describe('what the bot answers', () => {
     expect(soon).toBeUndefined();
     await vi.advanceTimersByTimeAsync(11_000);
     expect(await needed).toEqual({ code: 'botDown', status: 503 });
+  });
+});
+
+describe('in the phone’s browser, where the address says who has opened the page', () => {
+  beforeEach(() => void Object.assign(phone, { inTelegram: false, login: 'id=7&hash=ab' }));
+
+  it('the bot is asked in the name of that sign-in, and pretend money lies with the bot', async () => {
+    const app = await open();
+    await app.meet();
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/me', headers: { 'x-telegram-login': 'id=7&hash=ab' } });
+    expect(bot.asked.at(-1)!.headers).not.toHaveProperty('x-telegram-init-data');
+    expect(await app.startPractising()).toBe(true);
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/practice', body: { do: 'on' } });
+  });
+
+  it('an account is shown to the bot only with the digits from the chat, for this link may be somebody else’s', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    expect(app.needsDigits).toBe(true);
+    await app.askForDigits();
+    expect(paths().at(-1)).toBe('/api/code');
+    bot.answer = (q) => (q.body?.code === '0042' ? [200, { ok: true }] : [401, { error: q.body?.code ? 'wrong-code' : 'no-code' }]);
+    await expect(app.linkBot(false, '1111')).rejects.toEqual(problem('wrongDigits'));
+    await expect(app.linkBot()).rejects.toEqual(problem('digitsOver'));
+    expect(app.botWatches()).toBe(false);
+    app.state.me = me();
+    expect(await app.linkBot(false, '0042')).toBe('linked');
+    expect(app.state.me).toMatchObject({ hasAccount: true, payAddress: wallet.payAddress });
+    expect(app.botWatches()).toBe(true);
+    // None of this is a reason to forget who is here.
+    expect(phone.forgotten).toBe(false);
+  });
+
+  it('a sign-in that the bot does not take, or no longer, is forgotten, and the person hears what to do', async () => {
+    for (const [error, code] of [['expired', 'signedOut'], ['bad-signature', 'otherBot'], ['malformed', 'signedOut']] as const) {
+      phone.forgotten = false;
+      const app = await open();
+      bot.answer = () => [401, { error }];
+      await expect(app.askBot(), error).rejects.toMatchObject({ problem: { code } });
+      expect(phone.forgotten, error).toBe(true);
+    }
+    // Nobody has said who is here: they did not agree to it, or came by themselves.
+    phone.login = undefined;
+    const app = await open();
+    await expect(app.talk.ask('/api/order/abcdef')).rejects.toEqual(problem('signedIn'));
   });
 });
 

@@ -145,7 +145,8 @@ And the phone app itself is watched. While the real screens are pressed through 
 
 ![Four screens of the app: the button that opens an account, the deposit address with a QR code, an order with what others will see and the button that approves it, and the account as others see it, covered with black glass](docs/pictures/9-from-start-to-trade.png)
 
-1. **Open an account.** One tap. No name, no email, no waiting: an AnomaPay account is a set of keys.
+1. **Open an account.** One tap. No name, no email, no waiting: an AnomaPay account is a set of keys. Four digits that
+   the bot writes into your chat connect the two.
 2. **Put in a little USDT.** Send it to your own deposit address, best from an exchange: then no stranger can
    tell whose address that is. If it comes from a wallet that people know, everyone sees that this wallet put money
    in. Only the phone shows the address, which it works out from its key; the chat never names one, so nobody can
@@ -159,7 +160,8 @@ And the phone app itself is watched. While the real screens are pressed through 
 
 Counted on the real screens, and counted again on every push: a first practice trade takes **four taps** after
 Start. With real money it is **sixteen**, besides the steps at your exchange: two for the account, six to
-write down and prove the 24 words, four to put money in and four for the trade.
+write down and prove the 24 words, four to put money in and four for the trade. One more comes from Telegram, which
+asks the first time whether the page may know who you are, and a real account is connected with your chat by four digits.
 
 There are 31 things to trade, all paid in USDT: 11 memecoins, 8 coins, among them BNB (as WBNB), ETH and gold, and 12
 stock tokens such as Tesla and NVIDIA. Those are tokens and not the shares themselves;
@@ -255,8 +257,8 @@ And these see more than a stranger does:
 | Who | What they see | What they cannot do |
 |---|---|---|
 | **AnomaPay's servers** | Your deposit address, and each trade and payment with its amounts, also those you only looked at, because they do the work that hides you. Together that is all the account holds. They also see your IP address, and which accounts the bot's server asks about | Move money on their own. They are not told a name |
-| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is on the same server. View-only keys cannot be changed, so whoever copied them keeps seeing until you open a new account. The app inside Telegram comes from this server. So whoever took it over, or got hold of the bot's token, could write to you as the bot and show you a changed app, and that app could take your key and your money | Pay with anything it has, or empty the accounts of people who open nothing |
-| **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone shows the screens and stores your key, so you trust it the way you trust the phone |
+| **The bot's server**, and the company it is hosted with | Everything that happens in your account, before and after you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is on the same server. View-only keys cannot be changed, so whoever copied them keeps seeing until you open a new account. The app that opens from the chat comes from this server. So whoever took it over could write to you as the bot and show you a changed app, and that app could take your key and your money | Pay with anything it has, or empty the accounts of people who open nothing |
+| **Telegram** | What you and the bot write to each other: it keeps chats with bots on its servers | Pay from its servers. The Telegram app on your phone opens the screens in its own browser and stores your key there, unless you have set it to use another one. So you trust it the way you trust the phone |
 | **Public servers**: nodes of BNB Chain, and DexScreener for the prices | The IP address of whoever asks, which is your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours; those are never asked about trades | Tell which trades are yours, or pay |
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. It still warns you before you
@@ -265,8 +267,9 @@ see what is listed above.
 
 What the project itself takes care not to give away:
 
-- The bot gets an account's view-only keys only after you were told or asked. A link that somebody made with
-  their own Telegram sign-in gives their bot nothing when you open it in a browser.
+- The bot gets an account's view-only keys only after you were told or asked, and after you have typed the four
+  digits that it has just written into your chat. So a link that carries somebody else's Telegram sign-in shows
+  your account to nobody.
 - The phone asks for all prices at once, never only for the coins you hold, and also when you hold none.
 - What the phone writes down about its own work, for the day something goes wrong, leaves out keys, whole addresses
   and the numbers of transactions. It stays on the phone until you copy it.
@@ -275,8 +278,8 @@ What the project itself takes care not to give away:
   phone asks it about your address only while the account is empty or you are adding money.
 - It counts other people's records at moments that are the same for everybody, never at the time of your own
   deposit or trade.
-- It looks your own trade up in the public record only when you press a button for that. In a browser the
-  node that answers then sees your IP address; inside Telegram the bot's server asks. It is never a
+- It looks your own trade up in the public record only when you press a button for that. Without the bot the
+  node that answers then sees your IP address; with it, the bot's server asks. It is never a
   node that is asked about your deposit address.
 - The web page asks about an address only when you press the button. A public server run by Alchemy, or another one
   if that does not answer, then learns the address and your IP address, as on any other site. What looks like secret
@@ -300,15 +303,21 @@ Further limits:
 - **Nobody has audited this project.** Start with very little money. An audit of AnomaPay's first phase is public
   (link above). It is older than V2, which runs since November 2026. If you find a hole here,
   [tell us in private](SECURITY.md).
-- **The key is on one phone, and inside Telegram only this bot can reach it.** Without the 24 words nobody can
-  bring it back when the phone or the bot is gone. So the app shows no address to send money to before they are
-  written down.
+- **The key is on one phone, and only a page at the bot's own address can reach it.** Without the 24 words nobody
+  can bring it back when the phone or the bot is gone. So the app shows no address to send money to before they
+  are written down.
+- **The key lies in the storage of a browser**, which is weaker than a phone's secure storage, and a browser may empty
+  it when you stay away for long. Telegram lends secure storage only to Mini Apps, the screens that open inside
+  Telegram, and [its rules](https://core.telegram.org/bots/blockchain-guidelines) allow crypto there only on the TON
+  blockchain. "Regular Telegram bots that do not have a Mini App component are exempt." So this is a regular bot, and
+  its buttons open the phone's browser. Whoever runs a bot of their own can choose otherwise, see
+  [HOSTING.md](HOSTING.md#in-the-phones-browser-or-inside-telegram).
 - **A bot that only looks like this one** can show you a copy of these screens and take what you type there.
   Look at the name above the chat, [@AnomaEASYbot](https://t.me/AnomaEASYbot), before you open an account or
   type your 24 words. The real screens lock themselves when another bot opens them.
 - **There is no lock in the app.** Whoever holds your unlocked phone sees everything and can pay.
-- **In a browser** the key sits in that browser's storage, which is weaker than a phone's secure storage. Any page
-  published at the same address, `mycyi1994-hash.github.io`, could read it, so nothing else may be published there.
+- **The app without the bot** keeps its key in the same way, at `mycyi1994-hash.github.io`. Any page published at that
+  address could read it, so nothing else may be published there.
 - **It depends on AnomaPay.** While its servers are down nobody can trade, pay or add money, and nothing else
   can open these accounts. The app then says first what has become of your money, and it still shows your balance as
   long as AnomaPay's reading server answers, which is another one. In November 2026 AnomaPay
@@ -333,7 +342,7 @@ Further limits:
 | Live prices, the count of hidden records, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The code | More than 1200 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 460 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 477 checks |
 | The web page | The same: `npm run walk:page`, 184 checks |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |
@@ -415,7 +424,7 @@ src/bot/      the server
   server, phone-api           what the phone may ask
   records, store, claim       what is remembered, the encrypted file, and that only one copy works with it
   gas         the gas helper
-miniapp/src/  the phone app, inside Telegram or alone in a browser
+miniapp/src/  the phone app: opened from the chat, or alone
   keys        where the seed is kept on the phone
   wallet, practice            real money and pretend money, behind one interface (purse)
   live, job, closing          a step before it is signed, on its way, and once it has ended

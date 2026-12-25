@@ -133,7 +133,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       </div>
       <div class="lost" ${at('server', { out: 'command' })}><p>Drained from the users of bots that could pay</p><div><span><b>$3 million</b>of one bot, September 2024</span><span><b>$953,000</b>of another, October 2026</span></div></div>
       <div class="terminal" ${at('command')}><div class="lights"><i></i><i></i><i></i></div><pre id="screen"><div>$ <b id="typed"></b></div></pre></div>
-      <p class="fine-print" ${at('command')}>Shortened: it makes 14 checks. The app inside Telegram comes from this server, too. What that means stands on the web page.</p>`,
+      <p class="fine-print" ${at('command')}>Shortened: it makes 14 checks. The app that opens from the chat comes from this server, too. What that means stands on the web page.</p>`,
   },
   limits: {
     on: 'naked',

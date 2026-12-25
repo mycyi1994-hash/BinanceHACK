@@ -17,7 +17,7 @@ import { pastOf } from './under-way.js';
 const SOON_MS = 10 * 60_000;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, chain, clock, coin, hasAccount, lang, miniAppUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
+  const { bookTag, chain, clock, coin, hasAccount, lang, appUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -31,7 +31,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const create = mode === 'live' ? screen('?screen=create') : undefined;
     return {
       text: text ?? start(mode === 'practice', shelfOf(chain, 'meme').length, shelfOf(chain, 'stock').length),
-      ...(text === undefined && miniAppUrl && { picture: `${miniAppUrl}/hello-${lang(u)}.jpg` }),
+      ...(text === undefined && appUrl && { picture: `${appUrl}/hello-${lang(u)}.jpg` }),
       buttons: [
         [{ text: b.tryIt, data: 'practice:on', style: 'primary' }],
         ...(create ? [[{ text: b.openReal, webApp: create }]] : []),

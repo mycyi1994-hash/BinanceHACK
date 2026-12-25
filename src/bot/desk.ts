@@ -22,7 +22,7 @@ export interface EngineOptions {
   /** practice: pretend money only. live: real accounts too; their orders are signed on the phone. */
   mode: 'practice' | 'live';
   /** Public https address of the phone screens. Without it, practice orders are approved in the chat. */
-  miniAppUrl?: string;
+  appUrl?: string;
   /** Re-reads this person's hidden balance from the chain before it is shown. */
   refresh?: (userId: number) => Promise<unknown>;
   /** Optional: turns a sentence the built-in reader did not understand into an order. It never trades. */
@@ -49,7 +49,7 @@ export const markOf = (practice: boolean): 'p' | 'r' => (practice ? 'p' : 'r');
 
 export function openDesk(o: EngineOptions) {
   const { store, sealer, chain, prices, mode } = o;
-  const miniAppUrl = o.miniAppUrl?.replace(/\/$/, '');
+  const appUrl = o.appUrl?.replace(/\/$/, '');
   const clock = o.now ?? Date.now;
   const random = o.random ?? Math.random;
 
@@ -68,7 +68,7 @@ export function openDesk(o: EngineOptions) {
     const off = !tokenOf(symbol) && chain.tokens.find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
     return { text: off ? words(u).notTradable(coin(u, off.symbol).short) : words(u).oldButton, buttons: [toMenu(u)] };
   };
-  const screen = (query: string): string | undefined => (miniAppUrl ? `${miniAppUrl}/${query}` : undefined);
+  const screen = (query: string): string | undefined => (appUrl ? `${appUrl}/${query}` : undefined);
 
   /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
   const hasAccount = (u: UserRecord): boolean => mode === 'live' && Boolean(u.account?.payAddress);
@@ -117,9 +117,9 @@ export function openDesk(o: EngineOptions) {
     const { b } = words(u);
     const { side, amount, share } = later;
     const sell = (text: string, part: number) => tradeButton(text, symbol, { side, share: part }, practice);
-    if (side === 'sell') return share === undefined ? [sell(b.sellAll, 100), sell(b.sellHalf, 50)] : [{ ...sell(miniAppUrl ? b.approveOnPhone : b.sell, share), style: 'success' }];
+    if (side === 'sell') return share === undefined ? [sell(b.sellAll, 100), sell(b.sellHalf, 50)] : [{ ...sell(appUrl ? b.approveOnPhone : b.sell, share), style: 'success' }];
     if (amount === undefined) return [{ text: b.buy, data: `buy:c:${symbol}` }];
-    return [{ ...tradeButton(miniAppUrl ? b.approveOnPhone : b.buyNow, symbol, later, practice), style: 'success' }];
+    return [{ ...tradeButton(appUrl ? b.approveOnPhone : b.buyNow, symbol, later, practice), style: 'success' }];
   }
 
   /** What was spent on buys since midnight, where the person is now. */
@@ -149,7 +149,7 @@ export function openDesk(o: EngineOptions) {
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, miniAppUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

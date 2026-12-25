@@ -211,8 +211,9 @@ describe('the bot while it runs', () => {
     const chain = { ...known };
     const said: Array<[string, unknown]> = [];
     const kept: ChainSettings[] = [];
+    const over: string[] = [];
     let next: () => unknown = () => ({});
-    const renew = renewal(chain, async () => next(), (what, why) => said.push([what, why]), (now) => void kept.push(now));
+    const renew = renewal(chain, async () => next(), (what, why) => said.push([what, why]), { keep: (now) => void kept.push(now), over: (what) => void over.push(what.split('.')[0]) });
     const round = async (now: () => unknown) => {
       next = now;
       await renew();
@@ -223,9 +224,13 @@ describe('the bot while it runs', () => {
     expect(await round(() => ({}))).toEqual([`${none} | AnomaPay's settings make no sense: no networks`]);
     expect(await round(() => { throw new Error('451'); })).toEqual([]);
     expect(chain).toEqual(known);
-    expect(kept).toEqual([]);
+    expect([kept, over]).toEqual([[], []]);
     expect(await round(() => answer(() => 0))).toEqual([]);
     expect(kept.splice(0)).toEqual([chain]);
+    // That it is over is told as well, once.
+    await round(() => answer(() => 0));
+    expect(over.splice(0)).toEqual([none]);
+    kept.length = 0;
     expect(await round(() => { throw new Error('451'); })).toEqual([`${none} | 451`]);
 
     expect(await round(() => answer((c) => (c.enabled = false)))).toEqual([expect.stringMatching(/^AnomaPay has switched BNB Chain off/)]);
@@ -237,5 +242,7 @@ describe('the bot while it runs', () => {
     expect(await round(() => answer((c) => (c.protocolAdapterAddress = OTHER)))).toEqual([]);
     expect(await round(() => answer(() => 0))).toEqual([]);
     expect(chain.strange).toBeUndefined();
+    // From one trouble to the next nothing was over.
+    expect(over).toEqual(['AnomaPay names contracts that this version does not know']);
   });
 });

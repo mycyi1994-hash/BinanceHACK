@@ -37,11 +37,11 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     const wallet = screen('');
     if (step.kind === 'out') {
       if (announced) return { text: w.sentOut(some(u, paid), step.open === true), buttons: [menuBelow(u)], quiet: true };
-      return { text: w.leftUnasked(some(u, paid)), buttons: [...(wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' as const }]] : []), [{ text: w.b.wasMe, data: `${BELOW}wasme` }]], quiet: false };
+      return { text: w.leftUnasked(some(u, paid), store.wasOff(step.at)), buttons: [...(wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' as const }]] : []), [{ text: w.b.wasMe, data: `${BELOW}wasme` }]], quiet: false };
     }
     const side = sideOf(step);
-    if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }), buttons: receiptButtons(u, step.hash, true), quiet: false };
-    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: costOfSold(before, left ?? paid), elsewhere: !announced });
+    if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }, store.wasOff(step.at)), buttons: receiptButtons(u, step.hash, true), quiet: false };
+    return done(u, side, (side === 'buy' ? got : paid).symbol, paid.amount, got.amount, { first, hash: step.hash, cost: costOfSold(before, left ?? paid), elsewhere: announced ? undefined : store.wasOff(step.at) ? 'off' : 'unheard' });
   }
 
   /** "Buying PEPE", "Sending 5 USDT", "Moving 20 USDT into your hidden account" */

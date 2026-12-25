@@ -11,8 +11,11 @@ const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. */
-export const text = async (p: any, sel = '#app'): Promise<string> => (await p.locator(sel).innerText()).replace(/[\p{Extended_Pictographic}\u2060]/gu, '').replace(/\s+/g, ' ').trim();
+/** What stands on the screen, in one line. The signs on the coins are left out, as they are for a screen reader. WebKit leaves out the gap between two sentences where a line ends between them. */
+export const text = async (p: any, sel = '#app'): Promise<string> => {
+  const said = (await p.locator(sel).innerText()).replace(/[\p{Extended_Pictographic}\u2060]/gu, '').replace(/\s+/g, ' ').trim();
+  return inWebkit ? said.replace(/(\p{L}[.!?])(?=[\p{Lu}\p{Script=Hangul}\d])/gu, '$1 ') : said;
+};
 
 const LOOKS = readFileSync(new URL('./looks.js', import.meta.url), 'utf8');
 /** Until everything that moves once has arrived. What turns for ever is not waited for. */
@@ -109,8 +112,8 @@ export const inReadme = (command: string): number =>
   Number(new RegExp(`\`npm run ${command}\`[^|]*?\\b(\\d+) checks`).exec(readFileSync(new URL('../../README.md', import.meta.url), 'utf8'))?.[1]);
 
 export function asTheReadmeSays(command: string): void {
-  // Fewer things can be asked of the other engine.
-  if (inWebkit) return;
+  // Fewer things can be asked of the other engine, and of a part.
+  if (inWebkit || command.startsWith('part of')) return;
   const made = passed + failed;
   if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
 }
@@ -141,7 +144,8 @@ export async function perform(command: string, acts: Record<string, () => Promis
     });
     return next();
   };
-  await Promise.all(Array.from({ length: 2 * availableParallelism() }, next));
+  // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it.
+  await Promise.all(Array.from({ length: inWebkit ? 3 : 2 * availableParallelism() }, next));
   if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
   for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);

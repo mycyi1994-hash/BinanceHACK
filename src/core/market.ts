@@ -32,6 +32,8 @@ const known = (change: unknown) => (Number.isFinite(change) ? (change as number)
 /** A price this many times higher or lower than the last one has to be read twice before it counts. */
 const JUMP = 1.5;
 const farApart = (a: number, b: number) => a > b * JUMP || b > a * JUMP;
+/** Coins, stocks and gold never jump all at once. When they seem to, the list is wrong, and for so long it is not believed. */
+const ALL_WRONG_MS = 6 * 3600_000;
 
 export class DexScreenerPrices implements PriceSource {
   private cache = new Map<string, Market & { at: number }>();
@@ -131,6 +133,11 @@ export class DexScreenerPrices implements PriceSource {
     }
     for (const [symbol, named] of pools) this.pools.set(symbol, named);
     const found = [...best].flatMap(([address, m]) => (symbolOf.has(address) ? [{ symbol: symbolOf.get(address)!, m }] : []));
+    const jumps = found.filter(({ symbol, m }) => {
+      const last = this.cache.get(symbol);
+      return last && this.age(last.at) < ALL_WRONG_MS && farApart(m.price, last.price);
+    });
+    if (jumps.length > 3 && jumps.length > found.length / 2) return undefined;
     for (const { symbol, m } of found) if (this.believes(symbol, m.price)) this.cache.set(symbol, { price: m.price, day: m.day, hour: m.hour, chart: m.chart, at: this.now() });
     return found.length;
   }

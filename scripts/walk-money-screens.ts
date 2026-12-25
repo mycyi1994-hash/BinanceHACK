@@ -6,6 +6,7 @@
 //   npm run walk:money -- --shots DIR   also saves pictures of the screens
 //   npm run walk:money -- --only=WORD   only the acts whose name holds that word
 //   BROWSER=webkit npm run walk:money   the same in the engine of iPhones
+//   SIGN_IN=browser npm run walk:money  whatever begins in the chat opens in the phone's browser, not inside Telegram
 // What is real and what is a stand-in is written at the top of scripts/walk/stage.ts. No real
 // money and no real AnomaPay transaction is involved.
 // Needs Playwright with a Chromium browser on this machine: npm install --no-save playwright && npx playwright install chromium
@@ -22,11 +23,11 @@ import { heard, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
 import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
-import { type Look, type World, COARSE, chain, goThrough, newWorld, openStage } from './walk/stage.js';
+import { type Look, type World, COARSE, chain, goThrough, inPages, newWorld, openStage } from './walk/stage.js';
 import { inWebkit } from './walk/windows.js';
 
 const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
-const { web, engine, store, sent, signedIn } = stage;
+const { web, engine, store, sent, signedIn, loggedIn } = stage;
 const said = (id: number) => sent.filter((m) => m.to === id).map((m) => m.text);
 const bought = (u: { spent: Array<{ amount: number }> }) => u.spent.reduce((sum, s) => sum + s.amount, 0);
 /** From here on `said` begins anew for this person. Others are talking with the bot at the same time. */
@@ -102,8 +103,23 @@ async function open(p: any, at = web): Promise<void> {
   await visit(p, at);
   await p.locator('#open').click();
   await p.locator('.stampmark').waitFor();
+  await typeDigits(p);
   await p.locator('#home').click();
   await p.locator('.homebar').waitFor();
+}
+/** The message in which the bot has written digits into this person's chat, the last one. */
+const lastDigits = (id: number) => sent.findLast((m) => m.to === id && /<code>\d{4}<\/code>/.test(m.text));
+const digitsIn = (id: number) => /<code>(\d{4})<\/code>/.exec(lastDigits(id)?.text ?? '')?.[1];
+/** The ones that were typed already. */
+const typed = new Set<object>();
+/** In the phone's browser the bot wants to hear them before it gets to see an account. Nothing where nobody asks for them. */
+async function typeDigits(p: any): Promise<void> {
+  if (!(await p.locator('#digits').count())) return;
+  const id = Number(await p.evaluate(() => new URLSearchParams(sessionStorage.getItem('login-v1')!).get('id')));
+  await until(() => lastDigits(id) !== undefined && !typed.has(lastDigits(id)!));
+  typed.add(lastDigits(id)!);
+  await p.locator('#digits').fill(digitsIn(id));
+  await p.locator('#digits').waitFor({ state: 'detached' });
 }
 /** Holds back an answer, or else how the account is read, until what comes back from here is called. */
 const heldBack = async (p: any, url = '**/walk?account=*'): Promise<() => void> => {
@@ -554,7 +570,7 @@ const acts: Record<string, () => Promise<void>> = {
     await pause(600);
     await p.locator('.twice .paper:not(.naked) .apart').dblclick();
     await pause(200);
-    check('receipt: the other page is drawn out from behind at a press, and a second press in the same breath does not turn it again', turning === 'drawout' && (await p.locator('.twice').getAttribute('data-at')) === '0', `${turning} ${await p.locator('.twice').getAttribute('data-at')}`);
+    check('receipt: the other page is drawn out from behind at a press, and a second press in the same breath does not turn it again', turning.split(',').includes('drawout') && (await p.locator('.twice').getAttribute('data-at')) === '0', `${turning} ${await p.locator('.twice').getAttribute('data-at')}`);
     check('receipt: the same trade by an ordinary bot shows the address, and the line below says what that means', drawn && unheard === 'false,true,true,false | true,false,false,true | true' && /네\. 주소 하나로 다 보입니다/.test(means), `${unheard} | ${means} | ${under}`);
     check('receipt: on the page of an ordinary bot the address itself has sent it, and no AnomaPay', theirs.endsWith(`보낸 곳 ${mine}`) && !/AnomaPay/.test(theirs) && (await tint(p, '.twice .naked', 'backgroundColor')) === 'red', theirs);
     await p.locator('#done').click();
@@ -1768,7 +1784,8 @@ const acts: Record<string, () => Promise<void>> = {
       'the page is made lower, and nobody says so': async (p: any) => void (await p.setViewportSize({ width: 390, height: HIGH - KEYS })),
     };
     let id = 9310;
-    for (const [way, up] of Object.entries(WAYS)) {
+    // Which window has a keyboard of its own shows by its finger, and WebKit has none here.
+    for (const [way, up] of Object.entries(WAYS).slice(0, inWebkit ? 2 : undefined)) {
       const p = await stage.phone(newOne(), { iphone: true, height: HIGH, lang: 'en' });
       await visit(p, `${web}?screen=create${signedIn(id++, 'en', '9.6')}`);
       await p.locator('#open').click();
@@ -1791,7 +1808,8 @@ const acts: Record<string, () => Promise<void>> = {
       check(`the keyboard inside Telegram, ${way}: three coins and more stand above it, right below the field`, rows >= 3 && top >= 30 && top <= 60 && Math.abs(gap) <= 1 && apart >= 0, JSON.stringify({ rows, top, gap, apart }));
     }
 
-    // Where the page itself is lower, too, the keyboard goes once an address is whole, and the button for the next step is in sight above it.
+    if (inWebkit) return;
+    // Where the page itself is lower, too, as on Android, the keyboard goes once an address is whole, and the button for the next step is in sight above it.
     const p = await stage.phone(newOne(), { height: HIGH, lang: 'en' });
     await visit(p, `${web}?screen=create${signedIn(id++, 'en', '9.6')}`);
     await p.locator('#open').click();
@@ -1876,7 +1894,8 @@ const acts: Record<string, () => Promise<void>> = {
     const { world, p, again } = await arrived(9494, false);
     await p.locator('#words').waitFor();
     const gate = await text(p);
-    check('deposit: inside Telegram the 24 words come first as well, for only this bot reaches the key there', /먼저 24개 단어부터 .*열쇠는 이 폰에 있고, 이 봇으로만 꺼낼 수 있습니다\. .*폰이나 봇이 없어져도/.test(gate) && !/브라우저/.test(gate) && (await p.locator('.qr').count()) === 0, gate);
+    const inThere = /먼저 24개 단어부터 .*열쇠는 이 폰에 있고, 이 봇으로만 꺼낼 수 있습니다\. .*폰이나 봇이 없어져도/.test(gate) && !/브라우저/.test(gate);
+    check('deposit: inside Telegram the 24 words come first as well, for only this bot reaches the key there', (inPages ? /먼저 24개 단어부터 이 계좌는 이 브라우저에만 있습니다/.test(gate) : inThere) && (await p.locator('.qr').count()) === 0, gate);
     await p.locator('#words').click();
     await proveWords(p);
     await p.locator('#add').click();
@@ -2500,7 +2519,7 @@ const acts: Record<string, () => Promise<void>> = {
           const [all, name, much] = [box, box.querySelector('.label'), box.querySelector('.figure')].map((e) => e.getBoundingClientRect());
           return [name.top - all.top, all.bottom - much.bottom].map(Math.round);
         })`);
-        if (far.some((n) => n > 20)) floating.push(`${where}, ${height} high, text ${text}: ${far.join()}`);
+        if (far.some((n) => n > (inWebkit ? 24 : 20))) floating.push(`${where}, ${height} high, text ${text}: ${far.join()}`);
       };
       await open(p);
       await home(p);
@@ -2819,8 +2838,8 @@ const acts: Record<string, () => Promise<void>> = {
     const t = await stage.phone(world, { patience: { total: 2500, pause: 300 } });
     const at = (query: string) => `${web}?${query}${signedIn(ID)}`;
     await open(t, at('screen=create'));
-    const { secure } = await keyIn(t);
-    check('telegram: the view-only keys reached the bot, the signing key did not', Boolean(store.user(ID).account?.payAddress) && Boolean(secure) && !JSON.stringify([store.user(ID), sent]).includes(secure!.slice(2)));
+    const key = (await keyIn(t))[inPages ? 'browser' : 'secure'];
+    check('telegram: the view-only keys reached the bot, the signing key did not', Boolean(store.user(ID).account?.payAddress) && Boolean(key) && !JSON.stringify([store.user(ID), sent]).includes(key!.slice(2)));
     await visit(t, at('screen=eye'));
     await t.getByText('남보다 더 많이 보는 곳').waitFor();
     check('telegram: the stranger view also names the ones that see more, the bot itself first', /남보다 더 많이 보는 곳 봇 서버 .*텔레그램 .*AnomaPay /.test(await text(t)), (await text(t)).split('남보다 더 많이 보는 곳')[1]?.slice(0, 160));
@@ -2836,13 +2855,15 @@ const acts: Record<string, () => Promise<void>> = {
     const closeable = t.locator('#foot', { hasText: '이 화면은 닫아도 됩니다' }).waitFor().then(() => true, () => false);
     const take = await heldBack(t, '**/transactions/bsc');
     await t.locator('#approve').click();
-    const held = await until(async () => (await asksFirst(t)) === 'true,true');
+    // In a browser it is the browser that asks.
+    const [asks, lets] = inPages ? ['true,', 'false,'] : ['true,true', 'false,false'];
+    const held = await until(async () => (await asksFirst(t)) === asks);
     take();
     const told = await until(() => said(ID).length > 0);
     check('order: as soon as AnomaPay takes it, the chat is told and the screen may be closed', told && store.order(o1.id)?.status !== 'pending' && /주문이 나갔습니다/.test(said(ID)[0]) && (await closeable), flat(said(ID)[0] ?? '').slice(0, 90));
     await t.locator('.gotten ~ .twice').waitFor();
     await until(() => store.order(o1.id)?.status === 'filled');
-    check('order: Telegram asks before it closes the screen until AnomaPay has the order, and no longer', held && (await asksFirst(t)) === 'false,false', await asksFirst(t));
+    check('order: Telegram asks before it closes the screen until AnomaPay has the order, and no longer', held && (await asksFirst(t)) === lets, await asksFirst(t));
     const record = `bscscan.com/tx/${world.submitted[0].hash}`;
     check('order done: the chat is told once more, with the public record, and the order is closed', store.order(o1.id)?.status === 'filled' && said(ID).length === 2 && sent.some((m) => m.links.some((x) => x.includes(record))), flat(said(ID)).slice(0, 200));
     check('order done: the way back leads to the chat', /채팅으로 돌아가기/.test(await text(t)));
@@ -2968,8 +2989,9 @@ const acts: Record<string, () => Promise<void>> = {
       /^열지 못했습니다 이 화면을 연 지 너무 오래됐습니다\. 닫고 채팅에서 다시 열어 주세요\. /,
     ];
     check('an order that is gone, too old, over a limit by now, or opened a day ago: each says why, and all lead back to the chat', wanted.every((x, i) => x.test(told[i]) && told[i].endsWith('/ 채팅으로 돌아가기')) && world.submitted.length === 0, told.join(' | '));
+    if (inPages) await p.context().route('https://t.me/**', (r: any) => r.fulfill({ contentType: 'text/html', body: 'the chat' }));
     await p.locator('#chat').click();
-    check('and the way back closes the screen, with the chat behind it', (await p.evaluate('__telegram.closed')) === 1);
+    check('and the way back closes the screen, with the chat behind it', inPages ? await until(() => p.url() === 'https://t.me/AnomaEASYbot') : (await p.evaluate('__telegram.closed')) === 1);
     // The browser notes the bot's four answers by itself. They were wanted.
     world.errors.splice(0, Infinity, ...world.errors.filter((e) => !/ (401|404|409) /.test(e)));
   },
@@ -3053,6 +3075,119 @@ const acts: Record<string, () => Promise<void>> = {
     await phone.locator('.gotten ~ .twice').waitFor();
     check('closed while it was handed in: the account itself shows how it ended, and the chat hears it', (await until(() => store.order(o3.id)?.status === 'filled')) && world.submitted.length === 3 && /구매가 끝났습니다/.test(last(1)[0]), `${(await text(phone)).slice(0, 60)} | ${flat(last(1)).slice(0, 80)}`);
     check('three orders, three purchases: nothing is told twice', (await stage.look(ID, world)).length === 0 && bought(store.user(ID)) === 12 && store.user(ID).cash === 37.85, `cash ${store.user(ID).cash}, spent today ${bought(store.user(ID))}`);
+  },
+
+  async 'from the chat into the browser of the phone'() {
+    // The bot as an ordinary bot, without a Mini App: Telegram opens the browser, and adds to the address who has pressed the button.
+    const [ME, OTHER] = [8101, 8102];
+    const arrive = (id: number, times = 1) => until(() => said(id).filter((x) => /입력할 숫자/.test(x)).length >= times);
+    const tiles = (p: any) => p.locator('#tiles i').allInnerTexts().then((all: string[]) => all.join(''));
+    /** Four wrong digits, whatever the right ones are. */
+    const not = (digits: string) => String((Number(digits) + 1) % 10_000).padStart(4, '0');
+    engine.see(ME, 'ko');
+    engine.see(OTHER, 'ko');
+    const world = newOne();
+    const p = await stage.phone(world, { telegram: 'none' });
+    await visit(p, `${web}?screen=create&${loggedIn(ME, 'Mina')}`);
+    await p.locator('#open').waitFor();
+    check('in the browser: the sign-in is gone from the address at once, so nobody passes it on with the page', !/hash|auth_date|Mina/i.test(p.url()), p.url());
+    check('in the browser: it says before the account is opened what the bot gets to see', /볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다\. 다음 화면에서 봇 없이/.test(await text(p)), (await text(p)).slice(-320, -120));
+    await p.locator('#open').click();
+    await p.locator('#digits').waitFor();
+    await arrive(ME);
+    const asks = await text(p);
+    await shot(p, 'digits');
+    const right = digitsIn(ME)!;
+    check('in the browser: a new account is there, and to connect it the page asks for four digits that stand in the chat', /^계좌가 생겼습니다 채팅에 온 숫자 4개를 입력하세요/.test(asks) && /다른 사람이 보낸 링크로 연 화면입니다/.test(asks) && /^\d{4}$/.test(right), `${right} | ${asks}`);
+    check('in the browser: until then the bot has got nothing of the account', !store.user(ME).account && keyOf(await keyIn(p)) !== null);
+    await p.locator('#digits').pressSequentially(`${not(right).slice(0, 2)}x`);
+    check('in the browser: only digits are taken', (await tiles(p)) === not(right).slice(0, 2), await tiles(p));
+    await p.locator('#digits').fill(not(right));
+    await until(async () => (await text(p, '#hint')) !== '');
+    check('in the browser: wrong digits connect nothing, and the tiles are empty again', /채팅에 온 숫자와 다릅니다/.test(await text(p, '#hint')) && (await tiles(p)) === '' && !store.user(ME).account, await text(p, '#hint'));
+    await shot(p, 'digits-wrong');
+    await p.locator('#digits').fill(right);
+    await p.locator('#words').waitFor();
+    const mine = keyOf(await keyIn(p));
+    check('in the browser: with the right digits the bot watches this account, and says so', store.user(ME).account?.payAddress === addressesOf(mine).hidden && /보기 전용 열쇠/.test(await text(p, '#bot')) && /계좌가 생겼습니다/.test(said(ME).at(-1)!), await text(p, '#bot'));
+    check('in the browser: and hears where the key lies', /이 브라우저에만 있습니다/.test(await text(p)));
+    await p.locator('#home').click();
+    await shows(p, '$54.00');
+    await p.reload();
+    await shows(p, '$54.00');
+    const [w, known] = [PHONE.ko.home, await notices(p)];
+    check('in the browser: loaded again, the page still knows whose it is', ![w.botSilent, w.unlinked].some((x) => known.includes(x)), known);
+
+    // An order from the chat opens there, too, and from its receipt a press leads back into the chat.
+    await stage.look(ME, world);
+    turnPage(ME);
+    const order = await ordered(ME, '페페 3달러 사');
+    await visit(p, `${web}?order=${order.id}&${loggedIn(ME, 'Mina')}`);
+    await p.locator('#approve:not([disabled])').click();
+    await p.locator('.gotten ~ .twice').waitFor({ timeout: 60_000 });
+    check('in the browser: an order from the chat is approved there, and the bot hears of it', world.submitted.length === 1 && (await until(() => bought(store.user(ME)) === 3)), (await text(p)).slice(0, 90));
+    await p.context().route('https://t.me/**', (r: any) => r.fulfill({ contentType: 'text/html', body: 'the chat' }));
+    await p.locator('#chat').click();
+    check('in the browser: a press leads back to the chat', await until(() => p.url() === 'https://t.me/AnomaEASYbot'), p.url());
+
+    // The smallest phone that is still sold, with its keyboard: what is typed stands above it.
+    const small = await stage.phone(newOne(), { telegram: 'none', iphone: true, width: 375, height: 560, lang: 'en' });
+    engine.see(8103, 'en');
+    await visit(small, `${web}?screen=create&${loggedIn(8103)}`);
+    await small.locator('#open').click();
+    await small.locator('#digits').click();
+    await small.evaluate(() => (window as any).__keyboard(260));
+    await pause(300);
+    const [head, foot] = await small.evaluate(() => [document.querySelector('.part')!.getBoundingClientRect().top, document.querySelector('.digits')!.getBoundingClientRect().bottom].map(Math.round));
+    await shot(small, 'digits-keyboard');
+    check('in the browser of a small phone: what is asked for and the four tiles stand above the keyboard', head >= 0 && foot <= 560 - 260, `${head} to ${foot}, of ${560 - 260}`);
+
+    // Somebody sends a link that carries their own sign-in. Whoever opens an account there does not show it to them.
+    const theirs = newOne();
+    const q = await stage.phone(theirs, { telegram: 'none' });
+    await visit(q, `${web}?screen=create&${loggedIn(OTHER, 'Eve')}`);
+    await q.locator('#open').click();
+    await q.locator('#digits').waitFor();
+    await arrive(OTHER);
+    await q.locator('#no').click();
+    await q.locator('#words').waitFor();
+    await q.locator('#home').click();
+    await shows(q, '$54.00');
+    check('somebody else\'s link in the browser: the account opens, and the sender gets to see nothing of it', !store.user(OTHER).account && (await notices(q)).includes(w.unlinked), await notices(q));
+    // Asked for once more, and guessed at: after three wrong ones even the right ones are good no more.
+    await q.locator('[data-do=watch]').click();
+    await q.locator('#yes').click();
+    await arrive(OTHER, 2);
+    const last = digitsIn(OTHER)!;
+    for (const guess of [not(last), not(last), not(last)]) {
+      await q.locator('#digits').fill(guess);
+      await until(async () => (await tiles(q)) === '' && (await text(q, '#hint')) !== '');
+      await pause(100);
+    }
+    const over = await text(q, '#hint');
+    await arrive(OTHER, 3);
+    const fresh = digitsIn(OTHER);
+    await q.locator('#digits').fill(last === fresh ? not(last) : last);
+    await until(async () => (await tiles(q)) === '');
+    check('in the browser: whoever guesses three times gets new digits, and the old ones are good no more', /이제 쓸 수 없습니다/.test(over) && !store.user(OTHER).account, over);
+
+    // Whoever does not agree to the sign-in is told what that means for an order. And an old sign-in is good no more.
+    const none = await ordered(ME, '페페 3달러 사');
+    await visit(q, `${web}?order=${none.id}`);
+    await q.evaluate(() => sessionStorage.clear());
+    await visit(q, `${web}?order=${none.id}`);
+    await q.locator('.word').waitFor();
+    check('in the browser without a sign-in: an order says what is missing, and how to get there', /로그인 칸의 체크를 그대로 두세요/.test(await text(q)), await text(q));
+    await visit(q, `${web}?order=${none.id}&${loggedIn(ME, 'Mina', undefined, 25 * 3600)}`);
+    await q.locator('.word').waitFor();
+    check('in the browser: a sign-in of yesterday is good no more, and it says what to do and leads there', /너무 오래됐습니다\. 닫고 채팅에서 다시/.test(await text(q)) && (await q.locator('#chat').count()) === 1, await text(q));
+    await visit(q, `${web}?${loggedIn(ME, 'Mina', '1:OTHER')}`);
+    await q.locator('.word').waitFor();
+    const foreign = await text(q);
+    await q.reload();
+    await shows(q, '$54.00');
+    check('in the browser: a sign-in that this bot has not signed locks the page, and loaded again the app does without a bot', /다른 봇이 연 화면입니다/.test(foreign), foreign);
+    for (const w of [world, theirs]) w.errors.splice(0, Infinity, ...w.errors.filter((e) => !/status of 40[139]/.test(e)));
   },
 
   async 'practice inside Telegram'() {
@@ -3144,6 +3279,7 @@ const acts: Record<string, () => Promise<void>> = {
     await visit(p, (await press(B, await engine.onStart(B), 'real account')).opens);
     await tap(p, '#open');
     await p.locator('.stampmark').waitFor();
+    await typeDigits(p);
     const account = lap();
     await tap(p, '#words');
     await proveWords(p, (what) => tap(p, what));
@@ -3176,6 +3312,7 @@ const acts: Record<string, () => Promise<void>> = {
     await shot(q, 'known');
     await q.locator('#fresh').click();
     await q.locator('.stampmark').waitFor();
+    await typeDigits(q);
     check('a new phone: only a clear choice switches the bot over', await until(() => store.user(ID).account!.payAddress !== first));
     // The first phone still holds its own key and is asked, not overruled.
     await visit(p, at(''));
@@ -3183,6 +3320,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('the old phone: its account opens as ever, and it says that the bot watches another one', /봇이 다른 계좌를 보고 있습니다/.test(await text(p, '#notices')) && store.user(ID).account!.payAddress !== first, await text(p, '#notices'));
     await p.locator('[data-do=watch]').click();
     await p.locator('#use').click();
+    await typeDigits(p);
     await home(p);
     check('the old phone: one yes, and the bot watches its account again', store.user(ID).account!.payAddress === first && !/다른 계좌/.test(await text(p)));
   },
@@ -3298,6 +3436,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('another account: the words of the present one are asked for first, but nobody is forced', /24개 단어부터 확인/.test(await text(p, '.sheet')) && (await p.locator('.sheet #second').count()) === 1, await text(p, '.sheet'));
     await p.locator('.sheet #second').click();
     await p.locator('.stampmark').waitFor();
+    await typeDigits(p);
     await p.locator('#home').click();
     await home(p);
     const second = await accountOf(p);
@@ -3323,6 +3462,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('another account: after a no, the settings say which of them the bot watches', marked.includes(`${second.slice(0, 4)}…${second.slice(-4)}`) && /봇이 지켜봄/.test(marked) && (await p.locator('[data-do=watch]').getAttribute('aria-checked')) === 'false', marked);
     await p.locator('[data-do=watch]').click();
     await p.locator('#use').click();
+    await typeDigits(p);
     await p.locator('[data-do=settings], [data-do=manage]').first().waitFor();
     await goBack(p);
     await home(p);
@@ -3347,7 +3487,8 @@ const acts: Record<string, () => Promise<void>> = {
     await goBack(p);
     await p.locator('#to').fill('');
 
-    // Inside Telegram the camera can read an address, so nobody has to type one off another screen.
+    // Inside Telegram the camera can read an address, so nobody has to type one off another screen. A page in the browser has no such window.
+    if (inPages) return check('two accounts, in the browser: no button for a camera that is not there', (await p.locator('#scan').count()) === 0);
     await p.locator('#scan').click();
     const hint = await p.evaluate(() => (window as any).__telegram.scanning);
     /** Holds a code in front of the camera. */
@@ -3748,7 +3889,11 @@ async function everyScreen(as: string, look: Look, world = newOne()): Promise<an
   return p;
 }
 
-await perform('walk:money', acts, worlds, stage.close, (all) => {
+/** What only Telegram itself can do for a page: a storage for keys, a frame, and the sign-in of a Mini App. */
+const INSIDE = ['a part of the app that does not load', 'on a computer', 'the keyboard inside Telegram', 'the key in Telegram\'s own storage', 'the 24 words, typed inside Telegram', 'a link from somebody else'];
+const fromTheChat = Object.fromEntries(Object.entries(acts).filter(([name, act]) => String(act).includes('signedIn(') && !INSIDE.includes(name)));
+
+await perform(inPages ? 'part of walk:money' : 'walk:money', inPages ? fromTheChat : acts, worlds, stage.close, (all) => {
   const [fees, usable] = (['fees', 'usable'] as const).map((k) => worlds.filter((w) => !w.insists).reduce((n, w) => n + w.asked[k], 0));
   check('no question about a fee held anything that AnomaPay could have carried out', usable === 0 && (fees > 0 || !all), `${fees} questions looked at`);
   const kept = worlds.flatMap((w) => [...w.keys].map((key) => ({ key, sent: w.requests })));

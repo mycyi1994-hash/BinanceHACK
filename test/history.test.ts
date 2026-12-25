@@ -391,14 +391,14 @@ describe('a step of which the reading server shows only what it brought, and not
     const mint = await minting(keyring);
     let now = at(0);
     const make = (symbol: string, amount: string, n: number) => mint(symbol, amount, n, { when: now });
-    const [store, sealer, chat, trouble] = [new Store(), new Sealer(), [] as string[], [] as string[]];
+    const [store, sealer, chat] = [new Store(), new Sealer(), [] as string[]];
     const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => now });
     engine.see(7, 'en');
     engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
     let [listed, used] = [[] as Made[], [] as unknown[]];
     const indexer = serving({ records: async () => listed, spent: async () => used });
     const post = { tell: (_user: number, replies: Reply[]) => void chat.push(...replies.map((r) => told([r]))), say: () => undefined };
-    const watcher = new Watcher({ store, sealer, engine, chain, indexer, post, now: () => now, onTrouble: (text) => void trouble.push(text) });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer, post, now: () => now });
     /** So many minutes later the account is read once more. Returns whether the reading was taken, and the cash the chat goes by. */
     const read = async (minutes = 0) => {
       now += minutes * MINUTE;
@@ -415,7 +415,8 @@ describe('a step of which the reading server shows only what it brought, and not
     /** The phone's word about it. */
     const word = (part: object = {}) => engine.onStep(7, { id: 'step-1', ago: now - began, state: 'going', paid: { symbol: 'USDT', amount: 10 }, leaves: 10.05, ...(what === 'buys' && { got: { symbol: 'PEPE', amount: 2_300_000 } }), ...part });
     return {
-      store, chat, trouble, read, word,
+      store, chat, read, word,
+      short: () => watcher.short,
       trades: () => engine.totals().trades,
       pass: (minutes: number) => void (now += minutes * MINUTE),
       gift: (coin = 'USDT', amount = '7') => {
@@ -435,14 +436,14 @@ describe('a step of which the reading server shows only what it brought, and not
       ['on its way', (w: (part?: object) => void) => w()],
       ['only just handed over', (w: (part?: object) => void) => w({ state: 'handed' })],
     ] as const) {
-      const { store, chat, trouble, read, word, arrives, marks } = await setup();
+      const { store, chat, short, read, word, arrives, marks } = await setup();
       says(word);
       arrives();
       for (const minutes of [0, 1, 8]) expect(await read(minutes), name).toEqual([false, 50]);
-      expect([chat, trouble], name).toEqual([[], []]);
+      expect([chat, short()], name).toEqual([[], false]);
       // For a day the bot goes on with what it knew, and the operator hears of it.
       for (const minutes of [5, 60, 1300]) expect(await read(minutes), name).toEqual([false, 50]);
-      expect([chat, new Set(trouble)], name).toEqual([[], new Set(['AnomaPay’s reading server does not show all of an account'])]);
+      expect([chat, short()], name).toEqual([[], true]);
       marks();
       expect(await read(1), name).toEqual([true, 39.95]);
       expect(store.user(7), name).toMatchObject({ positions: [{ symbol: 'PEPE', amount: 2_300_000, cost: expect.closeTo(10.05, 6) }], trail: [{ kind: 'in' }, { kind: 'trade', paid: { amount: 10 } }], going: [{ unasked: true }, { id: 'step-1', state: 'seen' }] });
@@ -463,10 +464,10 @@ describe('a step of which the reading server shows only what it brought, and not
   });
 
   it('waits ten minutes when the phone has said nothing, then says what it sees, and puts it right later', async () => {
-    const { store, chat, trouble, trades, read, arrives, marks } = await setup();
+    const { store, chat, short, trades, read, arrives, marks } = await setup();
     arrives();
     for (const minutes of [0, 5, 4]) expect(await read(minutes)).toEqual([false, 50]);
-    expect([chat, trouble]).toEqual([[], []]);
+    expect([chat, short()]).toEqual([[], false]);
     // Two gifts in one transaction would look the same. Nobody else is to decide for long what the chat shows.
     expect(await read(2)).toEqual([true, 89.95]);
     expect(chat).toEqual([expect.stringContaining('A coin has arrived</b>\n2,300,000 PEPE\n')]);
@@ -558,12 +559,12 @@ describe('a step of which the reading server shows only what it brought, and not
   it('is no alarm the other way round either: what was used up is marked, and what it brought is not there yet', async () => {
     for (const what of ['buys', 'pays'] as const) {
       for (const state of ['going', 'done'] as const) {
-        const { store, chat, trouble, read, word, arrives, marks } = await setup(what);
+        const { store, chat, short, read, word, arrives, marks } = await setup(what);
         word({ state, ...(state === 'done' && { hash: tx(2).hash }) });
         marks();
         // 50 USDT seem to have left the account, and the phone has spoken of ten.
         for (const minutes of [0, 1, 6]) expect(await read(minutes), `${what}, ${state}`).toEqual([false, 50]);
-        expect([chat, trouble], `${what}, ${state}`).toEqual([[], []]);
+        expect([chat, short()], `${what}, ${state}`).toEqual([[], false]);
         arrives();
         expect(await read(1), `${what}, ${state}`).toEqual([true, 39.95]);
         expect(store.user(7).trail, `${what}, ${state}`).toMatchObject([{ kind: 'in' }, what === 'buys' ? { kind: 'trade', paid: { amount: 10 }, got: { amount: 2_300_000 } } : { kind: 'out', paid: { amount: 10 } }]);
@@ -676,14 +677,22 @@ describe('a reading that shows less than one before it', () => {
   });
 
   it('is believed once it has lasted for a day, and only then', () => {
-    expect(through([[5, 2], [0, 0], [0, 0, 11], [0, 0, 12], [0, 0], [0, 0], [1, 0]])).toEqual([true, false, false, false, true, true, true]);
+    expect(through([[5, 2], [4, 2], [4, 2, 11], [4, 2, 12], [4, 2], [4, 2], [5, 2]])).toEqual([true, false, false, false, true, true, true]);
     // The day begins anew when all was there in between.
-    expect(through([[5, 2], [0, 0], [0, 0, 22], [5, 2], [0, 0], [0, 0, 23], [0, 0]])).toEqual([true, false, false, true, false, false, true]);
+    expect(through([[5, 2], [4, 2], [4, 2, 22], [5, 2], [4, 2], [4, 2, 23], [4, 2]])).toEqual([true, false, false, true, false, false, true]);
     // Whatever there was before: something is missing for certain.
-    expect(weigh(shown(3, 0), undefined, HOUR, true)).toEqual({ extent: { made: 0, used: 0, lessSince: HOUR }, whole: false });
-    expect(weigh(shown(3, 0), { made: 1, used: 0, lessSince: HOUR }, 24 * HOUR, true)).toEqual({ extent: { made: 1, used: 0, lessSince: HOUR }, whole: false });
-    expect(weigh(shown(3, 0), { made: 1, used: 0, lessSince: HOUR }, 25 * HOUR, true)).toEqual({ extent: { made: 3, used: 0 }, whole: true });
-    expect(weigh(shown(3, 1), { made: 1, used: 0, lessSince: HOUR }, 2 * HOUR)).toEqual({ extent: { made: 3, used: 1 }, whole: true });
+    const [less, lessSince] = [[3, 0] as [number, number], HOUR];
+    expect(weigh(shown(3, 0), undefined, HOUR, true)).toEqual({ extent: { made: 0, used: 0, less, lessSince }, whole: false });
+    expect(weigh(shown(3, 0), { made: 1, used: 0, less, lessSince }, 24 * HOUR, true)).toEqual({ extent: { made: 1, used: 0, less, lessSince }, whole: false });
+    expect(weigh(shown(3, 0), { made: 1, used: 0, less, lessSince }, 25 * HOUR, true)).toEqual({ extent: { made: 3, used: 0 }, whole: true });
+    expect(weigh(shown(3, 1), { made: 1, used: 0, less, lessSince }, 2 * HOUR)).toEqual({ extent: { made: 3, used: 1 }, whole: true });
+    // It may be told to have more patience than a day.
+    expect([6, 7].map((day) => weigh(shown(4, 2), { made: 5, used: 2, less: [4, 2], lessSince: 0 }, day * 24 * HOUR, false, 7).whole)).toEqual([false, true]);
+    // No chain forgets everything: of an account that had more than its first deposit, nothing at all is never the truth, however long it lasts.
+    expect(through([[5, 2], [0, 0], [0, 0, 24], [0, 0, 240], [5, 2], [4, 2], [0, 0, 24], [0, 0, 24]])).toEqual([true, false, false, false, true, false, false, false]);
+    expect(through([[1, 0], [0, 0], [0, 0, 23], [0, 0]])).toEqual([true, false, false, true]);
+    // A server that comes back after a day and a half shows half of it at first. Its day has only just begun, and so it does with each picture that is another one.
+    expect(through([[5, 2], [0, 0], [0, 0, 36], [2, 0], [4, 1, 20], [4, 2, 20], [5, 2]])).toEqual([true, false, false, false, false, false, true]);
     // One that shows more than the last one, but less than there was, is no better.
     expect(through([[5, 2], [0, 0], [3, 1], [4, 2], [5, 2]])).toEqual([true, false, false, false, true]);
   });

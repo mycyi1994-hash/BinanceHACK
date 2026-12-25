@@ -11,7 +11,7 @@ import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { createMiniAppServer } from '../src/bot/server.js';
+import { createPhoneServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { signInitData } from '../src/bot/telegram-auth.js';
 import { Lines } from '../src/bot/turns.js';
@@ -43,7 +43,7 @@ function setup(extra: Partial<EngineOptions> = {}) {
   const store = new Store();
   const sealer = new Sealer();
   const prices = new MadeUpPrices();
-  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', miniAppUrl: 'https://example.test', now: () => now, ...extra });
+  const engine = new Engine({ store, sealer, chain, prices, mode: 'live', appUrl: 'https://example.test', now: () => now, ...extra });
   const newAccount = () => {
     const seed = newSeed();
     const keyring = keyringFromSeed(seed);
@@ -85,7 +85,7 @@ describe('the web server', () => {
   writeFileSync(join(dir, 'app.js'), script);
   writeFileSync(join(dir, 'pic.png'), 'not packed');
   const post = new Post(store, async () => Promise.reject(new Error('the chat cannot be reached')), (e) => void trouble.push((e as Error).message));
-  const server = createMiniAppServer({
+  const server = createPhoneServer({
     engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: dir,
     tell: (id, replies) => post.tell(id, replies),
     onChanged: (id) => void changed.push(id),
@@ -224,7 +224,7 @@ describe('orders', () => {
   });
 
   it('fills a practice order once, even when Approve is pressed twice while the price is being read', async () => {
-    const { engine, store } = setup({ miniAppUrl: undefined, mode: 'practice' });
+    const { engine, store } = setup({ appUrl: undefined, mode: 'practice' });
     engine.see(1, 'en');
     await engine.onStart(1, 'practice');
     const [card] = await engine.onText(1, 'buy 10 pepe');
@@ -236,7 +236,7 @@ describe('orders', () => {
   });
 
   it('asks again with the same kind of money the expired order was made with', async () => {
-    const { engine, store, person, wait } = setup({ miniAppUrl: undefined });
+    const { engine, store, person, wait } = setup({ appUrl: undefined });
     await person(1, { USDT: 100 });
     const [card] = await engine.onText(1, 'buy 10 pepe');
     await engine.onStart(1, 'practice');
@@ -249,7 +249,7 @@ describe('orders', () => {
   });
 
   it('asks again for the same share of a holding, however much it is by now', async () => {
-    const { engine, store, person, look, wait } = setup({ miniAppUrl: undefined });
+    const { engine, store, person, look, wait } = setup({ appUrl: undefined });
     const account = await person(1, { USDT: 100, PEPE: 3_000_000 });
     const [card] = await engine.onText(1, 'sell 30% pepe');
     expect(Number(store.order(card.card!)!.sellAmount)).toBeCloseTo(900_000, 0);

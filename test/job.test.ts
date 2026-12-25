@@ -12,7 +12,7 @@ import { DEFAULT_RULES } from '../src/core/rules.js';
 type Answer = [status: number, body: object] | 'silent' | 'down';
 const seen = vi.hoisted(() => ({ locks: [] as boolean[], toasts: [] as string[], after: [] as string[] }));
 vi.mock('../miniapp/src/nav.js', () => ({ lock: (yes: boolean) => seen.locks.push(yes), toast: (html: string) => seen.toasts.push(html) }));
-vi.mock('../miniapp/src/telegram.js', async (original) => ({ ...(await original<object>()), inTelegram: true, telegramUser: () => ({ id: '7', name: 'M' }), telegramStores: () => [], buzz: () => undefined }));
+vi.mock('../miniapp/src/telegram.js', async (original) => ({ ...(await original<object>()), inTelegram: true, withBot: true, telegramUser: () => ({ id: '7', name: 'M' }), telegramStores: () => [], buzz: () => undefined }));
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const MINUTE = 60_000;
