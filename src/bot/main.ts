@@ -242,8 +242,6 @@ const insist = (what: string, done: string, job: () => Promise<void>) =>
     operator.lasting(what, why, done);
     return why === undefined;
   });
-/** For a bot that has none yet. It is part of what is built. */
-const picture = inBuild('logo.jpg');
 const ending = new AbortController();
 const listening = listen(bot, {
   stop: ending.signal,
@@ -252,7 +250,7 @@ const listening = listen(bot, {
     void operator.greet(release.cutOff, store.users().length, engine.totals().accounts);
     if (store.notice) operator.report('The data file could not be read', store.notice);
     void helper?.check();
-    insist('The bot’s page in Telegram is not set in full yet', 'The bot’s page in Telegram is set in full now', () => setProfile(bot, miniApp ? appUrl : undefined, existsSync(picture) ? picture : undefined));
+    insist('The bot’s page in Telegram is not set in full yet', 'The bot’s page in Telegram is set in full now', () => setProfile(bot, miniApp ? appUrl : undefined, inBuild('logo.jpg')));
     insist('The button next to the message box still opens an old address in some chats', 'The button next to the message box opens the new address in every chat now', moved);
   },
   onTrouble: trouble('A message could not be answered'),
