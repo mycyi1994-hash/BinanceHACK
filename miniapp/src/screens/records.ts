@@ -8,6 +8,7 @@ import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { mine } from '../discreet';
 import { copyText, needsArrow, sheet, show } from '../nav';
 import { type Note, noteFor } from '../notes';
+import { bothWays, layable } from '../pair';
 import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
@@ -15,7 +16,7 @@ import { coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, 
 import { withLook } from './looking';
 
 /** The coin a step is about: for a trade the one that is not cash. */
-const about = (s: Past): string => (s.kind === 'trade' && sideOf(s) === 'sell' ? s.paid : (s.got ?? s.paid))?.symbol ?? CASH_SYMBOL;
+export const about = (s: Past): string => (s.kind === 'trade' && sideOf(s) === 'sell' ? s.paid : (s.got ?? s.paid))?.symbol ?? CASH_SYMBOL;
 
 export function titleOf(s: Past): string {
   const w = t().records;
@@ -47,12 +48,12 @@ function costIn(past: Past[], at: number): number | undefined {
   return state.practice ? s.cost : costOfSold(past.slice(0, at), s.paid);
 }
 
-/** What of a step is in the open, and what is not. */
+/** What of a deposit or a payment is in the open, and what is not. Of a trade the record itself shows it. */
 function openIn(s: Past, n: Note | undefined): string {
   const [w, r] = [t().records, t().receipt];
   if (s.kind === 'in') return state.practice ? r.practice : n?.kind === 'deposit' ? r.addedNote : n?.kind === 'hidden' ? w.kindInHidden : w.kindIn;
   const open = s.open ?? (n && n.kind === 'open');
-  const says = s.kind === 'trade' ? w.kindTrade : open === undefined ? w.kindOut : open ? r.openNoteSent : r.hiddenSent;
+  const says = open === undefined ? w.kindOut : open ? r.openNoteSent : r.hiddenSent;
   return state.practice ? `${says} ${r.practice}` : says;
 }
 
@@ -64,21 +65,28 @@ export function recordSheet(past: Past[], at: number): void {
   const n = noteFor(s);
   // The account's own records name what left it. A note of this phone also knows how much of that was the fee.
   const withFee = s.withFee ? ` <small class="sub">${w.withFee}</small>` : '';
-  const rows = [
-    s.paid && kv(s.kind === 'out' ? w.sent : w.pay, mine(`${leg(s.paid.amount, s.paid.symbol)}${withFee}`, 6)),
-    s.got && kv(t().paper.got, mine(leg(s.got.amount, s.got.symbol), 6)),
+  const sums: Array<[string, string]> = [
+    ...(s.paid ? [[s.kind === 'out' ? w.sent : w.pay, mine(`${leg(s.paid.amount, s.paid.symbol)}${withFee}`, 6)] as [string, string]] : []),
+    ...(s.got ? [[t().paper.got, mine(leg(s.got.amount, s.got.symbol), 6)] as [string, string]] : []),
+  ];
+  const own = [
     cost && kv(t().coin.result, mine(outcomeOf(s.got!.amount, cost), 4)),
     n?.fee && kv(w.fee, mine(feeIn(n), 4)),
     n?.seconds && kv(w.took, w.seconds(n.seconds)),
     // Older notes hold only the two ends of an AnomaPay address.
     n?.to && `<div class="whom"><p class="said">${t().paper.to}</p>${n.to.startsWith('0x') ? grouped(n.to) : n.to.includes('…') ? esc(n.to) : ends(n.to)}</div>`,
-  ];
+  ].map((x) => x || '');
+  // A trade is shown as the public record shows it, and as an ordinary bot would have left it. Below that is what only this phone knows.
   const page = sheet(
-    `<h2>${titleOf(s)}</h2><p class="said num">${momentOf(s.at)}</p>
-     ${group(rows.map((x) => x || ''))}<p class="said below">${sentences(openIn(s, n))}</p>
+    `<h2>${titleOf(s)}</h2>${
+      s.kind === 'trade'
+        ? `<p class="said">${t().paper.seen}</p>${bothWays({ practice: !!state.practice, at: s.at, rows: sums })}${own.some(Boolean) ? group(own, 'below') : ''}`
+        : `<p class="said num">${momentOf(s.at)}</p>${group([...sums.map(([k, v]) => kv(k, v)), ...own])}<p class="said below">${sentences(openIn(s, n))}</p>`
+    }
      ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${sentences(t().receipt.openNote)}</p></div>` : ''}`,
     textOf(titleOf(s)),
   );
+  layable(page);
   page.on('open', () => openLink(recordUrl(s.hash!)));
 }
 

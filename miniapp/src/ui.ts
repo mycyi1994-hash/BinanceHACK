@@ -121,9 +121,13 @@ export const outcomeOf = (got: number, cost: number): string => dotted(signed(go
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
-/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. */
-export const coinRow = (c: Coin, o: { act: string; with: string; sub: string; figure: string; below?: string; on?: boolean }) =>
-  `<button class="coin${o.on ? ' on' : ''}" data-do="${o.act}" data-with="${esc(o.with)}"${o.on ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></button>`;
+/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. */
+export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string }) =>
+  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
+
+/** A coin to choose in a list. The check stands behind the name of the one that is chosen already, so that the figures on the right stay in one column. */
+export const choice = (c: Coin, on: boolean, sub: string, right = '') =>
+  `<button class="coin${on ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${on ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}${on ? icon('check', 17, 3.2) : ''}</b><span class="sub num">${sub}</span></span>${right && `<span class="r num">${right}</span>`}</button>`;
 
 /** One side of a deal: what it is called, how much, and of what. `token`: a pill that may be a button. */
 export const side = (o: { name: string; right?: string; figure: string; token: string; below?: string }) =>

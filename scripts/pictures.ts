@@ -12,13 +12,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { renderSVG } from 'uqr';
 import { createServer } from 'vite';
-import { BUBBLE, LINE, discOf, icon, logo as logoMark } from '../miniapp/src/marks.js';
-import { message } from '../site/src/message.js';
+import { BUBBLE, LINE, icon, logo as logoMark } from '../miniapp/src/marks.js';
 import { EXAMPLE_SLIP, PIECE, PIECES, slip } from '../site/src/page.js';
 import { SITE } from '../site/src/texts.js';
-import { WORDS } from '../src/bot/texts.js';
-import { coinOf } from '../src/core/coins.js';
-import { uncover } from '../src/core/html.js';
 import type { Lang } from '../src/core/lang.js';
 import { HOME_PAGE } from '../src/core/places.js';
 import type { Step } from '../src/core/trail.js';
@@ -31,8 +27,6 @@ const CHAT = `${ROOT}/miniapp/public`;
 for (const dir of [SHOTS, WIDE, CHAT]) mkdirSync(dir, { recursive: true });
 
 const stage = await openStage({ web: 5211, api: 8811 });
-/** What the bot says when a purchase is done, without what follows below it. */
-const bought = (lang: Lang, paid: string, got: string) => `${WORDS[lang].done('buy')}\n${uncover(WORDS[lang].receipt({ paid, got }))}`;
 
 // ---------- the phone ----------
 
@@ -40,12 +34,13 @@ const DAY = 86_400_000;
 const now = Date.now();
 const hash = (n: number) => `0x${String(n).padStart(64, '0')}` as const;
 const past: Step[] = [
-  { kind: 'in', at: now - 3 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
+  // Put in long enough ago to be well hidden by now, as somebody is who waits once.
+  { kind: 'in', at: now - 10 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
   { kind: 'trade', at: now - 2 * DAY, paid: { symbol: 'USDT', amount: 3.75 }, got: { symbol: 'PEPE', amount: 1_000_000 }, hash: hash(2) },
   { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.03 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
 ];
 
-type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others';
+type Screen = 'open' | 'home' | 'deposit' | 'approve' | 'others' | 'ordinary';
 /** Goes through the app once and hands over each screen that is shown somewhere, still open. */
 async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any) => Promise<unknown>): Promise<void> {
   const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
@@ -58,7 +53,7 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.goto(stage.web);
   // First the glass goes over the address on the record.
   await p.locator('#open').waitFor();
-  await p.waitForTimeout(1_800);
+  await p.waitForTimeout(2_400);
   await shot('open');
   await p.locator('#open').click();
   await p.locator('.stampmark').waitFor();
@@ -77,8 +72,11 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.locator('[data-do=coin]').first().waitFor();
   await shot('home');
   await p.locator('#eyes [data-at="1"]').click();
-  await p.locator('.level[data-level]').waitFor();
+  await p.locator('[data-do=answer]').waitFor();
   await shot('others');
+  await p.locator('#versus .naked .apart').click();
+  await p.waitForTimeout(700);
+  await shot('ordinary');
   await p.locator('#eyes [data-at="0"]').click();
   await p.locator('[data-do=buy]').click();
   await p.locator('.chip[data-n="10"]').click();
@@ -90,27 +88,36 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.locator('[data-do=deposit]').click();
   await p.locator('.qr').waitFor();
   // An example, as the address below it, so this code opens the web page.
-  await p.evaluate((code: string) => void (document.querySelector('.qr')!.innerHTML = code), renderSVG(HOME_PAGE, { border: 0, ecc: 'M' }));
+  await p.evaluate((code: string) => void (document.querySelector('.qr')!.innerHTML = code), renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }));
   await shot('deposit');
   if (world.errors.length) console.log(`phone ${look.lang}:`, world.errors);
   await p.context().close();
 }
 
 /** What each piece on the web page begins and ends with. */
-const CUT: Record<(typeof PIECES)[number], [from: string, to: string]> = { open: ['h1', '#try'], deposit: ['#where', '#where'], approve: ['#paper', '#no'], others: ['.homebar', '#eye > .said'] };
+const CUT: Record<(typeof PIECES)[number], [from: string, to: string]> = { open: ['h1', '#open'], deposit: ['#where', '#where'], approve: ['#paper', '#approve'], others: ['.homebar', '#versus .naked'] };
 
 /** Those pieces, from a narrow phone, so that its words are still large enough to read on a card. */
 async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>> {
   const cut: Record<string, Buffer> = {};
   await phone({ lang, dark, width: PIECE.width }, async (screen, p) => {
-    if (screen === 'home') return;
+    if (!(screen in CUT)) return;
     // As high as its content and no higher: what stands at the foot of a screen follows at once.
     await p.setViewportSize({ width: PIECE.width, height: 100 });
     await p.setViewportSize({ width: PIECE.width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
     await p.waitForTimeout(300);
     const edge = async (selector: string, side: 'top' | 'bottom') => Math.round(await p.locator(selector).first().evaluate((e: Element, s: 'top' | 'bottom') => e.getBoundingClientRect()[s], side));
-    const y = await edge(CUT[screen][0], 'top');
-    const height = (await edge(CUT[screen][1], 'bottom')) + 8 - y;
+    // Its button stays in sight on every phone. Here it is a phone so low that the button lies right below the fee.
+    // The second time because the foot of a low phone is a lower one.
+    if (screen === 'approve')
+      for (let i = 0; i < 2; i++) {
+        const over = (await edge('#approve', 'top')) - (await edge('#rows .group', 'bottom')) - 11;
+        await p.setViewportSize({ width: PIECE.width, height: p.viewportSize().height - over });
+        await p.waitForTimeout(300);
+      }
+    const [from, to] = CUT[screen as keyof typeof CUT];
+    const y = await edge(from, 'top');
+    const height = (await edge(to, 'bottom')) + 8 - y;
     if (height > PIECE.height) console.log(`${lang}-${screen} is ${height} high and will be drawn smaller than the others`);
     cut[`${lang}-${screen}${dark ? '-dark' : ''}`] = await p.screenshot({ clip: { x: 0, y, width: PIECE.width, height } });
     await p.setViewportSize({ width: PIECE.width, height: 844 });
@@ -164,7 +171,7 @@ async function sections(): Promise<void> {
     await p.screenshot({ path: `${WIDE}/${name}.png` });
   };
   await take('.look', '3-look-yourself-up');
-  await p.locator('#wait').fill('4');
+  await p.locator('#wait').fill('6');
   await p.locator('#wait').blur();
   await take('.hide', '4-how-well-hidden');
   await take('.first', '5-it-speaks-first');
@@ -178,39 +185,33 @@ async function cover(): Promise<void> {
   // Whether the server is running today does not belong in a picture that stays.
   await css(p, '.say-it .note { visibility: hidden; }');
   await p.locator('#chips button').first().click();
-  await p.locator('.keys .go').click();
-  await p.locator('#slips .paper').nth(1).waitFor();
+  // Not with the mouse: while the chat is still growing, that scrolls the window until the button stands still.
+  await p.locator('.keys .go').evaluate((e: HTMLElement) => e.click());
+  await p.locator('#slips > .twice').nth(1).waitFor();
   await p.waitForTimeout(2_200);
+  if (await p.evaluate(() => scrollY)) throw new Error('the cover does not begin at the top of the page');
   await p.screenshot({ path: `${WIDE}/1-cover.png` });
   await p.context().close();
 }
 
-/** The wall of black glass, and the coin that stands in it: with its face on one side only. */
-const wall = (first: string, second: string) => `<div class="wall">${discOf(first)}${discOf(second)}</div>`;
-const FROG = coinOf('PEPE', 'en').emoji;
-
-/** The same account twice: as its owner sees it, and as everybody else does. */
-async function twoEyes(home: Buffer, others: Buffer): Promise<void> {
+/** The same account three times: as its owner sees it, as everybody else does, and as an ordinary bot would show it to them. */
+async function threeEyes(shots: Buffer[]): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
-    .duo { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 810px; }
-    .duo > section { display: grid; grid-template-columns: 1fr 324px; gap: 34px; padding: 0 86px 0 64px; align-items: center; }
-    .duo > section:first-child { background: var(--mine); }
-    .duo > section:nth-child(2) { background: #000; color: #fff; grid-template-columns: 324px 1fr; padding: 0 30px 0 86px; }
-    .duo h2 { font-size: 48px; line-height: 1; letter-spacing: -.034em; }
-    .duo p { font-size: 19px; line-height: 1.42; margin-top: 20px; }
-    .duo img { width: 324px; border: 8px solid #131313; border-radius: 46px; }
-    .duo > section:nth-child(2) img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }
-    .duo .wall { left: 712px; }
-    .duo .wall .disc { --s: 128px; top: 50%; }`);
-  await p.evaluate(
-    ([a, b, w]: string[]) => {
-      document.body.innerHTML = `<div class="duo"><section><div><h2>What<br>you see</h2><p>Your money, your coins, your profit.</p></div><img src="${a}"></section><section><img src="${b}"><div><h2>What<br>everyone<br>else sees</h2><p>The same account, the same moment. One switch shows it.</p></div></section>${w}</div>`;
-    },
-    [inline(home), inline(others), wall(FROG, '')],
-  );
+    .three { display: grid; grid-template-columns: repeat(3, 1fr); height: 810px; overflow: hidden; }
+    .three section { display: grid; justify-items: center; align-content: start; padding-top: 44px; color: #fff; }
+    .three section:nth-child(1) { background: var(--mine); color: #131313; }
+    .three section:nth-child(2) { background: #000; }
+    .three section:nth-child(3) { background: var(--naked); }
+    .three h2 { display: grid; align-content: end; min-height: 80px; margin-bottom: 26px; font-size: 40px; line-height: 1; letter-spacing: -.034em; text-align: center; }
+    .three img { width: 352px; border: 9px solid #131313; border-radius: 54px; }
+    .three section:nth-child(2) img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }`);
+  await p.evaluate((pictures: string[]) => {
+    const heads = ['What you see', 'What everyone<br>else sees', 'What an ordinary<br>bot shows them'];
+    document.body.innerHTML = `<div class="three">${heads.map((h, i) => `<section><h2>${h}</h2><img src="${pictures[i]}"></section>`).join('')}</div>`;
+  }, shots.map(inline));
   await p.waitForTimeout(500);
-  await p.screenshot({ path: `${WIDE}/2-two-pairs-of-eyes.png` });
+  await p.screenshot({ path: `${WIDE}/2-three-pairs-of-eyes.png` });
   await p.context().close();
 }
 
@@ -258,6 +259,8 @@ async function keys(): Promise<void> {
     .map .step i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131313; color: #fff; font-size: 15px; font-weight: 900; }
     .map .try { position: absolute; left: 72px; bottom: 56px; }
     .map .try code { display: inline-block; background: #131313; color: #fff; border-radius: 9px; padding: 5px 13px; margin-bottom: 10px; font: 700 17px/1.4 'Nata Sans', sans-serif; }
+    .map .twice { padding-bottom: 0; }
+    .map .naked { display: none; }
     .map .paper { width: 372px; padding-bottom: 8px; }
     .map .paper .kv { padding: 4px 0; }
     .map .paper small { display: none; }
@@ -288,35 +291,25 @@ async function keys(): Promise<void> {
   await p.context().close();
 }
 
-/** 1200 × 630, read at the size of a stamp: a few big words, one slip of glass, one short talk. */
+/** 1200 × 630, read at the size of a stamp: the claim, and the same trade twice, with and without a name. */
 async function preview(): Promise<void> {
   const p = await window_(1200, 630, 1);
   await css(p, `
-    .og { position: relative; display: grid; grid-template-columns: 704px 496px; height: 630px; overflow: hidden; }
-    .og .out { padding: 40px 0 0 56px; }
-    .og .name { font-size: 28px; }
-    .og h1 { font-size: 64px; line-height: 1; margin-top: 30px; }
+    .og { position: relative; height: 630px; overflow: hidden; background: linear-gradient(90deg, var(--bg) 560px, var(--mine) 0); }
+    .og > * { position: absolute; }
+    .og .name { left: 52px; top: 44px; font-size: 28px; }
+    .og h1 { left: 52px; top: 132px; font-size: 54px; line-height: 1.1; }
     .og .struck .secret::after { transition: none; }
-    .og .slips { position: absolute; right: 443px; bottom: 30px; width: 460px; zoom: 1.12; clip-path: none; }
-    .og .slips .paper, .og .slips .bar { animation: none; }
-    .og .slips .paper { border-radius: 20px 0 0 20px; }
-    .og .slips small { display: none; }
-    .og .in { align-items: stretch; justify-content: center; gap: 14px; padding: 0 44px 0 74px; }
-    .og .wall .disc { --s: 104px; top: 56.5%; }
-    .og .m { font-size: 25px; line-height: 1.4; padding: 14px 22px 16px; border-radius: 26px; max-width: none; }
-    .og .m.bot { background: #fff; }
-    .og .in p { font-size: 23px; line-height: 1.3; font-weight: 700; margin-top: 20px; }`);
+    .og .twice { left: 311px; top: 44px; width: 414px; zoom: 1.6; }
+    .og .twice * { animation: none; }
+    .og .twice small { display: none; }
+    .og p { left: 52px; bottom: 44px; font-size: 25px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; }
+    .og .out { left: 610px; bottom: 40px; font-size: 36px; line-height: 1.08; font-weight: 900; letter-spacing: -.03em; }`);
   await p.evaluate(
-    ([name, paper, me, said, w]: string[]) => {
-      document.body.innerHTML = `<div class="og"><div class="out"><span class="name">${name}</span><h1 class="struck">Everyone sees<br>the trade.<br>Not <span class="mine secret">who</span> made it.</h1><div class="slips">${paper}</div></div><div class="in">${w}<div class="m me">${me}</div><div class="m bot">${said}</div><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p></div></div>`;
+    ([name, both, out]: string[]) => {
+      document.body.innerHTML = `<div class="og"><span class="name">${name}</span><h1 class="struck">Everyone<br>sees the trade.<br>Not <span class="mine secret">who</span><br>made it.</h1><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p>${both}<p class="out">${out}</p></div>`;
     },
-    [
-      await p.locator('.name').first().innerHTML(),
-      slip('en', { ...EXAMPLE_SLIP, note: '' }),
-      'buy 3 PEPE',
-      message(bought('en', '3 USDT', '742,500 PEPE'), SITE.en.paper),
-      wall('', FROG),
-    ],
+    [await p.locator('.name').first().innerHTML(), slip('en', { ...EXAMPLE_SLIP, note: '' }), SITE.en.hero.out.replace('. ', '.<br>')],
   );
   await p.waitForTimeout(900);
   await p.screenshot({ path: `${ROOT}/site/public/og.png` });
@@ -349,34 +342,22 @@ async function touch(): Promise<void> {
   await p.context().close();
 }
 
-/** Over the bot's first message, about 330 pixels wide there: the same trade from both sides of the wall, in as few words as possible. */
+/** Over the bot's first message, about 330 pixels wide there: the same trade twice, and nothing else. */
 async function hello(lang: Lang): Promise<void> {
   const p = await window_(1200, 675, 1);
   await css(p, `
-    .hello { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 675px; overflow: hidden; background: linear-gradient(90deg, var(--bg) 50%, var(--mine) 0); }
-    .hello section { padding: 52px 0 0 56px; }
-    .hello section + section { padding-left: 124px; }
-    .hello h2 { font-size: 64px; line-height: 1; letter-spacing: -.034em; }
-    .hello .wall { left: 592px; }
-    .hello .wall .disc { --s: 200px; top: 36%; }
-    .hello .slips { position: absolute; right: 600px; bottom: 56px; width: 544px; clip-path: none; }
-    .hello .slips .paper { padding: 26px 48px 30px 34px; border-radius: 32px 0 0 32px; font-size: 38px; }
-    .hello .slips .paper, .hello .slips .bar { animation: none; }
-    .hello .slips .paper .kv { padding: 10px 0; }
-    .hello .slips .paper .kv > span:first-child { white-space: nowrap; }
-    .hello .slips .bar { width: 6.4em !important; }
-    .hello .slips .cap, .hello .slips .cap + .kv { display: none; }
-    .hello .m { max-width: 100%; width: fit-content; font-size: 40px; line-height: 1.25; padding: 22px 32px 25px; border-radius: 40px; }
-    .hello .said { position: absolute; left: 688px; right: 48px; bottom: 56px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 18px; }
-    .hello .m.me { justify-self: end; }
-    .hello .m.bot { background: #fff; }`);
-  const { eyes } = SITE[lang];
-  await p.evaluate(
-    ([out, mine, wall, paper, me, said]: string[]) => {
-      document.body.innerHTML = `<div class="hello"><section><h2>${out}</h2></section><section><h2>${mine}</h2></section>${wall}<div class="slips">${paper}</div><div class="said"><div class="m me">${me}</div><div class="m bot">${said}</div></div></div>`;
-    },
-    [eyes.others, eyes.mine, wall('', FROG), slip(lang, { time: '', paid: '10 USDT', got: '2,500,000 PEPE', note: '' }), lang === 'ko' ? '페페 10달러 사' : 'buy 10 PEPE', message(bought(lang, '10 USDT', '2,500,000 PEPE'), SITE[lang].paper)],
-  );
+    .hello { display: grid; place-items: center; height: 675px; background: var(--mine); }
+    .hello .twice { --peek: 134px; width: 1000px; }
+    .hello .twice * { animation: none; }
+    .hello .paper { padding: 34px 54px 0; border-width: 5px; border-radius: 58px; font-size: 66px; line-height: 1.2; }
+    .hello .paper .kv { padding: 13px 0; }
+    .hello .paper .kv > :first-child, .hello .apart { white-space: nowrap; }
+    .hello .cap, .hello .cap + .kv { display: none; }
+    .hello .bar { width: 7em !important; border-width: 4px; }
+    .hello .apart { font-size: inherit; padding-bottom: 14px; }
+    .hello .naked .apart { font-size: ${lang === 'en' ? 51 : 56}px; }
+    .hello .open { border-radius: 14px; }`);
+  await p.evaluate((both: string) => void (document.body.innerHTML = `<div class="hello">${both}</div>`), slip(lang, { time: '', paid: '10 USDT', got: '2,500,000 PEPE', note: '' }));
   await p.waitForTimeout(700);
   await p.screenshot({ path: `${CHAT}/hello-${lang}.jpg`, type: 'jpeg', quality: 88 });
   await p.context().close();
@@ -387,7 +368,7 @@ const cut = await Promise.all((['en', 'ko'] as const).flatMap((lang) => [false, 
 await phone({ lang: 'en' }, async (screen, p) => (whole[screen] = await p.screenshot()));
 const p = await window_(800, 600, 1);
 for (const [name, png] of cut.flatMap((c) => Object.entries(c))) writeFileSync(`${SHOTS}/${name}.webp`, await toWebp(p, png));
-await Promise.all([sections(), cover(), twoEyes(whole.home!, whole.others!), way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
+await Promise.all([sections(), cover(), threeEyes([whole.home!, whole.others!, whole.ordinary!]), way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko')]);
 
 await stage.close();
 await site.close();

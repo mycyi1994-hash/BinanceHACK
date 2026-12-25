@@ -1,6 +1,7 @@
-// The last look before money moves: AnomaPay's real price and how good it is, the fee, what others
-// will see of it and how easily they could tell whose it is. A trade from the trade screen and an
-// order from the chat end here in the same way.
+// The last look before money moves: AnomaPay's real price and how good it is, what others will see
+// of it and how easily they could tell whose it is, and the fee. In this order, because on a low
+// phone only the first half is in sight above the button. A trade from the trade screen and an order
+// from the chat end here in the same way.
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { FeeRose } from '../../../src/core/request';
@@ -132,8 +133,8 @@ export const review = (ask: Ask): Screen => () => {
   const page = show(`${titled(needsArrow(), (side === 'buy' ? w.buy : w.sell)(label(coin(symbol))), practice)}
     <div id="deal" class="stack near"></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
-    <div id="rows" class="after"></div>
     <div id="paper" class="after">${glance(t().paper.openTrade, t().paper.trader, 5.4)}</div>
+    <div id="rows" class="after"></div>
     <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
 
   let p: Prepared | undefined;
@@ -218,9 +219,10 @@ export const review = (ask: Ask): Screen => () => {
     const none = !p && said !== '';
     // Read out once the numbers are there, not while they are on their way.
     for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
-    page.fill('deal', none ? '' : `${pair()}<p class="said">${practice ? '' : `${w.takes} `}${w.recheck(share(SLIP))}</p>`);
+    page.fill('deal', none ? '' : pair());
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    page.fill('rows', none ? '' : group([kv(w.fee, p ? dotted(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '']));
+    const rows = [kv(w.fee, p ? dotted(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(6)), kv(w.total, p ? leg(p.given + p.feeGiven, give) : wait(5)), cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : ''];
+    page.fill('rows', none ? '' : `${group(rows)}<p class="said below">${practice ? '' : `${w.takes} `}${w.recheck(share(SLIP))}</p>`);
     page.hide('paper', none);
     page.fill('warn', [said, ...(p ? warnings(p) : [])].join(''));
     ahead();

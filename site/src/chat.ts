@@ -77,8 +77,10 @@ class Prices implements PriceSource {
   }
 }
 
-/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. */
-type Next = 'order' | 'approve' | 'need' | 'others' | 'fall' | 'look';
+/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. `read`: what the bot has found out about a sale. */
+type Next = 'order' | 'approve' | 'need' | 'sell' | 'read' | 'others' | 'fall' | 'look';
+/** What is told stands further up: in the last message, or above the chat. */
+const UP = new Set<Next>(['approve', 'need', 'sell', 'read', 'others']);
 
 export class Chat {
   private store: Records;
@@ -386,8 +388,12 @@ export class Chat {
 
   /** What there is to see here that the visitor has not seen yet. */
   private step(): Next {
-    if (this.open().length) return this.wished ? 'need' : 'approve';
+    const order = this.open().at(-1);
+    // Of a sale the bot has more to say than of a purchase: it knows what was bought before.
+    if (order) return this.wished ? 'need' : order.side === 'sell' ? 'read' : 'approve';
     if (!lastTrade(this.book?.trail ?? [])) return 'order';
+    // The coin has fallen, and the bot has asked whether to sell it.
+    if (this.pushed && this.book?.positions.some((p) => p.alerted)) return 'sell';
     if (!this.looked) return 'others';
     return this.canFall() ? 'fall' : 'look';
   }
@@ -400,7 +406,7 @@ export class Chat {
     this.next = next;
     const says = next === this.enough ? undefined : next;
     const line = says ? `<span class="t">${bound(w.guide[says])}</span>` : '';
-    guide.innerHTML = says === 'look' ? `<a href="#seen">${line}${icon('down', 17, 2.6)}</a>` : says === 'approve' || says === 'need' || says === 'others' ? line + icon('up', 17, 2.6) : line;
+    guide.innerHTML = says === 'look' ? `<a href="#seen">${line}${icon('down', 17, 2.6)}</a>` : says && UP.has(says) ? line + icon('up', 17, 2.6) : line;
 
     const chip = (text: string, act: () => void, kind = '') => {
       const b = document.createElement('button');

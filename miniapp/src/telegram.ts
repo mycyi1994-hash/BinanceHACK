@@ -97,11 +97,23 @@ function paintFrame(): void {
   since('7.10', (t) => t.setBottomBarColor(colour));
 }
 
+/** With whose eyes the app is looked at: one's own, those of others, or of others where an ordinary bot has left everything in the open. */
+let eyes: 'others' | 'open' | undefined;
+let apply = (): void => undefined;
+export function lookWith(whose?: typeof eyes): void {
+  if (eyes === whose) return;
+  eyes = whose;
+  apply();
+}
+
 /** Light or dark: Telegram's setting inside Telegram, the system's in a browser. Follows when it changes. */
 export function followTheme(): void {
   const system = window.matchMedia('(prefers-color-scheme: dark)');
-  const apply = () => {
-    document.documentElement.dataset.theme = (inTelegram ? tg!.colorScheme === 'dark' : system.matches) ? 'dark' : 'light';
+  apply = () => {
+    const root = document.documentElement;
+    root.dataset.theme = eyes === 'others' || (!eyes && (inTelegram ? tg!.colorScheme === 'dark' : system.matches)) ? 'dark' : 'light';
+    if (eyes) root.dataset.eyes = eyes;
+    else delete root.dataset.eyes;
     paintFrame();
   };
   apply();

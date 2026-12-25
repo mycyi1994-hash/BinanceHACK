@@ -75,7 +75,7 @@ const botPays = (): boolean => botWatches() && !!state.me?.paysGas;
 /** What may be sent to the address. `given`: the permission that costs a fee was given already. */
 export const onlyThis = (given = movedIn(tailOf(state.wallet!.payAddress))): string => {
   const w = t().deposit;
-  return given ? w.only : `${w.only} ${botPays() ? w.onlyBot : w.onlyFee}`;
+  return given || !botPays() ? w.only : `${w.only} ${w.onlyBot}`;
 };
 
 /** The address, and what has arrived there. */
@@ -87,7 +87,7 @@ const where: Screen = () => {
     <h1 id="head" aria-live="polite">${w.head}</h1><div id="sub" class="sub"></div>
     <div id="state" class="state" aria-live="polite"></div>
     <div id="where" class="where">
-      <div class="qr" role="img" aria-label="${w.code}">${renderSVG(address, { border: 0, ecc: 'M' })}</div>
+      <div class="qr" role="img" aria-label="${w.code}">${renderSVG(address, { border: 4, ecc: 'M' })}</div>
       <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
     </div>
@@ -143,7 +143,7 @@ const where: Screen = () => {
     seen = { arrived, html };
     // In this order they are read out, too.
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
-    page.fill('sub', arrived ? w.still : nums([w.how, w.then]));
+    page.fill('sub', arrived ? w.still : nums([w.how, ...((given ?? movedIn(tailOf(wallet.payAddress))) || botPays() ? [] : [w.fee]), w.then]));
     page.fill('state', trouble + html);
     page.fill('usdt', remark('alert', onlyThis(given), 'warn'));
     page.hide('where', !needed);

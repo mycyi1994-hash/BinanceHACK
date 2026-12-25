@@ -99,7 +99,7 @@ describe('a coin that the bot has not heard of yet', () => {
     wait(130_000);
     const [sold, swapped, left] = await look();
     expect(said([sold])).toContain(elsewhere('sale', 'A coin that is not on the list (0x5a5a…5a5a)', '12 USDT'));
-    expect(said([swapped])).toContain('Coins were swapped. By you?</b>\nA coin that is not on the list (0x5a5a…5a5a) → 5,000 PEPE (fee included)');
+    expect(said([swapped])).toContain('Coins were swapped. Was that you?</b>\nA coin that is not on the list (0x5a5a…5a5a) → 5,000 PEPE (fee included)');
     expect(said([left])).toContain('⚠️ <b>Did you send this money?</b>\n\nA coin that is not on the list (0x5a5a…5a5a) left your hidden account');
     for (const r of [came, sold, swapped, left]) expect(r.text).not.toMatch(/0\.0000/);
   });

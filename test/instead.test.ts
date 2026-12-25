@@ -165,10 +165,10 @@ describe('an answer typed in place of a press', () => {
     await w.say('메뉴');
     const [reply] = await w.say('내 지갑 열기');
     expect([reply.text, buttons(reply).map((b) => [b.text, b.webApp !== undefined])]).toEqual(['이 버튼을 눌러 주세요. 글로 쓰면 열리지 않습니다.', [['내 지갑 열기', true]]]);
-    // "Add money" is something that the bot can answer.
+    // "Deposit" is something that the bot can answer.
     const en = await chatOf();
     const add = buttons((await en.say('menu')).at(-1)!).find((b) => b.webApp?.includes('screen=deposit'))!;
-    expect(add.text).toBe('Add money');
+    expect(add.text).toBe('Deposit');
     expect((await en.say(add.text))[0].text).toContain('Your deposit address is only there.');
   });
 

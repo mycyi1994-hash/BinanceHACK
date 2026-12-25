@@ -1,4 +1,5 @@
 // Everything that is set once and then left alone.
+import { renderSVG } from 'uqr';
 import { depositKeyFromSeed } from '../../../src/core/account';
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { held, price, shortAddress } from '../../../src/core/format';
@@ -11,7 +12,7 @@ import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts,
 import { state, t } from '../state';
 import { buzz, inTelegram, openLink } from '../telegram';
 import { Trouble } from '../trouble';
-import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
+import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, grouped, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { restore, words } from './backup';
 import { gate, onlyThis } from './deposit';
@@ -58,10 +59,8 @@ export function settings(): void {
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
       row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
       inTelegram && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
-    ])}
-    <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
-    <div id="others"></div>
-    <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div>` : ''}
+      row('manage', w.manage, { sub: w.manageSub }),
+    ])}<div id="others"></div>` : ''}
     <h2 class="part">${w.aboutHead}</h2>${group([
       outside('page', w.page),
       row('log', w.log, { sub: w.logWhen }),
@@ -114,13 +113,10 @@ export function settings(): void {
       buzz('pick');
       drawRules();
     },
-    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress) : go(gate)),
-    address: () => (wordsChecked() ? addressSheet(w.address, onlyThis(), wallet!.depositAccount.address) : go(gate)),
+    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress, true) : go(gate)),
+    address: () => (wordsChecked() ? addressSheet(w.address, onlyThis(), wallet!.depositAccount.address, true) : go(gate)),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
-    second: secondSheet,
-    restore: () => go(restore()),
-    rescue: () => rescueSheet(wallet!),
-    remove: () => removeSheet(wallet!),
+    manage: () => go(manage),
     other: (i) => otherSheet(others[Number(i)]),
     wake: async () => {
       const all = await wakeOtherAccounts();
@@ -133,6 +129,21 @@ export function settings(): void {
     // The build writes this list, see scripts/licences.ts.
     licences: () => openLink(new URL('licences.txt', location.href).href),
     page: () => openLink(`${HOME_PAGE}#hidden`),
+  });
+}
+
+/** What is seldom needed, or takes something away: one step further off. */
+function manage(): void {
+  const w = t().settings;
+  const wallet = state.wallet!;
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.manage}</h1>
+    <div class="stack">${group([row('second', w.second, { sub: w.secondSub }), row('restore', w.restore), row('rescue', w.rescue, { sub: w.rescueSub })])}</div>
+    <div class="stack">${group([row('remove', w.remove, { alarm: true })])}</div><div class="foot"></div>`);
+  page.acts({
+    second: secondSheet,
+    restore: () => go(restore()),
+    rescue: () => rescueSheet(wallet),
+    remove: () => removeSheet(wallet),
   });
 }
 
@@ -180,9 +191,11 @@ function plannedSheet(id: string, changed: () => void): void {
   });
 }
 
-/** A text that must be copied without a mistake. */
-function addressSheet(title: string, sub: string, address: string): void {
-  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><p class="long card">${esc(address)}</p><div class="foot">${pill('copy', t().copy)}</div>`, title);
+/** A text that must be copied without a mistake. `code`: another phone may take it down with its camera, too. Never for a key. */
+function addressSheet(title: string, sub: string, address: string, code = false): void {
+  const words = address.startsWith('0x') && code ? grouped(address) : esc(address);
+  const shown = code ? `<div class="where"><div class="qr" role="img" aria-label="${t().deposit.code}">${renderSVG(address, { border: 4, ecc: 'L' })}</div><p class="long">${words}</p></div>` : `<p class="long card">${words}</p>`;
+  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p>${shown}<div class="foot">${pill('copy', t().copy)}</div>`, title);
   s.on('copy', () => copyText(address));
 }
 

@@ -3,7 +3,7 @@ import { bound, icon } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { coinOf } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL } from '../../src/core/config';
-import { type Crowd, CrowdReader, crowdOf } from '../../src/core/crowd';
+import { CrowdReader, type Mark } from '../../src/core/crowd';
 import { amount, cash } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Step } from '../../src/core/trail';
@@ -22,7 +22,7 @@ const crowd = new CrowdReader(chain);
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
 /** There from the first drawing on. */
 let chat: Chat;
-let count: Crowd | undefined;
+let marks: Mark[] | undefined;
 /** Where the slider and the amount stand, and whether somebody has moved them. */
 let wait = START_WAIT;
 let size = 0;
@@ -156,7 +156,7 @@ function take(): void {
 }
 
 function measure(): void {
-  const h = hiding(lang, wait, size, count);
+  const h = hiding(lang, wait, size, marks);
   el('waited').textContent = h.waited;
   el('wait').setAttribute('aria-valuetext', h.waited);
   el('wait').style.setProperty('--at', String(wait / 6));
@@ -169,8 +169,8 @@ function measure(): void {
 
 /** The page is drawn with the numbers of an earlier day. With those of today its texts are others, and a little longer or shorter. */
 function makeRoom(): void {
-  for (const [id, texts] of Object.entries(rooms(lang, count))) el(`${id}-room`).innerHTML = texts;
-  el('few').textContent = fewOthers(lang, count);
+  for (const [id, texts] of Object.entries(rooms(lang, marks))) el(`${id}-room`).innerHTML = texts;
+  el('few').textContent = fewOthers(lang, marks);
 }
 
 // ---------- drawing the page ----------
@@ -318,7 +318,7 @@ else if (location.hash && performance.getEntriesByType('navigation').some((n) =>
 
 /** How many hidden records there are. The bot in the chat judges by the same count. */
 async function countOthers(): Promise<void> {
-  count = crowdOf(await crowd.read());
+  marks = await crowd.read();
   measure();
   makeRoom();
 }

@@ -1,14 +1,15 @@
 // Home: what you have, and behind one switch what everybody else gets to see of it.
 import { ApiError } from '../../../src/core/anomapay';
 import { coinLabel } from '../../../src/core/coins';
-import { CASH_SYMBOL, fromUnits, isNameless, tradableTokens } from '../../../src/core/config';
+import { CASH_SYMBOL, cashToken, fromUnits, isNameless, toUnits, tradableTokens } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, held, percent, price, tailOf } from '../../../src/core/format';
+import { REPORT } from '../../../src/core/places';
 import { SHARED } from '../../../src/core/shared-words';
 import { type Step, lastTrade } from '../../../src/core/trail';
 import { ago, now } from '../clock';
 import { dealOf, failedOf, givenOf, isUnclear, saidOf, titleOf } from '../closing';
-import { discreet, mine, setDiscreet } from '../discreet';
+import { cover, discreet, mine } from '../discreet';
 import { type Holding, type Quoted, isTraded, moversOf } from '../holdings';
 import { type Job, askAgain, clearJob, hear, isOpen, job, watch } from '../job';
 import { log } from '../log';
@@ -17,14 +18,15 @@ import { type Page, type Screen, go, repeat, restart, sheet, show, toast } from 
 import { isUnsure } from '../purse';
 import { type Look, arrived, askBot, balancesChanged, countedFor, lastLook, look, lookForMoney, marketOf, startPractising, stopPractising, wordsChecked } from '../session';
 import { state, t } from '../state';
-import { buzz, inTelegram } from '../telegram';
+import { buzz, inTelegram, lookWith, openLink } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
-import { blank, bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
+import { bound, change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, note, owned, pill, segments, sentences, signed, wait, whenOf } from '../ui';
 import { words } from './backup';
 import { deposit } from './deposit';
-import { type Findings, countOthers, countedSheet, eyePanel, giveaway, helperSheet, lookUpLastTrade, versus } from './eye';
+import { type Findings, answerSheet, countOthers, eyePanel, giveaway, helperSheet, lookUpLastTrade, openPanel, versus } from './eye';
 import { lightOf, outcome } from './progress';
 import { recordSheet, records, stepRow } from './records';
+import { review } from './review';
 import { send } from './send';
 import { settings } from './settings';
 import { picker, trade } from './trade';
@@ -49,13 +51,14 @@ const resultOf = (h: Holding) => (h.cost && h.value !== undefined ? (h.value / h
 
 // ---------- coins ----------
 
-function holdingRow(h: Holding): string {
+/** `still`: only to be read, as others would get to see it. */
+function holdingRow(h: Holding, still = false): string {
   const isCash = h.symbol === CASH_SYMBOL;
   const nameless = isNameless(h.symbol);
   const result = resultOf(h);
   const number = (n: number) => mine(isCash ? held.cash(n) : held.amount(n), 2.6);
   return coinRow(coin(h.symbol, h.token), {
-    act: 'coin', with: h.token.address,
+    act: still ? undefined : 'coin', with: h.token.address,
     sub: isCash ? t().cash : nameless ? t().coin.unlisted : h.price ? `$${price(h.price)}` : t().coin.noPrice,
     figure: h.value === undefined ? '—' : mine(held.dollars(h.value), 3.2),
     // Of cash there are as many dollars as there are of it, so the number stands there once.
@@ -71,7 +74,7 @@ function offerRow(q: Quoted): string {
 /** What can be done with a coin from its sheet, as buttons. */
 function waysFor(q: Quoted | Holding): string[] {
   const w = t().coin;
-  if (q.symbol === CASH_SYMBOL) return [pill('left', t().send, 'soft'), pill('right', t().buy)];
+  if (q.symbol === CASH_SYMBOL) return [pill('left', t().send, 'soft'), pill('right', w.buyOne)];
   // Of a coin that is on no list nobody can say how much to send.
   if (!isTraded(q)) return isNameless(q.symbol) ? [] : [pill('only', t().send)];
   return 'amount' in q ? [pill('left', w.sellIt, 'soft'), pill('right', w.more)] : [pill('right', t().buy)];
@@ -148,8 +151,7 @@ function noticesOf(error: unknown, easy: boolean): string[] {
     if (unwatchedNote()) out.push(unwatchedNote());
     if (inTelegram && !state.me) out.push(note('bell', w.botSilent, { sub: w.botSilentSub }));
   }
-  // The coin of that trade as others get to see it: without a face.
-  if (easy) out.push(`<button class="note" data-do="why">${blank('s')}<span><b>${state.practice ? `${SHARED[state.lang].eye.unreal()} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}</b><small>${w.why}</small></span>${icon('chev', 18)}</button>`);
+  if (easy) out.push(note('alert', `${state.practice ? `${SHARED[state.lang].eye.unreal()} ` : ''}${SHARED[state.lang].eye.verdict.trade.easy.replace(/\.$/, '')}`, { sub: w.why, kind: 'warn', act: 'why' }));
   return out;
 }
 
@@ -175,6 +177,11 @@ function isEmpty(l: Look | undefined, error: unknown): boolean {
   return !!was && was.made === was.used;
 }
 
+/** What somebody who practises may begin with, at one press. */
+const TRY = { symbol: 'PEPE', spend: 10 };
+/** Practice in which nothing has been traded yet. */
+const untried = (l: Look): boolean => !!state.practice && !lastTrade(l.seen.past) && !job() && l.picture.total >= TRY.spend && tradableTokens(l.chain).some((x) => x.symbol === TRY.symbol);
+
 const WAYS = ['buy', 'sell', 'deposit', 'send'] as const;
 const SIGNS = { buy: 'plus', sell: 'minus', deposit: 'down', send: 'out' } as const;
 const waysOn = () => `<div class="acts">${WAYS.map((way) => `<button class="act" data-do="${way}">${icon(SIGNS[way])}${way === 'deposit' ? t().add : t()[way]}</button>`).join('')}</div>`;
@@ -184,6 +191,8 @@ function firstStep(l?: Look): string {
   const w = t().home;
   const card = (head: string, sub: string, ways: string) => `<div class="empty"><h2>${head}</h2><p class="sub">${sentences(sub)}</p>${ways}</div>`;
   if (movingIn()) return '';
+  // Whoever practises wants to see what this is about, and that is behind the first trade.
+  if (l && untried(l)) return card(w.tryHead, w.trySub, pill('first', w.tryDo) + pill('else', w.tryElse, 'bare'));
   if (state.practice) return card(w.emptyNow, w.emptyPractice, pill('top', t().deposit.more));
   if (toMoveIn() > 0n) return card(cameIn(), w.waitingSub, pill('fill', t().deposit.move));
   if (l ? l.seen.past.length : state.wallet!.extent?.made) return card(w.emptyNow, w.emptyNowSub, pill('fill', t().created.addMoney));
@@ -214,21 +223,21 @@ function restOf(l: Look): string[] {
   const link = (act: string) => `<button class="link" data-do="${act}">${w.seeAll}${icon('chev', 16)}</button>`;
   const part = (head: string, right: string, rows: string[]) => (rows.length ? `<div class="head"><h2>${head}</h2>${right}</div>${group(rows)}` : '');
   const told = picture.holdings.some((h) => resultOf(h) !== undefined && h.free >= h.amount);
-  const have = part(w.have, told ? `<span class="said">${w.since}</span>` : '', picture.holdings.map(holdingRow));
+  const have = part(w.have, told ? `<span class="said">${w.since}</span>` : '', picture.holdings.map((h) => holdingRow(h)));
   const past = seen.past.length;
   const latest = part(w.latest, link('records'), seen.past.slice(-3).map((s, i) => stepRow(s, past - Math.min(3, past) + i, dayOf(s.at) === t().today ? whenOf(s.at) : dayOf(s.at))).reverse());
   const offers = part(w.movers, link('offers'), movers.map(offerRow));
   return [picture.unpriced ? `<p class="said below">${w.unpriced}</p>` : '', have || offers, latest, have && offers];
 }
 
-const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin">${blank()}<span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
+const ghosts = () => `<div aria-hidden="true"><div class="head"><h2>${t().home.have}</h2></div>${group(Array(2).fill(`<div class="coin"><span class="disc flat"></span><span>${wait(6)}</span><span class="r">${wait(4)}</span></div>`))}</div>`;
 
 export function home(): void {
   if (!state.practice && !state.wallet) return welcome();
   const w = t().home;
   const practice = !!state.practice;
   const page = show(`
-    ${practice ? `<div class="ribbon"><span>${w.pretend}</span><button data-do="top">${w.more}</button><button data-do="leave">${w.leave}</button></div>` : ''}
+    ${practice ? `<div class="ribbon"><span>${w.pretend}</span><button data-do="leave">${w.leave}</button></div>` : ''}
     <div class="homebar">${segments('eyes', w.view, [w.mine, w.others], others ? 1 : 0, 'eyes')}<button data-do="settings" class="round" aria-label="${t().settings.head}">${icon('set')}</button></div>
     <h1 id="head" class="quiet">${others ? w.others : w.balance}</h1>
     <div class="purse${others ? ' turned' : ''}" id="purse"><div>
@@ -238,6 +247,12 @@ export function home(): void {
     <div id="body"><div id="ways"></div><div id="notices" class="notices"></div>${BOXES.map((id) => `<div id="${id}"></div>`).join('')}<div id="eye"></div></div>`, 'home');
   const total = page.el('total');
   const body = page.el('body');
+  /** Whether others are shown what an ordinary bot would have left them. */
+  let red = false;
+  /** That was changed by a press: then the other page is drawn out from behind. */
+  let swapped = false;
+  const wear = () => lookWith(!others ? undefined : red ? 'open' : 'others');
+  wear();
 
   let error: unknown;
   /** When AnomaPay was asked the last time how a step ended of which nobody knows. */
@@ -271,16 +286,16 @@ export function home(): void {
     // A long sum gets smaller instead of breaking into two lines.
     fit(total);
     page.fill('line', l ? underTheSum(l) : '');
-    page.fill('versus', versus(l, !l && !error));
+    page.fill('versus', versus(l, !l && !error, red, swapped));
 
     const notices = noticesOf(error, Boolean(l && unseen(l) && giveaway(l, marks)));
     const more = notices.length - NOTICES;
     // On the other side of the switch only what is about the picture itself.
-    page.fill('ways', others ? '' : isEmpty(l, error) ? firstStep(l) : waysOn());
+    page.fill('ways', others ? '' : isEmpty(l, error) || (l && untried(l)) ? firstStep(l) : waysOn());
     page.fill('notices', others && l ? '' : allNotices || more <= 0 ? notices.join('') : `${notices.slice(0, NOTICES).join('')}<button class="link" data-do="notices">${w.came(more)}</button>`);
     const rest = others ? [] : l ? restOf(l) : error || isEmpty(l, error) ? [] : ['', ghosts()];
     BOXES.forEach((id, i) => page.fill(id, rest[i] ?? ''));
-    page.fill('eye', others && l ? eyePanel(l, found) : '');
+    page.fill('eye', !others || !l ? '' : red ? openPanel(l, found, l.picture.holdings.map((h) => holdingRow(h, true))) : eyePanel(l, found));
     page.fill('head', others ? w.others : w.balance);
     tell(l);
     tick();
@@ -304,7 +319,8 @@ export function home(): void {
       movers = moversOf(l.chain, market, MOVERS);
       draw();
     });
-    if (unseen(l))
+    // From the first try it is one press to the last look, and there it has to be known already.
+    if (unseen(l) || untried(l))
       void countedFor(l.chain, practice).then((counted) => {
         marks = counted;
         draw();
@@ -337,6 +353,10 @@ export function home(): void {
   const flip = (to: boolean) => {
     if (others === to) return;
     others = to;
+    red = swapped = false;
+    // What was told of the own side is not said on this one.
+    page.fill('news', '');
+    wear();
     buzz('tap');
     page.el('eyes').dataset.at = to ? '1' : '0';
     page.el('purse').classList.toggle('turned', to);
@@ -358,13 +378,17 @@ export function home(): void {
   page.acts({
     settings: () => go(settings),
     cover: () => {
-      setDiscreet(!discreet());
       buzz('tap');
       // Nor may it still be read out.
       page.fill('news', '');
-      draw();
+      cover(draw);
     },
     buy: () => go(trade('buy')),
+    else: () => go(trade('buy')),
+    first: () => {
+      const cash = cashToken(lastLook()!.chain);
+      go(review({ side: 'buy', symbol: TRY.symbol, wanted: toUnits(String(TRY.spend), cash.decimals), shown: TRY.spend, practice: true }));
+    },
     sell: () => go(trade('sell')),
     deposit: () => go(deposit),
     fill: () => go(deposit),
@@ -398,12 +422,18 @@ export function home(): void {
       found.all = true;
       draw();
     },
-    tips: () => {
-      found.tips = true;
+    answer: () => answerSheet(lastLook()!, found),
+    ordinary: (to) => {
+      red = to === '1';
+      swapped = true;
+      buzz('tap');
+      wear();
       draw();
+      // Whoever goes by keyboard goes on at the line that looks out now.
+      page.root.querySelector<HTMLElement>('#versus .apart:not(:disabled)')?.focus({ preventScroll: true });
     },
-    counted: () => countedSheet(found),
     helper: helperSheet,
+    report: () => openLink(REPORT),
     top: async () => {
       await state.practice?.books.top();
       balancesChanged();

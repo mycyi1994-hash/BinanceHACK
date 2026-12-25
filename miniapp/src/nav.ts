@@ -3,7 +3,7 @@
 // Telegram's back arrow. One sheet at a time can lie on top, and going back closes it first.
 import { log } from './log';
 import { state, t } from './state';
-import { askBeforeClosing, buzz, inTelegram, showBack } from './telegram';
+import { askBeforeClosing, buzz, inTelegram, lookWith, showBack } from './telegram';
 import { explain, raw } from './trouble';
 import { type PillKind, bound, esc, icon } from './ui';
 
@@ -201,6 +201,7 @@ function keepClear(scrolls: HTMLElement, stays: HTMLElement | null, edge: 'top' 
 /** Draws a screen in place of the present one. */
 export function show(html: string, className = ''): Page {
   closeSheet?.(true);
+  lookWith();
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = bound(html);
@@ -320,9 +321,9 @@ export function back(): void {
   draw('back');
 }
 /** Takes the place of the present screen: there is no way back to that one. */
-export function turnInto(screen: Screen): void {
+export function turnInto(screen: Screen, how: typeof motion = 'forward'): void {
   stack.splice(-1, 1, fresh(screen));
-  draw('forward');
+  draw(how);
 }
 /** Starts over: `base` is home, `screen` lies on top of it. */
 export function restart(base: Screen, screen?: Screen, how: typeof motion = 'back'): void {

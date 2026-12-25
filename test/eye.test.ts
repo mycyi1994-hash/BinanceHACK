@@ -1,6 +1,6 @@
-// What the phone says about what others see, and what it keeps to itself: the table that sets this
-// app against an ordinary bot, the picture of the crowd, the word on the home screen, and the cover
-// over one's own amounts. The screens are read as text; no browser and no server are needed for that.
+// What the phone says about what others see, and what it keeps to itself: the two pages on the back of
+// the card, the public record below them, the picture of the crowd, the word on the home screen, and the
+// cover over one's own amounts. The screens are read as text; no browser and no server are needed for that.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { What } from '../miniapp/src/job.js';
 import type { Look } from '../miniapp/src/session.js';
@@ -15,7 +15,7 @@ vi.mock('../miniapp/src/telegram.js', () => ({ inTelegram: false, tg: undefined,
 vi.mock('../miniapp/src/nav.js', () => ({
   sheet: (html: string) => {
     shown.sheets.push(html);
-    return { on: () => undefined, close: () => undefined, fill: () => undefined };
+    return { on: () => undefined, close: () => undefined, fill: () => undefined, acts: () => undefined, has: () => null, root: { querySelectorAll: () => [] } };
   },
 }));
 
@@ -47,8 +47,14 @@ async function open() {
   state.wallet = { payAddress: `0x${'5'.repeat(64)}`, depositAccount: { address: MINE } } as unknown as Wallet;
   return { ...eye, ...cover, ...closing, ...ui, ...records, writeNote: notes.writeNote, state };
 }
-/** The rows of the table: what is said here, and what an ordinary bot leaves. A bar is written as ▇. */
-const table = (html: string) => [...html.matchAll(/<tr role="row"><th role="rowheader" scope="row">(.*?)<\/th><td role="cell">(.*?)<\/td><td role="cell" class="num">(.*?)<\/td><\/tr>/g)].map(([, name, here, there]) => [name, textOf(here), textOf(there)]);
+/** The two pages: which one is in front, and of each what stands at the top, the sum, what else it holds, and what stands on the strip. A bar is written as ▇. */
+const pages = (html: string) => {
+  const part = (page: string, what: RegExp) => textOf(page.match(what)?.[1].replace(/<i class="bar".*?<\/i>/g, '▇') ?? '').replace(/\s+/g, ' ').trim();
+  return html.split('<div class="paper').slice(1).map((page) => ({
+    name: part(page, /<span class="cap">(.*?)<\/span>/), sum: part(page, /<span class="sum num">(.*?)<\/span><\/p>/), holds: part(page, /<p class="holds num">(.*?)<\/p>/),
+    who: part(page, /<\/span><\/span>(.*?)<\/button>/), front: page.includes('aria-hidden="false"'),
+  }));
+};
 const count = (html: string, what: string | RegExp) => html.split(what).length - 1;
 
 beforeEach(() => {
@@ -62,56 +68,86 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the table on the back of the card', () => {
+describe('the back of the card', () => {
   const past = [came(3 * DAY, 60), buy(2 * DAY, 5, 1_000_000), came(DAY, 4)];
 
   it('leaves out here what an ordinary bot would have shown of this very account', async () => {
     const app = await open();
-    const html = app.versus(looked(past), false);
     // Cash is no coin, and a deposit is no trade.
-    expect(table(html)).toEqual([['Address', '', '0xabab…c1d2'], ['Balance', '', '$54.00'], ['Coins', '', '1 coin'], ['Trades', '', '1 trade']]);
-    expect(html).toContain('Ordinary bot</th>');
+    expect(pages(app.versus(looked(past), false, false, false))).toEqual([
+      { name: 'Nobody sees this', sum: '▇', holds: '', who: '▇', front: true }, { name: 'With an ordinary bot', sum: '$54.00', holds: '1 coin · 1 trade', who: '0xabab…c1d2', front: false },
+    ]);
     app.state.lang = 'ko';
-    expect(table(app.versus(looked([...past, buy(HOUR, 5, 900_000)]), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', '$54.00', '1종', '2건 전부']);
+    expect(pages(app.versus(looked([...past, buy(HOUR, 5, 900_000)]), false, false, false))[1]).toMatchObject({ sum: '$54.00', holds: '코인 1종 · 거래 2건', who: '0xabab…c1d2' });
+  });
+
+  it('has one page in front and one behind it, and only the one behind can be pressed or is silent', async () => {
+    const app = await open();
+    const at = (red: boolean) => app.versus(looked(past), false, red, true);
+    expect([false, true].map((red) => pages(at(red)).map((p) => p.front))).toEqual([[true, false], [false, true]]);
+    for (const red of [false, true]) expect([count(at(red), ' disabled'), count(at(red), 'aria-hidden="true"'), at(red).match(/data-at="(\d)"/)![1]]).toEqual([1, 1, red ? '1' : '0']);
+    // Only what a press has just brought to the front comes there by moving.
+    expect([at(true).includes('swapped'), app.versus(looked(past), false, true, false).includes('swapped')]).toEqual([true, false]);
   });
 
   it('says that it is an example as long as there is nothing of one’s own, and does not put the own address next to made-up sums', async () => {
     const app = await open();
-    const html = app.versus(looked([], []), false);
-    expect(table(html).map((r) => r[2])).toEqual(['0x1234…5678', '$120.00', '3 coins', 'All 12']);
-    expect(html).toContain('Ordinary bot (example)');
+    const ordinary = (l: Look) => pages(app.versus(l, false, false, false))[1];
+    expect(ordinary(looked([], []))).toMatchObject({ name: 'An ordinary bot (example)', sum: '$120.00', holds: '3 coins · 12 trades', who: '0x1234…5678' });
     // Pretend money has no address either.
     app.state.practice = {} as never;
-    const practice = app.versus(looked(past), false);
-    expect([table(practice).map((r) => r[2]), practice.includes('(example)')]).toEqual([['0x1234…5678', '$54.00', '1 coin', '1 trade'], true]);
-    // Practice from before its steps were kept: what is there is one's own all the same.
-    expect(table(app.versus(looked([]), false)).map((r) => r[2])).toEqual(['0x1234…5678', '$54.00', '1 coin', 'None']);
+    expect(ordinary(looked(past))).toMatchObject({ name: 'With an ordinary bot', sum: '$54.00', holds: '1 coin · 1 trade', who: '0x1234…5678' });
+    // Before the first trade there is none to be counted.
+    expect(ordinary(looked([came(DAY, 100)], [holding('USDT', 100, 100)]))).toMatchObject({ sum: '$100.00', holds: '' });
     // Everything was sold and sent away: that is one's own past, and no example.
     app.state.practice = null;
-    expect(table(app.versus(looked(past, []), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', '$0.00', 'None', '1 trade']);
+    expect(ordinary(looked(past, []))).toMatchObject({ name: 'With an ordinary bot', sum: '$0.00', holds: '1 trade', who: '0xabab…c1d2' });
   });
 
   it('names no figure while nothing is known, and no sum while the amounts are covered', async () => {
     const app = await open();
-    expect(app.versus(undefined, true)).not.toMatch(/\$|0x|\d (coins|trades)|example/);
+    expect(app.versus(undefined, true, false, false)).not.toMatch(/\$|0x|\d (coins?|trades?)|example/);
+    // A part of the account is not there yet: nothing would be wrong.
+    expect(pages(app.versus(looked(past, [], false), false, false, false))[1]).toMatchObject({ sum: '—', holds: '' });
+    // Nor is it an example then, not even when nothing at all is there yet.
+    expect(pages(app.versus(looked([], [], false), false, false, false))[1]).toMatchObject({ name: 'With an ordinary bot', sum: '—', holds: '', who: '0xabab…c1d2' });
     app.setDiscreet(true);
-    expect(table(app.versus(looked(past), false)).map((r) => r[2])).toEqual(['0xabab…c1d2', 'All of it', '1 coin', '1 trade']);
+    expect(pages(app.versus(looked(past), false, false, false))[1]).toMatchObject({ sum: 'All of it', holds: '1 coin · 1 trade' });
     // An example is nobody's.
-    expect(table(app.versus(looked([], []), false))[1][2]).toBe('$120.00');
+    expect(pages(app.versus(looked([], []), false, false, false))[1].sum).toBe('$120.00');
   });
 });
 
 describe('the answer to who made it', () => {
   const past = [came(4 * DAY, 60), buy(DAY, 5, 1_156_000)];
-  const panel = async (steps: Step[], counts: number | Mark[], tips = false) => (await open()).eyePanel(looked(steps), { marks: typeof counts === 'number' ? marks(counts) : counts, tips });
+  const counted = (n: number | Mark[]) => (typeof n === 'number' ? marks(n) : n);
+  /** The sheet with all that there is to say about it. */
+  const panel = async (steps: Step[], counts: number | Mark[]) => ((await open()).answerSheet(looked(steps), { marks: counted(counts) }), shown.sheets.at(-1)!);
   /** The picture: ● another user, ◎ oneself, ○ a place that nobody took. */
   const places = (html: string) => html.match(/class="places"[^>]*>(.*?)<\/div>/)?.[1].replaceAll('<i class="on"></i>', '●').replaceAll('<i class="me"></i>', '◎').replaceAll('<i></i>', '○');
+
+  it('stands in one line right below the trade that it is about, with what leads from it to the deposit', async () => {
+    const app = await open();
+    const html = app.eyePanel(looked(past), { marks: marks(300) });
+    const [trade, told, before] = html.split('Public record</h2>')[1].split(/(?=<div class="coin">|<button class="row look told")/).slice(1);
+    expect([trade, before].map((x) => textOf(x.replace(/^.*?<b/, '<b')).slice(0, 12))).toEqual(['5 USDT → 1,1', '60 USDT put ']);
+    expect([count(html, 'data-do="answer"'), told.match(/<b data-level="(\w+)">(.*?)<\/b><small>(.*?)<\/small>/)?.slice(1)]).toEqual([1, ['possible', 'With a lucky guess.', '3 days after the deposit']]);
+    // Below that trade it is not said a second time.
+    expect(trade).not.toContain('class="clue"');
+    // With nothing done since money last came in, it is about a trade right now, and stands above the record.
+    for (const steps of [[came(DAY, 60)], [...past, came(HOUR, 7)]]) {
+      const ahead = app.eyePanel(looked(steps), { marks: marks(300) });
+      expect([count(ahead, 'data-do="answer"'), ahead.indexOf('data-do="answer"') < ahead.indexOf('Public record</h2>'), textOf(ahead)]).toEqual([1, true, expect.stringMatching(/If you traded right now, could a stranger link it to you\?(With a lucky guess|Yes, easily)\./)]);
+    }
+    // Of money that nobody saw come in there is nothing to say.
+    expect(app.eyePanel(looked([{ ...came(DAY, 60), open: false }]), { marks: marks(300) })).not.toContain('class="row look told"');
+  });
 
   it('is drawn as a place for each thing others did in between, and one’s own after them', async () => {
     // Three of ten days lie between the two: 90 of 300 records, of which four are one's own. Two records are one step.
     const some = await panel(past, 300);
     expect(places(some)).toBe(`${'●'.repeat(43)}◎${'○'.repeat(7)}`);
-    expect(textOf(some)).toMatch(/Other users: about 43You50\s*From about 50 on, the time alone gives little away\./);
+    expect(textOf(some)).toMatch(/Other users: about 43You\s*From about 50 on, the time alone gives little away\./);
     const many = await panel(past, 1000);
     expect(places(many)).toBe(`${'●'.repeat(50)}◎`);
     expect(textOf(many)).toContain('Other users: about 148');
@@ -136,58 +172,83 @@ describe('the answer to who made it', () => {
     expect(places(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 300))).toMatch(/^●{0,2}◎/);
   });
 
-  it('comes with what would have helped, and with the other rules only when they are asked for', async () => {
+  it('comes with what would have helped first, and the other rules after it', async () => {
     const rules = (html: string) => [...html.matchAll(/<h3 class="tipshead">(.*?)<\/h3><ul class="tips( hit)?">(.*?)<\/ul>/g)].map(([, head, hit, rows]) => [head, Boolean(hit), textOf(rows.replaceAll('</li>', ' | '))]);
     const back = [...past, sell(HOUR, 1_156_000, 5.2)];
     // Sold just what was bought, a few days after the deposit: two rules were missed.
-    expect(rules(await panel(back, 300))).toEqual([['Next time', true, 'Wait a while after you add money. Once is enough, not before every trade. | Do not sell or send exactly what you bought, or exactly half of it. | ']]);
-    expect(textOf(await panel(back, 300))).toContain('4 more ways to hide better');
-    expect(rules(await panel(back, 300, true)).map(([head, hit, rows]) => [head, hit, count(String(rows), ' | ')])).toEqual([['Next time', true, 2], ['Also', false, 4]]);
+    const both = rules(await panel(back, 300));
+    expect(both[0]).toEqual(['Next time', true, 'Wait a while after a deposit. Once is enough, not before every trade. | Do not sell or send exactly what you bought, or exactly half of it. | ']);
+    expect(both.map(([head, hit, rows]) => [head, hit, count(String(rows), ' | ')])).toEqual([['Next time', true, 2], ['Also', false, 4]]);
     // An amount like the one that came in.
     expect(rules(await panel([came(4 * DAY, 137.42), buy(DAY, 137.36, 31_780_000)], 300))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
     // Nearly all of what came in, and only a few minutes later.
     expect(rules(await panel([came(4 * DAY, 100), buy(DAY, 95, 21_900_000)], 3000))[0][2]).toBe('Trade round amounts such as 5, 10, 25 or 50. | ');
-    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait a while after you add money. Once is enough, not before every trade. | ');
+    expect(rules(await panel([came(DAY + 10 * MIN, 60), buy(DAY, 5, 1_156_000)], 3000))[0][2]).toBe('Wait a while after a deposit. Once is enough, not before every trade. | ');
     // More than all others have there, in cash and in a coin.
     const lying = (there: Record<string, number>) => marks(3000).map((m) => ({ ...m, there }));
     expect(rules(await panel([came(9 * DAY, 5000), buy(DAY, 2000, 460e6)], lying({ USDT: 3000 + 1840 })))[0][2]).toBe('Keep amounts small. Everyone sees how much of each coin lies in AnomaPay in all. | ');
-    expect(rules(await panel([came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), sell(DAY, 500_000, 2.2)], lying({ PEPE: 656_000 })))[0][2]).toBe('Wait a while after you add money. Once is enough, not before every trade. | Choose coins that other users have in AnomaPay, too. | ');
+    expect(rules(await panel([came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), sell(DAY, 500_000, 2.2)], lying({ PEPE: 656_000 })))[0][2]).toBe('Wait a while after a deposit. Once is enough, not before every trade. | Choose coins that other users have in AnomaPay, too. | ');
     // Well hidden: nothing was missed, so nothing is preached.
-    expect(await panel(past, 1000)).not.toMatch(/tipshead|ways to hide better/);
+    expect(await panel(past, 1000)).not.toContain('tipshead');
   });
 
   it('waits for the count, and is given without one where nobody can count', async () => {
     const app = await open();
-    expect(app.eyePanel(looked(past), {})).toContain('aria-busy="true"');
-    const blind = app.eyePanel(looked(past), { marks: null });
-    expect(blind).toContain('class="level" data-level="possible"');
+    const waiting = app.eyePanel(looked(past), {});
+    expect([count(waiting, 'aria-busy="true"'), waiting.includes('data-do="answer"')]).toEqual([1, false]);
+    expect(app.eyePanel(looked(past), { marks: null })).toContain('<b data-level="possible">With a lucky guess.</b>');
     // Then nobody can say either that there were too few of them, or draw them.
-    expect(blind).not.toMatch(/class="places"|Next time/);
-    expect(textOf(blind)).toContain('6 ways to hide better');
+    app.answerSheet(looked(past), { marks: null });
+    expect(shown.sheets.at(-1)).toContain('class="level" data-level="possible"');
+    expect(shown.sheets.at(-1)).not.toMatch(/class="places"|Next time/);
+    expect(count(shown.sheets.at(-1)!.match(/<h3 class="tipshead">To hide better<\/h3><ul class="tips">(.*?)<\/ul>/)![1], '<li>')).toBe(6);
   });
+});
+
+describe('the public record below the card', () => {
+  /** Each line: what happened, when, and who can be read from it. */
+  const lines = (html: string) => [...html.split('Public record</h2>')[1].matchAll(/<div class="coin">.*?<b class="num">(.*?)<\/b><span class="sub parts"><span class="num">(.*?)<\/span>(.*?)<\/span>(?:<span class="clue" data-level="(\w+)">(.*?)<\/span>)?<\/span><\/div>/g)]
+    .map(([, what, , who, level, clue]) => [textOf(what), textOf(who.replace(/<i class="bar".*?<\/i>/g, '▇')).trim(), ...(level ? [level, textOf(clue)] : [])]);
+  const steps: Step[] = [
+    { ...came(6 * DAY, 60), hash: '0xa1' }, came(5 * DAY, 25), buy(4 * DAY, 5, 1_156_000), { ...buy(3 * DAY, 10, 2_000_000), withFee: true },
+    { kind: 'out', at: NOW - 2 * DAY, paid: usdt(7), hash: '0xb2' }, { kind: 'out', at: NOW - DAY, paid: usdt(8), open: true },
+  ];
 
   it('lists what a stranger can find, each with the address that can be read from it, or with when one can', async () => {
     const app = await open();
-    const lines = (steps: Step[]) => [...app.eyePanel(looked(steps), { marks: marks(300), all: true }).split('What a stranger can find</h2>')[1].matchAll(/<div class="coin">(.*?)<\/b>(.*?)<\/div>/g)]
-      .map(([, what, more]) => [textOf(what).trim(), ...[...more.matchAll(/<span>(.*?)<\/span>/g)].map(([, x]) => textOf(x).trim())]);
-    const steps: Step[] = [
-      { ...came(6 * DAY, 60), hash: '0xa1' }, came(5 * DAY, 25), buy(4 * DAY, 5, 1_156_000), { ...buy(3 * DAY, 10, 2_000_000), withFee: true },
-      { kind: 'out', at: NOW - 2 * DAY, paid: usdt(7), hash: '0xb2' }, { kind: 'out', at: NOW - DAY, paid: usdt(8) },
-    ];
+    const see = (past: Step[]) => lines(app.eyePanel(looked(past), { marks: marks(100_000), all: true }));
     app.writeNote('0xa1', { kind: 'deposit', of: 'x', at: NOW - 6 * DAY });
     app.writeNote('0xb2', { kind: 'open', of: 'x', at: NOW - 2 * DAY, to: '0x1234567890123456789012345678901234567890' });
-    expect(lines(steps)).toEqual([
+    expect(see(steps).map((x) => x.slice(0, 2))).toEqual([
       ['8 USDT paid out', 'If it went to an ordinary address, that address shows too'],
       ['7 USDT paid out', 'To 0x1234…7890'],
-      ['10 USDT → 2,000,000 PEPE', 'With fee', 'Trader'],
-      ['5 USDT → 1,156,000 PEPE', 'Trader'],
+      ['10 USDT → 2,000,000 PEPE', 'With feeTrader ▇'],
+      ['5 USDT → 1,156,000 PEPE', 'Trader ▇'],
       ['25 USDT put into AnomaPay', 'If it came from an ordinary address, that address shows too'],
       ['60 USDT put into AnomaPay', 'From 0xabab…c1d2'],
     ]);
     // Pretend money comes from nowhere in particular, and says so above the list.
     app.state.practice = {} as never;
-    expect(lines([came(DAY, 25)])).toEqual([['25 USDT put into AnomaPay', 'From 0x1234…5678']]);
-    expect(lines([{ kind: 'out', at: NOW - DAY, paid: usdt(8) }])).toEqual([['8 USDT paid out', '']]);
+    expect(see([came(DAY, 25)])).toEqual([['25 USDT put into AnomaPay', 'From 0x1234…5678']]);
+    expect(app.eyePanel(looked([came(DAY, 25)]), { marks: marks(300) })).toContain('Practice never reaches the public record.');
+    expect(see([{ kind: 'out', at: NOW - DAY, paid: usdt(8) }])).toEqual([['8 USDT paid out', '']]);
+  });
+
+  it('shows the newest three, and the rest on demand', async () => {
+    const app = await open();
+    const few = app.eyePanel(looked(steps), { marks: marks(300) });
+    expect([lines(few).length, textOf(few.match(/data-do="traces">(.*?)<\/button>/)![1])]).toEqual([3, 'Show 3 more']);
+    expect(app.eyePanel(looked(steps.slice(0, 3)), { marks: marks(300) })).not.toContain('data-do="traces"');
+    expect([lines(app.openPanel(looked(steps), {}, [])).length, lines(app.openPanel(looked(steps), { all: true }, [])).length]).toEqual([3, 6]);
+  });
+
+  it('says of an older trade what gives it away, too, where that is known', async () => {
+    const app = await open();
+    // Bought ten minutes after the money came in, and once more a week later.
+    const past = [came(9 * DAY, 60), buy(9 * DAY - 10 * MIN, 5, 1_156_000), buy(DAY, 5, 1_100_000)];
+    expect(lines(app.eyePanel(looked(past), { marks: marks(3000) }))).toEqual([['5 USDT → 1,100,000 PEPE', 'Trader ▇'], ['5 USDT → 1,156,000 PEPE', 'Trader ▇', 'easy', '10 minutes after the deposit'], ['60 USDT put into AnomaPay', expect.any(String)]]);
+    // Before the others are counted nothing is said of any of them.
+    expect(app.eyePanel(looked(past), {})).not.toContain('class="clue"');
   });
 
   it('finds nothing where everything was hidden, and says that instead of that no money has moved, or that it is still loading', async () => {
@@ -197,6 +258,21 @@ describe('the answer to who made it', () => {
     const loading = textOf(app.eyePanel(looked([], [], false), { marks: marks(300) }));
     expect(loading).toContain('Still loading your account from AnomaPay.');
     expect(loading).not.toMatch(/Nothing|No money/);
+  });
+
+  it('is with an ordinary bot everything that was ever done, with one address in every line', async () => {
+    const app = await open();
+    const past: Step[] = [{ ...came(6 * DAY, 60), hash: '0xa1' }, buy(4 * DAY, 5, 1_156_000), { kind: 'in', at: NOW - 2 * DAY, got: usdt(5), open: false }, { kind: 'out', at: NOW - DAY, paid: usdt(8), open: false }];
+    const html = app.openPanel(looked(past), { all: true }, ['<div>PEPE $4.00</div>']);
+    expect(lines(html)).toEqual([
+      ['8 USDT paid out', 'From 0xabab…c1d2'], ['5 USDT came in', 'To 0xabab…c1d2'], ['5 USDT → 1,156,000 PEPE', 'Trader 0xabab…c1d2'], ['60 USDT came in', 'To 0xabab…c1d2'],
+    ]);
+    expect([html.includes('PEPE $4.00'), html.includes('class="bar"')]).toEqual([true, false]);
+    // Here two of the four are nowhere to be seen.
+    expect(lines(app.eyePanel(looked(past), { marks: marks(300) })).map(([what]) => what)).toEqual(['5 USDT → 1,156,000 PEPE', '60 USDT put into AnomaPay']);
+    // Of an account in which nothing has happened yet there is nothing to list. It says why all of it would be in the open.
+    const empty = app.openPanel(looked([], []), {}, []);
+    expect([textOf(empty), empty.includes('class="coin"')]).toEqual(['An ordinary bot trades from your wallet address. So everyone can see your balance, your coins and every trade.', false]);
   });
 });
 
@@ -226,7 +302,7 @@ describe('what a stranger will make of a step, before the yes', () => {
     expect([count(f.html, 'data-do="explain"'), f.found, f.better]).toEqual([1, { level: 'easy', unsure: ['in'] }, undefined]);
     f.explain();
     expect(shown.sheets).toHaveLength(1);
-    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.Next timeWait a while after you add money\. Once is enough, not before every trade\.Also/s);
+    expect(sheetText()).toMatch(/^Could a stranger link this to you\?Yes, easily\..*The money went in only 10 minutes ago\. If your money came from another AnomaPay account, a stranger cannot see that it came in\.Next timeWait a while after a deposit\. Once is enough, not before every trade\.Also/s);
     // The way back is drawn only where it has more than one step.
     expect(shown.sheets[0]).not.toContain('class="line way"');
     const far = (await ahead([came(4 * DAY, 60), buy(4 * DAY - 9 * MIN, 5, 1_156_000)], { plan: { kind: 'trade', paid: pepe(1_156_000), got: usdt(5.2) } }))!;
@@ -286,7 +362,8 @@ describe('looking the last trade up', () => {
     expect([count(asked, 'id="lookup"'), asked.indexOf('id="lookup"') > asked.indexOf('7 USDT →'), asked.indexOf('id="lookup"') < asked.indexOf('5 USDT →')]).toEqual([1, true, true]);
     expect(textOf(asked)).toContain('so it learns which one you looked at');
     expect(textOf(row({ search: { hash: two, is: 'clean' } }))).toContain('Your deposit address is not in it');
-    expect(textOf(row({ search: { hash: two, is: 'found' } }))).toContain('Your deposit address is in it');
+    expect(textOf(row({ search: { hash: two, is: 'found' } }))).toMatch(/Your address is in this record.*Please stop trading here/);
+    expect(row({ search: { hash: two, is: 'found' } })).toContain('data-do="report"');
     expect(row({ search: { hash: two, is: 'clean' } })).not.toContain('id="lookup"');
     // It did not come off: try again. And an answer about the trade before says nothing about this one.
     expect(row({ search: { hash: two, is: 'failed' } })).toContain('id="lookup"');

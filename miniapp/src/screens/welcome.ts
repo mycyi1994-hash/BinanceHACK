@@ -2,11 +2,12 @@
 // on this phone cannot be had right now.
 import { EXAMPLE_ADDRESS, shortAddress } from '../../../src/core/format';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { layable, twice } from '../pair';
 import { botWatches, linkQuietly, newAccount, notWatched, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
 import { state, t } from '../state';
 import { closeApp, inTelegram, telegramUser } from '../telegram';
 import { Trouble } from '../trouble';
-import { blank, coin, disc, esc, group, icon, kv, logo, paper, pill, remark, sentences, steps, topRow } from '../ui';
+import { esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
 import { restore, words } from './backup';
 import { home, toPractice } from './home';
 import { type Way, message } from './message';
@@ -29,15 +30,23 @@ function first(): void {
   const w = t().welcome;
   // A bot that was started for practice only has no real accounts.
   const real = state.me?.mode !== 'practice';
-  // On one side of the record a coin that everybody knows, on the other what is left of it to see.
+  // The same trade twice. The address lies in the open for a moment, and then the glass goes over it.
+  const [p, r] = [t().paper, t().receipt];
+  const rows: Array<[string, string]> = [[p.paid, '3 USDT'], [p.got, '742,500 PEPE']];
+  const address = shortAddress(EXAMPLE_ADDRESS);
+  const both = twice([
+    { head: [p.cap, p.anyone], rows, who: `<span class="cover open num" role="img" aria-label="${p.hidden}">${address}</span>`, name: r.here },
+    { head: [r.asOrdinary, p.anyone], rows, who: open(address), name: r.ordinary },
+  ]);
   const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
-    <div class="hero draw">${disc(coin('PEPE'), 'known')}${blank('hidden')}${paper([[t().paper.paid, '3 USDT'], [t().paper.got, '742,500 PEPE'], [t().paper.trader, `<span class="cover open num" role="img" aria-label="${t().paper.hidden}">${shortAddress(EXAMPLE_ADDRESS)}</span>`]])}</div>
-    <h1 class="slogan">${w.head}</h1><p class="sub">${w.sub}</p>
-    <div class="foot">${real ? pill('open', w.open) + openNote() : ''}${pill('try', w.tryIt, real ? 'soft' : 'main')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
+    <div class="hero">${both}</div>
+    <h1 class="slogan">${w.head}</h1><p class="sub">${sentences(w.sub)}</p>
+    <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() : ''}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
   page.on('lang', () => {
     setLang(state.lang === 'ko' ? 'en' : 'ko');
     redraw();
   });
+  layable(page);
   page.on('try', () => toPractice(page));
   page.on('words', () => go(restore()));
   page.on('open', async () => {

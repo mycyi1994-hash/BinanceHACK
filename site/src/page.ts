@@ -6,13 +6,14 @@ import { POPULAR } from '../../src/bot/choosing';
 import { WORDS } from '../../src/bot/texts';
 import { type Coin, type Shelf, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
-import type { Crowd } from '../../src/core/crowd';
+import { type Mark, crowdOf } from '../../src/core/crowd';
+import { EXAMPLE_ADDRESS, shortAddress } from '../../src/core/format';
 import { type Level, stepsIn } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { SOURCE } from '../../src/core/places';
 import { PRACTICE_FEE } from '../../src/core/practice';
 import { DEFAULT_RULES } from '../../src/core/rules';
-import { type Step, type Verdict, follow } from '../../src/core/trail';
+import { type Step, type Verdict, company, follow } from '../../src/core/trail';
 import { look } from './look';
 import { message } from './message';
 import { SITE } from './texts';
@@ -61,8 +62,10 @@ export const EXAMPLE_SLIP = { time: '18:42:07', paid: '3 USDT', got: '742,500 PE
 /** One entry of the public record: a page of black glass, with a bar where a name would be. */
 export const slip = (lang: Lang, s: Slip): string => {
   const w = SITE[lang].paper;
-  const rows = [kv(w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`), kv(w.paid, esc(s.paid)), kv(w.got, esc(s.got)), kv(w.trader, barOf(w.hidden))];
-  return bound(`<div class="paper draw"><div class="cap"><span>${w.cap}</span><span>${w.anyone}</span></div>${rows.join('')}</div>`);
+  const rows = [kv(w.time, `${esc(s.time)}<small>${esc(s.note)}</small>`), kv(w.paid, esc(s.paid)), kv(w.got, esc(s.got))].join('');
+  // Behind it the same trade as an ordinary bot leaves it. All that is different looks out below: who it was.
+  const page = (name: string, who: string, as = '') => `<div class="paper${as}"><div class="same"${as && ' aria-hidden="true"'}><div class="cap"><span>${w.cap}</span><span>${w.anyone}</span></div>${rows}</div><div class="apart"><span><span>${w.trader}</span><span>${name}</span></span>${who}</div></div>`;
+  return bound(`<div class="twice draw" data-at="0">${page('', barOf(w.hidden))}${page(w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`, ' naked')}</div>`);
 };
 
 /** It stays at the top. Once the buttons of the first screen are out of sight, it has them too: see `past` in main.ts. */
@@ -89,17 +92,18 @@ const hero = (lang: Lang, bot: Bot): string => {
   <div class="out">
     <div class="say-it">
       <h1>${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}</h1>
+      <div class="sametrade">${slip(lang, { ...EXAMPLE_SLIP, note: w.hero.example })}<p class="told"><b>${w.hero.out}</b></p></div>
       <p class="lead">${w.hero.sub}</p>
       <div class="ways">${ways(lang, bot)}</div>
       ${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}
     </div>
     <div class="slot">
-      <p class="told"><b id="outcap">${w.hero.out}</b><small class="small sub" id="outnote">${w.hero.outNote}</small></p>
+      <p class="told"><b id="outcap">${w.hero.out}</b><small class="small sub" id="outnote"></small></p>
       <div class="slips" id="slips">${slip(lang, { ...EXAMPLE_SLIP, note: w.hero.example })}</div>
     </div>
   </div>
   <div class="in" id="in">
-    <div class="wall" aria-hidden="true">${discOf()}${discOf(frog)}</div>
+    <div class="wall" aria-hidden="true">${discOf(frog)}</div>
     <div class="coins" aria-hidden="true">${['TSLAB', 'WBNB'].map((s) => discOf(coin(s, lang).emoji)).join('')}</div>
     <div class="in-top"><p class="own" id="own">${w.hero.own}</p>${eyes(lang, 'eyes')}</div>
     <section class="chat" id="try" aria-label="${w.chat.label}">
@@ -123,11 +127,15 @@ const WAITS = [1, 10, 60, 360, 1440, 4320, 10080];
 const DEPOSIT = 100;
 /** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
 const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
-/** The hidden records on BNB Chain as counted on 2026-12-22, for when no public node answers. */
-const COUNTED: Crowd = { total: 11_659, day: 18, week: 280 };
+/** The hidden records that others had added on BNB Chain by 2026-12-22, 20:00 UTC, within each of those waits. For when no public node answers. */
+const COUNTED = { day: 18, week: 280, within: [0, 0, 0, 5, 18, 159, 280] };
 
-/** About how many records other people add in that time, going by the last day and the last week. */
-const othersIn = (minutes: number, c: Crowd): number => Math.round(minutes <= 1440 ? (c.day * minutes) / 1440 : c.day + ((c.week - c.day) * (minutes - 1440)) / 8640);
+/** The same up to now, counted as the bot counts them. A share of the week would not do: most of a week can come on one day. */
+const othersIn = (wait: number, marks?: Mark[]): number | undefined => {
+  if (!marks) return COUNTED.within[wait];
+  const now = marks.at(-1)!.at;
+  return company(marks, now - WAITS[wait] * 60_000, now, []);
+};
 
 /** The colours that light leaves on a rim of black glass. */
 const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
@@ -148,16 +156,16 @@ function crowd(made: number, each: number, label: string): string {
 }
 
 /** Everything in that section that changes when the slider or the amount moves. */
-export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
+export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
   const w = SITE[lang].hide;
-  const c = counted ?? COUNTED;
-  const others = othersIn(WAITS[wait], c);
+  const c = marks ? crowdOf(marks) : COUNTED;
+  const others = othersIn(wait, marks);
   const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
   const trade: Step = { kind: 'trade', at: WAITS[wait] * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size] } };
   const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => others) };
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
-  const made = stepsIn(others);
+  const made = stepsIn(others ?? 0);
   const each = Math.max(1, Math.ceil(made / 900));
   const text = w.dots(made, each);
   return {
@@ -165,7 +173,7 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
     say: bound(`<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`),
     dots: bound(text),
     crowd: crowd(made, each, text),
-    counted: bound((counted ? w.counted : w.older)(many(c.day), many(c.week))),
+    counted: bound((marks ? w.counted : w.older)(many(c.day), many(c.week))),
     waited: bound(w.waits[wait]),
   };
 }
@@ -175,8 +183,8 @@ export function hiding(lang: Lang, wait: number, size: number, counted?: Crowd):
  * below may jump.
  */
 const unseen = (texts: string[], tag = 'div') => [...new Set(texts)].map((x) => `<${tag}>${x}</${tag}>`).join('');
-export function rooms(lang: Lang, counted?: Crowd): { verdict: string; dots: string } {
-  const all = WAITS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, counted)));
+export function rooms(lang: Lang, marks?: Mark[]): { verdict: string; dots: string } {
+  const all = WAITS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, marks)));
   return { verdict: unseen(all.map((h) => h.say)), dots: unseen(all.map((h) => h.dots)) };
 }
 const place = (id: string, now: string, room: string) => `<div class="place"><div id="${id}">${now}</div><div class="room" id="${id}-room" aria-hidden="true">${room}</div></div>`;
@@ -304,9 +312,9 @@ const first = (lang: Lang): string => {
 // ---------- limits, questions, the end ----------
 
 /** How few they are, in the number of the last seven days. */
-export const fewOthers = (lang: Lang, counted?: Crowd): string => {
+export const fewOthers = (lang: Lang, marks?: Mark[]): string => {
   const w = SITE[lang].limits;
-  return bound((counted ? w.few : w.fewThen)(stepsIn((counted ?? COUNTED).week).toLocaleString('en-US')));
+  return bound((marks ? w.few : w.fewThen)(stepsIn((marks ? crowdOf(marks) : COUNTED).week).toLocaleString('en-US')));
 };
 
 const limits = (lang: Lang): string => {

@@ -9,7 +9,7 @@ import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { type Look, countFor, marketOf } from '../session';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
-import { coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
@@ -40,8 +40,6 @@ export function trade(first: Side, wanted?: string): Screen {
       turn(to);
     };
     page.el('side').addEventListener('click', (e) => over((e.target as HTMLElement).closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined));
-    // The arrows between the two panels do the same: what was got is now given.
-    page.on('flip', () => over(side === 'buy' ? 'sell' : 'buy'));
   };
   const draw = () => withLook(top, enter, attach);
 
@@ -100,7 +98,7 @@ export function trade(first: Side, wanted?: string): Screen {
       `${top()}<h1 class="quiet">${buying ? t().buy : t().sell}</h1>${entryHtml(entry, {
         title: buying ? t().review.pays : t().review.sells,
         token: buying ? cash : chosen,
-        get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<button id="flip" class="flip" aria-label="${w.flip}">${icon('swap', 22, 2.4)}</button>`,
+        get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<span class="flip">${icon('down', 20, 2.6)}</span>`,
         next: w.see,
         nothing: { text: w.noCash, act: t().created.addMoney },
       })}`,
@@ -164,8 +162,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     if (!m) return `<span class="sub">${t().coin.noPrice}</span>`;
     return `<b>$${price(m.price)}</b><span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
   };
-  const row = (c: Coin): string =>
-    `<button class="coin${c.symbol === now ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${c.symbol === now ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}</b><span class="sub">${esc(c.shelf === 'stock' ? c.symbol : c.name)}</span></span><span class="r num">${figures(c)}</span></button>`;
+  const row = (c: Coin): string => choice(c, c.symbol === now, esc(c.shelf === 'stock' ? c.symbol : c.name), figures(c));
   // Both languages and the ticker are searched, whichever language the screen is in.
   const names = (c: Coin) => [c.symbol, c.short, coinLabel(c), c.name, coinOf(c.symbol, 'en').name, coinOf(c.symbol, 'ko').name].map((x) => x.toLowerCase());
   let pause: ReturnType<typeof setTimeout> | undefined;
