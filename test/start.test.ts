@@ -25,7 +25,7 @@ let telegram: Server;
 let calls: Array<{ method: string; body: any }>;
 /** What people wrote. Telegram hands it out again and again until the bot has confirmed it. */
 let waiting: any[];
-/** Refusals that come before the next answer to this method. */
+/** Refusals that come before the next answer to this method, or to this method for one chat: `sendMessage 42`. */
 let refusals: Record<string, Array<[status: number, description: string]>>;
 /** How long Telegram takes for a message. */
 let slow: number;
@@ -42,7 +42,7 @@ beforeEach(async () => {
     const body = text ? JSON.parse(text) : {};
     calls.push({ method, body });
     const say = (status: number, answer: object) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
-    const no = refusals[method]?.shift();
+    const no = (refusals[`${method} ${body.chat_id}`] ?? refusals[method])?.shift();
     if (no) return say(no[0], { ok: false, error_code: no[0], description: no[1] });
     if (method === 'getMe') return say(200, { ok: true, result: { id: 1, is_bot: true, first_name: 'Played', username: 'played_bot' } });
     if (method === 'getUpdates') {
@@ -377,6 +377,16 @@ describe('a day in its life', { timeout: 30_000 }, () => {
       next.run.kill('SIGTERM');
       expect(await next.over).toBe(0);
       expect(kept().unsaid).toBeUndefined();
+    });
+
+    it('is no matter for whoever runs it when Telegram does not take it at first', async () => {
+      known({ account });
+      refusals['sendMessage 42'] = [[502, 'Bad Gateway']];
+      const bot = start({ ...live, OPERATOR_CHAT_ID: '77' });
+      await unwatch(await addressOf(bot));
+      expect(await until(() => /could not be delivered yet/.test(bot.out)), bot.out).toBe(true);
+      await new Promise((ok) => setTimeout(ok, 300));
+      expect(heard(77).filter((said) => /could not be delivered/.test(said))).toEqual([]);
     });
 
     it('comes without anybody asking for it, once', async () => {

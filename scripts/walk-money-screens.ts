@@ -2397,10 +2397,13 @@ const acts: Record<string, () => Promise<void>> = {
       const air: number = await full.evaluate(`(() => { const at = (s) => document.querySelector('.front ' + s).getBoundingClientRect(); return Math.round(at('#total').top - at('.name').bottom); })()`);
       if (air > 60) seen.push(`${air} px of nothing in the card`);
       await full.locator('[data-do=buy]').first().click();
-      await full.locator('[data-key="5"]').click();
-      await inWindow(full, '#see');
+      // What is wrong with an amount is said in that button, too.
+      for (const amount of ['5', '99999', '1,5']) {
+        await full.locator('#amount').fill(amount);
+        await inWindow(full, '#see');
+      }
     }
-    check('letters twice as large: the button for the next step is in the window, in an empty account and below the number pad', !seen.length, seen.join(', '));
+    check('letters twice as large: the button for the next step is in the window, in an empty account and below the number pad, whatever it says', !seen.length, seen.join(', '));
 
     // The web view of an Android phone draws every letter larger, and leaves all lengths as they are.
     const p = await stage.phone(newOne(), { lang: 'en' });

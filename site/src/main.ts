@@ -149,10 +149,8 @@ function showFilm(play: boolean): void {
   document.body.append(cinema);
   cinema.showModal();
   const video = cinema.querySelector('video')!;
-  // Which one is meant stands in the page. Safari shows it only to whoever has asked for subtitles everywhere, unless it is told.
-  const subtitles = () => [...video.querySelectorAll('track')].forEach((t) => (t.track.mode = t.default ? 'showing' : 'disabled'));
-  subtitles();
-  video.addEventListener('loadedmetadata', subtitles, { once: true });
+  // Which subtitles are meant stands in the page. Safari shows them only to whoever has asked for subtitles everywhere, unless it is told once the film is there.
+  video.addEventListener('loadedmetadata', () => [...video.querySelectorAll('track')].forEach((t) => (t.track.mode = t.default ? 'showing' : 'disabled')), { once: true });
   if (play) void video.play().catch(() => undefined);
 }
 
