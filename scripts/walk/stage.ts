@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, parseAbi, stringToHex } from 'viem';
+import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, parseAbi } from 'viem';
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
@@ -18,29 +18,21 @@ import { Sealer, Store } from '../../src/bot/store.js';
 import { haveOf } from '../../src/bot/under-way.js';
 import type { ViewKeys } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
-import { NETWORK, SNAPSHOT, chainOf, numberOf, tokenCalled } from '../../src/core/config.js';
+import { SNAPSHOT, numberOf, tokenCalled } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
 import { signInitData, signLogin } from '../../test/telegram-signs.js';
+import { type AnomaPayWorld, PRICES, anomaPaySays, chain, tokenAt, units } from './anomapay.js';
 import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
 import { IPHONE } from './iphone.js';
-import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
-import { HiddenRecords, type Request, START, recordsIn } from './records.js';
-import { slipOf } from './seal.js';
+import { HiddenRecords, START } from './records.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 import { engine, inChromium, inWebkit, opened } from './windows.js';
 
 export const ROOT = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
 const TOKEN = '123456:made-up-token-for-a-local-walk';
-export const chain = chainOf(SNAPSHOT, NETWORK);
-const tokenAt = (address: string) => chain.tokens.find((t) => t.address.toLowerCase() === address.toLowerCase())!;
-const units = (n: number, decimals: number) => BigInt(Math.round(n * 1e6)) * 10n ** BigInt(decimals - 6);
-
-/** Stand-in prices with their change over a day and over the last hour. Of a coin that hardly anybody trades the source does not name the latter. 1 USDT buys 250,000 PEPE. */
-const PRICES: Record<string, [price: number, day: number, hour?: number]> = {
-  PEPE: [0.000004, 6.7, 0.8], TSLAB: [421.1, -1.2, 0.3], FLOKI: [0.0000512, 3.1, -0.4], NVDAB: [181.4, 0.8, 0.1], WBNB: [871.2, 1.4, -0.2], $BANANA: [0.0121, 12.4, 2.1], TUT: [0.0187, -7.9],
-};
+export { chain, goThrough } from './anomapay.js';
 
 type Some = [symbol: string, amount: string];
 /** What BNB Chain says about an address that somebody looks up on the web page. */
@@ -53,33 +45,7 @@ export interface Known {
 }
 
 /** What one phone finds outside. Each phone in a walk has its own, so several can walk at once. */
-export interface World {
-  /** How the requests end that AnomaPay is asked about from now on. */
-  outcome: 'completed' | 'failed' | 'pending';
-  /** Makes the price move: 0.9 means 10% worse. */
-  rate: number;
-  expiryIn: number;
-  /** The true time. The clock of a phone can be a different one (see `clock` in Look). */
-  now: () => number;
-  /** Why a request has failed, as AnomaPay says it. */
-  why: string;
-  /** Stages AnomaPay reports before the outcome, used up one per question. */
-  stages: string[];
-  /** AnomaPay refuses this region. */
-  blocked: boolean;
-  /** AnomaPay's server for settings and payments is in trouble. The one that the records are read from is another, and answers. */
-  unwell: boolean;
-  /** And the other way round: the one that the records are read from is in trouble. */
-  unread: boolean;
-  /** AnomaPay is asked too much at the moment, and turns away what it is handed. */
-  crowded: boolean;
-  /** What AnomaPay takes for each request (USDT), and on top of that for each hidden record in it. */
-  fee: number;
-  perRecord: number;
-  /** AnomaPay names its fee only for a request that the account has signed. */
-  insists: boolean;
-  /** What AnomaPay says about its coins and contracts. */
-  settings: unknown;
+export interface World extends AnomaPayWorld {
   /** What has become of a price since: 0.8 means that the coin has lost a fifth. */
   moved: Record<string, number>;
   /** Neither the price source nor any chain node answers. */
@@ -88,13 +54,8 @@ export interface World {
   forgetful: boolean;
   /** What the price source and the chain nodes are asked with these words in it (small letters) is answered only then. */
   late: Array<[words: string, then: Promise<unknown>]>;
-  /** AnomaPay takes what it is handed, but its answer to that never arrives: nothing comes, or the line breaks. */
-  cut: false | 'silent' | 'broken';
   /** The bot is being started anew: its host answers in its place. */
   away: boolean;
-  /** The hidden accounts, and every request the phone has handed over. */
-  records: HiddenRecords;
-  submitted: Request[];
   /** What was sent along with every transaction that a chain node is asked for. */
   written: string;
   /** What the chain node says about the ordinary deposit address, and the signed transactions it was handed. */
@@ -103,12 +64,8 @@ export interface World {
   crowd: typeof COUNTED;
   /** Whom one can look up: small letters. Whoever is not in here has never been seen. */
   known: Record<string, Known>;
-  /** `usable`: questions about the fee that AnomaPay could have carried out as they were. */
-  asked: { quotes: number; fees: number; durations: number; usable: number };
-  quotedAmounts: bigint[];
   /** The refusals that the walk has arranged here: "503 https://…". The browser writes about them a moment later, and that is no error of the page. */
   refused: Set<string>;
-  errors: string[];
   /** Every request a phone in it has sent, whoever it went to, and the keys that phone has kept. */
   requests: string[];
   keys: Set<string>;
@@ -116,16 +73,9 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], offers: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
-}
-/** What AnomaPay has taken goes through, whether or not a phone is still asking. */
-export function goThrough(world: World): void {
-  for (const r of world.submitted.filter((x) => !x.end)) {
-    r.end = 'completed';
-    world.deposit.token -= world.records.finish(r, world.now());
-  }
 }
 
 // ---------- the page: the real app, with two lines changed ----------
@@ -160,61 +110,17 @@ const answer = (route: any, data: unknown, status = 200) => route.fulfill({ stat
 const refuse = (world: World, route: any, error: string, status: number) => (world.refused.add(`${status} ${route.request().url()}`), answer(route, { error }, status));
 const word = (n: bigint): Hex => `0x${n.toString(16).padStart(64, '0')}`;
 
-/** AnomaPay's transaction server and indexer. */
+/** AnomaPay's two servers. */
 async function anomaPay(world: World, route: any): Promise<unknown> {
   const req = route.request();
   const url = new URL(req.url());
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-  if (world.unread && url.host.startsWith('galileo.')) return refuse(world, route, 'Service Unavailable', 503);
-  if (url.pathname === '/walk') return answer(route, await world.records.meet(url.searchParams.get('account')!));
-  if (url.host.startsWith('galileo.')) {
-    const said = await world.records.says(url.pathname, req.headers()['x-discovery-key'] ?? null, req.method() === 'POST' ? req.postDataJSON() : undefined);
-    return said ? answer(route, said) : refuse(world, route, 'Unauthorized', 401);
-  }
-  if (world.blocked) return refuse(world, route, 'Unavailable For Legal Reasons', 451);
-  if (world.unwell) return refuse(world, route, 'Service Unavailable', 503);
-  if (url.pathname === '/configuration/all') return answer(route, world.settings);
-  if (url.pathname === '/swap/bsc/quote') {
-    world.asked.quotes++;
-    const sell = tokenAt(url.searchParams.get('sell_token')!);
-    const buy = tokenAt(url.searchParams.get('buy_token')!);
-    const asked = BigInt(url.searchParams.get('sell_amount')!);
-    world.quotedAmounts.push(asked);
-    const amount = Number(asked) / 10 ** sell.decimals;
-    const price = (symbol: string) => (symbol === 'USDT' ? 1 : (PRICES[symbol]?.[0] ?? 1));
-    const buyAmount = units(((amount * price(sell.symbol)) / price(buy.symbol)) * world.rate, buy.decimals);
-    return answer(route, { quotes: [{ provider: 'bebop', buyAmount: buyAmount.toString(), minBuyAmount: ((buyAmount * 99n) / 100n).toString(), expiry: Math.floor(world.now() / 1000) + world.expiryIn, approvalTarget: `0x${'3'.repeat(40)}`, tx: { to: `0x${'4'.repeat(40)}`, data: '0x123456', value: '0' } }] });
-  }
-  if (url.pathname === '/transactions/bsc/estimate-duration') return world.asked.durations++, answer(route, { estimatedTotalSeconds: 45 });
-  if (url.pathname === '/transactions/bsc/estimate-fee') {
-    world.asked.fees++;
-    const { feeToken, transaction } = JSON.parse(req.postData() ?? '{}');
-    const usable = judge(fromWire(transaction)) === 'passes';
-    if (usable) world.asked.usable++;
-    else if (world.insists) return answer(route, { error: 'the owner has not signed this' }, 400);
-    const t = tokenAt(feeToken);
-    const fee = world.fee + world.perRecord * recordsIn(transaction);
-    return answer(route, { baseFee: units(t.symbol === 'USDT' ? fee : fee / (PRICES[t.symbol]?.[0] ?? 1), t.decimals).toString(), percentageFee: '0' });
-  }
-  if (url.pathname === '/transactions/bsc' && req.method() === 'POST') {
-    if (world.crowded) return refuse(world, route, 'Too Many Requests', 429);
-    const body = JSON.parse(req.postData() ?? '{}');
-    const request = fromWire(body);
-    const wrong = judge(request) === 'passes' ? (outOfTime(request, world.now()) ?? world.records.wrongWith(body, world.submitted.filter((r) => !r.end))) : 'the owner has not signed this';
-    if (wrong) return world.errors.push(`AnomaPay would refuse this: ${wrong}`), answer(route, { error: wrong }, 400);
-    const id = `req-${world.submitted.length + 1}`;
-    world.submitted.push({ id, hash: keccak256(stringToHex(id)), body });
-    return world.cut ? (world.cut === 'broken' ? route.abort('connectionreset') : undefined) : answer(route, { requestId: id });
-  }
-  if (url.pathname.startsWith('/transactions/receipt/')) return answer(route, slipOf(chain.protocolAdapterAddress, world.records.made(url.pathname.split('/').at(-1)!)));
-  const request = world.submitted.find((r) => url.pathname === `/transactions/${r.id}`);
-  if (request) {
-    if (!request.end && world.stages.length) return answer(route, { status: world.stages.shift() });
-    if (!request.end && world.outcome === 'completed') goThrough(world);
-    if (!request.end && world.outcome === 'failed') request.end = 'failed';
-    return answer(route, request.end === 'completed' ? { status: 'completed', transactionHash: request.hash } : request.end === 'failed' ? { status: 'failed', error: world.why } : { status: 'pending' });
-  }
-  return answer(route, { error: 'no stand-in' }, 404);
+  if (url.pathname === '/walk' && !world.unread) return answer(route, await world.records.meet(url.searchParams.get('account')!));
+  const said = await anomaPaySays(world, { method: req.method(), url, key: req.headers()['x-discovery-key'] ?? null, body: req.postData() ?? undefined });
+  if (said === 'silent') return undefined;
+  if (said === 'broken') return route.abort('connectionreset');
+  if (said.arranged) world.refused.add(`${said.status} ${req.url()}`);
+  return answer(route, said.data, said.status);
 }
 
 const HEAD = 100_000_000;
@@ -340,6 +246,8 @@ export interface Look {
   clock?: number;
   /** The ways that Safari has and Chromium has not, see iphone.ts. */
   iphone?: true;
+  /** The app takes this browser for one of those that end a line after any mark, and writes what it writes for them (see `cut` in miniapp/src/marks.ts). */
+  tearing?: true;
   /** How long the phone waits for the end of a request, and how often it asks. */
   patience?: { total: number; pause: number };
   /** How Telegram's two storages behave, see telegram-web-app.js. `none`: this is a browser, whatever the address says. */
@@ -387,6 +295,8 @@ export async function openBrowser(args: string[] = []) {
       // What a walk runs in the page has come through tsx, which marks every function that has a name with this.
       await ctx.addInitScript({ content: 'globalThis.__name ??= (f) => f;' });
       if (o.iphone) await ctx.addInitScript({ content: IPHONE });
+      // It finds out by how high these signs come out in a box without any width.
+      if (o.tearing) await ctx.addInitScript({ content: `{ const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight'); Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { get() { return get.call(this) * (this.textContent === '0,0→' ? 3 : 1); } }); }` });
       const page = await ctx.newPage();
       opened(page);
       page.setDefaultTimeout(30_000);
