@@ -27,6 +27,7 @@ import { IPHONE } from './iphone.js';
 import { fromWire, judge, outOfTime } from './judge.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, type Request, START, recordsIn } from './records.js';
+import { slipOf } from './seal.js';
 import { TELLS_KEYS, wholeOf } from './secrets.js';
 import { engine, inChromium, inWebkit, opened } from './windows.js';
 
@@ -60,6 +61,8 @@ export interface World {
   expiryIn: number;
   /** The true time. The clock of a phone can be a different one (see `clock` in Look). */
   now: () => number;
+  /** Why a request has failed, as AnomaPay says it. */
+  why: string;
   /** Stages AnomaPay reports before the outcome, used up one per question. */
   stages: string[];
   /** AnomaPay refuses this region. */
@@ -85,8 +88,8 @@ export interface World {
   forgetful: boolean;
   /** What the price source and the chain nodes are asked with these words in it (small letters) is answered only then. */
   late: Array<[words: string, then: Promise<unknown>]>;
-  /** AnomaPay takes what it is handed, but its answer to that never arrives. */
-  cut: boolean;
+  /** AnomaPay takes what it is handed, but its answer to that never arrives: nothing comes, or the line breaks. */
+  cut: false | 'silent' | 'broken';
   /** The bot is being started anew: its host answers in its place. */
   away: boolean;
   /** The hidden accounts, and every request the phone has handed over. */
@@ -113,7 +116,7 @@ export interface World {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
+    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -201,15 +204,15 @@ async function anomaPay(world: World, route: any): Promise<unknown> {
     if (wrong) return world.errors.push(`AnomaPay would refuse this: ${wrong}`), answer(route, { error: wrong }, 400);
     const id = `req-${world.submitted.length + 1}`;
     world.submitted.push({ id, hash: keccak256(stringToHex(id)), body });
-    return world.cut ? undefined : answer(route, { requestId: id });
+    return world.cut ? (world.cut === 'broken' ? route.abort('connectionreset') : undefined) : answer(route, { requestId: id });
   }
-  if (url.pathname.startsWith('/transactions/receipt/')) return answer(route, { status: 'success' });
+  if (url.pathname.startsWith('/transactions/receipt/')) return answer(route, slipOf(chain.protocolAdapterAddress, world.records.made(url.pathname.split('/').at(-1)!)));
   const request = world.submitted.find((r) => url.pathname === `/transactions/${r.id}`);
   if (request) {
     if (!request.end && world.stages.length) return answer(route, { status: world.stages.shift() });
     if (!request.end && world.outcome === 'completed') goThrough(world);
     if (!request.end && world.outcome === 'failed') request.end = 'failed';
-    return answer(route, request.end === 'completed' ? { status: 'completed', transactionHash: request.hash } : request.end === 'failed' ? { status: 'failed', error: 'slippage too high' } : { status: 'pending' });
+    return answer(route, request.end === 'completed' ? { status: 'completed', transactionHash: request.hash } : request.end === 'failed' ? { status: 'failed', error: world.why } : { status: 'pending' });
   }
   return answer(route, { error: 'no stand-in' }, 404);
 }
@@ -266,7 +269,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   const held = (address: string, symbol: string, block: number): bigint => {
     const token = tokenCalled(chain, symbol);
     // Everybody's money in AnomaPay lies at one address, that of the phones in this world among it.
-    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !known(address)) return units(lying(symbol, world.records.sumOf(token)), token.decimals);
+    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !known(address)) return units(lying(symbol, world.records.sumOf(token), ((HEAD - block) * 0.45) / 3600, world.crowd), token.decimals);
     return token ? life(address).coin(token.address, block) : life(address).bnb(block);
   };
   const one = (r: { id: number; method: string; params: any[] }) => {
@@ -286,7 +289,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
             return callData.startsWith('0x0f28c97d') ? word(BigInt(timeOf(block)))
               : callData.startsWith('0x4d2301cc') ? word(held(whom, 'BNB', block))
               : callData.startsWith('0x70a08231') ? word(held(whom, tokenAt(target).symbol, block))
-              // The only other question to a contract is how many hidden records there are.
+              // The only other question of a phone to a contract is how many hidden records there are.
               : word(BigInt(countedAgo(((HEAD - block) * 0.45) / 3600, world.crowd)));
           })],
         })
@@ -408,7 +411,7 @@ export async function openBrowser(args: string[] = []) {
 export const inPages = process.env.SIGN_IN === 'browser';
 
 /** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings; `helper: false` is a bot that pays nobody's network fee. */
-export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; counted?: number[]; helper?: false } = {}) {
+export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; helper?: false } = {}) {
   await initSdkNode();
   const vite = await createServer({
     ...o.vite,
@@ -431,8 +434,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   let counting: number | undefined;
   const engine = new Engine({
     store, sealer, chain, mode: 'live', appUrl: `http://localhost:${ports.web}`, now,
-    // How many hours ago it has counted the others.
-    crowd: { get marks() { return marksAgo(now(), o.counted ?? [168, 24, 12, 2, 1.5, 1, 0.5, 0], counting === undefined ? undefined : haveOf(store.user(counting))); } },
+    crowd: { get marks() { return marksAgo(now(), counting === undefined ? undefined : haveOf(store.user(counting))); } },
     lookUp: async (hash, mine) => (lookedUp.push([hash, ...mine]), false),
     prices: { prices: async (symbols: string[]) => Object.fromEntries(symbols.map((s) => [s, s === 'USDT' ? 1 : (PRICES[s]?.[0] ?? 1)])) },
   });
@@ -441,7 +443,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
   const apiServer = webServer(phoneServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
-    tell: post, say: (id, reply) => post(id, [reply]), botName: () => 'AnomaEASYbot', onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
+    tell: post, say: async (id, reply) => (post(id, [reply]), true), botName: () => 'AnomaEASYbot', onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
   }));
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);

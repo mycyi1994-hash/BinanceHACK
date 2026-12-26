@@ -4,11 +4,13 @@
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import { costOfSold } from '../core/history.js';
 import { holdingsOf } from '../core/ledger.js';
+import type { Stand } from '../core/stages.js';
 import { type Step, lastTrade, missingIn, remember, sideOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
-import type { Ordering } from './ordering.js';
-import type { Going, Stand, UserRecord } from './records.js';
-import { BELOW, type Reply, type Word } from './reply.js';
+import type { Done } from './done.js';
+import { below, press } from './presses.js';
+import type { Going, UserRecord } from './records.js';
+import type { Reply, Word } from './reply.js';
 import { CLOCKS_MS, type UnderWay, pastOf } from './under-way.js';
 
 /** The phone is about to say itself how its step ended, and shows it there. This long the chat waits for that. */
@@ -16,11 +18,11 @@ const PHONE_FIRST_MS = 15_000;
 /** A step nobody has announced: the phone may only be late with its word. */
 const UNASKED_MS = 2 * 60_000;
 
-export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: UnderWay) {
+export function chainNews(desk: Desk, { done, receiptButtons }: Done, way: UnderWay) {
   const { clock, coin, hasAccount, pricesOf, screen, some, store, words } = desk;
 
   /** What happened to the money stays in the chat: the menu comes below it. */
-  const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: `${BELOW}menu` }];
+  const menuBelow = (u: UserRecord) => [{ text: words(u).b.menu, data: below(press.menu) }];
 
   /**
    * What there is to say about a step the chain has shown. `announced`: the phone has told of it. `before`: what the account did until then.
@@ -32,12 +34,12 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     if (step.kind === 'in') {
       const counted = u.positions.some((p) => p.symbol === got.symbol && p.cost > 0);
       if (got.symbol !== CASH_SYMBOL) return { text: w.arrivedCoin(some(u, got), isNameless(got.symbol) ? 'nothing' : counted ? 'price' : 'name'), buttons: [menuBelow(u)], quiet: true };
-      return { text: w.arrived(got.amount, u.cash, first, announced), buttons: [[{ text: w.b.waitCrowd, data: `${BELOW}wait`, style: 'primary' }], [{ text: w.b.buy, data: `${BELOW}buy` }]] };
+      return { text: w.arrived(got.amount, u.cash, first, announced), buttons: [[{ text: w.b.waitCrowd, data: below(press.wait()), style: 'primary' }], [{ text: w.b.buy, data: below(press.buy()) }]] };
     }
-    const wallet = screen('');
+    const wallet = screen();
     if (step.kind === 'out') {
       if (announced) return { text: w.sentOut(some(u, paid), step.open === true), buttons: [menuBelow(u)], quiet: true };
-      return { text: w.leftUnasked(some(u, paid), store.wasOff(step.at)), buttons: [...(wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' as const }]] : []), [{ text: w.b.wasMe, data: `${BELOW}wasme` }]], quiet: false };
+      return { text: w.leftUnasked(some(u, paid), store.wasOff(step.at)), buttons: [...(wallet ? [[{ text: w.b.wallet, webApp: wallet, style: 'primary' as const }]] : []), [{ text: w.b.wasMe, data: below(press.wasMe) }]], quiet: false };
     }
     const side = sideOf(step);
     if (side === 'sell' && got.symbol !== CASH_SYMBOL) return { text: w.swapped({ paid: some(u, paid), got: some(u, got) }, store.wasOff(step.at)), buttons: receiptButtons(u, step.hash, true), quiet: false };
@@ -56,7 +58,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
   const cardOf = (g: Going | undefined, from: Stand | undefined) => (g?.order && from === 'handed' ? { replaces: g.order } : {});
 
   /** Whose step this is, and whether it is time to speak of it. */
-  function claim(u: UserRecord, s: Step): { g?: Going; wait?: boolean } {
+  function whose(u: UserRecord, s: Step): { g?: Going; wait?: boolean } {
     const g = way.announced(u, s);
     const age = clock() - s.at;
     if (g) return { g, wait: (g.state === 'handed' || g.state === 'going') && !g.order && s.kind !== 'in' && age < PHONE_FIRST_MS };
@@ -72,7 +74,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     const older = fresh.filter((s) => s.at < u.account!.createdAt - CLOCKS_MS && !way.announced(u, s));
     if (older.length) store.update(u.id, (x) => (x.trail = remember(x.trail, ...older)));
     return fresh.filter((s) => !older.includes(s)).flatMap((s) => {
-      const { g, wait } = claim(u, s);
+      const { g, wait } = whose(u, s);
       if (wait) return [];
       const past = pastOf(u);
       // Of a deposit the phone has told already, and nobody has heard of it here yet.
@@ -105,13 +107,13 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     const money = seen[CASH_SYMBOL] ?? 0;
     const positions = holdingsOf(u.positions, seen, steps, (s) => prices[s]);
     if (u.syncedAt === undefined || u.cash !== money || JSON.stringify(u.positions) !== JSON.stringify(positions)) store.update(userId, (x) => Object.assign(x, { cash: money, positions }));
-    // Only how fresh the picture is: not worth writing everything to the disk for.
-    u.syncedAt = clock();
+    // Only how fresh the picture is.
+    store.touch(userId, (x) => (x.syncedAt = clock()));
 
     const w = words(u);
     const news = hearSteps(u, steps);
     for (const { g, from, minutes } of way.giveUp(u)) {
-      news.push({ text: w.lost(nameOf(u, g), minutes, !!g.paid && !g.got), buttons: [[{ text: w.b.balance, data: `${BELOW}bal` }, ...menuBelow(u)]], ...cardOf(g, from) });
+      news.push({ text: w.lost(nameOf(u, g), minutes, !!g.paid && !g.got), buttons: [[{ text: w.b.balance, data: below(press.balance) }, ...menuBelow(u)]], ...cardOf(g, from) });
     }
     return news;
   }
@@ -134,7 +136,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
       return [];
     }
     const w = words(u);
-    const webApp = screen('?screen=deposit');
+    const webApp = screen({ place: 'deposit' });
     return [{ userId, about: 'deposit', told, reply: { text: w.waiting(waiting), buttons: webApp ? [[{ text: w.b.moveIn, webApp, style: 'success' }]] : undefined } }];
   }
 

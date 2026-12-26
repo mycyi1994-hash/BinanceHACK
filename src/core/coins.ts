@@ -1,12 +1,13 @@
 // How each listed coin is shown to people: a small picture, a short name used next to amounts, a
 // full name, and the shelf it stands on. AnomaPay's own list decides what can be traded; a coin
 // that is not described here still works and is shown by its symbol.
-import type { ChainSettings, TokenInfo } from './config.js';
-import { CASH_SYMBOL, isNameless, tradableTokens } from './config.js';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, isNameless, tradableTokens } from './config.js';
 import { amount, cash, shortAddress } from './format.js';
 import type { Lang } from './lang.js';
 
 export type Shelf = 'meme' | 'stock' | 'coin' | 'cash';
+/** Those that people choose from. */
+export const SHELVES = ['meme', 'stock', 'coin'] as const satisfies readonly Shelf[];
 
 interface Look {
   emoji: string;
@@ -17,6 +18,8 @@ interface Look {
   ko?: string;
   /** Goes by its name, as every stock does: few people know what this ticker stands for. */
   named?: true;
+  /** One token of a stock stands for so many shares, where that is not one. Its contract says so, and `npm run check:chain` asks it. */
+  shares?: number;
 }
 
 const LOOKS: Record<string, Look> = {
@@ -51,7 +54,7 @@ const LOOKS: Record<string, Look> = {
   SPCXB: { emoji: '🚀', shelf: 'stock', name: 'SpaceX', ko: '스페이스X' },
   CRCLB: { emoji: '⭕', shelf: 'stock', name: 'Circle', ko: '서클' },
   MUB: { emoji: '🧠', shelf: 'stock', name: 'Micron', ko: '마이크론' },
-  SNDKB: { emoji: '💾', shelf: 'stock', name: 'Sandisk', ko: '샌디스크' },
+  SNDKB: { emoji: '💾', shelf: 'stock', name: 'Sandisk', ko: '샌디스크', shares: 8 },
   MSTRB: { emoji: '🟠', shelf: 'stock', name: 'Strategy', ko: '스트래티지' },
   GMEB: { emoji: '🕹️', shelf: 'stock', name: 'GameStop', ko: '게임스탑' },
   BNCB: { emoji: '🏦', shelf: 'stock', name: 'CEA Industries', ko: 'CEA 인더스트리' },
@@ -64,22 +67,24 @@ export interface Coin {
   short: string;
   name: string;
   named: boolean;
+  /** Of a stock: so many shares one token stands for. */
+  shares: number;
 }
 
 export function coinOf(symbol: string, lang: Lang = 'en', token?: TokenInfo): Coin {
-  if (isNameless(symbol)) return { symbol, emoji: '🪙', shelf: 'coin', short: shortAddress(symbol), name: lang === 'ko' ? '목록에 없는 코인' : 'a coin that is not on the list', named: false };
+  if (isNameless(symbol)) return { symbol, emoji: '🪙', shelf: 'coin', short: shortAddress(symbol), name: lang === 'ko' ? '목록에 없는 코인' : 'a coin that is not on the list', named: false, shares: 1 };
   const look = Object.hasOwn(LOOKS, symbol) ? LOOKS[symbol] : undefined;
   const short = look?.short ?? symbol;
   const name = (lang === 'ko' ? look?.ko : undefined) ?? look?.name ?? token?.name ?? symbol;
   const shelf = look?.shelf ?? (token?.kind === 'bstock' ? 'stock' : 'coin');
-  return { symbol, emoji: look?.emoji ?? '🪙', shelf, short, name, named: look?.named ?? shelf === 'stock' };
+  return { symbol, emoji: look?.emoji ?? '🪙', shelf, short, name, named: look?.named ?? shelf === 'stock', shares: look?.shares ?? 1 };
 }
 
 /** What a button or a list row calls the coin: stocks and gold by their name, everything else by its ticker. */
 export const coinLabel = (c: Coin): string => (c.named ? c.name : c.short);
 
 /** "10 USDT", "1,063,000 PEPE". Of a coin that goes by its contract nobody here knows how much it is. */
-export const quantity = (n: number, c: Coin): string => (isNameless(c.symbol) ? `${c.name} (${c.short})` : `${c.symbol === CASH_SYMBOL ? cash(n) : amount(n)} ${c.short}`);
+export const quantity = (n: number, c: Coin, name = c.short): string => (isNameless(c.symbol) ? `${c.name} (${c.short})` : `${c.symbol === CASH_SYMBOL ? cash(n) : amount(n)} ${name}`);
 
 /** Everything that can be bought, shelf by shelf, in the order of the table above. */
 export function shelfOf(chain: ChainSettings, shelf: Shelf, lang: Lang = 'en'): Coin[] {

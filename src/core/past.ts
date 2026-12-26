@@ -5,7 +5,7 @@
 // the rest: what there is more of has come in, and what there is less of was fetched by somebody who
 // had been allowed to, like those who carry out a swap that its owner has only signed.
 import { type ChainSettings, type Leg, type TokenInfo, isNameless, numberOf } from './config.js';
-import { BNB_OF, MULTICALL, type Question, TIME, apart, balanceAt, together, word } from './nodes.js';
+import { A_DAY, BNB_OF, MULTICALL, type NodeCall, TIME, apart, balanceAt, together, word } from './nodes.js';
 
 /** One transaction, as far as money of this address moved in it. */
 export interface Deed {
@@ -37,14 +37,13 @@ const LAST = 3;
 const NAMED = 3;
 /** From this block on there is Multicall3, which tells the time and everything that lies somewhere in one answer. */
 const MULTICALL_SINCE = 15_921_452;
-/** About a day, and about half a minute: one block comes every 0.45 seconds. */
-const A_DAY = 192_000;
+/** About half a minute. */
 const A_MOMENT = 64;
 /** So many stretches with different ends are followed at a time. */
 const AT_ONCE = 8;
 
 const hex = (n: number): string => `0x${n.toString(16)}`;
-export type Ask = (questions: Question[]) => Promise<unknown[]>;
+export type Ask = (questions: NodeCall[]) => Promise<unknown[]>;
 
 // ---------- what lay there ----------
 
@@ -54,7 +53,7 @@ export interface State {
   at: number;
   units: Map<TokenInfo, bigint>;
 }
-export const stateAt = (me: string, coins: TokenInfo[], block: number | 'latest'): Question => ({
+export const stateAt = (me: string, coins: TokenInfo[], block: number | 'latest'): NodeCall => ({
   method: 'eth_call',
   params: [{ to: MULTICALL, data: together([[MULTICALL, TIME], [MULTICALL, BNB_OF + word(me)], ...coins.map((t) => balanceAt(t.address, me))]) }, block === 'latest' ? block : hex(block)],
 });
@@ -174,7 +173,7 @@ function sentIn(answer: unknown, me: string, block: number): Transaction[] {
 // ---------- all of it ----------
 
 /** `now`: what lies there at the newest block. `sent`: how many transactions were sent from there until now. */
-export async function pastOf(me: string, chain: ChainSettings, now: State, sent: number, ask: Ask): Promise<Past> {
+export async function pastAt(me: string, chain: ChainSettings, now: State, sent: number, ask: Ask): Promise<Past> {
   const head = now.block;
   const changed = (was: number, is: number) => was !== is;
   /** How many transactions had been sent by which block, as far as that was asked. */
@@ -189,7 +188,7 @@ export async function pastOf(me: string, chain: ChainSettings, now: State, sent:
   /** What a coin that is on no list calls itself, and how it counts. */
   const strange = new Map<string, Promise<{ name?: string; decimals: number }>>();
   const askName = async (contract: string) => {
-    const call = (data: string): Question => ({ method: 'eth_call', params: [{ to: contract, data }, 'latest'] });
+    const call = (data: string): NodeCall => ({ method: 'eth_call', params: [{ to: contract, data }, 'latest'] });
     const [symbol, decimals] = await ask([call('0x95d89b41'), call('0x313ce567')]).catch(() => []);
     return Number(decimals) <= 36 ? { name: nameOf(textIn(symbol), chain), decimals: Number(decimals) } : { decimals: 0 };
   };

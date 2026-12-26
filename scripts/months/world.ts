@@ -27,6 +27,8 @@ interface Rec {
   blob: string;
   hash: string;
   at: number;
+  /** The marks it leaves on the chain: when it is made, and once it is used up. */
+  mark: string;
   tag: string;
 }
 /** A hidden account as the chain knows it. Amounts as numbers: nothing here is about the last digit. */

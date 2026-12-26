@@ -2,72 +2,21 @@
 // person, a note for this phone's own records, and word to the bot. All of it is worked out from
 // the step itself, so it is the same whether the app stayed open, was closed in between, or found
 // the outcome on the chain.
-import { type Leg, CASH_SYMBOL } from '../../src/core/config';
-import { shortAddress, tailOf } from '../../src/core/format';
+import { CASH_SYMBOL } from '../../src/core/config';
+import { tailOf } from '../../src/core/format';
 import { textOf } from '../../src/core/html';
+import type { SAID } from '../../src/core/stages';
+import { moneyMovedIn } from './arrivals';
+import { balancesChanged } from './balance-now';
 import { ask, insist, saidNo } from './bot';
 import { ago } from './clock';
-import type { Job, What } from './job';
+import type { Job } from './job';
+import { askBot, botWatches } from './link';
 import { log } from './log';
 import { writeNote } from './notes';
-import { askBot, balancesChanged, botWatches, moneyMovedIn } from './session';
-import { state, t } from './state';
+import { state } from './state';
+import { givenOf, isUnclear } from './step-words';
 import { Trouble, isTrouble, raw, reassure } from './trouble';
-import { coin, label, leg, small } from './ui';
-
-const nameOf = (l: Leg) => label(coin(l.symbol));
-
-/** What is given in a step, and so also the coin its fee is paid in. */
-export const givenOf = (w: What): Leg => ('paid' in w ? w.paid : w.kind === 'send' ? w.sent : w.amount);
-
-/** "10 USDT → 0.0114 BNB": what is given, and what comes of it. */
-export const dealOf = (w: What): string => {
-  const given = leg(givenOf(w).amount, givenOf(w).symbol);
-  if ('paid' in w) return `${given} → ${leg(w.got.amount, w.got.symbol)}`;
-  return w.kind === 'send' ? `${given} → ${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}` : given;
-};
-
-/** "Buying PEPE" */
-export function titleOf(w: What): string {
-  const p = t().progress;
-  switch (w.kind) {
-    case 'buy': return p.buying(nameOf(w.got));
-    case 'sell': return p.selling(nameOf(w.paid));
-    case 'add': return p.adding;
-    case 'send': return p.sending(nameOf(w.sent));
-  }
-}
-
-/** It may have gone out all the same, or may still do so. */
-export const isUnclear = (error: unknown): boolean => isTrouble(error, 'lateMaybe', 'oneOfTwo');
-/** Whether the same is offered once more. An order that AnomaPay had and turned down is over for the chat too. And what may have gone out must not go out twice. */
-export const mayRepeat = ({ order, accepted, end }: Job): boolean => !(order && accepted) && !(end && !end.ok && isUnclear(end.error));
-
-/** "PEPE was not bought" */
-export function failedOf(w: What, error?: unknown): string {
-  const f = t().failed;
-  if (isUnclear(error)) return f.unclear(nameOf(givenOf(w)));
-  switch (w.kind) {
-    case 'buy': return f.buy(nameOf(w.got));
-    case 'sell': return f.sell(nameOf(w.paid));
-    case 'add': return f.add;
-    case 'send': return f.send(nameOf(w.sent));
-  }
-}
-
-/** "Bought PEPE", for one line at the top of the screen. How much it was is not said there: the person may have covered their amounts. */
-export function saidOf(w: What): string {
-  const r = t().records;
-  switch (w.kind) {
-    case 'buy': return r.bought(nameOf(w.got));
-    case 'sell': return r.sold(nameOf(w.paid));
-    case 'add': return r.came(nameOf(w.amount));
-    case 'send': return r.went(nameOf(w.sent));
-  }
-}
-
-/** The fee as people read it. Adding money costs nothing. */
-export const feeOf = (j: Pick<Job, 'what' | 'fee'>): string | undefined => (j.fee === undefined || j.what.kind === 'add' ? undefined : small(j.fee, givenOf(j.what).symbol));
 
 // ---------- word to the bot ----------
 
@@ -85,7 +34,7 @@ function shownBy({ what: w, fee }: Job) {
 
 /** Which step it is, how long ago it began, whose account it belongs to, and what the chain will show of it. */
 const wordOf = (j: Job) => ({ id: j.id, of: tailOf(j.account ?? ''), ago: ago(j.startedAt), ...shownBy(j) });
-const tell = (j: Job, word: { state: 'handed' | 'going' | 'unknown' | 'done' | 'failed'; hash?: string; reason?: string; arrived?: boolean }) =>
+const tell = (j: Job, word: { state: (typeof SAID)[number]; hash?: string; reason?: string; arrived?: boolean }) =>
   ask(j.order ? orderPath(j.order, '/result') : '/api/sync', { ...wordOf(j), ...word });
 
 /** So long the bot may stay silent about an order, and each single question (milliseconds). The price that was approved does not last longer. */
@@ -110,7 +59,7 @@ export const triedHere = (order: string): boolean => unused.has(order);
  * away only once. So it is not traded twice, by two devices or two presses, and not after it was
  * cancelled in the chat.
  */
-export async function claim(j: Job): Promise<void> {
+export async function claimOrder(j: Job): Promise<void> {
   const order = j.order!;
   try {
     // The bot may not have heard that earlier tries of this page came to nothing.

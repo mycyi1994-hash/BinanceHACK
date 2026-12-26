@@ -12,8 +12,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { type ChainSettings, CASH_SYMBOL, tradableTokens } from '../core/config.js';
 import { plain } from '../core/format.js';
-import type { Intent } from '../core/orders.js';
 import { TOPICS, type Topic, isTopic } from '../core/questions.js';
+import type { Intent } from '../core/wishes.js';
 
 const MODEL = 'claude-opus-5-6';
 const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules', 'alerts', 'plans', 'tokens', 'help', 'question', 'none'] as const;

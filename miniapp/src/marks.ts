@@ -99,8 +99,8 @@ export const bound = (html: string): string =>
     return tag + (tears() ? cut(whole) : whole);
   });
 
-/** The claim, with a word in it that is struck out. Drawn in pieces, it would be read out in pieces. */
-export const claim = (html: string, className = ''): string => `<h1${className && ` class="${className}"`} aria-label="${esc(textOf(html))}">${html}</h1>`;
+/** The slogan, with a word in it that is struck out. Drawn in pieces, it would be read out in pieces. */
+export const slogan = (html: string, className = ''): string => `<h1${className && ` class="${className}"`} aria-label="${esc(textOf(html))}">${html}</h1>`;
 
 /** What only shows the way on is drawn finer than what says something. */
 const FINE: Icon[] = ['chev', 'dn', 'out'];

@@ -35,7 +35,7 @@ const now = Date.now();
 const hash = (n: number) => `0x${String(n).padStart(64, '0')}` as const;
 const past: Step[] = [
   // Put in long enough ago to be well hidden by now, as somebody is who waits once.
-  { kind: 'in', at: now - 10 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
+  { kind: 'in', at: now - 30 * DAY, got: { symbol: 'USDT', amount: 60 }, hash: hash(1) },
   { kind: 'trade', at: now - 2 * DAY, paid: { symbol: 'USDT', amount: 3.75 }, got: { symbol: 'PEPE', amount: 1_000_000 }, hash: hash(2) },
   { kind: 'trade', at: now - DAY / 2, paid: { symbol: 'USDT', amount: 5.03 }, got: { symbol: 'TSLAB', amount: 0.0119 }, hash: hash(3) },
 ];
@@ -49,8 +49,6 @@ async function enter(world: World, look: Look, first?: (p: any) => Promise<unkno
   await p.waitForTimeout(2_400);
   await first?.(p);
   await p.locator('#open').click();
-  await p.locator('.stampmark').waitFor();
-  await p.locator('#words').click();
   await p.locator('#show').click();
   const words: string[] = await p.locator('.words li span').allInnerTexts();
   await p.locator('#wrote').click();
@@ -60,9 +58,13 @@ async function enter(world: World, look: Look, first?: (p: any) => Promise<unkno
     await p.locator(`.choices [data-with="${words[asked - 1]}"]`).click();
     await p.waitForTimeout(450);
   }
-  await p.locator('.stampmark').waitFor();
-  await p.locator('#home').click();
-  await p.locator('[data-do=coin]').first().waitFor();
+  // With the words written down, putting money in comes next. Here there is some already.
+  await p.locator('.qr').waitFor();
+  await p.locator('#back').click();
+  await p.locator('[data-do=buy], #else').first().waitFor();
+  // The word that the words were right lies over the top of the screen for a moment.
+  await p.waitForFunction("!document.querySelector('#toast')?.textContent");
+  await p.waitForTimeout(400);
   return p;
 }
 /** The screen has come to rest, and shows the example address in the place of the made-up one. */
@@ -72,7 +74,8 @@ const settled = async (p: any) => {
 };
 /** Up to the last look before the yes. */
 const lastLook = async (p: any, side: 'buy' | 'sell', chip: number) => {
-  await p.locator(`[data-do=${side}]`).click();
+  // Whoever has not traded yet finds one next step there, in the place of the four ways on.
+  await p.locator(`[data-do=${side}], #else`).first().click();
   await p.locator(`.chip[data-n="${chip}"]`).click();
   await p.locator('#see').click();
   await p.locator('#approve:not([disabled])').waitFor();
@@ -106,7 +109,7 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.context().close();
 }
 
-/** The same order minutes after the deposit and a week later, and between them how a stranger would go from a sale back to the address. */
+/** The same order minutes after the deposit and four weeks later, and between them how a stranger would go from a sale back to the address. */
 async function warned(): Promise<Buffer[]> {
   const came = (ago: number): Step => ({ kind: 'in', at: now - ago, got: { symbol: 'USDT', amount: 100 }, hash: hash(1) });
   const bought: Step = { kind: 'trade', at: now - 2 * DAY + 11 * 60_000, paid: { symbol: 'USDT', amount: 10.03 }, withFee: true, got: { symbol: 'PEPE', amount: 2_475_000 }, hash: hash(2) };
@@ -129,11 +132,12 @@ async function warned(): Promise<Buffer[]> {
       await p.locator('[data-do=explain]').click();
       await p.locator('.sheet .way').waitFor();
     }),
-    look([came(8 * DAY)], [['USDT', '100']], async (p) => {
-      // Without the bot nobody has counted the others yet. Who looks at the other side asks for it.
-      await p.locator('#eyes [data-at="1"]').click();
-      await p.locator('[data-do=answer]').waitFor();
-      await p.locator('#eyes [data-at="0"]').click();
+    look([came(28 * DAY)], [['USDT', '100']], async (p) => {
+      // Without the bot nobody has counted the others yet. Whoever asks how well hidden they would be now has them counted.
+      await p.locator('#stand').click();
+      await p.locator('.sheet [data-do=counted]').first().waitFor();
+      await p.locator('#closesheet').click();
+      await p.locator('.over').waitFor({ state: 'detached' });
       await lastLook(p, 'buy', 10);
     }),
   ]);
@@ -152,11 +156,11 @@ async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>
     await p.setViewportSize({ width: PIECE.width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
     await p.waitForTimeout(300);
     const edge = async (selector: string, side: 'top' | 'bottom') => Math.round(await p.locator(selector).first().evaluate((e: Element, s: 'top' | 'bottom') => e.getBoundingClientRect()[s], side));
-    // Its button stays in sight on every phone. Here it is a phone so low that the button lies right below the fee.
+    // Its button stays in sight on every phone. Here it is a phone so low that the button lies right below the small print.
     // The second time because the foot of a low phone is a lower one.
     if (screen === 'approve')
       for (let i = 0; i < 2; i++) {
-        const over = (await edge('#approve', 'top')) - (await edge('#rows .group', 'bottom')) - 11;
+        const over = (await edge('#approve', 'top')) - (await edge('#rows', 'bottom')) - 11;
         await p.setViewportSize({ width: PIECE.width, height: p.viewportSize().height - over });
         await p.waitForTimeout(300);
       }
@@ -164,7 +168,8 @@ async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>
     if (screen === 'open') await p.addStyleTag({ content: '.hero { visibility: hidden; }' });
     const [from, to] = CUT[screen as keyof typeof CUT];
     const y = await edge(from, 'top');
-    const height = (await edge(to, 'bottom')) + 8 - y;
+    // Right below the card with the address the next line begins.
+    const height = (await edge(to, 'bottom')) + (screen === 'deposit' ? 0 : 8) - y;
     if (height > PIECE.height) console.log(`${lang}-${screen} is ${height} high and will be drawn smaller than the others`);
     cut[`${lang}-${screen}${dark ? '-dark' : ''}`] = await p.screenshot({ clip: { x: 0, y, width: PIECE.width, height } });
     await p.setViewportSize({ width: PIECE.width, height: 844 });
@@ -231,8 +236,9 @@ async function cover(): Promise<void> {
   await css(p, '.say-it .note { visibility: hidden; }');
   await p.locator('#chips button').first().click();
   // Not with the mouse: while the chat is still growing, that scrolls the window until the button stands still.
-  await p.locator('.keys button', { hasText: 'Let a week pass' }).evaluate((e: HTMLElement) => e.click());
-  await p.locator('.keys button', { hasText: 'Let a week pass' }).waitFor({ state: 'detached' });
+  const weeks = p.locator('.keys button', { hasText: /^Let\s(?:a\sweek|\d\sweeks)\spass$/ });
+  await weeks.evaluate((e: HTMLElement) => e.click());
+  await weeks.waitFor({ state: 'detached' });
   await p.locator('.keys .go').evaluate((e: HTMLElement) => e.click());
   await p.locator('#slips > .twice').nth(1).waitFor();
   await p.waitForTimeout(2_200);
@@ -417,7 +423,7 @@ const p = await window_(800, 600, 1);
 for (const [name, png] of cut.flatMap((c) => Object.entries(c))) writeFileSync(`${SHOTS}/${name}.webp`, await toWebp(p, png));
 await Promise.all([
   sections(), cover(),
-  three('2-too-soon-a-week-later', [['Too soon:<br>it warns you', 'naked', soon], ['How a stranger<br>would find you', 'night', found], ['A week later:<br>well hidden', 'mine', later]]),
+  three('2-too-soon-some-weeks-later', [['Too soon:<br>it warns you', 'naked', soon], ['How a stranger<br>would find you', 'night', found], ['Some weeks later:<br>well hidden', 'mine', later]]),
   // The same account three times: as its owner sees it, as everybody else does, and as an ordinary bot would show it to them.
   three('3-three-pairs-of-eyes', [['What you see', 'mine', whole.home!], ['What everyone<br>else sees', 'night', whole.others!], ['What an ordinary<br>bot shows them', 'naked', whole.ordinary!]]),
   way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko'),

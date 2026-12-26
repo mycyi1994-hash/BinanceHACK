@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { coinLabel, coinOf, shelfOf } from '../src/core/coins.js';
 import { CASH_SYMBOL, SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
-import { type Intent, type Question, parseIntent } from '../src/core/orders.js';
+import { parseIntent } from '../src/core/intent.js';
 import type { PlanTime } from '../src/core/schedule.js';
+import type { Intent, Question } from '../src/core/wishes.js';
 
 const chain = chainOf(SNAPSHOT);
 const timeText = (t: PlanTime) => `${t.every}${t.weekday !== undefined ? ` d${t.weekday}` : ''}${t.monthday !== undefined ? ` m${t.monthday}` : ''} ${t.hour}:${String(t.minute).padStart(2, '0')}`;
@@ -615,6 +616,14 @@ describe('how coins are shown', () => {
       ['buy 10 usdt of world liberty financial usd', 'buy USD1 10'],
       ['나스닥 etf를 10달러 사줘', 'buy QQQB 10'],
     ]);
+  });
+});
+
+describe('thousands and millions', () => {
+  it('of dollars are money when the sign stands there, and of anything else they are asked about', () => {
+    for (const [text, spend] of [['buy $1k pepe', '1000'], ['buy $1.5k of pepe', '1500'], ['buy pepe for $2k', '2000'], ['buy $1m pepe', '1000000']]) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'buy', token: { symbol: 'PEPE' }, spend });
+    expect(parseIntent(chain, 'alert bnb above $1k')).toMatchObject({ kind: 'alert', token: { symbol: 'WBNB' }, price: 1000, when: 'above' });
+    expect(parseIntent(chain, 'buy 1k pepe')).toMatchObject({ kind: 'pick', purpose: 'buy', many: 1000 });
   });
 });
 

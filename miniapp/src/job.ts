@@ -10,13 +10,14 @@ import type { Found } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 import { newName } from './bot';
 import { ago, isPast, now } from './clock';
-import { afterwards, claim, failedOf, reportEnd, reportHanding, reportSent, saidOf } from './closing';
+import { afterwards, claimOrder, reportEnd, reportHanding, reportSent } from './closing';
 import { log } from './log';
-import { memory } from './memory';
+import { memory, ofAccount } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
 import { noteOf } from './notes';
 import type { Balances, Done, Progress, SendOptions, Signed, Stage } from './purse';
 import { state, t } from './state';
+import { failedOf, saidOf } from './step-words';
 import { buzz } from './telegram';
 import { Trouble, isTrouble, raw } from './trouble';
 import { icon } from './ui';
@@ -40,12 +41,16 @@ export interface Task {
   fee?: number;
   /** How easily a stranger could tell who made it, as far as that was known when the person said yes. */
   found?: Found;
+  /** Shows all that was said of it then. Missing once the app was closed in between. */
+  explain?: () => void;
   /** Of a sale: what the coins had cost. Missing where that is not known for certain. */
   cost?: number;
   /** The hidden account it is done with. Practice has none. */
   account?: string;
   /** The last look before it, for another try after something went wrong. */
   again?: Screen;
+  /** It repeats an open payment and uses up the same records, so only one of the two can go out: the name of the first one. */
+  repeats?: string;
 }
 
 export interface Job extends Task {
@@ -93,9 +98,11 @@ interface Slip {
   since?: number;
   /** AnomaPay has turned it down. The person hears of that when it is its turn on the screen. */
   refused?: boolean;
+  /** See `Task`. */
+  repeats?: string;
 }
 
-const slipName = (account: string) => `on-its-way-v1-${tailOf(account)}`;
+const slipName = (account: string) => ofAccount('on-its-way', account);
 /** For a browser that keeps nothing: then they are known for as long as the page is open. */
 const unkept = new Map<string, Slip[]>();
 
@@ -122,6 +129,12 @@ export const isNoted = (j: Job): boolean => !j.account || !unkept.has(j.account)
 /** Those of which nobody knows yet how they ended. */
 const openOf = (account: string) => slipsOf(account).filter((s) => !s.refused);
 const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
+
+const whereTo = (to: Destination): string => (to.kind === 'wallet' ? to.address.toLowerCase() : to.payAddress);
+/** The same payment: as much of the same coin to the same address. */
+export const isAlike = (a: What, b: What): boolean => a.kind === 'send' && b.kind === 'send' && a.sent.symbol === b.sent.symbol && a.sent.amount === b.sent.amount && whereTo(a.to) === whereTo(b.to);
+/** The open payment of this account that is just like this one, and the records that it has taken. */
+export const openLike = (what: What): Pick<Slip, 'id' | 'used'> | undefined => (state.wallet ? newestFirst(openOf(state.wallet.payAddress)).find((s) => isAlike(s.what, what)) : undefined);
 
 /** This long another window may still be waiting for the outcome, see `Wallet.patience`. */
 const ELSEWHERE_MS = 6 * 60_000;
@@ -166,6 +179,8 @@ export function watch(page: Page, fn: () => void): void {
   watchers.set(page, fn);
 }
 const changed = () => watchers.forEach((fn, page) => page.live && fn());
+/** Whether a screen that is open shows it. */
+const isShown = () => [...watchers.keys()].some((page) => page.live);
 
 const running = (j: Job | undefined) => Boolean(j && !j.end);
 /** It has ended as far as this window goes, but nobody knows how. */
@@ -212,11 +227,11 @@ export function start(task: Task, run: (step: Progress, options: SendOptions) =>
 async function handing(j: Job, { used, made, fee }: Signed): Promise<void> {
   // Without locks, another window may have come this far since this step began.
   if (j.account && elsewhere(j.account)) throw new Trouble({ code: 'busy' });
-  if (j.account && j.order) await claim(j);
+  if (j.account && j.order) await claimOrder(j);
   j.handed = true;
   j.fee = fee ?? j.fee;
   if (!j.account) return;
-  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, found: j.found, cost: j.cost, at: j.startedAt, used, made });
+  write(j, { id: j.id, what: j.what, order: j.order, fee: j.fee, found: j.found, cost: j.cost, at: j.startedAt, used, made, repeats: j.repeats });
   if (!j.order) reportHanding(j);
 }
 
@@ -262,7 +277,9 @@ function failed(j: Job, error: unknown): void {
   if (pending) j.heard = error.last;
   // What a reason such as "expired" means depends on what was done.
   const known = error instanceof Trouble && error.problem.code === 'failed' ? new Trouble({ ...error.problem, step: j.what.kind }) : error;
-  finish(j, { ok: false, error: known, pending });
+  // Of two that use up the same records this one has come to nothing. The other one may still go out, so the money is not called safe.
+  const first = !pending && j.repeats && openOf(j.account!).some((s) => s.id === j.repeats);
+  finish(j, { ok: false, error: first ? new Trouble({ code: 'thisOneNot' }) : known, pending });
 }
 
 /**
@@ -273,15 +290,18 @@ function finish(j: Job, end: End, shown = false): void {
   if (j.end && !open(j)) return;
   j.end = end;
   if (j.slip && !open(j)) keep(j.account!, j.id);
+  // The one that it has repeated can never go out any more, and nobody needs to hear of that: the money has gone where it should.
+  if (end.ok && j.slip?.repeats) keep(j.account!, j.slip.repeats);
   afterwards(j, shown);
   // An older one, whose outcome turned up while another one is looked at.
   if (current !== j) return;
   lock(false);
   buzz(end.ok ? 'success' : 'error');
+  // A screen that shows this step takes it from here, and may make room for the receipt at once. If there
+  // is none, say it in one line; what did not end well stays on the home screen until it was looked at.
+  const followed = isShown();
   changed();
-  // A screen that shows this step has taken it from here. If there was none, say it in one line;
-  // what did not end well stays on the home screen until it was looked at.
-  if (watchers.size === 0) {
+  if (!followed) {
     toast(end.ok ? `${icon('check', 18, true)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what, end.error));
     if (end.ok) clearJob();
   }
@@ -291,14 +311,14 @@ function finish(j: Job, end: End, shown = false): void {
 
 /** A step as it was written down. Until somebody says how it ended, nobody knows. */
 const jobOf = (slip: Slip, account: string): Job => ({
-  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, cost: slip.cost, account, slip,
+  id: slip.id, what: slip.what, practice: false, order: slip.order, fee: slip.fee, found: slip.found, cost: slip.cost, account, slip, repeats: slip.repeats,
   stage: 'pending', startedAt: slip.at, expect: slip.expect ?? 0, since: slip.since ?? 0, handed: true, accepted: Boolean(slip.requestId), resumed: true,
   end: { ok: false, pending: true, error: new PendingError(slip.requestId ?? '') },
 });
 
-/** What AnomaPay is asked about, and what the steps that began after it have taken: that is not free again if this one has failed. */
+/** What AnomaPay is asked about, and what the other open steps have taken: that is not free again if this one has failed. */
 const asked = (slip: Slip, requestId: string, account: string) => ({
-  ...slip, requestId, held: openOf(account).flatMap((s) => (s.id !== slip.id && s.at > slip.at ? s.used : [])),
+  ...slip, requestId, held: openOf(account).flatMap((s) => (s.id === slip.id ? [] : s.used)),
 });
 
 /**
@@ -385,11 +405,12 @@ export function hear(bal: Balances): void {
   resume();
   const j = current?.slip ? current : undefined;
   const kept = slipsOf(account).find((s) => s.id === j?.id);
+  // Those that nobody looks at come first: what went through is noted then, and tells what has become of the one on the screen.
+  for (const s of slipsOf(account)) if (s.id !== j?.id) judge(jobOf(s, account), s, bal);
   if (j) {
     if (kept) renew(j, kept);
     judge(j, j.slip!, bal);
   }
-  for (const s of slipsOf(account)) judge(jobOf(s, account), s, bal);
   // Another window has seen how it ended, and told of it there.
   if (j && open(j) && !kept) {
     letGo();
@@ -406,7 +427,7 @@ function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
   const kept = slips.some((s) => s.id === slip.id);
   // A payment of everything leaves nothing here by which it could be told from another step that has taken the same.
   const all = went && by && !slip.made.length;
-  const noted = all ? noteOf(by.hash) : undefined;
+  const noted = by && (all || slip.repeats) ? noteOf(by.hash) : undefined;
   const rivals = all && !noted ? slips.filter((s) => s.id !== slip.id && !s.refused && fateOf(s, own).by?.hash === by.hash) : [];
   if (went && (!all || (noted ? noted.step === slip.id : kept && !slip.refused && !rivals.length))) return finish(j, { ok: true, at: by?.at ?? now(), hash: by?.hash }, true);
   // An older one that came to nothing waits for its turn: only the one that is looked at can say so
@@ -419,7 +440,7 @@ function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
     // so does the indexer: it learns of new records and of used ones one after the other.
     if (!noted && !longAgo(by.at)) return;
     rivals.forEach((s) => keep(j.account!, s.id));
-    return finish(j, { ok: false, pending: false, error: new Trouble({ code: rivals.length ? 'oneOfTwo' : 'overtaken' }) });
+    return finish(j, { ok: false, pending: false, error: new Trouble({ code: rivals.length ? 'oneOfTwo' : noted && noted.step === slip.repeats ? 'theFirstWent' : 'overtaken' }) });
   }
   // As long as AnomaPay has it, it can still go through, however long that takes.
   if ((!slip.requestId || j.heard === NOT_KNOWN) && longAgo(slip.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: j.what.kind === 'send' ? 'lateMaybe' : 'vanished' }) });

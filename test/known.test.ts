@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
-import { type PhoneApiOptions, type Question, phoneApi } from '../src/bot/phone-api.js';
+import { type PhoneApiOptions, type PhoneRequest, phoneApi } from '../src/bot/phone-api.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { Watcher } from '../src/bot/watcher.js';
@@ -32,7 +32,7 @@ function setup(o: Partial<PhoneApiOptions> = {}, store = new Store()) {
   const told: string[] = [];
   const api = phoneApi({ engine, store, mode: 'live', tell: (userId, replies) => void told.push(...replies.map((r) => `${userId}: ${r.text}`)), ...o });
   /** The phone asks, with a Korean Telegram around it. */
-  const ask = async (route: string, body: object = {}, q: Partial<Question> = {}) => {
+  const ask = async (route: string, body: object = {}, q: Partial<PhoneRequest> = {}) => {
     const [status, answer] = await api[route]({ userId: HER, body: body as Record<string, unknown>, id: 'x', languageTag: 'ko', zone: 'Asia/Seoul', signedAgo: 0, ...q });
     return { status, body: answer as any };
   };
@@ -167,7 +167,7 @@ describe('being forgotten', () => {
 
   it('starts anew with the digits that connect an account from the browser: the ones from before are gone', async () => {
     const said: string[] = [];
-    const { ask, store, forget } = setup({ say: (userId, reply) => void said.push(`${userId}: ${reply.text}`) });
+    const { ask, store, forget } = setup({ say: async (userId, reply) => !!said.push(`${userId}: ${reply.text}`) });
     const digits = () => /<code>(\d{4})<\/code>/.exec(said.at(-1)!)![1];
     expect((await ask('POST /api/code', {}, { byLogin: true })).status).toBe(200);
     expect(store.user(HER)).toMatchObject({ lang: 'ko', tz: 'Asia/Seoul' });
@@ -193,10 +193,11 @@ describe('being forgotten', () => {
     const waiting = new Promise<void>((ok) => (answer = ok));
     const read = prices.prices.bind(prices);
     prices.prices = async (symbols) => (await waiting, read(symbols));
-    const late = [ask('POST /api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 }), ask('POST /api/practice', { do: 'send', symbol: 'PEPE', amount: 1000 }), engine.approvePractice(HER, card.card!), engine.tick()];
+    const late = [ask('POST /api/practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 }), ask('POST /api/practice', { do: 'send', symbol: 'PEPE', amount: 1000 }), ask('POST /api/order/:id/approve', {}, { id: card.card! }), engine.tick()];
     await forget();
     answer();
-    const [trade, send, , words] = (await Promise.all(late)) as any[];
+    const [trade, send, yes, words] = (await Promise.all(late)) as any[];
+    expect(yes).toMatchObject({ status: 409, body: { error: 'refused' } });
     expect([trade.body, send.body, words]).toEqual([{ error: 'not-practising' }, { error: 'not-practising' }, []]);
     word.told();
     expect(store.users()).toEqual([]);

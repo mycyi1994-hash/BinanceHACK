@@ -6,13 +6,15 @@ import { CASH_SYMBOL } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { lastTrade } from '../core/trail.js';
 import type { Desk } from './desk.js';
+import type { Done } from './done.js';
 import { type Ordering, sameAgain } from './ordering.js';
+import { below, press } from './presses.js';
 import type { Account, Order } from './records.js';
-import { BELOW, type Button, type Reply } from './reply.js';
-import { type UnderWay, type Word, pastOf } from './under-way.js';
+import type { Button, Reply } from './reply.js';
+import { type UnderWay, type PhoneWord, pastOf } from './under-way.js';
 
 /** What the phone says of a step it has the person's yes for. */
-export interface StepWord extends Omit<Word, 'at' | 'order'> {
+export interface StepWord extends Omit<PhoneWord, 'at' | 'order'> {
   /** How long ago it began, in milliseconds. The phone's own clock may be wrong. */
   ago: number;
 }
@@ -28,7 +30,7 @@ export interface OrderWord extends StepWord {
 /** From the yes on the phone until the order is ready to be handed over: the fee is asked for once more, and it is signed. */
 const SIGNING_MS = 2 * 60_000;
 
-export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderWay) {
+export function phoneNews(desk: Desk, { overLimit }: Ordering, { done }: Done, way: UnderWay) {
   const { clock, coin, hasAccount, screen, sealer, store, toDeposit, toMenu, words } = desk;
 
   /**
@@ -56,7 +58,7 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
       x.practising = false;
     });
     const w = words(u);
-    const backup = backedUp ? undefined : screen('?screen=backup');
+    const backup = backedUp ? undefined : screen({ place: 'backup' });
     const isNew = !old && !hadAccount && !backedUp;
     return {
       say: [{
@@ -82,7 +84,7 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
    * what was signed. Where everything is sold, the fee is taken out of it, and the price may have
    * moved since the card was written.
    */
-  const ofOrder = ({ id }: Order, { ago, ...word }: StepWord): Word => ({ ...word, order: id, at: clock() - ago });
+  const ofOrder = ({ id }: Order, { ago, ...word }: StepWord): PhoneWord => ({ ...word, order: id, at: clock() - ago });
   const isFor = ({ side, symbol }: Order, { paid, got }: StepWord) => (side === 'buy' ? paid?.symbol === CASH_SYMBOL && got?.symbol === symbol : paid?.symbol === symbol && got?.symbol === CASH_SYMBOL);
 
   /**
@@ -105,7 +107,7 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
     const over = order.side === 'buy' ? overLimit(u, Number(order.sellAmount), false) : undefined;
     if (over) {
       close('cancelled');
-      return { refused: { text: words(u).noOrder + over, why: over, buttons: [[{ text: words(u).b.changeLimit, data: 'rules' }, ...desk.toMenu(u)]] } };
+      return { refused: { text: words(u).noOrder + over, why: over, buttons: [[{ text: words(u).b.changeLimit, data: press.rules }, ...desk.toMenu(u)]] } };
     }
     return way.hear(u, { ...ofOrder(order, word), state: 'handed' }) ? undefined : 'order-taken';
   }
@@ -135,7 +137,7 @@ export function phoneNews(desk: Desk, { done, overLimit }: Ordering, way: UnderW
     // The card in the chat still asks for an approval until something takes its place.
     const open = from === 'handed';
     const card = open ? { replaces: orderId } : {};
-    const onwards: Button[] = [{ text: w.b.balance, data: `${BELOW}bal` }, { text: w.b.menu, data: `${BELOW}menu` }];
+    const onwards: Button[] = [{ text: w.b.balance, data: below(press.balance) }, { text: w.b.menu, data: below(press.menu) }];
     switch (word.state) {
       case 'unknown':
         return [{ text: w.unknownOutcome(c, order.side, arrived), buttons: [onwards], ...card }];

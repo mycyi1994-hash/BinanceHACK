@@ -2,16 +2,14 @@
 // remembers of its own question, and what it never takes for an order.
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { planButton, timeOf } from '../src/bot/choosing.js';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { WORDS } from '../src/bot/texts.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
-import type { Intent } from '../src/core/orders.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
-import type { PlanTime } from '../src/core/schedule.js';
+import type { Intent } from '../src/core/wishes.js';
 
 const chain = chainOf(SNAPSHOT);
 const PEPE = findToken(chain, 'PEPE')!;
@@ -195,20 +193,6 @@ describe('the bot’s own question', () => {
     expect(said(await press('plan:s:AAVE::w1-2000:p'))).toContain('How much each time?');
     expect(said(await say('7'))).toMatch(/every Monday around 20:00/i);
     expect(store.user(ME).plans).toMatchObject([{ symbol: 'AAVE', amount: 7, every: 'week', weekday: 1, hour: 20 }]);
-  });
-
-  it('and a button can carry any such time: every day, every week, every month', () => {
-    const at = { hour: 9, minute: 5 };
-    const times: PlanTime[] = [
-      { every: 'day', ...at },
-      ...[0, 3, 6].map((weekday): PlanTime => ({ every: 'week', weekday, ...at })),
-      ...[1, 15, 28].map((monthday): PlanTime => ({ every: 'month', monthday, ...at })),
-    ];
-    const codeOf = (time?: PlanTime) => planButton('PEPE', 10, time, 'p').split(':')[4];
-    expect(times.map(codeOf)).toEqual(['d-0905', 'w0-0905', 'w3-0905', 'w6-0905', 'm1-0905', 'm15-0905', 'm28-0905']);
-    expect(times.map((time) => timeOf(codeOf(time)))).toEqual(times);
-    // No button of the bot says any of these.
-    for (const code of [undefined, codeOf(), 'd', 'd-9', 'd0-0900', 'w-0900', 'w7-0900', 'm0-0900', 'm29-0900', 'd-2400', 'd-0960']) expect(timeOf(code), code).toBeUndefined();
   });
 
   it('stops at ten of them, and at twenty alerts, and says which number it was', async () => {

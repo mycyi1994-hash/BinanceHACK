@@ -1,0 +1,142 @@
+// The app and the bot behind it: what the bot says about the person, what it is told, and which account
+// it may watch. The account works without the bot, so nothing here is waited for longer than it has to be.
+import { tailOf } from '../../src/core/format';
+import type { Rules } from '../../src/core/rules';
+import { type No, api, ask, askMe, problemOf } from './bot';
+import { log } from './log';
+import { memory } from './memory';
+import { type Me, state } from './state';
+import { inTelegram, telegramUser, withBot } from './telegram';
+import { Trouble, raw } from './trouble';
+import type { Wallet } from './wallet';
+
+const CHECKED_KEY = 'words-checked-v1';
+const LINKED_KEY = 'linked-v2';
+
+/** Enough to tell this phone's accounts apart, and no address. */
+const tail = (w: Wallet) => tailOf(w.payAddress);
+
+// ---------- what the bot says, and what it is told ----------
+
+let asked = 0;
+let heard = 0;
+/**
+ * Takes over what the bot says about the person. To be called before the question: an answer that
+ * comes after one to a newer question changes nothing any more.
+ */
+function inOrder(): (me: Me) => void {
+  const no = ++asked;
+  return (me) => {
+    if (no < heard) return;
+    heard = no;
+    state.me = me;
+  };
+}
+/** Asks the bot for something, and takes over what it says about the person then. */
+export async function learn(path: string, body?: unknown): Promise<void> {
+  const take = inOrder();
+  take(await askMe(path, body));
+}
+
+/** Asks the bot who this is. Without an answer everything stays as it was. */
+export async function askBot(): Promise<void> {
+  if (withBot) await learn('/api/me');
+}
+
+export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
+export const setCovered = (covered: boolean): Promise<void> => learn('/api/settings', { covered });
+/** A scheduled buy or a price alert is no longer wanted. */
+export const dropPlanned = (id: string): Promise<void> => learn('/api/planned', { drop: id });
+
+/** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
+export const askToBeTold = (order?: string): Promise<void> => learn('/api/wait', { order });
+
+
+// ---------- the 24 words ----------
+
+/** The accounts whose 24 words were checked. Says nothing about the words. */
+const checked = () => (memory.get(CHECKED_KEY) ?? '').split(',').filter(Boolean);
+export const wordsChecked = () => !!state.wallet && checked().includes(tail(state.wallet));
+export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, [...new Set([tail(state.wallet), ...checked()])].join(','));
+
+// ---------- what the bot may watch ----------
+
+/** For each account of this phone the person whose bot was given the view-only keys. `off`: they do not want it to watch. */
+type Links = Record<string, { user: string; off: boolean }>;
+const links = () => (memory.read(LINKED_KEY) ?? {}) as Links;
+const linkOf = (wallet: Wallet) => links()[tail(wallet)];
+const noteLink = (wallet: Wallet, off = false) => memory.write(LINKED_KEY, { ...links(), [tail(wallet)]: { user: telegramUser()?.id ?? '', off } } satisfies Links);
+
+/**
+ * Whether the bot watches this very account for this very person. Where Telegram does not keep the
+ * key, this page may have been opened by somebody else's link. So the bot's word is not enough
+ * there: this phone must have given the keys to that person itself.
+ */
+export function botWatches(): boolean {
+  const { me, wallet } = state;
+  if (!withBot || !wallet || me?.payAddress !== wallet.payAddress) return false;
+  const link = linkOf(wallet);
+  return link ? link.user === telegramUser()?.id : state.kept !== 'browser';
+}
+
+/** The account the bot watches, if it is another one than the one on this phone. */
+export function otherWatched(): string | undefined {
+  const { me, wallet } = state;
+  return me?.hasAccount && me.payAddress && wallet && me.payAddress !== wallet.payAddress ? me.payAddress : undefined;
+}
+
+/** `none`: there is no bot to tell. `other`: it watches another account already, see `otherWatched`. */
+type Link = 'none' | 'linked' | 'other';
+
+/**
+ * In the phone's browser this page may have been opened by somebody else's link, and it would show the account to that
+ * person. So the bot writes four digits into the chat of whoever Telegram has named, and wants to hear them from here.
+ */
+export const needsDigits = withBot && !inTelegram;
+export const askForDigits = (): Promise<unknown> => ask('/api/code', {});
+
+/**
+ * Gives the bot what it needs to watch this account: its two addresses and the view-only keys.
+ * Whoever this Telegram belongs to sees everything that happens in it from then on, so it is only
+ * called where the person was told that before, or has said yes to it. When the bot already watches
+ * another account, nothing is replaced unless `replace` says so. `code`: the digits, see `needsDigits`. Throws when the
+ * bot did not take it.
+ */
+export async function linkBot(replace = false, code?: string): Promise<Link> {
+  const { wallet } = state;
+  if (!withBot || !wallet || state.me?.mode === 'practice') return 'none';
+  // Known already: then this account's keys need not leave the phone just to be refused.
+  if (!replace && otherWatched()) return 'other';
+  const take = inOrder();
+  const { status, data } = await api<No & { payAddress?: string }>('/api/account', { ...wallet.forServer(), replace, code, backedUp: wordsChecked() });
+  const watched = status === 200 ? wallet.payAddress : status === 409 ? data.payAddress : undefined;
+  if (!watched) throw new Trouble(problemOf(status, data));
+  noteLink(wallet);
+  if (state.me) take({ ...state.me, hasAccount: true, payAddress: watched });
+  return status === 200 ? 'linked' : 'other';
+}
+
+/** The same on the side, where nobody waits for it. Whether it worked shows in `botWatches`. */
+export const linkQuietly = (replace = false): Promise<unknown> => linkBot(replace).catch((e) => log(`bot did not take the account: ${raw(e)}`));
+
+export async function unlinkBot(): Promise<void> {
+  const { wallet } = state;
+  await learn('/api/unwatch', {});
+  if (wallet) noteLink(wallet, true);
+}
+export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
+
+/** The bot could watch this account and does not: worth a word, unless the person wants it so. Nothing is given to it without them. */
+export function notWatched(): boolean {
+  const { me, wallet } = state;
+  if (!withBot || !wallet || !me || me.mode === 'practice' || botWatches()) return false;
+  const link = linkOf(wallet);
+  return !(link?.off && link.user === telegramUser()?.id);
+}
+
+/** The account is taken off this phone, and with it what was noted here about its words and its bot. */
+export function dropLink(wallet: Wallet): void {
+  memory.set(CHECKED_KEY, checked().filter((x) => x !== tail(wallet)).join(','));
+  const { [tail(wallet)]: _, ...rest } = links();
+  memory.write(LINKED_KEY, rest);
+}

@@ -5,7 +5,7 @@ import type { UserRecord } from './records.js';
 import { WORDS } from './texts.js';
 
 /** `explains`: this once, a line below says what the cover is for. */
-export function newsFor({ openly, coverTold, lang }: Pick<UserRecord, 'openly' | 'coverTold' | 'lang'>, text: string): { text: string; explains: boolean } {
+export function coveredFor({ openly, coverTold, lang }: Pick<UserRecord, 'openly' | 'coverTold' | 'lang'>, text: string): { text: string; explains: boolean } {
   if (openly) return { text: uncover(text), explains: false };
   const explains = !coverTold && isCovered(text);
   return { text: explains ? `${text}\n\n${WORDS[lang ?? 'en'].covered}` : text, explains };

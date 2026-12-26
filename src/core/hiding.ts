@@ -8,37 +8,35 @@
 /** "Nearly all" of a holding is this share, made a round number that leaves enough for the fee. */
 export const MOST = 0.97;
 
-/** Hidden records an own deposit and an own trade add. Measured on BNB Chain: 1 and 4. */
-export const RECORDS_PER_DEPOSIT = 1;
-export const RECORDS_PER_TRADE = 4;
 /**
- * What other people do there is mostly putting money in and paying one another, hardly ever a trade.
- * Counted over ten days of December 2026: about two records for each such step.
+ * Fewer others than this who could have done it are too few: one of a handful of guesses is right. From this many on, who
+ * have shown since the money came in that they have as much there (see company.ts), the time gives nothing away.
  */
-const RECORDS_PER_STEP = 2;
-export const stepsIn = (records: number): number => Math.round(records / RECORDS_PER_STEP);
-/** From this many records by other people in between, the bot calls it a good moment. */
-export const GOOD_COMPANY = 20;
-/** Fewer than this many are as good as none: a step or two. */
-export const ALONE = 5;
-/** From this many on, the time alone gives nothing away. */
-export const CROWD = 100;
+export const FEW = 10;
+/** From this many on, the bot says that it is better than before: then a stranger is wrong more often than right. */
+export const SOME = 3;
+/**
+ * The public record shows how many hidden records a step has used up, though not whose. So many are rare: whoever has as many
+ * has put money in, or traded, about as often. In a week of December 2026 a step used one 45 times, two 6 times and three once.
+ */
+export const MANY_PIECES = 3;
 /** Two steps within so many minutes are easy to put together, whoever else was there. */
 export const SOON = 30;
 /** And a step so many minutes after a deposit is, when nobody knows whether anybody else was there. */
 const SOON_ALONE = 360;
-/** Fewer others than this who can have had that much are too few: one of a handful of guesses is right. */
-export const FEW = 10;
+/** What a trade is taken to be as long as nobody has said how much it is to be. */
+export const USUAL = 10;
 
 export type Level = 'easy' | 'possible' | 'hard';
 
 /** What ties two steps together, the most telling first. The last two say what stands between them. */
-export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'coin', 'few', 'crowd'] as const;
+export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'pieces', 'coin', 'few', 'crowd'] as const;
 /**
  * `most`: hardly anybody else has so much of it there, and no waiting changes that. `number`: the
- * same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`: hardly anybody
- * else was there in between. `size`: about the same amount. `coin`: only the same coin. `few`: not
- * many others were there, or nobody could count them. `crowd`: many others were.
+ * same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`: nobody else has
+ * shown in between that they have as much. `size`: about the same amount. `pieces`: it used up as
+ * many hidden records as few people have. `coin`: only the same coin.
+ * `few`: not many others have, or nobody could count them. `crowd`: enough others have.
  */
 export type Clue = (typeof CLUES)[number];
 
@@ -50,12 +48,14 @@ export interface Tie {
   clue: Clue;
   /** Minutes between the two steps. */
   minutes: number;
-  /** Hidden records other people added in that time, as far as they could be counted: never more than there were. */
+  /** So many times others have shown in that time that they have as much there, as far as it could be counted. */
   others?: number;
   /** For `number`. */
   part?: Part;
   /** For `most`: so many others can have had that much, at most. */
   able?: number;
+  /** For `pieces`: so many hidden records were used up. */
+  pieces?: number;
 }
 
 /**
@@ -67,12 +67,12 @@ export function mostTie(able: number): Omit<Tie, 'minutes'> | undefined {
   return able < FEW ? { level: able ? 'possible' : 'easy', clue: 'most', able } : undefined;
 }
 
-/** What the time between a step and one with an address gives away. `others`: the hidden records other people added in it, if known. */
+/** What the time between a step and one with an address gives away. `others`: so many times others have shown in it that they have as much, if known. */
 export function timeTie(minutes: number, others?: number): Tie {
   const tie = (level: Level, clue: Clue): Tie => ({ level, clue, minutes, others });
   if (minutes < (others === undefined ? SOON_ALONE : SOON)) return tie('easy', 'soon');
-  if (others !== undefined && others < ALONE) return tie('easy', 'alone');
-  return others === undefined || others < CROWD ? tie('possible', 'few') : tie('hard', 'crowd');
+  if (others === 0) return tie('easy', 'alone');
+  return others === undefined || others < FEW ? tie('possible', 'few') : tie('hard', 'crowd');
 }
 
 /** What leaves the account in a step, in a coin of its own. */
@@ -82,7 +82,7 @@ export interface Given {
   cash?: number;
   /** It is a coin and not cash. */
   coin?: boolean;
-  /** AnomaPay's fee is still in the amount. In the public record the two stand side by side. */
+  /** AnomaPay's fee is still in the amount. The public record shows what was traded without it, and not how much the fee was. */
   withFee?: boolean;
 }
 
@@ -152,7 +152,7 @@ export function asTyped(n: number, coin: boolean, down = false): number {
 }
 
 /** Nearly all of it, as somebody could have typed it, with enough left over for AnomaPay's fee. `cash`: what all of it is worth, if known. */
-export const nearlyAll = (n: number, coin: boolean, cash?: number): number => asTyped(n * (1 - Math.max(0.03, cash ? FEE / cash : 0)), coin, true);
+export const nearlyAll = (n: number, coin: boolean, cash?: number): number => asTyped(n * Math.min(MOST, 1 - (cash ? FEE / cash : 0)), coin, true);
 
 /** What the buttons offer for a buy: a trade of 10 says less about you than one of 13.37. */
 export const ROUND_AMOUNTS = [5, 10, 25, 50] as const;

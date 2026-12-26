@@ -1,10 +1,10 @@
-// How many others there are, and that asking for it does not tell the node whom it is about.
+// How much money lies in AnomaPay and lay there before, and that asking for it does not tell the node
+// whom it is about. What is made of that: company.test.ts.
 import { describe, expect, it } from 'vitest';
+import { company } from '../src/core/company.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader, type Mark, blocksAt, crowdOf, daysFor } from '../src/core/crowd.js';
-import { RECORDS_PER_DEPOSIT, RECORDS_PER_TRADE } from '../src/core/hiding.js';
+import { CrowdReader, type Mark, blocksAt } from '../src/core/crowd.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
-import { type Step, assess, company } from '../src/core/trail.js';
 import { nodes } from './counted.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -96,14 +96,14 @@ describe('the question to a public node', () => {
     expect([await later(30 * HOUR), r.marks]).toEqual([3 * HOUR, undefined]);
   });
 
-  it('names whole steps of the grid only: every half hour for a day, every two hours for a week, every day for five weeks', () => {
+  it('names whole steps of the grid only: every half hour for a day, every two hours for a week, every six hours for five weeks', () => {
     const blocks = blocksAt(HEAD);
     expect(blocks).toEqual([...blocks].sort((a, b) => a - b));
     expect(blocks.every((b) => b % 4_000 === 0)).toBe(true);
     const gaps = blocks.slice(1).map((b, i) => ({ back: (HEAD - b) * PACE, gap: (b - blocks[i]) * PACE }));
-    for (const { back, gap } of gaps) expect(gap).toBeLessThanOrEqual(back < DAY - 2 * HOUR ? 30 * MIN : back < 7 * DAY - DAY ? 2 * HOUR : DAY);
+    for (const { back, gap } of gaps) expect(gap).toBeLessThanOrEqual(back < DAY - 2 * HOUR ? 30 * MIN : back < 7 * DAY - DAY ? 2 * HOUR : 6 * HOUR);
     expect((HEAD - blocks[0]) * PACE).toBeGreaterThan(34 * DAY);
-    expect(blocks.length).toBeLessThan(150);
+    expect(blocks.length).toBeLessThan(240);
     // The newest blocks may not have reached every node.
     expect(HEAD - blocks.at(-1)!).toBeGreaterThanOrEqual(200);
     // Everybody who asks within the same half hour asks for the same blocks.
@@ -116,12 +116,12 @@ describe('the question to a public node', () => {
   it('goes to one node in as few parts as it takes, and to the next when that one fails', async () => {
     const { reader, asked, down } = world();
     await reader().read();
-    expect(asked.map((a) => a.url)).toEqual(Array(4).fill('http://one'));
+    expect(asked.map((a) => a.url)).toEqual(Array(6).fill('http://one'));
     expect(Math.max(...asked.map((a) => a.blocks.length))).toBe(50);
     expect(new Set(asked.map((a) => a.contract))).toEqual(new Set([chain.protocolAdapterAddress.toLowerCase()]));
     asked.length = 0;
     down.add('http://one');
-    expect(crowdOf(await reader().read()).total).toBe(140_980);
+    expect((await reader().read()).at(-1)!.total).toBe(140_980);
     const second = asked.filter((a) => a.url === 'http://two');
     expect(Math.max(...second.map((a) => a.blocks.length))).toBe(5);
     expect(blocksOf(second)).toEqual(['latest', ...blocksAt(HEAD)]);
@@ -133,7 +133,6 @@ describe('the question to a public node', () => {
     const { reader, asked, forgetful } = world();
     forgetful.add('http://one');
     const marks = await reader().read();
-    expect(crowdOf(marks)).toMatchObject({ day: expect.any(Number) });
     expect(marks[0].total).toBeLessThan(marks.at(-1)!.total);
     expect(asked.at(-1)!.url).toBe('http://two');
   });
@@ -177,8 +176,8 @@ describe('the money that lies there', () => {
     const lies = (symbol: string, block: number) => (symbol === 'USDT' ? 1838.627302938 : symbol === 'NVDAB' ? (block > HEAD - 400_000 ? 10.991 : 0) : symbol === 'XAUM' ? undefined : 0.0005);
     const { fetchFn } = nodes({ head: () => HEAD, at: (b) => T0 + (b - HEAD) * PACE, total: (b) => Math.floor(b / 1000), there: lies });
     const marks = await new CrowdReader(chain, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now: () => T0 }).read();
-    // Five figures are plenty.
-    expect(new Set(marks.map((m) => m.there!.USDT))).toEqual(new Set([1838.6]));
+    // Of the cash a small change counts. Of the others five figures are plenty.
+    expect(new Set(marks.map((m) => m.there!.USDT))).toEqual(new Set([1838.6273]));
     const whole = marks.filter((m) => 'NVDAB' in m.there!);
     expect([whole.length, whole.at(-1)!.at]).toEqual([36, T0]);
     expect(whole.slice(1).every((m, i) => m.at - whole[i].at <= DAY)).toBe(true);
@@ -201,29 +200,7 @@ describe('the money that lies there', () => {
   });
 });
 
-describe('about how long it takes until there are enough others', () => {
-  const crowd = (day: number) => ({ total: 11_000, day, week: 200 });
-  it('weighs the last day against a usual one, so that neither a holiday nor a rush is taken for the rule', () => {
-    expect(daysFor(100, crowd(30))).toBeCloseTo(100 / 30, 6);
-    // A day with four times as much as usual halves the time, and one with a quarter of it doubles it.
-    expect([daysFor(100, crowd(120)), daysFor(100, crowd(7.5))].map((d) => d! / (100 / 30))).toEqual([expect.closeTo(0.5, 6), expect.closeTo(2, 6)]);
-    expect([daysFor(0, crowd(30)), daysFor(-5, crowd(30))]).toEqual([0, 0]);
-  });
-  it('is not said after a day on which nobody came', () => expect(daysFor(100, crowd(0))).toBeUndefined());
-});
-
 describe('the count', () => {
-  it('gives the total, the last day and the last week, never more than there were', async () => {
-    const { reader } = world();
-    const { total, day, week } = crowdOf(await reader().read());
-    expect(total).toBe(140_980);
-    // 192 a day. What the first half hour of the day and the first two hours of the week hold may be missing.
-    expect(day).toBeGreaterThanOrEqual(188);
-    expect(day).toBeLessThanOrEqual(192);
-    expect(week).toBeGreaterThanOrEqual(7 * 192 - 17);
-    expect(week).toBeLessThanOrEqual(7 * 192);
-  });
-
   it('is kept for ten minutes, and the past is asked for only once', async () => {
     const { reader, asked, pass } = world();
     const r = reader();
@@ -249,7 +226,7 @@ describe('the count', () => {
     const r = reader();
     const [a, b] = await Promise.all([r.read(), r.read()]);
     expect(a).toBe(b);
-    expect(asked).toHaveLength(4);
+    expect(asked).toHaveLength(6);
   });
 
   it('can be looked at without asking anybody, and is told for an hour when no node answers', async () => {
@@ -277,9 +254,9 @@ describe('the count', () => {
     for (const nothing of [undefined, []]) {
       given = nothing;
       pass(20 * MIN);
-      expect(crowdOf(await r.read()).total).toBe(Math.floor((HEAD + (now() - T0) / PACE) / 1000));
+      expect((await r.read()).at(-1)!.total).toBe(Math.floor((HEAD + (now() - T0) / PACE) / 1000));
     }
-    expect(crowdOf(await reader({ first: async () => Promise.reject(new Error('silent')) }).read()).total).toBeGreaterThan(7);
+    expect((await reader({ first: async () => Promise.reject(new Error('silent')) }).read()).at(-1)!.total).toBeGreaterThan(7);
   });
 
   it('can be asked for without any node hearing of it, right before a step with real money', async () => {
@@ -327,8 +304,8 @@ describe('the count', () => {
     const marks = await r.read();
     expect(marks[0].at).toBeGreaterThan(T0 - 10 * DAY);
     expect(marks[0].at).toBeLessThan(T0 - 8 * DAY);
-    expect(crowdOf(marks).week).toBeGreaterThan(1_300);
-    expect(company(marks, T0 - 12 * DAY, T0 - HOUR, [])).toBeLessThan(10 * 192);
+    // Before that nobody knows of anybody, and since then nobody has moved anything.
+    expect([company(marks, T0 - 12 * DAY, T0 - HOUR, { symbol: 'USDT', amount: 10 }, []), company(marks, T0 - 12 * DAY, T0 - 11 * DAY, { symbol: 'USDT', amount: 10 }, [])]).toEqual([0, undefined]);
     // That there was nothing is known then, too, and not asked for again.
     asked.length = 0;
     await new CrowdReader(chain, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now: () => T0 }).read();
@@ -354,85 +331,5 @@ describe('the count', () => {
     asked.length = 0;
     await r.read();
     expect(blocksOf(asked)).toContain(140_976_000);
-  });
-});
-
-describe('how many others there were between two moments', () => {
-  /** Small, repeatable chance. */
-  const dice = (seed: number) => () => ((seed = (seed * 48_271) % 2_147_483_647) - 1) / 2_147_483_646;
-
-  it('is never said to be more than there were, whatever the marks and the own steps', () => {
-    const chance = dice(20_261_223);
-    let counted = 0;
-    let alone = 0;
-    for (let round = 0; round < 3_000; round++) {
-      const span = (0.2 + chance() * 60) * HOUR;
-      const start = T0 - span - chance() * 9 * DAY;
-      const perHour = chance() * 6;
-      const others = Array.from({ length: Math.round((span / HOUR + 40) * perHour) }, () => start - 20 * HOUR + chance() * (span + 40 * HOUR));
-      // The own steps stand on the chain up to a minute and a half before the time the bot wrote down.
-      const late = () => chance() * 90_000;
-      const own: Array<{ on: number; step: Step }> = [
-        { on: start, step: { kind: 'in', at: start + late(), got: { symbol: 'USDT', amount: 100 } } },
-        ...(chance() < 0.5 ? [{ on: start + span * chance(), step: { kind: 'trade' as const, at: 0 } }] : []),
-        { on: start + span, step: { kind: 'trade' as const, at: start + span + late() } },
-      ];
-      for (const o of own) o.step.at ||= o.on + late();
-      const records = [...others, ...own.flatMap(({ on, step }) => Array<number>(step.kind === 'in' ? RECORDS_PER_DEPOSIT : RECORDS_PER_TRADE).fill(on))];
-      const blocks = blocksAt(HEAD).map((b) => T0 + (b - HEAD) * PACE).concat(T0);
-      const marks = blocks.map((at) => ({ at, total: 5_000 + records.filter((r) => r <= at).length }));
-      const [from, to] = [own[0].step.at, own.at(-1)!.step.at];
-      const said = company(marks, from, to, own.map((o) => o.step));
-      const real = others.filter((r) => r > start && r <= to).length;
-      if (said === undefined) continue;
-      counted += 1;
-      expect(said, `round ${round}`).toBeLessThanOrEqual(real);
-      if (said < 5) alone += 1;
-    }
-    expect(counted).toBeGreaterThan(1_500);
-    expect(alone).toBeGreaterThan(100);
-  });
-
-  const every = (ms: number, total: (hour: number) => number): Mark[] => Array.from({ length: 2 * DAY / ms + 1 }, (_, i) => T0 - 2 * DAY + i * ms).map((at) => ({ at, total: total((at - T0) / HOUR) }));
-  const steady = every(30 * MIN, (h) => Math.floor(1_000 + 4 * h));
-
-  it('counts between the marks that lie within, and takes the own records off', () => {
-    // From 9:50 to 14:10 before: marks at 9:30 … 5:00 lie within, 4 an hour.
-    const [from, to] = [T0 - 9 * HOUR - 50 * MIN, T0 - 4 * HOUR - 50 * MIN];
-    expect(company(steady, from, to, [])).toBe(18);
-    expect(company(steady, from, to, [{ kind: 'trade', at: T0 - 7 * HOUR }, { kind: 'in', at: T0 - 6 * HOUR }, { kind: 'trade', at: T0 - 20 * HOUR }])).toBe(13);
-    // More of the own than were counted: nobody else then, not fewer than nobody.
-    expect(company(steady, T0 - 2 * HOUR, T0 - HOUR, [{ kind: 'trade', at: T0 - 1.4 * HOUR }, { kind: 'trade', at: T0 - 1.6 * HOUR }])).toBe(0);
-  });
-
-  it('says nothing about a time too short to hold two marks, unless next to nothing was added around it', () => {
-    const busy = every(30 * MIN, (h) => Math.floor(1_000 + 40 * h));
-    const [from, to] = [T0 - 3 * HOUR + 2 * MIN, T0 - 3 * HOUR + 25 * MIN];
-    expect(company(busy, from, to, [])).toBeUndefined();
-    // Two were added in the half hour around it. Whether within the time that is asked about, nobody knows.
-    expect(company(steady, from, to, [])).toBe(0);
-    // The time since the newest mark is not known either.
-    expect(company(steady, T0 + MIN, T0 + 9 * MIN, [])).toBeUndefined();
-    expect(company(steady, T0 - 40 * MIN, T0 + 9 * MIN, [])).toBe(2);
-    expect(company([{ at: T0, total: 5 }], T0 - DAY, T0, [])).toBeUndefined();
-  });
-
-  it('leads to a word that is careful where nobody could count', () => {
-    const came = (before: number): Step[] => [{ kind: 'in', at: T0 - before, got: { symbol: 'USDT', amount: 100 } }];
-    const said = (hours: number, marks?: Mark[]) => {
-      const v = assess(came(hours * HOUR), T0, { marks })!;
-      return [v.level, v.way[0].tie.clue, v.way[0].tie.others];
-    };
-    expect(said(5)).toEqual(['easy', 'soon', undefined]);
-    expect(said(7)).toEqual(['possible', 'few', undefined]);
-    expect(said(7, steady)).toEqual(['possible', 'few', 27]);
-    expect(said(1, steady)).toEqual(['easy', 'alone', 3]);
-  });
-
-  it('takes nothing off for trades with pretend money: they are not among the records', () => {
-    const trail: Step[] = [{ kind: 'in', at: T0 - 9 * HOUR, got: { symbol: 'USDT', amount: 100 } }, ...[7, 5, 3].map((h): Step => ({ kind: 'trade', at: T0 - h * HOUR, paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1 } }))];
-    // From the deposit to the last trade, six hours: three trades and the deposit are the own ones.
-    const others = (practice: boolean) => assess(trail, T0, { marks: steady, practice })!.way[0].tie.others;
-    expect([others(false), others(true)]).toEqual([24 - 13, 24]);
   });
 });

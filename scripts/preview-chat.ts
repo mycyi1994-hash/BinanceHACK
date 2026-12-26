@@ -16,7 +16,7 @@ const lang = langOf(process.argv[2]);
 const say = (en: string, ko: string) => (lang === 'ko' ? ko : en);
 let now = Date.UTC(2026, 11, 22, 3);
 const prices = new MadeUpPrices();
-const crowd = { get marks() { return marksAgo(now, [24, 12, 1, 0.5, 0]); } };
+const crowd = { get marks() { return marksAgo(now); } };
 const store = new Records();
 const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 

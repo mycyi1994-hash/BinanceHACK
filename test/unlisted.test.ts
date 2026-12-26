@@ -6,7 +6,7 @@ import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
-import { SNAPSHOT, type TokenInfo, chainOf } from '../src/core/config.js';
+import { type TokenInfo, SNAPSHOT, chainOf } from '../src/core/config.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { asksAt } from '../src/core/schedule.js';
 import { PlayedAccount } from './played-account.js';

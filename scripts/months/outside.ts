@@ -7,8 +7,9 @@ import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account.js';
 import { SNAPSHOT, chainOf, toUnits, tokenCalled } from '../../src/core/config.js';
 import { plain } from '../../src/core/format.js';
+import { CHECKED_WITH } from '../../src/core/outside.js';
 import { MADE_UP_PRICES } from '../../src/core/prices.js';
-import { sealed } from '../walk/seal.js';
+import { sealed, slipOf } from '../walk/seal.js';
 import { now, sleep } from './clock.js';
 import { type Hidden, type Trouble, type Who, type World, troubled } from './world.js';
 
@@ -66,7 +67,7 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
       const r = client.createTransferResource({ forwarderAddress: forwarder, quantity: toUnits(plain(amount), decimals), receiverPublicKeys: to, token });
       const blob = sealed(r.encode() as EncodedResource, { forwarder, token }, to.encryptionPublicKey);
       const [mine] = attachNullifiers(await deserializeResourcesPayload(bytes(view.encryptionPrivateKey), [{ payload: blob, transactionHash: hash, transactionTimestamp: 0, chainId: chain.chainId }]), nullifierKey);
-      h.records.push({ blob, hash, at: Math.floor(at / 1000), tag: mine.nullifierHex });
+      h.records.push({ blob, hash, at: Math.floor(at / 1000), tag: mine.nullifierHex, mark: r.commitment().toHex() });
       h.has.push({ symbol, amount, tag: mine.nullifierHex });
     }
     return hash;
@@ -118,10 +119,17 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   }
 
   const timeOf = (block: number) => w.started + (block - FIRST_BLOCK) * BLOCK_MS;
+  /** How much lies in AnomaPay at a block: every sixteen hours somebody else spends 10 USDT there, and in between somebody 1. */
+  const potAt = (block: number) => {
+    const times = Math.floor((timeOf(block) - w.started) / (16 * 3600_000)) + 1000;
+    const halves = Math.floor((timeOf(block) - w.started) / (16 * 3600_000) + 0.5) + 1000;
+    return 50_000 - 10 * times - halves;
+  };
   /** How many hidden records there are: about thirty more each day. */
   const countAt = (block: number) => Math.max(0, Math.floor(11_659 + ((timeOf(block) - w.started) / 86_400_000) * 30));
   function node(q: { id: number; method: string; params: any[] }, behindMs: number): object {
     const say = (result: unknown) => ({ jsonrpc: '2.0', id: q.id, result });
+    if (q.method === 'eth_getTransactionReceipt') return say(slipOf(chain.protocolAdapterAddress, [...byFinder.values()].flatMap((h) => h.records.filter((r) => r.hash === q.params[0]).map((r) => r.mark))));
     if (q.method !== 'eth_call') return say(q.method === 'eth_chainId' ? '0x38' : '0x0');
     const data: string = q.params[0].data;
     const head = FIRST_BLOCK + Math.floor((now() - behindMs - w.started) / BLOCK_MS);
@@ -133,10 +141,12 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
       return say(`0x${word(32)}${word(N)}${said.map((_, i) => word(32 * N + i * 128)).join('')}${said.map((x) => word(1) + word(64) + word(32) + word(x)).join('')}`);
     }
     const block = q.params[1] === 'latest' ? head : Number(q.params[1]);
-    const parts = decodeFunctionData({ abi: TOGETHER, data: data as Hex }).args[0].map(({ callData }): Hex => {
+    const parts = decodeFunctionData({ abi: TOGETHER, data: data as Hex }).args[0].map(({ target, callData }): Hex => {
       if (callData.startsWith('0x0f28c97d')) return `0x${word(Math.floor(timeOf(block) / 1000))}`;
       if (callData.startsWith('0xc44956d1')) return `0x${word(countAt(block))}`;
-      return `0x${word(2000n * 10n ** 18n)}`;
+      if (callData.startsWith('0xaaf10f42')) return `0x${word(BigInt(CHECKED_WITH[target.toLowerCase() === chain.protocolAdapterAddress.toLowerCase() ? 0 : 1]!))}`;
+      if (callData.startsWith('0x5c975abb')) return `0x${word(0)}`;
+      return `0x${word(BigInt(potAt(block)) * 10n ** 18n)}`;
     });
     return say(encodeFunctionResult({ abi: TOGETHER, result: [BigInt(block), parts] }));
   }

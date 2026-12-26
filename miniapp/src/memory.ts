@@ -4,9 +4,14 @@
 //
 // The one thing that must never get lost, the key, has a file of its own: keys.ts.
 
+import { tailOf } from '../../src/core/format';
+
 /** What the web page looks for or sets as well, because it shares its address with the app: whether there is a key, and the language. */
 export const SEED_KEY = 'seed-v1';
 export const LANG_KEY = 'lang-v1';
+
+/** The name under which this is kept for one account. By its ending `dropAccount` finds everything of it. */
+export const ofAccount = (what: string, payAddress: string): string => `${what}-v1-${tailOf(payAddress)}`;
 
 export const memory = {
   get(name: string): string | null {
@@ -32,11 +37,11 @@ export const memory = {
       // Then nothing was kept there either.
     }
   },
-  /** Drops everything whose name ends like this. What is noted about one account carries its tail. */
-  dropAll(ending: string): void {
+  /** Drops everything that is kept for this account, see `ofAccount`. */
+  dropAccount(payAddress: string): void {
     try {
       const names = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
-      for (const name of names) if (name.endsWith(ending)) this.drop(name);
+      for (const name of names) if (name.endsWith(`-${tailOf(payAddress)}`)) this.drop(name);
     } catch {
       // The same.
     }

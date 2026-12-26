@@ -15,6 +15,8 @@ export interface Me {
   /** Nothing as long as the bot does not know this person. */
   lang: Lang | null;
   practising: boolean;
+  /** How long ago that was asked for (milliseconds), here or in the chat. */
+  practisingFor?: number;
   hasAccount: boolean;
   payAddress: string | null;
   rules: Rules;

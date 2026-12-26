@@ -64,10 +64,10 @@ async function served(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 /** The app as it is after it was opened. Doing this again is closing and opening it: only the phone's memory stays. */
 async function open() {
   vi.resetModules();
-  const [session, { state }, job, { Trouble }, talk, { PendingError }] = await Promise.all([
-    import('../miniapp/src/session.js'), import('../miniapp/src/state.js'), import('../miniapp/src/job.js'), import('../miniapp/src/trouble.js'), import('../miniapp/src/bot.js'), import('../src/core/anomapay.js'),
+  const [session, link, balance, arrivals, { state }, job, { Trouble }, talk, { PendingError }] = await Promise.all([
+    import('../miniapp/src/session.js'), import('../miniapp/src/link.js'), import('../miniapp/src/balance-now.js'), import('../miniapp/src/arrivals.js'), import('../miniapp/src/state.js'), import('../miniapp/src/job.js'), import('../miniapp/src/trouble.js'), import('../miniapp/src/bot.js'), import('../src/core/anomapay.js'),
   ]);
-  return { ...session, state, job, Trouble, talk, PendingError };
+  return { ...session, ...link, ...balance, ...arrivals, state, job, Trouble, talk, PendingError };
 }
 const paths = () => bot.asked.map((q) => q.path);
 /** From here on the bot answers when the test says so, and in the order that it wants. */
@@ -227,6 +227,36 @@ describe('opening the app', () => {
     expect(again.state.practice).toBeNull();
     await vi.waitFor(() => expect(again.state.me?.practising).toBe(false));
     expect(kept.has('left-practice-v1')).toBe(false);
+  });
+
+  it('does not end a practice that was begun in the chat after it was left here, when only the bot’s answer had got lost', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 26) });
+    try {
+      const left = async () => {
+        const app = await open();
+        bot.answer = () => [200, me({ practising: true, practisingFor: 0 })];
+        await app.startPractising();
+        // The bot hears it, and the page is closed before its answer is there.
+        bot.answer = () => 'down';
+        app.stopPractising();
+        await vi.advanceTimersByTimeAsync(3600_000);
+        bot.asked = [];
+      };
+      const comes = async (practisingFor: number) => {
+        const again = await open();
+        bot.answer = (q) => [200, me({ practising: q.path === '/api/me', practisingFor })];
+        await again.meet();
+        await vi.advanceTimersByTimeAsync(0);
+        return [again.state.practice !== null, paths()];
+      };
+      await left();
+      expect(await comes(60_000)).toEqual([true, ['/api/me']]);
+      // One that is older than the leaving is over.
+      await left();
+      expect(await comes(2 * 3600_000)).toEqual([false, ['/api/me', '/api/practice']]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not tell the bot later that practice was left when the person has gone back into it since', async () => {
@@ -612,6 +642,7 @@ describe('what the bot answers', () => {
       [[401, { error: 'expired' }], { code: 'signedOut' }],
       [[429, {}], { code: 'tooMany' }],
       [[409, { error: 'no-price' }], { code: 'noQuote' }],
+      [[503, { error: 'not-told' }], { code: 'digitsLost' }],
       [[409, { error: 'refused', text: 'Over your limit' }], { code: 'refused', text: 'Over your limit' }],
       [[502, '<html>Bad gateway</html>'], { code: 'botDown', status: 502 }],
     ] as Array<[[number, unknown], object]>) {
@@ -697,9 +728,16 @@ describe('in the phone’s browser, where the address says who has opened the pa
       await expect(app.askBot(), error).rejects.toMatchObject({ problem: { code } });
       expect(phone.forgotten, error).toBe(true);
     }
+    // The bot knows who is here. It only wants them to have signed in a moment ago, before it shows an account to somebody new.
+    phone.forgotten = false;
+    const later = await open();
+    bot.answer = () => [401, { error: 'not-fresh' }];
+    await expect(later.askBot()).rejects.toMatchObject({ problem: { code: 'signedOut' } });
+    expect(phone.forgotten).toBe(false);
     // Nobody has said who is here: they did not agree to it, or came by themselves.
     phone.login = undefined;
     const app = await open();
+    bot.answer = () => [401, { error: 'expired' }];
     await expect(app.talk.ask('/api/order/abcdef')).rejects.toEqual(problem('signedIn'));
   });
 });
@@ -792,9 +830,9 @@ describe('the balance on the screen', () => {
   it('knows which coins on offer have moved most in a day, up or down', async () => {
     const market = { PEPE: { price: 1, day: -4 }, TSLAB: { price: 2, day: 3.9, hour: 1 }, FLOKI: { price: 3 }, WBNB: { price: 4, day: 11 }, USDT: { price: 1, day: 50 }, NVDAB: { price: 5, day: 0.1 } };
     const without = { ...chain, tokens: chain.tokens.map((x) => (x.symbol === 'WBNB' ? { ...x, swapProviders: [] } : x)) };
-    expect(moversOf(chain, market, 3).map((q) => [q.symbol, q.day, q.hour])).toEqual([['WBNB', 11, undefined], ['PEPE', -4, undefined], ['TSLAB', 3.9, 1]]);
-    expect(moversOf(without, market, 9).map((q) => q.symbol)).toEqual(['PEPE', 'TSLAB', 'NVDAB']);
-    expect(moversOf(chain, {}, 3)).toEqual([]);
+    expect(moversOf(chain, market).map((q) => [q.symbol, q.day, q.hour])).toEqual([['WBNB', 11, undefined], ['PEPE', -4, undefined], ['TSLAB', 3.9, 1], ['NVDAB', 0.1, undefined]]);
+    expect(moversOf(without, market).map((q) => q.symbol)).toEqual(['PEPE', 'TSLAB', 'NVDAB']);
+    expect(moversOf(chain, {})).toEqual([]);
   });
 
   it('asks for the same prices whether there are coins, only money or nothing at all in it', async () => {

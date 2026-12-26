@@ -36,8 +36,12 @@ export class FeeUnsettled extends Error {
   }
 }
 
-/** The fee that was shown is a ceiling, but for this share: it moves a little from minute to minute. */
-const LEEWAY = 10n;
+/** The fee that was shown is a ceiling, but for a tenth of it: it moves a little from minute to minute. */
+export const mayRiseTo = (shown: bigint): bigint => shown + shown / 10n;
+/** AnomaPay takes a fee that is up to a twentieth below what it asks for, as with the official app. */
+export const isEnough = (fee: bigint, asked: bigint): boolean => fee * 100n >= asked * 95n;
+/** One that is more than a twentieth above it is not paid: then the request is built again with what is asked. */
+export const isTooMuch = (fee: bigint, asked: bigint): boolean => fee * 100n > asked * 105n;
 
 /**
  * The fee depends on the request and the request on the fee, so both are worked out in turns, like
@@ -54,10 +58,9 @@ export async function settleFee(
   let draft = build(fee);
   for (let i = 0; i < rounds; i++) {
     const asked = await ask(draft);
-    // A starting fee that turns out clearly too high is not paid: build again with what is asked.
-    const startedTooHigh = i === 0 && fee > 0n && fee * 100n > asked * 105n;
-    if (fee * 100n >= asked * 95n && !startedTooHigh) return { draft, fee };
-    if (shown !== undefined && asked > shown + shown / LEEWAY) throw new FeeRose(shown, asked);
+    const startedTooHigh = i === 0 && fee > 0n && isTooMuch(fee, asked);
+    if (isEnough(fee, asked) && !startedTooHigh) return { draft, fee };
+    if (shown !== undefined && asked > mayRiseTo(shown)) throw new FeeRose(shown, asked);
     fee = asked;
     try {
       draft = build(fee);

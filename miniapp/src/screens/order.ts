@@ -1,41 +1,19 @@
 // An order that was made in the chat, or by a button under one of the bot's messages.
 import { ask } from '../bot';
 import { now } from '../clock';
-import { triedHere } from '../closing';
 import { resume } from '../job';
+import { askBot, botWatches, otherWatched } from '../link';
 import type { OrderView } from '../live';
 import { log } from '../log';
 import { type Screen, needsArrow, show, turnInto } from '../nav';
-import { askBot, botWatches, otherWatched } from '../session';
 import { state, t } from '../state';
-import { Trouble, explain, isTrouble, raw } from '../trouble';
-import { type Icon, topRow, wait } from '../ui';
+import { Trouble, raw } from '../trouble';
+import { topRow, wait } from '../ui';
 import { broken, message, toAccount, toChat } from './message';
-import { outcome } from './progress';
+import { closedBy, over } from './order-over';
 import { review } from './review';
 import { askToWatch, chooseAccount } from './watching';
-
-/** The last word on an order that nothing can be done with any more. None when trying again can help. */
-export function over(e: unknown): Screen | undefined {
-  const w = t().order;
-  const say = (mark: Icon, head: string, sub = explain(e, state.lang)) => message({ head, sub, mark: [mark, 'calm'], ways: [toChat()] });
-  if (isTrouble(e, 'orderGone')) return say('x', w.none, w.noneSub);
-  if (isTrouble(e, 'orderClosed')) return say('x', w.none);
-  if (isTrouble(e, 'orderTaken')) return say('check', w.taken);
-  if (isTrouble(e, 'orderOld')) return say('wait', w.old, w.oldSub);
-  if (isTrouble(e, 'refused')) return say('x', w.refused);
-  if (isTrouble(e, 'signedOut')) return say('alert', t().crash);
-  return undefined;
-}
-
-/** Why an order cannot be approved any more. Nothing if it still can: also by a page that has taken it and not handed it over. */
-export function closedBy({ id, status }: OrderView): Trouble | undefined {
-  if (status === 'pending' || (status === 'handed' && triedHere(id))) return undefined;
-  return new Trouble({ code: ['handed', 'sent', 'unknown'].includes(status) ? 'orderTaken' : status === 'expired' ? 'orderOld' : 'orderClosed' });
-}
-
-/** A link that names no order that could be made out. */
-export const gone: Screen = () => over(new Trouble({ code: 'orderGone' }))!();
+import { outcome } from './ways';
 
 /** Draws a placeholder, does the work, and goes where it leads. */
 const finding = (work: () => Promise<Screen>): Screen => async () => {
@@ -72,7 +50,7 @@ export const order = (id: string): Screen =>
       if (otherWatched()) return chooseAccount(again);
       if (!botWatches()) return askToWatch(again);
     }
-    return review({ order: found, until, again });
+    return review({ order: found, until, again, less: offer({ less: id }, found.practice === true) });
   });
 
 /** What a button under one of the bot's messages stands for: a scheduled buy, one for so much cash, or selling a share of a coin (in percent). `less`: not quite all of what this order sells. */

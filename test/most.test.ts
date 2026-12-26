@@ -2,10 +2,11 @@
 // whoever trades more than all others have there is found, however long they waited, and a coin that
 // nobody else has there can only be sold by whoever bought it.
 import { describe, expect, it } from 'vitest';
+import { addedUp, othersHad } from '../src/core/company.js';
 import type { Mark } from '../src/core/crowd.js';
 import { FEW, ableToGive, mostTie } from '../src/core/hiding.js';
 import { SHARED } from '../src/core/shared-words.js';
-import { type Circumstances, type Step, addedUp, assess, betterThan, othersHad } from '../src/core/trail.js';
+import { type Circumstances, type Step, assess, betterThan } from '../src/core/trail.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -20,28 +21,28 @@ const sell = (ago: number, units: number, n: number): Step => ({ kind: 'trade', 
 const out = (ago: number, n: number): Step => ({ kind: 'out', at: NOW - ago, paid: usdt(n), open: true });
 
 /**
- * Hourly marks for so many days. Others add 100 records a day, and have so much of each coin. What
- * lies there is theirs and what the own steps have added up to by then.
+ * Hourly marks for so many days. Others have so much of each coin, and four times a day somebody puts in 2,500 USDT and takes it
+ * out again within the hour. What lies there is theirs and what the own steps have added up to by then.
  */
 function counted(own: Step[], theirs: Record<string, number>, days = 20): Mark[] {
   return Array.from({ length: days * 24 + 1 }, (_, i) => {
     const at = NOW - (days * 24 - i) * HOUR;
     const mine = addedUp(own.filter((s) => s.at <= at));
-    return { at, total: 11_000 + Math.round((i * 100) / 24), there: Object.fromEntries(Object.entries(theirs).map(([s, n]) => [s, n + mine(s)])) };
+    return { at, total: 11_000 + i, there: Object.fromEntries(Object.entries(theirs).map(([s, n]) => [s, n + mine(s) + (s === 'USDT' && (days * 24 - i) % 6 === 3 ? 2500 : 0)])) };
   });
 }
 const THEIRS = { USDT: 1840, PEPE: 0, NVDAB: 11 };
 /** What is said of a trade, or of the last one that was made. */
 const judged = (steps: Step[], plan?: Circumstances['plan'], o: Partial<Circumstances> = {}) => assess(steps, NOW, { marks: counted(steps, THEIRS), plan, ...o })!;
 const paying = (n: number): Circumstances['plan'] => ({ kind: 'trade', paid: usdt(n), got: pepe(n * 250_000) });
-const brief = (v: ReturnType<typeof judged>) => [v.level, v.way.map((l) => l.tie.clue).join(' '), v.able];
+const brief = (v: ReturnType<typeof judged>) => [v.level, v.way.map((l) => l.tie.clue).join(' '), v.way[0]?.tie.able];
 
 describe('how much of a coin all others have there', () => {
   it('is what lies there without what is one’s own, now and at any time before', () => {
     const own = [came(9 * DAY, 3000), buy(5 * DAY, 1000, 250e6), came(2 * DAY, 500), sell(DAY, 100e6, 390)];
     const marks = counted(own, { USDT: 1840, PEPE: 7e6 });
     const had = (symbol: string, ago: number) => othersHad(marks, symbol, NOW - ago, own, addedUp(own)(symbol));
-    for (const ago of [0, 3 * HOUR, 30 * HOUR, 3 * DAY, 7 * DAY, 12 * DAY]) expect([had('USDT', ago), had('PEPE', ago)].map((n) => Math.round(n!)), `${ago / HOUR} hours ago`).toEqual([1840, 7e6]);
+    for (const ago of [0, 4 * HOUR, 30 * HOUR, 3 * DAY, 7 * DAY, 12 * DAY]) expect([had('USDT', ago), had('PEPE', ago)].map((n) => Math.round(n!)), `${ago / HOUR} hours ago`).toEqual([1840, 7e6]);
     // Of a coin that nobody has counted, nothing is known, nor from marks that hold only the records.
     expect([had('NVDAB', 0), othersHad(marks.map(({ at, total }) => ({ at, total })), 'USDT', NOW, own, 2890)]).toEqual([undefined, undefined]);
   });
@@ -106,30 +107,31 @@ describe('a sum that hardly anybody else can have', () => {
     expect(brief(judged(rich, paying(2000)))).toEqual(['easy', 'most', 0]);
     expect(brief(judged(rich, paying(500)))).toEqual(['possible', 'most', 3]);
     // Smaller ones are as well hidden as before.
-    expect(brief(judged(rich, paying(100)))).toEqual(['hard', 'crowd', 18]);
+    expect(brief(judged(rich, paying(100)))).toEqual(['hard', 'crowd', undefined]);
     // Neither waiting nor keeping a little back helps against that.
     expect([judged(rich, paying(2000)), judged(rich, paying(500))].map(betterThan)).toEqual([undefined, undefined]);
   });
 
   it('is told of a trade that is made as well, by what there was at that time', () => {
     const steps = [came(9 * DAY, 3000), buy(5 * DAY, 2000, 500e6)];
-    expect(judged(steps)).toMatchObject({ about: 'trade', level: 'easy', able: 0 });
+    expect([judged(steps).about, ...brief(judged(steps))]).toEqual(['trade', 'easy', 'most', 0]);
     // Since then others have put in much more. That does not hide what was done before.
     const later = counted(steps, THEIRS).map((m) => (m.at > NOW - 4 * DAY ? { ...m, there: { USDT: m.there!.USDT + 90_000, PEPE: m.there!.PEPE } } : m));
-    expect(assess(steps, NOW, { marks: later })).toMatchObject({ level: 'easy', able: 0 });
-    expect(assess(steps, NOW, { marks: later, plan: { kind: 'trade', paid: usdt(900) } })).toMatchObject({ level: 'hard', able: 102 });
+    expect(brief(assess(steps, NOW, { marks: later })!)).toEqual(['easy', 'most', 0]);
+    expect(assess(steps, NOW, { marks: later, plan: { kind: 'trade', paid: usdt(900) } })!.level).toBe('hard');
   });
 
   it('is held against the account, not against the few steps that a list remembers', () => {
     const marks = counted([came(9 * DAY, 3000)], THEIRS);
-    const said = (have?: number) => brief(assess([came(9 * DAY, 100)], NOW, { marks, plan: paying(2000), have: have === undefined ? undefined : () => have })!);
-    expect([said(3000)[0], said(3000)[2], said()[2]]).toEqual(['hard', 0, 2]);
+    // By its list there would be 5,000, which is more than lies there at all. Then nothing would be known.
+    const said = (have?: number) => brief(assess([came(9 * DAY, 5000)], NOW, { marks, plan: paying(2000), have: have === undefined ? undefined : () => have })!);
+    expect([said(3000), said()]).toEqual([['easy', 'most', 0], ['hard', 'crowd', undefined]]);
   });
 
   it('is tied to whatever is enough for it: one purchase, or only several together', () => {
     /** All others together have 15 million PEPE. */
     const sale = (steps: Step[], paid: { symbol: string; amount: number }) => {
-      const { level, way } = assess(steps, NOW, { marks: counted(steps, { ...THEIRS, PEPE: 15e6 }), plan: { kind: 'trade', paid } })!;
+      const { level, way } = assess(steps, NOW, { marks: counted(steps, { ...THEIRS, PEPE: 15e6 }), plan: { kind: 'trade', paid, ...(paid.symbol === 'PEPE' && { got: usdt(84) }) } })!;
       return [level, ...way.flatMap((l) => [l.tie.clue, l.earlier.paid?.amount ?? 'in'])];
     };
     // Two deposits of 1,500 USDT each. Nobody else has 2,000, so both of them are this person's.
@@ -149,9 +151,7 @@ describe('a sum that hardly anybody else can have', () => {
     // 100 came from an address. The other 3,000 came from another AnomaPay account, which nobody sees.
     const steps = [came(9 * DAY, 100), came(8 * DAY, 3000, false)];
     const verdict = judged(steps, paying(2000));
-    expect([verdict.level, verdict.twin, verdict.able]).toEqual(['hard', undefined, 0]);
-    // All the same it is worth a word.
-    expect(SHARED.en.eye.short(verdict)).toEqual(['Hard to link to you.', 'All other users together have less USDT than this in AnomaPay.']);
+    expect([verdict.level, verdict.twin]).toEqual(['hard', undefined]);
   });
 
   it('counts for a payment to an address, too', () => {
@@ -163,12 +163,12 @@ describe('a sum that hardly anybody else can have', () => {
     const past = [came(7 * DAY, 5000)];
     const marks = counted([], THEIRS);
     expect(brief(assess(past, NOW, { marks, plan: paying(2000), practice: true })!)).toEqual(['easy', 'most', 0]);
-    expect(brief(assess(past, NOW, { marks, plan: paying(100), practice: true })!)).toEqual(['hard', 'crowd', 18]);
+    expect(brief(assess(past, NOW, { marks, plan: paying(100), practice: true })!)).toEqual(['hard', 'crowd', undefined]);
   });
 
   it('is no matter where nobody has looked how much lies there', () => {
     const uncounted = counted([], {}).map(({ at, total }) => ({ at, total }));
-    for (const marks of [uncounted, undefined]) expect(assess([came(9 * DAY, 3000)], NOW, { marks, plan: paying(2500) })!).toMatchObject({ level: marks ? 'hard' : 'possible', able: undefined });
+    for (const marks of [uncounted, undefined]) expect(brief(assess([came(9 * DAY, 3000)], NOW, { marks, plan: paying(2500) })!)).toEqual(['possible', 'few', undefined]);
   });
 });
 
@@ -180,9 +180,9 @@ describe('a coin that nobody else has there', () => {
     const sale = judged(past, { kind: 'trade', paid: pepe(2e6), got: usdt(8.1) });
     expect([sale.level, sale.twin?.tie.clue, sale.twin?.earlier]).toEqual(['hard', 'most', past[1]]);
     expect(betterThan(sale)).toBeUndefined();
-    // Somebody else has some, too: enough for nine such sales, or for a hundred.
+    // Somebody else has some, too: not enough for such a sale, or enough for one.
     const said = (theirs: number) => assess(past, NOW, { marks: counted(past, { ...THEIRS, PEPE: theirs }), plan: { kind: 'trade', paid: pepe(2e6), got: usdt(8.1) } })!;
-    expect([said(18e6).twin, said(18e6).able, said(200e6).able]).toEqual([undefined, 9, 100]);
+    expect([said(1.9e6).twin?.tie.able, said(2.1e6).twin]).toEqual([0, undefined]);
   });
 
   it('leads home when the purchase does', () => {
@@ -215,12 +215,11 @@ describe('the words for it', () => {
     ]);
   });
 
-  it('name the number of others also where the crowd hides it, as long as it is one to think about', () => {
-    const [well, small] = [judged([came(9 * DAY, 3000)], paying(100)), judged([came(9 * DAY, 3000)], paying(10))];
-    expect([SHARED.en.eye.short(well), SHARED.en.eye.short(small)]).toEqual([['Hard to link to you.', 'At most 18 other people can have that much USDT in AnomaPay.'], ['Hard to link to you.', '']]);
-    expect(SHARED.en.eye.why(well)).toBe('Since the money went in, other users have made about 450 deposits, payments and trades. At most 18 other people can have that much USDT in AnomaPay.');
-    expect(SHARED.ko.eye.why(well)).toBe('돈이 들어간 뒤로 다른 이용자들의 입금, 송금, 거래가 450건쯤 있었습니다. AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 18명입니다.');
-    expect(SHARED.en.eye.why(small)).toMatch(/Only those that could be mistaken for yours hide you\.$/);
+  it('say how often others have shown that they have as much, where that is what hides it', () => {
+    const well = judged([came(9 * DAY, 3000)], paying(100));
+    expect([SHARED.en.eye.short(well), SHARED.ko.eye.short(well)]).toEqual([['Hard to link to you.', ''], ['누군지 남이 알기 어렵습니다.', '']]);
+    expect(SHARED.en.eye.why(well)).toBe('Since the money went in, other users have put in or spent this much 36 times. It could be any of them.');
+    expect(SHARED.ko.eye.why(well)).toBe('돈이 들어간 뒤로 다른 이용자가 이만큼 넣거나 쓴 일이 36번 있었습니다. 그중 누구일 수도 있습니다.');
   });
 
   it('tell of a coin that the same person bought and sold it', () => {

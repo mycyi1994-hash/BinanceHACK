@@ -3,12 +3,12 @@
 // number. And what is shown is what is used.
 import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
 import { commas, held, plain } from '../../src/core/format';
-import { ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
+import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
 import type { Page } from './nav';
 import { type Balances, type Wanted, isTied } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
-import { bound, coin, fit, icon, label, owned, pill, side } from './ui';
+import { bound, coin, fit, icon, label, owned, pill, sentences, side } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -169,7 +169,7 @@ function attachAmount(page: Page, a: Amount, changed: () => void): () => void {
 // ---------- the number and everything around it ----------
 
 /** Why there may be more of a coin in a moment than the `have` that can be given away now. */
-export const laterOf = (bal: Balances, symbol: string, have: bigint): string | undefined => (!bal.synced ? t().trade.loading : isTied(bal, symbol, have + 1n) ? t().trade.tied : undefined);
+export const notYet = (bal: Balances, symbol: string, have: bigint): string | undefined => (!bal.synced ? t().trade.loading : isTied(bal, symbol, have + 1n) ? t().trade.tied : undefined);
 
 export interface Entry {
   amount: Amount;
@@ -192,7 +192,7 @@ export function sharesOf(have: bigint, token: TokenInfo, price?: number | null):
   const about = (n: number) => toUnits(plain(asTyped((all * n) / 100, token.symbol !== CASH_SYMBOL)), token.decimals);
   return [
     ...[25, 50].map((n) => ({ n, text: `≈${n}%`, units: about(n) })),
-    { n: 97, text: t().most, units: mostOf(have, token, price) },
+    { n: 100 * MOST, text: t().most, units: mostOf(have, token, price) },
     { n: 100, text: t().all, units: have },
   ];
 }
@@ -226,6 +226,7 @@ export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: {
   // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
   const below = o.get ? '' : `<p id="about" class="worth num${token.symbol === CASH_SYMBOL ? ' gone' : ''}"></p>`;
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
+    <p id="tip" class="said center" aria-live="polite"></p>
     <p id="hint" class="quiet" aria-live="assertive" aria-atomic="true"></p><p id="typed" class="quiet" aria-live="polite" aria-atomic="true"></p>
     <div class="chips" id="chips" role="group" aria-label="${o.title}">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have || later ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
@@ -265,6 +266,8 @@ export function attachEntry(page: Page, e: Entry): () => void {
       next.classList.toggle('why', wrong !== '');
       next.toggleAttribute('data-busy', Boolean(waits));
     }
+    // Said where it is chosen, as long as there is something better to choose. On a low screen the last look says it.
+    page.fill('tip', units > 0n && units === have && quick.some((q) => q.n === 100 * MOST) ? sentences(t().trade.allTip) : '');
     for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {
       const { units: worth } = quick.find((q) => String(q.n) === b.dataset.n)!;
       b.disabled = worth > have || worth === 0n;

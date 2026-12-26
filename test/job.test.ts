@@ -61,10 +61,8 @@ const browser = (more: object) => vi.stubGlobal('navigator', { language: 'en', l
 async function another(lang: 'en' | 'ko' = 'en') {
   vi.resetModules();
   // Named here and not above: every window needs its own.
-  vi.doMock('../miniapp/src/session.js', async (original) => ({
-    ...(await original<object>()),
-    balancesChanged: () => void seen.after.push('balance read anew'), moneyMovedIn: (account: string) => void seen.after.push(`money moved into ${account.slice(-12)}`),
-  }));
+  vi.doMock('../miniapp/src/balance-now.js', async (original) => ({ ...(await original<object>()), balancesChanged: () => void seen.after.push('balance read anew') }));
+  vi.doMock('../miniapp/src/arrivals.js', async (original) => ({ ...(await original<object>()), moneyMovedIn: (account: string) => void seen.after.push(`money moved into ${account.slice(-12)}`) }));
   const [job, closing, { state }, { PendingError, NOT_KNOWN }, { Trouble, explain }] = await Promise.all([
     import('../miniapp/src/job.js'), import('../miniapp/src/closing.js'), import('../miniapp/src/state.js'), import('../src/core/anomapay.js'), import('../miniapp/src/trouble.js'),
   ]);
@@ -142,6 +140,76 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('a payment that is made again while nobody knows what has become of it', () => {
+  const to = { kind: 'wallet' as const, address: `0xAb${'1'.repeat(38)}` as `0x${string}` };
+  const pay = { kind: 'send' as const, sent: { symbol: 'USDT', amount: 40 }, to };
+  /** The first one, handed over while the line broke. */
+  async function first(app: App) {
+    const s = await handmade(app, { what: pay }, 'a');
+    await s.handOver();
+    await s.not(new app.PendingError(''));
+    return s;
+  }
+  /** The second one, which uses up the very record that the first one has taken. Its change is a record of its own. */
+  async function second(app: App) {
+    vi.setSystemTime(NOW + MINUTE);
+    const like = app.openLike(pay)!;
+    const s = await handmade(app, { what: pay, repeats: like.id }, 'b');
+    await s.handOver(like.used);
+    return s;
+  }
+
+  it('is known by its amount, its coin and its address, and nothing else is taken for it', async () => {
+    const app = await open();
+    expect(app.openLike(pay)).toBeUndefined();
+    const { job } = await first(app);
+    expect(app.openLike({ ...pay, to: { ...to, address: to.address.toLowerCase() as `0x${string}` } })).toMatchObject({ id: job.id, used: ['u1a'] });
+    const others = [{ ...pay, sent: { symbol: 'USDT', amount: 41 } }, { ...pay, sent: { symbol: 'PEPE', amount: 40 } }, { ...pay, to: { ...to, address: `0xAb${'2'.repeat(38)}` as `0x${string}` } }, { ...pay, to: { kind: 'anomapay' as const, payAddress: to.address } }, buy];
+    for (const what of others) expect(app.openLike(what), JSON.stringify(what)).toBeUndefined();
+  });
+
+  it('is over with the first one when it goes through, for that can never go out any more', async () => {
+    const app = await open();
+    await first(app);
+    const s = await second(app);
+    expect(slips()).toHaveLength(2);
+    await s.accept();
+    await s.ok();
+    expect([s.job.end, slips(), app.isOpen(), app.openLike(pay)]).toMatchObject([{ ok: true }, [], false, undefined]);
+    // The account shows it a moment later, and still says nothing of the first one.
+    app.hear(balance({ u1a: { made: { hash: '0x1', at: 0 }, spent: itself }, m1b: { made: itself } }));
+    expect([slips(), app.isOpen()]).toEqual([[], false]);
+  });
+
+  it('does not call the money safe when it comes to nothing itself, and goes on looking for the first one, also after the app was closed', async () => {
+    const app = await open();
+    const { job } = await first(app);
+    const s = await second(app);
+    await s.not(new app.Trouble({ code: 'failed', reason: 'nullifier exists' }));
+    expect(s.job.end).toMatchObject({ ok: false, pending: false, error: { problem: { code: 'thisOneNot' } } });
+    expect(app.explain((s.job.end as { error: unknown }).error, 'en')).toMatch(/Both can never go out/);
+    expect(slips().map((x: any) => x.id)).toEqual([job.id]);
+    expect(app.isOpen()).toBe(true);
+    const again = await open();
+    again.resume();
+    await settled();
+    expect(again.job()).toMatchObject({ id: job.id, end: { pending: true } });
+    again.hear(balance({ m1a: { made: itself } }));
+    expect([slips(), bot.heard.at(-1)!.body]).toMatchObject([[], { id: job.id, state: 'done', hash: '0xbeef' }]);
+  });
+
+  it('says that the money went out once when it is the first one that turns up', async () => {
+    const app = await open();
+    const { job } = await first(app);
+    const s = await second(app);
+    await s.not(new app.PendingError(''));
+    app.hear(balance({ u1a: { made: { hash: '0x1', at: 0 }, spent: itself }, m1a: { made: itself } }));
+    expect(s.job.end).toMatchObject({ ok: false, pending: false, error: { problem: { code: 'theFirstWent' } } });
+    expect(slips()).toEqual([]);
+    expect(bot.heard.map((x) => [x.body.id, x.body.state])).toContainEqual([job.id, 'done']);
+  });
+});
+
 describe('a money step that goes well', () => {
   it('is written down before it is handed over, told to the bot at every turn, and tidied away at the end', async () => {
     const app = await open();
@@ -181,6 +249,28 @@ describe('a money step that goes well', () => {
     // No screen shows it, so it is said in one line, and then it is over.
     expect(seen.toasts).toEqual([expect.stringContaining('Bought')]);
     expect([app.job(), app.underWay()]).toEqual([undefined, false]);
+  });
+
+  it('that ends while a screen is open which does not show it is told in one line, whatever has shown it before', async () => {
+    const app = await open();
+    // Whoever approves comes to the screen of this step first, and may go on from there to the settings.
+    const page = { live: true } as Parameters<App['watch']>[0];
+    // The screen of a step makes room for its receipt as soon as it hears of the end.
+    app.watch(page, () => app.job()?.end && Object.assign(page, { live: false }));
+    const looked = await handmade(app);
+    await looked.handOver();
+    await looked.accept();
+    await looked.ok();
+    expect(seen.toasts).toEqual([]);
+    app.clearJob();
+    for (const [i, end] of (['ok', 'not'] as const).entries()) {
+      const s = await handmade(app, {}, `x${i}`);
+      await s.handOver();
+      await s.accept(`req-x${i}`);
+      Object.assign(page, { live: false });
+      await (end === 'ok' ? s.ok() : s.not(new app.Trouble({ code: 'failed', reason: '' })));
+    }
+    expect(seen.toasts.map((line) => textOf(line).trim())).toEqual(['Done: Bought PEPE', 'PEPE was not bought']);
   });
 
   it.each([
@@ -1027,7 +1117,7 @@ describe('after the app was closed in between', () => {
 
   it('is a payment, which has no time limit: after half an hour nobody can say what became of it, so it is not offered once more', async () => {
     const app = await open();
-    const { failedOf, mayRepeat } = await import('../miniapp/src/closing');
+    const { failedOf, mayRepeat } = await import('../miniapp/src/step-words');
     for (const [what, repeat, head] of [
       [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: { kind: 'wallet', address: `0x${'1'.repeat(40)}` } }, false, /^Not known whether USDT was sent$/],
       [buy, true, /was not bought$/],
@@ -1192,8 +1282,8 @@ describe('after the app was closed in between', () => {
     app.wallet.outcome.mockRejectedValue(new app.PendingError(''));
     app.wallet.balances.mockResolvedValue(balance());
     await app.askAgain();
-    // What has been taken since is not free again if this one has failed.
-    const once = [['req-2', []], ['req-1', ['u1req-2']]];
+    // What the other one has taken is not free again if this one has failed.
+    const once = [['req-2', ['u1req-1']], ['req-1', ['u1req-2']]];
     expect(app.wallet.outcome.mock.calls.map(([{ requestId, held }]) => [requestId, held])).toEqual(once);
     await app.askAgain();
     expect(app.wallet.outcome.mock.calls.map(([{ requestId, held }]) => [requestId, held]), 'nobody knows yet, so both are asked about again').toEqual([...once, ...once]);

@@ -1,16 +1,10 @@
 // What the bot says: a text, with buttons under it. No chat app is named here.
-import type { Question } from '../core/orders.js';
 import type { Rules } from '../core/rules.js';
-
-/**
- * Put before a button's `data`: the answer then comes below the message the button is on, instead of
- * taking its place. For messages that tell what has happened to the money: they stay to be read again.
- */
-export const BELOW = '+';
+import type { Question } from '../core/wishes.js';
 
 export interface Button {
   text: string;
-  /** Sent back to the bot when pressed. */
+  /** Sent back to the bot when pressed, see presses.ts. */
   data?: string;
   /** Opens the phone screens at this address instead. */
   webApp?: string;
@@ -31,7 +25,7 @@ export interface Reply {
   why?: string;
   /** Address of a picture that is shown above the text. */
   picture?: string;
-  buttons?: Button[][];
+  buttons?: ReadonlyArray<readonly Button[]>;
   /** Take the place of the message whose button was pressed, instead of adding another one. */
   edit?: boolean;
   /** This message shows that order: where it stands is remembered. */
@@ -48,7 +42,7 @@ export interface Reply {
   /** The message this answers gives a secret away: take it out of the chat first. If that fails, say this instead. */
   wipe?: string;
   /** Earlier messages that belong to it, by the numbers they came with. */
-  wipeAlso?: number[];
+  wipeAlso?: readonly number[];
   /** When it happened, if this tells of something that may be over for a while. */
   happened?: number;
   /** Arrives without a sound: nothing about it is urgent. */

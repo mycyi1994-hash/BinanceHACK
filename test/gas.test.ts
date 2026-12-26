@@ -3,7 +3,7 @@
 import type { Hex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { GasHelper, type Ways } from '../src/bot/gas.js';
-import { APPROVAL_GAS, type DepositState } from '../src/core/chain.js';
+import { type DepositState, approvalCost } from '../src/core/chain.js';
 
 const ETHER = 10n ** 18n;
 const GWEI = 10n ** 9n;
@@ -33,7 +33,7 @@ function played(o: { gasPrice?: bigint; purse?: bigint } = {}) {
   const ways: Ways = {
     state: async (owner): Promise<DepositState> => {
       const p = place(owner);
-      return { tokenBalance: p.money, gasBalance: p.gas, allowance: p.allowance, approvalCost: APPROVAL_GAS * world.gasPrice };
+      return { tokenBalance: p.money, gasBalance: p.gas, allowance: p.allowance, approvalCost: approvalCost(world.gasPrice) };
     },
     sentBy: async (owner) => place(owner).sent,
     purse: async () => {

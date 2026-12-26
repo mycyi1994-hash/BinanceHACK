@@ -96,7 +96,7 @@ describe('a coin whose price stays away while all the others have one', () => {
     expect(await round()).toEqual([]);
     // They begin to rely on another coin that is missing since the very same moment.
     gaps.set('TSLAB', gaps.get('PEPE')!);
-    store.update(1, (u) => u.positions.push({ symbol: 'TSLAB', amount: 1, cost: 400 }));
+    store.update(1, (u) => (u.positions = [...u.positions, { symbol: 'TSLAB', amount: 1, cost: 400 }]));
     expect(await round()).toEqual([expect.stringMatching(/^1 blind: .*\nPEPE, Tesla\n\nNo price has come in since .*Dec 22, 03:00/), expect.stringMatching(/^2 blind: .*\nTesla\n\nNo price has come in since .*Dec 22, 03:00/)]);
     expect(await round()).toEqual([]);
     gaps.delete('TSLAB');
@@ -161,7 +161,7 @@ describe('a coin whose price stays away while all the others have one', () => {
   });
 });
 
-describe('a count of hidden records that nobody can give', () => {
+describe('a count of the others that nobody can give', () => {
   it('is told after a day to those who wait for a better moment, once per gap, and they go on waiting', async () => {
     const crowd: { marks?: Mark[]; countedAt?: number } = { countedAt: START };
     const { engine, person, round, store, wait, at } = setup({ crowd: crowd as EngineOptions['crowd'] });
@@ -191,8 +191,7 @@ describe('a count of hidden records that nobody can give', () => {
     wait(2 * HOUR);
     expect(await round()).toEqual([expect.stringMatching(/Since Dec 24, 19:00 no public server/)]);
     // And when it can be counted, they hear what they have waited for.
-    crowd.marks = Array.from({ length: 20 }, (_, i) => ({ at: START - (10 - i) * 12 * HOUR, total: 11_000 + Math.max(0, i - 9) * 300 }));
-    crowd.marks.push({ at: at(), total: 20_000 });
+    crowd.marks = Array.from({ length: 24 * 7 }, (_, i) => ({ at: at() - i * HOUR, total: 1, there: { USDT: 1_800 + 25 * Math.floor(i / 5) } })).reverse();
     expect(await round()).toEqual([expect.stringMatching(/^1 crowd: /)]);
     expect(store.user(1).waitForCrowd).toBeUndefined();
   });

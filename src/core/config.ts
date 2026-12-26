@@ -11,11 +11,15 @@ export interface TokenInfo {
   /** Not used here, but the toolkit wants to be given it. */
   feeEnabled: boolean;
   /** Empty means the token can be held and sent but not traded inside AnomaPay. */
-  swapProviders: string[];
+  swapProviders: readonly string[];
   kind: TokenKind;
 }
 
-/** One network of the settings answer, exactly as the server sends it. */
+/**
+ * One network of the settings answer, exactly as the server sends it. On a phone this is never changed: newer settings are
+ * another object, and prices, coins and counts are kept by the one that they belong to. In the bot it is the other way
+ * round, see `LiveChain`.
+ */
 export interface ChainSettings {
   chain: string;
   chainId: number;
@@ -36,6 +40,9 @@ export interface ChainSettings {
   /** AnomaPay does not send this: `checkedSettings` names here the contracts that this version of the app does not know. */
   strange?: string;
 }
+
+/** The one that all parts of the bot look at. It is brought up to date in place (renew.ts), so nothing may be remembered by this object there. */
+export type LiveChain = ChainSettings;
 
 export interface Settings {
   configurations: ChainSettings[];

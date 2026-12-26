@@ -3,6 +3,7 @@
 // without taking pictures.
 import { spawn } from 'node:child_process';
 import { renderSVG } from 'uqr';
+import type { Reply } from '../../src/bot/reply';
 import { tailOf } from '../../src/core/format.js';
 import { HOME_PAGE } from '../../src/core/places.js';
 import { EXAMPLE } from '../walk/example.js';
@@ -69,7 +70,7 @@ const glass: Play = async (c) => {
   line = c.say('what');
   await line.to('tells', 0.35);
   await c.cue('tells');
-  await line.end(0.8);
+  await line.end(0.6);
   await c.wipe('mine');
 };
 
@@ -85,11 +86,11 @@ let visits = 0;
 /** Opens the app in the phone's browser, at an address the bot gave or at its front door. Telegram has added who that is. */
 const visit = (c: Camera, ready: string, query = '') => c.load(`${c.stage.web}?${query}${query && '&'}${c.stage.loggedIn(ID, 'Mina')}#${++visits}`, ready);
 /** The address behind a button of the bot that opens the app. */
-const behind = (replies: Array<{ buttons?: Array<Array<{ webApp?: string }>> }>) => new URL(replies.flatMap((r) => r.buttons ?? []).flat().find((b) => b.webApp)!.webApp!).search.slice(1);
+const behind = (replies: Reply[]) => new URL(replies.flatMap((r) => r.buttons ?? []).flat().find((b) => b.webApp)!.webApp!).search.slice(1);
 
 const WHOLE = [1.03, 195, 382, 1080, 405] as const;
 
-/** What is ordered, twice: minutes after the deposit, and a week later. */
+/** What is ordered, twice: minutes after the deposit, and three weeks later. */
 const ORDER = 'buy $10 PEPE';
 const DAY = 86_400;
 /** The bot has counted the others anew, as its server does every ten minutes. Now it may have something to say. */
@@ -227,11 +228,11 @@ const wait: Play = async (c) => {
   await press(c, '.keys [data-does^="wait:"]');
   await line.end(0.3);
   // Days go by. The bot counts, and speaks up once enough others have come in between.
-  await c.leap(1.6 * DAY);
+  await c.leap(5.2 * DAY);
   await c.stage.look(ID, c.world);
   await counted(c);
-  await c.leap(0.6 * DAY);
-  await c.film('day', 'Two days later');
+  await c.leap(0.8 * DAY);
+  await c.film('day', 'Six days later');
   await counted(c);
   await c.until('.day + .msg', false);
   await c.run(1.9);
@@ -241,11 +242,11 @@ const wait: Play = async (c) => {
 };
 
 const approve: Play = async (c) => {
-  await c.leap(4 * DAY);
+  await c.leap(14 * DAY);
   await counted(c);
   await c.leap(1 * DAY);
   await c.cue('approve');
-  await c.film('day', 'A week after the deposit');
+  await c.film('day', 'Three weeks after the deposit');
   const replies = await counted(c);
   await c.run(0.2);
   const line = c.say('approve');
@@ -339,13 +340,13 @@ const crowd: Play = async (c) => {
   await line.to('BNB', 0.4);
   await c.film('wait', 4, 700);
   await line.end(0.3);
-  line = c.say('week');
-  await line.to('Give', 0.2);
+  line = c.say('once');
+  await line.to('The', 0.2);
   await c.film('wait', 6, 1000);
   await line.to('Which', 0.35);
   await c.cue('which');
   await c.film('toggle', '#crowd', 'others');
-  await line.end(1.1);
+  await line.end(0.8);
   await c.wipe('mine');
 };
 
@@ -364,7 +365,7 @@ const watch: Play = async (c) => {
   await c.cue('alone');
   await c.tap('#woke .veil', { inApp: false, stay: true, then: () => c.film('reveal', '#woke') });
   await c.film('lift');
-  await line.end(1);
+  await line.end(0.8);
   await c.wipe('night');
 };
 
@@ -408,7 +409,7 @@ const prove: Play = async (c) => {
   }
   await line.to('cannot', 0.1);
   await c.film('print', shown(output.at(-1)!));
-  await line.end(0.8);
+  await line.end(0.6);
   await c.wipe('naked');
 };
 
@@ -443,7 +444,7 @@ const end: Play = async (c) => {
   await c.cue('there');
   await line.to('Who', 0.15);
   await c.cue('not');
-  await line.end(2.6);
+  await line.end(2);
 };
 
 export const STORY: Array<{ scene: string; parts: Record<string, Play> }> = [

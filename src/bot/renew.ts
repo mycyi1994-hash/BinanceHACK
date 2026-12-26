@@ -3,14 +3,16 @@
 // settings while it runs, in the one `chain` that all of its parts look at. Orders do not depend on
 // it: the phone asks AnomaPay by itself. But a coin the bot does not know can neither be ordered in
 // the chat nor called by its name.
-import { type ChainSettings, checkedSettings } from '../core/config.js';
+import { type ChainSettings, type LiveChain, checkedSettings } from '../core/config.js';
+import { type Behind, CHECKED_WITH } from '../core/outside.js';
+import type { Operator } from './operator.js';
 
 /**
  * Renews `chain` each time it is called, and hands it to `keep` for the next start. Whatever goes
  * wrong, the bot goes on with what it has, and whoever runs it hears of it once, and once more when
  * it is `over`.
  */
-export function renewal(chain: ChainSettings, read: () => Promise<unknown>, report: (what: string, why?: unknown) => void, { keep, over }: { keep?: (chain: ChainSettings) => void; over?: (what: string) => void } = {}): () => Promise<void> {
+export function renewal(chain: LiveChain, read: () => Promise<unknown>, report: (what: string, why?: unknown) => void, { keep, over }: { keep?: (chain: ChainSettings) => void; over?: (what: string) => void } = {}): () => Promise<void> {
   let told = '';
   const say = (what: string, why?: unknown) => {
     if (what === told) return;
@@ -28,5 +30,16 @@ export function renewal(chain: ChainSettings, read: () => Promise<unknown>, repo
     keep?.(chain);
     if (chain.strange) return say('AnomaPay names contracts that this version does not know. Every phone asks before it signs for them. Look for a new version of AnomaEASY', chain.strange);
     say('');
+  };
+}
+
+/** Anoma can exchange the programs behind AnomaPay's contracts, and stop them. The settings do not say so, but the chain does. When no node answers, nothing is said: that is told already, see `NODES` in main.ts. */
+export function watchContracts(look: () => Promise<Behind>, operator: Pick<Operator, 'lasting'>): () => Promise<void> {
+  return async () => {
+    const now = await look().catch(() => undefined);
+    if (!now) return;
+    operator.lasting('Anoma has stopped AnomaPay’s contract', now.stopped ? 'Nobody can trade, pay or add money until it runs again. What people have stays where it is. You need not do anything.' : undefined, 'AnomaPay’s contract runs again');
+    const same = now.programs.join() === CHECKED_WITH.join();
+    operator.lasting('Anoma has put another program behind AnomaPay’s contracts', same ? undefined : 'This version was made for the one before. Run "npm run check:chain" to see whether all still fits, and look for a new version of AnomaEASY.', 'Behind AnomaPay’s contracts stand the programs that this version was made for');
   };
 }

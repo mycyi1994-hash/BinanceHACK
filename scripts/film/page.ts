@@ -5,12 +5,16 @@ import '../../site/src/style.css';
 import './film.css';
 import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
 import { KEY, message, uncoverAll } from '../../site/src/message';
-import { chain, hiding, locked, slip } from '../../site/src/page';
+import { START_SIZE, chain, hiding, locked, slip } from '../../site/src/page';
 import { SITE } from '../../site/src/texts';
 import type { Reply } from '../../src/bot/engine';
-import { coinOf } from '../../src/core/coins';
 import { uncover } from '../../src/core/html';
+import { HOME_PAGE } from '../../src/core/places';
 import { EXAMPLE, showExample } from '../walk/example';
+import { coinOf } from '../../src/core/coins';
+
+/** The address of the web page, the way it is said. */
+const ADDRESS = HOME_PAGE.replace(/^https:\/\/|\/$/g, '');
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -37,8 +41,8 @@ const coin = (symbol: string) => coinOf(symbol, 'en', chain.tokens.find((t) => t
 const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
-  // Counted in December 2026.
-  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week. Each one helps.'],
+  // Counted in December 2026, see `countedThen`.
+  ['small', 'eye', 'A small crowd', 'In four weeks others put in or spent 10 USDT or more 13 times. Each trade helps.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -88,7 +92,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'warn', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
       ${big('warn', ['Too soon?', 'It says so.'], { out: 'wait', sub: 'The money went in minutes ago.<br>That gives you away.' })}
       ${big('wait', ['Let it tell', 'you when.'], { out: 'approve', sub: 'It counts the others on BNB Chain,<br>and brings your order back.' })}
-      ${big('approve', ['A week later:', 'well hidden.'], { out: 'yes', sub: 'The same order,<br>brought back by the bot.' })}
+      ${big('approve', ['Weeks later:', 'well hidden.'], { out: 'yes', sub: 'The same order,<br>brought back by the bot.' })}
       ${big('yes', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
       ${big('proof', ['Good money.', 'No name on it.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. That can take a minute.' })}
       ${big('done', ['The public record', 'says just this.'], { out: 'flip', sub: 'In red: what an ordinary bot writes.' })}
@@ -104,11 +108,11 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
   crowd: {
     on: 'cream',
     html: () => {
-      const h = hiding('en', 0, 0);
+      const h = hiding('en', 0, START_SIZE);
       return `
       ${big('start', ['Hiding needs', 'a crowd.'], { out: 'which' })}
       ${big('which', ['Which one', 'is you?'])}
-      <div class="panel"><p class="put">You put in 100 USDT and trade <b id="waited">${h.waited}</b> later</p><input type="range" id="wait" min="0" max="6" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
+      <div class="panel"><p class="put">You put in 100 USDT and trade 10 USDT <b id="waited">${h.waited}</b> later</p><input type="range" id="wait" min="0" max="6" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
       <div class="crowd-dots hide" id="crowd">${h.crowd}</div>
       <p class="fine-print" id="counted">${h.counted}</p>`;
     },
@@ -148,10 +152,10 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
     on: 'end',
     html: `
       ${big('start', ['Try it now,', 'in your browser.'], { out: 'look', sub: 'Pretend money, real prices, no account.<br>Or look up your own wallet address.' })}
-      <div class="qr-card" ${at('start', { out: 'look', how: 'pop', i: 5 })}><div id="qr"></div><p>mycyi1994-hash.github.io/BinanceHACK</p></div>
+      <div class="qr-card" ${at('start', { out: 'look', how: 'pop', i: 5 })}><div id="qr"></div><p>${ADDRESS}</p></div>
       <div class="let"><p ${at('there')}>The trade is there for everyone.</p><p ${at('not')}>Who made it is not.</p><h1 ${at('look')}>Let them look.</h1></div>
       <div class="lean" ${at('look', { how: 'print', i: 3 })}>${slip('en', { time: '18:42:07', paid: '3 USDT', got: '742,500 PEPE', note: '' })}</div>
-      <div class="last-line" ${at('look', { i: 6 })}><span>${logo(40)}<b>AnomaEASY</b></span><span>mycyi1994-hash.github.io/BinanceHACK</span><span>Open source, MIT. Independent:<br>not made by Anoma, AnomaPay, Binance or Telegram.</span></div>`,
+      <div class="last-line" ${at('look', { i: 6 })}><span>${logo(40)}<b>AnomaEASY</b></span><span>${ADDRESS}</span><span>Open source, MIT. Independent:<br>not made by Anoma, AnomaPay, Binance or Telegram.</span></div>`,
   },
 };
 
@@ -351,7 +355,7 @@ const film = {
       slider.value = String(now * 6);
       slider.style.setProperty('--at', String(now));
     });
-    const h = hiding('en', step, 0);
+    const h = hiding('en', step, START_SIZE);
     el('waited').textContent = h.waited;
     el('verdict').innerHTML = h.say;
     el('crowd').innerHTML = h.crowd;

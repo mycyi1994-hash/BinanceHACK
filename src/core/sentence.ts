@@ -1,5 +1,5 @@
 // Takes a typed sentence apart, in English or in Korean. Every word either has a meaning here or
-// ends up as `odd`. orders.ts makes an order only of a sentence without odd words, so a word the bot
+// ends up as `odd`. intent.ts makes an order only of a sentence without odd words, so a word the bot
 // does not know is never passed over in silence, whatever it was meant to say.
 import { type ChainSettings, type TokenInfo, findToken } from './config.js';
 import { MOST } from './hiding.js';
@@ -338,6 +338,8 @@ function numberIn(w: string): Raw[] | undefined {
   if (!n) return undefined;
   const sign = (before || inside) as '' | '+' | '-';
   if (foreign || (money && money !== '$')) return [{ is: 'foreign', text: w }];
+  // "$1k", "$1.5m": the sign says that it is money, and the letter how much of it.
+  if (count && money && /^[km]$/.test(count)) return [{ is: 'cash', n: String(Number(n) * TIMES[count]!), sign }];
   if (count) return [{ is: 'count', text: w, ...(OF_COINS.test(count) && { n: Number(n) * (TIMES[count.slice(0, 1)] ?? 1) }) }];
   // "800달러로", "1000이 되면": a level, not a distance. "800달러에 사줘" names a price as "at 800" does.
   const to: Raw[] = ending === '에' ? [{ is: 'at', text: ending }] : ending && /^(?:로|으로|까지|보다|이|가)$/.test(ending) ? [{ is: 'to', text: ending }] : [];

@@ -2,14 +2,14 @@
 // rule for all of it is that nothing is guessed, and that what is shown is what is used.
 import { wordlist } from '@scure/bip39/wordlists/english';
 import { describe, expect, it } from 'vitest';
-import { Amount, laterOf, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
-import { wishOf } from '../miniapp/src/links.js';
-import { type Balances, isUnsure } from '../miniapp/src/purse.js';
+import { Amount, notYet, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
+import { type Balances, isUnsettled } from '../miniapp/src/purse.js';
 import { t } from '../miniapp/src/state.js';
 import { finishedWordsIn, proposed, putWord, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
 import { cash, held, inGroups, percent, price, shortAddress } from '../src/core/format.js';
 import { textOf, esc } from '../src/core/html.js';
+import { type Opening, linkTo, openingOf } from '../src/core/links.js';
 
 const usdt = findToken(chainOf(SNAPSHOT), 'USDT')!;
 const units = (n: string) => toUnits(n, 18);
@@ -118,7 +118,7 @@ describe('an amount', () => {
   it('that somebody has may be more in a moment, and then it is said why and looked at again soon', () => {
     const says = (part: Partial<Balances>, have: bigint) => {
       const bal = { synced: true, settling: false, torn: false, owned: new Map([['USDT', 50n]]), ...part } as Balances;
-      return [laterOf(bal, 'USDT', have), isUnsure(bal)];
+      return [notYet(bal, 'USDT', have), isUnsettled(bal)];
     };
     const { loading, tied } = t().trade;
     expect(says({}, 50n)).toEqual([undefined, false]);
@@ -181,20 +181,29 @@ describe('an address', () => {
 
 describe('a link from the chat', () => {
   it('leads to a screen, an order or an offer', () => {
-    expect(wishOf('?screen=deposit')).toEqual({ practice: false, place: 'deposit' });
-    expect(wishOf('?screen=withdraw&practice=1')).toEqual({ practice: true, place: 'withdraw' });
-    expect(wishOf('?screen=records')).toEqual({ practice: false, place: 'records' });
-    expect(wishOf('?order=abc&screen=deposit')).toEqual({ practice: false, order: 'abc' });
-    expect(wishOf('?plan=p1&practice=1')).toEqual({ practice: true, offer: { plan: 'p1' } });
-    expect(wishOf('?buy=PEPE&amount=30&practice=1')).toEqual({ practice: true, offer: { buy: 'PEPE', amount: 30 } });
-    for (const amount of ['', '0', '-5', 'ten', 'NaN', '1e16']) expect(wishOf(`?buy=PEPE&amount=${amount}`), amount).toEqual({ practice: false, broken: true });
-    expect(wishOf('?sell=PEPE&share=50')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 50 } });
-    expect(wishOf('?sell=PEPE')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 100 } });
+    expect(openingOf('?screen=deposit')).toEqual({ practice: false, place: 'deposit' });
+    expect(openingOf('?screen=withdraw&practice=1')).toEqual({ practice: true, place: 'withdraw' });
+    expect(openingOf('?screen=records')).toEqual({ practice: false, place: 'records' });
+    expect(openingOf('?order=abc&screen=deposit')).toEqual({ practice: false, order: 'abc' });
+    expect(openingOf('?plan=p1&practice=1')).toEqual({ practice: true, offer: { plan: 'p1' } });
+    expect(openingOf('?buy=PEPE&amount=30&practice=1')).toEqual({ practice: true, offer: { buy: 'PEPE', amount: 30 } });
+    for (const amount of ['', '0', '-5', 'ten', 'NaN', '1e16']) expect(openingOf(`?buy=PEPE&amount=${amount}`), amount).toEqual({ practice: false, broken: true });
+    expect(openingOf('?sell=PEPE&share=50')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 50 } });
+    expect(openingOf('?sell=PEPE')).toEqual({ practice: false, offer: { sell: 'PEPE', share: 100 } });
+  });
+
+  it('is read the way it was written, whatever it leads to', () => {
+    const all: Opening[] = [
+      ...(['create', 'practice', 'eye', 'deposit', 'withdraw', 'trade', 'records', 'backup'] as const).map((place) => ({ place, practice: false })),
+      { order: 'a1b2', practice: false }, { offer: { plan: 'p1' }, practice: false }, { offer: { buy: '$BANANA', amount: 0.0000001 }, practice: false }, { offer: { sell: '币安人生', share: 12.5 }, practice: false },
+    ];
+    for (const what of all.flatMap((x) => [x, { ...x, practice: true }])) expect(openingOf(linkTo(what)), linkTo(what)).toEqual(what);
+    expect([linkTo(), linkTo({ practice: false }), linkTo({ place: 'eye' }), linkTo({ offer: { buy: 'PEPE', amount: 1e-7 }, practice: true })]).toEqual(['', '', '?screen=eye', '?buy=PEPE&amount=0.0000001&practice=1']);
   });
 
   it('that cannot be made out sells nothing and opens nothing', () => {
-    for (const share of ['', '0', '-5', '101', 'half', 'NaN', '1e9']) expect(wishOf(`?sell=PEPE&share=${share}`), share).toEqual({ practice: false, broken: true });
-    for (const query of ['', '?screen=admin', '?screen=__proto__', '?practice=yes']) expect(wishOf(query), query).toEqual({ practice: false, place: undefined });
+    for (const share of ['', '0', '-5', '101', 'half', 'NaN', '1e9']) expect(openingOf(`?sell=PEPE&share=${share}`), share).toEqual({ practice: false, broken: true });
+    for (const query of ['', '?screen=admin', '?screen=__proto__', '?practice=yes']) expect(openingOf(query), query).toEqual({ practice: false, place: undefined });
   });
 });
 

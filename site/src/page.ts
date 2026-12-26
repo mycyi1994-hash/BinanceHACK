@@ -1,19 +1,19 @@
 // The web page as HTML, one function per part. Nothing here touches the browser: the build writes
 // the English page into the file, so link previews, search engines and slow connections get all of
 // it, and main.ts draws the same parts again in Korean and for what the visitor does in the chat.
-import { barOf, bound, claim, discOf, esc, icon, logo, onPage, twoPages } from '../../miniapp/src/marks';
-import { POPULAR } from '../../src/bot/choosing';
+import { barOf, bound, discOf, esc, icon, logo, onPage, slogan, twoPages } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
-import { type Coin, coinLabel, coinOf, shelfOf } from '../../src/core/coins';
+import { coinLabel, coinOf, shelfOf } from '../../src/core/coins';
+import { company } from '../../src/core/company';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
-import { type Mark, crowdOf } from '../../src/core/crowd';
+import type { Mark } from '../../src/core/crowd';
 import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../src/core/format';
-import { type Level, stepsIn } from '../../src/core/hiding';
+import { type Level, USUAL } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
 import { SOURCE } from '../../src/core/places';
 import { PRACTICE_FEE } from '../../src/core/practice';
 import { DEFAULT_RULES } from '../../src/core/rules';
-import { type Step, type Verdict, company, follow } from '../../src/core/trail';
+import { type Step, type Verdict, follow } from '../../src/core/trail';
 import { look } from './look';
 import { message } from './message';
 import { SITE } from './texts';
@@ -69,13 +69,16 @@ export const slip = (lang: Lang, s: Slip): string => {
 /** What lies there before the visitor has traded, and says that it is an example. */
 export const exampleSlip = (lang: Lang): string => slip(lang, { ...EXAMPLE_SLIP, note: SITE[lang].hero.example });
 
+/** The three colours at the foot of the first screen, and the part of the page each leads to. Where they stand, the bar leaves these ways out. */
+const IN_KEY = [['mine', 'who'], ['naked', 'seen'], ['glass', 'hidden']] as const;
+
 /** It stays at the top. Once the buttons of the first screen are out of sight, it has them too: see `past` in main.ts. */
 const bar = (lang: Lang, bot: Bot): string => {
   const w = SITE[lang];
   return `
 <header class="bar-top" id="bar">
   <a class="name" href="#page">${logo(32)}<b>AnomaEASY</b></a>
-  <nav id="links" popover>${(['seen', 'hidden', 'limits'] as const).map((k) => `<a href="#${k}">${w.nav[k]}</a>`).join('')}<a href="${SOURCE}">${w.source}</a></nav>
+  <nav id="links" popover>${(Object.keys(w.nav) as Array<keyof typeof w.nav>).map((k) => `<a href="#${k}"${IN_KEY.some(([, to]) => to === k) ? ' class="keyed"' : ''}>${w.nav[k]}</a>`).join('')}<a href="${SOURCE}">${w.source}</a></nav>
   <button type="button" class="pill soft later" id="back">${w.hero.bar.back}${icon('up', 17)}</button>
   <a class="pill later" href="${bot.on ? esc(bot.link) : './app/'}"><span>${bot.on ? w.hero.bar.telegram : w.hero.bar.app}</span></a>
   <button type="button" class="lang" id="lang" lang="${lang === 'ko' ? 'en' : 'ko'}">${w.otherLang}</button>
@@ -85,6 +88,16 @@ const bar = (lang: Lang, bot: Bot): string => {
 
 /** The kinds of things that can be traded, in the order in which they are named. */
 const KINDS = ['meme', 'stock', 'coin'] as const;
+const goods = (lang: Lang) => KINDS.map((kind) => ({ kind, coins: shelfOf(chain, kind, lang) }));
+const countOf = (lang: Lang) => goods(lang).reduce((n, { coins }) => n + coins.length, 0);
+
+/** All of them. It opens over the page from its first sentence, without any script, too. */
+const shelf = (lang: Lang): string => {
+  const w = SITE[lang].shelf;
+  const titles: Record<(typeof KINDS)[number], string> = { meme: w.memes, stock: w.stocks, coin: w.coins };
+  const rows = goods(lang).map(({ kind, coins }) => `<h3>${titles[kind]}<small>${coins.length}</small></h3><div class="row">${coins.map((c) => `<button type="button" data-coin="${esc(c.symbol)}">${discOf(c.emoji)}<span>${esc(coinLabel(c))}</span></button>`).join('')}</div>`);
+  return `<div class="shelf" id="shelf" popover role="dialog" aria-labelledby="shelfhead"><div class="shelf-top"><h2 id="shelfhead">${w.head(countOf(lang))}</h2><button type="button" class="round" popovertarget="shelf" popovertargetaction="hide" aria-label="${w.close}">${icon('x', 22)}</button></div><p>${w.sub}</p>${rows.join('')}</div>`;
+};
 
 const hero = (lang: Lang, bot: Bot): string => {
   const w = SITE[lang];
@@ -95,9 +108,10 @@ const hero = (lang: Lang, bot: Bot): string => {
   <div class="sides">
   <div class="out">
     <div class="say-it">
-      ${claim(`${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}`)}
+      ${slogan(`${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}`)}
+      <p class="lead what">${w.hero.what(countOf(lang))} <button type="button" popovertarget="shelf">${w.hero.all}${icon('chev', 17)}</button></p>
       <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
-      <p class="lead">${w.hero.sub(...KINDS.map((s) => shelfOf(chain, s, lang).length) as [number, number, number])}</p>
+      <p class="lead">${w.hero.sub}</p>
       <div class="begin"><div class="ways">${ways(lang, bot)}</div>${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}</div>
     </div>
     <div class="slot">
@@ -120,29 +134,47 @@ const hero = (lang: Lang, bot: Bot): string => {
   </div>
   </div>
 </div>
-<ul class="key">${([['mine', 'who'], ['naked', 'seen'], ['glass', 'hidden']] as const).map(([k, to]) => `<li><a class="${k}" href="#${to}">${w.key[k]}${icon('down', 18)}</a></li>`).join('')}</ul>`;
+<ul class="key">${IN_KEY.map(([k, to]) => `<li><a class="${k}" href="#${to}">${w.key[k]}${icon('down', 18)}</a></li>`).join('')}</ul>
+${shelf(lang)}`;
 };
 
 // ---------- how well hidden ----------
 
-/** The stops of the slider: how many minutes from the deposit to the trade, and how many hidden records others had added on BNB Chain within such a wait by 2026-12-22, 20:00 UTC. For when no public node answers. */
-const STOPS = [
-  { minutes: 1, others: 0 }, { minutes: 10, others: 0 }, { minutes: 60, others: 0 }, { minutes: 360, others: 5 },
-  { minutes: 1440, others: 18 }, { minutes: 4320, others: 159 }, { minutes: 10080, others: 280 },
-];
+const MIN = 60_000;
 const DEPOSIT = 100;
-/** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
-const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
-/** All that there were then, and how many of them from the last day and the last week. */
-const COUNTED = { total: 11_659, day: 18, week: 280 };
+/** What is traded: a coffee's worth, a usual amount, or all but the few cents that AnomaPay keeps. */
+const AMOUNTS = [1, USUAL, DEPOSIT - PRACTICE_FEE];
+/**
+ * The stops of the slider: so many minutes from the deposit to the trade. And for when no public node answers: how many times
+ * others had put in or spent as much as each of the amounts within such a wait, up to December 26, 2026 on BNB Chain.
+ */
+const STOPS = [
+  { minutes: 1, times: [0, 0, 0] }, { minutes: 60, times: [0, 0, 0] }, { minutes: 1440, times: [1, 1, 0] }, { minutes: 4320, times: [3, 1, 0] },
+  { minutes: 10_080, times: [8, 2, 0] }, { minutes: 20_160, times: [11, 3, 0] }, { minutes: 40_320, times: [28, 13, 2] },
+];
+/** All that lay in AnomaPay then. */
+const LAY = 1_827;
 /** The same for the bot in the chat: whoever is quicker than the nodes, or has none that answers, is to hear from it what the slider says. */
-export const countedThen = (now: number): Mark[] => [...STOPS.map(({ minutes, others }) => ({ at: now - minutes * 60_000, total: COUNTED.total - others })).reverse(), { at: now, total: COUNTED.total }];
+export function countedThen(now: number): Mark[] {
+  const marks: Mark[] = [{ at: now, total: 1, there: { [CASH_SYMBOL]: LAY } }];
+  const older = (at: number, more: number) => marks.unshift({ at, total: 1, there: { [CASH_SYMBOL]: marks[0]!.there![CASH_SYMBOL]! + more } });
+  let before = { minutes: 0, times: [0, 0, 0] };
+  for (const stop of STOPS) {
+    // Of every amount as many as came on top in this stretch of time, one after the other.
+    const more = stop.times.map((n, i) => n - before.times[i]!);
+    const spent = AMOUNTS.flatMap((amount, i) => Array<number>(more[i]! - (more[i + 1] ?? 0)).fill(amount));
+    const from = before.minutes;
+    spent.forEach((amount, i) => older(now - (from + ((stop.minutes - from) * (i + 1)) / (spent.length + 1)) * MIN, amount));
+    older(now - stop.minutes * MIN, 0);
+    before = stop;
+  }
+  return marks;
+}
 
-/** The same up to now, counted as the bot counts them. A share of the week would not do: most of a week can come on one day. */
-const othersIn = ({ minutes, others }: (typeof STOPS)[number], marks?: Mark[]): number | undefined => {
-  if (!marks) return others;
+/** So often others have put in or spent as much in the time that somebody has waited. */
+const othersIn = (marks: Mark[], minutes: number, amount: number): number | undefined => {
   const now = marks.at(-1)!.at;
-  return company(marks, now - minutes * 60_000, now, []);
+  return company(marks, now - minutes * MIN, now, { symbol: CASH_SYMBOL, amount }, []);
 };
 
 /** The colours that light leaves on a rim of black glass. */
@@ -150,11 +182,11 @@ const RIM = [['0', '#63dcff'], ['.24', '#c4fc50'], ['.42', '#ff7f6a'], ['.56', '
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
 /**
- * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each step others made, or for `each` of them, in
+ * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each time that others have put in or spent as much, in
  * the order in which they came. Yours is the lime one and the last, so that it lies above whatever it passes.
  */
-function crowd(made: number, each: number): string {
-  const n = Math.ceil(made / each) + 1;
+function crowd(others: number): string {
+  const n = others + 1;
   const step = Math.min(19, 92 / Math.sqrt(n));
   const you = Math.floor(n * 0.42);
   const seat = (i: number) => {
@@ -167,26 +199,24 @@ function crowd(made: number, each: number): string {
   return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
 }
 
-/** Everything in that section that changes when the slider or the amount moves. */
-export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
+/** Everything in that section that changes when the slider or the amount moves. `counted`: nothing as long as no node has answered. */
+export function hiding(lang: Lang, wait: number, size: number, counted?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
   const w = SITE[lang].hide;
-  const c = marks ? crowdOf(marks) : COUNTED;
-  const stop = STOPS[wait]!;
-  const others = othersIn(stop, marks);
+  const marks = counted ?? countedThen(Date.now());
+  const { minutes } = STOPS[wait]!;
+  const amount = AMOUNTS[size]!;
   const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
-  const trade: Step = { kind: 'trade', at: stop.minutes * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size]! } };
-  const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => others) };
+  const trade: Step = { kind: 'trade', at: minutes * MIN, paid: { symbol: CASH_SYMBOL, amount } };
+  const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => othersIn(marks, minutes, amount)) };
   const bot = WORDS[lang].eye;
-  const many = (n: number) => n.toLocaleString('en-US');
-  const made = stepsIn(others ?? 0);
-  const each = Math.max(1, Math.ceil(made / 900));
-  const text = w.dots(made, each);
+  const others = othersIn(marks, minutes, amount) ?? 0;
+  const month = (sum: number) => othersIn(marks, STOPS.at(-1)!.minutes, sum) ?? 0;
   return {
     level: v.level,
     say: bound(`<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`),
-    dots: bound(text),
-    crowd: crowd(made, each),
-    counted: bound((marks ? w.counted : w.older)(many(c.day), many(c.week))),
+    dots: bound(w.dots(others, w.amounts[size]!)),
+    crowd: crowd(others),
+    counted: bound((counted ? w.counted : w.older)(Math.round(marks.at(-1)!.there![CASH_SYMBOL]!).toLocaleString('en-US'), month(USUAL), month(1))),
     waited: bound(w.waits[wait]!),
   };
 }
@@ -201,12 +231,13 @@ export function rooms(lang: Lang, marks?: Mark[]): { verdict: string; dots: stri
   return { verdict: unseen(all.map((h) => h.say)), dots: unseen(all.map((h) => h.dots)) };
 }
 const place = (id: string, now: string, room: string) => `<div class="place"><div id="${id}">${now}</div><div class="room" id="${id}-room" aria-hidden="true">${room}</div></div>`;
-/** Where the slider stands when the page opens: one day. */
-export const START_WAIT = 4;
+/** Where the slider and the amount stand when the page opens. */
+export const START_WAIT = 6;
+export const START_SIZE = 1;
 
 const hide = (lang: Lang): string => {
   const w = SITE[lang].hide;
-  const h = hiding(lang, START_WAIT, 0);
+  const h = hiding(lang, START_WAIT, START_SIZE);
   const room = rooms(lang);
   return `
 <section class="hide" id="hidden">
@@ -218,7 +249,7 @@ const hide = (lang: Lang): string => {
         <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
         <input type="range" id="wait" min="0" max="${STOPS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
         <div class="ends small sub" aria-hidden="true"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
-        <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg" id="size" role="group" aria-label="${w.amount}" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
+        <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg three" id="size" role="group" aria-label="${w.amount}" data-at="${START_SIZE}">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === START_SIZE}">${l}</button>`).join('')}</div></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
       </div>
       <p class="small sub">${w.rule}</p>
@@ -246,6 +277,7 @@ const steps = (lang: Lang): string => {
 <section class="steps" id="how">
   <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
   <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i]!, w.alt[i]!)}</li>`).join('')}</ol>
+  <div class="wrap"><p class="care">${icon('alert', 24)}<span>${w.care}</span></p></div>
 </section>`;
 };
 
@@ -268,7 +300,8 @@ const who = (lang: Lang): string => {
     ${cards}
     <table><thead><tr><td><small>${w.sees}</small></td>${w.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small><small class="spend">${w.cols[3]}: <b>${cells[3]}</b></small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    <p class="keeps">${w.keeps}</p>
+    <div class="broken" id="broken"><h3>${w.broken.head}</h3><dl>${w.broken.list.map(([where, text]) => `<div><dt>${where}</dt><dd>${text}</dd></div>`).join('')}</dl></div>
+    <details class="asked" id="keeps"><summary>${w.keepsHead}${icon('plus', 22)}</summary><p>${w.keeps}</p></details>
   </div>
 </section>`;
 };
@@ -306,20 +339,11 @@ export const locked = (lang: Lang): string => {
 
 const first = (lang: Lang): string => {
   const w = SITE[lang].first;
-  const row = (coins: Coin[]) => `<div>${coins.map((c) => `<button type="button" data-coin="${esc(c.symbol)}">${discOf(c.emoji)}<span>${esc(coinLabel(c))}</span></button>`).join('')}</div>`;
-  const titles: Record<(typeof KINDS)[number], string> = { meme: w.memes, stock: w.stocks, coin: w.coins };
-  const all = KINDS.map((s) => ({ title: titles[s], coins: shelfOf(chain, s, lang) }));
-  const many = all.reduce((n, s) => n + s.coins.length, 0);
   return `
 <section class="first">
   <div class="wrap split">
     <div class="says"><h2>${w.head}</h2><p class="lead">${w.sub}</p><button type="button" class="pill" id="fall">${fallText(lang, FALL)}</button><p class="small">${w.note}</p></div>
     ${locked(lang)}
-  </div>
-  <div class="wrap shelf">
-    <div class="two"><h3>${w.shelf(many)}</h3><p>${w.shelfSub}</p></div>
-    <div class="row few">${row(POPULAR.map((s) => coin(s, lang)))}</div>
-    <details><summary>${w.all(many)}${icon('dn', 20)}</summary>${all.map((s) => `<div class="row"><h4>${s.title}</h4>${row(s.coins)}</div>`).join('')}</details>
   </div>
 </section>`;
 };
@@ -329,7 +353,7 @@ const first = (lang: Lang): string => {
 /** How few they are, in the number of the last seven days. */
 export const fewOthers = (lang: Lang, marks?: Mark[]): string => {
   const w = SITE[lang].limits;
-  return bound((marks ? w.few : w.fewThen)(stepsIn((marks ? crowdOf(marks) : COUNTED).week).toLocaleString('en-US')));
+  return bound((marks ? w.few : w.fewThen)(othersIn(marks ?? countedThen(Date.now()), 7 * 24 * 60, USUAL) ?? 0));
 };
 
 const limits = (lang: Lang): string => {
@@ -346,10 +370,10 @@ const limits = (lang: Lang): string => {
 const questions = (lang: Lang): string => {
   const w = SITE[lang].ask;
   return `
-<section class="questions">
+<section class="questions" id="questions">
   <div class="wrap split">
     <div><h2>${w.head}</h2>${discOf('?')}</div>
-    <div>${w.list.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}<button type="button" class="else" id="askbot">${w.bot}${icon('up', 20)}</button><a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
+    <div>${w.list.map(([q, a], i) => `<details class="asked"${i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}<button type="button" class="else" id="askbot">${w.bot}${icon('up', 20)}</button><a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
   </div>
 </section>`;
 };

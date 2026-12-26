@@ -2,6 +2,8 @@
 // inside itself, or in the phone's browser and with a sign-in. Only inside Telegram is Telegram's own
 // script loaded: in a browser this page, which holds a key, runs nobody else's code.
 
+import { OURS } from '../../src/core/links';
+
 /** Where that script is. The copy of this app that is served without a bot names none. */
 const script = globalThis.document?.querySelector<HTMLMetaElement>('meta[name="telegram-script"]')?.content;
 
@@ -15,18 +17,17 @@ const telegramAround = () => window.TelegramWebviewProxy !== undefined || 'notif
 export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash) && telegramAround();
 
 const LOGIN_KEY = 'login-v1';
-/** What this app writes into its own links, see links.ts. Everything else is Telegram's, and it signs every field. */
-const OURS = new Set(['screen', 'practice', 'order', 'plan', 'buy', 'sell', 'amount', 'share']);
 
 /**
  * In the phone's browser: a button of the bot was pressed, and Telegram has added who did that. It leaves the address
  * at once, so that nobody passes it on with the page, and is kept as long as this window is open. Only the bot's server
  * can check it. This link, too, may have come from somebody else. So before the bot is shown an account, it wants to
- * hear what it has just written into the chat, see `linkBot` in session.ts.
+ * hear what it has just written into the chat, see `linkBot` in link.ts.
  */
 function takeLogin(): string | undefined {
   if (!script || byTelegram) return undefined;
   const all = [...new URLSearchParams(location.search)];
+  // It signs every field that it adds.
   const theirs = all.filter(([name]) => !OURS.has(name));
   const found = theirs.some(([name]) => name === 'hash') ? String(new URLSearchParams(theirs)) : undefined;
   try {

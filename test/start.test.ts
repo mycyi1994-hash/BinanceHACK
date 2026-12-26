@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { sealed } from '../scripts/walk/seal.js';
+import { sealed, slipOf } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
@@ -88,9 +88,9 @@ const addressOf = async (bot: { out: string }) => {
 const ahead = (code: string) => `--import=data:text/javascript,${encodeURIComponent(code)}`;
 /** Nothing that a test does reaches a price list or a public node. */
 const ALONE = ahead("const go = fetch; globalThis.fetch = (to, how) => (new URL(to.url ?? to).hostname === '127.0.0.1' ? go(to, how) : Promise.reject(new Error('no way out')))");
-/** AnomaPay's reading server has caught up, and lists for everybody what stands in the file `listed`. */
+/** AnomaPay's reading server has caught up, and lists for everybody what stands in the file `listed`. A node has the receipt in the file `slip`. */
 const LISTED = ahead(`import { readFileSync } from 'node:fs'; const ask = fetch; const say = (x) => Promise.resolve(new Response(x));
-  globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : ask(to, how))`);
+  globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : String(how?.body).includes('eth_getTransactionReceipt') ? say(readFileSync('slip')) : ask(to, how))`);
 /** What the bot does every half minute comes ten times a second. */
 const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 ? 100 : ms, ...more)');
 
@@ -332,8 +332,9 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     const [{ forwarderAddress }, usdt, to] = [toChainConfig(chain), cashToken(chain), getUserPublicKeysFromKeyring(keyring)];
     const { client } = await TransferBuilder.init(chain.transferLogicVerifyingKey);
     const token = usdt.address as Hex;
-    const record = client.createTransferResource({ forwarderAddress, quantity: toUnits('50', usdt.decimals), receiverPublicKeys: to, token }).encode();
-    const blob = sealed(record, { forwarder: forwarderAddress, token }, to.encryptionPublicKey);
+    const record = client.createTransferResource({ forwarderAddress, quantity: toUnits('50', usdt.decimals), receiverPublicKeys: to, token });
+    const blob = sealed(record.encode(), { forwarder: forwarderAddress, token }, to.encryptionPublicKey);
+    writeFileSync(join(folder, 'slip'), JSON.stringify([{ jsonrpc: '2.0', id: 0, result: slipOf(chain.protocolAdapterAddress, [record.commitment().toHex()]) }]));
     writeFileSync(join(folder, 'listed'), JSON.stringify({ resources: [{ chain: 56, resources: [{ resource_payload: { blob }, transaction_hash: 'ab'.repeat(32), transaction_timestamp: 1_780_000_000 }] }] }));
     const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', PUBLIC_URL: 'https://bot.example', NODE_OPTIONS: LISTED });
     const brings = { payAddress: payAddressOf(keyring), depositAddress: `0x${'1'.repeat(40)}`, viewKeys: viewKeysOf(keyring) };

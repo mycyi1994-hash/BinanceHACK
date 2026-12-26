@@ -6,10 +6,10 @@ import { amount, cash, dollars, held, inGroups, pad, percent } from '../../src/c
 import { datesIn } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
-import { type Icon, barOf, bound, claim, discOf, esc, icon, kv, logo, onPage } from './marks';
+import { type Icon, barOf, bound, discOf, esc, icon, kv, logo, onPage, slogan } from './marks';
 import { state, t } from './state';
 
-export { bound, claim, esc, icon, type Icon, kv, logo };
+export { bound, esc, icon, type Icon, kv, logo, slogan };
 
 /** A value that nobody gets to read. For a screen reader it says "hidden". */
 export const bar = (width?: number) => barOf(t().paper.hidden, width);
@@ -44,12 +44,9 @@ export const pill = (id: string, text: string, kind: PillKind = 'main', disabled
 /** Rows that belong together, on one card. */
 export const group = (rows: string[], as = '') => `<div class="group${as && ` ${as}`}">${rows.join('')}</div>`;
 
-/** What a yes would mean, one thing in each row, with its sign in front. */
-export const facts = (rows: Array<readonly [sign: Icon, title: string, sub: string]>) =>
-  group(rows.map(([sign, title, sub]) => `<div class="row fact">${icon(sign)}<span><b>${title}</b><small>${sub}</small></span></div>`));
-
-/** What to do, one thing after the other. */
-export const nums = (rows: string[]) => `<ol class="nums" role="list">${rows.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+/** What a yes would mean, one thing in each row, with its sign in front: a sentence, or a line with more below it. */
+export const facts = (rows: Array<readonly [sign: Icon, title: string, sub?: string]>) =>
+  group(rows.map(([sign, title, sub]) => `<div class="row fact">${icon(sign)}<span>${sub ? `<b>${title}</b><small>${sub}</small>` : title}</span></div>`));
 
 /** A notice. With `act` it can be pressed, see `Page.acts`. */
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
@@ -61,9 +58,6 @@ export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div
 /** Two choices next to each other with a thumb that slides between them. */
 export const segments = (id: string, name: string, labels: [string, string], at: 0 | 1, extra = '') =>
   `<div class="seg${extra && ` ${extra}`}" id="${id}" role="group" aria-label="${name}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
-
-export const steps = (rows: Array<{ text: string; sub?: string; at: 'done' | 'now' | 'next' }>) =>
-  `<ol class="line">${rows.map((r) => `<li class="${r.at}"${r.at === 'now' ? ' aria-current="step"' : ''}><span class="quiet">${t().steps[r.at]}: </span>${r.text}${r.sub ? `<small>${r.sub}</small>` : ''}</li>`).join('')}</ol>`;
 
 const wayBack = () => `<button id="back" class="round" aria-label="${t().back}">${icon('back')}</button>`;
 /** The top of a screen. In a browser it holds the way back; Telegram has its own arrow for that. With nothing in it, it takes no room. */
@@ -116,7 +110,7 @@ export const dotted = (...parts: string[]): string => {
 /** What a sale has brought over what the coins had cost. */
 export const outcomeOf = (got: number, cost: number): string => dotted(signed(got - cost), change((got / cost - 1) * 100));
 /** A share such as a fee's: "0.3%". */
-export const share = (part: number): string => (part > 0 && part < 0.001 ? '<0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
+export const share = (part: number): string => (part > 0 && part < 0.001 ? '&lt;0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
 /** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `said`: what whoever listens hears of it instead. */
 export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; said?: string }) =>

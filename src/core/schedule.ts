@@ -125,7 +125,7 @@ export function nextDue(p: PlanTime, zone: string, after: number): number {
 }
 
 /** Alerts whose price has been reached, now or earlier without the person having been told, and what the coin costs now. */
-export function alertsReached(alerts: PriceAlert[], priceOf: (symbol: string) => number | undefined): Array<{ alert: PriceAlert; price: number }> {
+export function alertsReached(alerts: readonly PriceAlert[], priceOf: (symbol: string) => number | undefined): Array<{ alert: PriceAlert; price: number }> {
   return alerts.flatMap((alert) => {
     const price = priceOf(alert.symbol);
     if (price === undefined) return [];

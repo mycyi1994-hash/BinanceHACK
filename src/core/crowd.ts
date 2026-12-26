@@ -1,13 +1,14 @@
-// How many hidden records AnomaPay holds on BNB Chain, now and at fixed moments before, and how much
-// money lies there. AnomaPay's contract counts the records in the open, and the money lies at one
-// address, so anyone can read both without a key. More of them means more company to hide in.
+// How much money lies in AnomaPay on BNB Chain, now and at fixed moments before. All of it lies at one
+// address, so anyone can read that without a key, and see it grow and shrink when others use it. What
+// that says about one's own steps is worked out in company.ts. Along with it goes how many hidden
+// records there are: these are only ever added, and that shows whether the answers fit together.
 //
 // Whoever runs the node that answers must not learn from the question whom it is about. All of
-// AnomaPay sees some fifteen steps a day, so asking "how many were there at 12:10, and how many at
-// 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
-// moments, whatever they did, and what was added between two of them is worked out here.
-import { type ChainSettings, cashToken, numberOf } from './config.js';
-import { type Fetch, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
+// AnomaPay sees some fifteen steps a day there, so asking "how much was there at 12:10, and how much
+// at 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
+// moments, whatever they did.
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, cashToken, numberOf } from './config.js';
+import { type Fetch, A_DAY, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
 
 /** How many blocks each node lets one question name. The second one lets nobody read everything twice in a row. */
 const NODES: Array<{ url: string; most: number }> = [
@@ -17,13 +18,12 @@ const NODES: Array<{ url: string; most: number }> = [
 /**
  * The blocks asked for: the last `times` ones whose number can be divided by `every`. One block
  * comes about every 0.45 seconds, so that is every half hour for a day, every two hours for a week
- * and every day for five weeks.
+ * and every six hours for five weeks. Of five real weeks these showed almost as much as all the half hours do.
  */
-const A_DAY = 192_000;
 const GRID = [
   { every: 4_000, times: 48 },
   { every: 16_000, times: 84 },
-  { every: A_DAY, times: 35 },
+  { every: 48_000, times: 140 },
 ];
 /** The newest blocks are left out. A node that is a little behind the others does not know them yet. */
 const MARGIN = 200;
@@ -34,48 +34,13 @@ export function blocksAt(head: number): number[] {
   return [...new Set(blocks)].filter((b) => b > 0).sort((a, b) => a - b);
 }
 
-/** How many hidden records there were in all, at a moment. */
+/** What there was at a moment. */
 export interface Mark {
   at: number;
+  /** All hidden records. */
   total: number;
   /** What everybody together had in AnomaPay then, by the names of the coins: the cash at every mark, and all coins at the newest and at one a day. */
   there?: Record<string, number>;
-}
-
-const DAY = 86_400_000;
-/** All hidden records, and how many of them the last 24 hours and the last 7 days added. Never more than there were: counted from the first mark within that time. */
-interface Crowd {
-  total: number;
-  day: number;
-  week: number;
-}
-/** So many hidden records are added on a usual day, going by five weeks up to December 25, 2026. */
-const USUAL = 30;
-/**
- * About how many days it takes until so many more are there. The last day says little about the
- * next ones, so it is weighed against a usual one. Held against those five weeks that was right to
- * within a factor of two four times out of five, so it is told as a guess. Undefined after a day
- * without any: then nobody can say.
- */
-export const daysFor = (records: number, { day }: Crowd): number | undefined => (day > 0 ? Math.max(0, records) / Math.sqrt(day * USUAL) : undefined);
-
-export function crowdOf(marks: Mark[]): Crowd {
-  const { at, total } = marks.at(-1)!;
-  const since = (ms: number) => total - marks.find((m) => m.at >= at - ms)!.total;
-  return { total, day: since(DAY), week: since(7 * DAY) };
-}
-
-export type Stretch = [from: Mark, to: Mark];
-/**
- * The marks around a time. `inner`: the longest stretch that lies within it, so no more was added
- * in that time than that. `outer`: the shortest one around it. Either is left out when there is none.
- */
-export function around(marks: Mark[], from: number, to: number): { inner?: Stretch; outer?: Stretch } {
-  const pair = (a?: Mark, b?: Mark): Stretch | undefined => (a && b && a.at < b.at ? [a, b] : undefined);
-  return {
-    inner: pair(marks.find((m) => m.at >= from), marks.findLast((m) => m.at <= to)),
-    outer: pair(marks.findLast((m) => m.at <= from), marks.find((m) => m.at >= to)),
-  };
 }
 
 type Asked = Pick<ChainSettings, 'chain' | 'protocolAdapterAddress' | 'forwarderAddress' | 'tokens'>;
@@ -94,8 +59,9 @@ function read(answer: unknown, chain: Asked, asked: Block): Reading {
   const { block, said: [total, at, ...sums] } = apart(answer, 2 + coins.length);
   if (!total) return { block };
   if (total.length !== 64 || at?.length !== 64) throw new Error('a node answered with something else');
-  // A coin that was not there yet has nothing to say. Then nothing is known of it. Five figures are plenty, and quickly sent to a phone.
-  const there = coins.flatMap((t, i) => (sums[i]?.length === 64 ? [[t.symbol, Number(numberOf(BigInt(`0x${sums[i]}`), t).toPrecision(5))] as const] : []));
+  // A coin that was not there yet has nothing to say. Then nothing is known of it. Of the cash a small change counts, of the others five figures are plenty: all of it is sent to a phone.
+  const figures = (t: TokenInfo) => (t.symbol === CASH_SYMBOL ? 9 : 5);
+  const there = coins.flatMap((t, i) => (sums[i]?.length === 64 ? [[t.symbol, Number(numberOf(BigInt(`0x${sums[i]}`), t).toPrecision(figures(t)))] as const] : []));
   return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`), there: Object.fromEntries(there) } };
 }
 

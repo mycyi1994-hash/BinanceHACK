@@ -6,7 +6,9 @@ import { type ViewKeys, viewKeysFit } from '../core/account.js';
 import { type Leg, isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
+import { MOST_WEEKS } from '../core/practice.js';
 import { isRule } from '../core/rules.js';
+import { SAID } from '../core/stages.js';
 import { Codes } from './codes.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
@@ -15,7 +17,7 @@ import type { Reply } from './reply.js';
 
 type Answer = [status: number, data: unknown];
 
-export interface Question {
+export interface PhoneRequest {
   userId: number;
   body: Record<string, unknown>;
   /** The order it is about, from the path. */
@@ -35,8 +37,8 @@ export interface PhoneApiOptions {
   mode: 'practice' | 'live';
   /** Writes into the person's chat. The phone does not wait for that: what it asked for is done by then. */
   tell: (userId: number, replies: Reply[]) => void;
-  /** The same for something that is of no use later: it is not kept and not tried again. */
-  say?: (userId: number, reply: Reply) => void;
+  /** The same for something that the person is waiting for. Whether it stands in their chat now. */
+  say?: (userId: number, reply: Reply) => Promise<boolean>;
   /** The bot's name in Telegram, for the way back to its chat. */
   botName?: () => string | undefined;
   /** Something changed in the hidden account or is about to, so read it from the chain again. */
@@ -47,17 +49,18 @@ export interface PhoneApiOptions {
 
 /**
  * To put an account behind a chat, or to take it away, needs a signature that is not older than
- * this. It is good for a day otherwise, and somebody could have copied it. In the phone's browser
- * the digits from the chat take its place.
+ * this. It is good for a day otherwise, and somebody could have copied it. Where an account is put
+ * behind a chat from the phone's browser, the digits from the chat take its place.
  */
 const FRESH_MS = 3600_000;
+/** Not a no to the person, who stays signed in: the page only has to be opened once more. */
+const NOT_FRESH: Answer = [401, { error: 'not-fresh' }];
 /** A phone that was off for longer than this has nothing to report that the chain has not told by then. */
 const OLDEST_STEP_MS = 7 * 86_400_000;
 
 /** So many answers about pretend money are kept for a phone that did not get them and asks again. */
 const ANSWERS_KEPT = 500;
 
-const STATES = ['handed', 'going', 'unknown', 'done', 'failed'] as const satisfies Array<StepWord['state']>;
 const HEX = (bytes: number) => new RegExp(`^0x[0-9a-f]{${bytes * 2}}$`, 'i');
 const HASH = HEX(32);
 const ADDRESS = HEX(20);
@@ -84,7 +87,7 @@ const namesOf = (v: unknown): string[] => (Array.isArray(v) ? v.slice(0, 20).fla
  * what leaves the account in all.
  */
 function wordOf(b: Record<string, unknown>): StepWord | undefined {
-  const state = STATES.find((s) => s === b.state);
+  const state = SAID.find((s) => s === b.state);
   const id = nameOf(b);
   const [paid, got, leaves] = [legOf(b.paid), legOf(b.got), amountOf(b.leaves)];
   // A step that is understood only by half would be taken for another one.
@@ -111,7 +114,7 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
   return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, viewKeys } : undefined;
 }
 
-export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, payGas }: PhoneApiOptions): Record<string, (q: Question) => Answer | Promise<Answer>> {
+export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, payGas }: PhoneApiOptions): Record<string, (q: PhoneRequest) => Answer | Promise<Answer>> {
   const codes = new Codes();
   store.whenLeaving((userId) => codes.drop(userId));
   const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.why ?? reply.text) }];
@@ -126,6 +129,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     bot: botName?.(),
     lang: u.lang ?? null,
     practising: engine.practising(u),
+    practisingFor: engine.practising(u) ? engine.practisingFor(u) : undefined,
     hasAccount: engine.hasAccount(u),
     payAddress: engine.hasAccount(u) ? u.account!.payAddress : null,
     rules: u.rules,
@@ -143,10 +147,10 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
    * What a person decides here is kept, so the bot knows them from then on. Merely looking leaves
    * nothing behind: an app that is still open after they asked to be forgotten looks by itself.
    */
-  const meet = ({ userId, languageTag, zone }: Question) => engine.see(userId, languageTag, zone);
+  const meet = ({ userId, languageTag, zone }: PhoneRequest) => engine.see(userId, languageTag, zone);
 
   /** The same questions about an order, for the person it was made for. To anybody else it does not exist. */
-  const aboutOrder = (answer: (q: Question, practice: boolean) => Answer | Promise<Answer>) => (q: Question) => {
+  const aboutOrder = (answer: (q: PhoneRequest, practice: boolean) => Answer | Promise<Answer>) => (q: PhoneRequest) => {
     const order = store.order(q.id);
     return order?.userId === q.userId ? answer(q, order.practice === true) : ([404, { error: 'no-order' }] satisfies Answer);
   };
@@ -159,7 +163,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
    * For what must not be carried out twice: a phone that got no answer asks again under the same
    * name, and hears what became of it the first time.
    */
-  const once = (answer: (q: Question) => Answer | Promise<Answer>) => (q: Question): Answer | Promise<Answer> => {
+  const once = (answer: (q: PhoneRequest) => Answer | Promise<Answer>) => (q: PhoneRequest): Answer | Promise<Answer> => {
     const id = nameOf(q.body);
     if (!id) return answer(q);
     const name = `${q.userId}:${id}`;
@@ -173,7 +177,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
   };
 
   /** The phone may hold another account by now than the one that is looked after here, or this chat may. */
-  const elsewhere = (q: Question): Answer | undefined => (engine.isWatched(q.userId, stringOf(q.body.of, 12)) ? undefined : [409, { error: 'other-account' }]);
+  const elsewhere = (q: PhoneRequest): Answer | undefined => (engine.isWatched(q.userId, stringOf(q.body.of, 12)) ? undefined : [409, { error: 'other-account' }]);
 
   return {
     'GET /api/me': (q) => {
@@ -216,13 +220,13 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     },
 
     // In front of the next one, where the page is open in the phone's browser.
-    'POST /api/code': (q) => {
+    'POST /api/code': async (q) => {
       if (!q.byLogin) return [409, { error: 'not-needed' }];
       meet(q);
       const digits = codes.make(q.userId);
       if (!digits) return [429, { error: 'too-many-requests' }];
-      say?.(q.userId, engine.codeFor(q.userId, digits));
-      return [200, { ok: true }];
+      // Whoever is told that they were sent, and finds none, must think that somebody else has sent them the link to this page.
+      return (await say?.(q.userId, engine.codeFor(q.userId, digits))) ? [200, { ok: true }] : [503, { error: 'not-told' }];
     },
 
     // The phone brings the account that the person wants looked after. A different one than so far is
@@ -236,7 +240,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
       const isNew = !engine.isWatched(userId, tailOf(account.payAddress));
       const code = isNew && byLogin ? codes.check(userId, stringOf(body.code, 10)) : 'right';
       if (code !== 'right') return [401, { error: code === 'wrong' ? 'wrong-code' : 'no-code' }];
-      if (isNew && !byLogin && signedAgo > FRESH_MS) return [401, { error: 'expired' }];
+      if (isNew && !byLogin && signedAgo > FRESH_MS) return NOT_FRESH;
       meet(q);
       const taken = engine.onAccount(userId, account, { swap: body.replace === true, backedUp: body.backedUp === true });
       if ('known' in taken) return [200, { ok: true, known: true }];
@@ -249,7 +253,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     },
 
     'POST /api/unwatch': ({ userId, signedAgo }) => {
-      if (signedAgo > FRESH_MS) return [401, { error: 'expired' }];
+      if (signedAgo > FRESH_MS) return NOT_FRESH;
       tell(userId, engine.stopWatching(userId));
       return me(userId);
     },
@@ -295,9 +299,13 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
       const units = amountOf(body.amount) ?? 0;
       const symbol = stringOf(body.symbol, 40) ?? '';
       const { do: what, side } = body;
-      if (what === 'on' || what === 'off' || what === 'top' || what === 'week') {
+      if (what === 'on' || what === 'off' || what === 'top') {
         if (what !== 'off') meet(q);
         engine.practice(userId, what);
+        return me(userId);
+      }
+      if (what === 'skip' && Number.isInteger(body.weeks) && Number(body.weeks) > 0 && Number(body.weeks) <= MOST_WEEKS) {
+        engine.practice(userId, { weeks: Number(body.weeks) });
         return me(userId);
       }
       if (what === 'trade' && (side === 'buy' || side === 'sell')) {
@@ -326,7 +334,8 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
         if (!store.order(id)!.practice) return [409, { error: 'signed-on-the-phone' }];
         const waited = store.order(id)!.status === 'pending';
         const { ok, received, reply } = await engine.approvePractice(userId, id);
-        if (!ok) return waited && store.order(id)!.status === 'cancelled' ? closed(userId, id, reply) : refused(reply);
+        // Its person may have asked to be forgotten while the price was on its way.
+        if (!ok) return waited && store.order(id)?.status === 'cancelled' ? closed(userId, id, reply) : refused(reply);
         tell(userId, [{ ...reply, replaces: id }]);
         return [200, { ok: true, received }];
       }),

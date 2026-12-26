@@ -2,17 +2,17 @@ import './style.css';
 import { bound, icon, layOnTop, mayTurn, tears } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { pressAsElsewhere } from '../../miniapp/src/touch';
-import { coinOf } from '../../src/core/coins';
-import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
-import { amount, cash, pad } from '../../src/core/format';
+import { pad } from '../../src/core/format';
 import type { Lang } from '../../src/core/lang';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
-import { type Bot, START_WAIT, chain, countedThen, exampleSlip, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
+import { type Bot, START_SIZE, START_WAIT, chain, countedThen, exampleSlip, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
 import { Stranger } from './stranger';
 import { SITE } from './texts';
+import { coinOf, quantity } from '../../src/core/coins';
+import type { Leg } from '../../src/core/config';
 
 const root = document.documentElement;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -28,7 +28,7 @@ let chat: Chat;
 let marks: Mark[] | undefined;
 /** Where the slider and the amount stand, and whether somebody has moved them. */
 let wait = START_WAIT;
-let size = 0;
+let size = START_SIZE;
 let taken = false;
 
 const clock = (at: number, seconds = false) => {
@@ -36,7 +36,7 @@ const clock = (at: number, seconds = false) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}${seconds ? `:${pad(d.getSeconds())}` : ''}`;
 };
 /** "3 USDT", "742,500 PEPE". */
-const leg = (l: Leg | undefined) => (l ? `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coinOf(l.symbol, lang).short}` : '');
+const leg = (l: Leg | undefined) => (l ? quantity(l.amount, coinOf(l.symbol, lang)) : '');
 
 /** Moves the thumb of a switch and tells which side it is on. */
 function slide(seg: HTMLElement, to: string): void {
@@ -103,7 +103,7 @@ const tradesOf = (c: Chat): Step[] => (c.book?.trail ?? []).filter((s) => s.kind
 
 /** `before`: the page is drawn in another language, and whoever has traded already keeps all of it. */
 function newChat(before?: Chat): void {
-  /** What came out of the last trade that has a slip. The trade itself may have been moved back by a week since. */
+  /** What came out of the last trade that has a slip. The trade itself may have been moved back by some weeks since. */
   let last: Leg | undefined;
   /** Gives every trade its slip that has none yet. */
   const printed = (isNew: boolean) => {
@@ -197,7 +197,7 @@ let looks = false;
 for (const by of ['wheel', 'touchmove', 'pointerdown']) addEventListener(by, () => (looks = true), { once: true, passive: true });
 
 /**
- * The first time that part comes into view the slider walks from one minute to one day by itself,
+ * The first time that part comes into view the slider walks from one minute to four weeks by itself,
  * and the crowd grows with it. It stops as soon as somebody takes the slider.
  */
 function walkSlider(): void {
@@ -259,6 +259,9 @@ const hasWallet = () => memory.get(SEED_KEY) !== null;
 /** Have the buttons of the first screen gone out of sight, up under the bar? From there on the bar has them. */
 const past = new IntersectionObserver(([ways]) => ways && el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });
 
+/** Of what opens over the page from a button. An older browser cannot do that, and has it in the page. */
+const isOpen = (box: HTMLElement) => 'popover' in box && box.matches(':popover-open');
+
 /** Where more of a box can be scrolled to, its edge fades out. */
 function fade(box: HTMLElement, across: boolean): void {
   const tell = () => {
@@ -283,7 +286,7 @@ function begin(): void {
   const links = el('links');
   el('menu').onclick = () => links.style.setProperty('--y', `${el('menu').getBoundingClientRect().bottom + 6}px`);
   links.onclick = () => {
-    if ('popover' in links && links.matches(':popover-open')) links.hidePopover();
+    if (isOpen(links)) links.hidePopover();
   };
 
   onSwitch('eyes', (at) => shut(at === '1'));
@@ -350,14 +353,13 @@ function begin(): void {
     void chat.say(SITE[lang].ask.say);
   };
   for (const b of document.querySelectorAll<HTMLButtonElement>('.notes .veil')) b.onclick = () => uncoverAll(b.closest('li')!);
-  for (const b of document.querySelectorAll<HTMLButtonElement>('[data-coin]'))
+  const shelf = el('shelf');
+  for (const b of shelf.querySelectorAll<HTMLButtonElement>('[data-coin]'))
     b.onclick = () => {
+      if (isOpen(shelf)) shelf.hidePopover();
       toChat();
       void chat.pick(b.dataset.coin!);
     };
-  // The button that opens the shelf goes away with it, so the keyboard goes on with the first coin there.
-  const shelf = document.querySelector<HTMLDetailsElement>('.shelf details')!;
-  shelf.ontoggle = () => shelf.open && shelf.querySelector<HTMLElement>('[data-coin]')!.focus({ preventScroll: true });
   stranger.begin(lang);
   newChat(chat);
 }
@@ -396,9 +398,14 @@ else draw();
 // the page anew is taken by the browser to where they were.
 if (location.hash === '#film') showFilm(false);
 else if (location.hash && performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type === 'navigate'))
-  void document.fonts.ready.then(() => requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' })));
+  void document.fonts.ready.then(() => requestAnimationFrame(() => {
+    const part = document.getElementById(location.hash.slice(1));
+    // What is folded up is what the link is about.
+    if (part instanceof HTMLDetailsElement) part.open = true;
+    part?.scrollIntoView({ behavior: 'instant' });
+  }));
 
-/** How many hidden records there are. The bot in the chat judges by the same count. */
+/** What others have put in and spent. The bot in the chat judges by the same marks. */
 async function countOthers(): Promise<void> {
   marks = await crowd.read();
   measure();

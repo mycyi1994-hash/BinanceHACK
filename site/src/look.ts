@@ -2,9 +2,9 @@
 // is left of that with AnomaEASY. Like page.ts it touches no browser; stranger.ts fills it.
 import { barOf, bound, esc, icon, kv } from '../../miniapp/src/marks';
 import { dateText } from '../../src/bot/texts';
-import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
-import { type Leg, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { EXAMPLE_TRADE, amount, cash, held, shortAddress } from '../../src/core/format';
+import { coinLabel, coinOf, quantity } from '../../src/core/coins';
+import { type Leg, CASH_SYMBOL } from '../../src/core/config';
+import { EXAMPLE_TRADE, cash, held, shortAddress } from '../../src/core/format';
 import { type Lang, datesIn } from '../../src/core/lang';
 import type { Found } from '../../src/core/onlooker';
 import type { Deed } from '../../src/core/past';
@@ -38,8 +38,8 @@ export interface Seen {
 
 /** "0.0621 Tesla", "3 USDT": the coin the way people call it. */
 const some = (l: Leg, lang: Lang): string => {
-  const c: Coin = coinOf(l.symbol, lang);
-  return isNameless(l.symbol) ? `${c.name} (${c.short})` : `${l.symbol === CASH_SYMBOL ? cash(l.amount) : amount(l.amount)} ${coinLabel(c)}`;
+  const c = coinOf(l.symbol, lang);
+  return quantity(l.amount, c, coinLabel(c));
 };
 /** A company sometimes sweeps a hundred coins together in one go. Three of them say enough. A line breaks between two coins, not between a coin and its amount. */
 const all = (legs: Leg[], lang: Lang): string => {

@@ -2,6 +2,7 @@
 // screen and an order from the chat both end up here, with real or with pretend money.
 import type { SwapQuote } from '../../src/core/anomapay';
 import { type TokenInfo, CASH_SYMBOL, cashToken, fromUnits, numberOf, toUnits } from '../../src/core/config';
+import type { OrderStatus } from '../../src/core/stages';
 import { type Balances, type Done, type Progress, type Purse, type SendOptions, type Wanted, isTied } from './purse';
 import { Trouble } from './trouble';
 
@@ -11,7 +12,7 @@ export interface OrderView {
   symbol: string;
   sellAmount: string;
   expected: string;
-  status: string;
+  status: OrderStatus;
   /** How long it may still be approved (milliseconds), counted from the bot's answer: this phone's clock may be wrong. */
   left: number;
   practice?: boolean;
@@ -24,10 +25,10 @@ export interface Prepared {
   quote: SwapQuote;
   /** On top of `sellAmount`, in the token that is sold. */
   fee: bigint;
-  /** What stays behind when "all" is more than one request can carry. */
+  /** For these three see Priced in purse.ts. */
   rest: bigint;
-  /** See Priced in purse.ts. */
   early?: boolean;
+  pieces?: number;
   balances: Balances;
   /** The same as plain numbers: what goes to the market, what AnomaPay keeps, and what the account will receive. */
   given: number;
@@ -51,8 +52,8 @@ async function pairOf(purse: Purse, side: 'buy' | 'sell', symbol: string): Promi
 export async function prepareTrade(purse: Purse, side: 'buy' | 'sell', symbol: string, wanted: Wanted, balances?: Balances): Promise<Prepared> {
   const bal = balances ?? (await purse.balances());
   const { sell, buy } = await pairOf(purse, side, symbol);
-  const { amount, quote, fee, rest, early, at } = await purse.prepareSwap(sell, buy, wanted, bal);
-  return { sell, buy, sellAmount: amount, quote, fee, rest, early, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
+  const { amount, quote, fee, rest, early, pieces, at } = await purse.prepareSwap(sell, buy, wanted, bal);
+  return { sell, buy, sellAmount: amount, quote, fee, rest, early, pieces, balances: bal, given: numberOf(amount, sell), feeGiven: numberOf(fee, sell), received: numberOf(BigInt(quote.minBuyAmount), buy), at };
 }
 
 /** The same for an order from the chat, which works with rounded numbers. */

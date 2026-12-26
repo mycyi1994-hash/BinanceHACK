@@ -10,11 +10,14 @@ import { bsc } from 'viem/chains';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { keyringFromSeed, newSeed } from '../src/core/account.js';
 import { PERMIT2 } from '../src/core/chain.js';
+import { coinOf } from '../src/core/coins.js';
+import { company } from '../src/core/company.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits, tradableTokens } from '../src/core/config.js';
-import { CrowdReader, crowdOf } from '../src/core/crowd.js';
+import { CrowdReader } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
-import { ADDRESS_NODES } from '../src/core/nodes.js';
+import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
 import { lookUp } from '../src/core/onlooker.js';
+import { CHECKED_WITH, behind, madeIn } from '../src/core/outside.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -22,6 +25,9 @@ const node = createPublicClient({ chain: bsc, transport: fallback(ADDRESS_NODES.
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
 
 // ---------- the contracts AnomaPay names ----------
+
+const { programs, stopped } = await behind(chain);
+check('behind the two contracts stand the programs that this version was made for, and nobody has stopped them', programs.join() === CHECKED_WITH.join() && !stopped, `${programs.join(' and ')}${stopped ? ', stopped' : ''}`);
 
 const FORWARDER = parseAbi(['function getProtocolAdapter() view returns (address)', 'function getLogicRef() view returns (bytes32)']);
 for (const [what, address, key] of [
@@ -32,7 +38,7 @@ for (const [what, address, key] of [
     node.readContract({ address, abi: FORWARDER, functionName: 'getProtocolAdapter' }),
     node.readContract({ address, abi: FORWARDER, functionName: 'getLogicRef' }),
   ]);
-  check(`${what} obeys AnomaPay's main contract and nobody else`, same(adapter, chain.protocolAdapterAddress), address);
+  check(`${what} takes orders from AnomaPay's main contract`, same(adapter, chain.protocolAdapterAddress), address);
   check(`${what} follows exactly the rules this app proves against`, same(logic, key));
 }
 
@@ -108,11 +114,37 @@ for (const t of listed) {
 }
 check(`all ${listed.length} listed coins, stocks and dollars: name and decimal places are what their contracts say`, !wrong.length, wrong.join(', '));
 
-// ---------- the count of hidden records, and the money ----------
+const SHARES = parseAbi(['function uiMultiplier() view returns (uint256)']);
+const stocks = await Promise.all(listed.filter((t) => t.kind === 'bstock').map(async (t) => [t.symbol, coinOf(t.symbol).shares, Number(await node.readContract({ address: t.address as Hex, abi: SHARES, functionName: 'uiMultiplier' })) / 1e18] as const));
+// Dividends make it a little more than a whole number.
+check(`each of the ${stocks.length} stock tokens stands for as many shares as the app says`, stocks.every(([, said, is]) => Math.abs(is / said - 1) < 0.05), stocks.filter(([, , is]) => is !== 1).map(([symbol, , is]) => `${symbol} ${is.toFixed(3)}`).join(', '));
+
+// ---------- what a transaction has really made ----------
+
+// The newest one that made any records: where the contract's own counter rose the last time. Whose it is stays unsaid here.
+const [NODE] = RECORD_NODES;
+const askOne = async <T>(method: string, ...params: unknown[]): Promise<T> => (await askNode(NODE, [{ method, params }], fetch))[0] as T;
+const hex = (n: number) => `0x${n.toString(16)}`;
+const counter = async (block: number) => Number(await askOne<string>('eth_call', { to: chain.protocolAdapterAddress, data: '0xc44956d1' }, hex(block)));
+let above = Number(await askOne<string>('eth_blockNumber')) - 200;
+const total = await counter(above);
+let below = above - 500_000;
+while (above - below > 1) {
+  const middle = Math.floor((above + below) / 2);
+  if ((await counter(middle)) === total) above = middle;
+  else below = middle;
+}
+const rose = total - (await counter(below));
+const logs = await askOne<Array<{ transactionHash: string }>>('eth_getLogs', { address: chain.protocolAdapterAddress, fromBlock: hex(above), toBlock: hex(above) });
+const made = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map((hash) => madeIn(hash, chain.protocolAdapterAddress)));
+check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
+
+// ---------- how much lies in AnomaPay, and how often others move some ----------
 
 const marks = await new CrowdReader(chain).read();
-const { total, day, week } = crowdOf(marks);
-check('the count of hidden records can be read, today and for the past', total > 0 && day >= 0 && day <= week && week <= total, `${total} in all, ${day} in a day, ${week} in a week`);
+const times = (days: number, amount: number) => company(marks, marks.at(-1)!.at - days * 86_400_000, marks.at(-1)!.at, { symbol: usdt.symbol, amount }, []) ?? -1;
+const often = [1, 10, 100].map((amount) => times(28, amount));
+check('how often others put in or spend as much can be counted, and the more it is, the less often they do', often.every((n, i) => n >= 0 && n <= (often[i - 1] ?? Infinity)), `in four weeks at least 1 USDT ${often[0]}×, 10 USDT ${often[1]}× (${times(7, 10)}× in the last seven days), 100 USDT ${often[2]}×`);
 const there = marks.at(-1)!.there!;
 const lying = chain.tokens.filter((t) => there[t.symbol] > 0).map((t) => `${there[t.symbol]} ${t.symbol}`);
 check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying.join(', '));
