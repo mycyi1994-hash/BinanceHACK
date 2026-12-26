@@ -230,6 +230,16 @@ describe('how long it takes', () => {
     expect(daysUntil(assess([came(3 * DAY)], T0)!, undefined, [])).toBeUndefined();
   });
 
+  it('goes by how many have come already, also where it is something else that gives the trade away now', () => {
+    // Every day somebody puts in 200, and somebody takes 200 out. So all others together never have more than 1,200: no more than six of them could have given 200.
+    const own: Move = [T0 - 3 * DAY, 1_000];
+    const marks = marksOf([own, ...Array.from({ length: 34 }, (_, i): Move[] => [[T0 - (i + 0.3) * DAY, 200], [T0 - (i + 0.8) * DAY, -200]]).flat()], 1_000);
+    const past = [came(3 * DAY, 1_000)];
+    const v = assess(past, T0, { marks, plan: { kind: 'trade', paid: usdt(200) } })!;
+    expect([v.way[0]!.tie.clue, v.way[0]!.tie.others, v.others, v.waited]).toEqual(['most', undefined, 3, 'hard']);
+    expect(daysUntil(v, marks, past)).toBeCloseTo(7, 0);
+  });
+
   it('is never foretold for longer than the marks go back', () => {
     expect(FORESEEN * DAY).toBeLessThanOrEqual(T0 - marksOf([])[0]!.at + DAY);
   });

@@ -182,6 +182,8 @@ check(`whoever runs the bot hears at each of its ${lives.length} starts whether 
 const heard = [warnings, ends].map((list) => list.filter((n) => !greetings.includes(n)).length);
 const should = [0, 1].map((i) => trouble.filter((t) => t.to < END).reduce((n, t) => n + t.told[i], 0));
 check(`and of ${trouble.length} troubles outside only what keeps the bot from its work, once when it begins and once when it is over`, heard.join() === should.join() && told.length === greetings.length + heard[0] + heard[1], `${heard} told, and it should be ${should}`);
+// These name nobody, and say best what was one too many or too few.
+if (heard.join() !== should.join()) for (const n of told) console.log(`     ${when(n.t)} ${(n.text as string).split('\n')[0]}`);
 
 const heap = of('hour').map((n) => [n.t, n.heap / 2 ** 20] as const);
 const [first, last] = [heap.filter(([t]) => t < FROM + 5 * DAY), heap.filter(([t]) => t > END - DAY)].map((h) => Math.round(Math.max(...h.map(([, mb]) => mb))));

@@ -66,7 +66,7 @@ describe('a coin that the bot has not heard of yet', () => {
     buysMooner();
     const news = said(await look());
     expect(news).toContain(receipt('purchase', '10 USDT', '1,234 MOONER'));
-    expect(news).not.toMatch(/not made through me|⚠️|0x5a/);
+    expect(news).not.toMatch(/not through me|⚠️|0x5a/);
     expect(await look()).toEqual([]);
     expect(store.user(7).going!.find((g) => g.id === 'moon')!.state).toBe('seen');
     // The bot goes on calling it so where it speaks of this very trade.
@@ -115,7 +115,7 @@ describe('a coin that the bot has not heard of yet', () => {
     wait(20_000);
     const news = said(await look());
     expect(news).toContain(receipt('sale', '100 MOONER', '2 USDT'));
-    expect(news).not.toMatch(/not made through me|0x5a/);
+    expect(news).not.toMatch(/not through me|0x5a/);
   });
 
   it('is not taken for a coin that the bot does know', async () => {
@@ -189,6 +189,8 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     traded(false, 'PEPE');
     const NOT_NOW = 'PEPE can be held and sent inside AnomaPay, but not traded there right now.';
     for (const data of ['sell:c:PEPE', 'sell:f:PEPE:50:r', 'buy:c:PEPE', 'buy:a:PEPE:10:r', 'alert:c:PEPE', `less:${order}`, `plan:go:${plan.id}`]) expect((await press(data)).text, data).toBe(NOT_NOW);
+    // Typed, too.
+    for (const words of ['buy 10 pepe', 'sell all pepe', 'buy 5 pepe every day', 'is pepe safe?']) expect((await say(words)).text, words).toBe(NOT_NOW);
     // The same on the phone, when it opens one of the chat's links.
     for (const ask of [{ sell: 'PEPE', share: 50 }, { plan: plan.id }, { less: order }]) expect(await engine.offer(7, ask), JSON.stringify(ask)).toMatchObject({ reply: { text: NOT_NOW } });
     // A button for a coin that never was one is simply old, and so is one for the cash.

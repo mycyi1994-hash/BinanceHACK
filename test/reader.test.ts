@@ -39,6 +39,22 @@ describe('a long word without spaces', () => {
 });
 
 describe('reading an order', () => {
+  it('takes other ways of saying the same for the same', () => {
+    table([
+      ['do not buy pepe', 'cancel PEPE'], ['you should not sell my pepe', 'cancel PEPE'],
+      ['1일마다 페페 5달러', 'plan PEPE 5 day 9:00'], ['1주일마다 페페 5달러', 'plan PEPE 5 week d1 9:00'],
+      ['alert me when pepe is higher than 0.00001', 'alert PEPE above 0.00001'], ['tell me when pepe is at least 0.00001', 'alert PEPE above 0.00001'],
+      ['alert me when pepe is lower than 0.00001', 'alert PEPE below 0.00001'], ['tell me when pepe is at most 0.00001', 'alert PEPE below 0.00001'],
+      ['sell ½ of my pepe', 'sell PEPE 0.5'], ['sell 1⁄2 of my pepe', 'sell PEPE 0.5'], ['sell 1/2 of my pepe', 'sell PEPE 0.5'],
+      ['withdraw', 'withdraw'], ['/withdraw', 'withdraw'], ['출금', 'withdraw'],
+      ['sell all 100% of my pepe', 'sell PEPE 1'], ['sell all 50% of my pepe', 'pick sell PEPE'],
+      ['buy 5 zorp every day', '? no-token zorp'], ['매일 5달러 zorp 사줘', '? no-token zorp'],
+    ]);
+    for (const [many, ...said] of [[1, 'buy a share of tesla', 'buy one share of tesla', '테슬라 한 주 사줘', '테슬라 1주 사줘'], [2, 'buy two shares of tesla', '테슬라 두 주 사줘']] as const) {
+      for (const text of said) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'pick', purpose: 'buy', token: { symbol: 'TSLAB' }, many });
+    }
+  });
+
   it('understands buys and sells in English', () => {
     table([
       ['buy 10 PEPE', 'buy PEPE 10'],

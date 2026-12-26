@@ -1,6 +1,6 @@
 // How much money lies in AnomaPay and lay there before, and that asking for it does not tell the node
 // whom it is about. What is made of that: company.test.ts.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { company } from '../src/core/company.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { CrowdReader, type Mark, blocksAt } from '../src/core/crowd.js';
@@ -28,6 +28,7 @@ function world() {
   return { ...chainNodes, now, reader, pass: (ms: number) => (head += Math.round(ms / PACE)) };
 }
 const blocksOf = (asked: Array<{ blocks: Array<number | 'latest'> }>) => asked.flatMap((a) => a.blocks);
+afterEach(() => vi.useRealTimers());
 
 describe('the question to a public node', () => {
   it('is the same for everybody: it depends on the time of day and on nothing else', async () => {
@@ -169,6 +170,29 @@ describe('the question to a public node', () => {
     }
   });
 
+  it('goes no further with a node that answers none of them, and is over after three rounds', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const { fetchFn, now, asked } = world();
+    /** They tell what is there now, and nothing of the past. */
+    const refused: Record<string, number> = { 'http://one': 0, 'http://two': 0 };
+    const reader = new CrowdReader(chain, {
+      now,
+      nodes: [{ url: 'http://one', most: 5 }, { url: 'http://two', most: 50 }],
+      fetchFn: (async (url: string, init: RequestInit) => (String(init.body).includes('"latest"') ? fetchFn(url, init) : (refused[url]!++, new Response('busy', { status: 429 })))) as typeof fetch,
+    });
+    const failed = expect(reader.read()).rejects.toThrow('a node refused: 429');
+    // Of the 28 parts that the first node would get, it is asked for the 24 that go out at the same moment. The second one gets three.
+    await vi.advanceTimersByTimeAsync(399);
+    expect([asked.length, refused]).toEqual([1, { 'http://one': 24, 'http://two': 3 }]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refused).toEqual({ 'http://one': 48, 'http://two': 6 });
+    await vi.advanceTimersByTimeAsync(799);
+    expect(refused).toEqual({ 'http://one': 48, 'http://two': 6 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(refused).toEqual({ 'http://one': 72, 'http://two': 9 });
+    await failed;
+  });
+
   it('has an answer although one node spoils one answer in a hundred, and the other one knows nothing of the past', async () => {
     const { fetchFn, now } = world();
     let [asked, spoiled] = [0, 0];
@@ -270,6 +294,16 @@ describe('the count', () => {
       asked.length = 0;
       expect(await reader({ keep }).read(), what).toEqual(marks);
       expect(blocksOf(asked).length, what).toBeGreaterThan(140);
+    }
+    // In whatever order it lies there.
+    kept = { ...whole, known: [...whole.known].reverse() };
+    asked.length = 0;
+    expect([await reader({ keep }).read(), blocksOf(asked)]).toEqual([marks, ['latest']]);
+    // What is said to have been in blocks that are still to come, or longer ago than four months, is left out.
+    const there = (block: number): object => ({ block, mark: { at: now() + (block - HEAD) * PACE, total: block > HEAD ? totalAt(HEAD) + 80 : 1, there: { USDT: 1 } } });
+    for (const block of [HEAD + 48_000, HEAD - (121 * DAY) / PACE]) {
+      kept = { ...whole, known: [...whole.known, there(block)] };
+      expect(await reader({ keep }).read()).toEqual(marks);
     }
     // Numbers that cannot be true are found out, and the next look begins anew.
     kept = { ...whole, known: whole.known.map((r, i) => (i === 50 ? { ...r, mark: { ...r.mark, total: 1 } } : r)) };

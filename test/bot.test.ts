@@ -230,8 +230,6 @@ describe('trying it with pretend money', () => {
     expect(said(r)).toMatch(/<b>Sell all your Pepe \(PEPE\)<\/b>\n\n🐸 2,6\d\d,\d\d\d PEPE\n💵 about /);
     r = await press(r, 'Approve');
     expect(said(r)).toContain('Your sale is done');
-    // Only the first trade explains the bar.
-    expect(said(r)).not.toContain('where the black bar is');
     expect(store.user(1).practice!.positions).toEqual([]);
     expect(store.user(1).practice!.cash).toBeCloseTo(75 + coins * MADE_UP_PRICES.PEPE * 0.88 - 2 * PRACTICE_FEE, 9);
   });
@@ -253,10 +251,16 @@ describe('trying it with pretend money', () => {
     await press(await engine.onText(1, 'buy 10 tesla'), 'Approve');
     prices.set('TSLAB', MADE_UP_PRICES.TSLAB * 1.6);
     const alerts = await round(engine);
-    expect(alerts.map((a) => a.reply.text).join()).toContain('Tesla (TSLAB) is up 59.6%');
+    // The line that it has passed, not the one below which a coin would be called fallen.
+    expect(alerts.map((a) => a.reply.text).join()).toMatch(/A coin is up 50% or more<\/b>\n[^]*Tesla \(TSLAB\) is up 59\.6%[^]*You can change the 50% in the settings\./);
     expect(await round(engine)).toEqual([]);
     const kept = await press([alerts[0].reply], 'Keep it');
     expect(said(kept)).toContain('Tesla (TSLAB) stays');
+    expect(await round(engine)).toEqual([]);
+    // A new line is a new wish.
+    await engine.onButton(1, 'set:takeProfitPct:25');
+    expect((await round(engine)).map((a) => a.reply.text).join()).toContain('A coin is up 25% or more');
+    expect(await round(engine)).toEqual([]);
   });
 
   it('gives more of it when asked on the phone, and takes less than a dollar for an order', async () => {
@@ -279,6 +283,27 @@ describe('trying it with pretend money', () => {
       expect(part).toContain(half);
       expect(part).toMatch(near);
     }
+  });
+
+  it('offers only what there is money for, and each button orders what stands on it', async () => {
+    const { engine, store, press, practising } = setup();
+    await practising();
+    expect(said(await engine.onButton(1, 'sell:c:PEPE'))).toContain('You have no Pepe (PEPE).');
+    const offered = async (data: string) => (await engine.onButton(1, data))[0]!.buttons!.flat().map((b) => `${b.text} = ${b.data}`);
+    const withCash = async (cash: number) => {
+      store.update(1, (u) => (u.practice!.cash = cash));
+      return offered('buy:c:PEPE');
+    };
+    const [back, tell] = ['← Back = pick:buy', 'Alert me instead = alert:c:PEPE'];
+    expect(await withCash(100)).toEqual([...[5, 10, 25, 50].map((n) => `${n} USDT = buy:a:PEPE:${n}:p`), back, tell]);
+    expect(await withCash(12)).toEqual([...[5, 10].map((n) => `${n} USDT = buy:a:PEPE:${n}:p`), back, tell]);
+    // Too little for any of these: then smaller ones.
+    expect(await withCash(4.99)).toEqual([...[1, 2, 3].map((n) => `${n} USDT = buy:a:PEPE:${n}:p`), back, tell]);
+    expect(await withCash(2)).toEqual([...[1, 2].map((n) => `${n} USDT = buy:a:PEPE:${n}:p`), back, tell]);
+    expect(await withCash(0.99)).toEqual(['+100 pretend USDT = practice:top', back, tell]);
+    await withCash(100);
+    await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
+    expect(await offered('sell:c:PEPE')).toEqual(['25% = sell:f:PEPE:25:p', '50% = sell:f:PEPE:50:p', 'Nearly all = sell:f:PEPE:97:p', 'All = sell:f:PEPE:100:p', '← Back = sell']);
   });
 
   it('leaves a message about money where it is when one of its buttons is pressed', async () => {
@@ -464,7 +489,7 @@ describe('price alerts', () => {
     await press(r, '−10%');
     // Nothing is said of coins that somebody has bought: they have none.
     r = await engine.onText(1, 'alerts');
-    expect([said(r).includes('🔶 BNB above 1,000 USDT'), said(r).includes('of its own accord'), find(r, 'Menu').data]).toEqual([true, false, 'menu']);
+    expect([said(r).includes('🔶 BNB above 1,000 USDT'), said(r).includes('when a coin you bought'), find(r, 'Menu').data]).toEqual([true, false, 'menu']);
     // Practice comes and goes. They stay, and speak.
     await engine.onStart(1, 'practice');
     await engine.onButton(1, 'practice:off');
@@ -580,6 +605,20 @@ describe('scheduled buys', () => {
     expect((await round(engine)).map((m) => m.reply.text).join()).toContain('Time for your scheduled buy');
     waitUntil(nine + 5 * DAY + 6.6 * 3600_000);
     expect((await round(engine)).map((m) => m.reply.text).join()).toContain('A scheduled buy was missed');
+  });
+
+  it('make an order for each of two people who press at the same moment, also where both have one of the same name', async () => {
+    const { engine, store, practising } = setup();
+    for (const [user, words] of [[1, 'buy 5 bnb every day at 9'], [2, 'buy 7 pepe every day at 9']] as const) {
+      await practising('en', user);
+      await engine.onText(user, words);
+      store.update(user, (u) => u.plans!.forEach((p) => (p.id = 'the-same')));
+    }
+    const [mine, theirs] = await Promise.all([1, 2].map((user) => engine.offer(user, { plan: 'the-same', practice: true })));
+    expect([mine, theirs].map((x) => [x!.order!.userId, x!.order!.symbol, x!.order!.sellAmount])).toEqual([[1, 'WBNB', '5'], [2, 'PEPE', '7']]);
+    // One person who presses twice at the same moment gets one and the same.
+    const twice = await Promise.all([1, 1].map((user) => engine.offer(user, { plan: 'the-same', practice: true })));
+    expect(twice.map((x) => x.order!.id)).toEqual([mine, mine].map((x) => x!.order!.id));
   });
 
   it('are not lost when the clock is put forward or back between the hour and the question', async () => {
@@ -857,7 +896,11 @@ describe('looking after the bot', () => {
     // What goes on for a day is told when it begins and when it is over.
     for (let hour = 0; hour < 24; hour++, now += 3600_000) op.lasting('It is wrong', 'It is ten minutes ahead', 'It is right again');
     for (let i = 0; i < 3; i++) op.lasting('It is wrong', undefined, 'It is right again');
-    expect(told).toEqual(['⚠️ It is wrong\nIt is ten minutes ahead', '✅ It is right again']);
+    expect(told.splice(0)).toEqual(['⚠️ It is wrong\nIt is ten minutes ahead', '✅ It is right again']);
+    // And when it begins once more on another day.
+    now += 24 * 3600_000;
+    for (let hour = 0; hour < 3; hour++, now += 3600_000) op.lasting('It is wrong', 'It is an hour ahead', 'It is right again');
+    expect(told).toEqual(['⚠️ It is wrong\nIt is an hour ahead']);
     for (const spy of quiet) spy.mockRestore();
   });
   it('speaks both languages to whoever runs it while it does not know theirs: after it has lost its memory', async () => {

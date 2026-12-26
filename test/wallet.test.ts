@@ -13,7 +13,7 @@ import type { Balances, Signed } from '../miniapp/src/purse.js';
 import { Trouble, contractsIn, explain, raw } from '../miniapp/src/trouble.js';
 import { Wallet } from '../miniapp/src/wallet.js';
 import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
-import { sealed } from '../scripts/walk/seal.js';
+import { sealed, slipOf } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { NOT_KNOWN, ApiError, PendingError } from '../src/core/anomapay.js';
@@ -69,9 +69,10 @@ const world = {
   /** The records it lists, still encrypted, and which of them it says are used up. */
   listed: [] as unknown[],
   used: [] as Array<{ tag: string; transaction_hash: string; timestamp: number }>,
-  /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
+  /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt, and those it has, by the name of their transaction. */
   rawSent: [] as Hex[],
   receiptAsked: 0,
+  receipts: {} as Record<string, object>,
   /** AnomaPay's own estimate of how long a request will take; 0 means it gives none. And how long it takes to say so (milliseconds). */
   duration: 45,
   durationTakes: 0,
@@ -85,7 +86,7 @@ const world = {
 const fresh = () => ({
   settings: SNAPSHOT as unknown, settingsHeld: undefined, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feePerRecord: 0n, feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], listed: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationTakes: 0, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], listed: [], used: [], rawSent: [], receiptAsked: 0, receipts: {}, duration: 45, durationTakes: 0, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -151,6 +152,8 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
       return typeof next === 'number' ? json({ error: 'try later' }, next) : json(next);
     }
     // AnomaPay's own node sees an ordinary transaction a moment after the public node does.
+    const known = world.receipts[url.pathname.split('/').at(-1)!];
+    if (known) return json(known);
     if (url.pathname.startsWith('/transactions/receipt/bsc/')) return ++world.receiptAsked < 2 ? json({ error: 'not found' }, 404) : json({ status: 'success' });
   }
   if (url.host === 'galileo.v2.prod.heliax.app') {
@@ -472,7 +475,9 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.submitted).toEqual([]);
     // After the yes the fee is asked for once more, and that question is no request either.
     await wallet.swap(usdt, pepe, toUnits('3', 18), p.quote, bal.unspent, step, { shownFee: p.fee });
+    steps.length = 0;
     await wallet.sendOut(usdt, toUnits('3', 18), to, wallet.usable(bal.unspent).usable, step, { shownFee: pay.fee });
+    expect(steps).toEqual(['signing', 'sending', 'pending']);
     expect(new Set(world.questions)).toEqual(new Set(['wrong signature']));
     // The stand-in takes only what the account has signed (see `judge`).
     expect(world.submitted).toHaveLength(2);
@@ -1366,6 +1371,20 @@ describe('the phone wallet against stand-in servers', () => {
         expect([units(bal), bal.settling, bal.torn, bal.past.map((s) => s.kind)]).toEqual([right, false, false, ['in', 'trade']]);
       });
 
+      it('counts no money that AnomaPay’s contract has never made, however well it reads, and says that there is some', async () => {
+        const wallet = new Wallet(newSeed());
+        const [real, forged] = [await owned(wallet, usdt, '50'), await owned(wallet, usdt, '500')];
+        const at = Date.now() - 60 * MINUTE;
+        world.listed = [lists(wallet, real, 'a1', at), lists(wallet, forged, 'b2', at)];
+        // What the contract has written down for the second one is not what is written in it.
+        const made = (mark: string) => slipOf(chain.protocolAdapterAddress, [mark]);
+        world.receipts = { '0xa1': made(Resource.decode(real).commitment().toHex()), '0xb2': made('f'.repeat(64)) };
+        const bal = await wallet.balances();
+        expect([units(bal), bal.unspent.length]).toEqual([{ USDT: toUnits('50', 18) }, 1]);
+        expect(bal.past.map((s) => [s.kind, s.got])).toEqual([['in', { symbol: 'USDT', amount: 50 }]]);
+        expect(bal.invented).toEqual([{ symbol: 'USDT', amount: 500 }]);
+      });
+
       it('waits ten minutes for the other half when AnomaPay has not said yet that its own request went through: another phone may have used the money', async () => {
         const { seed, wallet, coin, at } = await bought();
         world.used = [marks(wallet, coin, 'd4', at)];
@@ -1666,6 +1685,10 @@ describe('the phone wallet against stand-in servers', () => {
     const written = diagnostics();
     expect(written).toContain('invalid key ab12ab12…');
     expect(written).not.toContain(parrot);
+    // What a server writes at great length is kept in its first lines only.
+    vi.stubGlobal('fetch', async () => json('so much to say '.repeat(400), 500));
+    await loggedFetch('https://example.org/long').finally(() => vi.stubGlobal('fetch', standIn));
+    expect(diagnostics().split('\n').at(-1)!.length).toBeLessThan(700);
     // Also when it stands just where a long answer is cut off.
     vi.stubGlobal('fetch', async () => json(`${'x '.repeat(283)}${parrot}`, 400));
     await loggedFetch('https://example.org/x').finally(() => vi.stubGlobal('fetch', standIn));

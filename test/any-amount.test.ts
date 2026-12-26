@@ -3,7 +3,7 @@
 // many pieces it lies there and however the fee moves. With pretend money the same, down to the last cent.
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import { describe, expect, it } from 'vitest';
-import { Amount, toPlain, toShown } from '../miniapp/src/amount.js';
+import { Amount, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { fit } from '../miniapp/src/fit.js';
 import { BrowserBooks, PracticeWallet } from '../miniapp/src/practice.js';
 import type { Balances, Priced, Wanted } from '../miniapp/src/purse.js';
@@ -60,6 +60,16 @@ describe('a number under any fingers', () => {
       b.read(bad);
       expect([bad, b.odd, b.units]).toEqual([bad, true, 0n]);
     }
+  });
+
+  it('means everything only from the button for everything, or as the very number that is shown to its owner', () => {
+    const have = toUnits('100.123456', usdt.decimals);
+    const wanted = (units: string, all?: boolean) => {
+      const amount = new Amount(usdt);
+      amount.set(toUnits(units, usdt.decimals), all);
+      return wantedOf({ amount, have, quick: [], about: () => '' });
+    };
+    expect([wanted('25'), wanted('100.12'), wanted('100.11'), wanted('25', true)]).toEqual([toUnits('25', usdt.decimals), 'all', toUnits('100.11', usdt.decimals), 'all']);
   });
 });
 

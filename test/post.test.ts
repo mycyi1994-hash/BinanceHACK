@@ -78,6 +78,18 @@ describe('what somebody looks for in their chat at this moment', () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(await last).toBe(false);
   });
+
+  it('is waited for before the bot ends', async () => {
+    const { post, said, telegram } = setup();
+    telegram.answers = 100;
+    let over = false;
+    void post.atOnce(5, { text: '1234' });
+    void post.idle().then(() => (over = true));
+    await vi.advanceTimersByTimeAsync(99);
+    expect(over).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect([over, said()]).toEqual([true, ['1234']]);
+  });
 });
 
 describe('what has happened to somebody’s money', () => {

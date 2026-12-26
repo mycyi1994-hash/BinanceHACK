@@ -81,6 +81,8 @@ describe('a sentence the bot is not sure about', () => {
     expect(said(asked)).toContain('Did I read that right?');
     expect(said(asked)).toContain('Buy Pepe (PEPE) for 10 USDT');
     expect(said(asked)).toContain('Words I do not know: “pronto”');
+    // Nobody else had a part in that.
+    expect(said(asked)).not.toContain('Claude');
     expect(waiting(store)).toEqual([]);
     expect(said(await press('drop'))).toContain('Cancelled');
     expect(waiting(store)).toEqual([]);

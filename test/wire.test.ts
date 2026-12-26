@@ -1,11 +1,16 @@
 // What goes out to other people's servers, to the letter. They are not to be had in a test, and a
 // stand-in takes whatever it is given. So a name or a path that is written otherwise one day would go
 // unnoticed until somebody's trade fails.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import { describe, expect, it } from 'vitest';
 import { createUnderstand } from '../src/bot/understand.js';
 import { AnomaPayBackend, AnomaPayIndexer, ApiError, BACKEND_URL, INDEXER_URL } from '../src/core/anomapay.js';
 import { type Settings, CASH_SYMBOL, SNAPSHOT, chainOf, tradableTokens } from '../src/core/config.js';
+import { PRICE_URL } from '../src/core/market.js';
+import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { TOPICS } from '../src/core/questions.js';
 
 /** Notes what is asked, and gives the same answer to everything. */
@@ -157,4 +162,28 @@ it('finds BNB Chain among the networks wherever it stands, and only where it is 
   expect(chainOf({ configurations: [other, bsc] } satisfies Settings)).toBe(bsc);
   expect(chainOf({ configurations: [bsc, other] } satisfies Settings, 'elsewhere')).toBe(other);
   for (const configurations of [[], [other], [other, { ...bsc, enabled: false }]]) expect(() => chainOf({ configurations })).toThrow('"bsc"');
+});
+
+it('names no server but these in all of the code, for each of them hears something about somebody', () => {
+  const ASKED = {
+    // Only inside Telegram, see telegram.ts.
+    'miniapp/index.html': ['telegram.org'],
+    'src/bot/main.ts': ['api.telegram.org'],
+    'src/core/anomapay.ts': ['galileo.v2.prod.heliax.app', 'pay.v2.prod.heliax.app'],
+    'src/core/market.ts': ['api.dexscreener.com'],
+    'src/core/nodes.ts': ['bnb-mainnet.g.alchemy.com', 'bsc-dataseed.bnbchain.org', 'bsc-dataseed1.binance.org', 'bsc-rpc.publicnode.com', 'bsc.api.pocket.network', 'bsc.rpc.sentio.xyz'],
+  };
+  /** Only named in buttons and links, so they hear of nobody who does not press one. The last one is the name of a format. */
+  const LINKED = ['bscscan.com', 'dexscreener.com', 'github.com', 'mycyi1994-hash.github.io', 't.me', 'www.w3.org'];
+  const folder = fileURLToPath(new URL('..', import.meta.url));
+  const found: Record<string, string[]> = {};
+  const files = ['src', 'miniapp/src'].flatMap((d) => (readdirSync(join(folder, d), { recursive: true }) as string[]).map((f) => `${d}/${f}`)).filter((f) => f.endsWith('.ts'));
+  for (const file of ['miniapp/index.html', ...files]) {
+    const code = readFileSync(join(folder, file), 'utf8').replace(/\/\*[^]*?\*\/|<!--[^]*?-->/g, '').replace(/^\s*\/\/.*$/gm, '');
+    const names = [...code.matchAll(/(?:https?|wss?):\/\/([a-z\d-]+(?:\.[a-z\d-]+)+)/g)].map(([, name]) => name!);
+    const asked = [...new Set(names)].filter((name) => !LINKED.includes(name)).sort();
+    if (asked.length) found[file] = asked;
+  }
+  expect(found).toEqual(ASKED);
+  expect([PRICE_URL, BACKEND_URL, INDEXER_URL, PAST_NODE, ...ADDRESS_NODES, ...RECORD_NODES].map((url) => new URL(url).hostname).sort()).toEqual(Object.values(ASKED).flat().filter((name) => !name.endsWith('telegram.org')).sort());
 });

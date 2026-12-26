@@ -974,6 +974,10 @@ describe('what the bot sends on its own', () => {
     await send(5, phone.say(id, { state: 'done' }));
     expect(calls.at(-1)!.method).toBe('sendMessage');
     expect(calls.at(-1)!.payload.text).toContain('Your purchase is done');
+    // An ordinary link is one here, too, and opens in the browser.
+    const hash = `0x${'c'.repeat(64)}`;
+    await send(5, [{ text: 'the record', buttons: [[{ text: 'Open it', url: `https://bscscan.com/tx/${hash}` }]] }]);
+    expect(buttons()).toEqual([{ text: 'Open it', url: `https://bscscan.com/tx/${hash}` }]);
 
     // An order put together with buttons stands in the message that was pressed.
     await hear(tap('buy:a:PEPE:10:r', 77));

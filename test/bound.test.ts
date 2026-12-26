@@ -84,6 +84,21 @@ describe('words that belong together', () => {
     expect([...groups].filter((g) => wide(g.replaceAll('\u2060', '')) > line)).toEqual([]);
     expect(Math.max(...[...groups].map(wide))).toBeGreaterThan(6.5);
   });
+
+  it('and nowhere are two parted that belong together, because a third one before them has made the group too wide', () => {
+    const parted: string[] = [];
+    const look = (table: unknown): void => {
+      if (typeof table === 'object') return Object.values(table as object).forEach(look);
+      const groups = bound(String(table)).split(' ');
+      groups.slice(1).forEach((next, i) => {
+        const [last, first] = [groups[i]!.split('\u00a0').at(-1)!, next.split('\u00a0')[0]!];
+        if (last !== groups[i] && /^\p{Script=Hangul}/u.test(first) && bound(`${last} ${first}`).includes('\u00a0')) parted.push(`${groups[i]} | ${next}`);
+      });
+    };
+    [PHONE.ko, SITE.ko, SHARED.ko, { it: '한 사람이라는 것은' }].forEach(look);
+    // "한 사람이라는 것은" is such a one. Say "같은 사람이라는 것은".
+    expect(parted).toEqual(['한\u00a0사람이라는 | 것은']);
+  });
 });
 
 /** The texts that a piece of HTML becomes, those of one element next to each other. */

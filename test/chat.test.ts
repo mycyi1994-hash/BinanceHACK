@@ -461,6 +461,22 @@ describe('an order whose end nobody saw', () => {
 });
 
 describe('an order that repeats a number', () => {
+  it('is told of also when the chain seemed to have shown it, and it was another one just like it', async () => {
+    const w = await chatOf();
+    const [mine, twin] = [await w.order('buy 10 pepe'), await w.order('buy 10 pepe')];
+    for (const id of [mine, twin]) await w.tell(w.phone.send(id));
+    w.came();
+    w.wait(MINUTE);
+    w.account.trade(...w.phone.trade(mine));
+    await w.read();
+    expect(w.news().filter((t) => t.includes('Your purchase is done'))).toHaveLength(1);
+    const first = w.store.order(mine)!.status === 'filled' ? mine : twin;
+    // The phone knows for certain that nothing came of this one. So what was shown was the other one.
+    const word = w.phone.say(first, { state: 'failed' });
+    expect(word.map((r) => r.text).join()).toContain('Your purchase did not go through');
+    expect([mine, twin].map((id) => w.store.order(id)!.status).sort()).toEqual(['failed', 'filled']);
+  });
+
   it('is not offered again as something less: nearly all of two purchases can be as much as the first', async () => {
     const w = await chatOf('en', { crowd: counter(() => START, START - 24 * HOUR, 4) });
     w.account.trade(['USDT', 50], ['PEPE', 11_049_235]);
@@ -612,6 +628,7 @@ describe('what others see', () => {
     // The five newest and the deposit, of seven.
     expect(lines.filter((l) => l.startsWith('• Dec'))).toHaveLength(6);
     expect(lines).toContain('… and 1 more. The wallet shows them all.');
+    expect(lines.findLast((l) => l.startsWith('• Dec'))).toContain('1,000 USDT came in');
   });
 
   it('also shows money that still lies at the deposit address', async () => {
@@ -810,6 +827,25 @@ describe('buttons', () => {
     expect([said(await page()).split('\n').at(-1), presses(await page())]).toEqual(['I also tell you when a coin you bought rises 50%.', ['pick:alert', 'rules', 'menu']]);
     w.engine.setRule(7, 'takeProfitPct', null);
     expect([said(await page()).includes('I also tell you'), presses(await page())]).toEqual([false, ['pick:alert', 'menu']]);
+  });
+
+  it('a scheduled buy asks with the kind of money that it was made with, and with pretend money only while the person practises', async () => {
+    const w = await chatOf();
+    /** What it asks around nine o'clock, once it is that late: it is ten past three now. */
+    const asked = async (hours: number) => {
+      w.wait(hours * 3600_000);
+      await w.round();
+      const [due] = w.came().filter((r) => r.text.includes('Time for your scheduled buy'));
+      return due && [due.text.includes('Practice'), new URL(due.buttons![0]![0]!.webApp!).search];
+    };
+    await w.press('practice');
+    await w.say('buy 5 pepe every day at 9');
+    const [pretend] = w.store.user(7).plans!;
+    expect(await asked(6)).toEqual([true, `?plan=${pretend!.id}&practice=1`]);
+    await w.press('practice:off');
+    expect(await asked(24)).toBeUndefined();
+    await w.say('buy 5 pepe every day at 9');
+    expect(await asked(24)).toEqual([false, `?plan=${w.store.user(7).plans![1]!.id}`]);
   });
 
   it('a scheduled buy with pretend money is marked in the list', async () => {

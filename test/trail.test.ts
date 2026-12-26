@@ -352,12 +352,12 @@ describe('the words for it', () => {
     const daily = [came(0, 200), ...[5, 6, 7, 8].map((day, i) => buy(day * DAY, 10, 2_300_000 + 7_919 * i))];
     expect([say(daily, 'en'), say(daily, 'ko')]).toEqual([
       'In between, other users put in this much 32 times. It could have been any of them. But this is the 4th time for the same coin and the same amount, so everyone can tell that it is one person.',
-      '그사이 다른 이용자가 이만큼 넣은 일이 32번 있었습니다. 그중 누구일 수도 있습니다. 다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.',
+      '그사이 다른 이용자가 이만큼 넣은 일이 32번 있었습니다. 그중 누구일 수도 있습니다. 다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 같은 사람이라는 것은 누구나 알 수 있습니다.',
     ]);
     const next = assess(daily.slice(0, 4), T0 + 8 * DAY, { marks: marksWith(4), plan: { kind: 'trade', paid: usdt(10), got: pepe(2_300_000) } })!;
     expect([WORDS.en.eye.short(next), WORDS.ko.eye.short(next)]).toEqual([
       ['Hard to link to you.', 'But this is the 4th time for the same coin and the same amount, so everyone can tell that it is one person.'],
-      ['누군지 남이 알기 어렵습니다.', '다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.'],
+      ['누군지 남이 알기 어렵습니다.', '다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 같은 사람이라는 것은 누구나 알 수 있습니다.'],
     ]);
     // Where somebody can find the person anyway, that is worth more words than the habit.
     const soon = assess([came(0, 200), ...daily.slice(1, 4), came(8 * DAY, 200)], T0 + 8 * DAY + 2 * MIN, { marks: marksWith(4), plan: { kind: 'trade', paid: usdt(10), got: pepe(2_300_000) } })!;

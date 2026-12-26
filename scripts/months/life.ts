@@ -19,6 +19,8 @@ const TROUBLES: Array<Omit<Trouble, 'from' | 'to'> & { day: number; hours: numbe
   { day: 3, hours: 3, who: ['telegram'], how: 'down', told: [0, 1] },
   { day: 6, hours: 0.25, who: ['prices'], how: 'times', n: 10, told: [1, 1] },
   { day: 8, hours: 30, who: ['accounts'], how: 'empty', told: [1, 1] },
+  // Nobody says then what a transaction has made. The bot asks three times, and believes the record.
+  { day: 10, hours: 8, who: ['settings'], how: 'gone', told: [1, 1] },
   // Not the clock of this server.
   { day: 12, hours: 24, who: ['nodes'], how: 'behind', n: 900, told: [0, 0] },
   { day: 15, hours: 1, who: ['telegram'], how: 'slow', n: 25, told: [0, 0] },

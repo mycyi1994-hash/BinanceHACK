@@ -483,6 +483,21 @@ describe('an account that is read again and again', () => {
     given();
     expect([await watcher.tick(), store.user(7).cash, opens()]).toEqual([{ read: 1, unread: 0 }, 30, 2]);
   });
+
+  it('proves by one account in which something has happened that the server answers, whatever is wrong with another one', async () => {
+    const { keyring, keys, make, server, indexer } = await setup();
+    server.listed = [make('USDT', '10', 1)];
+    const [store, sealer] = [new Store(), new Sealer()];
+    const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mode: 'live', now: () => at(500) });
+    const stranger = keyringFromSeed(newSeed());
+    engine.onAccount(7, { payAddress: keys.payAddress, depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
+    engine.onAccount(8, { payAddress: payAddressOf(stranger), depositAddress: `0x${'22'.repeat(20)}`, viewKeys: viewKeysOf(stranger) });
+    const busy = Object.assign(Object.create(indexer) as typeof indexer, { records: (key: string) => (key === viewKeysOf(stranger).discoveryPrivateKey ? Promise.reject(new Error('busy')) : indexer.records(key)) });
+    const watcher = new Watcher({ store, sealer, engine, chain, indexer: busy, post: { tell: () => undefined, say: () => undefined }, now: () => at(500) });
+    expect([await watcher.tick(), watcher.answers]).toEqual([{ read: 1, unread: 1 }, true]);
+    store.dropAccount(7);
+    expect([await watcher.tick(), watcher.answers]).toEqual([{ read: 0, unread: 1 }, false]);
+  });
 });
 
 describe('a step of which the reading server shows only what it brought, and not what was used up for it', () => {

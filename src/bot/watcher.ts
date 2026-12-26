@@ -45,6 +45,8 @@ const QUIET_ROUNDS = 10;
 const LAG_MS = 10 * 60_000;
 /** An account of which less is shown than before is worth a word to whoever runs the bot after this long. */
 const SHORT_MS = 10 * 60_000;
+/** For so long an account of which no settled picture was to be had is read again in every round. After that it waits for its turn like the others. */
+const UNSETTLED_MS = 10 * 60_000;
 
 export class Watcher {
   private running = new Map<number, Promise<boolean>>();
@@ -55,6 +57,10 @@ export class Watcher {
   private now: () => number;
   /** When each person last wrote, pressed or opened something. In memory only. */
   private lastHere = new Map<number, number>();
+  /** Since when no reading of an account has been a settled one. In memory only. */
+  private unsettled = new Map<number, number>();
+  /** When less of an account was shown than before in the last settled reading of it. In memory only. */
+  private lessAt = new Map<number, number>();
   /** What has been opened of each account. In memory only, and gone with the account. */
   private opened = new WeakMap<Account, Opened>();
   private startedAt: number;
@@ -75,7 +81,7 @@ export class Watcher {
     this.startedAt = this.now();
     this.lines = new Limiter(1, 3600_000, this.now);
     o.store.whenLeaving((userId) => {
-      this.lastHere.delete(userId);
+      for (const about of [this.lastHere, this.unsettled, this.lessAt]) about.delete(userId);
       this.plan(userId, []);
     });
   }
@@ -93,7 +99,9 @@ export class Watcher {
   /** Those to read in this round. Nearly all lie still for days, and reading them all the time would only be a burden to AnomaPay and the public nodes. */
   private accounts() {
     const turn = this.round++ % QUIET_ROUNDS;
-    const close = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt - LATELY_MS + AFTER_START_MS) < LATELY_MS || this.o.store.awaits(id);
+    const lately = (id: number) => this.now() - (this.lastHere.get(id) ?? this.startedAt - LATELY_MS + AFTER_START_MS) < LATELY_MS;
+    const open = (id: number) => this.now() - (this.unsettled.get(id) ?? -Infinity) < UNSETTLED_MS;
+    const close = (id: number) => lately(id) || this.o.store.awaits(id) || open(id);
     return this.read().filter((u) => close(u.id) || u.id % QUIET_ROUNDS === turn);
   }
 
@@ -114,19 +122,27 @@ export class Watcher {
     const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
-    // leaving and arriving again. If it is not settled, the next round reads again.
+    // leaving and arriving again. If it is not settled, the next rounds read again.
     const opened = this.opened.get(account) ?? (new Map() as Opened);
     this.opened.set(account, opened);
     const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now(), { opened, marksOf: this.o.marksOf });
-    if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
     const u = this.o.store.user(userId);
     if (!this.o.store.has(userId) || u.account?.payAddress !== account.payAddress) return false;
+    if (!found) {
+      if (!this.unsettled.has(userId)) this.unsettled.set(userId, this.now());
+      return false;
+    }
+    this.unsettled.delete(userId);
     // One account may have lost a step with a block that was replaced. When several show less at the same time, it is the server.
     const several = this.read().some((x) => x.id !== userId && x.extent?.less);
     const { extent, whole } = weigh(found, u.extent, this.now(), this.o.engine.lacks(userId, found.steps), several ? 7 : 1);
     if (JSON.stringify(extent) !== JSON.stringify(u.extent)) this.o.store.update(userId, (x) => (x.extent = extent));
-    if (!whole) return false;
+    if (!whole) {
+      this.lessAt.set(userId, this.now());
+      return false;
+    }
+    this.lessAt.delete(userId);
     // An account in which nothing has ever happened looks the same when the server has forgotten everything.
     if (extent.made) this.proof = true;
     const seen: Record<string, number> = {};
@@ -207,17 +223,18 @@ export class Watcher {
     if (why !== undefined) this.note('accounts', count.unread, why);
     // Accounts that lie still have their turns, so in some rounds there is nobody to ask for. Those say nothing about the server.
     if (count.read + count.unread === 0) return count;
-    const answers = this.proof || (count.unread === 0 && !this.lessFor(0));
+    const answers = this.proof || (count.unread === 0 && !this.read().some((u) => u.extent?.less));
     if (answers && !this.answers) this.answersSince = this.now();
     this.answers = answers;
     return count;
   }
 
-  /** For ten minutes it has been showing less of an account than it did before. One that is only a little behind the others, or has just come back, catches up by itself. */
+  /**
+   * For ten minutes it has been showing less of an account than it did before. One that is only a little behind the others, or has
+   * just come back, catches up by itself. Only what was read after these ten minutes counts: of an account that has not had its
+   * turn since, nobody knows whether anything is missing.
+   */
   get short(): boolean {
-    return this.lessFor(SHORT_MS) && this.now() - this.answersSince >= SHORT_MS;
-  }
-  private lessFor(ms: number): boolean {
-    return this.read().some(({ extent }) => extent?.less && this.now() - extent.lessSince! >= ms);
+    return this.read().some(({ id, extent }) => extent?.less && this.lessAt.get(id)! - Math.max(extent.lessSince!, this.answersSince) >= SHORT_MS);
   }
 }

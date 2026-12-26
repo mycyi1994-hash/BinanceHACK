@@ -354,7 +354,7 @@ export function reader(chain: ChainSettings) {
     const bare = w.replace(/^[$#](?=\D)/, '');
     const root = bare.replace(PARTICLE, '');
     for (const name of [w, bare, root, root.replace(/(?:코인|토큰|주식)$/u, '')]) {
-      const token = name ? findToken(chain, name) : undefined;
+      const token = findToken(chain, name);
       if (token) return { is: 'coin', token };
     }
     return undefined;

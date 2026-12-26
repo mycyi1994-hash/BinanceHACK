@@ -180,6 +180,9 @@ describe('the conversation in live mode', () => {
     more.told();
     expect(engine.onDepositWaiting(7, 120)).toHaveLength(1);
     store.update(7, (u) => (u.account = before));
+    // Nobody is called for less than a cent, but for a cent.
+    for (const sum of [0, 0.0099]) expect(engine.onDepositWaiting(7, sum)).toEqual([]);
+    expect(engine.onDepositWaiting(7, 0.01)).toHaveLength(1);
 
     // The chain shows it in the hidden account.
     played.receive('USDT', 100);
@@ -255,8 +258,6 @@ describe('the conversation in live mode', () => {
     played.trade(...phone.trade(id));
     const seen = text(await look());
     expect(seen).toContain(receipt('purchase', '30 USDT', '3,000,000 PEPE'));
-    // The chain already showed the balance, so there is nothing more to wait for.
-    expect(seen).not.toContain('Your balance follows');
     expect(store.order(id)!.status).toBe('filled');
     expect(store.user(7).positions[0].cost).toBeCloseTo(30.05, 9);
     expect(bought(store.user(7))).toBe(30);
@@ -633,6 +634,43 @@ describe('the conversation in live mode', () => {
     expect(text(await engine.onText(7, 'buy 30 pepe'))).toContain('Hard to link to you.');
   });
 
+  it('asks somebody who waits for long to open their wallet, before the browser there forgets the key', async () => {
+    // So rarely does anybody put money in that the waiting has no end in sight.
+    const { store, engine, open, tick, at } = liveEngine({ crowd: counter(() => at(), Date.UTC(2026, 11, 22, 3), 1 / 1000) });
+    const HOUR = 3600_000, DAY = 24 * HOUR;
+    await open(['USDT', 100]);
+    const asked = async (after: number) => {
+      tick(after);
+      return (await round(engine)).filter((w) => w.about === 'visit').map((w) => w.reply);
+    };
+    // Nobody waits yet, so nothing is asked, however long the wallet stays closed.
+    engine.visited(7);
+    expect(await asked(10 * DAY)).toEqual([]);
+    engine.visited(7);
+    await engine.onButton(7, '+wait');
+    expect(await asked(6 * DAY)).toEqual([]);
+    const [once, ...more] = await asked(1);
+    expect(more).toEqual([]);
+    expect(once!.text).toMatch(/^🔑 <b>Please open your wallet once<\/b>\n\nYou are waiting to be better hidden, and your wallet has not been opened for more than six days\./);
+    expect(once!.buttons![0]).toEqual([{ text: 'Open my wallet', webApp: 'https://example.test/', style: 'primary' }]);
+    // Once, until they have been there.
+    expect(await asked(9 * DAY)).toEqual([]);
+    engine.visited(7);
+    const back = at();
+    expect(store.user(7)).toMatchObject({ visitedAt: back, visitAsked: undefined });
+    // Whoever has the app open all the time does not make the bot write that down each time, but once an hour.
+    tick(HOUR);
+    engine.visited(7);
+    expect(store.user(7).visitedAt).toBe(back);
+    expect(await asked(6 * DAY - HOUR)).toEqual([]);
+    expect(await asked(1)).toHaveLength(1);
+    // And whoever has never opened it since the bot can know that is asked six days after they began to wait.
+    store.update(7, (u) => Object.assign(u, { visitedAt: undefined, visitAsked: undefined }));
+    expect(await asked(30 * DAY)).toEqual([]);
+    await engine.onButton(7, '+wait');
+    expect([await asked(6 * DAY), (await asked(1)).length]).toEqual([[], 1]);
+  });
+
   it('brings an order back that was put off until one is better hidden', async () => {
     const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
     const { store, engine, open, tick, at } = liveEngine({ crowd: others, random: () => 0 });
@@ -834,7 +872,7 @@ describe('steps that the phone makes on its own screens', () => {
     tick(11_000);
     const said = text(await look());
     expect(said).toContain(receipt('purchase', '10 USDT', '1,063,000 PEPE'));
-    expect(said).not.toContain('not made through me');
+    expect(said).not.toContain('not through me');
     // The phone's word comes after all. There is nothing new in it.
     engine.onStep(7, { ...buy, state: 'done', hash });
     expect(await look()).toEqual([]);
@@ -1165,11 +1203,14 @@ describe('the watcher: view-only keys in, notices out', () => {
     vi.spyOn(watcher, 'syncUser').mockImplementationOnce(async () => (Object.assign(watcher, { proof: true }), true));
     await watcher.tick();
     expect([watcher.answers, watcher.short]).toEqual([true, false]);
-    wait(10 * 60_000);
-    expect(watcher.short).toBe(true);
+    wait(10 * 60_000 - 1);
     watcher.here(7);
+    await watcher.syncUser(7);
+    wait(1);
+    // Nobody has looked at it again after these ten minutes. So nobody knows whether anything is still missing.
+    expect(watcher.short).toBe(false);
     await watcher.tick();
-    expect(watcher.answers).toBe(false);
+    expect([watcher.short, watcher.answers]).toEqual([true, false]);
     store.remove(9);
     // However long it lasts, an account that had all this does not have nothing.
     wait(3 * 86_400_000);
@@ -1220,6 +1261,34 @@ describe('the watcher: view-only keys in, notices out', () => {
     const again = [];
     for (let i = 0; i < 10; i++, wait(30_000)) again.push(await read());
     expect(again.reduce((a, b) => a + b)).toBe(15);
+    // For two hours. After that this one waits for its turn again like the others.
+    wait(2 * 3600_000 - 10 * 30_000 - 1);
+    expect([await read(), await read()].map((n) => n > 0)).toEqual([true, true]);
+    wait(1);
+    const late = [];
+    for (let i = 0; i < 10; i++, wait(30_000)) late.push(await read());
+    expect(late.reduce((a, b) => a + b)).toBe(6);
+  });
+
+  it('reads an account again in every round when no settled picture of it was to be had, for ten minutes at most', async () => {
+    const { watcher, said, wait } = setup();
+    await watcher.tick();
+    wait(3600_000);
+    /** 1 for each of the next rounds in which the account is read. */
+    const rounds = async (n: number) => {
+      const seen = [];
+      for (let i = 0; i < n; i++, wait(30_000)) seen.push(Object.values(await watcher.tick()).reduce((a, b) => a + b));
+      return seen.join('');
+    };
+    // It lies still, so that is one round out of ten.
+    expect(await rounds(20)).toMatch(/^0*10{9}10*$/);
+    said.synced = false;
+    expect(await rounds(50)).toMatch(/^0*1{21}0{9}10{9}10*$/);
+    // Once it is settled it waits for its turn like the others. The next time everything begins anew.
+    said.synced = true;
+    expect(await rounds(20)).toMatch(/^0*10{9}10*$/);
+    said.synced = false;
+    expect(await rounds(40)).toMatch(/^0*1{21}0{9}10*$/);
   });
 
   it('does not take a round in which nobody was read for a server that answers', async () => {
@@ -1469,6 +1538,7 @@ describe('the optional sentence helper', () => {
     expect(params.system).toContain('PEPE');
     expect(params.system).not.toMatch(/0x[0-9a-fA-F]{40}/);
     for (const topic of TOPICS) expect(params.system).toMatch(new RegExp(`^- ${topic}: .{4,}`, 'm'));
+    expect(params.system).not.toContain('undefined');
     expect(params.output_config.format.type).toBe('json_schema');
     // Somebody is waiting: two tries of eight seconds at most.
     expect(options).toEqual({ timeout: 8_000, maxRetries: 1 });

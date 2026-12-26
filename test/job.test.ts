@@ -11,9 +11,9 @@ import { textOf } from '../src/core/html.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
 
 type Answer = [status: number, body: object] | 'silent' | 'down';
-const seen = vi.hoisted(() => ({ locks: [] as boolean[], toasts: [] as string[], after: [] as string[] }));
+const seen = vi.hoisted(() => ({ locks: [] as boolean[], toasts: [] as string[], after: [] as string[], felt: [] as string[] }));
 vi.mock('../miniapp/src/nav.js', () => ({ lock: (yes: boolean) => seen.locks.push(yes), toast: (html: string) => seen.toasts.push(html) }));
-vi.mock('../miniapp/src/telegram.js', async (original) => ({ ...(await original<object>()), inTelegram: true, withBot: true, telegramUser: () => ({ id: '7', name: 'M' }), telegramStores: () => [], buzz: () => undefined }));
+vi.mock('../miniapp/src/telegram.js', async (original) => ({ ...(await original<object>()), inTelegram: true, withBot: true, telegramUser: () => ({ id: '7', name: 'M' }), telegramStores: () => [], buzz: (kind: string) => void seen.felt.push(kind) }));
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const MINUTE = 60_000;
@@ -122,7 +122,7 @@ beforeEach(() => {
   kept.clear();
   turns.clear();
   keeps = true;
-  Object.assign(seen, { locks: [], toasts: [], after: [] });
+  Object.assign(seen, { locks: [], toasts: [], after: [], felt: [] });
   Object.assign(bot, { heard: [], answer: () => [200, { ok: true }] });
   vi.stubGlobal('fetch', askBot);
   browser({ locks });
@@ -237,6 +237,15 @@ describe('a payment that is made again while nobody knows what has become of it'
     await settled();
     two.hear(balance({ m1a: { made: itself } }));
     expect([one.hasGone(job.id), two.hasGone(job.id)]).toEqual([true, true]);
+  });
+
+  it('is known to have gone out also in a browser that keeps nothing', async () => {
+    keeps = false;
+    const app = await open();
+    const { job } = await first(app);
+    expect(app.hasGone(job.id)).toBe(false);
+    app.hear(balance({ m1a: { made: itself } }));
+    expect(app.hasGone(job.id)).toBe(true);
   });
 
   it('takes what all of the open ones have taken, and nothing where they have nothing in common', async () => {
@@ -443,6 +452,30 @@ describe('a money step that goes well', () => {
     expect([kept.size, bot.heard]).toEqual([0, []]);
   });
 
+  it('is felt in the hand at its end, once, and then nothing goes on ticking', async () => {
+    const app = await open();
+    const good = await handmade(app, {}, 'a');
+    await good.handOver();
+    await good.accept();
+    expect(seen.felt).toEqual([]);
+    await good.ok();
+    const bad = await handmade(app, {}, 'b');
+    await bad.not(new Error('no'));
+    expect(seen.felt).toEqual(['success', 'error']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect([seen.felt.length, vi.getTimerCount()]).toEqual([2, 0]);
+  });
+
+  it('tells at the end what the fee really was, where AnomaPay names it, and otherwise the one that was agreed to', async () => {
+    for (const [said, is] of [[0.044, 0.044], [undefined, 0.031]] as const) {
+      const app = await open();
+      const s = await handmade(app, {}, String(said));
+      await s.handOver();
+      await s.ok({ txHash: '0xfeed', fee: said } as Done);
+      expect(s.job.fee, String(said)).toBe(is);
+    }
+  });
+
   it('is followed to its end even in a browser that keeps nothing', async () => {
     keeps = false;
     const app = await open();
@@ -552,6 +585,21 @@ describe('a money step that goes wrong', () => {
     await s.accept();
     await s.ok();
     expect(words()).toEqual(['handed', 'going', 'done']);
+  });
+
+  it('asks a bot that is down again after half a second, one second, two and so on, and not without a pause', async () => {
+    await open();
+    const { insist } = await import('../miniapp/src/bot.js');
+    bot.answer = () => 'down';
+    const end = insist('/api/planned', { id: 'x' }, 8_000).catch((e: any) => e.problem.code);
+    const asked: number[] = [];
+    for (let ms = 0; ms <= 10_000; ms += 500) {
+      asked.push(bot.heard.length);
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    // Asked at 0, 0.5, 1.5, 3.5 and 7.5 seconds. The next time would come after the eight seconds are over.
+    expect(asked).toEqual([1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5]);
+    expect(await end).toBe('botDown');
   });
 
   it('does not wait for a bot that is silent or down', async () => {

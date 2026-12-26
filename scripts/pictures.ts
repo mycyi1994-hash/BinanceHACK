@@ -3,13 +3,14 @@
 //                              day and by night
 //   site/public/og.png         what a link to the page looks like in a chat or a post
 //   docs/pictures/*.png        wide pictures for the README and the hackathon page
+//   docs/film/poster.webp      one of these, in the place of the film until somebody starts it
 //   miniapp/public/*.jpg       what the bot's server hands to Telegram: the bot's own picture, and the
 //                              one over its first message
 //   miniapp/public/touch.png   the app's and the page's sign on a phone's home screen
 //     npm run pictures         takes about half a minute
 // The phone runs on stand-ins (see scripts/walk/stage.ts), so no account in a picture is real. The
 // page runs the bot's own code, as it does for a visitor. Needs Playwright with Chromium.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { renderSVG } from 'uqr';
 import { createServer } from 'vite';
 import { BUBBLE, LINE, icon, logo as logoMark } from '../miniapp/src/marks.js';
@@ -206,7 +207,7 @@ const window_ = async (width: number, height: number, scale: number) => {
 };
 const css = (p: any, content: string) => p.addStyleTag({ content });
 
-async function toWebp(p: any, png: Buffer): Promise<Buffer> {
+async function toWebp(p: any, png: Buffer, across = 2 * PIECE.width): Promise<Buffer> {
   const data: string = await p.evaluate(async ([b64, width]: [string, number]) => {
     const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
     const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((picture.height * width) / picture.width) });
@@ -214,7 +215,7 @@ async function toWebp(p: any, png: Buffer): Promise<Buffer> {
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/webp', 0.9);
-  }, [png.toString('base64'), 2 * PIECE.width]);
+  }, [png.toString('base64'), across]);
   return Buffer.from(data.split(',')[1], 'base64');
 }
 const inline = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
@@ -445,6 +446,8 @@ await Promise.all([
   three('3-three-pairs-of-eyes', [['What you see', 'mine', whole.home!], ['What everyone<br>else sees', 'night', whole.others!], ['What an ordinary<br>bot shows them', 'naked', whole.ordinary!]]),
   way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko'),
 ]);
+// What the film is about, before anybody starts it.
+writeFileSync(`${ROOT}/docs/film/poster.webp`, await toWebp(p, readFileSync(`${WIDE}/3-three-pairs-of-eyes.png`), 1280));
 
 await stage.close();
 await site.close();

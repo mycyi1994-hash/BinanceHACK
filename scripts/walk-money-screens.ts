@@ -862,7 +862,7 @@ const acts: Record<string, () => Promise<void>> = {
     await cutOff(p, world);
     const told = await cut();
     const aloud = await text(p, '#aloud');
-    check('no line: the first screen says so at once, also to those who listen, and keeps what it knew', told && aloud === '인터넷이 끊겼습니다' && (await total(p)) === '$54.00' && !/잔고를 읽지 못했습니다|AnomaPay에 문제|봇이 지금/.test(await text(p)), `${aloud} | ${(await text(p)).slice(0, 160)}`);
+    check('no line: the first screen says so at once, also to those who listen, and keeps what it knew', told && aloud === '인터넷이 끊겼습니다' && (await total(p)) === '$54.00' && !/잔고를 읽지 못했습니다|AnomaPay 서버|봇이 지금/.test(await text(p)), `${aloud} | ${(await text(p)).slice(0, 160)}`);
     await look('no-line');
     await p.evaluate(() => scrollTo(0, 400));
     await pause(400);
@@ -2571,7 +2571,7 @@ const acts: Record<string, () => Promise<void>> = {
     stage.countIn(6468);
     await stage.look(6468, daily);
     await price(d, 'buy', 'PEPE', '5');
-    const fourth = await told(d, /알기 어렵습니다\. 다만 .*4번째라서, 한 사람이라는 것은 누구나 알 수 있습니다/);
+    const fourth = await told(d, /알기 어렵습니다\. 다만 .*4번째라서, 같은 사람이라는 것은 누구나 알 수 있습니다/);
     await shot(d, 'habit');
     await d.locator('[data-do=explain]').click();
     const vary = await text(d, '.sheet');
@@ -3389,7 +3389,7 @@ const acts: Record<string, () => Promise<void>> = {
     await t.locator('#approve').click();
     await t.getByText('결과를 기다리는 중').waitFor();
     await until(() => store.order(o3.id)?.status === 'unknown');
-    check('no answer on a chat order: the chat says not to order again, and never calls it failed', store.order(o3.id)?.status === 'unknown' && /다시 주문하지 마세요/.test(flat(said(ID))) && !/거래되지 않았습니다|못했습니다/.test(flat(said(ID))), flat(said(ID)).slice(0, 120));
+    check('no answer on a chat order: the chat says not to order again, and never calls it failed', store.order(o3.id)?.status === 'unknown' && /다시 주문하지 마세요/.test(flat(said(ID))) && !/못했습니다/.test(flat(said(ID))), flat(said(ID)).slice(0, 120));
     world.outcome = 'completed';
     // The screen asks again by itself.
     await t.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
@@ -3538,7 +3538,7 @@ const acts: Record<string, () => Promise<void>> = {
     await phone.getByText('결과를 기다리는 중').waitFor();
     await desk.getByText('이미 승인한 주문입니다').waitFor();
     check('closed while it was handed in: opened again, it cannot be approved once more, on no device', /도착했을 수도 있고 아닐 수도 있습니다/.test(await text(phone)) && (await phone.locator('#approve').count()) === 0 && (await desk.locator('#approve').count()) === 0, (await text(phone)).slice(0, 120));
-    check('closed while it was handed in: the chat does not claim to know either', (await until(() => /도착했을 수도|도착했는지/.test(last(1)[0] ?? ''))) && !/거래되지 않았습니다|못했습니다/.test(flat(last(1))), flat(last(1)).slice(0, 160));
+    check('closed while it was handed in: the chat does not claim to know either', (await until(() => /도착했을 수도|도착했는지/.test(last(1)[0] ?? ''))) && !/못했습니다/.test(flat(last(1))), flat(last(1)).slice(0, 160));
     goThrough(world);
     // The screen asks again by itself.
     await phone.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });

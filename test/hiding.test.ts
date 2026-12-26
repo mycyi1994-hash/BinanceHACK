@@ -163,8 +163,14 @@ describe('reading a trade the way a stranger does', () => {
   });
   it('asks for nothing that the answer does not need: a node that has the trade and not its block will do', async () => {
     const has: Record<string, unknown> = { eth_getTransactionByHash: { input: '0x' }, eth_getTransactionReceipt: swap };
-    const node = async (_: unknown, o?: RequestInit) => Response.json({ jsonrpc: '2.0', id: 1, result: has[JSON.parse(String(o!.body)).method] ?? null });
+    const node = async (_: unknown, o?: RequestInit) => {
+      expect([o!.method, o!.headers]).toEqual(['POST', { 'content-type': 'application/json' }]);
+      return Response.json({ jsonrpc: '2.0', id: 1, result: has[JSON.parse(String(o!.body)).method] ?? null });
+    };
     expect([await foundIn(`0x${'1'.repeat(64)}`, [me], node as typeof fetch), await foundIn(`0x${'1'.repeat(64)}`, [relayer], node as typeof fetch)]).toEqual([false, true]);
+    // Where nobody has it, the last one's own word for that is told.
+    const deaf = async (url: string) => Response.json({ error: { message: `${new URL(url).hostname} is busy` } });
+    await expect(foundIn(`0x${'1'.repeat(64)}`, [me], deaf as typeof fetch)).rejects.toThrow('bsc.api.pocket.network is busy');
   });
 });
 

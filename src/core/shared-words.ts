@@ -235,7 +235,7 @@ const ko: typeof en = {
       from: '거래소에서 바로 입금하세요. 그러면 거래가 입금과 이어지더라도, 그 입금이 누구 것인지는 거래소만 압니다.',
       wait: '입금하면 다른 사람들도 돈을 넣을 때까지 두었다가 거래하세요. 거래할 때마다가 아니라 입금할 때마다 한 번입니다.', round: '5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.', small: '금액을 작게 하세요. 작을수록 그만큼 넣는 사람이 많아서 빨리 숨습니다.',
       other: '팔거나 보낼 때, 산 수량 그대로나 딱 절반은 피하세요.', once: '여러 번 나누지 말고 한 번에 입금하세요. 입금할 때마다 돈 조각이 하나씩 생기고, 거래 하나에 몇 조각을 썼는지는 남에게 보입니다.',
-      vary: '금액을 가끔 바꾸세요. 같은 코인을 같은 금액으로 되풀이하면 한 사람이라는 것이 드러납니다.',
+      vary: '금액을 가끔 바꾸세요. 같은 코인을 같은 금액으로 되풀이하면 같은 사람이라는 것이 드러납니다.',
       common: '다른 이용자들도 AnomaPay에 가지고 있는 코인을 고르세요.', back: '돈이 온 지갑으로는 되돌려 보내지 마세요.',
     },
     upTo: ({ hard, possible, all }) => {
@@ -270,7 +270,7 @@ const ko: typeof en = {
       const way = unsureWay(v);
       return [counted ? ko.eye.since(v) : ko.eye.reason(v), mayBeMore(v) ? ko.eye.partly : '', way ? ko.eye.inside[way] : '', v.level === 'hard' && v.habit ? `다만 ${ko.eye.habit(v.habit.tie.times!)}` : ''].filter(Boolean).join(' ');
     },
-    habit: (times) => `같은 코인을 같은 금액으로 거래하는 것이 ${times + 1}번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.`,
+    habit: (times) => `같은 코인을 같은 금액으로 거래하는 것이 ${times + 1}번째라서, 같은 사람이라는 것은 누구나 알 수 있습니다.`,
     partly: '그 기간을 전부 셀 수는 없어서, 더 있을 수 있습니다.',
     since: ({ about, way: [first] }) => {
       const [then, gap] = [about !== 'now', gapKo(first!.tie.minutes)];

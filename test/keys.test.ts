@@ -267,8 +267,11 @@ describe('the key on this phone', () => {
     telegram();
     await keep(NAME, A);
     await keep(NAME, B);
+    expect(browser.get(`${NAME}-in`)).toBe('secure');
     await forget(NAME, B);
     expect((await recall(NAME, fits)).value).toBeUndefined();
+    // Nor does a note say any more that one lies there: nobody is to be told later that it cannot be found.
+    expect(browser.has(`${NAME}-in`)).toBe(false);
     // The one that was put aside belongs to another account.
     expect(await others()).toEqual([A]);
     await keep(NAME, C);

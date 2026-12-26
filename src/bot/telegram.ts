@@ -153,7 +153,6 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
     const replies = await patiently(ctx.chat.id, () => engine.onButton(ctx.from.id, ctx.callbackQuery.data));
     await send(ctx.chat.id, replies, ctx.callbackQuery.message?.message_id);
   });
-  bot.catch((err) => notAnswered(err.error));
 
   /** When every message that came in has been answered. */
   const idle = async () => {

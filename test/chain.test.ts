@@ -103,7 +103,8 @@ describe('a deposit address', () => {
       method === 'eth_chainId' ? '0x38'
       : method === 'eth_gasPrice' ? '0x2faf080'
       : method === 'eth_getBalance' ? '0x64'
-      : method === 'eth_call' ? toHex(held(params[0].data), { size: 32 })
+      // Another coin's contract knows nothing of all that.
+      : method === 'eth_call' ? toHex(params[0].to.toLowerCase() === USDT.toLowerCase() ? held(params[0].data) : 0n, { size: 32 })
       : method === 'eth_getTransactionCount' ? '0x0'
       : method === 'eth_estimateGas' ? '0xb3b0'
       : method === 'eth_maxPriorityFeePerGas' ? '0x0'

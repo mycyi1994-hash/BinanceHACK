@@ -141,7 +141,14 @@ describe('an answer typed in place of a press', () => {
     expect((await w.say('예약 추가'))[0].text).toContain('정기적으로');
     // "Sell", under the price of a coin, is about that coin.
     const en = await holder();
-    expect((await en.say('is pepe safe?'))[0].text).toContain('Price now');
+    const [without] = await en.say('is pepe safe?');
+    expect(without.text).toContain('Price now');
+    expect(without.text).not.toContain('chart');
+    // Who hears of it when the chart is opened stands above the button that opens it.
+    Object.assign(en.prices, { chartOf: () => 'https://dexscreener.com/bsc/0x1' });
+    const [withIt] = await en.say('is pepe safe?');
+    expect(withIt.text).toContain('If you open the chart, DexScreener sees your IP address and which coin you look at.');
+    expect(buttons(withIt).some((b) => b.url === 'https://dexscreener.com/bsc/0x1')).toBe(true);
     expect((await en.say('sell'))[0].text).toMatch(/Pepe[^]*How much would you like to sell/);
     expect((await en.say('back'))[0].text).toContain('What would you like to sell?');
     // Something that opens the phone's screens cannot be typed, but it can be shown.

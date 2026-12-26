@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Amount, sharesOf, wantedOf } from '../miniapp/src/amount.js';
 import { prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { PracticeWallet } from '../miniapp/src/practice.js';
-import { figure, owned } from '../miniapp/src/ui.js';
+import { figure, firm, owned } from '../miniapp/src/ui.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { CASH_SYMBOL, SNAPSHOT, chainOf, numberOf, toUnits, tradableTokens } from '../src/core/config.js';
@@ -278,4 +278,9 @@ describe('how easily somebody can be recognised', () => {
       expect(levels, JSON.stringify(steps)).toEqual([...levels].sort());
     }
   });
+});
+
+it('knows how wide a figure is, a Korean letter for one and a half: at the largest letters a long one is a little smaller', () => {
+  const signs = (text: string) => Number(/--signs:([\d.]+)/.exec(firm(text))![1]);
+  expect([signs('$12.50'), signs('3개'), signs('1,234,567 PEPE'), signs('&lt;0.1%')]).toEqual([6, 2.5, 14, 5]);
 });

@@ -11,7 +11,7 @@ import { CHECKED_WITH } from '../../src/core/outside.js';
 import { MADE_UP_PRICES } from '../../src/core/prices.js';
 import { sealed, slipOf } from '../walk/seal.js';
 import { now, sleep } from './clock.js';
-import { type Hidden, type Trouble, type Who, type World, troubled } from './world.js';
+import { type Hidden, type Trouble, type Who, type World, note, troubled } from './world.js';
 
 const chain = chainOf(SNAPSHOT);
 const HOSTS: Record<string, Who> = {
@@ -130,7 +130,9 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   const countAt = (block: number) => 8 * timesBy(block).reduce((n, times) => n + times, 0);
   function node(q: { id: number; method: string; params: any[] }, behindMs: number): object {
     const say = (result: unknown) => ({ jsonrpc: '2.0', id: q.id, result });
-    if (q.method === 'eth_getTransactionReceipt') return say(slipOf(chain.protocolAdapterAddress, [...byFinder.values()].flatMap((h) => h.records.filter((r) => r.hash === q.params[0]).map((r) => r.mark))));
+    // Never by itself does the bot ask a public node about one transaction, for it would learn which of them belong together. Only
+    // where somebody has it look up their last trade, and nobody here does.
+    if (/transaction/i.test(q.method)) note('stand-in', { why: `a public node was asked for ${q.method}` });
     if (q.method !== 'eth_call') return say(q.method === 'eth_chainId' ? '0x38' : '0x0');
     const data: string = q.params[0].data;
     const head = FIRST_BLOCK + Math.floor((now() - behindMs - w.started) / BLOCK_MS);
@@ -155,7 +157,10 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   const answers: Record<Exclude<Who, 'telegram'>, (url: URL, init: RequestInit | undefined, t: Trouble | undefined) => Response> = {
     prices: (url, _, t) => pairs(url.pathname.split('/').at(-1)!.split(','), t?.how === 'times' ? t.n! : 1),
     accounts: (url, init, t) => accounts(url.pathname, init, t?.how === 'empty'),
-    settings: () => json(SNAPSHOT),
+    settings: (url) => {
+      const [, hash] = /^\/transactions\/receipt\/[^/]+\/(0x[\da-f]{64})$/.exec(url.pathname) ?? [];
+      return json(hash ? slipOf(chain.protocolAdapterAddress, [...byFinder.values()].flatMap((h) => h.records.filter((r) => r.hash === hash).map((r) => r.mark))) : SNAPSHOT);
+    },
     nodes: (_, init, t) => {
       const q = JSON.parse(String(init!.body));
       const behind = t?.how === 'behind' ? t.n! * 1000 : 0;

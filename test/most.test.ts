@@ -37,6 +37,17 @@ const judged = (steps: Step[], plan?: Circumstances['plan'], o: Partial<Circumst
 const paying = (n: number): Circumstances['plan'] => ({ kind: 'trade', paid: usdt(n), got: pepe(n * 250_000) });
 const brief = (v: ReturnType<typeof judged>) => [v.level, v.way.map((l) => l.tie.clue).join(' '), v.way[0]?.tie.able];
 
+describe('whoever had more than all others together', () => {
+  it('is found by the deposit alone where that was enough for it, and not by a sale that brought in a little', () => {
+    // 3,000 came in, and a sale brought 40 more. Nobody else has as much as 2,000.
+    const [deposit, sale] = [came(9 * DAY, 3000), sell(2 * DAY, 10e6, 40)];
+    const v = judged([deposit, buy(5 * DAY, 100, 25e6), sale], paying(2000));
+    expect(v.way.map((l) => [l.tie.clue, l.earlier === deposit])).toEqual([['most', true]]);
+    // So nothing is said of the sale: it is no easier to find for that.
+    expect(v.more).toBe(0);
+  });
+});
+
 describe('how much of a coin all others have there', () => {
   it('is what lies there without what is one’s own, now and at any time before', () => {
     const own = [came(9 * DAY, 3000), buy(5 * DAY, 1000, 250e6), came(2 * DAY, 500), sell(DAY, 100e6, 390)];

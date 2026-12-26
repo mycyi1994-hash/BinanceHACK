@@ -7,21 +7,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assemble } from '../src/bot/assemble.js';
+import { initSdkNode } from '../src/bot/sdk-node.js';
 import { readSettings } from '../src/bot/settings.js';
 import { Sealer, Store } from '../src/bot/store.js';
+import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf, findToken } from '../src/core/config.js';
+import { RECORD_NODES } from '../src/core/nodes.js';
+import { nodes } from './counted.js';
 
 const OPERATOR = 99;
 const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
 let folder: string;
 let telegram: Server;
 /** `down`: the line breaks. Otherwise what was said to whom stands in `sent`. */
-const world = { down: false, tried: 0, sent: [] as Array<{ to: number; text: string }>, price: 0.0000025 };
+const world = { down: false, noPrices: false, tried: 0, sent: [] as Array<{ to: number; text: string }>, price: 0.0000025 };
 let stop: () => void;
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'assembled-'));
-  Object.assign(world, { down: false, tried: 0, sent: [], price: 0.0000025 });
+  Object.assign(world, { down: false, noPrices: false, tried: 0, sent: [], price: 0.0000025 });
   telegram = createServer(async (req, res) => {
     let text = '';
     for await (const chunk of req) text += chunk;
@@ -32,14 +36,14 @@ beforeEach(async () => {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, result: { message_id: world.sent.length, date: Math.floor(Date.now() / 1000), chat: { id: chat_id }, text: said } }));
   });
   await new Promise<void>((ok) => telegram.listen(0, '127.0.0.1', ok));
-  // What the bot does every half minute comes twenty times a second, and the half minute in which it leaves a chat alone
-  // after a message did not get there is over in a quarter of a second.
+  // What the bot does every half minute comes twenty times a second, what it does every ten minutes comes twice a second, and
+  // the half minute in which it leaves a chat alone after a message did not get there is over in a quarter of a second.
   const every = setInterval;
   const [clock, began] = [performance.now.bind(performance), performance.now()];
   vi.spyOn(performance, 'now').mockImplementation(() => began + (clock() - began) * 100);
-  vi.stubGlobal('setInterval', (job: () => void, ms: number) => every(job, ms === 30_000 ? 50 : ms));
+  vi.stubGlobal('setInterval', (job: () => void, ms: number) => every(job, { 30_000: 50, 600_000: 500 }[ms] ?? ms));
   vi.stubGlobal('fetch', async (to: string) => {
-    if (!String(to).includes('dexscreener')) throw new Error('no way out');
+    if (world.noPrices || !String(to).includes('dexscreener')) throw new Error('no way out');
     return new Response(JSON.stringify([{ chainId: 'bsc', pairAddress: `0x${'1'.repeat(40)}`, baseToken: { address: pepe.address, symbol: 'PEPE' }, priceUsd: String(world.price), priceChange: { h1: 1, h24: 2 }, liquidity: { usd: 1e6 } }]));
   });
   for (const say of ['log', 'warn', 'error'] as const) vi.spyOn(console, say).mockImplementation(() => undefined);
@@ -47,16 +51,17 @@ beforeEach(async () => {
 afterEach(async () => {
   stop();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   telegram.closeAllConnections();
   await new Promise((ok) => telegram.close(ok));
   rmSync(folder, { recursive: true, force: true });
 });
 
-function bot() {
-  const settings = readSettings({ BOT_TOKEN: '123456:played', DATA_FILE: join(folder, 'store.json'), OPERATOR_CHAT_ID: String(OPERATOR), TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}` });
+function bot(counts?: Parameters<typeof assemble>[1]['counts'], more: Record<string, string> = {}) {
+  const settings = readSettings({ ...more, BOT_TOKEN: '123456:played', DATA_FILE: join(folder, 'store.json'), OPERATOR_CHAT_ID: String(OPERATOR), TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}` });
   const store = new Store(settings.dataFile);
-  const parts = assemble(settings, { store, sealer: new Sealer(), inBuild: (path) => join(folder, path) });
+  const parts = assemble(settings, { store, sealer: new Sealer(), counts, inBuild: (path) => join(folder, path) });
   stop = () => parts.pulse.stop();
   return { store, ...parts };
 }
@@ -81,6 +86,80 @@ describe('the bot, all of it together', () => {
     expect(await until(() => store.user(7).alerts!.length === 0)).toBe(true);
     await new Promise((ok) => setTimeout(ok, 400));
     expect(heard(7)).toEqual([expect.stringMatching(/PEPE/)]);
+  });
+
+  it('knows right after a new start what it had counted on the chain before, and asks for the newest block alone', async () => {
+    const [head, began] = [140_980_500, Date.now()];
+    const headNow = () => head + Math.floor((Date.now() - began) / 450);
+    const chain = nodes({ head: headNow, at: (block) => began + (block - head) * 450, total: (block) => 8 * Math.floor(block / 30_000) });
+    const others = fetch;
+    vi.stubGlobal('fetch', async (to: string, init: { body: string }) => ((RECORD_NODES as readonly string[]).includes(to) ? chain.fetchFn(to, init) : others(to)));
+    let kept: unknown;
+    const counts = { read: () => kept, write: (what: unknown) => (kept = JSON.parse(JSON.stringify(what))) };
+    const first = bot(counts);
+    expect(await until(() => first.engine.marks().length)).toBe(true);
+    expect(chain.asked.flatMap((a) => a.blocks).length).toBeGreaterThan(140);
+    stop();
+    chain.asked.length = 0;
+    const again = bot(counts);
+    expect(await until(() => again.engine.marks().length)).toBe(true);
+    expect(again.engine.marks().slice(0, 100)).toEqual(first.engine.marks().slice(0, 100));
+    expect(chain.asked.flatMap((a) => a.blocks)).toEqual(['latest']);
+  });
+
+  it('tells whoever runs it who has fallen silent, once, and that they answer again', { timeout: 30_000 }, async () => {
+    const { store } = bot();
+    // Prices are only asked for where somebody waits for one.
+    store.meet(7);
+    store.update(7, (u) => (u.alerts = [{ id: 'a', symbol: 'PEPE', when: 'above', price: 1, from: 0.0000025 }]));
+    world.noPrices = true;
+    const begins = () => heard(OPERATOR).filter((text) => /No answer from the price list \(DexScreener\) for ten minutes\nAlerts, stop lines and orders wait for it\./.test(text));
+    expect(await until(() => begins().length, 15_000)).toBe(true);
+    // Nor does any node tell how much lies in AnomaPay.
+    expect(await until(() => heard(OPERATOR).some((text) => /How often others move money cannot be counted\nNo public node tells/.test(text)), 15_000)).toBe(true);
+    world.noPrices = false;
+    const ends = () => heard(OPERATOR).filter((text) => /There are answers again from the price list \(DexScreener\)\nIt was silent for \d+ minutes\./.test(text));
+    expect(await until(() => ends().length)).toBe(true);
+    expect([begins().length, ends().length]).toEqual([1, 1]);
+  });
+
+  it('with real money leads to the phone, and also names AnomaPay’s reading server and the public nodes when they are silent', { timeout: 30_000 }, async () => {
+    await initSdkNode();
+    const { store, engine } = bot(undefined, { MODE: 'live', DATA_KEY: 'a phrase of more than twenty characters', PUBLIC_URL: 'https://bot.example.test' });
+    const keyring = keyringFromSeed(newSeed());
+    store.meet(7);
+    engine.setLang(7, 'en');
+    engine.onAccount(7, { payAddress: payAddressOf(keyring), depositAddress: `0x${'11'.repeat(20)}`, viewKeys: viewKeysOf(keyring) });
+    // Nobody answers, so nothing was read yet. The way to the money leads to the phone all the same.
+    expect((await engine.onText(7, 'deposit'))[0]!.buttons![0]![0]!.webApp).toBe('https://bot.example.test/?screen=deposit');
+    for (const [who, waits] of [['AnomaPay\'s reading server', 'What comes in and goes out is told once it answers again.'], ['the public nodes of BNB Chain', 'Money at a deposit address is told once they answer again.']]) {
+      expect(await until(() => heard(OPERATOR).some((text) => text.includes(`No answer from ${who} for ten minutes\n${waits}`)), 15_000), who).toBe(true);
+    }
+  });
+
+  it('asks Claude about a sentence only where that is switched on, and only once the person has said yes', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'played');
+    const [others, asked] = [fetch, [] as string[]];
+    const said = { action: 'buy', symbol: 'PEPE', spend_usdt: 10, sell_percent: null, topic: null };
+    vi.stubGlobal('fetch', async (to: string | URL | Request, init?: RequestInit) => {
+      const url = String(to instanceof Request ? to.url : to);
+      if (!url.includes('api.anthropic.com')) return others(url, init);
+      asked.push(JSON.parse(String(init!.body)).messages[0].content);
+      return Response.json({ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'text', text: JSON.stringify(said) }], stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 } });
+    });
+    const odd = 'that green frog thing, ten bucks worth, if you would be so kind';
+    const without = bot();
+    await without.engine.onStart(7, 'practice');
+    expect((await without.engine.onText(7, odd))[0]!.text).not.toContain('Claude');
+    stop();
+    const { engine } = bot(undefined, { AI_ORDERS: 'on' });
+    await engine.onStart(7, 'practice');
+    expect((await engine.onText(7, odd))[0]!.text).toContain('Claude');
+    expect(asked).toEqual([]);
+    const [read] = await engine.onButton(7, 'claude:now');
+    expect(asked).toEqual([odd]);
+    expect(read!.text).toMatch(/Buy Pepe \(PEPE\) for 10 USDT[^]*Claude/);
+    expect(read!.text).not.toContain('Words I do not know');
   });
 
   it('answers a phone, a button and a word in one and the same person’s matters, whoever of its parts is asked', async () => {

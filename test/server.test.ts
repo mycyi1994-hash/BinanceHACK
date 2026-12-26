@@ -38,7 +38,7 @@ describe('the server behind the phone screens', () => {
     store, sealer, chain: chainOf(SNAPSHOT), prices: new MadeUpPrices(), mode: 'live', appUrl: 'https://example.test', crowd: { marks },
     lookUp: async (hash, mine) => (looked.push([hash, ...mine]), false),
   });
-  const changed: number[] = [];
+  const [changed, here]: [number[], number[]] = [[], []];
   const gasAsked: Array<[userId: number, address: string]> = [];
   /** What the gas helper says. */
   let gasThere = true;
@@ -55,6 +55,7 @@ describe('the server behind the phone screens', () => {
     say: async (userId, reply) => reaches && !!sent.push({ userId, replies: [reply] }),
     botName: () => 'AnomaEASYbot',
     onChanged: (userId) => void changed.push(userId),
+    onHere: (userId) => void here.push(userId),
     onTrouble: (what) => void trouble.push(what),
     payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
     limiter: new Limiter(MOST, 3_600_000),
@@ -411,6 +412,14 @@ describe('the server behind the phone screens', () => {
     const { body } = await call(7, 'me', undefined, { 'x-time-zone': 'Asia/Seoul' });
     expect(body).toMatchObject({ mode: 'live', lang: 'en', practising: false, hasAccount: true, rules: { maxPerTrade: 100 }, coins: [], practice: null });
     expect(store.user(7).tz).toBe('Asia/Seoul');
+    // Whoever has the app open is here: their account is looked at closely from now on. Not so whoever only says so.
+    here.length = 0;
+    await call(7, 'crowd');
+    expect((await call(7, 'crowd', undefined, { 'x-telegram-init-data': 'user=7' })).status).toBe(401);
+    expect(here).toEqual([7]);
+    // Whoever travels takes it along, whatever the phone asks next.
+    await call(7, 'crowd', undefined, { 'x-time-zone': 'Europe/Paris' });
+    expect(store.user(7).tz).toBe('Europe/Paris');
     expect(JSON.stringify(body)).not.toContain(store.user(7).account!.sealedViewKeys);
     // Of somebody it has never met it does not know the language: the phone goes on in the one it has.
     expect(await (await fetch(`${base}/api/me`, { headers: as(71, 'ko') })).json()).toMatchObject({ lang: null, hasAccount: false, payAddress: null, practice: null });

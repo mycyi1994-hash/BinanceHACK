@@ -32,6 +32,14 @@ describe('the practice account in a browser', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it('says what a trade has brought, and lies in the browser under a name that stays', async () => {
+    const books = new BrowserBooks();
+    expect(await books.trade('buy', 'PEPE', 10, 0.000005)).toBeCloseTo(2_000_000, 3);
+    expect(await books.trade('sell', 'PEPE', 1_000_000, 0.000006)).toBeCloseTo(6, 6);
+    // Under another one everybody would begin anew after the next version.
+    expect([...kept.keys()]).toEqual(['practice-v1']);
+  });
+
   it('starts with 100 pretend USDT, buys at the real price with a fee, and remembers it', async () => {
     const w = purse();
     expect((await w.balances()).bySymbol.get(CASH_SYMBOL)).toBeGreaterThan(toUnits('99.999999', 18));

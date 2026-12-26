@@ -97,8 +97,17 @@ describe('a phone', () => {
     expect((await ask(route, sent)).status).toBe(200);
     expect(store.user(HER)).toMatchObject({ lang: 'lang' in sent ? 'en' : 'ko', tz: 'Asia/Seoul' });
     // From now on merely looking counts as being there: the time zone goes with them.
+    expect(store.user(HER).visitedAt).toBeUndefined();
     await ask('GET /api/me', {}, { zone: 'Europe/Berlin' });
-    expect(store.user(HER).tz).toBe('Europe/Berlin');
+    expect(store.user(HER)).toMatchObject({ tz: 'Europe/Berlin', visitedAt: expect.closeTo(Date.now(), -4) });
+  });
+
+  it('puts the chat into practice and out of it, as the phone says', async () => {
+    const { ask, store } = setup();
+    for (const [word, is] of [['on', true], ['off', false], ['on', true], ['on', true], ['off', false], ['off', false]] as const) {
+      expect((await ask('POST /api/practice', { do: word })).body, word).toMatchObject({ practising: is });
+      expect(store.user(HER).practising ?? false, word).toBe(is);
+    }
   });
 
   it('changes all of the limits or none, and none to something that cannot be meant', async () => {
