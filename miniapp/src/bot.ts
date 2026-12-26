@@ -39,7 +39,7 @@ export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ s
         'x-time-zone': Intl.DateTimeFormat().resolvedOptions().timeZone ?? '',
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: JSON.stringify(body),
       // What was said still arrives when the app is closed in the same moment.
       keepalive: body !== undefined,
     });

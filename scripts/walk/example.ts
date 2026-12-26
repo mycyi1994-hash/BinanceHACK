@@ -13,7 +13,8 @@ export function showExample(doc: Document, { short, groups }: typeof EXAMPLE): v
   const texts = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) {
     const node = texts.currentNode as Text;
-    const text = node.data.replace(/0x[\da-f]{4}…[\da-f]{4}/gi, short);
+    // Its two ends are held together by a sign that nobody sees, see `bound` in marks.ts.
+    const text = node.data.replace(/0x[\da-f]{4}(?=…\u2060?[\da-f]{4})/gi, short.slice(0, 6)).replace(/(?<=0x[\da-f]{4}…\u2060?)[\da-f]{4}/gi, short.slice(-4));
     if (node.data !== text) node.data = text;
   }
 }

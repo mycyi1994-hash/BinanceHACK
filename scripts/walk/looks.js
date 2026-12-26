@@ -1,6 +1,6 @@
 // Runs in the page. Measures the screen that is open and returns what a person would stumble over, one
-// line each: things at the very edge, cut off, too small to hit, too faint to read, on top of each other, or
-// words torn in two. And for those who listen or go by keyboard: a place that is lost, a screen without a
+// line each: things at the very edge, cut off, out of the box they stand on, too small to hit, too faint to read,
+// on top of each other, or words torn in two. And for those who listen or go by keyboard: a place that is lost, a screen without a
 // title, a name that says too much, a ring that cannot be seen.
 // The numbers are those of Apple's Human Interface Guidelines and WCAG 2 AA: a finger needs 44 × 44 points and
 // a mouse 28 × 28, text 4.5 : 1 against its ground (3 : 1 when it is large), and nothing smaller than 11 points.
@@ -90,6 +90,14 @@
   const tooFaint = (ratio, s) => ratio < (isLarge(s) ? 3 : 4.5) - 0.005;
 
   // ---------- text ----------
+  /** The card, the page or the button that a text stands on: what has a colour or an edge of its own. */
+  const boxOf = (el) => {
+    for (let a = el; a && a !== document.body && a !== top; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (!s.display.startsWith('inline ') && s.display !== 'inline' && s.display !== 'contents' && (rgba(s.backgroundColor)[3] > 0 || solids(s.backgroundImage).length || (parseFloat(s.borderLeftWidth) && parseFloat(s.borderRightWidth)))) return a.getBoundingClientRect();
+    }
+    return undefined;
+  };
   const lines = [];
   /**
    * What somebody typed or could type, the 24 words, a state as Telegram writes it, and what goes on from the amount
@@ -135,6 +143,8 @@
       const r = left(whole, el);
       if (r.width < 2 || r.height < 2) continue;
       lines.push({ el, node, r });
+      const on = boxOf(el);
+      if (on && (r.left < on.left - 1 || r.right > on.right + 1)) found.add(`out of its box: ${name(el)} by ${Math.round(Math.max(on.left - r.left, r.right - on.right))}`);
       if (!slides(el) && !el.closest('.coins') && (r.left < EDGE - 0.5 || r.right > W - EDGE + 0.5)) found.add(`edge: ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     }
     // Nothing of it shows: it is for the ear.
@@ -145,9 +155,9 @@
     const parts = partsOf(node), said = parts.map((n) => n.data).join('');
     if (!goesOnHere(node) && !el.closest('.long, .addr, pre, code'))
       for (const word of said.matchAll(/[\p{L}\p{N}.,:…$%+−']{3,}|\S[”’)%]\u2060?\p{Script=Hangul}+/gu)) {
-        // Safari counts the gap in front of a word to it when a line ends there. A gap is narrower than any letter that could be torn off.
-        const pieces = [...rangeIn(parts, word.index, word.index + word[0].length).getClientRects()].filter((r) => r.width > size * 0.4), tops = pieces.map((r) => r.top);
-        if (Math.max(...tops) - Math.min(...tops) > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}, ${pieces.map((r) => `${Math.round(r.width)} wide at ${Math.round(r.left)}, ${Math.round(r.top)}`).join(' and ')}`);
+        // Its first and its last letter are asked, not the whole of it: when a line ends in front of a word, Safari counts the gap there to the word.
+        const [first, last] = [word.index, word.index + word[0].length - 1].map((i) => [...rangeIn(parts, i, i + 1).getClientRects()].at(-1));
+        if (last?.top - first?.top > size * 0.6) found.add(`torn: “${word[0].slice(0, 24)}” in ${name(el)}, from ${Math.round(first.left)}, ${Math.round(first.top)} to ${Math.round(last.left)}, ${Math.round(last.top)}`);
       }
     // Where a line ends, nothing is parted that belongs together, see `bound` in miniapp/src/marks.ts.
     if (!goesOnHere(node) && !el.closest('.long, .addr, pre, code')) {

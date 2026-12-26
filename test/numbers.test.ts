@@ -9,7 +9,7 @@ import { figure, owned } from '../miniapp/src/ui.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { CASH_SYMBOL, SNAPSHOT, chainOf, numberOf, toUnits, tradableTokens } from '../src/core/config.js';
-import { cash, held, percent, price } from '../src/core/format.js';
+import { amount, cash, held, percent, price } from '../src/core/format.js';
 import { type Level, asTyped, nearlyAll } from '../src/core/hiding.js';
 import { uncover } from '../src/core/html.js';
 import { type Intent, parseIntent } from '../src/core/orders.js';
@@ -45,6 +45,11 @@ const line = (i: Intent): string => {
   }
 };
 const read = (said: string) => line(parseIntent(chain, said));
+
+it('writes so much of a coin with all that matters of it, and without a fraction only from a thousand on', () => {
+  const written = [0, 0.000012346, 0.5, 0.99999, 1, 12.3456789, 750.25, 999.99, 1000, 1000.99, 7_906_304.7].map(amount);
+  expect(written).toEqual(['0', '0.00001235', '0.5', '1', '1', '12.3457', '750.25', '999.99', '1,000', '1,000', '7,906,304']);
+});
 
 describe('a number in a sentence', () => {
   it('keeps all its digits, whatever stands around it', () => {

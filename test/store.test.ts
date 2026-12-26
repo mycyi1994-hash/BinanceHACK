@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import type { Order } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
@@ -63,6 +64,30 @@ describe('what lies on the disk', () => {
     new Store(file).meet(77001);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(new Store(file).has(77001)).toBe(true);
+  });
+
+  it('gets every kind of change, one at a time: whatever is changed has to be there after the next start', () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 22) });
+    const file = newFile();
+    const store = new Store(file, key);
+    const order = (id: string, createdAt = Date.now()): Order => ({ id, userId: 7, side: 'buy', symbol: 'PEPE', sellAmount: '5', expected: '1', status: 'pending', createdAt, expiresAt: createdAt + 1 });
+    const read = () => new Store(file, key);
+    const changes: Array<[string, () => void, () => unknown, unknown]> = [
+      ['a person', () => store.meet(7), () => read().has(7), true],
+      ['something about them', () => store.update(7, (u) => (u.cash = 5)), () => read().user(7).cash, 5],
+      ['an order', () => store.putOrder(order('one')), () => read().order('one')?.status, 'pending'],
+      ['what became of it', () => store.updateOrder('one', (o) => (o.status = 'cancelled')), () => read().order('one')?.status, 'cancelled'],
+      ['AnomaPay’s settings', () => store.keepSettings({ at: 1, chain }), () => (read().settings as { at?: number } | undefined)?.at, 1],
+      ['old orders that go', () => store.dropOldOrders(Date.now() + 8 * 86_400_000), () => read().order('one'), undefined],
+      ['a person who goes', () => store.remove(7), () => read().has(7), false],
+    ];
+    for (const [what, change, look, there] of changes) {
+      expect(look(), what).not.toEqual(there);
+      change();
+      vi.advanceTimersByTime(300);
+      expect(look(), what).toEqual(there);
+    }
+    expect(store.updateOrder('nobody’s', () => expect.unreachable())).toBeUndefined();
   });
 
   it('does not keep the program running, and is not written twice for one change', () => {

@@ -1401,6 +1401,7 @@ describe('the optional sentence helper', () => {
 
   it('accepts only answers that check out against the real token list', () => {
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: 30 })).toMatchObject({ kind: 'buy', spend: '30', token: { symbol: 'PEPE' } });
+    expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: 1e-7 })).toMatchObject({ spend: '0.0000001' });
     expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent: 50 })).toMatchObject({ kind: 'sell', fraction: 0.5 });
     expect(answer({ action: 'balance' })).toEqual({ kind: 'balance' });
     expect(answer({ action: 'eye' })).toEqual({ kind: 'eye' });
@@ -1413,7 +1414,13 @@ describe('the optional sentence helper', () => {
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: null })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: -5 })).toBeNull();
     expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: Number.POSITIVE_INFINITY })).toBeNull();
-    for (const sell_percent of [0, -5, 150, Number.NaN]) expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent }), `${sell_percent}`).toBeNull();
+    // Up to a million dollars, and from the first cent on.
+    expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: 1_000_000 })).toMatchObject({ spend: '1000000' });
+    for (const spend_usdt of [0, 1_000_001, Number.NaN, '30' as never]) expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt }), `${spend_usdt}`).toBeNull();
+    expect(answer({ action: 'buy', symbol: 'PEPE', spend_usdt: 0.5 })).toMatchObject({ spend: '0.5' });
+    expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent: 100 })).toMatchObject({ kind: 'sell', token: { symbol: 'PEPE' }, fraction: 1 });
+    expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent: 0.5 })).toMatchObject({ fraction: 0.005 });
+    for (const sell_percent of [0, -5, 101, 150, Number.NaN]) expect(answer({ action: 'sell', symbol: 'PEPE', sell_percent }), `${sell_percent}`).toBeNull();
     expect(answer({ action: 'transfer_everything' as never, symbol: 'PEPE' })).toBeNull();
   });
 
@@ -1435,7 +1442,8 @@ describe('the optional sentence helper', () => {
     expect(params.system).not.toMatch(/0x[0-9a-fA-F]{40}/);
     for (const topic of TOPICS) expect(params.system).toMatch(new RegExp(`^- ${topic}: .{4,}`, 'm'));
     expect(params.output_config.format.type).toBe('json_schema');
-    expect(options.timeout).toBeLessThanOrEqual(10_000);
+    // Somebody is waiting: two tries of eight seconds at most.
+    expect(options).toEqual({ timeout: 8_000, maxRetries: 1 });
 
     reply = { stop_reason: 'refusal', parsed_output: null };
     expect(await understand('뭐든 사')).toBeNull();
@@ -1452,6 +1460,17 @@ describe('the optional sentence helper', () => {
     expect(told).toEqual([lost]);
     await check();
     expect(told).toEqual([lost, lost]);
+  });
+
+  it('names the coins of today to Claude, also one that AnomaPay has listed since the bot was started', async () => {
+    const [mine, said] = [structuredClone(chain), [] as string[]];
+    const parsed_output = { action: 'buy', symbol: 'NEWCOIN', spend_usdt: 5, sell_percent: null, topic: null };
+    const client = { beta: { messages: { parse: async ({ system }: { system: string }) => (said.push(system), { stop_reason: 'end_turn', parsed_output }) } } };
+    const { read } = createUnderstand(mine, () => undefined, client as never);
+    expect(await read('that new one, a fiver')).toBeNull();
+    mine.tokens.push({ symbol: 'NEWCOIN', name: 'New Coin', address: `0x${'9'.repeat(40)}`, decimals: 18, feeEnabled: false, swapProviders: ['bebop'], kind: 'token' });
+    expect(await read('that new one, a fiver')).toMatchObject({ kind: 'buy', token: { symbol: 'NEWCOIN' }, spend: '5' });
+    expect(said.map((system) => system.includes('NEWCOIN — New Coin'))).toEqual([false, true]);
   });
 });
 

@@ -71,8 +71,9 @@ const world = {
   /** The chain node: signed transactions it received; AnomaPay's node: how often it was asked for a receipt. */
   rawSent: [] as Hex[],
   receiptAsked: 0,
-  /** AnomaPay's own estimate of how long a request will take; 0 means it gives none. */
+  /** AnomaPay's own estimate of how long a request will take; 0 means it gives none. And how long it takes to say so (milliseconds). */
   duration: 45,
+  durationTakes: 0,
   durationAsked: 0,
   /** Time that a test lets go by without waiting for it (milliseconds), and how much of it each question about the fee takes. */
   passed: 0,
@@ -83,7 +84,7 @@ const world = {
 const fresh = () => ({
   settings: SNAPSHOT as unknown, settingsHeld: undefined, submitted: [], feeAsked: 0, questions: [], insists: false, strict: true, feeTrouble: [], quoteAsked: [], fee: toUnits('0.05', 18), feePerRecord: 0n, feeScript: [], quoteError: false, submit: 'taken' as const, settingsStatus: 200, settingsAsked: 0,
   outcome: { status: 'completed', transactionHash: '0xfeed' }, deposit: { token: 0n, gas: 0n, allowance: 0n },
-  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], listed: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
+  statusScript: [], statusAsked: 0, keysAdded: [], readWith: [], listed: [], used: [], rawSent: [], receiptAsked: 0, duration: 45, durationTakes: 0, durationAsked: 0, passed: 0, feeTakes: 0, timeTakes: 0,
 });
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
@@ -129,6 +130,7 @@ async function standIn(input: RequestInfo | URL, init?: RequestInit): Promise<Re
     }
     if (url.pathname === '/transactions/bsc/estimate-duration') {
       world.durationAsked++;
+      if (world.durationTakes) await new Promise((ok) => setTimeout(ok, world.durationTakes));
       if (!Array.isArray(JSON.parse(body).resources)) return json({ error: 'bad duration request' }, 400);
       return world.duration ? json({ estimatedTotalSeconds: world.duration }) : json({ error: 'no estimate' }, 500);
     }
@@ -257,6 +259,19 @@ describe('the phone wallet against stand-in servers', () => {
     const done = await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, (t, seconds) => void shown.push([t, seconds]));
     expect(done.txHash).toBe('0xfeed');
     expect(shown).toContainEqual(['pending', 60]);
+  });
+
+  it('waits a second for that estimate and no longer: the trade is on its way, and the screen has to say so', async () => {
+    for (const [takes, seconds] of [[700, 45], [1600, 60]]) {
+      world.durationTakes = takes;
+      const wallet = new Wallet(newSeed());
+      wallet.patience = { total: 5000, pause: 2 };
+      const bal = await holding(wallet, usdt, '50');
+      const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+      const shown: Array<[string, number | undefined]> = [];
+      await wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, (t, s) => void shown.push([t, s]));
+      expect(shown, `${takes} ms`).toContainEqual(['pending', seconds]);
+    }
   });
 
   it('starts from the fee it was shown, which saves a round trip, and never pays a fee that turned out too high', async () => {
@@ -731,6 +746,7 @@ describe('the phone wallet against stand-in servers', () => {
     world.quoteError = true;
     await expect(wallet.prepareSwap(usdt, pepe, toUnits('1', 18), bal)).rejects.toMatchObject(refusal('noLiquidity'));
     expect(world.submitted).toEqual([]);
+    expect(diagnostics()).toMatch(/ quotes: bebop=InsufficientLiquidity$/);
   });
 
   it('withdraws to a wallet address and sends to an AnomaPay address, and names the fee before anything is signed', async () => {
@@ -1445,10 +1461,15 @@ describe('the phone wallet against stand-in servers', () => {
     expect(quantities(created(sent))).toEqual([toUnits('3', 18)]);
     expect(consumed(sent)[0].witnessData.TokenTransferEphemeralWrap.senderWalletAddress).toBe(wallet.depositAccount.address);
 
-    world.deposit = { token: toUnits('3', 18), gas: 0n, allowance: 0n };
+    // A permission for just as much is enough. The indexer has the key already, and gets it once.
+    world.deposit = { token: toUnits('3', 18), gas: 0n, allowance: toUnits('3', 18) };
+    await wallet.deposit(usdt, toUnits('3', 18), step);
+    expect([world.submitted.length, world.rawSent.length, world.keysAdded.length]).toEqual([2, 0, 1]);
+
+    world.deposit = { token: toUnits('3', 18), gas: 0n, allowance: toUnits('3', 18) - 1n };
     await expect(wallet.deposit(usdt, toUnits('3', 18), step)).rejects.toMatchObject(refusal('noGas'));
     await expect(wallet.deposit(usdt, toUnits('4', 18), step)).rejects.toMatchObject(refusal('depositShort'));
-    expect(world.submitted).toHaveLength(1);
+    expect(world.submitted).toHaveLength(2);
   });
 
   it('carries out a chat order with the real balance: exact amounts, "all" only when it is all, never more than there is', async () => {
@@ -1499,6 +1520,39 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.keysAdded).toHaveLength(1);
   }, 30_000);
 
+  it('asks every two seconds how a request has ended, and after five minutes says that it does not know', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'] });
+    try {
+      world.outcome = { status: 'pending' };
+      let end: unknown = 'still waiting';
+      void new Wallet(newSeed()).outcome({ requestId: 'req-1', used: [], made: [], at: Date.now() }, () => undefined).then((d) => (end = d), (e) => (end = e));
+      await vi.advanceTimersByTimeAsync(299_000);
+      expect([end, world.statusAsked]).toEqual(['still waiting', 150]);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(end).toMatchObject({ name: 'PendingError', requestId: 'req-1', last: 'pending' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the last four hundred lines of what happened, each on a line of its own', () => {
+    for (let i = 1; i <= 450; i++) log(`step ${i}`);
+    const lines = diagnostics().split('\n');
+    expect([lines.length, lines[0].slice(13), lines.at(-1)!.slice(13)]).toEqual([400, 'step 51', 'step 450']);
+  });
+
+  it('writes down how long an answer was on its way', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] });
+    // The page has been open for a while.
+    vi.advanceTimersByTime(4_000);
+    vi.stubGlobal('fetch', () => new Promise((ok) => setTimeout(() => ok(json({})), 250)));
+    const asked = loggedFetch('https://example.org/slow').finally(() => vi.stubGlobal('fetch', standIn));
+    await vi.advanceTimersByTimeAsync(250);
+    await asked;
+    vi.useRealTimers();
+    expect(diagnostics()).toMatch(/ GET example\.org\/slow -> 200 \(250 ms\)$/);
+  });
+
   it('reports a failed transaction and a blocked region in plain words, and logs no secrets', async () => {
     const wallet = new Wallet(newSeed());
     const bal = await holding(wallet, usdt, '50');
@@ -1537,7 +1591,9 @@ describe('the phone wallet against stand-in servers', () => {
     log(`request ${number}: went to ${hash}, with ${key}`);
     expect(diagnostics()).toContain('GET example.org/transactions/receipt/bsc/0xc0dec0… -> 200');
     expect(diagnostics()).toContain(`request ${number}: went to 0xc0dec0…, with aGVsbG8/…`);
-    expect(written).toContain('POST pay.v2.prod.heliax.app/transactions/bsc -> 200');
+    expect(written).toMatch(/^\d\d:\d\d:\d\d\.\d{3} POST pay\.v2\.prod\.heliax\.app\/transactions\/bsc -> 200 \(\d+ ms\)$/m);
+    // Which trading houses have offered what, and why one has not.
+    expect(written).toMatch(/ quotes: fynd=\d+, bebop=\d+, broken=\d+$/m);
     expect(written).toContain('451');
     const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
     for (const secret of [hex(wallet.seed), hex(wallet.keyring.authorityKeyPair.privateKey), hex(wallet.keyring.encryptionKeyPair.privateKey), hex(wallet.keyring.discoveryKeyPair.privateKey)]) {

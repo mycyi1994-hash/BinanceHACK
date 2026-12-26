@@ -28,6 +28,24 @@ async function open(around: object, { hash = SIGNED, script = true } = {}): Prom
   return (await import('../miniapp/src/opened.js')).byTelegram;
 }
 
+describe('the places that Telegram has for a key', () => {
+  const [SecureStorage, DeviceStorage] = [{ name: 'secure' }, { name: 'device' }];
+  /** Telegram's own question: is this app as new as that? */
+  const asNewAs = (own: number) => ({ isVersionAtLeast: (asked: string) => own >= Number(asked) });
+
+  it('are asked for where the app is new enough, the safer one first', async () => {
+    const places = async (app: object) => (await inside(app)).telegramStores();
+    expect(await places({ ...asNewAs(9), SecureStorage, DeviceStorage })).toEqual([['secure', SecureStorage], ['device', DeviceStorage]]);
+    expect(await places({ ...asNewAs(9), DeviceStorage })).toEqual([['device', DeviceStorage]]);
+    expect(await places({ ...asNewAs(9), SecureStorage })).toEqual([['secure', SecureStorage]]);
+    expect(await places(asNewAs(9))).toEqual([]);
+    // An older one has the names already, and answers none of them.
+    expect(await places({ ...asNewAs(8), SecureStorage, DeviceStorage })).toEqual([]);
+    // Its script lies in the page, but nobody has opened that inside Telegram.
+    expect(await places({ ...asNewAs(9), initData: '', SecureStorage, DeviceStorage })).toEqual([]);
+  });
+});
+
 describe('a page with a sign-in in its address', () => {
   it.each([
     ['the app on a phone or a computer', { TelegramWebviewProxy: { postEvent: () => undefined } }],

@@ -186,7 +186,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   for (const r of mine) {
     const gone = spent.get(r.tag);
     const made = r.transactionHash ? momentOf(r.transactionHash, r.transactionTimestamp) : undefined;
-    const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp ?? 0) : undefined;
+    const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp) : undefined;
     traces.push({ nonce: r.encoded.nonce, randSeed: r.encoded.randSeed, made, spent: used });
     const token = tokenAt(chain, r.erc20TokenAddress);
     if (made) past.push({ symbol: token.symbol, amount: numberOf(BigInt(r.encoded.quantity), token), made, spent: used });

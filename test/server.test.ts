@@ -94,7 +94,9 @@ describe('the server behind the phone screens', () => {
     expect(await no()).toEqual([401, 'malformed']);
     // The phone closes for good when another bot opened it, so it has to hear which of these it is.
     expect(await no({ 'x-telegram-init-data': signInitData({ id: 7 }, 'other:TOKEN') })).toEqual([401, 'bad-signature']);
-    expect((await fetch(`${base}/api/me`, { headers: as(7) })).status).toBe(200);
+    const mine = await fetch(`${base}/api/me`, { headers: as(7) });
+    // What stands in it is somebody's own: nothing on the way may keep a copy.
+    expect([mine.status, mine.headers.get('content-type'), mine.headers.get('cache-control')]).toEqual([200, 'application/json', 'no-store']);
   });
 
   it('registers an account made on the phone: address and view-only keys, sealed at rest, and tells the chat', async () => {
@@ -749,6 +751,22 @@ describe('the server behind the phone screens', () => {
     const send = (at: string, body: string) => fetch(`${at}/api/sync`, { method: 'POST', headers: as(79), body });
     trouble.length = 0;
     for (const body of ['{"id":', '[', 'null', '5', `{"id":"${'x'.repeat(20_000)}"}`]) expect((await send(base, body)).status, body.slice(0, 20)).toBe(400);
+    // 16 KB and not a byte more, also when it comes in little pieces and never ends.
+    const long = (bytes: number) => `{"id":"${'x'.repeat(bytes - 9)}"}`;
+    expect([(await send(base, long(16_384))).status, (await send(base, long(16_385))).status]).toEqual([200, 400]);
+    const dripping = async (bytes: number) => {
+      const all = long(bytes);
+      let sent = 0;
+      const body = new ReadableStream({
+        pull: async (pipe) => {
+          await new Promise((ok) => setTimeout(ok, 1));
+          if (sent >= bytes) return pipe.close();
+          pipe.enqueue(new TextEncoder().encode(all.slice(sent, (sent += 1000))));
+        },
+      });
+      return (await fetch(`${base}/api/sync`, { method: 'POST', headers: as(79), body, duplex: 'half' } as RequestInit)).status;
+    };
+    expect([await dripping(10_000), await dripping(30_000)]).toEqual([200, 400]);
     expect(trouble).toEqual([]);
     const broken = () => {
       throw new Error('out of order');

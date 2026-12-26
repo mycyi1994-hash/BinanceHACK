@@ -9,6 +9,7 @@ import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createBot, setProfile } from '../src/bot/telegram.js';
+import { WORDS } from '../src/bot/texts.js';
 import { newSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
@@ -323,7 +324,7 @@ describe('telegram wiring', () => {
   /** What fits on a button when so many stand side by side on a phone. Telegram cuts off the rest. */
   const ROOM = [0, 38, 18, 12, 8, 6];
 
-  it.each(['en', 'ko'])('shows no screen that Telegram would refuse or cut off, and none without a way on: all of them, tapped through (%s)', async (lang) => {
+  it.each(['en', 'ko'] as const)('shows no screen that Telegram would refuse or cut off, and none without a way on: all of them, tapped through (%s)', async (lang) => {
     const { hear, calls, store, engine } = setup({ mode: 'live', appUrl: 'https://example.test', limiter: new Limiter(100_000, 1) });
     store.update(5, (u) => (u.account = { payAddress: 'x', depositAddress: `0x${'a'.repeat(40)}`, sealedViewKeys: '', createdAt: 0 }));
     engine.see(5, lang);
@@ -342,6 +343,7 @@ describe('telegram wiring', () => {
         if (method !== 'editMessageText' && method !== 'sendMessage') continue;
         const rows = (payload.reply_markup?.inline_keyboard ?? []) as any[][];
         expect(rows.length, `${data} leads nowhere: ${payload.text}`).toBeGreaterThan(0);
+        expect(payload.text, data).not.toBe(WORDS[lang].oldButton);
         for (const row of rows) for (const b of row) expect(width(b.text), `${b.text} (${row.length} in a row)`).toBeLessThanOrEqual(ROOM[row.length]);
         // One colour at a time, and each has one meaning: green leads to an approval, red deletes.
         const coloured = rows.flat().filter((b) => b.style);

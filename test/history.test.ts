@@ -70,6 +70,16 @@ describe('the past of an account, from its own records', () => {
     expect(step).toMatchObject({ kind: 'trade', at: at(7) });
   });
 
+  it('counts a step of which nobody says when it was as one of just now: money from long ago would be called well hidden', () => {
+    vi.useFakeTimers({ now: at(100) });
+    for (const time of [undefined, null, 0, -5, NaN, Infinity, 'yesterday']) {
+      const made = momentOf('ab', time as never);
+      expect(made, String(time)).toEqual({ hash: '0xab', at: 0 });
+      expect(historyOf([record('USDT', 50, 1), { symbol: 'USDT', amount: 5, made }]).map((s) => [s.kind, s.got?.amount, s.at]), String(time)).toEqual([['in', 50, at(1)], ['in', 5, at(100)]]);
+    }
+    vi.useRealTimers();
+  });
+
   it('reads hashes and times in every form the servers use', () => {
     expect(momentOf('0xABcd', 1_780_000_000)).toEqual({ hash: '0xabcd', at: 1_780_000_000_000 });
     expect(momentOf('abCD', 1_780_000_000_123)).toEqual({ hash: '0xabcd', at: 1_780_000_000_123 });

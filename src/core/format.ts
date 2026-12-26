@@ -6,7 +6,8 @@ export const base64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(..
 /** A name that nobody can guess, made of so many random bytes. */
 export const randomName = (bytes: number): string => hexOf(crypto.getRandomValues(new Uint8Array(bytes)));
 
-const trim = (s: string) => (s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s);
+/** Without the noughts at the end of a fraction: "1.50" is "1.5", and "100.00" is "100". */
+const trim = (s: string) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 /** Sets the thousands apart: "1234.5" becomes "1,234.5", and "1234.", which somebody is still typing, "1,234.". */
 export const commas = (s: string): string => {
   const [whole, frac] = s.split('.');

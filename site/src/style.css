@@ -14,6 +14,10 @@
   --edge: max(32px, var(--camera));
   --side: max(var(--edge), calc((100vw - 1296px) / 2));
 }
+/* Two more heights of a line than the app has, for what is as large as a poster and for the heads below that. Korean fills its
+   lines from top to bottom, Latin letters leave a gap above most of them. */
+:root { --huge: 1.02; --head: 1.15; }
+:root[lang='ko'] { --huge: 1.12; --head: 1.25; }
 :root {
   /* Light on black glass, as wide as a wall, and the grain it has in the dark. */
   --sheen: linear-gradient(104deg, #0b0b0c 12%, #1d4650 34%, #4a3570 50%, #6d2f3c 60%, #0b0b0c 84%);
@@ -36,17 +40,15 @@ a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px
 main > section { padding: clamp(72px, 7.2vw, 108px) 0; }
 h1, h2, h3, h4 { margin: 0; font-weight: 900; text-wrap: balance; }
 /* Nothing is as large as the claim. What a part further down is called stands about a third smaller. */
-h1 { font-size: clamp(2.2rem, min(10.5cqi, 10svh), 6.2rem); line-height: 1.04; letter-spacing: -.034em; }
-h2 { font-size: clamp(2rem, 3.7vw, 3.2rem); line-height: 1.04; letter-spacing: -.032em; }
-h3 { font-size: 1.2941rem; line-height: 1.16; letter-spacing: -.02em; }
-:root[lang='ko'] h1 { font-size: clamp(2.2rem, min(11.4cqi, 11.4svh), 6.6rem); line-height: 1.12; }
-:root[lang='ko'] h2 { line-height: 1.16; }
-:root[lang='ko'] h3 { line-height: 1.3; }
+h1 { font-size: clamp(2.2rem, min(10.5cqi, 10svh), 6.2rem); line-height: var(--huge); letter-spacing: -.04em; }
+h2 { font-size: clamp(2rem, 3.7vw, 3.2rem); line-height: var(--huge); letter-spacing: -.04em; }
+h3 { font-size: 1.2941rem; line-height: var(--head); letter-spacing: -.02em; }
+:root[lang='ko'] h1 { font-size: clamp(2.2rem, min(11.4cqi, 11.4svh), 6.6rem); }
 /* The tails of the line above stay free. Whoever wants to read the word once more points at it. */
 h1 .mine { padding: 0 .13em; border-radius: .13em; clip-path: inset(.09em 0 0 round .13em); }
 :root[lang='ko'] h1 .mine { clip-path: none; }
 h1 .secret:is(:hover, :active)::after { transform: scaleX(0); }
-.lead { font-size: 1.1765rem; line-height: 1.45; text-wrap: pretty; }
+.lead { font-size: 1.1765rem; line-height: var(--read); text-wrap: pretty; }
 .two { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px 64px; align-items: end; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px clamp(40px, 6vw, 96px); }
 h2 + .lead { margin-top: 22px; }
@@ -56,7 +58,7 @@ h2 + .lead { margin-top: 22px; }
 .round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background .15s var(--quick); }
 .round:active { background: var(--panel); }
 .film svg { fill: currentColor; margin-left: -4px; }
-.film small { font-size: .8235rem; font-weight: 600; color: var(--grey); }
+.film small { font-size: .8235rem; color: var(--grey); }
 /* The film lies over the page, as large as the window allows. */
 .cinema { width: min(1280px, 100vw - 32px, (100dvh - 136px) * 16 / 9); max-width: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
 .cinema::backdrop { background: rgba(8, 8, 10, .9); }
@@ -95,13 +97,13 @@ h2 + .lead { margin-top: 22px; }
 /* The buttons of the first screen, once it has been scrolled away. */
 .later { visibility: hidden; opacity: 0; translate: 0 8px; transition: opacity .25s, translate .25s var(--quick), visibility .25s; }
 .past .later { visibility: visible; opacity: 1; translate: 0; }
-.name { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: 26px; font-size: 1.4667em; letter-spacing: -.045em; text-decoration: none; white-space: nowrap; }
+.name { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: 26px; font-size: 1.4667em; letter-spacing: -.03em; text-decoration: none; white-space: nowrap; }
 .name b { font-weight: 900; }
 .name svg { display: block; }
 .lang { min-height: 44px; padding: 0 14px; border-radius: 15px; font-size: 1em; font-weight: 700; white-space: nowrap; }
 /* The links stand in the row, or, where it is too narrow for them, open from a button. */
 #links { display: flex; position: static; flex: 1; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; }
-#links a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+#links a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
 #menu { display: none; }
 
 /* ---------- the first screen ---------- */
@@ -129,7 +131,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 /* What comes out of the wall. */
 .slot { margin: auto -44px 0 0; padding: 22px 0 28px; display: grid; grid-template-columns: minmax(8.82rem, 1fr) minmax(0, 26.6rem); gap: 28px; align-items: end; }
 .told { padding-bottom: 6px; }
-.told b { display: block; margin-bottom: 6px; font-size: 1.1176rem; line-height: 1.22; font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
+.told b { display: block; margin-bottom: 6px; font-size: 1.1176rem; line-height: var(--head); font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
 .told b span { display: inline-block; }
 .told small { display: block; text-wrap: balance; }
 .slips { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; clip-path: inset(-50px 0 -240px -60px); }
@@ -161,24 +163,24 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .coins .disc:first-child { --s: 96px; right: -30px; top: 13%; rotate: 16deg; }
 .coins .disc:last-child { --s: 64px; right: 6px; bottom: 7%; rotate: -12deg; }
 .in-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; width: min(25.9rem, 100%); margin-bottom: 14px; }
-.own { flex: 1; overflow-wrap: break-word; font-size: .8824rem; line-height: 1.28; font-weight: 700; text-wrap: balance; }
+.own { flex: 1; overflow-wrap: break-word; font-size: .8824rem; line-height: var(--one); font-weight: 700; text-wrap: balance; }
 .in .seg.eyes { flex: 0 1 auto; background: #131313; }
 .in .seg.eyes :focus-visible { border-radius: 100px; }
 .in .seg.eyes button[aria-pressed='false'] { color: #bdb4b5; }
 .in .seg.eyes[data-at='1']::before { background: #45454c; }
-.real { margin-top: 12px; text-align: center; text-wrap: balance; font-weight: 600; }
+.real { margin-top: 12px; text-align: center; text-wrap: balance; }
 
 .chat { position: relative; z-index: 1; flex: 1 1 0; display: flex; flex-direction: column; width: min(25.9rem, 100%); min-height: 440px; max-height: 41.2rem; border: 2px solid var(--bg); background: var(--bg); color: var(--ink); border-radius: 24px; overflow: hidden; box-shadow: 0 32px 48px -30px rgba(19, 14, 14, .55); }
 .chat-top { display: flex; align-items: center; gap: 11px; padding: 10px 8px 10px 14px; background: var(--card); }
-.chat-top span { flex: 1; line-height: 1.25; }
-.chat-top b { font-weight: 900; letter-spacing: -.03em; }
+.chat-top span { flex: 1; line-height: var(--one); }
+.chat-top b { font-weight: 900; letter-spacing: -.02em; }
 .chat-top small { display: block; width: fit-content; font-size: .7647rem; color: var(--grey); }
 /* Where more of it can be scrolled to, it fades out. */
 .log { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 28px 40px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(#0000, #000 var(--before) calc(100% - var(--after)), #0000); mask-image: linear-gradient(#0000, #000 var(--before) calc(100% - var(--after)), #0000); }
 .log.before { --before: 24px; }
 .log.after { --after: 36px; }
-.m { padding: 10px 14px; border-radius: 18px; font-size: .8824rem; line-height: 1.45; white-space: pre-wrap; }
-.m.me { align-self: flex-end; max-width: 82%; background: #131313; color: #fff; border-bottom-right-radius: 5px; font-weight: 600; }
+.m { padding: 10px 14px; border-radius: 18px; font-size: .8824rem; line-height: var(--read); white-space: pre-wrap; }
+.m.me { align-self: flex-end; max-width: 82%; background: #131313; color: #fff; border-bottom-right-radius: 5px; }
 :root[data-theme='dark'] .in:not(.shut) .m.me { background: #f7f1f1; color: #131313; }
 .msg { align-self: flex-start; width: min(100%, 20.6rem); }
 .m .t i { font-style: normal; color: var(--grey); }
@@ -208,8 +210,8 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .fold > .t { display: block; padding: 0 14px 12px; }
 .keys { display: grid; gap: 4px; margin-top: 4px; }
 .keys > div { display: flex; flex-wrap: wrap; gap: 4px; }
-.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: 12px; background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; line-height: 1.25; transition: transform .15s var(--quick), opacity .2s; }
-.keys button.go { background: var(--mine); color: var(--on-mine); min-height: 50px; font-size: .9412rem; font-weight: 800; }
+.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: 12px; background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; line-height: var(--one); transition: transform .15s var(--quick), opacity .2s; }
+.keys button.go { background: var(--mine); color: var(--on-mine); min-height: 50px; font-size: .9412rem; }
 .keys button.next { background: var(--pill); color: var(--on-pill); }
 .keys button.alarm { background: var(--naked); color: #fff; }
 .keys button:active { transform: scale(.98); }
@@ -220,7 +222,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 @keyframes wait { from { opacity: .25; } }
 .aside { align-self: center; max-width: 88%; text-align: center; font-size: .7647rem; color: var(--grey); padding: 6px 0; }
 /* What to do next. It leads through the chat, and is gone as soon as somebody finds their own way. */
-.guide { display: flex; align-items: center; gap: 5px; padding: 6px 14px 8px; font-size: .8824rem; line-height: 1.3; font-weight: 800; letter-spacing: -.02em; }
+.guide { display: flex; align-items: center; gap: 5px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
 .guide:empty { display: none; }
 .guide a { margin: -12px 0; padding: 12px 0; font-weight: inherit; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scroll-padding-inline: 44px; margin-top: -4px; padding: 6px 12px 8px; scrollbar-width: none; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); }
@@ -256,7 +258,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 
 /* The three colours of this page, and what each stands for: a way to the part that is about it. */
 .key { list-style: none; display: grid; grid-template-columns: 5fr 3fr 4fr; }
-.key a { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 100%; min-height: 54px; padding: 6px 24px; border-radius: 0; font-size: 1.1765rem; line-height: 1.1; font-weight: 900; letter-spacing: -.03em; text-decoration: none; }
+.key a { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 100%; min-height: 54px; padding: 6px 24px; border-radius: 0; font-size: 1.1765rem; line-height: var(--title); font-weight: 900; letter-spacing: -.02em; text-decoration: none; }
 .key a:focus-visible { outline-offset: -5px; }
 .key svg { transition: translate .2s var(--quick); }
 .key li:first-child a { padding-left: var(--side); }
@@ -294,7 +296,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .answer .naked .kv + .kv { border-color: #ffffff59; }
 .answer .kv > :last-child span { display: block; }
 .answer .kv small { margin-right: 4px; font-weight: 500; font-size: .7647rem; color: inherit; }
-.answer .sum { font-size: 1.4118rem; line-height: 1.2; font-weight: 900; letter-spacing: -.03em; }
+.answer .sum { font-size: 1.4118rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
 @container page (width > 56.5em) {
   .answer.hidden .kv { align-items: stretch; }
   .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; border-radius: 6px; }
@@ -322,7 +324,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .place > *, .room > * { grid-area: 1 / 1; min-width: 0; }
 .room { visibility: hidden; }
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.verdict .level { font-size: 2.1176rem; line-height: 1.12; margin: 2px 0 8px; }
+.verdict .level { font-size: 2.1176rem; line-height: var(--head); margin: 2px 0 8px; }
 /* It keeps its place at the foot of the card, whatever the text above it takes. */
 .how-well { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
 .how-well small { font-size: .8235rem; font-weight: 700; white-space: nowrap; }
@@ -337,7 +339,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .hide.others .you { fill: #141417; stroke: url(#rim); }
 /* What the coins are, or, when they all look alike, the question. */
 .tells { justify-items: center; max-width: 34em; text-wrap: balance; }
-.which { font-size: 1.6471rem; line-height: 1.3; font-weight: 900; letter-spacing: -.03em; }
+.which { font-size: 1.6471rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
 .hide:not(.others) .which, .hide.others .tells > .sub { visibility: hidden; }
 .crowd-side > .small { max-width: 38em; margin-top: 10px; text-wrap: balance; }
 
@@ -359,17 +361,17 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
 .who { overflow-x: clip; }
-.keeps { max-width: 68ch; margin: 28px 4px 0; font-size: .9375rem; line-height: 1.55; color: var(--grey); }
+.keeps { max-width: 68ch; margin: 28px 4px 0; font-size: .9412rem; line-height: var(--wide); color: var(--grey); }
 .keeps b { color: var(--ink); }
 table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: 20px; background: var(--card); text-align: left; }
 th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflow-wrap: break-word; text-wrap: balance; }
 tr > :first-child { padding-left: 26px; }
 tbody tr > * { border-top: 1px solid var(--line); }
 thead th { padding-block: 18px 12px; font-size: .8235rem; font-weight: 700; color: var(--grey); }
-tbody th { font-size: 1.1765rem; font-weight: 900; letter-spacing: -.028em; }
+tbody th { font-size: 1.1765rem; font-weight: 900; letter-spacing: -.02em; }
 tr > :first-child small { display: none; }
-td:last-child { font-weight: 800; white-space: nowrap; }
-td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weight: 800; }
+td:last-child { font-weight: 700; white-space: nowrap; }
+td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
 .cards { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; margin-top: clamp(32px, 3.4vw, 48px); }
 .cards > * { padding: 26px; border-radius: 20px; }
 .proof { display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 2px solid transparent; color: var(--on-glass-soft); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
@@ -380,7 +382,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .proof p:last-child a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
 .cases { background: var(--naked); color: #fff; }
 .cases dl { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 22px 0 20px; }
-.cases dt { font-size: clamp(1.8rem, 3.6vw, 3.1rem); line-height: 1; font-weight: 900; letter-spacing: -.05em; margin-bottom: 8px; white-space: nowrap; }
+.cases dt { font-size: clamp(1.8rem, 3.6vw, 3.1rem); line-height: 1; font-weight: 900; letter-spacing: -.04em; margin-bottom: 8px; white-space: nowrap; }
 .cases dd, .cases p { font-size: .9412rem; }
 
 /* ---------- the bot speaks first ---------- */
@@ -394,12 +396,12 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .phone { justify-self: center; width: min(23.77rem, 100%); padding: 9px 9px 0; border: 2px solid transparent; border-bottom: 0; border-radius: 60px 60px 0 0; background: linear-gradient(#09090a, #09090a) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
 .phone > div { padding: 22px 11px 26px; border-radius: 49px 49px 0 0; background: var(--grain), radial-gradient(70% 34% at 86% 0, #6fa19f 0, #245058 34%, #2c2450 62%, #0b0b0c 100%), #0b0b0c; }
 .clock { display: grid; justify-items: center; gap: 2px; margin-bottom: 20px; color: #fff; }
-.clock time { font-size: min(21vw, 5rem); line-height: 1; font-weight: 800; letter-spacing: -.04em; white-space: nowrap; }
+.clock time { font-size: min(21vw, 5rem); line-height: 1; font-weight: 700; letter-spacing: -.04em; white-space: nowrap; }
 .notes { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .notes li { padding: 12px 16px 13px; border-radius: 22px; background: #f7f1f1; }
 /* The one that woke the phone. */
 .notes li:first-child { margin-inline: -44px; padding: 16px 20px 17px; background: #fff; box-shadow: 0 22px 34px -20px rgba(8, 8, 10, .75); }
-.notes p { white-space: pre-wrap; font-size: .8824rem; line-height: 1.45; }
+.notes p { white-space: pre-wrap; font-size: .8824rem; line-height: var(--read); }
 .notes li:first-child p { font-size: 1rem; }
 /* It comes when one gets there. */
 .notes.draw li:first-child { animation: arrives .5s .35s cubic-bezier(.2, .9, .3, 1) both; }
@@ -407,7 +409,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; font-size: .7647rem; font-weight: 700; color: #635a5b; margin-bottom: 5px; white-space: nowrap; }
 .who-says time { margin-left: auto; font-variant-numeric: tabular-nums; }
 .shelf { padding-top: 34px; border-top: 2px solid #131313; }
-.shelf h3 { font-size: clamp(1.7rem, 3.2vw, 2.7rem); letter-spacing: -.04em; line-height: 1.08; }
+.shelf h3 { font-size: clamp(1.7rem, 3.2vw, 2.7rem); letter-spacing: -.04em; line-height: var(--huge); }
 .shelf summary { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 48px; margin: 22px auto 0; padding: 4px 22px 4px 26px; border-radius: 15px; background: #ffffff70; font-weight: 700; list-style: none; cursor: pointer; }
 .shelf summary::-webkit-details-marker { display: none; }
 /* All of them take the place of the first few, and nobody has to fold them up again. */
@@ -415,7 +417,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .row { margin-top: 30px; }
 .row h4 { font-size: 1.0588rem; letter-spacing: -.02em; padding-bottom: 12px; border-bottom: 1.5px solid #131313; }
 .row > div { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px 0; margin-inline: -16px; padding: 14px 0; }
-.row button { display: grid; justify-items: center; align-content: start; gap: 10px; padding: 4px 2px; border-radius: 15px; font-size: .7647rem; line-height: 1.25; font-weight: 700; text-align: center; overflow-wrap: normal; }
+.row button { display: grid; justify-items: center; align-content: start; gap: 10px; padding: 4px 2px; border-radius: 15px; font-size: .7647rem; line-height: var(--one); font-weight: 700; text-align: center; overflow-wrap: normal; }
 .row button span:last-child { max-width: 5.18rem; }
 .few { margin-top: 20px; }
 .first .few > div { grid-template-columns: repeat(8, 1fr); }
@@ -430,22 +432,20 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .limits { background: var(--naked); color: #fff; }
 .limits .lead { color: var(--on-naked-soft); }
 /* Only this is as large as the claim. */
-.limits h2 { font-size: clamp(2.6rem, 5.6vw, 6.2rem); line-height: .98; letter-spacing: -.034em; }
-:root[lang='ko'] .limits h2 { line-height: 1.08; }
+.limits h2 { font-size: clamp(2.6rem, 5.6vw, 6.2rem); line-height: var(--huge); }
 /* Above what everybody can see, below who sees more than that. */
 .limits dl { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: clamp(36px, 4.4vw, 60px); padding: 1px 0 0 1px; }
 .limits dl div { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 248px; margin: -1px 0 0 -1px; padding: 22px 22px 24px; border: 1px solid #ffffff99; border-radius: 15px; }
-.limits dt { font-size: 1.6471rem; line-height: 1.04; font-weight: 900; letter-spacing: -.025em; text-wrap: balance; }
-:root[lang='ko'] .limits dt { line-height: 1.2; }
+.limits dt { font-size: 1.6471rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; text-wrap: balance; }
 .limits dd { font-size: .9412rem; color: var(--on-naked-soft); }
 .questions .split { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 .questions .split > :first-child { position: sticky; top: 96px; align-self: start; }
 .questions .disc { --s: 132px; margin-top: 34px; rotate: -10deg; }
 .questions .disc > i { font: 900 76px/1 'Nata Sans', sans-serif; }
 .questions details { border-top: 1.5px solid var(--panel-2); }
-.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1.5px solid var(--panel-2); font-size: 1.1176rem; font-weight: 800; letter-spacing: -.02em; }
+.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1.5px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; }
 .else + .else { border-top: 0; }
-.questions summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: 1.3; font-weight: 800; letter-spacing: -.02em; cursor: pointer; list-style: none; }
+.questions summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; cursor: pointer; list-style: none; }
 .questions summary::-webkit-details-marker { display: none; }
 .questions summary svg { transition: transform .25s var(--quick); }
 .questions details[open] summary svg { transform: rotate(45deg); }
@@ -456,8 +456,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
 .end { position: relative; padding: clamp(64px, 8vw, 112px) 0 32px; overflow: hidden; background: var(--grain), radial-gradient(58% 90% at 92% 4%, #b9d6d1 0, #6fa19f 16%, #245058 34%, #2c2450 50%, #10090f 66%, transparent 78%), #060707; }
 /* Where there is room, its few words stand at the foot, as large as the page is wide. */
 .end .wrap { display: flex; flex-direction: column; }
-.end h2 { margin: clamp(28px, 4vw, 56px) 0 clamp(28px, 4vw, 52px) -.05em; font-size: min(11.6vw, 10.4rem); line-height: .94; letter-spacing: -.045em; }
-:root[lang='ko'] .end h2 { font-size: min(9.6vw, 8.4rem); line-height: 1.1; }
+.end h2 { margin: clamp(28px, 4vw, 56px) 0 clamp(28px, 4vw, 52px) -.05em; font-size: min(11.6vw, 10.2rem); line-height: var(--huge); }
+:root[lang='ko'] .end h2 { font-size: min(9.6vw, 8.4rem); }
 .end .lead { margin-bottom: 24px; }
 .last { order: -1; display: flex; justify-content: space-between; align-items: center; gap: 40px; }
 /* "Let them look": here they find nothing, so the page of an ordinary bot stays away. */
@@ -587,7 +587,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .fine { flex-direction: column; align-items: start; }
   /* Two columns of the table are left: what each one sees, now in a sentence under the name, and whether they can spend it. */
   tr > :not(:first-child, :last-child) { display: none; }
-  tr > :first-child small:not(.spend) { display: block; font-size: .9412rem; line-height: 1.4; font-weight: 500; letter-spacing: 0; color: var(--grey); }
+  tr > :first-child small:not(.spend) { display: block; font-size: .9412rem; line-height: var(--read); font-weight: 500; letter-spacing: 0; color: var(--grey); }
   thead small { font-weight: 700; }
   thead tr > :first-child small { font-size: .8235rem; }
   tbody small { margin-top: 3px; text-wrap: pretty; }
@@ -674,11 +674,11 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; font-weig
   .chips { scroll-padding-inline: 12px; }
   .chips.before { --before: 12px; }
   .chips.after { --after: 12px; }
-  .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; line-height: 1.2; }
+  .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; line-height: var(--one); }
   .row > div, .first .few > div { grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 50%), 1fr)); }
   tbody th { font-size: min(1.1765rem, 10vw); }
   tr > :last-child:not(:first-child) { display: none; }
-  tr > :first-child .spend { display: block; font-size: .9412rem; line-height: 1.4; font-weight: 500; letter-spacing: 0; color: var(--ink); }
+  tr > :first-child .spend { display: block; font-size: .9412rem; line-height: var(--read); font-weight: 500; letter-spacing: 0; color: var(--ink); }
   tr > :first-child { padding-right: 18px; }
 }
 

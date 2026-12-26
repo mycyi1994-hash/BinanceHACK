@@ -47,10 +47,11 @@ export function bestQuote(quotes: SwapQuote[]): SwapQuote | undefined {
   return offers.reduce<SwapQuote | undefined>((best, q) => (best && BigInt(best.minBuyAmount) >= BigInt(q.minBuyAmount) ? best : q), undefined);
 }
 
-/** When a quote stops being valid, in milliseconds since 1970, if the provider says. Providers answer in seconds or milliseconds. */
-export function quoteExpiresAt(quote: SwapQuote): number | undefined {
-  if (!quote.expiry) return undefined;
-  return quote.expiry > 1e12 ? quote.expiry : quote.expiry * 1000;
+/** When a quote stops being valid, in milliseconds since 1970, if the provider says so in a number. Providers answer in seconds or milliseconds. */
+export function quoteExpiresAt({ expiry }: SwapQuote): number | undefined {
+  const at = Number(expiry);
+  if (!(at > 0)) return undefined;
+  return at > 1e12 ? at : at * 1000;
 }
 
 /**

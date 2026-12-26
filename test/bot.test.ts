@@ -118,6 +118,16 @@ describe('telegram mini app sign-in data', () => {
     expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day + 60)), token)).toMatchObject({ ok: true });
     expect(verifyInitData(signInitData({ id: 42 }, token, Math.round(now - day - 60)), token)).toMatchObject({ ok: false, reason: 'expired' });
     expect(verifyInitData('user=x', token)).toMatchObject({ ok: false, reason: 'malformed' });
+    // A seal that can be none is no reason to stumble: anybody can send anything.
+    for (const hash of ['', 'abc', 'z'.repeat(64), 'A'.repeat(64), 'a'.repeat(65)]) expect(verifyInitData(`user=x&hash=${hash}`, token), hash).toEqual({ ok: false, reason: 'malformed' });
+    // Nor is a person that cannot be read, whoever has signed for them.
+    const sealed = (user: string) => {
+      const lines = `auth_date=${Math.floor(now)}\nuser=${user}`;
+      const hash = createHmac('sha256', createHmac('sha256', 'WebAppData').update(token).digest()).update(lines).digest('hex');
+      return `${new URLSearchParams({ auth_date: String(Math.floor(now)), user })}&hash=${hash}`;
+    };
+    expect(verifyInitData(sealed('{"id":42}'), token)).toMatchObject({ ok: true, user: { id: 42 } });
+    for (const user of ['{"id":', 'null', '42', '{"id":"42"}', '{"id":-1}']) expect(verifyInitData(sealed(user), token), user).toEqual({ ok: false, reason: 'no-user' });
   });
 
   it('knows what Telegram adds to the address of a page, and takes neither of the two for the other', () => {

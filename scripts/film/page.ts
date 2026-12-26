@@ -38,7 +38,7 @@ const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
   // Counted in December 2026.
-  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week. Every trade here adds to it.'],
+  ['small', 'eye', 'A small crowd', 'About 140 deposits, payments and trades a week. Each one helps.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */

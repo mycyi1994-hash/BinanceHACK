@@ -48,7 +48,7 @@ describe('deposit: from the ordinary address into the hidden account', () => {
     const keyring = keyringFromSeed(seed);
     const from = depositAccountFromSeed(seed);
     const amount = toUnits('3', 18);
-    const now = Date.UTC(2026, 11, 22);
+    const now = Date.UTC(2026, 11, 22) + 999;
     const { parameters: p, permit, signature } = await depositRequest({ chain, token: usdt, amount, keyring, from, now });
 
     expect(p.resources.map((r) => ('consumed' in r ? 'consumed' : 'created'))).toEqual(['consumed', 'created']);
@@ -61,7 +61,10 @@ describe('deposit: from the ordinary address into the hidden account', () => {
     const wrap = consumed.witnessData.TokenTransferEphemeralWrap;
     expect(wrap.senderWalletAddress).toBe(from.address);
     expect(wrap.tokenContractAddress).toBe(usdt.address);
-    expect(wrap.permit2Data.deadline).toBe(now / 1000 + 1800);
+    // Good for half an hour, counted in whole seconds: never a moment longer.
+    expect(wrap.permit2Data.deadline).toBe(Date.UTC(2026, 11, 22) / 1000 + 1800);
+    expect(permit.message.deadline).toBe(BigInt(wrap.permit2Data.deadline));
+    expect(permit.message.nonce).toBe(BigInt(`0x${b64(wrap.permit2Data.nonce).toString('hex')}`));
     expect(b64(wrap.permit2Data.nonce)).toHaveLength(32);
     // The request carries the very signature that was made, and its signer is the deposit address.
     expect(`0x${b64(wrap.permit2Data.signature).toString('hex')}`).toBe(signature);
@@ -194,12 +197,16 @@ describe('live prices (DexScreener format)', () => {
         { baseToken: { address: '0x0000000000000000000000000000000000000001' }, priceUsd: '5', liquidity: { usd: 9e9 } },
       ]));
     }) as unknown as typeof fetch;
-    const src = new DexScreenerPrices(chain, fake, 20_000, () => now);
+    // Everybody together asks for them once in twenty seconds.
+    const src = new DexScreenerPrices(chain, fake, undefined, () => now);
     expect(await Promise.all([src.prices(['PEPE']), src.prices(['PEPE'])])).toEqual([{ PEPE: 0.0000039 }, { PEPE: 0.0000039 }]);
     expect(await src.prices(['PEPE'])).toEqual({ PEPE: 0.0000039 });
     // The list has more tokens than one call takes.
     expect(asked).toHaveLength(2);
-    now += 21_000;
+    now += 19_000;
+    await src.prices(['PEPE']);
+    expect(asked).toHaveLength(2);
+    now += 2_000;
     await src.prices(['PEPE']);
     expect(asked).toHaveLength(4);
     const down = new DexScreenerPrices(chain, (async () => new Response('', { status: 500 })) as unknown as typeof fetch, 20_000, () => now);

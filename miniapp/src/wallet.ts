@@ -127,7 +127,7 @@ export class Wallet implements Purse {
     this.payAddress = payAddressOf(this.keyring);
     const mine = tailOf(this.payAddress);
     this.spent = new Recent(`spent-v1-${mine}`, 10 * 60_000);
-    // As long as it is known what is missing, nothing else may be taken for the truth. For how long, see LESS_MS in balance.ts.
+    // As long as it is known what is missing, nothing else may be taken for the truth. For how long, see `weigh` in balance.ts.
     this.coming = new Recent(`coming-v1-${mine}`, 86_400_000);
     this.gone = new Recent(`gone-v1-${mine}`, 86_400_000);
     this.handed = `handed-v1-${mine}`;

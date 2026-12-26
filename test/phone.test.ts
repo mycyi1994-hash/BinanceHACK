@@ -654,10 +654,10 @@ describe('in the phone’s browser, where the address says who has opened the pa
   it('the bot is asked in the name of that sign-in, and pretend money lies with the bot', async () => {
     const app = await open();
     await app.meet();
-    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/me', headers: { 'x-telegram-login': 'id=7&hash=ab' } });
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/me', method: 'GET', headers: { 'x-telegram-login': 'id=7&hash=ab' } });
     expect(bot.asked.at(-1)!.headers).not.toHaveProperty('x-telegram-init-data');
     expect(await app.startPractising()).toBe(true);
-    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/practice', body: { do: 'on' } });
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/practice', method: 'POST', body: { do: 'on' } });
   });
 
   it('an account is shown to the bot only with the digits from the chat, for this link may be somebody else’s', async () => {
