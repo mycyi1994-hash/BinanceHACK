@@ -150,7 +150,7 @@ export class Chat {
   }
 
   async start(): Promise<void> {
-    void this.prices.warm().then(() => this.tell());
+    void this.prices.warm().then(() => this.steady(() => this.tell()));
     this.own('/start');
     await this.inTurn(() => this.answer(async () => [...(await this.engine.onStart(ME, 'practice')), ...(await this.anew())], false));
   }
@@ -204,13 +204,13 @@ export class Chat {
     const again = this.wished && this.waiting > 0;
     this.wished = true;
     if (!again && !this.open().length) return this.say(SITE[this.lang].chat.first[0]);
-    this.suggest(false);
+    this.steady(() => this.suggest(false));
   }
 
   /** The visitor looks at all of this the way others see it. */
   others(): void {
     this.looked = true;
-    this.suggest(false);
+    this.steady(() => this.suggest(false));
   }
 
   /** Runs what the bot does on its own: price alerts, stop lines, scheduled buys. */
@@ -226,14 +226,14 @@ export class Chat {
   private async look(): Promise<void> {
     const said = await this.engine.tick().catch((e) => (console.error(e), []));
     if (this.over || !said.length) return;
-    const put = said.map(({ reply, told }) => {
+    const put = this.steady(() => said.map(({ reply, told }) => {
       // As on a real phone: nobody has asked for this, so it comes covered.
       const { text, explains } = newsFor(this.store.user(ME), reply.text);
       if (explains) this.store.update(ME, (u) => (u.coverTold = true));
       const el = this.put({ ...reply, text });
       told();
       return el;
-    });
+    }));
     this.after(false, put);
   }
 
@@ -269,6 +269,18 @@ export class Chat {
     return el;
   }
 
+  /**
+   * Changes something in the chat or around it, and leaves it where it stood. When messages and the parts below them
+   * change in the same breath, WebKit comes out at the top of the chat, or close to it.
+   */
+  private steady<T>(change: () => T): T {
+    const { log } = this.at;
+    const at = log.scrollTop;
+    const made = change();
+    if (log.scrollTop < at) log.scrollTop = at;
+    return made;
+  }
+
   /** The end of the conversation, or the top of a message that fills the window. Of an order the button counts, which stands at its end. */
   private show(el: HTMLElement): void {
     const { log } = this.at;
@@ -300,9 +312,11 @@ export class Chat {
       console.error(e);
       replies = [{ text: SITE[this.lang].chat.failed }];
     }
-    dots.remove();
-    if (this.over) return;
-    this.after(true, replies.map((r) => this.put({ ...r, text: uncover(r.text) }, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined)));
+    if (this.over) return dots.remove();
+    this.after(true, this.steady(() => {
+      dots.remove();
+      return replies.map((r) => this.put({ ...r, text: uncover(r.text) }, r.replaces ? this.message(this.store.order(r.replaces)?.messageId) : r.edit ? pressed : undefined));
+    }));
   }
 
   private message(id: number | undefined): HTMLElement | undefined {
@@ -362,8 +376,7 @@ export class Chat {
 
   /** `acted`: the visitor did something, and this is the answer. `put`: what has just come into the chat, or taken the place of something there. */
   private after(acted: boolean, put: HTMLElement[]): void {
-    this.suggest(acted);
-    this.tell();
+    this.steady(() => (this.suggest(acted), this.tell()));
     // Only now, when the parts below have the heights they keep. What has changed further up stays where it is.
     const last = put.find((el) => el.isConnected && (!el.nextElementSibling || el.nextElementSibling.matches('.aside')));
     if (last) this.show(last);

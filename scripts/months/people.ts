@@ -95,6 +95,8 @@ export function people(w: World, rnd: () => number, tg: Telegram, out: Outside, 
 
   // ---------- money ----------
   const has = (h: Hidden, symbol: string) => h.has.filter((r) => r.symbol === symbol).reduce((n, r) => n + r.amount, 0);
+  /** Without what another step of theirs is about to use up. The phone app counts like that, too. */
+  const free = (h: Hidden, symbol: string) => has(h, symbol) - w.coming.filter((c) => c.finder === h.finder && c.gives?.[0] === symbol).reduce((n, c) => n + c.gives![1], 0);
   const tail = (h: Hidden) => h.payAddress.slice(-12);
   async function openAccount(p: Person, replace = false): Promise<void> {
     const h = out.open(random(32));
@@ -124,9 +126,7 @@ export function people(w: World, rnd: () => number, tg: Telegram, out: Outside, 
     const h = p.account!;
     const give = side === 'buy' ? 'USDT' : symbol;
     const fee = side === 'buy' ? FEE : FEE / (expected / sell);
-    // What another trade of theirs is about to use up is not there for this one, as in the phone app.
-    const underWay = w.coming.filter((c) => c.finder === h.finder && c.gives?.[0] === give).reduce((n, c) => n + c.gives![1], 0);
-    const paid = Math.min(sell, has(h, give) - underWay - fee);
+    const paid = Math.min(sell, free(h, give) - fee);
     if (!(paid > 0)) return;
     const got = expected * (paid / sell) * some(0.996, 1.001);
     const job = { id: name(), of: tail(h), paid: { symbol: give, amount: paid }, got: { symbol: side === 'buy' ? symbol : 'USDT', amount: got }, leaves: paid + fee };
@@ -192,21 +192,21 @@ export function people(w: World, rnd: () => number, tg: Telegram, out: Outside, 
     deposit: { practice: 0, trader: 0.7, does: async (p) => void (p.account && !p.practising && !p.account.waiting && (await deposit(p))) },
     /** A trade on the phone's own screens. */
     own: { practice: 0, trader: 2, does: async (p) => {
-      if (!p.account || p.practising || has(p.account, 'USDT') < 12) return;
+      if (!p.account || p.practising || free(p.account, 'USDT') < 12) return;
       const symbol = pick(MEMES);
       await ask(p, '/api/limit', { spend: 10 });
       await carryOut(p, 'buy', symbol, 10, 10 / out.prices()[symbol]);
     } },
     /** With the same 24 words in another app: nobody tells the bot. */
     elsewhere: { practice: 0, trader: 0.1, does: async (p) => {
-      if (!p.account || has(p.account, 'USDT') < 12) return;
+      if (!p.account || free(p.account, 'USDT') < 12) return;
       const symbol = pick(MEMES);
       send({ at: now() + 5_000, user: p.id, finder: p.account.finder, gives: ['USDT', 10 + FEE], gets: [symbol, 10 / out.prices()[symbol]], id: `alone-${name()}` });
     } },
     /** To an ordinary address. */
     pay: { practice: 0, trader: 0.4, does: async (p) => {
       const h = p.account;
-      if (!h || has(h, 'USDT') < 8) return;
+      if (!h || free(h, 'USDT') < 8) return;
       const job = { id: name(), of: tail(h), paid: { symbol: 'USDT', amount: 5 }, leaves: 5 + FEE, open: true };
       await ask(p, '/api/sync', { ...job, ago: 0, state: 'handed' });
       send({ at: now() + 55_000, user: p.id, finder: h.finder, gives: ['USDT', 5 + FEE], id: job.id });

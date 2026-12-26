@@ -33,15 +33,19 @@ export const opened = (page: any): void => void ofTheAct.getStore()?.push({ page
 export const STUCK = 'the browser stands still: nothing runs in this window any more, and nothing in it can be broken off';
 
 /**
- * Runs an act. If it stops, `stopped` hears why, and what each of its windows showed. A window that nobody needs any more
- * would go on asking for prices, drawing and keeping its memory, and in the end there are a hundred of them.
+ * Runs an act. If it stops, `stopped` hears why, and what each of its windows showed; `keep` may take a picture of them.
+ * A window that nobody needs any more would go on asking for prices, drawing and keeping its memory, and in the end there
+ * are a hundred of them.
  */
-export const watching = (act: () => Promise<void>, stopped: (why: unknown, showed: string[]) => void): Promise<void> =>
+export const watching = (act: () => Promise<void>, stopped: (why: unknown, showed: string[]) => void, keep?: (page: any, no: number) => Promise<unknown>): Promise<void> =>
   ofTheAct.run([], async () => {
     const windows = ofTheAct.getStore()!;
     let limit: ReturnType<typeof setTimeout> | undefined;
     const tooLong = new Promise<never>((_, no) => (limit = setTimeout(() => no(new Error(`not over after ${LONGEST_MS / 60_000} minutes`)), LONGEST_MS)));
-    await Promise.race([act(), tooLong]).catch(async (e) => stopped(e, await Promise.all(windows.map(shownIn))));
+    await Promise.race([act(), tooLong]).catch(async (e) => {
+      stopped(e, await Promise.all(windows.map(shownIn)));
+      await Promise.all(windows.map(({ page }, i) => keep?.(page, i + 1).catch(() => undefined)));
+    });
     clearTimeout(limit);
     // One that stands still does not close either.
     await Promise.race([Promise.all(windows.map(({ page }) => page.context().close().catch(() => undefined))), pause(5_000)]);

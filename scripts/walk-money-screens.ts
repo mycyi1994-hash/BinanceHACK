@@ -2703,8 +2703,10 @@ const acts: Record<string, () => Promise<void>> = {
     await home(long);
     const at = () => long.evaluate('Math.round(scrollY)');
     await long.locator('[data-do=records]').scrollIntoViewIfNeeded();
-    const left = await at();
+    // Where one was is where one pressed: until then what comes in further up may still move the page.
+    await long.evaluate("addEventListener('click', () => (window.__left = Math.round(scrollY)), { capture: true, once: true })");
     await long.locator('[data-do=records]').click();
+    const left: number = await long.evaluate('window.__left');
     await listed(long);
     const begins = await at();
     await long.locator('#back').click();

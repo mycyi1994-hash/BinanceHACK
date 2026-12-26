@@ -77,8 +77,8 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
       for (const hit of lineHits(u.rules, positions, (s) => prices[s])) say(`line ${markOf(practice)} ${hit.symbol}`, lineAlert(u, hit, practice), mark(practice, hit.symbol, hit.line, true));
     }
     for (const { alert, price } of alertsReached(u.alerts ?? [], (s) => prices[s])) {
-      if (alert.hit === undefined) store.update(u.id, () => (alert.hit = price));
-      say(`alert ${alert.id}`, priceReached(u, alert, price), (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
+      if (alert.hitAt === undefined) store.update(u.id, () => (alert.hitAt = now));
+      say(`alert ${alert.id}`, { ...priceReached(u, alert, price), happened: alert.hitAt }, (x) => (x.alerts = x.alerts?.filter((a) => a.id !== alert.id)));
     }
     for (const plan of due(u)) {
       const about = `plan ${plan.id}`;

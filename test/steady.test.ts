@@ -854,10 +854,12 @@ describe('what the bot says by itself', () => {
     await engine.onText(1, 'alert pepe above 0.00002');
     prices.set('PEPE', 0.000021);
     expect(await engine.tick()).toHaveLength(1);
-    // Not delivered, and by now the price has turned. It was reached all the same.
+    // Not delivered, and by now the price has turned. It was reached all the same, but that is not the price of now.
     prices.set('PEPE', 0.00001);
     const [again] = await engine.tick();
-    expect(again.reply.text).toContain('Now 0.000021 USDT');
+    expect(again.reply.text).toMatch(/PEPE reached 0\.00002 USDT[^]*Now 0\.00001 USDT/);
+    expect(again.reply.happened).toBe(store.user(1).alerts![0].hitAt);
+    expect(again.reply.happened).toBeGreaterThan(0);
     again.told();
     expect(await engine.tick()).toEqual([]);
     expect(store.user(1).alerts).toEqual([]);

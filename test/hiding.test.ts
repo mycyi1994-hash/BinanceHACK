@@ -225,6 +225,10 @@ describe('when a reminder is due', () => {
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 6).map((h) => h.alert.id)).toEqual(['above']);
     expect(alertsReached([alert('above', 6), alert('below', 4)], () => 3.9).map((h) => h.alert.id)).toEqual(['below']);
     expect(alertsReached([alert('above', 6)], () => undefined)).toEqual([]);
+    // Reached before, and not told yet: it stays reached, but what is said of now is the price of now. Without one there is nothing to say.
+    const earlier = { ...alert('above', 6), hitAt: 1 };
+    expect(alertsReached([earlier], () => 4)).toEqual([{ alert: earlier, price: 4 }]);
+    expect(alertsReached([earlier], () => undefined)).toEqual([]);
   });
 });
 

@@ -64,7 +64,7 @@ export class Post {
       this.saying.add(name);
       this.run(async () => {
         try {
-          if (!(await this.hand(userId, reply, false, () => this.store.has(userId) && !this.store.user(userId).blocked))) return;
+          if (!(await this.hand(userId, this.dated(userId, { at: reply.happened ?? this.now(), reply }), false, () => this.store.has(userId) && !this.store.user(userId).blocked))) return;
           this.stuck.set(name, performance.now() + STUCK_MS);
           told();
           this.stuck.delete(name);

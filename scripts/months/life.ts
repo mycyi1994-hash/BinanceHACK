@@ -66,6 +66,7 @@ const { OPERATOR, telegram } = await import('./telegram.js');
 const { outside } = await import('./outside.js');
 const { people } = await import('./people.js');
 const { Store } = await import('../../src/bot/store.js');
+const { price } = await import('../../src/core/format.js');
 
 // The bot's own memory, to know what it should have said and when.
 let store: InstanceType<typeof Store> | undefined;
@@ -74,14 +75,14 @@ Store.prototype.flush = function (this: InstanceType<typeof Store>) {
   store = this;
   flush.call(this);
 };
-/** Price alerts that are reached, and since when. The bot looks every half minute, so a price that has turned back by then counts for nothing. Whoever has blocked the bot cannot be told. */
-const due = new Map<string, { user: number; at: number }>();
+/** Price alerts that are reached and not told yet: since when, and by which words one knows that they are. The bot looks every half minute, so a price that has turned back by then counts for nothing. Whoever has blocked the bot cannot be told. */
+const due = new Map<string, { user: number; at: number; says: string }>();
 const out = await outside(world, rnd, (prices) => {
   for (const u of store?.users() ?? []) for (const a of u.alerts ?? []) {
-    const price = prices[a.symbol];
-    if (price === undefined || a.hit !== undefined) continue;
-    if (u.blocked || (a.when === 'above' ? price < a.price : price > a.price)) due.delete(a.id);
-    else if (!due.has(a.id)) due.set(a.id, { user: u.id, at: clock.now() });
+    const px = prices[a.symbol];
+    if (px === undefined || a.hitAt !== undefined) continue;
+    if (u.blocked || (a.when === 'above' ? px < a.price : px > a.price)) due.delete(a.id);
+    else if (!due.has(a.id)) due.set(a.id, { user: u.id, at: clock.now(), says: `${price(a.price)} USDT` });
   }
 });
 globalThis.fetch = out.fetchFn;
@@ -91,9 +92,9 @@ const tg = telegram(world, (chat, method) => {
   const plan = method === 'sendMessage' && buttons.map((b) => /\?plan=(\w+)/.exec(b)?.[1]).find(Boolean);
   if (plan) note('plan asked', { id: `${chat} ${plan}` });
   if (method === 'sendMessage' && buttons.some((b) => /\?(plan|sell)=/.test(b))) folk.hear(chat);
-  clock.after(500, () => {
-    for (const [id, d] of due) if (d.user === chat && !store?.user(chat).alerts?.some((a) => a.id === id)) (note('alert told', { chat, at: d.at }), due.delete(id));
-  });
+  // Told is what stands in the chat. When the bot hears that it does is another matter.
+  const { text } = tg.chatOf(chat).has.at(-1)!;
+  if (method === 'sendMessage' && / reached |에 닿았습니다/.test(text)) for (const [id, d] of due) if (d.user === chat && text.includes(d.says)) (note('alert told', { chat, at: d.at, text }), due.delete(id));
 });
 await new Promise<void>((ok) => tg.server.listen(0, '127.0.0.1', ok));
 
@@ -117,6 +118,10 @@ function look(): void {
   const now = new Map<string, string>((store?.users() ?? []).flatMap((u) => (u.plans ?? []).map((p) => [`${u.id} ${p.id}`, JSON.stringify({ is: [p.every, p.hour, p.minute, p.weekday, p.monthday, u.tz], on: Boolean(p.practice ? u.practice && u.practising : u.account) })] as const)));
   for (const [id, how] of now) if (planned.get(id) !== how) (planned.set(id, how), note('plan', { id, ...JSON.parse(how) }));
   for (const id of planned.keys()) if (!now.has(id)) (planned.delete(id), note('plan gone', { id }));
+  // Whoever has taken an alert back in that half minute does not wait for it.
+  for (const [id, { user, at }] of due)
+    if (!store?.user(user).alerts?.some((a) => a.id === id)) due.delete(id);
+    else if (Math.floor((clock.now() - at) / 60_000) % 15 === 2) note('alert waits', { chat: user, at });
 }
 function measure(): void {
   (globalThis as { gc?: () => void }).gc?.();
