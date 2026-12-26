@@ -66,7 +66,7 @@ export const receipt = (j: Job): Screen => () => {
   const rows = [verdict(j), hash && !practice ? `<button id="open" class="row"><span><b>${r.open}</b><small>${r.openNote}</small></span>${icon('out', 18)}</button>` : ''].filter(Boolean);
   // It grows out of the screen that has waited for it: only what is new comes in.
   const grown = document.querySelector('.making') ? 'grown' : '';
-  const page = show(`${topRow()}<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l')}<span class="tick">${icon('check', 20, 3.6)}</span></span>
+  const page = show(`${topRow()}<div class="gotten"><span class="with">${disc(coin(about.symbol), 'l')}<span class="tick">${icon('check', 20, true)}</span></span>
       <h1>${headline(j)}</h1><p class="sub num">${dotted(...facts)}</p>${isTrade && j.cost ? `<p class="brought num">${t().coin.result} <b>${outcomeOf(w.got.amount, j.cost)}</b></p>` : ''}</div>
     <h2 class="part">${t().paper.seen}</h2>
     ${publicPage(j, at)}${under && `<p id="said" class="said below">${under}</p>`}

@@ -43,7 +43,7 @@ const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : f
 /** What the coins of a sale had cost. Nothing for every other step, and where some of them came in without a price. */
 function costIn(past: Past[], at: number): number | undefined {
   const s = past[at];
-  if (!s.paid || s.got?.symbol !== CASH_SYMBOL) return undefined;
+  if (!s?.paid || s.got?.symbol !== CASH_SYMBOL) return undefined;
   // The list of practice steps forgets the oldest, so there each sale has kept what its coins had cost.
   return state.practice ? s.cost : costOfSold(past.slice(0, at), s.paid);
 }
@@ -60,12 +60,16 @@ const isHidden = (s: Past, n: Note | undefined): boolean => s.kind !== 'trade' &
 
 /** The page that everybody gets of a step, the very one of its receipt. Nothing where this phone does not know what stands on it. */
 function pageOf(s: Past, n: Note | undefined): string {
-  const [sums, p, practice] = [sumsOf(inPublic([s])[0], publicly), t().paper, !!state.practice];
+  const [p, practice] = [t().paper, !!state.practice];
+  const sums = inPublic([s]).flatMap((x) => sumsOf(x, publicly));
+  /** What went in or out. Without it there is no page to show. */
+  const sum = sums[0]?.[1];
   const both = (seen: Seen) => bothWays({ ...seen, practice, at: s.at });
   if (s.kind === 'trade') return both({ rows: sums });
   if (isHidden(s, n)) return onePage(practice, s.at);
-  if (s.kind === 'in') return practice || n?.kind === 'deposit' ? onePage(practice, s.at, { put: sums[0][1] }) : '';
-  return n?.to ? both({ rows: [[p.to, open(shortAddress(n.to))], [p.amount, sums[0][1]]], payment: true }) : '';
+  if (!sum) return '';
+  if (s.kind === 'in') return practice || n?.kind === 'deposit' ? onePage(practice, s.at, { put: sum }) : '';
+  return n?.to ? both({ rows: [[p.to, open(shortAddress(n.to))], [p.amount, sum]], payment: true }) : '';
 }
 
 /** What of a deposit or a payment is in the open, and what is not, where no page shows it. */
@@ -80,6 +84,8 @@ function openIn(s: Past, n: Note | undefined): string {
 /** One step in full. `at`: its place in the past. */
 export function recordSheet(past: Past[], at: number): void {
   const s = past[at];
+  // The list may have become shorter since it was drawn.
+  if (!s) return;
   const w = t().records;
   const cost = costIn(past, at);
   const n = noteFor(s);

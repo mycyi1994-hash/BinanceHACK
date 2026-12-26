@@ -76,7 +76,7 @@ export const order = (id: string): Screen =>
   });
 
 /** What a button under one of the bot's messages stands for: a scheduled buy, one for so much cash, or selling a share of a coin (in percent). `less`: not quite all of what this order sells. */
-export type Offer = { plan: string } | { buy: string; amount: number } | { sell: string; share: number } | { less: string };
+type Offer = { plan: string } | { buy: string; amount: number } | { sell: string; share: number } | { less: string };
 
 /** Makes that order, at the price of now, and opens it. */
 export const offer = (what: Offer, practice: boolean): Screen => finding(async () => order((await ask<{ id: string }>('/api/offer', { ...what, practice })).id));

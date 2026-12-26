@@ -7,7 +7,7 @@ import { inKorean } from '../src/bot/operator-ko.js';
 import { Operator, farewell, reasonOf } from '../src/bot/operator.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData, signLogin, verifyInitData, verifyLogin } from '../src/bot/telegram-auth.js';
+import { verifyInitData, verifyLogin } from '../src/bot/telegram-auth.js';
 import { WORDS } from '../src/bot/texts.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
@@ -15,6 +15,7 @@ import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { DEFAULT_RULES, RULE_CHOICES, type Rules, applyFill, isRule, limitBroken, lineHits } from '../src/core/rules.js';
 import { remember } from '../src/core/trail.js';
 import { counter } from './counted.js';
+import { signInitData, signLogin } from './telegram-signs.js';
 import { told } from './told.js';
 
 const DAY = 86_400_000;

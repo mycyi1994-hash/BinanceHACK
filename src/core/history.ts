@@ -37,9 +37,14 @@ const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-9;
  */
 export function historyOf(records: OwnRecord[]): Step[] {
   /** `after`: the transactions whose records this one has used. */
-  const byTx = new Map<string, { at: number; tokens: Map<string, { net: number; moved: number }>; after: string[] }>();
+  interface Tx {
+    at: number;
+    tokens: Map<string, { net: number; moved: number }>;
+    after: string[];
+  }
+  const byTx = new Map<string, Tx>();
   const add = (m: Moment, symbol: string, amount: number, after: string[] = []) => {
-    const tx = byTx.get(m.hash) ?? { at: 0, tokens: new Map(), after: [] as string[] };
+    const tx: Tx = byTx.get(m.hash) ?? { at: 0, tokens: new Map<string, { net: number; moved: number }>(), after: [] };
     tx.at = Math.max(tx.at, m.at);
     tx.after.push(...after);
     const t = tx.tokens.get(symbol) ?? { net: 0, moved: 0 };

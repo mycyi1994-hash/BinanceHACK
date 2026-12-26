@@ -3,9 +3,9 @@
 // their own, which speaks to the bot's web server the way the phone app does.
 import http from 'node:http';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
-import { signInitData } from '../../src/bot/telegram-auth.js';
 import { keyringFromSeed, viewKeysOf } from '../../src/core/account.js';
 import { clockIn } from '../../src/core/schedule.js';
+import { signInitData } from '../../test/telegram-signs.js';
 import { at, now, sleep } from './clock.js';
 import type { Outside } from './outside.js';
 import type { Telegram } from './telegram.js';

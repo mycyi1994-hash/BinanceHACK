@@ -73,7 +73,7 @@ class Prices implements PriceSource {
         this.last.set(s, made[s]);
       }
     const { told } = this;
-    return Object.fromEntries(symbols.filter((s) => s in told).map((s) => [s, told[s]]));
+    return Object.fromEntries(symbols.flatMap((s) => (told[s] === undefined ? [] : [[s, told[s]]])));
   }
 }
 
@@ -177,7 +177,7 @@ export class Chat {
     await this.inTurn(() =>
       this.answer(async () => {
         const replies = await this.engine.onText(ME, line, this.typed.push(mine) - 1);
-        for (const { wipe, wipeAlso = [] } of replies) if (wipe) for (const gone of [mine, ...wipeAlso.map((n) => this.typed[n])]) gone.remove();
+        for (const { wipe, wipeAlso = [] } of replies) if (wipe) for (const gone of [mine, ...wipeAlso.map((n) => this.typed[n])]) gone?.remove();
         return replies;
       }),
     );
@@ -424,7 +424,7 @@ export class Chat {
     this.next = next;
     const says = next === this.enough ? undefined : next;
     const line = says ? `<span class="t">${bound(w.guide[says])}</span>` : '';
-    guide.innerHTML = says === 'look' ? `<a href="#seen">${line}${icon('down', 17, 2.6)}</a>` : says && UP.has(says) ? line + icon('up', 17, 2.6) : line;
+    guide.innerHTML = says === 'look' ? `<a href="#seen">${line}${icon('down', 17)}</a>` : says && UP.has(says) ? line + icon('up', 17) : line;
 
     const chip = (text: string, act: () => void, kind = '') => {
       const b = document.createElement('button');
@@ -440,7 +440,7 @@ export class Chat {
       const suggested = (!lastTrade(this.book?.trail ?? []) ? w.first : this.pushed ? w.fallen : w.traded).map(say);
       if (fall) suggested.unshift(chip(w.fall(this.nameOf(fall), fall.pct), () => void this.push(fall), 'special'));
       // The one that the line above is about.
-      if (says === 'order' || says === 'fall') suggested[0].classList.add('now');
+      if (says === 'order' || says === 'fall') suggested[0]?.classList.add('now');
       chips.replaceChildren(...suggested);
       return chips;
     });

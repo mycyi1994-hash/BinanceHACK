@@ -15,7 +15,7 @@ import type { Post } from './post.js';
 import type { Account, Records } from './records.js';
 import type { Sealer } from './store.js';
 
-export interface WatcherOptions {
+interface WatcherOptions {
   store: Records;
   sealer: Sealer;
   engine: Engine;
@@ -110,7 +110,7 @@ export class Watcher {
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next round reads again.
-    const opened: Opened = this.opened.get(account) ?? new Map();
+    const opened = this.opened.get(account) ?? (new Map() as Opened);
     this.opened.set(account, opened);
     const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now(), opened);
     if (!found) return false;
@@ -173,10 +173,11 @@ export class Watcher {
     if (!found) return false;
     this.seenAt = found.at;
     for (const [i, { id, address }] of asked.entries()) {
+      const there = found.balances[i];
       // The account may have been replaced or taken out while its address was being read.
-      if (this.o.store.user(id).account?.depositAddress !== address) continue;
+      if (there === undefined || this.o.store.user(id).account?.depositAddress !== address) continue;
       try {
-        this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(found.balances[i], token)));
+        this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(there, token)));
       } catch (e) {
         this.o.onTrouble?.('The deposit of one person could not be told', e);
       }

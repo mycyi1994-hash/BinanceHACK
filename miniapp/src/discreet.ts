@@ -16,7 +16,7 @@ export function setDiscreet(to: boolean): void {
 
 /** For a moment both are there: the amount, and the glass that slides over it or off it. */
 let sliding = false;
-const SLIDE = 340;
+const SLIDE = 350;
 
 /** An amount that is theirs alone: as it is, or a bar in its place. */
 export const mine = (text: string, width = 3): string =>

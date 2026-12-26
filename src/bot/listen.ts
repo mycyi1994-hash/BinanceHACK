@@ -15,7 +15,7 @@ const TWIN_STAYS = 7;
 /** A token that Telegram has known counts as taken back only after it was refused for so long: the wallet's pages end with the bot. */
 const DOUBT_MS = 15 * 60_000;
 
-export interface Listening {
+interface Listening {
   /** Ends it, also in the middle of a question or a pause. */
   stop: AbortSignal;
   /** Telegram has answered for the first time. */

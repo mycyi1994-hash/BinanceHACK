@@ -24,7 +24,9 @@ const fewAble = ({ asked, able, twin }: Verdict): [Step, number] | undefined => 
 /** Where an answer rests on money of which nobody knows what was at its other end: which way it went. */
 const unsureWay = ({ unsure, level }: Found) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
 /** Makes a sentence of what may begin with a small letter. */
-export const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+export const cap = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
+/** And the other way round, where a sentence goes on. */
+export const uncap = (s: string) => s.slice(0, 1).toLowerCase() + s.slice(1);
 export const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const DAYS_KO = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
@@ -128,10 +130,11 @@ const en = {
     short: (v: Verdict): [head: string, why: string] => {
       const { level, way, twin } = v;
       const twins = twin && level !== 'easy' ? en.eye.twin(twin) : '';
-      if (!way.length) return [twins, ''];
+      const [first] = way;
+      if (!first) return [twins, ''];
       const head = en.eye.head[level];
-      if (level === 'hard') return [head, twins ? `But ${twins[0].toLowerCase()}${twins.slice(1)}` : fewAble(v) ? en.eye.able(...fewAble(v)!, false) : ''];
-      return [head, [en.eye.provided(v), twins || en.eye.brief(way[0])].filter(Boolean).join(' ')];
+      if (level === 'hard') return [head, twins ? `But ${uncap(twins)}` : fewAble(v) ? en.eye.able(...fewAble(v)!, false) : ''];
+      return [head, [en.eye.provided(v), twins || en.eye.brief(first)].filter(Boolean).join(' ')];
     },
     /** Behind an answer that only holds if there was an ordinary address at the other end of the money. */
     provided: (f: Found): string => {
@@ -150,7 +153,7 @@ const en = {
     /** In front of an answer about pretend money, which counts as put in so many minutes ago. */
     unreal: (minutes?: number): string => `If this were real money${minutes === undefined ? '' : `, put in ${gapEn(minutes)} ago`}:`,
     /** The same with a sentence that goes on behind it. */
-    supposed: (says: string, minutes?: number): string => `${en.eye.unreal(minutes)} ${says[0].toLowerCase()}${says.slice(1)}`,
+    supposed: (says: string, minutes?: number): string => `${en.eye.unreal(minutes)} ${uncap(says)}`,
   },
 };
 
@@ -245,10 +248,11 @@ const ko: typeof en = {
     short: (v) => {
       const { level, way, twin } = v;
       const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : '';
-      if (!way.length) return [twins, ''];
+      const [first] = way;
+      if (!first) return [twins, ''];
       const head = ko.eye.head[level];
       if (level === 'hard') return [head, twins ? `다만 ${twins}` : fewAble(v) ? ko.eye.able(...fewAble(v)!, false) : ''];
-      return [head, [ko.eye.provided(v), twins || ko.eye.brief(way[0])].filter(Boolean).join(' ')];
+      return [head, [ko.eye.provided(v), twins || ko.eye.brief(first)].filter(Boolean).join(' ')];
     },
     provided: (f) => {
       const way = unsureWay(f);

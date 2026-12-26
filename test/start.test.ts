@@ -15,9 +15,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sealed } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData } from '../src/bot/telegram-auth.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
+import { signInitData } from './telegram-signs.js';
 
 const TOKEN = '123456:played';
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));

@@ -11,9 +11,8 @@ import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { createPhoneServer } from '../src/bot/server.js';
+import { phoneServer, webServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData } from '../src/bot/telegram-auth.js';
 import { Lines } from '../src/bot/turns.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
@@ -26,6 +25,7 @@ import { asksAt } from '../src/core/schedule.js';
 import { bought } from './bought.js';
 import { PlayedAccount } from './played-account.js';
 import { phoneOf, signed } from './played-phone.js';
+import { signInitData } from './telegram-signs.js';
 import { receipt, told } from './told.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -85,12 +85,12 @@ describe('the web server', () => {
   writeFileSync(join(dir, 'app.js'), script);
   writeFileSync(join(dir, 'pic.png'), 'not packed');
   const post = new Post(store, async () => Promise.reject(new Error('the chat cannot be reached')), (e) => void trouble.push((e as Error).message));
-  const server = createPhoneServer({
+  const server = webServer(phoneServer({
     engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: dir,
     tell: (id, replies) => post.tell(id, replies),
     onChanged: (id) => void changed.push(id),
     onTrouble: (what) => void trouble.push(what),
-  });
+  }));
   let port = 0;
   beforeAll(async () => {
     await new Promise<void>((ok) => server.listen(0, ok));

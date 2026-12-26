@@ -61,8 +61,8 @@ export const stateAt = (me: string, coins: TokenInfo[], block: number | 'latest'
 export function readState(answer: unknown, coins: TokenInfo[]): State {
   const { block, said } = apart(answer, coins.length + 2);
   // A coin that was not there yet has nothing to say, so nobody had any.
-  const [at, bnb, ...rest] = said.map((x) => BigInt(`0x${x || 0}`));
-  return { block, at: Number(at) * 1000, units: new Map(coins.map((t, i) => [t, rest[i] + (t.symbol === 'WBNB' ? bnb : 0n)])) };
+  const [at = 0n, bnb = 0n, ...rest] = said.map((x) => BigInt(`0x${x || 0}`));
+  return { block, at: Number(at) * 1000, units: new Map(coins.map((t, i) => [t, (rest[i] ?? 0n) + (t.symbol === 'WBNB' ? bnb : 0n)])) };
 }
 type Sides = Pick<Deed, 'paid' | 'got'>;
 /** What was given and what came, without the crumbs. */
@@ -102,7 +102,7 @@ interface Search<T> {
 
 /** Blocks inside a stretch, closer together the newer they are: what counts is what happened last. */
 function inside({ from, to }: { from: number; to: number }, many: number, head: number): number[] {
-  const [near, far] = [to, from].map((b) => Math.log(head - b + 1));
+  const [near, far] = [Math.log(head - to + 1), Math.log(head - from + 1)];
   const blocks = new Set([Math.floor((from + to) / 2)]);
   for (let i = 1; i < many; i++) {
     const block = head + 1 - Math.round(Math.exp(near + ((far - near) * i) / many));
@@ -117,11 +117,15 @@ async function narrow<T>(spans: Span<T>[], head: number, { differ, look, keep, m
   for (let found = sift(spans); ; ) {
     const wide = found.filter((s) => s.to - s.from > fine);
     if (!wide.length) return found;
-    const cuts = wide.map((s) => inside(s, Math.ceil(many / wide.length), head));
-    const said = await look(cuts.flat());
-    const pieces = wide.flatMap((s, i) => {
-      const at = [{ block: s.to, so: s.is }, ...cuts[i].map((block) => ({ block, so: said.shift()! })), { block: s.from, so: s.was }];
-      return at.slice(1).map((older, k) => ({ from: older.block, to: at[k].block, was: older.so, is: at[k].so }));
+    const cuts = wide.map((s) => ({ s, blocks: inside(s, Math.ceil(many / wide.length), head) }));
+    const said = await look(cuts.flatMap((c) => c.blocks));
+    const pieces = cuts.flatMap(({ s, blocks }) => {
+      let newer = { block: s.to, so: s.is };
+      return [...blocks.map((block) => ({ block, so: said.shift()! })), { block: s.from, so: s.was }].map((older) => {
+        const piece = { from: older.block, to: newer.block, was: older.so, is: newer.so };
+        newer = older;
+        return piece;
+      });
     });
     found = sift([...found.filter((s) => !wide.includes(s)), ...pieces]);
   }
@@ -177,7 +181,7 @@ export async function pastOf(me: string, chain: ChainSettings, now: State, sent:
   const counts = new Map([[0, 0], [head, sent]]);
   const countAt = async (blocks: number[]) => {
     const said = (await ask(blocks.map((b) => ({ method: 'eth_getTransactionCount', params: [me, hex(b)] })))).map(Number);
-    blocks.forEach((b, i) => counts.set(b, said[i]));
+    blocks.forEach((b, i) => counts.set(b, said[i]!));
     return said;
   };
   const own = await narrow([{ from: 0, to: head, was: 0, is: sent }], head, { differ: changed, look: countAt, keep: (s) => s.slice(0, READ), many: 42, fine: 1 });
@@ -237,7 +241,7 @@ export async function pastOf(me: string, chain: ChainSettings, now: State, sent:
     for (const spans of [own.slice(0, LAST), own.slice(LAST)]) {
       if (!spans.length || deeds.filter((d) => d.paid.length).length >= LAST) break;
       const blocks = await ask(spans.map((s) => ({ method: 'eth_getBlockByNumber', params: [hex(s.to), true] })));
-      const txs = blocks.flatMap((b, i) => sentIn(b, me, spans[i].to)).slice(0, READ);
+      const txs = blocks.flatMap((b, i) => sentIn(b, me, spans[i]!.to)).slice(0, READ);
       deeds.push(...(await deedsOf(txs)));
       read += txs.length;
     }
@@ -256,7 +260,7 @@ export async function pastOf(me: string, chain: ChainSettings, now: State, sent:
     /** The same stretches with every coin that lay there at their ends. */
     const atTheEnds = async (all: Array<{ from: number; to: number }>): Promise<Span<State>[]> => {
       const blocks = [...new Set(all.flatMap((s) => [s.to, s.from]))].filter((b) => !states.has(b));
-      if (blocks.length) (await ask(blocks.map((b) => stateAt(me, chain.tokens, b)))).forEach((a, i) => states.set(blocks[i], readState(a, chain.tokens)));
+      if (blocks.length) (await ask(blocks.map((b) => stateAt(me, chain.tokens, b)))).forEach((a, i) => states.set(blocks[i]!, readState(a, chain.tokens)));
       return all.map(({ from, to }) => ({ from, to, was: states.get(from)!, is: states.get(to)! }));
     };
     const spans = await atTheEnds(quiet);
@@ -290,9 +294,11 @@ export async function pastOf(me: string, chain: ChainSettings, now: State, sent:
   async function firstDay(): Promise<number | undefined> {
     if (!sent) return undefined;
     const known = [...counts].sort(([a], [b]) => a - b);
-    const next = known.findIndex(([, n]) => n > 0);
-    const [[from, was], [to, is]] = [known[next - 1], known[next]];
-    const [first] = await narrow([{ from, to, was, is }], head, { differ: changed, look: countAt, keep: (s) => s.slice(-1), many: 12, fine: A_DAY });
+    const [before, after] = [known.findLast(([, n]) => n === 0), known.find(([, n]) => n > 0)];
+    if (!before || !after) return undefined;
+    const [first] = await narrow([{ from: before[0], to: after[0], was: before[1], is: after[1] }], head, { differ: changed, look: countAt, keep: (s) => s.slice(-1), many: 12, fine: A_DAY });
+    // The numbers of one node may not fit together. Then nobody knows since when it is in use, and all the rest is told.
+    if (!first) return undefined;
     const [block] = await ask([{ method: 'eth_getBlockByNumber', params: [hex(first.to), false] }]);
     return Number((block as { timestamp?: unknown }).timestamp) * 1000;
   }

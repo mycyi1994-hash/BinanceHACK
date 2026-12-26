@@ -124,4 +124,5 @@ export function phoneServer(o: ServerOptions): RequestListener {
   return listener(api, o);
 }
 
-export const createPhoneServer = (o: ServerOptions) => createServer(phoneServer(o));
+/** Whoever connects and then says nothing, or never comes to an end, is not waited for. */
+export const webServer = (answer: RequestListener) => createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, answer);

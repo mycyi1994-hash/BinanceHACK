@@ -208,7 +208,8 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const m = money(u, practice);
     const prices = await pricesOf(m.positions.map((p) => p.symbol));
     const rows = m.positions
-      .map((p) => ({ p, value: prices[p.symbol] === undefined ? undefined : p.amount * prices[p.symbol] }))
+      .map((p) => ({ p, px: prices[p.symbol] }))
+      .map(({ p, px }) => ({ p, value: px === undefined ? undefined : p.amount * px }))
       .sort((x, y) => (y.value ?? 0) - (x.value ?? 0));
     const total = rows.reduce((sum, r) => sum + (r.value ?? 0), m.cash);
     const line = ({ p, value }: (typeof rows)[number]) =>

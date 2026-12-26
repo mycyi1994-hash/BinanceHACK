@@ -7,7 +7,7 @@
 import { InsufficientResourcesError } from '@anomaorg/anoma-app-sdk';
 import type { ChainSettings } from './config.js';
 
-export interface Piece {
+interface Piece {
   quantity: bigint;
 }
 
@@ -36,18 +36,19 @@ const TRIES = 20_000;
 
 /** At most `size` pieces that add up to exactly `target`, the fewest first. Gives up after `TRIES`. */
 function exactly<T extends Piece>(sorted: T[], target: bigint, size: number): T[] | undefined {
-  // The most that can still come from a place in the row onwards.
-  const rest = new Array<bigint>(sorted.length + 1).fill(0n);
-  for (let i = sorted.length - 1; i >= 0; i--) rest[i] = rest[i + 1] + sorted[i].quantity;
+  // Each with the most that can still come from its place in the row onwards.
+  let sum = 0n;
+  const row = [...sorted].reverse().map((piece) => ({ piece, most: (sum += piece.quantity) })).reverse();
   let tries = 0;
   const taken: T[] = [];
   const search = (from: number, left: bigint, open: number): boolean => {
     if (open === 0) return left === 0n;
-    for (let i = from; i <= sorted.length - open; i++) {
-      if (rest[i] < left || ++tries > TRIES) return false;
-      if (sorted[i].quantity > left) continue;
-      taken.push(sorted[i]);
-      if (search(i + 1, left - sorted[i].quantity, open - 1)) return true;
+    for (let i = from; i <= row.length - open; i++) {
+      const here = row[i];
+      if (!here || here.most < left || ++tries > TRIES) return false;
+      if (here.piece.quantity > left) continue;
+      taken.push(here.piece);
+      if (search(i + 1, left - here.piece.quantity, open - 1)) return true;
       taken.pop();
     }
     return false;
@@ -64,7 +65,11 @@ export function choosePieces<T extends Piece>(pieces: T[], target: bigint, most 
   const sorted = largestFirst(pieces);
   let sum = 0n;
   let n = 0;
-  while (sum < target && n < sorted.length) sum += sorted[n++].quantity;
+  for (const { quantity } of sorted) {
+    if (sum >= target) break;
+    sum += quantity;
+    n++;
+  }
   if (sum < target) throw new InsufficientResourcesError(target, sum);
   // The largest ones first is the fewest there can be, so with more than allowed there is no way.
   if (n > most) throw new TooManyPieces(reachOf(sorted, most));

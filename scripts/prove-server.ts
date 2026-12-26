@@ -16,9 +16,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { Wallet } from '../miniapp/src/wallet';
 import { Engine } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { createPhoneServer } from '../src/bot/server.js';
+import { phoneServer, webServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData } from '../src/bot/telegram-auth.js';
 import { Watcher } from '../src/bot/watcher.js';
 import { type ViewKeys, depositAccountFromSeed, keyringFromSeed, newSeed, toChainConfig } from '../src/core/account.js';
 import type { AnomaPayIndexer, IndexedRecord } from '../src/core/anomapay.js';
@@ -29,6 +28,7 @@ import { tailOf } from '../src/core/format.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { signedBy } from '../src/core/request.js';
 import { transferRequestBuilder } from '../src/core/transfer.js';
+import { signInitData } from '../test/telegram-signs.js';
 import { judge } from './walk/judge.js';
 import { inReadme } from './walk/report.js';
 import { sealed } from './walk/seal.js';
@@ -69,7 +69,7 @@ const engine = new Engine({ store, sealer, chain, prices: new MadeUpPrices(), mo
 const held: IndexedRecord[] = [];
 const indexer = { records: async () => [...held], spent: async () => [], syncStatus: async () => [{ chain_id: chain.chainId, synced: true }], addKeys: async () => undefined } as unknown as AnomaPayIndexer;
 const watcher = new Watcher({ store, sealer, engine, chain, indexer, post: { tell: () => undefined, say: () => undefined } });
-const web = createPhoneServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, tell: () => undefined });
+const web = webServer(phoneServer({ engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: folder, tell: () => undefined }));
 await new Promise<void>((ok) => web.listen(0, '127.0.0.1', ok));
 
 /** Stands on the line between phone and server and writes down every byte the phone sends. */

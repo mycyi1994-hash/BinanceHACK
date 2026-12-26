@@ -14,7 +14,7 @@ import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
 
-export type Side = 'buy' | 'sell';
+type Side = 'buy' | 'sell';
 
 export function trade(first: Side, wanted?: string): Screen {
   // What was chosen and typed stays when the person comes back from the price.
@@ -92,13 +92,13 @@ export function trade(first: Side, wanted?: string): Screen {
         return `<small>≈</small>${buying ? figure(n / costs, symbol) : figure(n * costs, CASH_SYMBOL)}`;
       },
     };
-    const chosen = `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>`;
+    const chosen = `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16)}</button>`;
     const cash = tokenOf(coin(CASH_SYMBOL));
     const page = show(
       `${top()}<h1 class="quiet">${buying ? t().buy : t().sell}</h1>${entryHtml(entry, {
         title: buying ? t().review.pays : t().review.sells,
         token: buying ? cash : chosen,
-        get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<span class="flip">${icon('down', 20, 2.6)}</span>`,
+        get: `${sideOf({ name: t().review.gets, right: '<span id="rate" class="num"></span>', figure: '<div id="about" class="figure num"></div>', token: buying ? chosen : cash })}<span class="flip">${icon('down', 20)}</span>`,
         next: w.see,
         nothing: { text: w.noCash, act: t().created.addMoney },
       })}`,
@@ -147,7 +147,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   const head = buying ? w.pickBuy : w.pickSell;
   /** One shelf alone, or all of them. */
   let only: Kind = 'all';
-  const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12, 3)}</span></button></div>`;
+  const find = `<div class="find"><label>${icon('search', 20)}<input id="find" type="search" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label><button id="clear" aria-label="${w.clear}" hidden><span>${icon('x', 12)}</span></button></div>`;
   const kinds = shelves.length > 1 ? `<div id="kinds" class="chips" role="group" aria-label="${w.kind}"></div>` : '';
   // The question and the search stay in sight while the list goes by below them.
   const page = sheet(`<div class="stays"><h2>${head}</h2>${long ? find + kinds : ''}<p id="count" class="quiet" aria-live="polite" aria-atomic="true"></p></div><div id="shelves"></div>`, head, long ? 'tall' : '');

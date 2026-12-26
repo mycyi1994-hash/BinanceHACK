@@ -43,7 +43,7 @@ export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'coin', 'few', 
 export type Clue = (typeof CLUES)[number];
 
 /** How much of what came in a step gives away again. `rest`: all that was left of it after other steps. */
-export type Part = 1 | 0.75 | 0.5 | 0.25 | 'rest';
+type Part = 1 | 0.75 | 0.5 | 0.25 | 'rest';
 
 export interface Tie {
   level: Level;
@@ -155,4 +155,4 @@ export function asTyped(n: number, coin: boolean, down = false): number {
 export const nearlyAll = (n: number, coin: boolean, cash?: number): number => asTyped(n * (1 - Math.max(0.03, cash ? FEE / cash : 0)), coin, true);
 
 /** What the buttons offer for a buy: a trade of 10 says less about you than one of 13.37. */
-export const ROUND_AMOUNTS = [5, 10, 25, 50];
+export const ROUND_AMOUNTS = [5, 10, 25, 50] as const;

@@ -204,8 +204,8 @@ export class Records {
 
   /** What is known about a person. Of a stranger that is an empty record, and it is not kept. */
   user(id: number): UserRecord {
-    if (this.has(id)) return this.data.users[String(id)];
-    return { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] };
+    const known = this.has(id) ? this.data.users[String(id)] : undefined;
+    return known ?? { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] };
   }
 
   /** Changes what is known about a person. Of a stranger, nothing is kept. */

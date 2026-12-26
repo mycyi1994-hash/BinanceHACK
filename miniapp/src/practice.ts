@@ -17,7 +17,7 @@ import type { Balances, Done, Priced, PricedSwap, Progress, Purse, SendOptions, 
 import { Trouble } from './trouble';
 
 /** Where a practice account is kept. In every step the fee comes on top of `amount`, in the same coin. */
-export interface Books {
+interface Books {
   /** What the bot has said so far of coins that this version's own list does not have, or has otherwise. */
   readonly coins?: unknown;
   read(): Promise<Book>;

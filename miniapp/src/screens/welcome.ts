@@ -100,7 +100,7 @@ const created = (how: How, told?: Promise<unknown>): Screen => () => {
   const name = telegramUser()?.name;
   const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
   const bot = () => (botWatches() ? watched : unwatchedNote());
-  const page = show(`${topRow()}<div class="${restored ? 'word' : 'gotten'}"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1></div>
+  const page = show(`${topRow()}<div class="${restored ? 'word' : 'gotten'}"><span class="stampmark">${icon('check', 32, true)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1></div>
     ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept === 'browser' && inBrowserTelegram ? 'page' : state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub[withBot ? 'bot' : 'phone'], at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
     <div id="bot" class="notices" aria-live="polite">${told ? watched : bot()}</div>
     <div class="foot stick">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`, restored ? 'saying' : '');

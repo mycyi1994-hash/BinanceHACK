@@ -39,7 +39,7 @@ export function seenOf(w: What): Seen | undefined {
   if (w.kind === 'send' && w.to.kind === 'wallet') return { rows: [[p.to, open(shortAddress(w.to.address))], [p.amount, leg(w.sent.amount, w.sent.symbol)]], payment: true };
   return undefined;
 }
-export const whoseLine = ({ payment }: Seen): string => (payment ? t().paper.sender : t().paper.trader);
+const whoseLine = ({ payment }: Seen): string => (payment ? t().paper.sender : t().paper.trader);
 
 /** What nobody else will read once it is there. Until then it stands here, and the glass closes over it as fast as the work goes on. `own`: the person's own address. */
 const closing = (text: string, width: number, own = false): string => `<span class="closing" style="--w:${width}em"><span${own ? ' class="yours"' : ''}>${text}</span>${bar(width)}</span>`;

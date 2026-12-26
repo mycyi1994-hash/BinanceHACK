@@ -96,7 +96,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Ordering, way: U
     if (!before || !hasAccount(before)) return [];
     const address = before.account!.payAddress;
     const held = (u: UserRecord, symbol: string) => u.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
-    const prices = await pricesOf(Object.keys(seen).filter((s) => s !== CASH_SYMBOL && seen[s] > held(before, s)));
+    const prices = await pricesOf(Object.entries(seen).flatMap(([s, n]) => (s !== CASH_SYMBOL && n > held(before, s) ? [s] : [])));
     // While the prices were being looked up, the person may have changed the account or left.
     if (!store.has(userId)) return [];
     const u = store.user(userId);

@@ -19,7 +19,7 @@ import { Gate, Lines } from './turns.js';
 
 type BotInfo = NonNullable<ConstructorParameters<typeof Bot>[1]>['botInfo'];
 
-export interface BotOptions {
+interface BotOptions {
   /** Skips the start-up call to Telegram; tests pass it so they need no network. */
   botInfo?: BotInfo;
   /** Where Telegram's Bot API answers, if not at its usual address. */
@@ -360,8 +360,8 @@ export async function setProfile({ api }: Pick<Bot, 'api'>, inside?: string, pic
       if ((await api.getUserProfilePhotos(id, { limit: 1 })).total_count === 0) await api.setMyProfilePhoto({ type: 'static', photo: new InputFile(picture) });
     });
   }
-  let failed: unknown;
+  const failed: unknown[] = [];
   // One after another: sent at the same moment, Telegram kept the texts but lost the list.
-  for (const part of parts) await part().catch((e) => (failed ??= e));
-  if (failed) throw failed;
+  for (const part of parts) await part().catch((e) => failed.push(e));
+  if (failed.length) throw failed[0];
 }

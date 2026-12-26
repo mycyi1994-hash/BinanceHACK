@@ -330,7 +330,7 @@ async function keys(): Promise<void> {
         <div class="party" style="top:574px"><div><h3>Everyone else</h3><p>Sees the trade, but not who made it.</p></div>${paper}</div>
       </div>`;
     },
-    [icon('eye', 40), icon('key', 40, 2.2), slip('en', { ...EXAMPLE_SLIP, note: '' })],
+    [icon('eye', 40), icon('key', 40), slip('en', { ...EXAMPLE_SLIP, note: '' })],
   );
   await p.waitForTimeout(600);
   await p.screenshot({ path: `${WIDE}/8-who-holds-which-key.png` });

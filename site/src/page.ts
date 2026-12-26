@@ -50,7 +50,7 @@ export const film = (lang: Lang): string => {
 
 // ---------- the first screen: what gets out, and what stays with you ----------
 
-export interface Slip {
+interface Slip {
   time: string;
   /** Under the time: where this slip comes from. */
   note: string;
@@ -76,7 +76,7 @@ const bar = (lang: Lang, bot: Bot): string => {
 <header class="bar-top" id="bar">
   <a class="name" href="#page">${logo(32)}<b>AnomaEASY</b></a>
   <nav id="links" popover>${(['seen', 'hidden', 'limits'] as const).map((k) => `<a href="#${k}">${w.nav[k]}</a>`).join('')}<a href="${SOURCE}">${w.source}</a></nav>
-  <button type="button" class="pill soft later" id="back">${w.hero.bar.back}${icon('up', 17, 2.6)}</button>
+  <button type="button" class="pill soft later" id="back">${w.hero.bar.back}${icon('up', 17)}</button>
   <a class="pill later" href="${bot.on ? esc(bot.link) : './app/'}"><span>${bot.on ? w.hero.bar.telegram : w.hero.bar.app}</span></a>
   <button type="button" class="lang" id="lang" lang="${lang === 'ko' ? 'en' : 'ko'}">${w.otherLang}</button>
   <button type="button" class="round" id="menu" popovertarget="links" aria-label="${w.menu}">${icon('menu', 24)}</button>
@@ -114,36 +114,39 @@ const hero = (lang: Lang, bot: Bot): string => {
       <div class="log" id="log" role="log" aria-live="off"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 채팅창은 자바스크립트를 켜야 움직입니다.</p></noscript></div>
       <p class="guide" id="guide" aria-live="off"></p>
       <div class="chips" id="chips"></div>
-      <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20, 2.4)}</button></form>
+      <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20)}</button></form>
     </section>
     ${bot.on ? `<p class="small real">${w.hero.real}</p>` : ''}
   </div>
   </div>
 </div>
-<ul class="key">${([['mine', 'who'], ['naked', 'seen'], ['glass', 'hidden']] as const).map(([k, to]) => `<li><a class="${k}" href="#${to}">${w.key[k]}${icon('down', 18, 2.6)}</a></li>`).join('')}</ul>`;
+<ul class="key">${([['mine', 'who'], ['naked', 'seen'], ['glass', 'hidden']] as const).map(([k, to]) => `<li><a class="${k}" href="#${to}">${w.key[k]}${icon('down', 18)}</a></li>`).join('')}</ul>`;
 };
 
 // ---------- how well hidden ----------
 
-/** Minutes from the deposit to the trade, one per stop of the slider. */
-const WAITS = [1, 10, 60, 360, 1440, 4320, 10080];
+/** The stops of the slider: how many minutes from the deposit to the trade, and how many hidden records others had added on BNB Chain within such a wait by 2026-12-22, 20:00 UTC. For when no public node answers. */
+const STOPS = [
+  { minutes: 1, others: 0 }, { minutes: 10, others: 0 }, { minutes: 60, others: 0 }, { minutes: 360, others: 5 },
+  { minutes: 1440, others: 18 }, { minutes: 4320, others: 159 }, { minutes: 10080, others: 280 },
+];
 const DEPOSIT = 100;
 /** What is traded: a part of it, or all but the few cents that AnomaPay keeps. */
 const AMOUNTS = [10, DEPOSIT - PRACTICE_FEE];
-/** The hidden records that others had added on BNB Chain by 2026-12-22, 20:00 UTC, within each of those waits. For when no public node answers. */
-const COUNTED = { total: 11_659, day: 18, week: 280, within: [0, 0, 0, 5, 18, 159, 280] };
+/** All that there were then, and how many of them from the last day and the last week. */
+const COUNTED = { total: 11_659, day: 18, week: 280 };
 /** The same for the bot in the chat: whoever is quicker than the nodes, or has none that answers, is to hear from it what the slider says. */
-export const countedThen = (now: number): Mark[] => [...WAITS.map((wait, i) => ({ at: now - wait * 60_000, total: COUNTED.total - COUNTED.within[i] })).reverse(), { at: now, total: COUNTED.total }];
+export const countedThen = (now: number): Mark[] => [...STOPS.map(({ minutes, others }) => ({ at: now - minutes * 60_000, total: COUNTED.total - others })).reverse(), { at: now, total: COUNTED.total }];
 
 /** The same up to now, counted as the bot counts them. A share of the week would not do: most of a week can come on one day. */
-const othersIn = (wait: number, marks?: Mark[]): number | undefined => {
-  if (!marks) return COUNTED.within[wait];
+const othersIn = ({ minutes, others }: (typeof STOPS)[number], marks?: Mark[]): number | undefined => {
+  if (!marks) return others;
   const now = marks.at(-1)!.at;
-  return company(marks, now - WAITS[wait] * 60_000, now, []);
+  return company(marks, now - minutes * 60_000, now, []);
 };
 
 /** The colours that light leaves on a rim of black glass. */
-const RIM = [['0', '#7de2ff'], ['.24', '#c4fc50'], ['.42', '#ffb06a'], ['.56', '#3a3a40'], ['.76', '#c58bff'], ['1', '#59c8ff']]
+const RIM = [['0', '#63dcff'], ['.24', '#c4fc50'], ['.42', '#ff7f6a'], ['.56', '#2b2b2f'], ['.76', '#8c7bff'], ['1', '#59c8ff']]
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
 /**
@@ -168,9 +171,10 @@ function crowd(made: number, each: number): string {
 export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
   const w = SITE[lang].hide;
   const c = marks ? crowdOf(marks) : COUNTED;
-  const others = othersIn(wait, marks);
+  const stop = STOPS[wait]!;
+  const others = othersIn(stop, marks);
   const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
-  const trade: Step = { kind: 'trade', at: WAITS[wait] * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size] } };
+  const trade: Step = { kind: 'trade', at: stop.minutes * 60_000, paid: { symbol: CASH_SYMBOL, amount: AMOUNTS[size]! } };
   const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => others) };
   const bot = WORDS[lang].eye;
   const many = (n: number) => n.toLocaleString('en-US');
@@ -183,7 +187,7 @@ export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): 
     dots: bound(text),
     crowd: crowd(made, each),
     counted: bound((marks ? w.counted : w.older)(many(c.day), many(c.week))),
-    waited: bound(w.waits[wait]),
+    waited: bound(w.waits[wait]!),
   };
 }
 /**
@@ -193,7 +197,7 @@ export function hiding(lang: Lang, wait: number, size: number, marks?: Mark[]): 
  */
 const unseen = (texts: string[], tag = 'div') => [...new Set(texts)].map((x) => `<${tag}>${x}</${tag}>`).join('');
 export function rooms(lang: Lang, marks?: Mark[]): { verdict: string; dots: string } {
-  const all = WAITS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, marks)));
+  const all = STOPS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, marks)));
   return { verdict: unseen(all.map((h) => h.say)), dots: unseen(all.map((h) => h.dots)) };
 }
 const place = (id: string, now: string, room: string) => `<div class="place"><div id="${id}">${now}</div><div class="room" id="${id}-room" aria-hidden="true">${room}</div></div>`;
@@ -212,7 +216,7 @@ const hide = (lang: Lang): string => {
       <p class="lead">${w.sub}</p>
       <div class="panel">
         <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
-        <input type="range" id="wait" min="0" max="${WAITS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
+        <input type="range" id="wait" min="0" max="${STOPS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
         <div class="ends small sub" aria-hidden="true"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
         <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg" id="size" role="group" aria-label="${w.amount}" data-at="0">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === 0}">${l}</button>`).join('')}</div></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
@@ -241,7 +245,7 @@ const steps = (lang: Lang): string => {
   return `
 <section class="steps" id="how">
   <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
-  <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i], w.alt[i])}</li>`).join('')}</ol>
+  <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i]!, w.alt[i]!)}</li>`).join('')}</ol>
 </section>`;
 };
 
@@ -251,7 +255,7 @@ const who = (lang: Lang): string => {
   const w = SITE[lang].who;
   const bar = barOf(SITE[lang].paper.hidden, 7);
   const cell = (text: string) => (text === '#' ? bar : text);
-  const more = (to: string, text: string) => `<a href="${SOURCE}/${to}" rel="noopener" target="_blank">${text}${icon('out', 15, 2.6)}</a>`;
+  const more = (to: string, text: string) => `<a href="${SOURCE}/${to}" rel="noopener" target="_blank">${text}${icon('out', 15)}</a>`;
   const cards = `<div class="cards">
       <div class="proof"><h3>${w.prove}</h3><p>${w.proveSub}</p><p>${more('blob/HEAD/scripts/prove-server.ts', w.proof.test)}${more('actions/workflows/checks.yml', w.proof.runs)}</p></div>
       <div class="cases"><h3>${w.cases.head}</h3><dl>${w.cases.list.map(([lost, whose]) => `<div><dt>${lost}</dt><dd>${whose}</dd></div>`).join('')}</dl><p>${w.cases.end}</p></div>
@@ -280,7 +284,7 @@ export const FALL: Fall = { symbol: 'PEPE', pct: DEFAULT_RULES.stopLossPct! + 2 
 /** What the button there says. Without a fall there is only the way back to the chat. */
 export const fallText = (lang: Lang, fall: Fall | undefined): string => {
   const w = SITE[lang].first;
-  return bound(fall ? w.fall(esc(coinLabel(coin(fall.symbol, lang))), fall.pct) : w.chat) + icon('up', 18, 2.6);
+  return bound(fall ? w.fall(esc(coinLabel(coin(fall.symbol, lang))), fall.pct) : w.chat) + icon('up', 18);
 };
 
 /** Three of the bot's own messages on a locked phone, the newest on top. The numbers are examples. */
@@ -295,7 +299,7 @@ export const locked = (lang: Lang): string => {
   /** As much of it as a locked phone shows. */
   const start = (text: string) => text.split(/\n\n+/).slice(0, 2).join('\n');
   return `<div class="phone"><div>
-      <p class="clock" aria-hidden="true">${icon('lock', 20, 2.4)}<time>03:12</time></p>
+      <p class="clock" aria-hidden="true">${icon('lock', 20)}<time>03:12</time></p>
       <ul class="notes">${said.map(([when, text]) => `<li><span class="who-says">${logo(20)}AnomaEASY<time>${when}</time></span><p>${message(start(text), SITE[lang].paper)}</p></li>`).join('')}</ul>
     </div></div>`;
 };
@@ -315,7 +319,7 @@ const first = (lang: Lang): string => {
   <div class="wrap shelf">
     <div class="two"><h3>${w.shelf(many)}</h3><p>${w.shelfSub}</p></div>
     <div class="row few">${row(POPULAR.map((s) => coin(s, lang)))}</div>
-    <details><summary>${w.all(many)}${icon('dn', 20, 2.6)}</summary>${all.map((s) => `<div class="row"><h4>${s.title}</h4>${row(s.coins)}</div>`).join('')}</details>
+    <details><summary>${w.all(many)}${icon('dn', 20)}</summary>${all.map((s) => `<div class="row"><h4>${s.title}</h4>${row(s.coins)}</div>`).join('')}</details>
   </div>
 </section>`;
 };
@@ -364,6 +368,6 @@ const end = (lang: Lang, bot: Bot): string => {
 
 export const page = (lang: Lang, bot: Bot): string =>
   bound(
-    `<a class="strip gone" id="have" href="./app/"><span>${SITE[lang].wallet.have}</span><b>${SITE[lang].wallet.open}${icon('chev', 16, 2.4)}</b></a>` +
+    `<a class="strip gone" id="have" href="./app/"><span>${SITE[lang].wallet.have}</span><b>${SITE[lang].wallet.open}${icon('chev', 16)}</b></a>` +
       bar(lang, bot) + `<main>${hero(lang, bot)}${look(lang)}${steps(lang)}${hide(lang)}${first(lang)}${who(lang)}${limits(lang)}${questions(lang)}</main>` + end(lang, bot),
   );

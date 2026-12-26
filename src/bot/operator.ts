@@ -22,7 +22,7 @@ interface Deeper {
  */
 export function reasonOf(e: unknown): string {
   if (!(e instanceof Error)) return e === undefined ? '' : String(e);
-  const said = e.message.split('\n', 1)[0];
+  const said = e.message.replace(/\n[^]*/, '');
   let x: Deeper | undefined = e as Deeper;
   for (let depth = 0; x && depth < 6; depth++, x = x.cause ?? x.error) {
     const why = typeof x.code === 'string' ? x.code : typeof x.status === 'number' ? String(x.status) : undefined;
@@ -79,8 +79,8 @@ export class Operator {
   async greet(cutOff: boolean, people: number, accounts: number): Promise<void> {
     console.log(greeting(cutOff, people, accounts, 'en'));
     if (this.chatId === undefined) return;
-    const [ko, en] = (['ko', 'en'] as const).map((lang) => greeting(cutOff, people, accounts, lang));
-    await this.send(this.chatId, inTheirs(this.lang(), ko, en)).catch((e) =>
+    const said = (lang: Lang) => greeting(cutOff, people, accounts, lang);
+    await this.send(this.chatId, inTheirs(this.lang(), said('ko'), said('en'))).catch((e) =>
       console.error(`Reports to OPERATOR_CHAT_ID do not arrive (${anonymous(reasonOf(e))}). Open the bot in Telegram and press Start there.`),
     );
   }

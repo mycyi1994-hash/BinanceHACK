@@ -87,7 +87,7 @@ function print(step: Step, isNew = true): void {
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
   el('outcap').innerHTML = bound(w.outYours);
-  el('outnote').innerHTML = `<a href="#seen">${bound(w.found)}${icon('down', 16, 2.6)}</a>`;
+  el('outnote').innerHTML = `<a href="#seen">${bound(w.found)}${icon('down', 16)}</a>`;
   // "Just now" is true for a minute.
   const now = slips.lastElementChild!.querySelector('small');
   setTimeout(() => now?.remove(), 60_000);
@@ -162,6 +162,9 @@ const placeOf = (coin: SVGElement): string => getComputedStyle(coin).transform;
 /** Each of them costs a slow laptop time in every frame. */
 const canMove = (coins: SVGElement[]) => !still.matches && coins.length <= 200;
 
+/** One of the movements that the style sheet has a name for. */
+const way = (name: '--comes' | '--quick'): string => getComputedStyle(document.documentElement).getPropertyValue(name);
+
 /** Another crowd instead of the one that lies there. Whoever was in it moves over, and who is new comes in: so one can see what waiting does. */
 function deal(svg: string): void {
   const box = el('crowd');
@@ -172,19 +175,18 @@ function deal(svg: string): void {
   const mine = were.pop()!;
   coins.forEach((c, i) => {
     const from = i === coins.length - 1 ? mine : were[i];
-    c.animate([from ? { transform: from } : { transform: `${c.style.transform} scale(0)` }, {}], { duration: 400, delay: from ? 0 : Math.min(120, 15 * (i - were.length)), easing: 'cubic-bezier(.3, .9, .3, 1)', fill: 'backwards' });
+    c.animate([from ? { transform: from } : { transform: `${c.style.transform} scale(0)` }, {}], { duration: 350, delay: from ? 0 : Math.min(120, 15 * (i - were.length)), easing: way('--comes'), fill: 'backwards' });
   });
 }
 
 /** "Which one is you?" is no question for somebody who has kept an eye on the lime one. So all of them change places, three times over. */
 function shuffle(): void {
-  const coins = coinsOf(el('crowd'));
-  const ways = coins.map((c) => [placeOf(c)]);
+  const coins = coinsOf(el('crowd')).map((c) => ({ c, places: [placeOf(c)] }));
   for (let turn = 0; turn < 3; turn++) {
-    const free = coins.map((c) => c.style.transform);
-    for (const [i, c] of coins.entries()) ways[i].push((c.style.transform = free.splice(Math.floor(Math.random() * free.length), 1)[0]));
+    const free = coins.map(({ c }) => c.style.transform);
+    for (const { c, places } of coins) places.push((c.style.transform = free.splice(Math.floor(Math.random() * free.length), 1).join('')));
   }
-  if (canMove(coins)) coins.forEach((c, i) => c.animate(ways[i].map((transform) => ({ transform, easing: 'cubic-bezier(.5, 0, .3, 1)' })), { duration: 1_050, delay: 180, fill: 'backwards' }));
+  if (canMove(coins.map(({ c }) => c))) coins.forEach(({ c, places }) => c.animate(places.map((transform) => ({ transform, easing: way('--quick') })), { duration: 1_050, delay: 180, fill: 'backwards' }));
 }
 
 /**
@@ -209,7 +211,7 @@ function walkSlider(): void {
     if (at < to) setTimeout(go, 620, at + 1);
   };
   new IntersectionObserver((seen, me) => {
-    if (!seen[0].isIntersecting) return;
+    if (!seen[0]?.isIntersecting) return;
     me.disconnect();
     if (looks) go(0);
   }, { threshold: 1 }).observe(slider);
@@ -255,7 +257,7 @@ function drawLater(): void {
 const hasWallet = () => memory.get(SEED_KEY) !== null;
 
 /** Have the buttons of the first screen gone out of sight, up under the bar? From there on the bar has them. */
-const past = new IntersectionObserver(([ways]) => el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });
+const past = new IntersectionObserver(([ways]) => ways && el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });
 
 /** Where more of a box can be scrolled to, its edge fades out. */
 function fade(box: HTMLElement, across: boolean): void {

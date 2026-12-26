@@ -46,23 +46,21 @@ export const finishedWordsIn = (text: string): string[] => wordsIn(text).slice(0
 
 /** The first word that is in no list, with its place (from 1). */
 export function oddWord(words: string[]): { place: number; word: string } | undefined {
-  const at = words.findIndex((x) => !KNOWN.has(x));
-  return at < 0 ? undefined : { place: at + 1, word: words[at] };
+  const word = words.find((x) => !KNOWN.has(x));
+  return word === undefined ? undefined : { place: words.indexOf(word) + 1, word };
 }
 
 /** How many slips of the pen lie between two words: a letter too many, one too few, another one, or two that changed places. */
 function slips(a: string, b: string): number {
-  let before: number[] = [];
-  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
+  /** By row and column: how many between the first letters of the one and of the other, so many of each. */
+  const so = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => i + j));
+  const at = (i: number, j: number): number => so[i]?.[j] ?? Infinity;
+  for (let i = 1; i <= a.length; i++)
     for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+      const changed = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1];
+      so[i]![j] = Math.min(at(i - 1, j) + 1, at(i, j - 1) + 1, at(i - 1, j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1), changed ? at(i - 2, j - 2) + 1 : Infinity);
     }
-    [before, row] = [row, next];
-  }
-  return row[b.length];
+  return at(a.length, b.length);
 }
 
 const MOST = 3;
@@ -98,6 +96,8 @@ export function proposed(text: string, cursor = text.length): { place: number; w
 export function putWord(typed: string, place: number, word: string): { text: string; cursor: number } {
   const text = typed.normalize('NFKC');
   const old = [...text.matchAll(/\p{L}+/gu)][place - 1];
+  // It has been taken out meanwhile, so it goes to the end.
+  if (!old) return putWord(`${text} ${word}`.trim(), wordsIn(text).length + 1, word);
   const rest = text.slice(old.index + old[0].length) || ' ';
   return { text: text.slice(0, old.index) + word + rest, cursor: old.index + word.length + 1 };
 }

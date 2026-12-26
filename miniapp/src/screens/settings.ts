@@ -117,7 +117,10 @@ export function settings(): void {
     address: () => (wordsChecked() ? addressSheet(w.address, aloneWith(), wallet!.depositAccount.address, true) : go(gate)),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     manage: () => go(manage),
-    other: (i) => otherSheet(others[Number(i)]),
+    other: (i) => {
+      const other = others[Number(i)];
+      if (other) otherSheet(other);
+    },
     wake: async () => {
       const all = await wakeOtherAccounts();
       if (page.live) redraw();

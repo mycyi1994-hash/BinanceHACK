@@ -21,10 +21,15 @@
 :root {
   /* Light on black glass, as wide as a wall, and the grain it has in the dark. */
   --sheen: linear-gradient(104deg, #0b0b0c 12%, #1d4650 34%, #4a3570 50%, #6d2f3c 60%, #0b0b0c 84%);
+  /* A coin of black glass seen from its edge, and the light on it: as high as the window or, where that is narrow, as wide. */
+  --edge-on: #000000, #55555c 18%, #141416 42%, #2f2f34 80%, #000000; --glint: transparent 6%, #63dcff66 13%, #c4fc5066 17%, #ffd76a66 21%, #ff7f6a66 26%, transparent 34% 58%, #ff7ad066 66%, #8c7bff66 73%, #59c8ff66 80%, transparent 90%;
+  --along: 180deg; --across: 90deg;
+  /* The light on the upper and on the lower edge of glass that lies on lines of text. */
+  --lit-above: linear-gradient(90deg, transparent 40%, #63dcff 50%, #c4fc50 57%, #ff7f6a 66%, transparent 75%); --lit-below: linear-gradient(90deg, transparent 60%, #59c8ff 74%, #ff7ad0 95%);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .3 -.08'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23g)'/%3E%3C/svg%3E");
 }
-/* A black ground, by day and by night. */
-.night { --bg: #000; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192; --down: #ff8084; --pill: #f7f1f1; --on-pill: #131313; background: var(--bg); color: var(--ink); }
+/* A black ground, by day and by night. Its other colours are those of the dark, see marks.css. */
+.night { --bg: var(--pitch); background: var(--bg); color: var(--ink); }
 
 /* What a link leads to comes to stand below the bar. So does what has the keyboard, with the whole ring around it. */
 html { scroll-padding-top: 62px; }
@@ -55,17 +60,17 @@ h2 + .lead { margin-top: 22px; }
 .two h2 + .lead { margin-top: 0; text-wrap: balance; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; }
 .ways .pill { width: auto; padding-inline: 26px; text-decoration: none; white-space: nowrap; }
-.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background .15s var(--quick); }
+.round { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; transition: background var(--t-press) var(--quick); }
 .round:active { background: var(--panel); }
 .film svg { fill: currentColor; margin-left: -4px; }
 .film small { font-size: .8235rem; color: var(--grey); }
 /* The film lies over the page, as large as the window allows. */
 .cinema { width: min(1280px, 100vw - 32px, (100dvh - 136px) * 16 / 9); max-width: none; max-height: none; padding: 0; border: 0; background: none; overflow: visible; }
-.cinema::backdrop { background: rgba(8, 8, 10, .9); }
+.cinema::backdrop { background: color-mix(in srgb, var(--black) 90%, transparent); }
 /* What lies below it stays where it is, whoever pushes at it. */
 :root:has(.cinema[open]) { overflow: hidden; scrollbar-gutter: stable; }
-.cinema video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 15px; background: #000; }
-.cinema .round { position: absolute; right: 0; top: -54px; color: #fff; background: rgba(255, 255, 255, .18); }
+.cinema video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: var(--pitch); }
+.cinema .round { position: absolute; right: 0; top: -54px; color: var(--on-glass); background: var(--on-glass-line); }
 /* A mouse is finer than a finger. */
 @media (hover: hover) and (pointer: fine) {
   .keys button { min-height: 38px !important; }
@@ -74,33 +79,32 @@ h2 + .lead { margin-top: 22px; }
   .bar-top .pill { min-height: 38px; }
 }
 @media (hover: hover) {
-  .pill:hover { opacity: .88; }
-  .veil:hover > span { opacity: .82; }
+  .pill:hover, .veil:hover > span { opacity: var(--pointed); }
   .round:hover, .lang:hover { background: var(--panel); }
-  .cinema .round:hover { background: #fff; color: #131313; }
+  .cinema .round:hover { background: var(--white); color: var(--black); }
   .key a:hover svg { translate: 0 3px; }
   #links a:hover, .fine a:hover { text-decoration: underline; }
 }
 
 /* Only for whoever has an account here already. */
-.strip { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 14px; min-height: 48px; padding: 8px 20px; background: var(--sheen); color: #fff; text-decoration: none; font-size: .8824rem; }
-.strip b { display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px 4px 12px; border-radius: 9px; background: #fff; color: #131313; }
+.strip { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 48px; padding: 8px 20px; background: var(--sheen); color: var(--on-glass); text-decoration: none; font-size: .8824rem; }
+.strip b { display: inline-flex; align-items: center; gap: 2px; padding: 4px 8px 4px 12px; border-radius: var(--r-full); background: var(--white); color: var(--black); }
 
 /* These keep their colour in the dark, and the ring around what has the keyboard has to stand out from it. */
-.in, .first, .find, .notes li, .key .mine { --ring: #131313; }
-.key .glass, .in.shut, .proof { --ring: #fff; }
+.in, .first, .find, .notes li, .key .mine { --ring: var(--on-mine); }
+.key .glass, .in.shut, .proof { --ring: var(--on-glass); }
 .chat { --ring: var(--ink); }
 
 /* ---------- the bar ---------- */
 .bar-top { position: sticky; z-index: 5; top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 56px; padding-inline: var(--side) calc(var(--side) - 14px); font-size: calc(9px + .353rem); background: var(--bg); }
-.bar-top .pill { width: auto; min-height: 44px; padding: 4px 16px; border-radius: 12px; font-size: 1em; text-decoration: none; white-space: nowrap; }
+.bar-top .pill { width: auto; min-height: 44px; padding: 4px 16px; border-radius: var(--r-in); font-size: 1em; text-decoration: none; white-space: nowrap; }
 /* The buttons of the first screen, once it has been scrolled away. */
-.later { visibility: hidden; opacity: 0; translate: 0 8px; transition: opacity .25s, translate .25s var(--quick), visibility .25s; }
+.later { visibility: hidden; opacity: 0; translate: 0 8px; transition: opacity var(--t-change), translate var(--t-change) var(--quick), visibility var(--t-change); }
 .past .later { visibility: visible; opacity: 1; translate: 0; }
-.name { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: 26px; font-size: 1.4667em; letter-spacing: -.03em; text-decoration: none; white-space: nowrap; }
+.name { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-right: 26px; font-size: 1.4667em; letter-spacing: -.03em; text-decoration: none; white-space: nowrap; }
 .name b { font-weight: 900; }
 .name svg { display: block; }
-.lang { min-height: 44px; padding: 0 14px; border-radius: 15px; font-size: 1em; font-weight: 700; white-space: nowrap; }
+.lang { min-height: 44px; padding: 0 14px; border-radius: var(--r-press); font-size: 1em; font-weight: 700; white-space: nowrap; }
 /* The links stand in the row, or, where it is too narrow for them, open from a button. */
 #links { display: flex; position: static; flex: 1; width: auto; height: auto; margin: 0; padding: 0; border: 0; overflow: visible; background: none; color: inherit; }
 #links a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
@@ -120,26 +124,26 @@ h2 + .lead { margin-top: 22px; }
 /* The opening is one movement: a trade comes out of the wall, and once it lies there, the glass goes over whoever made it,
    on the page of the record and in the claim above at the same moment. By then the claim has been read. */
 .hero { --close: 2.6s; }
-h1 .secret::after { animation: strike .55s var(--close) cubic-bezier(.7, 0, .2, 1) both; }
+h1 .secret::after { animation: strike var(--t-glass) var(--close) var(--shuts) both; }
 /* Once it lies there, nothing of the lime and of the letters shows along its edge. */
-h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) both; }
-@keyframes under { to { background: #1f1f23; color: transparent; } }
-.out .draw .bar { animation-duration: .55s; animation-delay: var(--close); }
+h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--t-glass)) both; }
+@keyframes under { to { background: var(--black); color: transparent; } }
+.out .draw .bar { animation-delay: var(--close); }
 :root.unseen .out *, :root.unseen .out *::after { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { h1 .secret::after, .out .draw .bar { animation-delay: var(--close) !important; } }
 
 /* What comes out of the wall. */
-.slot { margin: auto -44px 0 0; padding: 22px 0 28px; display: grid; grid-template-columns: minmax(8.82rem, 1fr) minmax(0, 26.6rem); gap: 28px; align-items: end; }
+.slot { margin: auto -44px 0 0; padding: 22px 0 28px; display: grid; grid-template-columns: minmax(8.82rem, 1fr) minmax(0, 26.6rem); gap: 24px; align-items: end; }
 .told { padding-bottom: 6px; }
 .told b { display: block; margin-bottom: 6px; font-size: 1.1176rem; line-height: var(--head); font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
 .told b span { display: inline-block; }
 .told small { display: block; text-wrap: balance; }
 .slips { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: end; clip-path: inset(-50px 0 -240px -60px); }
 /* The same trade twice: without its trader, and behind that as an ordinary bot leaves it. */
-.slips > .twice { grid-area: 1 / 1; width: 100%; animation: come-out 1s .7s cubic-bezier(.2, .75, .2, 1) both; transition: transform .5s; }
+.slips > .twice { grid-area: 1 / 1; width: 100%; animation: come-out 1s .7s var(--comes) both; transition: transform var(--t-glass) var(--comes); }
 /* One's own trade does not wait: whoever has just pressed the button looks for what happens. */
 .slips > :not(:only-child) { --close: 1.15s; animation-delay: .25s; }
-.slips .paper { padding-right: 40px; border-radius: 20px 0 0 20px; }
+.slips .paper { padding-right: 40px; border-radius: var(--r-card) 0 0 var(--r-card); }
 /* Both are still in the wall with their right edge. */
 .slips .twice > .paper { transform-origin: 100% 100%; }
 .slips > :not(:last-child) > .naked { visibility: hidden; }
@@ -148,109 +152,108 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .slips .paper .kv, .sametrade .kv { padding: 4px 0; }
 .sametrade { display: none; }
 .slips .paper .kv small, .sametrade .kv small { margin-left: 4px; font-size: .7647rem; font-weight: 500; color: var(--on-glass-soft); }
-.twice .paper.naked .kv small { color: #fff; }
+.twice .paper.naked .kv small { color: var(--on-naked); }
 @keyframes come-out { from { transform: translateX(103%); } }
 .told a, .guide a { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }
 .told a { margin: -12px 0; padding: 12px 0; }
 
-.in { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 32px 18px; background: var(--mine); color: #131313; transition: background .4s, color .4s; }
+.in { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 32px 18px; background: var(--mine); color: var(--on-mine); transition: background var(--t-glass), color var(--t-glass); }
 /* The wall: a coin of black glass, seen from its edge. And one that rolls over it: which coin it is, both sides can see. */
 .wall { position: absolute; z-index: 2; inset: 0 auto 0 -8px; width: 16px; }
-.wall::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 6%, #63dcff66 13%, #c4fc5066 17%, #ffd76a66 21%, #ff7f6a66 26%, transparent 34% 58%, #ff7ad066 66%, #8c7bff66 73%, #59c8ff66 80%, transparent 90%), linear-gradient(90deg, #000, #55555c 18%, #141416 42%, #2f2f34 80%, #000); }
+.wall::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--along), var(--glint)), linear-gradient(var(--across), var(--edge-on)); }
 .wall .disc { --s: clamp(76px, 8.1vw, 122px); position: absolute; z-index: 1; left: 50%; top: 47%; translate: -50% -50%; }
-.wall .disc > i, .coins .disc > i { transition: opacity .3s; }
+.wall .disc > i, .coins .disc > i { transition: opacity var(--t-change); }
 .coins .disc { position: absolute; }
 .coins .disc:first-child { --s: 96px; right: -30px; top: 13%; rotate: 16deg; }
 .coins .disc:last-child { --s: 64px; right: 6px; bottom: 7%; rotate: -12deg; }
 .in-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; width: min(25.9rem, 100%); margin-bottom: 14px; }
 .own { flex: 1; overflow-wrap: break-word; font-size: .8824rem; line-height: var(--one); font-weight: 700; text-wrap: balance; }
-.in .seg.eyes { flex: 0 1 auto; background: #131313; }
-.in .seg.eyes :focus-visible { border-radius: 100px; }
-.in .seg.eyes button[aria-pressed='false'] { color: #bdb4b5; }
-.in .seg.eyes[data-at='1']::before { background: #45454c; }
+.in .seg.eyes { flex: 0 1 auto; background: var(--black); }
+.in .seg.eyes :focus-visible { border-radius: var(--r-full); }
+.in .seg.eyes button[aria-pressed='false'] { color: var(--on-glass-soft); }
+.in .seg.eyes[data-at='1']::before { background: var(--struck) padding-box, conic-gradient(var(--turned), var(--light)) border-box var(--black); }
 .real { margin-top: 12px; text-align: center; text-wrap: balance; }
 
-.chat { position: relative; z-index: 1; flex: 1 1 0; display: flex; flex-direction: column; width: min(25.9rem, 100%); min-height: 440px; max-height: 41.2rem; border: 2px solid var(--bg); background: var(--bg); color: var(--ink); border-radius: 24px; overflow: hidden; box-shadow: 0 32px 48px -30px rgba(19, 14, 14, .55); }
-.chat-top { display: flex; align-items: center; gap: 11px; padding: 10px 8px 10px 14px; background: var(--card); }
+.chat { position: relative; z-index: 1; flex: 1 1 0; display: flex; flex-direction: column; width: min(25.9rem, 100%); min-height: 440px; max-height: 41.2rem; border: 2px solid var(--bg); background: var(--bg); color: var(--ink); border-radius: var(--r-carry); overflow: hidden; box-shadow: var(--hangs); }
+.chat-top { display: flex; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; background: var(--card); }
 .chat-top span { flex: 1; line-height: var(--one); }
 .chat-top b { font-weight: 900; letter-spacing: -.02em; }
 .chat-top small { display: block; width: fit-content; font-size: .7647rem; color: var(--grey); }
 /* Where more of it can be scrolled to, it fades out. */
-.log { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 28px 40px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(#0000, #000 var(--before) calc(100% - var(--after)), #0000); mask-image: linear-gradient(#0000, #000 var(--before) calc(100% - var(--after)), #0000); }
+.log { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-block: 28px 40px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(transparent, black var(--before) calc(100% - var(--after)), transparent); mask-image: linear-gradient(transparent, black var(--before) calc(100% - var(--after)), transparent); }
 .log.before { --before: 24px; }
 .log.after { --after: 36px; }
-.m { padding: 10px 14px; border-radius: 18px; font-size: .8824rem; line-height: var(--read); white-space: pre-wrap; }
-.m.me { align-self: flex-end; max-width: 82%; background: #131313; color: #fff; border-bottom-right-radius: 5px; }
-:root[data-theme='dark'] .in:not(.shut) .m.me { background: #f7f1f1; color: #131313; }
+.m { --tail: 6px; padding: 10px 14px; border-radius: var(--r-card); font-size: .8824rem; line-height: var(--read); white-space: pre-wrap; }
+.m.me { align-self: flex-end; max-width: 82%; background: var(--pill); color: var(--on-pill); border-bottom-right-radius: var(--tail); }
 .msg { align-self: flex-start; width: min(100%, 20.6rem); }
 .m .t i { font-style: normal; color: var(--grey); }
-.m.bot { background: var(--card); border-bottom-left-radius: 5px; width: fit-content; max-width: 100%; }
-.msg .m.bot:not(:last-child) { width: 100%; border-bottom-right-radius: 5px; }
-.m .paper { margin: 9px 0 11px; border-radius: 15px; padding: 10px 14px; font-size: .8235rem; }
+.m.bot { background: var(--card); border-bottom-left-radius: var(--tail); width: fit-content; max-width: 100%; }
+.msg .m.bot:not(:last-child) { width: 100%; border-bottom-right-radius: var(--tail); }
+.m .paper { margin: 8px 0 12px; border-radius: var(--r-press); padding: 10px 14px; font-size: .8235rem; }
 .m .paper .kv { padding: 4px 0; }
-.m .twice { --peek: 2.2353rem; margin: 9px 0 15px; }
+.m .twice { --peek: 2.2353rem; margin: 8px 0 16px; }
 .m .twice > .paper { margin: 0; padding-bottom: 0; }
 .m .twice .apart { gap: 8px; font-size: inherit; }
 @media (max-width: 340px) { .m .twice .naked .apart { font-size: .7059rem; } }
-.say { font-weight: 700; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; border-radius: 4px; }
+.say { font-weight: 700; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; border-radius: var(--r-word); }
 /* What the bot says by itself: coins and amounts lie under glass until somebody taps it. */
-.veil { display: inline-block; max-width: 100%; vertical-align: top; text-align: left; border-radius: 4px; }
+.veil { display: inline-block; max-width: 100%; vertical-align: top; text-align: left; border-radius: var(--r-word); }
 /* The same glass as everywhere else. It lies on lines of text and may not be higher than they are, so the light on its two edges is painted on. */
-.veil > span { --slab: linear-gradient(#55555d, #29292e 24%, #17171a 62%, #29292e); border-radius: 4px; background: linear-gradient(90deg, #0000 40%, #63dcff 50%, #c4fc50 57%, #ff7f6a 66%, #0000 75%) 0 8.6% / 100% 1.5px, linear-gradient(90deg, #0000 60%, #59c8ff 74%, #ff7ad0 95%) 0 91.4% / 100% 1.5px, var(--slab) 0 50% / 100% 84%; background-repeat: no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: transparent; transition: opacity .15s; }
+.veil > span { --slab: var(--cut); border-radius: var(--r-word); background: var(--lit-above) 0 8.6% / 100% 1.5px, var(--lit-below) 0 91.4% / 100% 1.5px, var(--slab) 0 50% / 100% 84%; background-repeat: no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; color: transparent; transition: opacity var(--t-press); }
 .veil > span * { color: transparent; }
 .paper .veil > span, :root[data-theme='dark'] .chat .veil > span { --slab: var(--struck); }
-.seen { outline: 0; animation: seen .35s; }
+.seen { outline: 0; animation: seen var(--t-travel); }
 @keyframes seen { from { color: transparent; } }
 /* What only some want to know. */
-.fold { margin: 9px 0 11px; border-radius: 15px; background: var(--panel); }
-.fold summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 15px; list-style: none; cursor: pointer; }
+.fold { margin: 8px 0 12px; border-radius: var(--r-press); background: var(--panel); }
+.fold summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 14px; border-radius: var(--r-press); list-style: none; cursor: pointer; }
 .fold summary::-webkit-details-marker { display: none; }
-.fold summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -4px 3px 0 0; border: solid currentColor; border-width: 0 2.2px 2.2px 0; rotate: 45deg; transition: rotate .2s; }
+.fold summary::after { content: ''; flex: none; width: 9px; height: 9px; margin: -4px 3px 0 0; border: solid currentColor; border-width: 0 2.2px 2.2px 0; rotate: 45deg; transition: rotate var(--t-change); }
 .fold[open] summary::after { rotate: 225deg; margin-top: 4px; }
 .fold > .t { display: block; padding: 0 14px 12px; }
 .keys { display: grid; gap: 4px; margin-top: 4px; }
 .keys > div { display: flex; flex-wrap: wrap; gap: 4px; }
-.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: 12px; background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; line-height: var(--one); transition: transform .15s var(--quick), opacity .2s; }
+.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: var(--r-in); background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; line-height: var(--one); transition: transform var(--t-press) var(--quick), opacity var(--t-press); }
 .keys button.go { background: var(--mine); color: var(--on-mine); min-height: 50px; font-size: .9412rem; }
 .keys button.next { background: var(--pill); color: var(--on-pill); }
-.keys button.alarm { background: var(--naked); color: #fff; }
-.keys button:active { transform: scale(.98); }
-.keys button.pressed { opacity: .45; }
-.typing { display: flex; gap: 5px; padding: 15px 16px; }
+.keys button.alarm { background: var(--naked); color: var(--on-naked); }
+.keys button:active { transform: scale(.975); }
+.keys button.pressed { opacity: var(--off); }
+.typing { display: flex; gap: 4px; padding: 15px 16px; }
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: wait 1s infinite alternate; }
 .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
-@keyframes wait { from { opacity: .25; } }
+@keyframes wait { from { opacity: var(--off); } }
 .aside { align-self: center; max-width: 88%; text-align: center; font-size: .7647rem; color: var(--grey); padding: 6px 0; }
 /* What to do next. It leads through the chat, and is gone as soon as somebody finds their own way. */
-.guide { display: flex; align-items: center; gap: 5px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
+.guide { display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
 .guide:empty { display: none; }
 .guide a { margin: -13px 0; padding: 13px 0; font-weight: inherit; }
-.chips { display: flex; gap: 6px; overflow-x: auto; scroll-padding-inline: 44px; margin-top: -4px; padding: 6px 12px 8px; scrollbar-width: none; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); }
+.chips { display: flex; gap: 8px; overflow-x: auto; scroll-padding-inline: 44px; margin-top: -4px; padding: 6px 12px 8px; scrollbar-width: none; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, black var(--before) calc(100% - var(--after)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--before) calc(100% - var(--after)), transparent); }
 .chips.before { --before: 28px; }
 .chips.after { --after: 40px; }
 .chips::-webkit-scrollbar { display: none; }
-.chips button { flex: none; min-height: 44px; padding: 0 12px; border-radius: 15px; box-shadow: inset 0 0 0 1.5px var(--panel-2); font-size: .8235rem; font-weight: 700; white-space: nowrap; }
-.chips .special { box-shadow: none; border: 1.5px dashed var(--ink); }
+.chips button { flex: none; min-height: 44px; padding: 0 12px; border-radius: var(--r-press); box-shadow: inset 0 0 0 2px var(--panel-2); font-size: .8235rem; font-weight: 700; white-space: nowrap; }
+.chips .special { box-shadow: none; border: 2px dashed var(--ink); }
 .chips .now { border: 0; box-shadow: none; background: var(--pill); color: var(--on-pill); }
-#ask { display: flex; gap: 6px; padding: 0 12px 12px; }
-#ask input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius: 15px; background: var(--card); padding: 0 16px; font-size: max(16px, .9412rem); }
+#ask { display: flex; gap: 8px; padding: 0 12px 12px; }
+#ask input { flex: 1; min-width: 0; height: 48px; border: 0; border-radius: var(--r-press); background: var(--card); padding: 0 16px; font-size: max(16px, .9412rem); }
 #ask input::placeholder { color: var(--faint); opacity: 1; }
 #ask input:focus-visible { outline: 3px solid var(--ink); outline-offset: -1px; }
-#ask button { width: 48px; height: 48px; border-radius: 15px; background: var(--pill); color: var(--on-pill); display: grid; place-items: center; }
+#ask button { width: 48px; height: 48px; border-radius: var(--r-press); background: var(--pill); color: var(--on-pill); display: grid; place-items: center; }
 
 /* What the others see of this side: every line lies under glass, and the coins have no faces. */
-.t, .chat-top small, .chat-top b { background: var(--struck) no-repeat 0 50% / 0 84%; -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: 3px; transition: background-size .5s cubic-bezier(.7, 0, .2, 1), color .1s .3s; }
-.in.shut { background: #000; color: #fff; }
+.t, .chat-top small, .chat-top b { background: var(--struck) no-repeat 0 50% / 0 84%; -webkit-box-decoration-break: clone; box-decoration-break: clone; border-radius: var(--r-word); transition: background-size var(--t-glass) var(--shuts), color var(--t-press) .3s; }
+.in.shut { background: var(--pitch); color: var(--on-glass); }
 .in.shut .coins .disc > i { opacity: 0; }
-.in.shut .seg.eyes { background: #2a2728; }
-.in.shut .chat { cursor: pointer; border-color: transparent; background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
+.in.shut .seg.eyes { background: var(--on-glass-line); }
+.in.shut .chat { cursor: pointer; border-color: transparent; background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
 .in.shut .chat-top { background: none; }
-.in.shut .chat-top > svg path { fill: #35353a; }
+.in.shut .chat-top > svg path { fill: var(--on-glass-line); }
 .in.shut .t, .in.shut .chat-top small, .in.shut .chat-top b { background-size: 100% 84%; color: transparent; }
 .in.shut .say { text-decoration: none; }
-.in.shut .m, .in.shut .keys button, .in.shut .chips button, .in.shut #ask input { background: #ffffff14; color: transparent; }
+.in.shut .m, .in.shut .keys button, .in.shut .chips button, .in.shut #ask input { background: var(--on-glass-ghost); color: transparent; }
 .in.shut .chips button { border-color: transparent; box-shadow: none; }
-.in.shut .m .paper { border-color: transparent; background: #ffffff14; color: transparent; }
+.in.shut .m .paper { border-color: transparent; background: var(--on-glass-ghost); color: transparent; }
 .in.shut .m .paper *, .in.shut .t i { color: transparent; }
 .in.shut .m .paper.naked { visibility: hidden; }
 .in.shut #ask button, .in.shut #again, .in.shut .guide { visibility: hidden; }
@@ -258,30 +261,30 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 
 /* The three colours of this page, and what each stands for: a way to the part that is about it. */
 .key { list-style: none; display: grid; grid-template-columns: 5fr 3fr 4fr; }
-.key a { display: flex; align-items: center; justify-content: space-between; gap: 14px; height: 100%; min-height: 54px; padding: 6px 24px; border-radius: 0; font-size: 1.1765rem; line-height: var(--title); font-weight: 900; letter-spacing: -.02em; text-decoration: none; }
+.key a { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 100%; min-height: 54px; padding: 6px 24px; border-radius: 0; font-size: 1.1765rem; line-height: var(--title); font-weight: 900; letter-spacing: -.02em; text-decoration: none; }
 .key a:focus-visible { outline-offset: -5px; }
-.key svg { transition: translate .2s var(--quick); }
+.key svg { transition: translate var(--t-change) var(--quick); }
 .key li:first-child a { padding-left: var(--side); }
-.key .naked { background: var(--naked); color: #fff; }
-.key .glass { background: var(--grain), var(--sheen); color: #fff; }
+.key .naked { background: var(--naked); color: var(--on-naked); }
+.key .glass { background: var(--grain), var(--sheen); color: var(--on-glass); }
 
 /* ---------- looked up by a stranger ---------- */
 /* One white field with its button inside, as wide as the two cards that answer it. */
-.find { display: flex; align-items: center; gap: 8px; margin: clamp(28px, 2.8vw, 40px) 0 12px; padding: 8px 8px 8px 22px; border-radius: 20px; background: #fff; color: #131313; scroll-margin-top: 18px; }
+.find { display: flex; align-items: center; gap: 8px; margin: clamp(28px, 2.8vw, 40px) 0 12px; padding: 8px 8px 8px 22px; border-radius: var(--r-card); background: var(--white); color: var(--black); scroll-margin-top: 18px; }
 .find:has(input:focus-visible) { outline: 3px solid var(--mine); outline-offset: 3px; }
-.field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; cursor: text; }
+.field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; cursor: text; }
 .field input { flex: 1; min-width: 0; height: 56px; padding: 0; border: 0; outline: 0; background: none; color: inherit; color-scheme: light; font-size: clamp(1rem, 1.7vw, 1.2941rem); font-weight: 700; letter-spacing: -.02em; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
-.field input::placeholder { color: #706667; font-weight: 500; opacity: 1; }
+.field input::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); font-weight: 500; opacity: 1; }
 .field input::-webkit-search-cancel-button { display: none; }
-.find .pill { width: auto; flex: none; padding-inline: 26px; border-radius: 12px; background: #131313; color: #fff; }
+.find .pill { width: auto; flex: none; padding-inline: 26px; border-radius: var(--r-in); background: var(--black); color: var(--white); }
 .oops { margin: 0 0 12px; font-weight: 700; color: var(--down); }
-.under { display: flex; justify-content: space-between; align-items: baseline; gap: 10px 48px; color: var(--grey); }
+.under { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 48px; color: var(--grey); }
 .under p { max-width: 50em; text-wrap: balance; }
 .linky { display: inline; font-weight: 700; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
 .under .linky { flex: none; padding-block: 12px; margin-block: -12px; }
 .whole { white-space: nowrap; }
 .whole svg { margin-left: .22em; vertical-align: -.08em; }
-.whose { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: clamp(28px, 2.8vw, 40px) 0 18px; }
+.whose { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: clamp(28px, 2.8vw, 40px) 0 20px; }
 .whose h3 { font-size: 1.4118rem; }
 .whose p { flex: 1 1 24rem; max-width: 72em; color: var(--grey); text-wrap: pretty; }
 .whose a { font-weight: 700; color: var(--ink); }
@@ -292,14 +295,14 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .answer .paper { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: 2 / -2; grid-template-rows: subgrid; margin: 14px 0; padding: 10px 26px; font-size: 1rem; }
 .answer .paper .kv { padding: 13px 0; align-items: baseline; }
 :lang(ko) .answer .kv > :first-child { white-space: nowrap; }
-.answer .kv + .kv { border-top: 1px solid #ffffff2e; }
-.answer .naked .kv + .kv { border-color: #ffffff59; }
+.answer .kv + .kv { border-top: 1px solid var(--on-glass-line); }
+.answer .naked .kv + .kv { border-color: var(--on-naked-line); }
 .answer .kv > :last-child span { display: block; }
 .answer .kv small { margin-right: 4px; font-weight: 500; font-size: .7647rem; color: inherit; }
 .answer .sum { font-size: 1.4118rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
 @container page (width > 56.5em) {
   .answer.hidden .kv { align-items: stretch; }
-  .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; border-radius: 6px; }
+  .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; }
 }
 .answer p { color: var(--grey); text-wrap: balance; }
 .answer p + p { margin-top: 10px; }
@@ -309,12 +312,12 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .answer.draw .kv:nth-child(4) .bar { animation-delay: .78s; }
 
 /* ---------- how well hidden ---------- */
-.panel { margin: 32px 0 14px; padding: 24px 24px 26px; border-radius: 20px; background: var(--card); }
+.panel { margin: 32px 0 16px; padding: 24px; border-radius: var(--r-card); background: var(--card); }
 .panel label { font-size: 1.1176rem; letter-spacing: -.02em; }
 .panel label b { font-weight: 900; white-space: nowrap; }
 #wait { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 6px 0 0; background: none; cursor: pointer; --at: 0; }
-#wait::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
-#wait::-moz-range-track { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
+#wait::-webkit-slider-runnable-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
+#wait::-moz-range-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
 #wait::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
 #wait::-moz-range-thumb { box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
 .ends, .line-of { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -326,17 +329,17 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .verdict .level { font-size: 2.1176rem; line-height: var(--head); margin: 2px 0 8px; }
 /* It keeps its place at the foot of the card, whatever the text above it takes. */
-.how-well { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.how-well { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .how-well small { font-size: .8235rem; font-weight: 700; white-space: nowrap; }
 .how-well .meter { flex: 1; margin: 0; }
-.how-well .meter i { transition: background .3s; }
+.how-well .meter i { transition: background var(--t-change); }
 .crowd-side { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .crowd-dots { width: min(100%, 540px); margin: 16px 0 6px; }
 .crowd-dots svg { display: block; width: 100%; overflow: visible; }
 .rings circle { fill: none; stroke: var(--ink); stroke-opacity: .2; stroke-width: .3; }
-.all circle { fill: #141417; transition: fill .35s; }
-.all .you { fill: var(--mine); stroke: #131313; transition: fill .35s, stroke .35s; }
-.hide.others .you { fill: #141417; stroke: url(#rim); }
+.all circle { fill: var(--black); transition: fill var(--t-travel); }
+.all .you { fill: var(--mine); stroke: var(--on-mine); transition: fill var(--t-travel), stroke var(--t-travel); }
+.hide.others .you { fill: var(--black); stroke: url(#rim); }
 /* What the coins are, or, when they all look alike, the question. */
 .tells { justify-items: center; max-width: 34em; text-wrap: balance; }
 .which { font-size: 1.6471rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
@@ -347,23 +350,23 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 /* On each card the piece of the app that it is about, on the app's own ground. */
 .steps { background: var(--panel); }
 .pieces { list-style: none; display: grid; grid-template: auto auto / repeat(4, minmax(0, 1fr)); gap: 0 20px; margin-top: clamp(36px, 4.4vw, 60px); }
-.pieces li { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; border-radius: 24px; background: var(--card); overflow: hidden; }
+.pieces li { display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; border-radius: var(--r-card); background: var(--card); overflow: hidden; }
 .pieces li > div { padding: 22px 20px 20px; }
-.pieces h3 { display: flex; gap: 10px; margin-bottom: 8px; }
+.pieces h3 { display: flex; gap: 8px; margin-bottom: 8px; }
 .pieces h3 i { flex: none; display: grid; place-items: center; width: 1.647rem; height: 1.647rem; margin-top: -1px; border-radius: 50%; background: var(--pill); color: var(--on-pill); font-size: .8235rem; letter-spacing: 0; }
 .pieces p { font-size: .9412rem; color: var(--grey); }
 /* The picture comes first: that is what somebody sees who only passes by. */
 .pieces picture { order: -1; display: grid; align-content: center; padding: 14px 6px 12px; background: var(--bg); aspect-ratio: 340 / 384; }
 .pieces img { display: block; width: 100%; height: auto; }
 /* The last one is black by day as well, and so is what lies around it. */
-.pieces li:last-child picture { background: #0c0c0d; }
+.pieces li:last-child picture { background: var(--black); }
 
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
 .who { overflow-x: clip; }
 .keeps { max-width: 68ch; margin: 28px 4px 0; font-size: .9412rem; line-height: var(--wide); color: var(--grey); }
 .keeps b { color: var(--ink); }
-table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: 20px; background: var(--card); text-align: left; }
+table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: var(--r-card); background: var(--card); text-align: left; }
 th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflow-wrap: break-word; text-wrap: balance; }
 tr > :first-child { padding-left: 26px; }
 tbody tr > * { border-top: 1px solid var(--line); }
@@ -371,89 +374,89 @@ thead th { padding-block: 18px 12px; font-size: .8235rem; font-weight: 700; colo
 tbody th { font-size: 1.1765rem; font-weight: 900; letter-spacing: -.02em; }
 tr > :first-child small { display: none; }
 td:last-child { font-weight: 700; white-space: nowrap; }
-td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
+td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word); }
 .cards { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; margin-top: clamp(32px, 3.4vw, 48px); }
-.cards > * { padding: 26px; border-radius: 20px; }
-.proof { display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 2px solid transparent; color: var(--on-glass-soft); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.proof h3 { font-size: 1.7647rem; color: #fff; }
+.cards > * { padding: 26px; border-radius: var(--r-card); }
+.proof { display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 2px solid transparent; color: var(--on-glass-soft); background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
+.proof h3 { font-size: 1.7647rem; color: var(--on-glass); }
 .proof p { text-wrap: pretty; }
 .proof p:last-child { display: flex; flex-wrap: wrap; gap: 0 24px; margin: auto 0 -10px; }
-.proof a { font-weight: 700; color: #fff; }
-.proof p:last-child a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; }
-.cases { background: var(--naked); color: #fff; }
+.proof a { font-weight: 700; color: var(--on-glass); }
+.proof p:last-child a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
+.cases { background: var(--naked); color: var(--on-naked); }
 .cases dl { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 22px 0 20px; }
 .cases dt { font-size: clamp(1.8rem, 3.6vw, 3.1rem); line-height: 1; font-weight: 900; letter-spacing: -.04em; margin-bottom: 8px; white-space: nowrap; }
 .cases dd, .cases p { font-size: .9412rem; }
 
 /* ---------- the bot speaks first ---------- */
-.first { background: var(--mine); color: #131313; --pill: #131313; --on-pill: #fff; }
+.first { background: var(--mine); color: var(--on-mine); --pill: var(--on-mine); --on-pill: var(--white); }
 .first .split { align-items: end; }
 .first .says { align-self: center; padding-bottom: clamp(48px, 6vw, 88px); }
 .first .lead { max-width: 29em; }
 .first .pill { width: auto; margin: 26px 0 18px; padding-inline: 24px; }
 .first .says .small { max-width: 34em; text-wrap: pretty; }
 /* A locked phone at night, black glass all over. It stands behind the shelf, whose edge cuts it off. */
-.phone { justify-self: center; width: min(23.77rem, 100%); padding: 9px 9px 0; border: 2px solid transparent; border-bottom: 0; border-radius: 60px 60px 0 0; background: linear-gradient(#09090a, #09090a) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.phone > div { padding: 22px 11px 26px; border-radius: 49px 49px 0 0; background: var(--grain), radial-gradient(70% 34% at 86% 0, #6fa19f 0, #245058 34%, #2c2450 62%, #0b0b0c 100%), #0b0b0c; }
-.clock { display: grid; justify-items: center; gap: 2px; margin-bottom: 20px; color: #fff; }
+.phone { --case: 60px; justify-self: center; width: min(23.77rem, 100%); padding: 9px 9px 0; border: 2px solid transparent; border-bottom: 0; border-radius: var(--case) var(--case) 0 0; background: linear-gradient(var(--black), var(--black)) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
+.phone > div { padding: 22px 11px 26px; border-radius: calc(var(--case) - 11px) calc(var(--case) - 11px) 0 0; background: var(--grain), radial-gradient(70% 34% at 86% 0, var(--dawn-2) 0, var(--dawn-3) 34%, var(--dawn-4) 62%, var(--black) 100%), var(--black); }
+.clock { display: grid; justify-items: center; gap: 2px; margin-bottom: 20px; color: var(--on-glass); }
 .clock time { font-size: min(21vw, 5rem); line-height: 1; font-weight: 700; letter-spacing: -.04em; white-space: nowrap; }
 .notes { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.notes li { padding: 12px 16px 13px; border-radius: 22px; background: #f7f1f1; }
+.notes li { padding: 12px 16px 13px; border-radius: var(--r-card); background: color-mix(in srgb, var(--white) 92%, transparent); }
 /* The one that woke the phone. */
-.notes li:first-child { margin-inline: -44px; padding: 16px 20px 17px; background: #fff; box-shadow: 0 22px 34px -20px rgba(8, 8, 10, .75); }
+.notes li:first-child { margin-inline: -44px; padding: 16px 20px 17px; border-radius: var(--r-carry); background: var(--white); box-shadow: var(--hangs); }
 .notes p { white-space: pre-wrap; font-size: .8824rem; line-height: var(--read); }
 .notes li:first-child p { font-size: 1rem; }
 /* It comes when one gets there. */
-.notes.draw li:first-child { animation: arrives .5s .35s cubic-bezier(.2, .9, .3, 1) both; }
+.notes.draw li:first-child { animation: arrives var(--t-travel) .35s var(--comes) both; }
 @keyframes arrives { from { opacity: 0; transform: scale(.86); } }
-.who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 7px; font-size: .7647rem; font-weight: 700; color: #635a5b; margin-bottom: 5px; white-space: nowrap; }
+.who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; font-size: .7647rem; font-weight: 700; color: color-mix(in srgb, currentColor 70%, transparent); margin-bottom: 4px; white-space: nowrap; }
 .who-says time { margin-left: auto; font-variant-numeric: tabular-nums; }
-.shelf { padding-top: 34px; border-top: 2px solid #131313; }
+.shelf { padding-top: 34px; border-top: 2px solid var(--on-mine); }
 .shelf h3 { font-size: clamp(1.7rem, 3.2vw, 2.7rem); letter-spacing: -.04em; line-height: var(--huge); }
-.shelf summary { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 48px; margin: 22px auto 0; padding: 4px 22px 4px 26px; border-radius: 15px; background: #ffffff70; font-weight: 700; list-style: none; cursor: pointer; }
+.shelf summary { display: flex; align-items: center; justify-content: center; gap: 4px; width: fit-content; min-height: 48px; margin: 22px auto 0; padding: 4px 22px 4px 26px; border-radius: var(--r-press); background: color-mix(in srgb, var(--white) 45%, transparent); font-weight: 700; list-style: none; cursor: pointer; }
 .shelf summary::-webkit-details-marker { display: none; }
 /* All of them take the place of the first few, and nobody has to fold them up again. */
 .shelf details[open] summary, .shelf:has(details[open]) .few { display: none; }
 .row { margin-top: 30px; }
-.row h4 { font-size: 1.0588rem; letter-spacing: -.02em; padding-bottom: 12px; border-bottom: 1.5px solid #131313; }
+.row h4 { font-size: 1.0588rem; letter-spacing: -.02em; padding-bottom: 12px; border-bottom: 1px solid var(--on-mine); }
 .row > div { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px 0; margin-inline: -16px; padding: 14px 0; }
-.row button { display: grid; justify-items: center; align-content: start; gap: 10px; padding: 4px 2px; border-radius: 15px; font-size: .7647rem; line-height: var(--one); font-weight: 700; text-align: center; overflow-wrap: normal; }
+.row button { display: grid; justify-items: center; align-content: start; gap: 8px; padding: 4px 2px; border-radius: var(--r-press); font-size: .7647rem; line-height: var(--one); font-weight: 700; text-align: center; overflow-wrap: normal; }
 .row button span:last-child { max-width: 5.18rem; }
 .few { margin-top: 20px; }
 .first .few > div { grid-template-columns: repeat(8, 1fr); }
 .few .disc { --s: clamp(60px, 6.6vw, 88px); }
 .few button { font-size: .8824rem; }
 .few button span:last-child { max-width: 5.89rem; }
-.row .disc { --s: clamp(56px, 5.4vw, 72px); transition: transform .25s cubic-bezier(.2, 1.4, .4, 1); }
+.row .disc { --s: clamp(56px, 5.4vw, 72px); transition: transform var(--t-change) var(--springs); }
 @media (hover: hover) { .row button:hover .disc { transform: translateY(-5px) rotate(-8deg); } }
 
 /* ---------- limits and questions ---------- */
 /* Red once more is what lies open. Here it is what stays open even with this bot. */
-.limits { background: var(--naked); color: #fff; }
+.limits { background: var(--naked); color: var(--on-naked); }
 .limits .lead { color: var(--on-naked-soft); }
 /* Only this is as large as the claim. */
 .limits h2 { font-size: clamp(2.6rem, 5.6vw, 6.2rem); line-height: var(--huge); }
 /* Above what everybody can see, below who sees more than that. */
 .limits dl { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: clamp(36px, 4.4vw, 60px); padding: 1px 0 0 1px; }
-.limits dl div { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 248px; margin: -1px 0 0 -1px; padding: 22px 22px 24px; border: 1px solid #ffffff99; border-radius: 15px; }
+.limits dl div { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; min-height: 248px; margin: -1px 0 0 -1px; padding: 22px 22px 24px; border: 1px solid var(--on-naked-line); border-radius: var(--r-card); }
 .limits dt { font-size: 1.6471rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; text-wrap: balance; }
 .limits dd { font-size: .9412rem; color: var(--on-naked-soft); }
 .questions .split { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 .questions .split > :first-child { position: sticky; top: 96px; align-self: start; }
 .questions .disc { --s: 132px; margin-top: 34px; rotate: -10deg; }
 .questions .disc > i { font: 900 76px/1 'Nata Sans', sans-serif; }
-.questions details { border-top: 1.5px solid var(--panel-2); }
-.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1.5px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; }
+.questions details { border-top: 1px solid var(--panel-2); }
+.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; }
 .else + .else { border-top: 0; }
 .questions summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; cursor: pointer; list-style: none; }
 .questions summary::-webkit-details-marker { display: none; }
-.questions summary svg { transition: transform .25s var(--quick); }
+.questions summary svg { transition: transform var(--t-change) var(--quick); }
 .questions details[open] summary svg { transform: rotate(45deg); }
 .questions details p { color: var(--grey); padding: 0 52px 22px 0; max-width: 42em; text-wrap: pretty; }
 .questions p a { font-weight: 700; color: var(--ink); }
 
 /* ---------- the end ---------- */
-.end { position: relative; padding: clamp(64px, 8vw, 112px) 0 32px; overflow: hidden; background: var(--grain), radial-gradient(58% 90% at 92% 4%, #b9d6d1 0, #6fa19f 16%, #245058 34%, #2c2450 50%, #10090f 66%, transparent 78%), #060707; }
+.end { position: relative; padding: clamp(64px, 8vw, 112px) 0 32px; overflow: hidden; background: var(--grain), radial-gradient(58% 90% at 92% 4%, var(--dawn-1) 0, var(--dawn-2) 16%, var(--dawn-3) 34%, var(--dawn-4) 50%, var(--dawn-5) 66%, transparent 78%), var(--pitch); }
 /* Where there is room, its few words stand at the foot, as large as the page is wide. */
 .end .wrap { display: flex; flex-direction: column; }
 .end h2 { margin: clamp(28px, 4vw, 56px) 0 clamp(28px, 4vw, 52px) -.05em; font-size: min(11.6vw, 10.2rem); line-height: var(--huge); }
@@ -512,7 +515,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   @supports selector(:popover-open) {
     #menu { display: grid; }
     #links:not(:popover-open) { display: none; }
-    #links { position: fixed; inset: var(--y, 60px) 16px auto auto; flex-direction: column; min-width: 236px; padding: 8px; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: 0 18px 44px -12px rgba(19, 14, 14, .5); }
+    #links { position: fixed; inset: var(--y, 60px) 16px auto auto; flex-direction: column; min-width: 236px; padding: 8px; border-radius: var(--r-card); background: var(--card); color: var(--ink); box-shadow: var(--hangs); }
     #links a { min-height: 48px; font-size: 1rem; }
   }
   /* A browser that cannot open them from a button has them in a row of their own. */
@@ -549,7 +552,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   /* Here the wall lies flat, and the record comes down out of it. */
   .slips { justify-items: center; clip-path: inset(0 -40px -240px); }
   .slips > .twice { width: min(23.55rem, 100%); animation-name: come-down; }
-  .slips .paper { padding: 20px 16px 0; border-radius: 0 0 20px 20px; }
+  .slips .paper { padding: 20px 16px 0; border-radius: 0 0 var(--r-card) var(--r-card); }
   .slips .twice > .paper { transform-origin: 50% 100%; }
   /* The proof stands right below the claim. What comes out of the wall comes once somebody has traded. */
   .sametrade { display: grid; gap: 12px; justify-items: center; margin: 22px 0 6px; }
@@ -560,7 +563,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   .wall { inset: auto 0 -6px; width: auto; height: 12px; }
   /* With nothing below it to come out of it, it lies on nothing. */
   :root:not(:has(#outnote a)) .wall { bottom: 0; }
-  .wall::after { background: linear-gradient(90deg, transparent 6%, #63dcff66 13%, #c4fc5066 17%, #ffd76a66 21%, #ff7f6a66 26%, transparent 34% 58%, #ff7ad066 66%, #8c7bff66 73%, #59c8ff66 80%, transparent 90%), linear-gradient(#000, #55555c 18%, #141416 42%, #2f2f34 80%, #000); }
+  .wall { --along: 90deg; --across: 180deg; }
   .wall .disc { display: none; }
   .in { padding: 16px 16px 24px; }
   /* With the switch above it, it fills the window below the bar. */
@@ -601,7 +604,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   #page > * { --edge: max(20px, var(--camera)); }
   .bar-top .more { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
   .lead { font-size: 1.0588rem; }
-  .ways .pill { flex: 1; padding-inline: 10px; gap: 6px; }
+  .ways .pill { flex: 1; padding-inline: 10px; gap: 4px; }
   .coins { display: none; }
   /* The window of a phone's browser ends at about 660 pixels. The ways in stand above that line, and what has to be read below it. */
   .say-it { display: flex; flex-direction: column; }
@@ -612,8 +615,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   /* The part they lead to first is right below. */
   .key { display: none; }
   /* The button stands below, so that more of an address can be read. */
-  .find { flex-direction: column; align-items: stretch; gap: 6px; padding: 7px; }
-  .field { padding-inline: 10px; gap: 10px; }
+  .find { flex-direction: column; align-items: stretch; gap: 4px; padding: 8px; }
+  .field { padding-inline: 10px; gap: 8px; }
   .field input { height: 50px; }
   .find .pill { min-height: 50px; }
   .facts { min-height: 2lh; }
@@ -623,16 +626,16 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   .panel { padding: 18px 16px 20px; }
   .verdict .level { font-size: min(1.6471rem, 11vw); }
   .line-of { flex-wrap: wrap; }
-  .cases dl { grid-template-columns: 1fr; gap: 18px; }
+  .cases dl { grid-template-columns: 1fr; gap: 16px; }
   .row > div, .first .few > div { grid-template-columns: repeat(4, 1fr); }
   .row .disc { --s: 64px; }
   .row button span:last-child { max-width: 4.94rem; }
-  .phone { width: calc(100% - 28px); padding: 8px 8px 0; border-radius: 52px 52px 0 0; }
-  .phone > div { padding-inline: 9px; border-radius: 42px 42px 0 0; }
+  .phone { --case: 52px; width: calc(100% - 28px); }
+  .phone > div { padding-inline: 9px; }
   .notes li:first-child { margin-inline: -34px; padding: 14px 16px 15px; }
   .first .pill { width: 100%; padding-inline: 12px; }
   .limits dl { grid-template-columns: minmax(0, 1fr); }
-  .limits dl div { min-height: 0; gap: 10px; padding: 18px 18px 20px; }
+  .limits dl div { min-height: 0; gap: 8px; padding: 18px 18px 20px; }
   .limits dt { font-size: 1.4118rem; }
   .fine p + p { flex-wrap: wrap; }
 }
@@ -641,7 +644,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: 8px; }
   .name { gap: 8px; font-size: 1.2667em; }
   .name svg { width: 30px; height: 30px; }
   .lang { padding: 0 8px; }
-  .in-top { flex-direction: column; align-items: stretch; gap: 10px; }
+  .in-top { flex-direction: column; align-items: stretch; gap: 8px; }
   .keys button { padding-inline: 2px; font-size: .7647rem; letter-spacing: -.03em; }
   h2 { font-size: 1.7rem; }
   .phone { width: 100%; }

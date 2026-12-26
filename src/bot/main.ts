@@ -1,7 +1,7 @@
 // Starts the bot: Telegram on one side, the conversation engine on the other. What can be set is
 // listed in settings.ts.
 import { existsSync } from 'node:fs';
-import { type RequestListener, createServer } from 'node:http';
+import type { RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { Hex } from 'viem';
@@ -21,7 +21,7 @@ import { Post } from './post.js';
 import { Pulse } from './pulse.js';
 import { renewal } from './renew.js';
 import { initSdkNode } from './sdk-node.js';
-import { phoneServer, startingUp } from './server.js';
+import { phoneServer, startingUp, webServer } from './server.js';
 import { readSettings } from './settings.js';
 import { Sealer, Store } from './store.js';
 import { createBot, setProfile } from './telegram.js';
@@ -78,8 +78,8 @@ for (const order of ['SIGTERM', 'SIGINT']) process.once(order, () => void finish
 // The web server comes first: it also tells the host that all is well, and a host may keep the old
 // copy of the bot running until it hears that from the new one.
 let answer: RequestListener = startingUp(inBuild(''));
-const web = createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, (req, res) => answer(req, res));
-await new Promise<void>((ok, no) => web.once('error', no).listen(port, ok)).catch((e) => stopHere(e.code === 'EADDRINUSE' ? `PORT ${port} is in use by another program.` : `No web server on PORT ${port}: ${e.message}`));
+const web = webServer((req, res) => answer(req, res));
+await new Promise<void>((ok, no) => web.once('error', no).listen(port, ok)).catch((e: NodeJS.ErrnoException) => stopHere(e.code === 'EADDRINUSE' ? `PORT ${port} is in use by another program.` : `No web server on PORT ${port}: ${e.message}`));
 console.log(`web server on :${(web.address() as AddressInfo).port}`);
 
 // The old copy is still at its last messages, and writes down what it learned from them. Only then

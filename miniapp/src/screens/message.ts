@@ -2,7 +2,7 @@
 // failed, a phone without the key. And the log, for when something has to be looked into.
 import { botName } from '../bot';
 import { diagnostics } from '../log';
-import { type Page, type Screen, copyText, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { type Page, copyText, needsArrow, redraw, restart, sheet, show } from '../nav';
 import { state, t } from '../state';
 import { closeApp, inTelegram } from '../telegram';
 import { explain } from '../trouble';
@@ -16,7 +16,7 @@ export interface Way {
   go: () => unknown;
 }
 
-export interface Message {
+interface Message {
   head: string;
   /** HTML, one line in bold: what counts most. */
   lead?: string;
@@ -33,7 +33,7 @@ export interface Message {
   open?: (page: Page) => void;
 }
 
-export const message = (m: Message): Screen => () => {
+export const message = (m: Message) => (): void => {
   const page = show(`${topRow({ back: needsArrow() })}<div class="word">${sign(...m.mark)}
     <h1>${m.head}</h1>${m.lead ? `<p class="lead num">${m.lead}</p>` : ''}<p class="sub">${sentences(m.sub)}</p>${m.more ?? ''}${m.log ? `<button data-do="log" class="link">${t().failed.log}</button>` : ''}</div>
     <div class="foot">${m.ways.map((x, i) => pill(x.id, x.text, x.kind ?? (i === 0 ? 'main' : 'bare'))).join('')}</div>`, 'saying');
@@ -43,7 +43,7 @@ export const message = (m: Message): Screen => () => {
 };
 
 /** Something went wrong before there was anything to show: why, and once more. `out`: the other way on. */
-export const broken = (e: unknown, out: Way): Screen =>
+export const broken = (e: unknown, out: Way): (() => void) =>
   message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, out], log: true });
 
 /** Out of something that began in the chat: back there. From a browser that takes the name of the bot, and without a bot there is no chat behind the page. */

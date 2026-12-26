@@ -1,0 +1,6 @@
+{
+  // What a test or a script reads from a list that it has written itself is there.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "noUncheckedIndexedAccess": false },
+  "include": ["."]
+}

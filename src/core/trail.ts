@@ -41,10 +41,10 @@ export function recent(steps: Step[], keep = KEEP): Step[] {
   const all = [...steps].sort((a, b) => a.at - b.at);
   const kept = all.slice(-keep);
   // How well a trade is hidden is judged from the last money that came in, however long ago that was.
-  const from = kept.some((s) => s.kind === 'in') ? -1 : all.findLastIndex((s) => s.kind === 'in');
-  if (from < 0) return kept;
-  const forgotten = all.slice(from + 1, 1 - keep).reduce((n, s) => n + recordsOf(s), all[from].gone ?? 0);
-  return [{ ...all[from], ...(forgotten && { gone: forgotten }) }, ...kept.slice(1)];
+  const last = kept.some((s) => s.kind === 'in') ? undefined : all.findLast((s) => s.kind === 'in');
+  if (!last) return kept;
+  const forgotten = all.slice(all.indexOf(last) + 1, 1 - keep).reduce((n, s) => n + recordsOf(s), last.gone ?? 0);
+  return [{ ...last, ...(forgotten && { gone: forgotten }) }, ...kept.slice(1)];
 }
 
 /** Takes in more steps. One that the trail knows already, perhaps only by half, is replaced. */
@@ -60,7 +60,7 @@ export function remember(trail: Step[] | undefined, ...steps: Step[]): Step[] {
  */
 export function missingIn(trail: Step[], steps: Step[]): Step[] {
   const known = new Map(trail.map((s) => [s.hash, s]));
-  const since = trail.length < KEEP ? -Infinity : trail[1].at;
+  const since = (trail.length < KEEP ? undefined : trail[1]?.at) ?? -Infinity;
   const half = (s: Step, before: Step) => (s.paid && !before.paid) || (s.got && !before.got);
   return steps.filter((s) => s.at > since && (!known.has(s.hash) || half(s, known.get(s.hash)!)));
 }
@@ -108,11 +108,12 @@ export function othersHad(marks: Mark[], symbol: string, at: number, own: Step[]
   const told = marks.filter((m) => m.there?.[symbol] !== undefined);
   // The one before and the one after know it best, and the one that says less is believed.
   const rests = [told.findLast((m) => m.at <= at), told.find((m) => m.at >= at)].flatMap((m) => {
-    if (!m) return [];
+    const all = m?.there?.[symbol];
+    if (!m || all === undefined) return [];
     // A step that may lie just before or just after the mark is counted the way that leaves less to the others.
     const since = own.filter((s) => s.at - LAG > m.at || (s.at > m.at && change(s, symbol) < 0));
     const mine = have - addedUp(since)(symbol);
-    const rest = m.there![symbol] - mine;
+    const rest = all - mine;
     // There cannot lie less than one's own. Whoever says so is mistaken, and then nothing is known.
     return rest < -0.01 * mine ? [] : [Math.max(0, rest)];
   });
@@ -183,7 +184,7 @@ function linksOf(s: Step, before: Step[], others: Others, had: Rest): Link[] {
   return found;
 }
 
-export interface Trail {
+interface Trail {
   /** The step in question. */
   asked: Step;
   level: Level;
@@ -217,14 +218,15 @@ export function follow(steps: Step[], asked: Step, others: Others, had: Rest = (
   /** The shortest way to an address with at most so many guesses among its links. More than one guess is no way. */
   const wayWith = (guesses: number): Link[] | undefined => {
     const ways: Array<{ s: Step; left: number; way: Link[] }> = [{ s: asked, left: guesses, way: [] }];
-    const been = [new Set<Step>(), new Set<Step>()];
-    been[guesses].add(asked);
+    /** Each step, and with how many guesses left one has been there. */
+    const been = new Set([`${steps.indexOf(asked)} ${guesses}`]);
     for (const { s, left, way } of ways) {
       if (s !== asked && names(s)) return way;
       for (const l of at.get(s)!) {
         const [next, rest] = [beyond(l, s), left - { easy: 0, possible: 1, hard: 2 }[l.tie.level]];
-        if (rest < 0 || been[rest].has(next)) continue;
-        been[rest].add(next);
+        const there = `${steps.indexOf(next)} ${rest}`;
+        if (rest < 0 || been.has(there)) continue;
+        been.add(there);
         ways.push({ s: next, left: rest, way: [...way, l] });
       }
     }
@@ -247,7 +249,7 @@ export function follow(steps: Step[], asked: Step, others: Others, had: Rest = (
   if (guess) return verdict('possible', guess);
   // Only the crowd stands between. Of all steps that are as good as this one, the least hidden counts.
   const company = [...easyFrom([asked])].flatMap((s) => at.get(s)!).filter((l) => l.tie.clue === 'crowd');
-  const least = company.sort((a, b) => a.tie.others! - b.tie.others!)[0];
+  const [least] = company.sort((a, b) => a.tie.others! - b.tie.others!);
   return least ? verdict('hard', [least]) : verdict('possible', []);
 }
 

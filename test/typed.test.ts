@@ -83,6 +83,10 @@ describe('an amount', () => {
     // So small that four decimals would show nothing.
     a.set(units('0.0000123456'));
     expect([a.text, a.units]).toEqual(['0.0000123456', units('0.0000123456')]);
+    // What is wiped away is gone, and not only from sight.
+    a.set(have, true);
+    a.clear();
+    expect([a.text, a.units, a.all, a.odd]).toEqual(['', 0n, false, false]);
   });
 
   it('is a number that somebody could have typed, except for "all"', () => {

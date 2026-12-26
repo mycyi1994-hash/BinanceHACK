@@ -79,7 +79,7 @@ export class Amount {
     try {
       const text = exactUnits(parseAmount(said, this.token.decimals), this.token.decimals);
       // Too long to be shown in full. Decimals can be cut off; a number cannot lose its last digits.
-      if (text.split('.')[0].length > MAX_LENGTH) throw new Error('too long');
+      if (text.replace(/\..*/, '').length > MAX_LENGTH) throw new Error('too long');
       this.text = text.slice(0, MAX_LENGTH).replace(/\.$/, '');
       this.odd = false;
     } catch {

@@ -22,7 +22,7 @@
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-export interface BotSettings {
+interface BotSettings {
   token: string;
   mode: 'practice' | 'live';
   appUrl?: string;

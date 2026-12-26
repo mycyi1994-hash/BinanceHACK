@@ -1,7 +1,7 @@
 // AnomaPay's public settings (GET /configuration/all) and the token list on BNB Chain.
 import snapshot from './anomapay-config.snapshot.json' with { type: 'json' };
 
-export type TokenKind = 'token' | 'vault' | 'bstock' | 'stock';
+type TokenKind = 'token' | 'vault' | 'bstock' | 'stock';
 
 export interface TokenInfo {
   symbol: string;
@@ -218,7 +218,7 @@ export function findToken(chain: ChainSettings, query: string): TokenInfo | unde
   return (
     bySymbol(q) ??
     bySymbol(`$${q}`) ??
-    (Object.hasOwn(ALIASES, q) ? bySymbol(ALIASES[q]) : undefined) ??
+    bySymbol((Object.hasOwn(ALIASES, q) && ALIASES[q]) || '') ??
     chain.tokens.find((t) => t.address.toLowerCase() === q) ??
     chain.tokens.find((t) => t.name.toLowerCase() === q)
   );
@@ -226,10 +226,9 @@ export function findToken(chain: ChainSettings, query: string): TokenInfo | unde
 
 /** Turns "12.5" into the token's smallest unit without floating point. */
 export function toUnits(amount: string, decimals: number): bigint {
-  const m = /^(\d+)(?:\.(\d+))?$/.exec(amount);
-  if (!m) throw new Error(`Not a plain number: "${amount}"`);
-  const frac = (m[2] ?? '').slice(0, decimals).padEnd(decimals, '0');
-  return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt(frac || '0');
+  const [, whole, fraction = ''] = /^(\d+)(?:\.(\d+))?$/.exec(amount) ?? [];
+  if (!whole) throw new Error(`Not a plain number: "${amount}"`);
+  return BigInt(whole + fraction.slice(0, decimals).padEnd(decimals, '0'));
 }
 
 /**

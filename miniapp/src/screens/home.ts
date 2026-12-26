@@ -300,7 +300,7 @@ export function home(): void {
   const headOf = (x: Element): string => {
     const told = x.cloneNode(true) as Element;
     if (discreet()) told.querySelectorAll('.slide > span').forEach((amount) => amount.remove());
-    return told.textContent!.replace(/\s+/g, ' ').split(' ·')[0].trim();
+    return told.textContent!.replace(/\s+/g, ' ').replace(/ ·.*/, '').trim();
   };
   let veiled = discreet();
   const tell = (l?: Look) => {
@@ -542,7 +542,7 @@ export function home(): void {
     if (j?.end === ended) return tick();
     ended = j?.end;
     if (j?.end?.ok) {
-      toast(`${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}`);
+      toast(`${icon('check', 18, true)} ${t().receipt.toast(saidOf(j.what))}`);
       clearJob();
       void refresh(0);
     }

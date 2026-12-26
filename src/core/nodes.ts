@@ -9,7 +9,7 @@ export const ADDRESS_NODES = ['https://bsc-rpc.publicnode.com', 'https://bsc-dat
 /** Asked about addresses too, and only by the web page: it keeps every block there ever was, so it also knows what lay somewhere at any time. */
 export const PAST_NODE = 'https://bnb-mainnet.g.alchemy.com/public';
 /** Asked about trades, how many of them there are, and how much lies in AnomaPay in all. They keep old transactions too and take questions from a web page. */
-export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'];
+export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'] as const;
 
 export interface Question {
   method: string;

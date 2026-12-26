@@ -9,9 +9,8 @@ import { Engine, type Reply } from '../src/bot/engine.js';
 import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { type ServerOptions, createPhoneServer } from '../src/bot/server.js';
+import { type ServerOptions, phoneServer, webServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { signInitData, signLogin } from '../src/bot/telegram-auth.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
@@ -22,6 +21,7 @@ import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { bought } from './bought.js';
 import { chatOf } from './played-chat.js';
 import { signed } from './played-phone.js';
+import { signInitData, signLogin } from './telegram-signs.js';
 import { receipt, told } from './told.js';
 
 const BOT_TOKEN = '123456:TEST-TOKEN';
@@ -57,7 +57,7 @@ describe('the server behind the phone screens', () => {
     payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
     limiter: new Limiter(MOST, 3_600_000),
   };
-  const server = createPhoneServer(options);
+  const server = webServer(phoneServer(options));
   let base = '';
   const as = (userId: number, language_code = 'en', signedAt = Date.now()) => ({ 'x-telegram-init-data': signInitData({ id: userId, language_code }, BOT_TOKEN, Math.floor(signedAt / 1000)), 'content-type': 'application/json' });
   const call = async (userId: number, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -473,6 +473,8 @@ describe('the server behind the phone screens', () => {
     expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 60 })).status).toBe(409);
     expect((await call(73, 'practice', { do: 'steal' })).status).toBe(400);
     expect((await call(73, 'me')).body.practice.trail.map((s: any) => s.kind)).toEqual(['in', 'trade', 'out']);
+    // What others would see of a payment hangs on where it went. It says so itself, or it is taken for one that nobody sees.
+    expect((await call(73, 'practice', { do: 'send', symbol: 'USDT', amount: 5 })).body.practice.trail.filter((s: any) => s.kind === 'out').map((s: any) => s.open)).toEqual([true, false]);
   });
 
   it('hands everybody the same count of hidden records, and looks a trade up only for whose it is, when they ask', async () => {
@@ -634,7 +636,7 @@ describe('the server behind the phone screens', () => {
 
   /** The same server with something changed, for as long as `use` needs it. */
   const with_ = async (change: Partial<ServerOptions>, use: (base: string) => Promise<void>) => {
-    const other = createPhoneServer({ ...options, ...change });
+    const other = webServer(phoneServer({ ...options, ...change }));
     await new Promise<void>((ok) => other.listen(0, ok));
     try {
       await use(`http://127.0.0.1:${(other.address() as AddressInfo).port}`);
@@ -803,7 +805,7 @@ describe('the server behind the phone screens', () => {
     expect((await fetch(`${base}/api/gas`, { method: 'POST', body: '{}' })).status).toBe(401);
     expect(gasAsked).toHaveLength(2);
 
-    const plain = createPhoneServer({ ...options, payGas: undefined });
+    const plain = webServer(phoneServer({ ...options, payGas: undefined }));
     await new Promise<void>((ok) => plain.listen(0, ok));
     const at = `http://127.0.0.1:${(plain.address() as AddressInfo).port}/api`;
     expect(await (await fetch(`${at}/me`, { headers: as(91) })).json()).toMatchObject({ paysGas: false });
@@ -848,10 +850,10 @@ describe('what the phone does with an order from the chat', () => {
     const w = await chatOf();
     const said: Reply[] = [];
     const trouble: string[] = [];
-    const server = createPhoneServer({
+    const server = webServer(phoneServer({
       engine: w.engine, store: w.store, botToken: BOT_TOKEN, mode: 'live', staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
       tell: (_, replies) => void said.push(...replies), onTrouble: (what) => void trouble.push(what),
-    });
+    }));
     await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
     onTestFinished(() => void server.close());
     const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/order`;

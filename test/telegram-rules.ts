@@ -34,6 +34,7 @@ export function refusedBy({ text, buttons = [] }: Pick<Reply, 'text' | 'buttons'
   if (all.length > 100) return `too many buttons: ${all.length}`;
   for (const b of all) {
     if (!b.text.trim()) return 'a button without a text';
+    if ([b.webApp, b.url, b.data].filter((x) => x !== undefined).length !== 1) return `a button has to do one thing and no more: ${b.text}`;
     if (b.webApp !== undefined && !/^https:\/\/\S+$/.test(b.webApp)) return `no address for a web app: ${b.webApp}`;
     if (b.url !== undefined && !/^(https?|tg):\/\/\S+$/.test(b.url)) return `no address for a button: ${b.url}`;
     if (b.data !== undefined && (!b.data || Buffer.byteLength(b.data) > 64)) return `a button may send 64 bytes: ${b.data}`;

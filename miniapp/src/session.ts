@@ -298,7 +298,7 @@ export function otherWatched(): string | undefined {
 }
 
 /** `none`: there is no bot to tell. `other`: it watches another account already, see `otherWatched`. */
-export type Link = 'none' | 'linked' | 'other';
+type Link = 'none' | 'linked' | 'other';
 
 /**
  * In the phone's browser this page may have been opened by somebody else's link, and it would show the account to that

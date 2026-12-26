@@ -158,7 +158,7 @@ function howMuch(to: To, symbol: string): Screen {
     const page = show(
       `${top()}${entryHtml(entry, {
         title: w.gets,
-        token: many ? `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16, 2.6)}</button>` : tokenOf(c),
+        token: many ? `<button id="pick" class="token" aria-haspopup="dialog">${disc(c, 's')}<span>${label(c)}</span>${icon('dn', 16)}</button>` : tokenOf(c),
         next: w.check,
         nothing: { text: '', act: '' },
       })}`,

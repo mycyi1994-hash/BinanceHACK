@@ -16,7 +16,7 @@ export const words = (first = false): Screen => () => {
   const w = t().backup;
   // Under the glass there is nothing: the words come into the page when somebody asks for them. No browser may translate
   // them, as many do with every page in a foreign language: whoever wrote those down would have nothing.
-  const list = (known?: string[]) => `<div class="words" translate="no"><ol${known ? '' : ' aria-hidden="true"'}>${Array.from({ length: 24 }, (_, i) => `<li><i class="num">${i + 1}</i><span>${known ? esc(known[i]) : '·····'}</span></li>`).join('')}</ol>
+  const list = (known?: string[]) => `<div class="words" translate="no"><ol${known ? '' : ' aria-hidden="true"'}>${(known ?? Array<string>(24).fill('·····')).map((word, i) => `<li><i class="num">${i + 1}</i><span>${esc(word)}</span></li>`).join('')}</ol>
     ${known ? '<span class="veil off" aria-hidden="true"></span>' : `<button class="veil" data-do="show" translate="yes">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
     <div id="list">${list()}</div><p class="said below">${w.only}</p>
@@ -37,7 +37,7 @@ export const words = (first = false): Screen => () => {
 
 const pickSome = <T>(from: T[], n: number): T[] => {
   const left = [...from];
-  return Array.from({ length: Math.min(n, left.length) }, () => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
+  return Array.from({ length: Math.min(n, left.length) }, () => left.splice(Math.floor(Math.random() * left.length), 1)).flat();
 };
 
 /**
@@ -47,16 +47,17 @@ const pickSome = <T>(from: T[], n: number): T[] => {
 const quiz = (first: boolean): Screen => () => {
   const w = t().backup;
   const all = seedToWords(state.wallet!.seed).split(' ');
-  const ask = () => pickSome(all.map((_, i) => i), 3).sort((a, b) => a - b);
+  /** The word that is asked for, and which one of the 24 it is. */
+  const ask = () => pickSome(all.map((word, i) => ({ word, no: i + 1 })), 3).sort((a, b) => a.no - b.no);
   let asked = ask();
   let at = 0;
   let waiting = false;
   const page = show(`${topRow({ back: needsArrow() })}<div id="ask"></div><p id="hint" class="hint"></p><div class="foot">${pill('again', w.again, 'soft')}${pill('skip', w.skip, 'bare')}</div>`);
   /** `heard`: how the last answer was. The eye sees that beside the next question, and whoever listens hears it before that. */
   const draw = (heard = '') => {
-    const right = all[asked[at]];
-    const question = w.ask(asked[at] + 1);
-    const answers = pickSome([right, ...pickSome([...new Set(all)].filter((x) => x !== right), 3)], 4);
+    const { word: wanted, no } = asked[at]!;
+    const question = w.ask(no);
+    const answers = pickSome([wanted, ...pickSome([...new Set(all)].filter((x) => x !== wanted), 3)], 4);
     page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${heard && `<span class="quiet">${heard} </span>`}${question}</h1><p class="sub">${w.askSub}</p>
       <div class="choices" translate="no">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
   };
@@ -75,10 +76,11 @@ const quiz = (first: boolean): Screen => () => {
   page.acts({
     answer: (word, button) => {
       if (waiting) return;
-      const wrong = word !== all[asked[at]];
+      const { word: wanted, no } = asked[at]!;
+      const wrong = word !== wanted;
       buzz(wrong ? 'error' : 'pick');
       button.classList.add(wrong ? 'shake' : 'right');
-      const how = wrong ? w.wrong(asked[at] + 1) : w.right;
+      const how = wrong ? w.wrong(no) : w.right;
       page.fill('hint', wrong ? how : '');
       if (wrong) {
         [asked, at] = [ask(), 0];
@@ -98,7 +100,7 @@ const quiz = (first: boolean): Screen => () => {
 const right = (first: boolean): Screen => () => {
   const w = t().backup;
   buzz('success');
-  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${w.okHead}</h1><p class="sub">${sentences(w.okSub)}</p></div>
+  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, true)}</span><h1>${w.okHead}</h1><p class="sub">${sentences(w.okSub)}</p></div>
     <div class="foot">${first ? pill('add', t().created.addMoney) + pill('home', t().created.home, 'bare') : pill('home', t().done)}</div>`, 'saying');
   page.on('home', () => restart(home));
   page.on('add', () => restart(home, deposit, 'forward'));
@@ -145,7 +147,7 @@ export function restore(): Screen {
     page.el('near').addEventListener('pointerdown', (e) => e.preventDefault());
     page.acts({
       take: (what) => {
-        const [place, word] = what.split(' ');
+        const [place, word = ''] = what.split(' ');
         const { text, cursor } = putWord(field.value, Number(place), word);
         field.value = text;
         field.focus();

@@ -43,13 +43,15 @@ const WIDEST = 7;
 const widthOf = (text: string): number => [...text].reduce((n, c) => n + (/\p{Script=Hangul}/u.test(c) ? 0.87 : /\p{Lu}/u.test(c) ? 0.72 : /[\p{Ll}\d]/u.test(c) ? 0.63 : 0.3), 0);
 /** `goesOn`: the text begins with the rest of a word, as after "<b>승인</b>". */
 function held(text: string, goesOn: boolean): string {
-  const words = text.split(' ');
-  let group = words[0];
-  return words.reduce((all, word, i) => {
-    const stays = together(goesOn && i === 1 ? '' : words[i - 1], word) && widthOf(`${group} ${word}`) <= WIDEST;
+  const [first = '', ...rest] = text.split(' ');
+  let [all, group, before] = [first, first, goesOn ? '' : first];
+  for (const word of rest) {
+    const stays = together(before, word) && widthOf(`${group} ${word}`) <= WIDEST;
+    all += `${stays ? '\u00a0' : ' '}${word}`;
     group = stays ? `${group} ${word}` : word;
-    return `${all}${stays ? '\u00a0' : ' '}${word}`;
-  });
+    before = word;
+  }
+  return all;
 }
 /**
  * The browsers of iPhones as Apple made them from April to October 2026 end a line after any punctuation mark, so also
@@ -62,14 +64,16 @@ function held(text: string, goesOn: boolean): string {
 export function cut(text: string): string {
   const CUT = '<!---->';
   const MARK = /[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}](?=[^ \n])/u;
-  const runs = text.match(/[\n -\xff]+|[^\n -\xff]+/g) ?? [];
-  return runs.reduce((all, run, i) => {
-    const latin = run[0] <= '\xff';
+  let [all, before] = ['', ''];
+  for (const [run] of text.matchAll(/[\n -\xff]+|[^\n -\xff]+/g)) {
+    const latin = run < '\u0100';
     const whole = latin && MARK.test(run);
     // Where the one before has ended with a mark, or either of the two is a number with a mark in it.
-    const apart = whole || (i > 0 && (MARK.test(runs[i - 1].at(-1)! + run[0]) || (!latin && MARK.test(runs[i - 1]))));
-    return `${all}${apart ? CUT : ''}${latin ? run : run.replace(new RegExp(MARK, 'gu'), `$&${CUT}`)}`;
-  }, '');
+    const apart = whole || (before !== '' && (MARK.test(before.slice(-1) + run.slice(0, 1)) || (!latin && MARK.test(before))));
+    all += `${apart ? CUT : ''}${latin ? run : run.replace(new RegExp(MARK, 'gu'), `$&${CUT}`)}`;
+    before = run;
+  }
+  return all;
 }
 let torn: boolean | undefined;
 /** Whether this browser is one of those. */
@@ -98,9 +102,16 @@ export const bound = (html: string): string =>
 /** The claim, with a word in it that is struck out. Drawn in pieces, it would be read out in pieces. */
 export const claim = (html: string, className = ''): string => `<h1${className && ` class="${className}"`} aria-label="${esc(textOf(html))}">${html}</h1>`;
 
-/** `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. */
-export const icon = (name: Icon, size = 24, stroke = 2) =>
-  `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${stroke}"><path d="${PATHS[name]}"/></svg>`;
+/** What only shows the way on is drawn finer than what says something. */
+const FINE: Icon[] = ['chev', 'dn', 'out'];
+/**
+ * `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. However large it is, its line is as
+ * strong as those of the bold words next to it. `stamp`: it stands for itself, on a ground of its own, and is stronger.
+ */
+export const icon = (name: Icon, size = 24, stamp = false) => {
+  const line = stamp ? size / 8 : Math.min(FINE.includes(name) ? 1.6 : 2, size / 8);
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${Number(((line * 24) / size).toFixed(2))}"><path d="${PATHS[name]}"/></svg>`;
+};
 
 /** A value that nobody gets to read. `label` is what a screen reader says instead. */
 export const barOf = (label: string, width = 9.2) => `<i class="bar" role="img" aria-label="${label}" style="width:calc(${width}em * var(--zoom, 1))"></i>`;
@@ -120,7 +131,7 @@ export const onPage = (left: string, right: string, rows: Array<[label: string, 
   `<div class="cap"><span>${left}</span><span class="num">${right}</span></div>${rows.map(([k, v]) => kv(k, v)).join('')}`;
 
 /** One of two pages that lie one behind the other. */
-export interface Side {
+interface Side {
   /** What both of them say. */
   same: string;
   /** The line that looks out below: what it is about, what its page is called while it lies behind, and who it was. */
@@ -140,8 +151,8 @@ export function twoPages(sides: [black: Side, red: Side], { at = 0, as = 'draw',
   return `<div class="${['twice', as].filter(Boolean).join(' ')}"${id && ` id="${id}"`} data-at="${at}">${sides.map(page).join('')}</div>`;
 }
 
-/** For about as long as one page is drawn out from behind the other, a second press is the rest of the first one. */
-const TURN_MS = 450;
+/** For as long as one page is drawn out from behind the other, a second press is the rest of the first one. */
+const TURN_MS = 550;
 let turnedAt = -TURN_MS;
 export function mayTurn(): boolean {
   if (performance.now() - turnedAt < TURN_MS) return false;
@@ -179,9 +190,9 @@ export function aloud(words: string): void {
 }
 /** Whoever listens is on the strip of the other page after a press, so the one that lies on top now is read out: its name, all that it says, and who. */
 export function sayFront(both: HTMLElement): void {
-  const [same, strip] = both.children[Number(both.dataset.at)].children;
-  const [names, who] = strip.children;
-  aloud([...[...same.children].map(heard), `${heard(names.children[0])} ${heard(who)}`].join('. '));
+  const [same, strip] = both.children[Number(both.dataset.at)]?.children ?? [];
+  const [names, who] = strip?.children ?? [];
+  if (same && names?.firstElementChild && who) aloud([...[...same.children].map(heard), `${heard(names.firstElementChild)} ${heard(who)}`].join('. '));
 }
 
 /** What the app is known by: a speech bubble, and in it a line that nobody can read. */
