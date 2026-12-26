@@ -10,8 +10,8 @@ const ANSWER_MS = 4_000;
 const AGAIN_MS = 4_000;
 /** The browser knows of a line again, but the app's own address is still silent: after so many questions, a second apart, others are asked all the same. */
 const PATIENT = 3;
-/** As long as the word on it takes to go, see `.cut` in style.css. */
-const LEAVE_MS = 250;
+/** As long as whatever leaves takes: the word on this strip, and a sheet. See `--t-change` in marks.css. */
+export const LEAVE_MS = 250;
 
 let gone = false;
 let unsure = 0;
@@ -32,6 +32,8 @@ export const cutNote = (): string => (gone ? `<p class="cut"><span>${icon('alert
 function draw(): void {
   const old = document.querySelector('.cut:not(.leaving)');
   if (gone && !old) {
+    // A browser that keeps in its place what is being read would scroll by as much, and at the very top the strip would come to lie on the switch.
+    if (window.scrollY < 24) window.scrollTo(0, 0);
     document.querySelector('.screen')?.insertAdjacentHTML('afterbegin', bound(cutNote()));
     document.querySelector('.cut')?.classList.add('new');
     aloud(t().cut);

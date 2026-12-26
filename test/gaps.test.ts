@@ -191,7 +191,7 @@ describe('a count of the others that nobody can give', () => {
     wait(2 * HOUR);
     expect(await round()).toEqual([expect.stringMatching(/Since Dec 24, 19:00 no public server/)]);
     // And when it can be counted, they hear what they have waited for.
-    crowd.marks = Array.from({ length: 24 * 7 }, (_, i) => ({ at: at() - i * HOUR, total: 1, there: { USDT: 1_800 + 25 * Math.floor(i / 5) } })).reverse();
+    crowd.marks = Array.from({ length: 24 * 7 }, (_, i) => ({ at: at() - i * HOUR, total: 1, there: { USDT: 2_800 - 25 * Math.floor(i / 5) } })).reverse();
     expect(await round()).toEqual([expect.stringMatching(/^1 crowd: /)]);
     expect(store.user(1).waitForCrowd).toBeUndefined();
   });

@@ -51,6 +51,7 @@ interface Asked {
 /** A question the bot asked waits this long for a typed answer. */
 const QUESTION_MS = 10 * 60_000;
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 /** So many words of the list, in messages that hold nothing else, are not chance any more. */
 const IN_PIECES = 10;
 
@@ -105,7 +106,7 @@ export class Engine {
     this.pretend = pretend(this.desk);
     this.alerts = alertsOf(this.desk);
     this.plans = plansOf(this.desk, this.orders);
-    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, betterMoment: this.look.betterMoment });
+    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, askToVisit: this.menus.askToVisit, betterMoment: this.look.betterMoment });
     const way = underWay(this.desk);
     this.phone = phoneNews(this.desk, this.orders, told, way);
     this.chain = chainNews(this.desk, told, way);
@@ -129,6 +130,13 @@ export class Engine {
       });
     }
     this.setZone(userId, zone);
+  }
+
+  /** The app is open on their phone. Kept to the hour: that is all it takes to know when the browser there may forget the key. */
+  visited(userId: number): void {
+    const { visitedAt = 0, visitAsked } = this.desk.store.user(userId);
+    const now = this.desk.clock();
+    if (now - visitedAt > HOUR_MS || visitAsked) this.desk.store.update(userId, (x) => Object.assign(x, { visitedAt: now, visitAsked: undefined }));
   }
 
   /** The phone reports its time zone, so "every day at 9" means the person's nine o'clock. */
@@ -431,15 +439,14 @@ export class Engine {
       case 'wait':
         return hasAccount(u) ? this.waitForCrowd(u.id, p.order) : undefined;
       case 'waitOn':
-        return hasAccount(u) ? this.look.waitForCrowd(u, u.putOff) : undefined;
+        return hasAccount(u) ? this.look.waitForCrowd(u, u.waitSum, u.putOff) : undefined;
       case 'stopWaiting':
         return this.look.stopWaiting(u);
-      case 'weeksLater': {
+      case 'othersJoin': {
         if (!u.practice) return undefined;
-        const pass = (weeks: number) => this.menus.letWeeksPass(u, weeks);
-        if (p.order) return this.orders.weeksLater(u, p.order, pass);
-        const weeks = this.look.weeksToGo(u);
-        if (weeks) pass(weeks);
+        if (p.order) return this.orders.othersJoin(u, p.order, (sum) => this.menus.letOthersJoin(u, sum));
+        const sum = this.look.sumToJoin(u);
+        if (sum) this.menus.letOthersJoin(u, sum);
         return this.look.eye(u);
       }
       case 'pick':
@@ -482,8 +489,8 @@ export class Engine {
         return (await this.orders.approvePractice(u.id, p.order)).reply;
       case 'cancel':
         return this.orders.cancel(u, p.order);
-      case 'sellLess':
-        return (await this.orders.sellLess(u, p.order)).reply;
+      case 'less':
+        return (await this.orders.orderLess(u, p.order, p.sum === undefined ? undefined : Number(p.sum))).reply;
       default:
         return undefined;
     }
@@ -491,20 +498,20 @@ export class Engine {
 
   // ---------- what the phone screens ask for and report ----------
 
-  /** The phone turns practice on or off, asks for more pretend money, or lets some weeks go by there. */
-  practice(userId: number, what: 'on' | 'off' | 'top' | { weeks: number }): void {
+  /** The phone turns practice on or off, asks for more pretend money, or lets others put in so much each. */
+  practice(userId: number, what: 'on' | 'off' | 'top' | { join: number }): void {
     const u = this.desk.store.user(userId);
     if (what === 'off') this.menus.leavePractice(u);
     else if (what === 'top') this.menus.addPretendMoney(u);
     else if (what === 'on') this.menus.startPractice(u);
-    else this.menus.letWeeksPass(u, what.weeks);
+    else this.menus.letOthersJoin(u, what.join);
   }
 
   /** A button under one of the bot's own messages opened the phone: make the order it stands for, at the price of now. */
   async offer(userId: number, ask: Ask): Promise<Offer> {
     const u = this.desk.store.user(userId);
     if (!this.desk.hasBook(u, ask.practice === true)) return { reply: { text: this.desk.words(u).noAccount } };
-    return ask.plan ? this.plans.offerPlan(u, ask.plan) : ask.less ? this.orders.sellLess(u, ask.less) : this.orders.offerTrade(u, ask);
+    return ask.plan ? this.plans.offerPlan(u, ask.plan) : ask.less ? this.orders.orderLess(u, ask.less, ask.amount) : this.orders.offerTrade(u, ask);
   }
 
   /** "Tell me when I am better hidden." An order that was about to be approved is put off until then. */
@@ -513,7 +520,8 @@ export class Engine {
     const order = orderId ? this.desk.store.order(orderId) : undefined;
     // What was put off is what can still be cancelled. One that is on its way is not.
     const off = order && !order.practice && this.orders.cancel(u, order.id) && order.status === 'cancelled' ? { ...laterOf(u, order), symbol: order.symbol } : undefined;
-    return this.look.waitForCrowd(u, off);
+    // As much as it is worth, whether it is bought or sold.
+    return this.look.waitForCrowd(u, off && Number(order!.side === 'buy' ? order!.sellAmount : order!.expected), off);
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
@@ -540,7 +548,7 @@ export class Engine {
   search = (userId: number): ReturnType<ReturnType<typeof eyeView>['search']> => this.look.search(this.desk.store.user(userId));
   /** What this version's own list of coins has to be changed by: the phone comes with that list, and in practice it asks nobody but the bot. */
   coins = (): TokenInfo[] => changedCoins(this.desk.chain);
-  /** How many hidden records there were at certain moments: the same list for everybody. */
+  /** How much money lay in AnomaPay at certain moments: the same list for everybody. */
   marks = (): Mark[] => this.desk.o.crowd?.marks ?? [];
 
   // ---------- what the chain shows, and what the bot says by itself ----------

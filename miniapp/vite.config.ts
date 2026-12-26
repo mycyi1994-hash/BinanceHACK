@@ -70,7 +70,7 @@ export default defineConfig({
   base: './',
   plugins: [lockDown(), preview(), inOneGo(), licences()],
   // No file is written into another, however small: letters may come only from the app's own address, see `font-src`.
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
   // Its one old-style (CommonJS) dependency still has to be pre-bundled, or the dev server cannot load it.
   optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'], include: ['@anomaorg/anoma-app-sdk > crc-32'] },

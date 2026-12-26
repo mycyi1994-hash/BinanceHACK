@@ -6,7 +6,7 @@ import type { Mark } from '../src/core/crowd.js';
 const HALF_AN_HOUR = 1_800_000;
 
 /**
- * What the bot has at hand: from `since` on somebody else spends `sum` USDT there `perHour` times an hour, and for eight days
+ * What the bot has at hand: from `since` on somebody else puts in `sum` USDT `perHour` times an hour, and for eight days
  * before that nobody does anything. It looks every half hour, right after each of them, and just now.
  */
 export const counter = (now: () => number, since: number, perHour: number, sum = 1000): { readonly marks: Mark[] } => ({
@@ -14,7 +14,7 @@ export const counter = (now: () => number, since: number, perHour: number, sum =
     const each = 3600_000 / perHour;
     const at = (t: number): Mark => {
       const times = Math.max(0, Math.floor((t - since) / each + 1e-6));
-      return { at: t, total: 11_000 + times, there: { USDT: 1e7 - sum * times } };
+      return { at: t, total: 11_000 + times, there: { USDT: 1e7 + sum * times } };
     };
     const when = new Set([now()]);
     for (let t = Math.ceil((since - 8 * 86_400_000) / HALF_AN_HOUR) * HALF_AN_HOUR; t < now(); t += HALF_AN_HOUR) when.add(t);

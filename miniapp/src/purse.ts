@@ -4,7 +4,7 @@ import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import type { Trace } from '../../src/core/balance';
 import type { ChainSettings, Leg, TokenInfo } from '../../src/core/config';
-import type { Step } from '../../src/core/trail';
+import type { Guests, Step } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 
 /** What is happening right now. The ones from `pending` on are AnomaPay's own words for its stages. */
@@ -71,6 +71,8 @@ export interface Balances {
   torn: boolean;
   /** Everything the account did, oldest first. */
   past: Step[];
+  /** In practice: others that came at a press. */
+  guests?: readonly Guests[];
   /** What each holding cost in cash. A coin is missing here when that is not known for certain. */
   costs: Map<string, number>;
 }

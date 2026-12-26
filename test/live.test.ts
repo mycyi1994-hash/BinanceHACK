@@ -582,7 +582,7 @@ describe('the conversation in live mode', () => {
     expect(new Set(words.map((w) => w.about)).size).toBe(7);
   });
 
-  it('tells someone who waits for it when enough others have shown that they have as much', async () => {
+  it('tells someone who waits for it when enough others have put in as much', async () => {
     const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 0.5);
     let chance = 0.5;
     const { store, engine, played, look, open, tick, at } = liveEngine({ crowd: others, random: () => chance });
@@ -590,9 +590,9 @@ describe('the conversation in live mode', () => {
     // Right after the deposit the first button is to wait, not to buy.
     expect(arrived[0].buttons!.flat().map((b) => [b.data, b.style])).toEqual([['+wait', 'primary'], ['+buy', undefined]]);
     tick(3 * 3600_000);
-    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you when you are better hidden<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At this pace, that takes more than a month\./);
+    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you when you are better hidden<\/b>\n\nI wait until enough other users have put in 1 USDT or more\. At this pace, that takes more than a month\./);
     expect(await round(engine)).toEqual([]);
-    // Every two hours somebody else spends so much. After five hours that was twice, and three are needed.
+    // Every two hours somebody else puts in so much. After five hours that was twice, and three are needed.
     tick(2 * 3600_000);
     expect(await round(engine)).toEqual([]);
     expect(store.user(7).waitForCrowd).toBe(true);
@@ -613,7 +613,7 @@ describe('the conversation in live mode', () => {
     const told = await round(engine);
     expect(told).toHaveLength(1);
     // It is better, and not yet good: what it says now is what the card of an order would say.
-    expect(told[0].reply.text).toMatch(/You are better hidden now<\/b>\n\nSince your money came in, other users have put in or spent 10 USDT or more [34] times\. If you trade that much now, a stranger could still narrow it down to a few people\. It should be hard to tell in about \d days?\.$/);
+    expect(told[0].reply.text).toMatch(/You are better hidden now<\/b>\n\nSince your money came in, other users have put in 1 USDT or more [34] times\. If you trade that much now, a stranger could still narrow it down to a few people\. It should be hard to tell in about \d days?\.$/);
     expect(text(await engine.onText(7, 'buy 30 pepe'))).toContain('It can be narrowed down to a few people.');
     expect(store.user(7).waitForCrowd).toBeFalsy();
     expect(await round(engine)).toEqual([]);
@@ -628,7 +628,7 @@ describe('the conversation in live mode', () => {
     }
     tick(12 * 3600_000);
     const [well, ...none] = await round(engine);
-    expect([none, well.reply.text]).toEqual([[], expect.stringMatching(/You are well hidden now<\/b>\n\nSince your money came in, other users have put in or spent 10 USDT or more 1\d times\. A trade of that size is hard to link to you now\.$/)]);
+    expect([none, well.reply.text]).toEqual([[], expect.stringMatching(/You are well hidden now<\/b>\n\nSince your money came in, other users have put in 1 USDT or more 1\d times\. A trade of that size is hard to link to you now\.$/)]);
     expect(well.reply.buttons!.flat().map((b) => b.data)).toEqual(['buy', 'eye']);
     expect(text(await engine.onText(7, 'buy 30 pepe'))).toContain('Hard to link to you.');
   });
@@ -702,7 +702,7 @@ describe('the conversation in live mode', () => {
     played.trade(...phone.trade(orderIn(now)));
     await look();
     tick(20 * 3600_000);
-    expect(text(await engine.onText(7, 'buy 30 pepe'))).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
+    expect(text(await engine.onText(7, 'buy 30 pepe'))).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much 80 times\.$/);
     // Not for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
     const all = await engine.onText(7, 'sell all my pepe');
     expect(text(all)).toMatch(/👁️ <b>Easy to link to you\.<\/b> Only if your money came from an ordinary address\. Exactly as much as you bought\.$/);
@@ -717,7 +717,7 @@ describe('the conversation in live mode', () => {
 
   it('knows on that card what is the person’s own of all that lies in AnomaPay, also of a step the chain has not shown yet', async () => {
     let lies = 1840 + 3000;
-    // Somebody takes 1,000 USDT out, and somebody puts 1,000 in, one after the other.
+    // Somebody puts 1,000 USDT in, and somebody takes 1,000 out, one after the other.
     const others = counter(() => at(), Date.UTC(2026, 11, 21, 3), 4);
     const { store, engine, phone, open, tick, at } = liveEngine({ crowd: { get marks() { return others.marks.map((m, i, all) => ({ ...m, there: { USDT: lies - 1000 * ((all.length - 1 - i) % 2), PEPE: 0 } })); } } });
     await open(['USDT', 3000]);
@@ -726,10 +726,10 @@ describe('the conversation in live mode', () => {
     // A list that has forgotten where most of the money came from does not matter: the bot goes by the balance.
     store.update(7, (u) => (u.trail![0].got!.amount = 50));
     const last = async (words: string) => text(await engine.onText(7, words)).split('👁️ ')[1];
-    expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> Only if your money came from an ordinary address. No other user has put in or spent this much since the money went in.');
+    expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> Only if your money came from an ordinary address. No other user has put in this much since the money went in.');
     store.update(7, (u) => (u.trail![0].got!.amount = 3000));
     expect(await last('buy 2000 pepe')).toBe('<b>Easy to link to you.</b> Only if your money came from an ordinary address. All other users together have less USDT than this in AnomaPay.');
-    expect(await last('buy 100 pepe')).toBe('<b>Hard to link to you.</b>');
+    expect(await last('buy 100 pepe')).toMatch(/^<b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
     // 1,000 of it are gone, says the phone. The count knows that already, and the last reading of the account does not.
     const order = orderIn(await engine.onText(7, 'buy 1000 pepe'));
     phone.send(order, { fee: 0 });
@@ -743,9 +743,38 @@ describe('the conversation in live mode', () => {
     const { store, engine, open, tick } = liveEngine({ crowd: { marks: undefined } });
     await open(['USDT', 100]);
     expect(text(await engine.onButton(7, 'wait'))).not.toMatch(/24 hours/);
-    tick(9 * 86_400_000);
+    tick(5 * 86_400_000);
     expect(await round(engine)).toEqual([]);
     expect(store.user(7).waitForCrowd).toBe(true);
+    // Whoever waits is asked for a visit before a browser may forget the key, and only once.
+    tick(4 * 86_400_000);
+    expect((await round(engine)).map((w) => w.about)).toEqual(['visit']);
+    tick(86_400_000);
+    expect(await round(engine)).toEqual([]);
+    expect(store.user(7).waitForCrowd).toBe(true);
+  });
+
+  it('tells whoever waits, however much came in and however much is to be traded, and says where waiting is not enough', async () => {
+    // Twice a day somebody else puts in 100 USDT.
+    for (const [put, wanted] of [[100, 30], [100, 90], [100, 95], [50, 47], [5, undefined], [8, undefined], [10, undefined], [10.5, undefined], [11, undefined], [200, 100]] as const) {
+      const others = counter(() => at(), Date.UTC(2026, 11, 1, 3), 1 / 12, 100);
+      const { store, engine, open, tick, at } = liveEngine({ crowd: others, random: () => 0 });
+      await open(['USDT', put]);
+      tick(4 * 60_000);
+      if (wanted) await engine.onButton(7, `wait:${orderIn(await engine.onText(7, `buy ${wanted} pepe`))}`);
+      else await engine.onButton(7, 'wait');
+      const what = `${wanted ?? 'the smallest'} of ${put} USDT`;
+      expect(store.user(7).waitForCrowd, what).toBe(true);
+      let told: Awaited<ReturnType<typeof round>> = [];
+      for (let half = 0; half < 6 && !told.length; half++) {
+        tick(12 * 3600_000);
+        told = await round(engine);
+      }
+      // About as much as came in: that stays a hint, so there is no point in waiting any longer.
+      const hint = wanted !== undefined && wanted / put >= 0.9;
+      expect([told.length, told[0]?.reply.text.includes('and that stays a hint however long you wait. A smaller amount hides better.'), told[0]?.reply.buttons!.flat().some((b) => b.data === 'wait:on')], what).toEqual([1, hint, !hint]);
+      if (!hint) expect(told[0]!.reply.text, what).toMatch(/It should be hard to tell in about \d days?\./);
+    }
   });
 
   it('reads the last trade from a public node only when asked to, and searches it for the person’s own address', async () => {

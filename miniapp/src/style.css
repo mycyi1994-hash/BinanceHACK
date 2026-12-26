@@ -170,6 +170,7 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 #notices > .note > :first-child { justify-self: center; }
 .hint { min-height: 1.4em; font-size: .8824rem; font-weight: 700; color: var(--down); white-space: pre-line; }
 .hint:empty { min-height: 0; }
+h1 + #hint { margin-top: 8px; }
 .hint.below:not(:empty) { margin: 8px 4px 0; }
 /* Pretend money: it says so on every look at the home screen. */
 .ribbon { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 4px 4px 4px 16px; border-radius: var(--r-card); background: var(--panel); font-size: .8235rem; line-height: var(--one); font-weight: 700; }
@@ -178,6 +179,7 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 .ribbon button:first-of-type { background: var(--card); }
 .ribbon button:active { opacity: var(--pressed); }
 .looking { display: flex; justify-content: center; align-items: flex-start; gap: 8px; }
+.looking:not(:empty) { margin: 12px 4px 0; }
 .looking i { width: 8px; height: 8px; margin-top: calc(.5lh - 4px); border-radius: 50%; background: var(--ink); flex: none; animation: beat var(--breath) ease-in-out infinite; }
 
 /* ---------- a screen that says one thing ---------- */
@@ -260,7 +262,7 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 .purse .back .naked .kinds { border-color: var(--on-naked-line); }
 .purse .back .naked .kinds > :first-child { color: inherit; }
 /* On its two pages the sum has one place: where the glass lies on the black one, the red one has the number. */
-.purse .back .balance { margin: auto 0; padding: 0; }
+.purse .back .balance { margin: auto 0; padding: 0; translate: 0 -4px; }
 .purse .back .sum { display: block; font-size: calc(48px * var(--fit, 1)); line-height: 1; font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
 .purse .back .sum .bar { height: .74em; vertical-align: -.02em; border-width: 2px; border-radius: var(--r-in); }
 .purse .back .apart { --peek: calc(2.71rem * var(--zoom, 1)); border-top: 1px solid var(--on-glass-line); padding-bottom: 2px; font-size: .9412rem; }
@@ -290,15 +292,17 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 #hidden:not(:empty) { margin-top: 12px; }
 .stand { position: relative; display: block; width: 100%; padding: 14px 44px 14px 16px; }
 /* Where nothing was counted yet it only asks. */
-.stand.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding-right: 16px; }
+.stand.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-top: 0; padding-right: 16px; }
 .stand.ask > svg { position: static; flex: none; }
 .stand .name, .stand small { color: var(--grey); font-size: .8235rem; line-height: var(--read); }
 /* Half way down the two lines that it belongs to, as in every other row. */
 .stand > svg { position: absolute; right: 16px; top: calc(14px + .7 * (.8235rem + .9412rem) - 12 * var(--sign) / 17); color: var(--faint); }
 .stand b[data-level='easy'] { color: var(--down); } .stand b[data-level='possible'] { color: var(--mid); } .stand b[data-level='hard'] { color: var(--up); }
-.stand .meter { margin: 8px -28px 8px 0; }
-.stand .meter[data-level='possible'] i:nth-child(2) { background: linear-gradient(90deg, var(--mid) var(--part), var(--panel) 0); }
-.stand small { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin-right: -28px; }
+.stand .sums { margin: 12px -28px 0 0; }
+.sheet .sums { margin: 16px 0 8px; }
+.sums + .tiny { margin-bottom: 16px; }
+.stand .sums + small { margin-top: 8px; }
+.stand small { display: block; margin-right: -28px; }
 
 .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .act { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 76px; padding: 8px 2px; border-radius: var(--r-press); background: var(--card); font-size: .8235rem; line-height: var(--one); font-weight: 700; text-align: center; transition: transform var(--t-press) var(--quick); }
@@ -439,7 +443,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .legend span { display: inline-flex; align-items: center; gap: 4px; }
 .legend i { width: 9px; height: 9px; border-radius: 50%; }
 .legend + .tiny { margin: 4px 0 12px; }
-.level + .tiny { margin-top: 8px; }
+.level + :is(.tiny, p) { margin-top: 8px; }
 .tiny + .meter { margin-top: 4px; }
 /* What to do better next time. Where one was missed, that one stands out. */
 .tipshead { font-size: .8824rem; font-weight: 700; margin-top: 16px; }
@@ -451,7 +455,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .tips.hit li::before { content: '!'; left: 0; top: .06em; width: calc(20 * var(--em, 1rem) / 17); height: calc(20 * var(--em, 1rem) / 17); display: grid; place-items: center; background: var(--warn-soft); color: var(--mid); font-size: .7647rem; line-height: 1; font-weight: 900; }
 /* Under a sentence it must not read like one line more of it. */
 .sub + .link { margin-top: 4px; }
-.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 16px 4px -6px; }
+.rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 16px 0 -6px; }
 .rule > .said { flex-basis: 100%; }
 .rule .link { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* What leads a stranger from one line to another. */
@@ -609,6 +613,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 .sheet.tall { height: var(--vh); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 0; background: var(--ground); }
 .stays .chips { margin: 12px 0 8px; }
+/* With no shelves to choose from, the list begins right below the field. */
+.stays .find:not(:has(~ .chips)) { margin-bottom: 12px; }
 /* While a name is typed on a phone, what is found counts more than the question and the shelves. */
 :root[data-keys] .sheet.tall .stays > :is(h2, #kinds) { display: none; }
 :root[data-keys] .sheet.tall .find { margin-right: 46px; }

@@ -1,7 +1,7 @@
 // Moving between screens. A screen is a function that draws itself; the ones to go back to are
 // kept in a list. In a browser the list follows the browser's own back button; inside Telegram,
 // Telegram's back arrow. One sheet at a time can lie on top, and going back closes it first.
-import { cutNote, whenBack } from './line';
+import { LEAVE_MS, cutNote, whenBack } from './line';
 import { log } from './log';
 import { state, t } from './state';
 import { askBeforeClosing, buzz, inTelegram, lookWith, showBack } from './telegram';
@@ -474,9 +474,6 @@ function pullable(edge: HTMLElement, sheet: HTMLElement, close: () => void): voi
   edge.addEventListener('pointerup', letGo);
   edge.addEventListener('pointercancel', letGo);
 }
-
-/** As long as the way out in style.css takes. */
-const LEAVE_MS = 250;
 
 /** Something small on top of a screen. Closes by its cross, by pulling it down, a tap beside it, Escape or going back. `name` is plain text. */
 export function sheet(html: string, name: string, className = ''): Page & { close: () => void } {

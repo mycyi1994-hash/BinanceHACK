@@ -14,7 +14,7 @@ const CHECKED_KEY = 'words-checked-v1';
 const LINKED_KEY = 'linked-v2';
 
 /** Enough to tell this phone's accounts apart, and no address. */
-const tail = (w: Wallet) => tailOf(w.payAddress);
+export const tail = (w: Wallet): string => tailOf(w.payAddress);
 
 // ---------- what the bot says, and what it is told ----------
 

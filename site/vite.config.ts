@@ -85,7 +85,7 @@ export default defineConfig({
   cacheDir: '../node_modules/.vite-site',
   plugins: [write(), neighbours(), licences()],
   // No file is written into another, however small: letters may come only from the page's own address.
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0 },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
   // The page uses the bot's own code from src/ and the design of the phone app from miniapp/.
   server: { fs: { allow: ['..'] } },
 });

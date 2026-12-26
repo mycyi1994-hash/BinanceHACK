@@ -6,7 +6,7 @@ import { t } from '../state';
 import { esc, remark, share } from '../ui';
 import { HIGH_FEE, handedEarly, openBefore, staysBehind } from './answers';
 
-export interface Deal {
+interface Deal {
   /** Missing as long as there is no price. */
   p?: Prepared;
   /** The coin's price in cash from another source, to hold AnomaPay's against. */

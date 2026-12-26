@@ -4,15 +4,14 @@
 import { FORESEEN } from './company.js';
 import { CASH_SYMBOL } from './config.js';
 import { cash, pad } from './format.js';
-import type { Level } from './hiding.js';
+import { type Level, FEW } from './hiding.js';
 import type { Lang } from './lang.js';
 import type { Later, PlanTime } from './schedule.js';
-import { type Found, type Link, type Step, type Verdict, sideOf } from './trail.js';
+import { type Found, type Link, type Reach, type Step, type Verdict, sideOf } from './trail.js';
 
-/** How often others have put in or spent as much. */
+/** How often others have put in as much. */
 export const timesEn = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-/** What a trade right now is taken to give: every answer about it says so. */
-const givenNow = ({ asked }: Pick<Verdict, 'asked'>) => `${cash(asked.paid!.amount)} ${CASH_SYMBOL}`;
+const inCash = (n: number) => `${cash(n)} ${CASH_SYMBOL}`;
 /** The time between two steps, in words. */
 const gapEn = (minutes: number) => {
   const [n, unit] = minutes < 90 ? [Math.max(1, minutes), 'minute'] : minutes < 2880 ? [Math.round(minutes / 60), 'hour'] : [Math.round(minutes / 1440), 'day'];
@@ -23,6 +22,8 @@ const gapKo = (minutes: number) => (minutes < 90 ? `${Math.max(1, minutes)}분` 
 const pairOf = ({ earlier, later }: Link) => (later.kind === 'out' ? 'sent' : sideOf(earlier) === 'buy' && sideOf(later) === 'sell' ? 'sold' : 'traded');
 /** Where an answer rests on money of which nobody knows what was at its other end: which way it went. */
 const unsureWay = ({ unsure, level }: Found) => (level === 'hard' || !unsure.length ? undefined : unsure.length > 1 ? 'both' : unsure[0]);
+/** Where it is their number that does not hide a step well enough, and not all of the time could be counted. */
+const mayBeMore = ({ partly, way: [first] }: Verdict) => partly && first?.tie.others !== undefined && (first.tie.clue === 'alone' || first.tie.clue === 'few');
 /** Makes a sentence of what may begin with a small letter. */
 export const cap = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
 /** And the other way round, where a sentence goes on. */
@@ -31,9 +32,21 @@ export const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 
 export const DAYS_KO = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
 export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
+/** What others must have done to hide this step. A payment to an ordinary address is also one of all those that others make. */
+const did = (s: Step) => (s.kind === 'out' ? 'put in or paid out' : 'put in');
+const didKo = (s: Step) => (s.kind === 'out' ? '넣거나 보낸' : '넣은');
+
 const en = {
   /** On buttons. */
-  b: { waitCrowd: 'Tell me when I am better hidden', keepSome: 'Sell nearly all instead', pass: (weeks: number) => (weeks === 1 ? 'Let a week pass' : `Let ${weeks} weeks pass`) },
+  b: {
+    waitCrowd: 'Tell me when I am better hidden', keepSome: 'Sell nearly all instead',
+    /** That much would be hidden right now. */
+    smaller: (sum: number) => `Buy for ${inCash(sum)} instead`,
+    /** Others come at a press, which only practice can do. `sum`: how much each of them puts in, where no order says it. */
+    joins: (sum?: number) => `Let ${FEW} others put in ${sum === undefined ? 'as much' : `${inCash(sum)} each`}`,
+  },
+  /** What that has done. */
+  joined: `${FEW} others have put in as much`,
   /** One's own limit that a buy would go over. */
   over: {
     trade: (limit: string, want: string) => `Your limit is ${limit} per buy, and this one is ${want}.`,
@@ -44,7 +57,7 @@ const en = {
     side === 'buy' ? `buy${amount === undefined ? '' : ` for ${cash(amount)} ${CASH_SYMBOL}`}` : `sell${share === undefined ? '' : ` ${share >= 100 ? 'all' : share === 50 ? 'half' : `${Number(share.toFixed(2))}%`} of it`}`,
   /** How long something takes that can only be guessed: `days` from now. */
   span: (days: number): string => (days < 0.25 ? 'a few hours' : days < 0.75 ? 'about half a day' : days < 1.5 ? 'about a day' : days < 13.5 ? `about ${Math.round(days)} days` : `about ${Math.round(days / 7)} weeks`),
-  /** `days`: until enough others have shown that they have as much. */
+  /** `days`: until enough others have put in as much. */
   takes: (days: number): string => (days > FORESEEN ? 'At this pace, that takes more than a month. A smaller amount is hidden sooner.' : `At a guess, that takes ${en.span(days)}.`),
   hardIn: (days: number): string => (days > FORESEEN ? 'At this pace, it takes more than a month until it is hard to tell. A smaller amount is hidden sooner.' : `It should be hard to tell in ${en.span(days)}.`),
   /** Below a trade with pretend money: nobody should think that a real one is as quick. */
@@ -65,45 +78,56 @@ const en = {
     },
     /** What hides a step better, the most important first. Which of them speaks to what gives a step away: see `RULE` in miniapp/src/screens/eye.ts. */
     tips: {
-      wait: 'Wait after each deposit. Once is enough, not before every trade.', round: 'Trade round amounts such as 5, 10, 25 or 50.', small: 'Keep amounts small. The smaller they are, the more others have as much, and the sooner you are hidden.',
+      from: 'Put money in straight from an exchange. Then even a trade that is easy to link leads only to a deposit, and only the exchange knows whose that is.',
+      wait: 'Wait after each deposit until others have put money in, too. Once is enough, not before every trade.', round: 'Trade round amounts such as 5, 10, 25 or 50.', small: 'Keep amounts small. The smaller they are, the more others put in as much, and the sooner you are hidden.',
       other: 'Do not sell or send exactly what you bought, or exactly half of it.', once: 'Put money in at once, not in many small parts. Each deposit stays a piece of its own, and everyone can see how many pieces a trade uses.',
+      vary: 'Change the amount now and then. The same coin for the same amount, again and again, shows that it is one person.',
       common: 'Choose coins that other users have in AnomaPay, too.', back: 'Never send money back to the wallet it came from.',
     },
-    /** The answer in one sentence. */
-    verdict: (v: Verdict): string =>
-      v.about === 'now'
-        ? `If you trade ${givenNow(v)} now, ${{ easy: 'a stranger could easily link it to you', possible: 'a stranger could narrow it down to a few people', hard: 'time and amount alone would hardly give you away' }[v.level]}.`
-        : en.eye.done[v.about][v.level],
-    /** The same of what is done already. */
+    /** How well a trade would be hidden right now, by how much it is for: first what matters the most, then the rest. */
+    upTo: ({ hard, possible, all }: Reach): [head: string, rest: string] => {
+      const larger = all ? '' : 'Anything larger is easy to link to you.';
+      if (hard) return [`Up to ${inCash(hard)}, a trade now would be hard to link to you.`, [possible > hard ? `Up to ${inCash(possible)}, it could be narrowed down to a few people.` : '', larger].filter(Boolean).join(' ')];
+      return possible ? [`Up to ${inCash(possible)}, a trade now could be narrowed down to a few people.`, larger] : ['A trade now would be easy to link to you.', ''];
+    },
+    /** Of a sum that is hidden less well than its number of others says. */
+    asPut: (sum: number): string => `${inCash(sum)} is about as much as you put in, and that is a hint of its own.`,
+    /** Where the money of somebody who is easy to find came straight from an exchange, that is as far as anybody gets. */
+    from: 'If the money came straight from an exchange, only the exchange knows whose deposit it was.',
+    /** The answer in one sentence, about what is done already. */
     done: {
       trade: { easy: 'A stranger could easily link your last trade to you.', possible: 'A stranger could narrow your last trade down to a few people.', hard: 'Going by time and amount, your last trade is hard to link to you.' },
       payment: { easy: 'A stranger could easily link your last payment to your deposit.', possible: 'A stranger could narrow your last payment down to a few deposits.', hard: 'Going by time and amount, your last payment is hard to link to your deposit.' },
     } as Record<'trade' | 'payment', Record<Level, string>>,
     /** The same as a question and its answer, where there is room for both. */
-    ask: (v: Verdict): string =>
-      v.about === 'now' ? `If you traded ${givenNow(v)} now, could a stranger link it to you?` : v.about === 'trade' ? 'Could a stranger link your last trade to you?' : 'Could a stranger link your last payment to your deposit?',
+    ask: { trade: 'Could a stranger link your last trade to you?', payment: 'Could a stranger link your last payment to your deposit?' } as Record<'trade' | 'payment', string>,
     level: { easy: 'Yes, easily.', possible: 'They could narrow it down to a few people.', hard: 'Hardly, going by time and amount.' } as Record<Level, string>,
     /** The answer where nothing asks: with a step that stands right there. */
     head: { easy: 'Easy to link to you.', possible: 'It can be narrowed down to a few people.', hard: 'Hard to link to you.' } as Record<Level, string>,
     /** The same right below the covered name of the trader. */
     still: { easy: 'Still easy to link to you.', possible: 'Still, it can be narrowed down to a few people.', hard: 'Hard to link to you.' } as Record<Level, string>,
     /** What ties a step to an earlier one, short enough to stand in brackets behind it. */
-    clue: ({ earlier, tie }: Link): string => {
+    clue: ({ earlier, later, tie }: Link): string => {
       const what = earlier.kind === 'in' ? 'came in' : sideOf(earlier) === 'buy' ? 'you bought' : 'the sale brought';
       switch (tie.clue) {
         case 'most': return tie.able ? `at most ${tie.able} other${tie.able === 1 ? '' : 's'} there could have had this much` : 'nobody else there had this much';
         case 'number': return tie.part === 'rest' ? `all that was left ${earlier.kind === 'in' ? 'of what came in' : 'after an earlier trade'}` : `${{ 1: 'exactly as much as', 0.75: 'three quarters of what', 0.5: 'half of what', 0.25: 'a quarter of what' }[tie.part!]} ${what}`;
         case 'size': return `about as much as ${what}`;
         case 'pieces': return `paid with ${tie.pieces} pieces of money at once`;
+        case 'habit': return `the same coin for the same amount as in ${tie.times} earlier trades`;
         case 'coin': return 'the same coin as in an earlier trade';
-        default: return `${gapEn(tie.minutes)} after ${{ in: 'the deposit', trade: 'another trade', out: 'a payment' }[earlier.kind]}${tie.clue === 'alone' ? ', and nobody else moved this much in between' : ''}`;
+        default: return `${gapEn(tie.minutes)} after ${{ in: 'the deposit', trade: 'another trade', out: 'a payment' }[earlier.kind]}${tie.clue === 'alone' ? `, and nobody else ${did(later)} this much in between` : ''}`;
       }
     },
     /** `counted`: how many others there were stands right above it already. */
     why: (v: Verdict, counted = false): string => {
       const way = unsureWay(v);
-      return (counted ? en.eye.since(v) : en.eye.reason(v)) + (way ? ` ${en.eye.inside[way]}` : '');
+      return [counted ? en.eye.since(v) : en.eye.reason(v), mayBeMore(v) ? en.eye.partly : '', way ? en.eye.inside[way] : '', v.level === 'hard' && v.habit ? `But ${uncap(en.eye.habit(v.habit.tie.times!))}` : ''].filter(Boolean).join(' ');
     },
+    /** Hidden well, and yet one person's: so many earlier trades were the same. */
+    habit: (times: number): string => `This is the ${ordinal(times + 1)} time for the same coin and the same amount, so everyone can tell that it is one person.`,
+    /** The count of the others begins after the money came in. */
+    partly: 'Not all of that time could be counted, so there may be more of them.',
     /** How long after the money went in it was, and what it means where enough others were there. */
     since: ({ about, way: [first] }: Verdict): string => {
       const [then, gap] = [about !== 'now', gapEn(first!.tie.minutes)];
@@ -121,21 +145,21 @@ const en = {
       const { earlier, later, tie } = first;
       const then = about !== 'now';
       const gap = gapEn(tie.minutes);
-      const others = then ? 'In between, other users put in or spent this much' : 'Since the money went in, other users have put in or spent this much';
+      const others = then ? `In between, other users ${did(later)} this much` : `Since the money went in, other users have ${did(later)} this much`;
       if (tie.clue === 'crowd') return `${others} ${timesEn(tie.others!)}. It could ${then ? 'have been' : 'be'} any of them.`;
       // Money that was paid out names an address, and leads back from there.
       if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' || tie.clue === 'most' ? `What it brought was paid out${unsure.includes('out') ? '' : ' to an address'} afterwards.` : `${gap} later money was paid out${unsure.includes('out') ? '' : ' to an address'}.`;
       if (rest.length || earlier.kind !== 'in') {
-        const before = `that ${earlier.kind === 'in' ? 'deposit' : earlier.kind === 'out' ? 'payment' : sideOf(earlier) === 'buy' ? 'purchase' : 'sale'} ${rest.every((l) => l.tie.level === 'easy') ? 'is easy to link to you' : 'can be narrowed down to a few people'}`;
+        const before = `${tie.clue === 'habit' ? 'one of those' : `that ${earlier.kind === 'in' ? 'deposit' : earlier.kind === 'out' ? 'payment' : sideOf(earlier) === 'buy' ? 'purchase' : 'sale'}`} ${rest.every((l) => l.tie.level === 'easy') ? 'is easy to link to you' : 'can be narrowed down to a few people'}`;
         return tie.clue === 'most' ? `${en.eye.able(later, tie.able!, then)} ${tie.able ? cap(before) : `So everyone can tell that ${en.eye.same(first)}, and ${before}`}.` : `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}, and ${before}.`;
       }
       switch (tie.clue) {
-        case 'most': return `${en.eye.able(later, tie.able!, then)} Waiting does not help against that${later.paid?.symbol === CASH_SYMBOL ? ', a smaller amount does' : ''}.`;
+        case 'most': return `${en.eye.able(later, tie.able!, then)} ${later.paid?.symbol === CASH_SYMBOL ? 'A smaller amount hides better.' : 'Waiting does not help against that.'}`;
         case 'number': return `It ${then ? 'took' : 'would take'} ${en.eye.clue(first)}. A number like that can be found again, however long you wait.`;
         case 'soon': return then ? `It came only ${gap} after the money went in.` : `The money went in only ${gap} ago.`;
-        case 'alone': return then ? `It came ${gap} after the money went in, and as far as I can count, no other user put in or spent this much in between.` : `The money went in ${gap} ago, and as far as I can count, no other user has put in or spent this much since.`;
+        case 'alone': return then ? `It came ${gap} after the money went in, and as far as I can count, no other user ${did(later)} this much in between.` : `The money went in ${gap} ago, and as far as I can count, no other user has ${did(later)} this much since.`;
         case 'pieces': return `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}. Everyone can see how many, and three or more are rare.`;
-        case 'few': return tie.others === undefined ? `How many other users ${then ? 'had this much in between' : 'have shown since then that they have this much'} is not known right now.` : `${others} only ${timesEn(tie.others)}.`;
+        case 'few': return tie.others === undefined ? `How many other users ${then ? `${did(later)} this much in between` : `have ${did(later)} this much since then`} is not known right now.` : `${others} only ${timesEn(tie.others)}.`;
         default: return `It ${then ? 'was' : 'would be'} ${en.eye.clue(first)}, and that is a hint.`;
       }
     },
@@ -147,11 +171,11 @@ const en = {
     /** A step before it is made, where there is room for two short lines: how well it would be hidden, and what speaks against that the most. */
     short: (v: Verdict): [head: string, why: string] => {
       const { level, way, twin } = v;
-      const twins = twin && level !== 'easy' ? en.eye.twin(twin) : '';
+      const twins = twin && level !== 'easy' ? en.eye.twin(twin) : level === 'hard' && v.habit ? en.eye.habit(v.habit.tie.times!) : '';
       const [first] = way;
       if (!first) return [twins, ''];
       const head = en.eye.head[level];
-      if (level === 'hard') return [head, twins ? `But ${uncap(twins)}` : ''];
+      if (level === 'hard') return [head, twins ? `But ${uncap(twins)}` : v.joined ? '' : en.eye.brief(first)];
       return [head, [en.eye.provided(v), twins || en.eye.brief(first)].filter(Boolean).join(' ')];
     },
     /** Behind an answer that only holds if there was an ordinary address at the other end of the money. */
@@ -166,13 +190,13 @@ const en = {
       if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${cap(en.eye.clue(l))}.`;
       if (tie.clue === 'pieces') return `It is ${en.eye.clue(l)}, and few do that.`;
       if (tie.clue === 'soon') return `The money went in only ${gapEn(tie.minutes)} ago.`;
-      if (tie.clue === 'alone') return 'No other user has put in or spent this much since the money went in.';
-      return tie.others === undefined ? 'Other users since then cannot be counted right now.' : `Since the money went in, other users have put in or spent this much only ${timesEn(tie.others)}.`;
+      if (tie.clue === 'alone') return `No other user has ${did(later)} this much since the money went in.`;
+      return tie.others === undefined ? 'Other users since then cannot be counted right now.' : `Since the money went in, other users have ${did(later)} this much ${tie.clue === 'crowd' ? '' : 'only '}${timesEn(tie.others)}.`;
     },
-    /** In front of an answer about pretend money, which counts as put in so many minutes ago. */
-    unreal: (minutes?: number): string => `If this were real money${minutes === undefined ? '' : `, put in ${gapEn(minutes)} ago`}:`,
+    /** In front of an answer about pretend money, which counts as put in so many minutes ago, or before others that practice let come. */
+    unreal: ({ since, joined }: Pick<Found, 'since' | 'joined'> = {}): string => `If this were real money${joined ? `, and ${FEW} others had put in as much since` : since === undefined ? '' : `, put in ${gapEn(since)} ago`}:`,
     /** The same with a sentence that goes on behind it. */
-    supposed: (says: string, minutes?: number): string => `${en.eye.unreal(minutes)} ${uncap(says)}`,
+    supposed: (says: string, found?: Pick<Found, 'since' | 'joined'>): string => `${en.eye.unreal(found)} ${uncap(says)}`,
   },
 };
 
@@ -183,7 +207,12 @@ const nobodyKo = ({ paid }: Step, end: 'now' | 'then' | 'so') =>
     : `이 코인을 이만큼 가진 다른 이용자가 AnomaPay에 ${{ now: '없습니다.', then: '없었습니다.', so: '없어서' }[end]}`;
 
 const ko: typeof en = {
-  b: { waitCrowd: '더 잘 숨을 때 알림 받기', keepSome: '거의 전부 팔기', pass: (weeks) => (weeks === 1 ? '일주일 뒤로 건너뛰기' : `${weeks}주 뒤로 건너뛰기`) },
+  b: {
+    waitCrowd: '더 잘 숨을 때 알림 받기', keepSome: '거의 전부 팔기',
+    smaller: (sum) => `대신 ${inCash(sum)}로 구매`,
+    joins: (sum) => (sum === undefined ? `다른 ${FEW}명이 넣은 뒤로 건너뛰기` : `${FEW}명이 ${inCash(sum)}씩 넣은 뒤로 건너뛰기`),
+  },
+  joined: `그사이 다른 ${FEW}명이 이만큼 넣었습니다`,
   over: {
     trade: (limit, want) => `지금 한도는 한 번에 ${limit}인데, 이번 주문은 ${want}입니다.`,
     day: (limit, spent, total) => `지금 한도는 하루에 ${limit}입니다. 오늘 이미 ${spent}를 썼고, 이번 것까지 하면 ${total}가 됩니다.`,
@@ -203,24 +232,28 @@ const ko: typeof en = {
     able: (s, n, then) =>
       `${then ? '그때 ' : ''}${n ? `AnomaPay에 ${s.paid?.symbol === CASH_SYMBOL ? `${CASH_SYMBOL}를` : '이 코인을'} 이만큼 ${then ? '가지고 있던' : '가진'} 다른 이용자는 많아야 ${n}명입니다.` : nobodyKo(s, then ? 'then' : 'now')}`,
     tips: {
-      wait: '입금하면 좀 두었다가 거래하세요. 거래할 때마다가 아니라 입금할 때마다 한 번입니다.', round: '5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.', small: '금액을 작게 하세요. 작을수록 그만큼 가진 사람이 많아서 빨리 숨습니다.',
+      from: '거래소에서 바로 입금하세요. 그러면 거래가 입금과 이어지더라도, 그 입금이 누구 것인지는 거래소만 압니다.',
+      wait: '입금하면 다른 사람들도 돈을 넣을 때까지 두었다가 거래하세요. 거래할 때마다가 아니라 입금할 때마다 한 번입니다.', round: '5, 10, 25, 50처럼 딱 떨어지는 수로 거래하세요.', small: '금액을 작게 하세요. 작을수록 그만큼 넣는 사람이 많아서 빨리 숨습니다.',
       other: '팔거나 보낼 때, 산 수량 그대로나 딱 절반은 피하세요.', once: '여러 번 나누지 말고 한 번에 입금하세요. 입금할 때마다 돈 조각이 하나씩 생기고, 거래 하나에 몇 조각을 썼는지는 남에게 보입니다.',
+      vary: '금액을 가끔 바꾸세요. 같은 코인을 같은 금액으로 되풀이하면 한 사람이라는 것이 드러납니다.',
       common: '다른 이용자들도 AnomaPay에 가지고 있는 코인을 고르세요.', back: '돈이 온 지갑으로는 되돌려 보내지 마세요.',
     },
-    verdict: (v) =>
-      v.about === 'now'
-        ? `지금 ${givenNow(v)}를 ${{ easy: '거래하면 누가 했는지 남이 쉽게 알 수 있습니다', possible: '거래하면 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다', hard: '거래해도 시각과 금액만으로는 누가 했는지 알기 어렵습니다' }[v.level]}.`
-        : ko.eye.done[v.about][v.level],
+    upTo: ({ hard, possible, all }) => {
+      const larger = all ? '' : '그보다 크면 누가 했는지 쉽게 알 수 있습니다.';
+      if (hard) return [`지금 ${inCash(hard)}까지는 거래해도 누가 했는지 남이 알기 어렵습니다.`, [possible > hard ? `${inCash(possible)}까지는 몇 사람으로 좁힐 수 있습니다.` : '', larger].filter(Boolean).join(' ')];
+      return possible ? [`지금 ${inCash(possible)}까지는 거래해도 남이 몇 사람으로밖에 좁히지 못합니다.`, larger] : ['지금 거래하면 누가 했는지 남이 쉽게 알 수 있습니다.', ''];
+    },
+    asPut: (sum) => `${inCash(sum)}는 넣은 금액과 비슷해서, 그것만으로도 단서가 됩니다.`,
+    from: '거래소에서 바로 온 돈이라면, 그 입금이 누구 것인지는 거래소만 압니다.',
     done: {
       trade: { easy: '마지막 거래는 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 거래는 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
       payment: { easy: '마지막 송금은 누가 했는지 남이 쉽게 알 수 있습니다.', possible: '마지막 송금은 누가 했는지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '마지막 송금은 시각과 금액만으로는 누가 했는지 알기 어렵습니다.' },
     },
-    ask: (v) =>
-      v.about === 'now' ? `지금 ${givenNow(v)}를 거래하면 누가 했는지 남이 알 수 있을까요?` : `마지막 ${v.about === 'trade' ? '거래를' : '송금을'} 누가 했는지 남이 알 수 있을까요?`,
+    ask: { trade: '마지막 거래를 누가 했는지 남이 알 수 있을까요?', payment: '마지막 송금을 누가 했는지 남이 알 수 있을까요?' },
     level: { easy: '네, 쉽게 알 수 있습니다.', possible: '몇 사람으로 좁힐 수 있습니다.', hard: '시각과 금액만으로는 알기 어렵습니다.' },
     head: { easy: '누군지 남이 쉽게 알 수 있습니다.', possible: '누군지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '누군지 남이 알기 어렵습니다.' },
     still: { easy: '그래도 누군지 남이 쉽게 알 수 있습니다.', possible: '그래도 누군지 남이 몇 사람으로 좁힐 수 있습니다.', hard: '누군지 남이 알기 어렵습니다.' },
-    clue: ({ earlier, tie }) => {
+    clue: ({ earlier, later, tie }) => {
       const what = earlier.kind === 'in' ? '들어온 금액' : sideOf(earlier) === 'buy' ? '산 수량' : '판매 금액';
       const unit = what === '산 수량' ? '수량' : '금액';
       switch (tie.clue) {
@@ -228,14 +261,17 @@ const ko: typeof en = {
         case 'number': return tie.part === 'rest' ? `${earlier.kind === 'in' ? '들어온 금액에서' : '앞선 거래 뒤'} 남은 것 전부` : `${what}${{ 1: ' 그대로', 0.75: '의 4분의 3', 0.5: '의 딱 절반', 0.25: '의 4분의 1' }[tie.part!]}`;
         case 'size': return `${what}과 비슷한 ${unit}`;
         case 'pieces': return `돈 조각 ${tie.pieces}개를 한 번에 씀`;
+        case 'habit': return `앞서 ${tie.times}번 거래한 것과 같은 코인, 같은 금액`;
         case 'coin': return '전에 거래한 것과 같은 코인';
-        default: return `${{ in: '입금', trade: '다른 거래', out: '송금' }[earlier.kind]} ${gapKo(tie.minutes)} 뒤${tie.clue === 'alone' ? ', 그사이 이만큼 쓴 다른 사람 없음' : ''}`;
+        default: return `${{ in: '입금', trade: '다른 거래', out: '송금' }[earlier.kind]} ${gapKo(tie.minutes)} 뒤${tie.clue === 'alone' ? `, 그사이 이만큼 ${didKo(later)} 다른 사람 없음` : ''}`;
       }
     },
     why: (v, counted = false) => {
       const way = unsureWay(v);
-      return (counted ? ko.eye.since(v) : ko.eye.reason(v)) + (way ? ` ${ko.eye.inside[way]}` : '');
+      return [counted ? ko.eye.since(v) : ko.eye.reason(v), mayBeMore(v) ? ko.eye.partly : '', way ? ko.eye.inside[way] : '', v.level === 'hard' && v.habit ? `다만 ${ko.eye.habit(v.habit.tie.times!)}` : ''].filter(Boolean).join(' ');
     },
+    habit: (times) => `같은 코인을 같은 금액으로 거래하는 것이 ${times + 1}번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.`,
+    partly: '그 기간을 전부 셀 수는 없어서, 더 있을 수 있습니다.',
     since: ({ about, way: [first] }) => {
       const [then, gap] = [about !== 'now', gapKo(first!.tie.minutes)];
       const only = first!.tie.clue === 'soon' ? '겨우 ' : '';
@@ -253,19 +289,19 @@ const ko: typeof en = {
       const then = about !== 'now';
       const gap = gapKo(tie.minutes);
       const since = then ? '그사이' : '돈이 들어간 뒤로';
-      if (tie.clue === 'crowd') return `${since} 다른 이용자가 이만큼 넣거나 쓴 일이 ${tie.others}번 있었습니다. 그중 누구일 수도 있습니다.`;
+      if (tie.clue === 'crowd') return `${since} 다른 이용자가 이만큼 ${didKo(later)} 일이 ${tie.others}번 있었습니다. 그중 누구일 수도 있습니다.`;
       if (earlier.kind === 'trade' && later.kind === 'out' && about === 'trade') return tie.clue === 'number' || tie.clue === 'size' || tie.clue === 'most' ? `그 거래로 받은 돈이 그 뒤${unsure.includes('out') ? '에' : ' 어떤 주소로'} 나갔습니다.` : `${gap} 뒤에${unsure.includes('out') ? '' : ' 어떤 주소로'} 돈이 나갔습니다.`;
       if (rest.length || earlier.kind !== 'in') {
-        const before = `그 ${earlier.kind === 'in' ? '입금은' : earlier.kind === 'out' ? '송금은' : sideOf(earlier) === 'buy' ? '구매는' : '판매는'} 누가 했는지 남이 ${rest.every((l) => l.tie.level === 'easy') ? '쉽게 알 수 있습니다' : '몇 사람으로 좁힐 수 있습니다'}.`;
+        const before = `${tie.clue === 'habit' ? '그중 한 번은' : `그 ${earlier.kind === 'in' ? '입금은' : earlier.kind === 'out' ? '송금은' : sideOf(earlier) === 'buy' ? '구매는' : '판매는'}`} 누가 했는지 남이 ${rest.every((l) => l.tie.level === 'easy') ? '쉽게 알 수 있습니다' : '몇 사람으로 좁힐 수 있습니다'}.`;
         return tie.clue === 'most' ? `${ko.eye.able(later, tie.able!, then)} ${tie.able ? '' : `그래서 ${ko.eye.same(first)}은 누구나 알 수 있고, `}${before}` : `${ko.eye.clue(first)}입니다. ${before}`;
       }
       switch (tie.clue) {
-        case 'most': return `${ko.eye.able(later, tie.able!, then)} 기다려도 달라지지 않습니다.${later.paid?.symbol === CASH_SYMBOL ? ' 금액을 줄여야 합니다.' : ''}`;
+        case 'most': return `${ko.eye.able(later, tie.able!, then)} ${later.paid?.symbol === CASH_SYMBOL ? '금액을 줄이면 더 잘 숨습니다.' : '기다려도 달라지지 않습니다.'}`;
         case 'number': return `${ko.eye.clue(first)}입니다. 그런 숫자는 아무리 오래 기다려도 다시 찾아낼 수 있습니다.`;
         case 'soon': return then ? `돈이 들어가고 겨우 ${gap} 뒤였습니다.` : `돈이 들어간 지 겨우 ${gap} 됐습니다.`;
-        case 'alone': return then ? `돈이 들어가고 ${gap} 뒤였는데, 세어 보니 그사이 이만큼 넣거나 쓴 다른 이용자가 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 세어 보니 그 뒤로 이만큼 넣거나 쓴 다른 이용자가 없습니다.`;
+        case 'alone': return then ? `돈이 들어가고 ${gap} 뒤였는데, 세어 보니 그사이 이만큼 ${didKo(later)} 다른 이용자가 없습니다.` : `돈이 들어간 지 ${gap} 됐고, 세어 보니 그 뒤로 이만큼 ${didKo(later)} 다른 이용자가 없습니다.`;
         case 'pieces': return `돈 조각 ${tie.pieces}개를 한 번에 ${then ? '썼습니다' : '씁니다'}. 몇 개인지는 남에게 보이고, 세 개부터는 드뭅니다.`;
-        case 'few': return tie.others === undefined ? `${since} 이만큼 가진 다른 이용자가 얼마나 있었는지 지금은 알 수 없습니다.` : `${since} 다른 이용자가 이만큼 넣거나 쓴 일은 ${tie.others}번뿐입니다.`;
+        case 'few': return tie.others === undefined ? `${since} 다른 이용자가 이만큼 ${didKo(later)} 일이 몇 번인지 지금은 알 수 없습니다.` : `${since} 다른 이용자가 이만큼 ${didKo(later)} 일은 ${tie.others}번뿐입니다.`;
         default: return `${ko.eye.clue(first)}이라서 단서가 됩니다.`;
       }
     },
@@ -277,11 +313,11 @@ const ko: typeof en = {
     },
     short: (v) => {
       const { level, way, twin } = v;
-      const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : '';
+      const twins = twin && level !== 'easy' ? ko.eye.twin(twin) : level === 'hard' && v.habit ? ko.eye.habit(v.habit.tie.times!) : '';
       const [first] = way;
       if (!first) return [twins, ''];
       const head = ko.eye.head[level];
-      if (level === 'hard') return [head, twins ? `다만 ${twins}` : ''];
+      if (level === 'hard') return [head, twins ? `다만 ${twins}` : v.joined ? '' : ko.eye.brief(first)];
       return [head, [ko.eye.provided(v), twins || ko.eye.brief(first)].filter(Boolean).join(' ')];
     },
     provided: (f) => {
@@ -294,11 +330,12 @@ const ko: typeof en = {
       if (earlier.kind !== 'in' || tie.clue === 'number' || tie.clue === 'size') return `${ko.eye.clue(l)}입니다.`;
       if (tie.clue === 'pieces') return `돈 조각 ${tie.pieces}개를 한 번에 씁니다. 그러는 사람은 드뭅니다.`;
       if (tie.clue === 'soon') return `돈이 들어간 지 ${gapKo(tie.minutes)}밖에 안 됐습니다.`;
-      if (tie.clue === 'alone') return '돈이 들어간 뒤로 이만큼 넣거나 쓴 다른 이용자가 없습니다.';
-      return tie.others === undefined ? '그 뒤로 다른 이용자가 얼마나 있었는지 지금은 알 수 없습니다.' : `돈이 들어간 뒤로 다른 이용자가 이만큼 넣거나 쓴 일은 ${tie.others}번뿐입니다.`;
+      if (tie.clue === 'alone') return `돈이 들어간 뒤로 이만큼 ${didKo(later)} 다른 이용자가 없습니다.`;
+      if (tie.others === undefined) return '그 뒤로 다른 이용자가 얼마나 있었는지 지금은 알 수 없습니다.';
+      return `돈이 들어간 뒤로 다른 이용자가 이만큼 ${didKo(later)} ${tie.clue === 'crowd' ? `일이 ${tie.others}번 있었습니다.` : `일은 ${tie.others}번뿐입니다.`}`;
     },
-    unreal: (minutes) => `${minutes === undefined ? '' : `${gapKo(minutes)} 전에 넣은 `}진짜 돈이라면:`,
-    supposed: (says, minutes) => `${ko.eye.unreal(minutes)} ${says}`,
+    unreal: ({ since, joined } = {}) => (joined ? `진짜 돈이고, 그 뒤로 다른 ${FEW}명이 이만큼 넣었다면:` : `${since === undefined ? '' : `${gapKo(since)} 전에 넣은 `}진짜 돈이라면:`),
+    supposed: (says, found) => `${ko.eye.unreal(found)} ${says}`,
   },
 };
 

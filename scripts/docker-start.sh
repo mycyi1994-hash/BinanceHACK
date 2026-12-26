@@ -4,6 +4,13 @@
 set -e
 user="${RUN_AS:-node}"
 file="${DATA_FILE:-/data/store.json}"
+# Anywhere else it would lie in the container itself, and be gone with the next version.
+case "$file" in
+  /app/* | [!/]*)
+    echo "DATA_FILE is $file. In this image it has to be a full path on the volume, for example /data/store.json." >&2
+    exit 1
+    ;;
+esac
 dir="$(dirname "$file")"
 if [ "$(id -u)" = "0" ]; then
   mkdir -p "$dir"
@@ -14,10 +21,11 @@ if [ "$(id -u)" = "0" ]; then
       exit 1
       ;;
   esac
-  chown "$user" "$dir"
+  # Where that cannot be done, the bot finds out whether it can write there, and says so itself, also to whoever runs it.
+  chown "$user" "$dir" || true
   # A link is left alone: whoever could write here could have it point at any file of this machine.
   for kept in "$file" "$file".*; do
-    if [ -f "$kept" ] && [ ! -L "$kept" ]; then chown -h "$user" "$kept"; fi
+    if [ -f "$kept" ] && [ ! -L "$kept" ]; then chown -h "$user" "$kept" || true; fi
   done
   exec setpriv --reuid="$(id -u "$user")" --regid="$(id -g "$user")" --init-groups env HOME="/home/$user" "$@"
 fi

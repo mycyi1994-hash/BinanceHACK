@@ -1,10 +1,9 @@
 // What the last looks before a step have in common, whether money is traded, sent or moved in: the
 // two buttons under the deal, what speaks against it, and what to do when it did not work. And what
-// only pretend money can do: grow at a press, and let some weeks go by.
+// only pretend money can do: grow at a press, and have others come at one.
 import { type TokenInfo, CASH_SYMBOL, numberOf } from '../../../src/core/config';
 import { PRACTICE_GRANT } from '../../../src/core/practice';
 import { SHARED } from '../../../src/core/shared-words';
-import type { Better } from '../../../src/core/trail';
 import { balancesChanged } from '../balance-now';
 import { type What, isAlike, unsettled } from '../job';
 import { whenBack } from '../line';
@@ -45,7 +44,7 @@ interface Answers {
 }
 
 /** `id`: that of the large button. `stop`: how the way out is called where somebody is asked a second time. `less`: what it is called to do this with a little kept back. */
-export function answers(page: Page, id: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: string, better: Partial<Record<Better, (found: Foresight) => unknown>>): Answers {
+export function answers(page: Page, id: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: string, better: Partial<Record<'wait' | 'less', (found: Foresight) => unknown>>): Answers {
   const [large, small] = [changing(page.el(id)), changing(page.el('no'))];
   const { b } = SHARED[state.lang];
   let doubtful = false;
@@ -58,10 +57,11 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
   whenBack(() => page.live, () => failed?.());
   const below = () => {
     const found = known;
-    const other = found?.better;
+    // What can be done now comes before what takes its time.
+    const other = found && (['less', 'wait'] as const).find((way) => found.better[way] && better[way]);
     // As it is, anybody could tell. Then the better way is no footnote: it is black, as the next step is everywhere.
     const kind = found?.found?.level === 'easy' ? 'main' : 'soft';
-    const text = !other ? no.text : other === 'less' ? less : practice ? b.pass(found.weeks!) : b.waitCrowd;
+    const text = !other ? no.text : other === 'wait' ? (practice ? b.joins() : b.waitCrowd) : typeof found.better.less === 'number' ? b.smaller(found.better.less) : less;
     if (doubtful || `${text} ${kind}` === drawn) return;
     drawn = `${text} ${kind}`;
     if (other) small(text, kind, () => better[other]!(found));
@@ -87,7 +87,7 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
       small(t().review.sure, 'bare', goOn);
     },
     instead: (found) => {
-      known = found?.better && better[found.better] ? found : undefined;
+      known = found;
       below();
     },
   };
@@ -112,9 +112,9 @@ export async function topUp(): Promise<void> {
   toast(`${icon('plus', 18, true)} ${PRACTICE_GRANT} ${CASH_SYMBOL}`);
 }
 
-/** Lets some weeks go by in practice, and shows the same step as it looks then. */
-export async function weeksLater(weeks: number, again: Screen): Promise<void> {
-  await state.practice!.books.skip(weeks);
+/** Lets others put in so much each in practice, and shows the same step as it looks then. */
+export async function othersJoin(sum: number, again: Screen): Promise<void> {
+  await state.practice!.books.join(sum);
   balancesChanged();
   buzz('success');
   turnInto(again);

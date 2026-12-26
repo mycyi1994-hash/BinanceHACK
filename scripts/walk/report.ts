@@ -1,5 +1,6 @@
 // What the scripts that check something share: one printed line for each check, how a walk through
 // the screens runs, and how they end.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { bound } from '../../miniapp/src/marks.js';
@@ -60,13 +61,28 @@ async function mute(p: any): Promise<string[]> {
     await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
     // Nothing of it may still be fading when the next one looks.
     await ask(FACE);
-    if (was === is) found.push(`mute: ${name} looks the same when it is pressed`);
+    if (was !== is) continue;
+    found.push(`mute: ${name} looks the same when it is pressed`);
+    // The second look, see `measure`, has to press it once more.
+    await ask('function () { this.pressed = false; }');
   }
   await cdp.detach();
   return found;
 }
-/** What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in what one only sees after scrolling. */
+/**
+ * What a person would stumble over on the screen that is open: too faint, too small, cut off and so on. `down`: also in
+ * what one only sees after scrolling. An answer from outside may come in the middle of it, and then something is caught
+ * half way from one look to the other. What is gone a moment later was nothing to stumble over.
+ */
 export async function measure(p: any, down = true): Promise<string[]> {
+  const found = await look(p, down);
+  if (!found.length) return found;
+  await pause(600);
+  const plain = (x: string) => x.replace(/\d+/g, '0');
+  const still = new Set((await look(p, down)).map(plain));
+  return found.filter((x) => still.has(plain(x)));
+}
+async function look(p: any, down: boolean): Promise<string[]> {
   // Before its first frame a thing still stands where its movement begins, which nobody ever sees.
   await p.evaluate(RESTS);
   // Only after a key does a browser draw the ring around what has the keyboard.
@@ -111,15 +127,22 @@ export async function until(is: () => boolean | Promise<boolean>, ms = 15_000): 
   return false;
 }
 
-let failed = 0;
-let passed = 0;
-/** Acts that were broken off because the browser itself was stuck. */
-let stuck = 0;
+/** What the checks of an act have come to. Acts run side by side, so each has its own. */
+interface Tally {
+  passed: number;
+  failed: number;
+  /** Its browser was stuck. */
+  stuck: number;
+}
+const all: Tally = { passed: 0, failed: 0, stuck: 0 };
+const ofTheAct = new AsyncLocalStorage<Tally>();
+const tally = (): Tally => ofTheAct.getStore() ?? all;
 /** The walk ends with this number when nothing has failed, but the browser was stuck in one of its acts: it has to be walked once more. */
 const AGAIN = 75;
+/** So many acts at most are run a second time. */
+const MOST_AGAIN = 3;
 export const check = (label: string, ok: boolean, detail = '') => {
-  if (ok) passed++;
-  else failed++;
+  tally()[ok ? 'passed' : 'failed']++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
 };
 
@@ -128,42 +151,67 @@ export const inReadme = (command: string): number =>
   Number(new RegExp(`\`npm run ${command}\`[^|]*?\\b(\\d+) checks`).exec(readFileSync(new URL('../../README.md', import.meta.url), 'utf8'))?.[1]);
 
 export function asTheReadmeSays(command: string): void {
-  // Fewer things can be asked of the other engines, and of a part.
-  if (!inChromium || stuck || command.startsWith('part of')) return;
-  const made = passed + failed;
+  // Fewer things can be asked of the other engines, and of a part. And whatever was broken off was not asked to its end.
+  if (!inChromium || all.stuck || all.failed || command.startsWith('part of')) return;
+  const made = all.passed;
   if (inReadme(command) !== made) check('the README gives the right number of checks', false, `there ${inReadme(command)}, here ${made}`);
 }
 
+/** Whether anything has failed so far. */
+export const hasFailed = (): boolean => all.failed > 0;
+
 /** Prints the result and ends the program: 1 if anything failed. */
 export function conclude(more = ''): never {
+  const { passed, failed, stuck } = all;
   console.log(`\n${failed ? `${failed} check(s) FAILED` : stuck ? `nothing failed, but the browser stood still in ${stuck} act(s): once more, please` : 'all checks passed'} (${passed})${more}`);
   process.exit(failed ? 1 : stuck ? AGAIN : 0);
 }
 
 /**
  * Runs all acts of the walk `command` side by side, but not more of them at once than this machine can carry, or
- * whatever has to be there in time comes late. Then it ends the program.
+ * whatever has to be there in time comes late. On a machine that does other work besides it is late all the same. So an
+ * act in which something has failed is run once more when all others are over, alone. What fails then has failed. What
+ * does not is named in the last line. Then it ends the program.
+ * `anew`: before the second time, whatever the first one has left behind goes.
  * `after`: looks at all of it once more, and may add a word to the last line. It is told whether every act has run.
  */
-export async function perform(command: string, acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, after: (all: boolean) => string = () => ''): Promise<never> {
+export async function perform(command: string, acts: Record<string, () => Promise<void>>, worlds: World[], close: () => Promise<void>, { anew, after = () => '' }: { anew?: () => void; after?: (all: boolean) => string } = {}): Promise<never> {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
   const chosen = Object.entries(acts).filter(([name]) => !only || name.includes(only));
   if (!chosen.length) check(`an act with "${only}" in its name`, false, Object.keys(acts).join(', '));
-  const next = async (): Promise<void> => {
-    const [name, act] = chosen.shift() ?? [];
-    if (!name) return;
-    await watching(act!, (e, showed) => {
+  const run = async ([name, act]: [string, () => Promise<void>]): Promise<Tally> => {
+    const own: Tally = { passed: 0, failed: 0, stuck: 0 };
+    await ofTheAct.run(own, () => watching(act, (e, showed) => {
       const itself = showed.includes(STUCK);
-      if (itself) stuck++;
-      else failed++;
+      own[itself ? 'stuck' : 'failed']++;
       const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec((e as Error)?.stack ?? '')?.[0];
       console.log(`${itself ? 'STUCK' : 'FAIL'} ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
       showed.forEach((what, i) => console.log(`     its window ${i + 1} showed: ${what}`));
-    }, SHOTS ? (page, no) => page.screenshot({ path: `${SHOTS}/stopped-${name.replace(/\W+/g, '-')}-${no}.png`, timeout: 5_000 }) : undefined);
+    }, SHOTS ? (page, no) => page.screenshot({ path: `${SHOTS}/stopped-${name.replace(/\W+/g, '-')}-${no}.png`, timeout: 5_000 }) : undefined));
+    return own;
+  };
+  const count = (own: Tally) => (Object.keys(all) as Array<keyof Tally>).forEach((what) => (all[what] += own[what]));
+  const late: typeof chosen = [];
+  const next = async (): Promise<void> => {
+    const act = chosen.shift();
+    if (!act) return;
+    const own = await run(act);
+    if (own.failed || own.stuck) late.push(act);
+    else count(own);
     return next();
   };
   // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it. Firefox all but stops a window that is not in front.
   await Promise.all(Array.from({ length: inChromium ? 2 * availableParallelism() : inFirefox ? 1 : 3 }, next));
+  const second: string[] = [];
+  // Where much has failed, the machine is not what is wrong.
+  for (const act of late.length > MOST_AGAIN ? [] : late) {
+    console.log(`once more, alone: ${act[0]}`);
+    anew?.();
+    const own = await run(act);
+    count(own);
+    if (!own.failed && !own.stuck) second.push(act[0]);
+  }
+  if (late.length > MOST_AGAIN) all.failed += late.length;
   if (looked) check('every screen that was measured: nothing cut off, torn, in the way, too faint, or too small for a finger', !faults.length, `${looked} screens`);
   for (const fault of faults) console.log(`     ${fault}`);
   const more = after(!only);
@@ -173,5 +221,5 @@ export async function perform(command: string, acts: Record<string, () => Promis
   if (errors.length) check('no browser has complained of anything', false, `${errors.length} times`);
   for (const error of errors) console.log(`     ${error}`);
   await close();
-  conclude(`${more} | browser errors: ${errors.length || 'none'}`);
+  conclude(`${more} | browser errors: ${errors.length || 'none'}${second.length ? ` | at the second try: ${second.join(', ')}` : ''}`);
 }

@@ -51,7 +51,7 @@ function verdict({ found, practice }: Job): string {
   if (!found) return '';
   const say = SHARED[state.lang].eye;
   const { level } = found, answer = say.level[level];
-  const said = [practice ? say.supposed(answer, found.since) : answer, say.provided(found)].filter(Boolean).join(' ');
+  const said = [practice ? say.supposed(answer, found) : answer, say.provided(found)].filter(Boolean).join(' ');
   return `<button class="row" data-do="why"><span><b>${t().eye.could}</b><span id="found" class="faces"><small class="found" data-level="${level}">${said}</small><small class="found" data-level="easy">${t().receipt.ordinaryNote}</small></span></span>${icon('chev', 18)}</button>`;
 }
 

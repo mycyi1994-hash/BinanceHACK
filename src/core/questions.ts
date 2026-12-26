@@ -3,7 +3,7 @@
 // name a trade without wanting one. No word that stands here changes what an order means.
 import { listed } from './backup.js';
 
-export const TOPICS = ['what', 'instead', 'private', 'wait', 'safe', 'words', 'cost', 'time', 'where', 'gone', 'stocks', 'advice', 'history'] as const;
+export const TOPICS = ['what', 'instead', 'private', 'wait', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'advice', 'history'] as const;
 export type Topic = (typeof TOPICS)[number];
 export const isTopic = (x: string | undefined): x is Topic => TOPICS.includes(x as Topic);
 
@@ -34,6 +34,11 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
     'safe',
     /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam(?:s|mers?)?|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|why (?:do|does|can|should|must) .*\b(?:see|know|watch|read|look at)\b.*\b(?:my (?:balance|account|money|trades|coins)|everything)|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money|is (?:this|it) (?:for )?real)\b/,
     /왜 ?(?:\S+ )*(?:잔고|계좌|거래|돈)\S*(?: (?:\S+ )?)?(?:보|봐|볼|아는|알)|(?:잔고|계좌|거래|돈)\S* ?왜 ?(?:보|봐|볼|아는|알)|안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|큰 ?돈|(?:가져|빼)(?:가|갈)|^(?:이거|이게|이건|여기) ?(?:진짜|실화|리얼)(?:야|예요|에요|인가|냐|임|입니까)/,
+  ],
+  [
+    'law',
+    /\b(?:(?:around|evad\w*|avoid\w*|bypass\w*|break\w*) (?:the |any )?(?:rules?|laws?|regulations?|sanctions?|kyc|taxes)|(?:money )?launder\w*|aml|sanction(?:s|ed)|regulat\w+|complian\w+|criminals?|tax evasion|mixer)\b/,
+    /규제|(?:자금 ?)?세탁|탈세|범죄|(?:규칙|법)[을이]? ?(?:피|어기)|믹서/,
   ],
   [
     'gone',

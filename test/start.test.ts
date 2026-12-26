@@ -146,6 +146,12 @@ describe('what cannot work ends the start, with one sentence on what is wrong an
     const told = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'another phrase, just as long', OPERATOR_CHAT_ID: '77' });
     expect(await told.over).toBe(1);
     expect(heard(77)).toEqual([expect.stringMatching(/^❌ 봇이 멈췄습니다\. [^]*DATA_KEY가 저장할 때 쓴 것과 다르면[^]*\n\nThe bot has stopped\. [^]*Set the DATA_KEY they were saved with/)]);
+    // The host starts it again and again. They have read it already.
+    for (let i = 0; i < 2; i++) expect(await start({ BOT_TOKEN: TOKEN, DATA_KEY: 'another phrase, just as long', OPERATOR_CHAT_ID: '77' }).over).toBe(1);
+    expect(heard(77)).toHaveLength(1);
+    // Another reason is told at once.
+    expect(await start({ BOT_TOKEN: TOKEN, DATA_KEY: 'another phrase, just as long', OPERATOR_CHAT_ID: '77', PORT: String((telegram.address() as AddressInfo).port) }).over).toBe(1);
+    expect(heard(77)).toHaveLength(2);
   });
 });
 
@@ -172,6 +178,16 @@ describe.runIf(process.getuid?.() === 0 && existsSync('/usr/bin/setpriv'))('the 
     symlinkSync(theirs, `${mine}.x`);
     expect(go(mine).stdout).toBe('nobody\n');
     expect(statSync(theirs).uid).toBe(0);
+  });
+
+  it('does not let the data lie in the image itself, where each new version would forget everybody', () => {
+    for (const file of ['./data/store.json', 'store.json', '/app/data/store.json']) {
+      const run = go(file);
+      expect([file, run.status, run.stdout, run.stderr]).toEqual([file, 1, '', `DATA_FILE is ${file}. In this image it has to be a full path on the volume, for example /data/store.json.\n`]);
+    }
+    // Whoever hands over all that .env.example has keeps the image's own place.
+    const example = readFileSync(here('../.env.example'), 'utf8').split('\n').filter((l) => /^\w+=/.test(l)).map((l) => l.split('=', 2) as [string, string]);
+    expect(Object.fromEntries(example).DATA_FILE).toBe('');
   });
 
   it('does not give away a folder that others use too', () => {

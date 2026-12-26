@@ -6,7 +6,7 @@ import { PHONE } from '../miniapp/src/texts';
 import { EXAMPLE, showExample } from '../scripts/walk/example';
 import { caption, cards, whatIsThere } from '../site/src/look';
 import { message } from '../site/src/message';
-import { FALL, fallText, fewOthers, hiding, page } from '../site/src/page';
+import { FALL, fallText, fewOthers, hiding, page, today } from '../site/src/page';
 import { SITE } from '../site/src/texts';
 import { shortAddress } from '../src/core/format';
 import { SHARED } from '../src/core/shared-words';
@@ -127,7 +127,8 @@ describe('on the web page', () => {
       page('ko', { on: true, link: 'https://t.me/x' }),
       page('ko', { on: false, link: 'https://t.me/x' }),
       caption(found) + cards('ko', found),
-      ...[hiding('ko', 0, 0), hiding('ko', 6, 1)].flatMap((h) => [h.say, h.dots, h.counted]),
+      ...[hiding('ko', 0), hiding('ko', 6)].flatMap((h) => [h.since, h.say, h.dots]),
+      today('ko'),
       fallText('ko', FALL) + fallText('ko', undefined) + fewOthers('ko'),
       message('“승인”을 누르세요. 한 번 더, 10%까지', SITE.ko.paper, true),
     ];

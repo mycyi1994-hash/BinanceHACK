@@ -88,6 +88,14 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   const world = newWorld({ holds: [['USDT', '10'], ['USDT', '30'], ['USDT', '11.2'], ['PEPE', '1000000'], ['TSLAB', '0.0119']], past, fee: 0.03 });
   const p = await enter(world, look, (p) => settled(p).then(() => take('open', p)));
   const shot = (screen: Screen) => settled(p).then(() => take(screen, p));
+  // Once asked for, how well a trade would be hidden stays on the card.
+  await p.locator('#stand').click();
+  await p.locator('.sheet .sums').waitFor();
+  await p.keyboard.press('Escape');
+  await p.locator('.sheet').waitFor({ state: 'detached' });
+  await p.locator('#stand .sums').waitFor();
+  // The ring that says where the keys are does not belong in a picture.
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await shot('home');
   await p.locator('#eyes [data-at="1"]').click();
   await p.locator('[data-do=answer]').waitFor();
@@ -109,7 +117,7 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.context().close();
 }
 
-/** The same order minutes after the deposit and four weeks later, and between them how a stranger would go from a sale back to the address. */
+/** The same order minutes after the deposit and once more than ten others have put in as much, and between them how a stranger would go from a sale back to the address. */
 async function warned(): Promise<Buffer[]> {
   const came = (ago: number): Step => ({ kind: 'in', at: now - ago, got: { symbol: 'USDT', amount: 100 }, hash: hash(1) });
   const bought: Step = { kind: 'trade', at: now - 2 * DAY + 11 * 60_000, paid: { symbol: 'USDT', amount: 10.03 }, withFee: true, got: { symbol: 'PEPE', amount: 2_475_000 }, hash: hash(2) };
@@ -145,15 +153,15 @@ async function warned(): Promise<Buffer[]> {
 
 /** What each piece on the web page begins and ends with. */
 const CUT: Record<(typeof PIECES)[number], [from: string, to: string]> = { open: ['h1', '#open'], deposit: ['#where', '#where'], approve: ['#paper', '#approve'], others: ['.homebar', '#versus .naked'] };
+const isPiece = (screen: string): screen is keyof typeof CUT => screen in CUT;
 
-/** Those pieces, from a narrow phone, so that its words are still large enough to read on a card. */
+/** Those pieces, each from the narrowest phone on which there is room for it on its card, so that its words are as large as they can be there. */
 async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>> {
   const cut: Record<string, Buffer> = {};
-  await phone({ lang, dark, width: PIECE.width }, async (screen, p) => {
-    if (!(screen in CUT)) return;
+  const taken = async (screen: keyof typeof CUT, p: any, width: number): Promise<Buffer | undefined> => {
     // As high as its content and no higher: what stands at the foot of a screen follows at once.
-    await p.setViewportSize({ width: PIECE.width, height: 100 });
-    await p.setViewportSize({ width: PIECE.width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
+    await p.setViewportSize({ width, height: 100 });
+    await p.setViewportSize({ width, height: await p.evaluate(() => document.documentElement.scrollHeight) });
     await p.waitForTimeout(300);
     const edge = async (selector: string, side: 'top' | 'bottom') => Math.round(await p.locator(selector).first().evaluate((e: Element, s: 'top' | 'bottom') => e.getBoundingClientRect()[s], side));
     // Its button stays in sight on every phone. Here it is a phone so low that the button lies right below the small print.
@@ -161,17 +169,23 @@ async function pieces(lang: Lang, dark: boolean): Promise<Record<string, Buffer>
     if (screen === 'approve')
       for (let i = 0; i < 2; i++) {
         const over = (await edge('#approve', 'top')) - (await edge('#rows', 'bottom')) - 11;
-        await p.setViewportSize({ width: PIECE.width, height: p.viewportSize().height - over });
+        await p.setViewportSize({ width, height: p.viewportSize().height - over });
         await p.waitForTimeout(300);
       }
     // What stands above it is not in the picture, and so its shadow should not be either.
     if (screen === 'open') await p.addStyleTag({ content: '.hero { visibility: hidden; }' });
-    const [from, to] = CUT[screen as keyof typeof CUT];
+    const [from, to] = CUT[screen];
     const y = await edge(from, 'top');
     // Right below the card with the address the next line begins.
     const height = (await edge(to, 'bottom')) + (screen === 'deposit' ? 0 : 8) - y;
-    if (height > PIECE.height) console.log(`${lang}-${screen} is ${height} high and will be drawn smaller than the others`);
-    cut[`${lang}-${screen}${dark ? '-dark' : ''}`] = await p.screenshot({ clip: { x: 0, y, width: PIECE.width, height } });
+    return (height * PIECE.width) / width > PIECE.height ? undefined : p.screenshot({ clip: { x: 0, y, width, height } });
+  };
+  await phone({ lang, dark, width: PIECE.width }, async (screen, p) => {
+    if (!isPiece(screen)) return;
+    let piece: Buffer | undefined;
+    for (const width of [PIECE.width, 360, 375, 390]) piece ??= await taken(screen, p, width);
+    if (!piece) throw new Error(`${lang}-${screen} is too high for its card on every phone`);
+    cut[`${lang}-${screen}${dark ? '-dark' : ''}`] = piece;
     await p.setViewportSize({ width: PIECE.width, height: 844 });
   });
   return cut;
@@ -193,12 +207,14 @@ const window_ = async (width: number, height: number, scale: number) => {
 const css = (p: any, content: string) => p.addStyleTag({ content });
 
 async function toWebp(p: any, png: Buffer): Promise<Buffer> {
-  const data: string = await p.evaluate(async (b64: string) => {
+  const data: string = await p.evaluate(async ([b64, width]: [string, number]) => {
     const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
-    const canvas = Object.assign(document.createElement('canvas'), { width: picture.width, height: picture.height });
-    canvas.getContext('2d')!.drawImage(picture, 0, 0);
+    const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((picture.height * width) / picture.width) });
+    const pen = canvas.getContext('2d')!;
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/webp', 0.9);
-  }, png.toString('base64'));
+  }, [png.toString('base64'), 2 * PIECE.width]);
   return Buffer.from(data.split(',')[1], 'base64');
 }
 const inline = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`;
@@ -212,18 +228,19 @@ async function sections(): Promise<void> {
     main > section { height: 822px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
     main > .first { align-content: end; }
     .first .split { zoom: 1.24; }
-    .bar-top, .hero, .whose, .answer .small, .shelf, .hide .small, .cards { display: none; }
+    .bar-top, .hero, .whose, .answer .small, .shelf, .hide .ask-it .small, .cards { display: none; }
     .find, .answers { margin-top: 36px; }
     .room { display: none; }
-    .crowd-dots { width: 430px; }`);
+    .crowd-dots { width: 340px; }
+    .today { margin-top: 20px; }`);
   const take = async (selector: string, name: string) => {
     await p.locator(selector).evaluate((e: Element) => e.scrollIntoView({ block: 'start' }));
     await p.waitForTimeout(1_600);
     await p.screenshot({ path: `${WIDE}/${name}.png` });
   };
   await take('.look', '4-look-yourself-up');
-  await p.locator('#wait').fill('6');
-  await p.locator('#wait').blur();
+  await p.locator('#others').fill('6');
+  await p.locator('#others').blur();
   await take('.hide', '5-how-well-hidden');
   await take('.first', '6-it-speaks-first');
   await p.context().close();
@@ -236,9 +253,9 @@ async function cover(): Promise<void> {
   await css(p, '.say-it .note { visibility: hidden; }');
   await p.locator('#chips button').first().click();
   // Not with the mouse: while the chat is still growing, that scrolls the window until the button stands still.
-  const weeks = p.locator('.keys button', { hasText: /^Let\s(?:a\sweek|\d\sweeks)\spass$/ });
-  await weeks.evaluate((e: HTMLElement) => e.click());
-  await weeks.waitFor({ state: 'detached' });
+  const others = p.locator('.keys button', { hasText: /^Let\s10\sothers\sput\sin\sas\smuch$/ });
+  await others.evaluate((e: HTMLElement) => e.click());
+  await others.waitFor({ state: 'detached' });
   await p.locator('.keys .go').evaluate((e: HTMLElement) => e.click());
   await p.locator('#slips > .twice').nth(1).waitFor();
   await p.waitForTimeout(2_200);
@@ -423,7 +440,7 @@ const p = await window_(800, 600, 1);
 for (const [name, png] of cut.flatMap((c) => Object.entries(c))) writeFileSync(`${SHOTS}/${name}.webp`, await toWebp(p, png));
 await Promise.all([
   sections(), cover(),
-  three('2-too-soon-some-weeks-later', [['Too soon:<br>it warns you', 'naked', soon], ['How a stranger<br>would find you', 'night', found], ['Some weeks later:<br>well hidden', 'mine', later]]),
+  three('2-too-soon-ten-others-later', [['Too soon:<br>it warns you', 'naked', soon], ['How a stranger<br>would find you', 'night', found], ['Ten others later:<br>well hidden', 'mine', later]]),
   // The same account three times: as its owner sees it, as everybody else does, and as an ordinary bot would show it to them.
   three('3-three-pairs-of-eyes', [['What you see', 'mine', whole.home!], ['What everyone<br>else sees', 'night', whole.others!], ['What an ordinary<br>bot shows them', 'naked', whole.ordinary!]]),
   way(), keys(), preview(), logo(), touch(), hello('en'), hello('ko'),

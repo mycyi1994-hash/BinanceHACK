@@ -253,5 +253,3 @@ function secondSheet(): void {
     go(words());
   });
 }
-
-/** From practice to a real account: the first screen, with a way back. */

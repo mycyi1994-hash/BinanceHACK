@@ -48,6 +48,7 @@ describe('a question', () => {
     ['cost', ['fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
     ['time', ['how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
     ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'does telegram allow this', '텔레그램이 이런 봇 허용해?', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
+    ['law', ['is this a way around the rules?', 'is this for money laundering', 'can criminals use it', 'does it help with tax evasion', 'is it a mixer', '규제 피하는 거야?', '자금세탁 아니야?', '범죄에 쓰이는 거 아냐?', '탈세 되는 거야?']],
     ['gone', ['what if the bot disappears', 'what happens when AnomaPay stops', 'is anomapay down?', '봇이 멈추면', '아노마페이가 망하면', '서비스 종료되면']],
     ['stocks', ['are the stocks real?', 'do I get dividends', '진짜 주식이야?', '배당 나와?']],
     ['advice', ['what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],

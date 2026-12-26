@@ -27,7 +27,10 @@ const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.
 
 // ---------- the contracts AnomaPay names ----------
 
-const { programs, stopped } = await behind(chain);
+const { programs, stopped } = await behind(chain).catch(() => {
+  console.log('No node of BNB Chain answers from here. This check needs one.');
+  process.exit(1);
+});
 check('behind the two contracts stand the programs that this version was made for, and nobody has stopped them', programs.join() === CHECKED_WITH.join() && !stopped, `${programs.join(' and ')}${stopped ? ', stopped' : ''}`);
 
 const FORWARDER = parseAbi(['function getProtocolAdapter() view returns (address)', 'function getLogicRef() view returns (bytes32)']);
@@ -150,12 +153,12 @@ const logs = await askOne<Array<{ transactionHash: string }>>('eth_getLogs', { a
 const made = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map(async (hash) => marksIn(await askOne('eth_getTransactionReceipt', hash), chain.protocolAdapterAddress)));
 check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
 
-// ---------- how much lies in AnomaPay, and how often others move some ----------
+// ---------- how much lies in AnomaPay, and how often others put some in ----------
 
 const marks = await new CrowdReader(chain).read();
 const times = (days: number, amount: number) => company(marks, marks.at(-1)!.at - days * 86_400_000, marks.at(-1)!.at, { symbol: usdt.symbol, amount }, []) ?? -1;
 const often = [1, 10, 100].map((amount) => times(28, amount));
-check('how often others put in or spend as much can be counted, and the more it is, the less often they do', often.every((n, i) => n >= 0 && n <= (often[i - 1] ?? Infinity)), `in four weeks at least 1 USDT ${often[0]}×, 10 USDT ${often[1]}× (${times(7, 10)}× in the last seven days), 100 USDT ${often[2]}×`);
+check('how often others put in as much can be counted, and the more it is, the less often they do', often.every((n, i) => n >= 0 && n <= (often[i - 1] ?? Infinity)), `in four weeks at least 1 USDT ${often[0]}×, 10 USDT ${often[1]}× (${times(7, 10)}× in the last seven days), 100 USDT ${often[2]}×`);
 const there = marks.at(-1)!.there!;
 const lying = chain.tokens.filter((t) => there[t.symbol] > 0).map((t) => `${there[t.symbol]} ${t.symbol}`);
 check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying.join(', '));

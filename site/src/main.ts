@@ -11,7 +11,7 @@ import type { Lang } from '../../src/core/lang';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
 import { uncoverAll } from './message';
-import { type Bot, START_SIZE, START_WAIT, chain, countedThen, exampleSlip, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
+import { type Bot, START, chain, exampleSlip, fallText, fewOthers, film, hiding, page, slip, today } from './page';
 import { Stranger } from './stranger';
 import { SITE } from './texts';
 
@@ -20,16 +20,12 @@ const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as
 const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
 const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
 const crowd = new CrowdReader(chain, { keep: keptCrowd });
-/** What the bot in the chat goes by. */
-const company = { get marks() { return crowd.marks ?? countedThen(Date.now()); } };
-
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
 /** There from the first drawing on. */
 let chat: Chat;
 let marks: Mark[] | undefined;
-/** Where the slider and the amount stand, and whether somebody has moved them. */
-let wait = START_WAIT;
-let size = START_SIZE;
+/** Where the slider stands, and whether somebody has moved it. */
+let others = START;
 let taken = false;
 
 const clock = (at: number, seconds = false) => {
@@ -117,7 +113,7 @@ function newChat(before?: Chat): void {
     for (const trade of trades.slice(last ? trades.findIndex((t) => t.got === last) + 1 : 0).slice(-3)) print(trade, isNew);
     last = trades.at(-1)?.got;
   };
-  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, company, () => {
+  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
     printed(true);
     el('fall').innerHTML = fallText(lang, chat.falls);
     if (chat.book) stranger.traded(chat.book, chat.rates, clock);
@@ -225,18 +221,17 @@ let looks = false;
 for (const by of ['wheel', 'touchmove', 'pointerdown']) addEventListener(by, () => (looks = true), { once: true, passive: true });
 
 /**
- * The first time that part comes into view the slider walks from one minute to four weeks by itself,
- * and the crowd grows with it. It stops as soon as somebody takes the slider.
+ * The first time that part comes into view the others come in by themselves, one after the other, until
+ * there are enough of them. It stops as soon as somebody takes the slider.
  */
 function walkSlider(): void {
-  const slider = el<HTMLInputElement>('wait');
-  const to = START_WAIT;
+  const slider = el<HTMLInputElement>('others');
   const go = (at: number) => {
     if (!slider.isConnected || taken || still.matches) return;
-    wait = at;
+    others = at;
     slider.value = String(at);
     measure();
-    if (at < to) setTimeout(go, 620, at + 1);
+    if (at < START) setTimeout(go, 620, at + 1);
   };
   new IntersectionObserver((seen, me) => {
     if (!seen[0]?.isIntersecting) return;
@@ -251,20 +246,20 @@ function take(): void {
 }
 
 function measure(): void {
-  const h = hiding(lang, wait, size, marks);
-  el('waited').innerHTML = h.waited;
-  el('wait').setAttribute('aria-valuetext', textOf(h.waited));
-  el('wait').style.setProperty('--at', String(wait / 6));
+  const h = hiding(lang, others);
+  const slider = el<HTMLInputElement>('others');
+  el('since').innerHTML = h.since;
+  slider.setAttribute('aria-valuetext', textOf(h.since));
+  slider.style.setProperty('--at', String(others / Number(slider.max)));
   el('verdict').innerHTML = h.say;
   el('meter').dataset.level = h.level;
   deal(h.crowd);
   el('dots').innerHTML = h.dots;
-  el('counted').innerHTML = h.counted;
 }
 
-/** The page is drawn with the numbers of an earlier day. With those of today its texts are others, and a little longer or shorter. */
-function makeRoom(): void {
-  for (const [id, texts] of Object.entries(rooms(lang, marks))) el(`${id}-room`).innerHTML = texts;
+/** The page is drawn with the numbers of an earlier day, until those of today are known. */
+function showToday(): void {
+  el('today').innerHTML = today(lang, marks);
   el('few').innerHTML = fewOthers(lang, marks);
 }
 
@@ -350,26 +345,20 @@ function begin(): void {
     el('lang').focus({ preventScroll: true });
   };
 
-  const slider = el<HTMLInputElement>('wait');
-  slider.value = String(wait);
-  slide(el('size'), String(size));
+  const slider = el<HTMLInputElement>('others');
+  slider.value = String(others);
   if (taken) take();
   slider.oninput = () => {
     take();
-    wait = Number(slider.value);
+    others = Number(slider.value);
     measure();
   };
-  onSwitch('size', (at) => {
-    take();
-    size = Number(at);
-    measure();
-  });
   onSwitch('crowdeyes', (at) => {
     el('hidden').classList.toggle('others', at === '1');
     if (at === '1') shuffle();
   });
   measure();
-  makeRoom();
+  showToday();
   walkSlider();
 
   el('fall').onclick = () => {
@@ -433,15 +422,16 @@ else if (location.hash && performance.getEntriesByType('navigation').some((n) =>
     part?.scrollIntoView({ behavior: 'instant' });
   }));
 
-/** What others have put in and spent. The bot in the chat judges by the same marks. */
+/** How often others have put money in. The bot in the chat judges by the same marks. */
 async function countOthers(): Promise<void> {
   marks = await crowd.read();
-  measure();
-  makeRoom();
+  showToday();
 }
 /** Does it again and again while somebody is looking. What fails is tried again the next time. */
 const every = (ms: number, job: () => Promise<unknown>) => setInterval(() => void (document.hidden || job().catch(() => undefined)), ms);
-countOthers().catch(() => undefined);
+/** The first time nobody waits ten minutes for the next try. */
+const firstCount = (rests: number[]): void => void countOthers().catch(() => rests.length && setTimeout(firstCount, rests[0], rests.slice(1)));
+firstCount([5_000, 20_000, 60_000]);
 every(600_000, countOthers);
 // Now and then the bot looks at prices on its own, as it does on its server.
 every(20_000, () => chat.tick());

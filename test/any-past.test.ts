@@ -74,11 +74,12 @@ function past(chance: Chance) {
   return { others, has, trail: own.map((o) => o.step), marksOf };
 }
 
-/** How many times others have shown it, by all that has happened: what the marks can tell of it is no more than that. */
-function shown(others: Moved[], marks: Mark[], from: number, to: number, amount: number): number {
+/** How many times others have put in as much, or with `either` moved it at all, by all that has happened: what the marks can tell of it is no more than that. */
+function shown(others: Moved[], marks: Mark[], from: number, to: number, amount: number, way?: 'in' | 'either'): number {
   const spans = marks.slice(1).map((b, i) => [marks[i]!.at, b.at] as const).filter(([a, b]) => a >= from && b <= to);
   const net = spans.map(([a, b]) => others.reduce((n, m) => n + (m.at > a && m.at <= b ? m.usdt : 0), 0));
-  return Math.max(net.filter((n) => n >= amount * 0.97 - 1e-6).length, net.filter((n) => -n >= amount * 0.97 - 1e-6).length);
+  const [came, left] = [net.filter((n) => n >= amount * 0.97 - 1e-6).length, net.filter((n) => -n >= amount * 0.97 - 1e-6).length];
+  return way === 'either' ? Math.max(came, left) : came;
 }
 
 const RANK: Record<Level, number> = { easy: 0, possible: 1, hard: 2 };
@@ -100,19 +101,20 @@ function idea(chance: Chance, has: { USDT: number; PEPE: number }): { plan: NonN
 }
 
 describe('whatever somebody has done, and everybody else', () => {
-  it.each(seeds(60))('past %i: others are never counted more often than they have shown it, and never oneself', (seed) => {
+  it.each(seeds(60))('past %i: others are never counted more often than they have done it, and never oneself', (seed) => {
     const chance = chanceOf(seed);
     const p = past(chance);
     const marks = p.marksOf();
     for (let i = 0; i < 40; i++) {
       const [from, to] = [T0 - chance.next() * 36 * DAY, T0 - chance.next() * 20 * DAY].sort((a, b) => a - b) as [number, number];
       const amount = chance.pick([0.3, 1, 5, 10, 25, 100]);
-      const n = company(marks, from, to, { symbol: 'USDT', amount }, p.trail);
-      const most = shown(p.others, marks, from, to, amount);
+      const way = chance.pick(['in', 'either'] as const);
+      const n = company(marks, from, to, { symbol: 'USDT', amount }, p.trail, way);
+      const most = shown(p.others, marks, from, to, amount, way);
       if (n !== undefined) expect(n, `${amount} from ${(from - T0) / DAY} to ${(to - T0) / DAY}`).toBeLessThanOrEqual(most);
       // A longer time never holds fewer, and a larger amount never more.
-      const longer = company(marks, from - 3 * DAY, to, { symbol: 'USDT', amount }, p.trail);
-      const larger = company(marks, from, to, { symbol: 'USDT', amount: amount * 2 }, p.trail);
+      const longer = company(marks, from - 3 * DAY, to, { symbol: 'USDT', amount }, p.trail, way);
+      const larger = company(marks, from, to, { symbol: 'USDT', amount: amount * 2 }, p.trail, way);
       if (n !== undefined && longer !== undefined) expect(longer).toBeGreaterThanOrEqual(n);
       if (n !== undefined && larger !== undefined) expect(larger).toBeLessThanOrEqual(n);
     }
@@ -136,7 +138,7 @@ describe('whatever somebody has done, and everybody else', () => {
     if (all && !p.trail.some((s) => s.paid?.symbol === plan.paid!.symbol)) expect(RANK[elsewhere.level], what).toBeLessThanOrEqual(RANK[here.level]);
   });
 
-  it.each(seeds(100))('past %i: "hard to tell" is only said where ten others have shown that they have as much', (seed) => {
+  it.each(seeds(100))('past %i: "hard to tell" is only said where ten others have put in as much, or of a payment, have moved it', (seed) => {
     const chance = chanceOf(seed);
     const p = past(chance);
     const marks = p.marksOf();
@@ -144,7 +146,7 @@ describe('whatever somebody has done, and everybody else', () => {
     for (const v of [assess(p.trail, T0, { marks, plan })!, assess(p.trail, T0, { marks, plan: { kind: 'trade' } })!, assess(p.trail, T0, { marks })!]) {
       const came = p.trail.findLast((s) => s.kind === 'in' && s.at <= v.asked.at)!;
       const cash = [v.asked.paid, v.asked.got].find((l) => l?.symbol === 'USDT')!.amount;
-      const others = shown(p.others, marks, came.at, v.asked.at, cash);
+      const others = shown(p.others, marks, came.at, v.asked.at, cash, v.asked.kind === 'out' ? 'either' : 'in');
       if (v.level === 'hard') expect(others).toBeGreaterThanOrEqual(FEW);
       if (v.asked !== came && v.asked.at - came.at < 29 * MIN) expect(v.level).toBe('easy');
     }

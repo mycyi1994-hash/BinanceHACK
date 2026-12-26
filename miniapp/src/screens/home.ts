@@ -2,7 +2,7 @@
 import { ApiError } from '../../../src/core/anomapay';
 import { coinLabel } from '../../../src/core/coins';
 import { CASH_SYMBOL, cashToken, fromUnits, isNameless, toUnits, tradableTokens } from '../../../src/core/config';
-import { brief, dollars, held, percent, price } from '../../../src/core/format';
+import { brief, dollars, held, percent, price, tailOf } from '../../../src/core/format';
 import { REPORT } from '../../../src/core/places';
 import { SHARED } from '../../../src/core/shared-words';
 import { type Step, lastTrade } from '../../../src/core/trail';
@@ -18,6 +18,7 @@ import { log } from '../log';
 import { mayTurn, sayFront } from '../marks';
 import { memory, ofAccount } from '../memory';
 import { type Screen, go, repeat, sheet, show, toast } from '../nav';
+import { movedIn } from '../notes';
 import { isUnsettled } from '../purse';
 import { state, t } from '../state';
 import { dealOf, doingOf, failedOf, givenOf, isUnclear, saidOf } from '../step-words';
@@ -25,9 +26,9 @@ import { buzz, lookWith, openLink, withBot } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
 import { change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, leg, note, owned, pill, roll, segments, sentences, signed, timeOf, wait } from '../ui';
 import { announcer } from './announcer';
-import { topUp, weeksLater } from './answers';
+import { othersJoin, topUp } from './answers';
 import { words } from './backup';
-import { type Findings, answerSheet, cameInAt, countOthers, eyePanel, giveaway, isFresh, lookUpLastTrade, openPanel, standingNow, versus, weeksToGo } from './eye';
+import { type Findings, answerSheet, cameInAt, countOthers, explainNow, eyePanel, giveaway, isFresh, lookUpLastTrade, openPanel, standingNow, sumToJoin, versus } from './eye';
 import { lightOf } from './progress';
 import { recordSheet, records, stepRow } from './records';
 import { review } from './review';
@@ -196,8 +197,10 @@ const noteSeen = (l: Look) => {
 function isEmpty(l: Look | undefined, error: unknown): boolean {
   if (l) return l.picture.holdings.length === 0 && !l.bal.settling && l.bal.synced;
   const was = error || state.practice ? undefined : state.wallet!.extent;
-  return !!was && was.made === was.used;
+  return !!was && was.made === was.used && !justIn();
 }
+/** The first money was moved in with this phone, and the account has not been read since. Until it is, "put some in" would be wrong. */
+const justIn = (): boolean => !state.practice && !state.wallet!.extent?.made && movedIn(tailOf(state.wallet!.payAddress));
 
 /** What somebody who practises may begin with, at one press. */
 const TRY = { symbol: 'PEPE', spend: 10 };
@@ -315,7 +318,7 @@ export function home(): void {
     // A long sum gets smaller instead of breaking into two lines.
     fit(total);
     roll(total, was);
-    page.fill('line', l ? underTheSum(l) : '');
+    page.fill('line', l ? underTheSum(l) : !error && justIn() ? w.settling : '');
     page.fill('versus', versus(l, !l && !error, red, swapped));
     page.root.querySelectorAll<HTMLElement>('#versus .sum').forEach(fit);
 
@@ -386,11 +389,12 @@ export function home(): void {
     return l && isUnsettled(l.bal) ? 5000 : 15_000;
   };
 
-  /** What somebody can do who is not hidden well yet: be told when they are, or let the time go by where that costs nothing. */
+  /** What somebody can do who is not hidden well yet: be told when they are, or have others come where they do so at a press. */
   const waits = (l: Look): { text: string; act: () => unknown } | undefined => {
     const { b } = SHARED[state.lang];
-    const weeks = practice ? weeksToGo(l, found.marks ?? undefined) : undefined;
-    if (practice) return weeks ? { text: b.pass(weeks), act: () => weeksLater(weeks, home) } : undefined;
+    const sum = sumToJoin(l, found.marks ?? undefined);
+    if (sum === undefined) return undefined;
+    if (practice) return { text: b.joins(sum), act: () => othersJoin(sum, home) };
     if (!withBot || !botWatches() || state.me?.waiting) return undefined;
     return {
       text: b.waitCrowd,
@@ -499,7 +503,7 @@ export function home(): void {
       // Nobody has counted the others for this person yet. Now they ask for it.
       found.marks ??= marks;
       if (!found.marks) await countOthers(l, found, draw);
-      answerSheet(l, found, { better: waits(l) });
+      explainNow(l, found, waits(l));
     },
     ordinary: (to) => {
       if (!mayTurn()) return;

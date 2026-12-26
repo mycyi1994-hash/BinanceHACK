@@ -85,8 +85,8 @@ const HEX = /^(0x)?([0-9a-f]{2})+$/i;
 const MOST_COINS = 500;
 
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
-/** What a coin may be called. The name ends up on buttons and in messages, so it is one short word. */
-export const isCoinName = (symbol: unknown): symbol is string => typeof symbol === 'string' && /^[^\s\p{C}:<>&]{1,16}$/u.test(symbol);
+/** What a coin may be called. The name ends up on buttons and in messages, so it is one short word. Telegram counts in bytes what a button sends back. */
+export const isCoinName = (symbol: unknown): symbol is string => typeof symbol === 'string' && /^[^\s\p{C}:<>&]{1,16}$/u.test(symbol) && new TextEncoder().encode(symbol).length <= 24;
 /** Two coins with names like "PEPE" and "$pepe" are one name to a person. */
 const nameOf = (symbol: string) => symbol.toLowerCase().replace(/^\$/, '');
 

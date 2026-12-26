@@ -64,12 +64,13 @@ export type Press =
   | { kind: 'sellShare'; symbol: string; share: number; practice: boolean }
   | { kind: 'keep'; symbol: string }
   | ({ kind: 'planFor'; symbol: string; practice: boolean } & Known)
-  | { kind: 'wait' | 'weeksLater'; order?: string }
+  | { kind: 'wait' | 'othersJoin'; order?: string }
   | { kind: 'waitOn' }
   | { kind: 'rule'; rule: keyof Rules }
   | { kind: 'setRule'; rule: keyof Rules; to: number | null }
   | { kind: 'cover'; on: boolean }
-  | { kind: 'approve' | 'cancel' | 'sellLess'; order: string };
+  | { kind: 'approve' | 'cancel'; order: string }
+  | { kind: 'less'; order: string; sum?: string };
 
 /** Pretend money, or real. */
 const markOf = (practice: boolean): string => (practice ? 'p' : 'r');
@@ -91,13 +92,17 @@ function timeOf(code: string | undefined): PlanTime | undefined {
 }
 
 /** What is to be done at a price: "b10" is a purchase for 10, "s50" the sale of a half, "s" of what is asked then. */
-const wishOf = ({ side, amount, share }: Later): string => `${side[0]}${amount ?? share ?? ''}`;
+const wishOf = ({ side, amount = 0, share = 0 }: Later): string => `${side[0]}${short(amount || share) || ''}`;
 function laterOf(wish = ''): Later | undefined {
   const [, side, n] = /^([bs])([\d.]*)$/.exec(wish) ?? [];
   return side === 'b' ? { side: 'buy', ...(Number(n) > 0 && { amount: Number(n) }) } : side === 's' ? { side: 'sell', ...(Number(n) > 0 && { share: Number(n) }) } : undefined;
 }
 
-/** What a button sends back. Telegram takes no more than 64 letters of it. */
+/** A share of a holding in percent, as a button carries it: with four places, and never nothing, for of nothing a button cannot speak. */
+export const inPercent = (share: number): number => Math.max(0.0001, Number((share * 100).toFixed(4)));
+/** Ten figures of a number are plenty, and leave room for the rest. */
+const short = (n: number): number => Number(n.toPrecision(10));
+/** What a button sends back. Telegram takes no more than 64 bytes of it. */
 export const press = {
   ...PLAIN,
   language: (lang: Lang) => `lang:${lang}`,
@@ -108,7 +113,7 @@ export const press = {
   pick: (purpose: Purpose, { shelf, spend, time }: { shelf?: Shelf } & Known = {}) => `pick:${purpose}${shelf || spend || time ? `:${shelf ?? ''}` : ''}${spend || time ? `:${spend ?? ''}:${codeOf(time)}` : ''}`,
   alertFor: (symbol: string) => `alert:c:${symbol}`,
   alertBy: (symbol: string, pct: number) => `alert:p:${symbol}:${pct}`,
-  alertAt: (symbol: string, price: number, then?: Later) => `alert:x:${symbol}:${price}${then ? `:${wishOf(then)}` : ''}`,
+  alertAt: (symbol: string, price: number, then?: Later) => `alert:x:${symbol}:${short(price)}${then ? `:${wishOf(then)}` : ''}`,
   dropAlert: (id: string) => `alert:del:${id}`,
   buy: (symbol?: string) => (symbol ? `buy:c:${symbol}` : 'buy'),
   sell: (symbol?: string) => (symbol ? `sell:c:${symbol}` : 'sell'),
@@ -128,14 +133,15 @@ export const press = {
   wait: (order?: string) => (order ? `wait:${order}` : 'wait'),
   /** Asked again below the news that this waited for: what was put off stays put off. */
   waitOn: 'wait:on',
-  /** Practice: lets some weeks go by, and shows the same order as it looks then. */
-  weeksLater: (order?: string) => (order ? `skip:${order}` : 'skip'),
+  /** Practice: lets others put in as much, and shows the same order as it looks then. */
+  othersJoin: (order?: string) => (order ? `skip:${order}` : 'skip'),
   rule: (rule: keyof Rules) => `rule:${rule}`,
   setRule: (rule: keyof Rules, to: number | null) => `set:${rule}:${to ?? 'off'}`,
   cover: (on: boolean) => `cover:${on ? 'on' : 'off'}`,
   approve: (order: string) => `ok:${order}`,
   cancel: (order: string) => `no:${order}`,
-  sellLess: (order: string) => `less:${order}`,
+  /** A smaller order in place of this one: a purchase for `sum`, or the sale of nearly all. */
+  less: (order: string, sum?: number) => `less:${order}${sum === undefined ? '' : `:${sum}`}`,
 };
 
 /** A number above nothing, as it stands there. */
@@ -187,7 +193,7 @@ export function readPress(data: string): Press | undefined {
     case 'wait':
       return a === 'on' ? { kind: 'waitOn' } : { kind: 'wait', ...(a && { order: a }) };
     case 'skip':
-      return { kind: 'weeksLater', ...(a && { order: a }) };
+      return { kind: 'othersJoin', ...(a && { order: a }) };
     case 'rule':
       return isRuleName(a) ? { kind: 'rule', rule: a } : undefined;
     case 'set': {
@@ -201,7 +207,7 @@ export function readPress(data: string): Press | undefined {
     case 'no':
       return a ? { kind: 'cancel', order: a } : undefined;
     case 'less':
-      return a ? { kind: 'sellLess', order: a } : undefined;
+      return a ? { kind: 'less', order: a, ...(some(b) && { sum: b }) } : undefined;
     default:
       return undefined;
   }

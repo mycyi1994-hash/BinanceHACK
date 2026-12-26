@@ -169,6 +169,25 @@ describe('the question to a public node', () => {
     }
   });
 
+  it('has an answer although one node spoils one answer in a hundred, and the other one knows nothing of the past', async () => {
+    const { fetchFn, now } = world();
+    let [asked, spoiled] = [0, 0];
+    const reader = new CrowdReader(chain, {
+      now,
+      nodes: [{ url: 'http://one', most: 5 }, { url: 'http://two', most: 50 }],
+      fetchFn: (async (url: string, init: RequestInit) => {
+        const parts = JSON.parse(String(init.body)) as Array<{ id: number }>;
+        if (url === 'http://two') return new Response('busy', { status: 429 });
+        const said = [(await (await fetchFn(url, init)).json()) as { id: number }].flat();
+        const bad = (asked += parts.length) >= 100 * (spoiled + 1);
+        spoiled += Number(bad);
+        return Response.json(said.map((x, i) => (bad && !i ? { id: x.id, error: { code: -32601, message: 'the method eth_call does not exist' } } : x)));
+      }) as typeof fetch,
+    });
+    expect(await reader.read()).toEqual(await world().reader().read());
+    expect(spoiled).toBeGreaterThan(3);
+  });
+
   it('never goes to those who are asked about a deposit address', async () => {
     const asked: string[] = [];
     const deaf = (async (url: string) => (asked.push(url), new Response('{}'))) as unknown as typeof fetch;

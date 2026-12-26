@@ -5,7 +5,7 @@ import '../../site/src/style.css';
 import './film.css';
 import { barOf, discOf, esc, icon, kv, logo } from '../../miniapp/src/marks';
 import { KEY, message, uncoverAll } from '../../site/src/message';
-import { START_SIZE, chain, hiding, locked, slip } from '../../site/src/page';
+import { START, chain, hiding, locked, slip } from '../../site/src/page';
 import { SITE } from '../../site/src/texts';
 import type { Reply } from '../../src/bot/engine';
 import { uncover } from '../../src/core/html';
@@ -28,12 +28,12 @@ const big = (cue: string, lines: string[], o: { out?: string; sub?: string } = {
 const open = (text: string) => `<span class="open">${text}</span>`;
 const row = (label: string, value: string, cue: string) => `<div ${at(cue, { how: 'row' })}>${kv(label, value)}</div>`;
 
-/** Trades that repeat yours, moments later. */
+/** Trades that repeat yours, moments later. Such bots buy for a small sum, always the same. */
 const COPIES: Array<[time: string, paid: string, got: string, who: string]> = [
-  ['18:42:08', '900 USDT', '222.7M PEPE', '0xabcd…0001'],
-  ['18:42:08', '1,500 USDT', '371.1M PEPE', '0xabcd…0002'],
-  ['18:42:09', '400 USDT', '98.9M PEPE', '0xabcd…0003'],
-  ['18:42:10', '2,000 USDT', '494.6M PEPE', '0xabcd…0004'],
+  ['18:42:08', '5 USDT', '1,237,500 PEPE', '0xabcd…0001'],
+  ['18:42:08', '3 USDT', '742,500 PEPE', '0xabcd…0002'],
+  ['18:42:09', '10 USDT', '2,475,000 PEPE', '0xabcd…0003'],
+  ['18:42:10', '2 USDT', '495,000 PEPE', '0xabcd…0004'],
 ];
 
 const coin = (symbol: string) => coinOf(symbol, 'en', chain.tokens.find((t) => t.symbol === symbol));
@@ -41,8 +41,8 @@ const coin = (symbol: string) => coinOf(symbol, 'en', chain.tokens.find((t) => t
 const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
-  // Counted in December 2026, see `countedThen`.
-  ['small', 'eye', 'A small crowd', 'In four weeks others put in or spent 10 USDT or more 22 times. Each trade helps.'],
+  // Counted in December 2026, see `THEN` in site/src/page.ts.
+  ['small', 'eye', 'A small crowd', 'In four weeks others put in 1 USDT or more 19 times. Everyone who does helps.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -92,14 +92,14 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <div class="faces">${(['pepe', 'tesla', 'gold'] as const).map((cue) => `<span ${at(cue, { out: 'warn', how: 'pop' })}>${discOf(coin({ pepe: 'PEPE', tesla: 'TSLAB', gold: 'XAUM' }[cue]).emoji)}</span>`).join('')}</div>
       ${big('warn', ['Too soon?', 'It says so.'], { out: 'wait', sub: 'The money went in minutes ago.<br>That gives you away.' })}
       ${big('wait', ['Let it tell', 'you when.'], { out: 'approve', sub: 'It counts the others on BNB Chain,<br>and brings your order back.' })}
-      ${big('approve', ['Weeks later:', 'well hidden.'], { out: 'yes', sub: 'The same order,<br>brought back by the bot.' })}
+      ${big('approve', ['Ten others later:', 'well hidden.'], { out: 'yes', sub: 'The same order,<br>brought back by the bot.' })}
       ${big('yes', ['You approve', 'on your phone.'], { out: 'proof', sub: 'And you see what others will see,<br>before you say yes.' })}
       ${big('proof', ['Good money.', 'No name on it.'], { out: 'done', sub: 'AnomaPay shows that the money is good,<br>not whose it is. That can take a minute.' })}
       ${big('done', ['The public record', 'says just this.'], { out: 'flip', sub: 'In red: what an ordinary bot writes.' })}
       ${big('flip', ['One switch:', 'what others see.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'])}
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
-      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. Left out: four digits that connect the app to the chat, and writing down 24 words.</p>
+      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers and Telegram are played by <span class="whole">stand-ins</span> here, and the others are made up, so no money moves. Left out: four digits that connect the app to the chat, writing down 24 words, and a first word from the bot after three others.</p>
       <div id="phone">
         <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20)}</button></form></div>
         <div class="mini" id="mini"><div class="mini-top"><span>${icon('x', 20)}</span><b>${icon('lock', 15)}AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
@@ -108,13 +108,13 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
   crowd: {
     on: 'cream',
     html: () => {
-      const h = hiding('en', 0, START_SIZE);
+      const h = hiding('en', 0);
       return `
       ${big('start', ['Hiding needs', 'a crowd.'], { out: 'which' })}
       ${big('which', ['Which one', 'is you?'])}
-      <div class="panel"><p class="put">You put in 100 USDT and trade 10 USDT <b id="waited">${h.waited}</b> later</p><input type="range" id="wait" min="0" max="6" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
+      <div class="panel"><p class="put" id="since">${h.since}</p><input type="range" id="others" min="0" max="${START}" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
       <div class="crowd-dots hide" id="crowd">${h.crowd}</div>
-      <p class="fine-print" id="counted">${h.counted}</p>`;
+      <p class="fine-print">Each coin is one time that somebody has put in as much. How often that happens on BNB Chain stands on the web page, counted just now.</p>`;
     },
   },
   watch: {
@@ -346,17 +346,17 @@ const film = {
     });
   },
   /** The slider of "how well hidden", and the crowd that comes with it. */
-  wait(step: number, ms: number) {
-    const slider = el<HTMLInputElement>('wait');
+  come(step: number, ms: number) {
+    const slider = el<HTMLInputElement>('others');
     const from = Number(slider.style.getPropertyValue('--at')) || 0;
     slider.step = 'any';
     tween(ms, (part) => {
-      const now = from + (step / 6 - from) * ease(part);
-      slider.value = String(now * 6);
+      const now = from + (step / START - from) * ease(part);
+      slider.value = String(now * START);
       slider.style.setProperty('--at', String(now));
     });
-    const h = hiding('en', step, START_SIZE);
-    el('waited').innerHTML = h.waited;
+    const h = hiding('en', step);
+    el('since').innerHTML = h.since;
     el('verdict').innerHTML = h.say;
     el('crowd').innerHTML = h.crowd;
   },

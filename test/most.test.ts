@@ -6,7 +6,7 @@ import { addedUp, othersHad } from '../src/core/company.js';
 import type { Mark } from '../src/core/crowd.js';
 import { FEW, ableToGive, mostTie } from '../src/core/hiding.js';
 import { SHARED } from '../src/core/shared-words.js';
-import { type Circumstances, type Step, assess, betterThan } from '../src/core/trail.js';
+import { type Circumstances, type Step, assess, betterThan, placesOf } from '../src/core/trail.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -108,8 +108,9 @@ describe('a sum that hardly anybody else can have', () => {
     expect(brief(judged(rich, paying(500)))).toEqual(['possible', 'most', 3]);
     // Smaller ones are as well hidden as before.
     expect(brief(judged(rich, paying(100)))).toEqual(['hard', 'crowd', undefined]);
-    // Neither waiting nor keeping a little back helps against that.
-    expect([judged(rich, paying(2000)), judged(rich, paying(500))].map(betterThan)).toEqual([undefined, undefined]);
+    // Keeping a little back does not help against that. Others who put in as much would, and until then a smaller sum does.
+    const places = placesOf(rich, NOW, { marks: counted(rich, THEIRS) }, 3000);
+    expect([judged(rich, paying(2000)), judged(rich, paying(500))].map((v) => betterThan(v, places))).toEqual([{ less: 100, wait: true }, { less: 100, wait: true }]);
   });
 
   it('is told of a trade that is made as well, by what there was at that time', () => {
@@ -179,7 +180,8 @@ describe('a coin that nobody else has there', () => {
   it('shows that buyer and seller are the same person, though not who that is', () => {
     const sale = judged(past, { kind: 'trade', paid: pepe(2e6), got: usdt(8.1) });
     expect([sale.level, sale.twin?.tie.clue, sale.twin?.earlier]).toEqual(['hard', 'most', past[1]]);
-    expect(betterThan(sale)).toBeUndefined();
+    // Money that others put in does not help against that: they would have to have this very coin.
+    expect(betterThan(sale)).toEqual({ wait: false });
     // Somebody else has some, too: not enough for such a sale, or enough for one.
     const said = (theirs: number) => assess(past, NOW, { marks: counted(past, { ...THEIRS, PEPE: theirs }), plan: { kind: 'trade', paid: pepe(2e6), got: usdt(8.1) } })!;
     expect([said(1.9e6).twin?.tie.able, said(2.1e6).twin]).toEqual([0, undefined]);
@@ -196,12 +198,12 @@ describe('the words for it', () => {
 
   it('say how many others it could have been, and what helps', () => {
     expect(both(judged([came(9 * DAY, 3000)], paying(2000)))).toEqual([
-      ['All other users together have less USDT than this in AnomaPay. Waiting does not help against that, a smaller amount does.', 'Easy to link to you.', 'All other users together have less USDT than this in AnomaPay.', 'nobody else there had this much'],
-      ['다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누군지 남이 쉽게 알 수 있습니다.', '다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다.', '이만큼 가진 다른 이용자가 없음'],
+      ['All other users together have less USDT than this in AnomaPay. A smaller amount hides better.', 'Easy to link to you.', 'All other users together have less USDT than this in AnomaPay.', 'nobody else there had this much'],
+      ['다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다. 금액을 줄이면 더 잘 숨습니다.', '누군지 남이 쉽게 알 수 있습니다.', '다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적습니다.', '이만큼 가진 다른 이용자가 없음'],
     ]);
     expect(both(judged([came(9 * DAY, 3000)], paying(500)))).toEqual([
-      ['At most 3 other people can have that much USDT in AnomaPay. Waiting does not help against that, a smaller amount does.', 'It can be narrowed down to a few people.', 'At most 3 other people can have that much USDT in AnomaPay.', 'at most 3 others there could have had this much'],
-      ['AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.', '누군지 남이 몇 사람으로 좁힐 수 있습니다.', 'AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다.', '이만큼 가진 다른 이용자는 많아야 3명'],
+      ['At most 3 other people can have that much USDT in AnomaPay. A smaller amount hides better.', 'It can be narrowed down to a few people.', 'At most 3 other people can have that much USDT in AnomaPay.', 'at most 3 others there could have had this much'],
+      ['AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다. 금액을 줄이면 더 잘 숨습니다.', '누군지 남이 몇 사람으로 좁힐 수 있습니다.', 'AnomaPay에 USDT를 이만큼 가진 다른 이용자는 많아야 3명입니다.', '이만큼 가진 다른 이용자는 많아야 3명'],
     ]);
     // One person is one person.
     expect(SHARED.en.eye.short(judged([came(9 * DAY, 3000)], paying(1000)))[1]).toBe('At most 1 other person can have that much USDT in AnomaPay.');
@@ -210,16 +212,19 @@ describe('the words for it', () => {
   it('speak of a trade that is made in the past', () => {
     const made = judged([came(9 * DAY, 3000), buy(5 * DAY, 2000, 500e6)]);
     expect([SHARED.en.eye.why(made), SHARED.ko.eye.why(made)]).toEqual([
-      'All other users together had less USDT than this in AnomaPay. Waiting does not help against that, a smaller amount does.',
-      '그때 다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적었습니다. 기다려도 달라지지 않습니다. 금액을 줄여야 합니다.',
+      'All other users together had less USDT than this in AnomaPay. A smaller amount hides better.',
+      '그때 다른 이용자들이 AnomaPay에 넣어 둔 USDT를 다 합쳐도 이보다 적었습니다. 금액을 줄이면 더 잘 숨습니다.',
     ]);
   });
 
-  it('say how often others have shown that they have as much, where that is what hides it', () => {
+  it('say how often others have put in as much, where that is what hides it', () => {
     const well = judged([came(9 * DAY, 3000)], paying(100));
-    expect([SHARED.en.eye.short(well), SHARED.ko.eye.short(well)]).toEqual([['Hard to link to you.', ''], ['누군지 남이 알기 어렵습니다.', '']]);
-    expect(SHARED.en.eye.why(well)).toBe('Since the money went in, other users have put in or spent this much 36 times. It could be any of them.');
-    expect(SHARED.ko.eye.why(well)).toBe('돈이 들어간 뒤로 다른 이용자가 이만큼 넣거나 쓴 일이 36번 있었습니다. 그중 누구일 수도 있습니다.');
+    expect([SHARED.en.eye.short(well), SHARED.ko.eye.short(well)]).toEqual([
+      ['Hard to link to you.', 'Since the money went in, other users have put in this much 36 times.'],
+      ['누군지 남이 알기 어렵습니다.', '돈이 들어간 뒤로 다른 이용자가 이만큼 넣은 일이 36번 있었습니다.'],
+    ]);
+    expect(SHARED.en.eye.why(well)).toBe('Since the money went in, other users have put in this much 36 times. It could be any of them.');
+    expect(SHARED.ko.eye.why(well)).toBe('돈이 들어간 뒤로 다른 이용자가 이만큼 넣은 일이 36번 있었습니다. 그중 누구일 수도 있습니다.');
   });
 
   it('tell of a coin that the same person bought and sold it', () => {

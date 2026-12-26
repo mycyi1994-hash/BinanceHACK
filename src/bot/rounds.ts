@@ -5,6 +5,7 @@ import { type LineHit, lineHits, recovered } from '../core/rules.js';
 import { type Plan, alertsReached, asksAt } from '../core/schedule.js';
 import type { alertsOf } from './alerts.js';
 import { type Desk, GAP_MS } from './desk.js';
+import { VISIT_MS } from './eye.js';
 import type { plansOf } from './plans.js';
 import { press } from './presses.js';
 import type { UserData, UserRecord } from './records.js';
@@ -24,10 +25,11 @@ interface Gap {
 interface Asks {
   priceReached: ReturnType<typeof alertsOf>['priceReached'];
   plan: Pick<ReturnType<typeof plansOf>, 'planDue' | 'planMissed' | 'nextTime'>;
+  askToVisit: (u: UserRecord) => Reply;
   betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserData) => void } | undefined;
 }
 
-export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, betterMoment }: Asks) {
+export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToVisit, betterMoment }: Asks) {
   const { bookTag, books, clock, coin, hasAccount, laterButtons, moment, money, o, practising, pricesOf, ready, store, tokenOf, toMenu, unpricedSince, words } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserData) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
@@ -89,6 +91,8 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
       else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
       else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
     }
+    // They wait because the bot said so. Then it also looks after what waiting can cost them.
+    if (u.waitForCrowd && hasAccount(u) && !u.visitAsked && now - (u.visitedAt ?? now) > VISIT_MS) say('visit', askToVisit(u), (x) => (x.visitAsked = true));
     const gaps = gapsOf(watchedFor(u), BLIND_MS);
     if (areNews(gaps, blind.get(u.id))) say('blind', cannotSee(u, gaps), () => void blind.set(u.id, gaps));
     return out;
@@ -131,7 +135,7 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
     return { text: w.blind(gaps.map((g) => coin(u, g.symbol)), moment(u, since)), buttons: [[{ text: w.b.alerts, data: press.alerts }], toMenu(u)] };
   }
 
-  /** Run whenever the hidden records were counted anew. */
+  /** Run whenever it was counted anew how much others have put in. */
   function moments(): Word[] {
     const waiting = store.users().filter((u) => !u.blocked && u.waitForCrowd && hasAccount(u));
     return ofEach(waiting, (u) => {

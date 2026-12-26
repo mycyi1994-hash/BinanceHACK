@@ -318,7 +318,7 @@ describe('a file that cannot be read', () => {
   const withAccount = JSON.stringify({ users: { 5: { id: 5, account: { payAddress: 'theirs', depositAddress: '0x', sealedViewKeys: '', createdAt: 1 } } }, orders: {} });
   /** What lies there at the start, the key set at the start, and what the bot says. It must not begin with an empty memory, which would then be written over all this. */
   it.each<[string, (file: string) => void, Sealer | undefined, RegExp]>([
-    ['the file and its copy are damaged', (f) => [f, `${f}.bak`].forEach(damage), undefined, /store\.json cannot be read: .* The copy .* does not help either: .* move both away to start with an empty memory/],
+    ['the file and its copy are damaged', (f) => [f, `${f}.bak`].forEach(damage), undefined, /store\.json cannot be read: .* The copy .* does not help either: .* give DATA_FILE another name to start with an empty memory/],
     ['the file is gone and its copy damaged', (f) => (rmSync(f), damage(`${f}.bak`)), undefined, /store\.json is gone\. The copy .* does not help either/],
     ['they were saved with another key', (f) => void new Store(f, key), other, /cannot be read: DATA_KEY does not open it, or a part of it is missing\. .* Set the DATA_KEY they were saved with/],
     ['they were saved with a key, and none is set', (f) => void new Store(f, key), undefined, /is encrypted, and DATA_KEY is missing/],

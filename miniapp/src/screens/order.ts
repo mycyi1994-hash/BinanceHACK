@@ -50,11 +50,11 @@ export const order = (id: string): Screen =>
       if (otherWatched()) return chooseAccount(again);
       if (!botWatches()) return askToWatch(again);
     }
-    return review({ order: found, until, again, less: offer({ less: id }, found.practice === true) });
+    return review({ order: found, until, again, less: (amount) => offer({ less: id, amount }, found.practice === true) });
   });
 
-/** What a button under one of the bot's messages stands for: a scheduled buy, one for so much cash, or selling a share of a coin (in percent). `less`: not quite all of what this order sells. */
-type Offer = { plan: string } | { buy: string; amount: number } | { sell: string; share: number } | { less: string };
+/** What a button under one of the bot's messages stands for: a scheduled buy, one for so much cash, or selling a share of a coin (in percent). `less`: a smaller one in place of this order, not quite all of what it sells or a purchase for `amount`. */
+type Offer = { plan: string } | { buy: string; amount: number } | { sell: string; share: number } | { less: string; amount?: number };
 
 /** Makes that order, at the price of now, and opens it. */
 export const offer = (what: Offer, practice: boolean): Screen => finding(async () => order((await ask<{ id: string }>('/api/offer', { ...what, practice })).id));

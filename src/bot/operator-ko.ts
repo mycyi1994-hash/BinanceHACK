@@ -44,7 +44,7 @@ const SAID: Record<string, [what: string, so: string]> = {
   'AnomaPay’s contracts could not be looked at': ['AnomaPay의 컨트랙트를 확인하지 못했습니다', CODE],
   'Anoma has stopped AnomaPay’s contract': ['Anoma가 AnomaPay의 컨트랙트를 멈췄습니다', `다시 돌 때까지 아무도 거래하거나 보내거나 돈을 넣을 수 없습니다. 사람들의 돈은 그대로 있습니다. ${NOTHING}`],
   'AnomaPay’s contract runs again': ['AnomaPay의 컨트랙트가 다시 돕니다', ''],
-  'Anoma has put another program behind AnomaPay’s contracts': ['Anoma가 AnomaPay 컨트랙트의 프로그램을 바꿨습니다', '이 버전은 그 전 프로그램에 맞춰 만들었습니다. check:chain 검사로 아직 맞는지 확인하고, AnomaEASY의 새 버전이 있는지 보세요.'],
+  'Anoma has put another program behind AnomaPay’s contracts': ['Anoma가 AnomaPay 컨트랙트의 프로그램을 바꿨습니다', '이 버전은 그 전 프로그램에 맞춰 만들었습니다. AnomaEASY의 새 버전이 있는지 보세요. 컴퓨터에 코드가 있으면 check:chain 검사로 확인할 수 있습니다. 첫 줄은 이때 반드시 실패로 나오고, 나머지 줄이 아직 맞는지 알려 줍니다.'],
   'Behind AnomaPay’s contracts stand the programs that this version was made for': ['AnomaPay 컨트랙트의 프로그램이 이 버전에 맞는 것으로 돌아왔습니다', ''],
   'AnomaPay names contracts that this version does not know. Every phone asks before it signs for them. Look for a new version of AnomaEASY': ['AnomaPay의 컨트랙트가 바뀌었습니다', '폰은 승인하기 전에 사람에게 먼저 물어봅니다. AnomaEASY의 새 버전이 나왔는지 확인하세요.'],
   'Claude, the helper for sentences, does not answer': ['문장을 읽어 주는 Claude가 응답하지 않습니다', '봇은 스스로 읽을 수 있는 문장만 알아듣습니다. 계속되면 ANTHROPIC_API_KEY와 남은 금액을 확인하세요.'],

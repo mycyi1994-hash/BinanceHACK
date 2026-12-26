@@ -8,7 +8,7 @@ import { type ChainSettings, type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, t
 import { plain } from '../../src/core/format';
 import type { Market } from '../../src/core/market';
 import { pause } from '../../src/core/patience';
-import { type Book, isBook, newBook, practiceFee, practiceSend, practiceTrade, topUp, weeksLater } from '../../src/core/practice';
+import { type Book, isBook, newBook, othersJoin, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
 import type { Destination } from '../../src/core/transfer';
 import { askMe, insist, newName, saidNo } from './bot';
 import { now } from './clock';
@@ -22,8 +22,8 @@ interface Books {
   readonly coins?: unknown;
   read(): Promise<Book>;
   top(): Promise<void>;
-  /** Lets some weeks go by. */
-  skip(weeks: number): Promise<void>;
+  /** Lets others put in so much each. */
+  join(sum: number): Promise<void>;
   /** Returns what came back. `price`: of the coin, as just shown; the bot looks it up again itself. */
   trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number): Promise<number>;
   send(symbol: string, amount: number, price: number, open: boolean): Promise<void>;
@@ -63,8 +63,8 @@ export class ServerBooks implements Books {
   async top() {
     await this.act({ do: 'top' });
   }
-  async skip(weeks: number) {
-    await this.act({ do: 'skip', weeks });
+  async join(sum: number) {
+    await this.act({ do: 'join', amount: sum });
   }
   async trade(side: 'buy' | 'sell', symbol: string, amount: number) {
     return (await this.act({ do: 'trade', side, symbol, amount })).received ?? 0;
@@ -91,8 +91,8 @@ export class BrowserBooks implements Books {
   async top() {
     this.write(topUp(await this.read(), now()));
   }
-  async skip(weeks: number) {
-    this.write(weeksLater(await this.read(), weeks));
+  async join(sum: number) {
+    this.write(othersJoin(await this.read(), sum, now()));
   }
   async trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number) {
     const { book, received } = practiceTrade(await this.read(), side, symbol, amount, price, now());
@@ -153,6 +153,7 @@ export class PracticeWallet implements Purse {
       settling: false,
       torn: false,
       past: [...(book.trail ?? [])],
+      guests: book.guests,
       costs: new Map(book.positions.filter((p) => p.cost > 0).map((p) => [p.symbol, p.cost])),
     };
   }

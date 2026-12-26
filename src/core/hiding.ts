@@ -10,7 +10,7 @@ export const MOST = 0.97;
 
 /**
  * Fewer others than this who could have done it are too few: one of a handful of guesses is right. From this many on, who
- * have shown since the money came in that they have as much there (see company.ts), the time gives nothing away.
+ * have put in as much since the money came in (see company.ts), the time gives nothing away.
  */
 export const FEW = 10;
 /** From this many on, the bot says that it is better than before: then a stranger is wrong more often than right. */
@@ -20,22 +20,25 @@ export const SOME = 3;
  * has put money in, or traded, about as often. In a week of December 2026 a step used one 45 times, two 6 times and three once.
  */
 export const MANY_PIECES = 3;
+/** So many earlier trades of the same coin for the same amount look like one person, whoever that is. */
+export const HABIT = 3;
 /** Two steps within so many minutes are easy to put together, whoever else was there. */
 export const SOON = 30;
 /** And a step so many minutes after a deposit is, when nobody knows whether anybody else was there. */
 const SOON_ALONE = 360;
-/** What a trade is taken to be as long as nobody has said how much it is to be. */
-export const USUAL = 10;
+/** The sums of cash for which it is said how well a trade of them would be hidden: small ones are hidden sooner. */
+export const SCALE = [1, 2, 5, 10, 25, 50, 100] as const;
 
 export type Level = 'easy' | 'possible' | 'hard';
 
 /** What ties two steps together, the most telling first. The last two say what stands between them. */
-export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'pieces', 'coin', 'few', 'crowd'] as const;
+export const CLUES = ['most', 'number', 'soon', 'alone', 'size', 'pieces', 'habit', 'coin', 'few', 'crowd'] as const;
 /**
  * `most`: hardly anybody else has so much of it there, and no waiting changes that. `number`: the
  * same odd number stands in both, or a `Part` of it. `soon`: minutes apart. `alone`: nobody else has
- * shown in between that they have as much. `size`: about the same amount. `pieces`: it used up as
- * many hidden records as few people have. `coin`: only the same coin.
+ * put in as much in between. `size`: about the same amount. `pieces`: it used up as many hidden
+ * records as few people have. `habit`: the same coin for the same amount as several times before.
+ * `coin`: only the same coin.
  * `few`: not many others have, or nobody could count them. `crowd`: enough others have.
  */
 export type Clue = (typeof CLUES)[number];
@@ -48,7 +51,7 @@ export interface Tie {
   clue: Clue;
   /** Minutes between the two steps. */
   minutes: number;
-  /** So many times others have shown in that time that they have as much there, as far as it could be counted. */
+  /** So many times others have put in as much in that time, as far as it could be counted. Of a payment: put in or paid out. */
   others?: number;
   /** For `number`. */
   part?: Part;
@@ -56,6 +59,8 @@ export interface Tie {
   able?: number;
   /** For `pieces`: so many hidden records were used up. */
   pieces?: number;
+  /** For `habit`: so many earlier trades were the same. */
+  times?: number;
 }
 
 /**
@@ -67,7 +72,7 @@ export function mostTie(able: number): Omit<Tie, 'minutes'> | undefined {
   return able < FEW ? { level: able ? 'possible' : 'easy', clue: 'most', able } : undefined;
 }
 
-/** What the time between a step and one with an address gives away. `others`: so many times others have shown in it that they have as much, if known. */
+/** What the time between a step and one with an address gives away. `others`: so many times others have put in as much in it, if known. */
 export function timeTie(minutes: number, others?: number): Tie {
   const tie = (level: Level, clue: Clue): Tie => ({ level, clue, minutes, others });
   if (minutes < (others === undefined ? SOON_ALONE : SOON)) return tie('easy', 'soon');
@@ -115,6 +120,9 @@ export function amountTie({ amount, cash, coin, withFee }: Given, whole: number)
   }
   return Math.abs(share - 1) <= 0.1 ? { level: 'possible', clue: 'size' } : undefined;
 }
+
+/** Whether two trades are for the same amount. AnomaPay's fee may still be in one of them, and nobody has written down how much it was. */
+export const isAsMuch = (a: Given, b: Given): boolean => meets(a.amount / b.amount, 1, b.withFee ? feeShare(b.cash) : 0, a.withFee ? feeShare(a.cash) : 0);
 
 /** The same for what was `left` after `times` earlier steps. Each of them may have cost a fee that nobody wrote down. */
 export function restTie({ amount, cash, coin, withFee }: Given, left: number, times: number): Omit<Tie, 'minutes'> | undefined {

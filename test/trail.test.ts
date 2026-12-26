@@ -19,10 +19,10 @@ const buy = (at: number, n: number, units = n * 231_190.37): Step => ({ kind: 't
 const sell = (at: number, units: number, n: number): Step => ({ kind: 'trade', at: T0 + at, paid: pepe(units), got: usdt(n) });
 const out = (at: number, n: number, open: boolean | 'unknown' = true): Step => ({ kind: 'out', at: T0 + at, paid: usdt(n), ...(open !== 'unknown' && { open }) });
 
-/** Others put in or spend as much so many times a day. */
+/** Others put in as much so many times a day. */
 const others = (perDay: number) => (from: number, to: number) => Math.floor(((to - from) / DAY) * perDay);
-/** Hourly marks of nine days and the one before, in which somebody else spends `sum` USDT so many times a day, one after the other. */
-const marksWith = (perDay: number, sum = 1000): Mark[] => Array.from({ length: 24 * 10 + 1 }, (_, i) => ({ at: T0 - DAY + i * HOUR, total: 1, there: { USDT: 1e7 - sum * Math.floor((i * perDay) / 24 + 0.5) } }));
+/** Hourly marks of nine days and the one before, in which somebody else puts in `sum` USDT so many times a day, one after the other. */
+const marksWith = (perDay: number, sum = 1000): Mark[] => Array.from({ length: 24 * 10 + 1 }, (_, i) => ({ at: T0 - DAY + i * HOUR, total: 1, there: { USDT: 1e7 + sum * Math.floor((i * perDay) / 24 + 0.5) } }));
 /** What is said about the last step of a past. */
 const said = (steps: Step[], perDay = 4, asked = steps.at(-1)!) => follow(steps, asked, others(perDay));
 const chain = (t: { way: Verdict['way'] }) => t.way.map((l) => `${l.tie.clue}${l.tie.part ? ` ${l.tie.part}` : ''}`);
@@ -50,7 +50,7 @@ describe('the trail that a stranger can follow', () => {
     expect([older.level, older.way[0].earlier.got!.amount]).toEqual(['easy', 500]);
     // An amount like nobody else's.
     expect(said([came(0, 137.42), buy(7 * DAY, 137.36)]).level).toBe('easy');
-    // The same waits with round amounts, and 28 times in between others have shown that they have as much.
+    // The same waits with round amounts, and 28 times in between others have put in as much.
     expect(said([came(0, 137.42), buy(7 * DAY, 25)])).toMatchObject({ level: 'hard', way: [{ tie: { clue: 'crowd', others: 28 } }] });
   });
 
@@ -151,6 +151,26 @@ describe('the trail that a stranger can follow', () => {
     expect(rows([came(0, 100), buy(4 * DAY, 10), buy(4 * DAY + 5 * MIN, 10)])).toEqual([undefined, undefined, undefined]);
   });
 
+  /** One purchase of a coin a day, as a scheduled buy makes them, all of them long after the money came in. */
+  const daily = (times: number, one: (i: number) => Partial<Step> = () => ({})) => [came(0, 200), ...Array.from({ length: times }, (_, i) => ({ ...buy((i + 5) * DAY + 17 * MIN, 10, 2_300_000 + 7_919 * i), ...one(i) }))];
+
+  it('sees that the same trade again and again is one person’s, also where nobody can tell whose', () => {
+    expect([1, 2, 3, 4, 5, 6].map((n) => [said(daily(n)).level, said(daily(n)).habit?.tie.times])).toEqual([['hard', undefined], ['hard', undefined], ['hard', undefined], ['hard', 3], ['hard', 4], ['hard', 5]]);
+    // AnomaPay's fee of a few cents may still be in one of them, or in all but one. Seven cents too little is no fee, it is another amount.
+    const last = (paid: number, withFee?: true) => (i: number) => (i === 3 ? { paid: usdt(paid), withFee } : {});
+    expect([last(10.07, true), last(10.07), last(9.93, true)].map((one) => said(daily(4, one)).habit?.tie.times)).toEqual([3, undefined, undefined]);
+    expect(said(daily(4, (i) => (i < 3 ? { paid: usdt(10.07), withFee: true } : {}))).habit?.tie.times).toBe(3);
+    // Another amount each time, another coin each time, or a payment of as much: nothing to be seen.
+    const dates = [said(daily(6, (i) => ({ paid: usdt(10 + i) }))), said(daily(6, (i) => ({ got: { symbol: `COIN${i}`, amount: 5 } }))), said([...daily(3), out(9 * DAY, 10)]), said([...daily(3), sell(9 * DAY, 10, 0.01)]),
+      said([came(0, 200), ...['PEPE', 'PEPE', 'PEPE', 'FLOKI'].map((symbol, i) => ({ ...sell((i + 5) * DAY, 0, 3), paid: { symbol, amount: 10_000 } }))])];
+    expect(dates.map((t) => t.habit)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    // It counts only what was done before, and it leads on: whoever is known for one of them is a likely one for the others.
+    const known = [...daily(5), buy(20 * DAY, 40)];
+    expect([known[1], known[4]].map((asked) => said(known, 4, asked).habit?.tie.times)).toEqual([undefined, 3]);
+    const first = [came(0, 200), ...daily(4).slice(1).map((s, i) => (i ? s : { ...s, at: T0 + 2 * MIN }))];
+    expect([said(first).level, chain(said(first))]).toEqual(['possible', ['habit', 'soon']]);
+  });
+
   it('does not say "hard" when no money was ever seen coming in', () => {
     expect(said([buy(0, 10)])).toMatchObject({ level: 'possible', way: [] });
     expect(assess([], NOW)).toBeUndefined();
@@ -230,8 +250,8 @@ describe('what the question is about', () => {
     // Two weeks later the purchase is as well hidden as it was. Minutes after the deposit it was not.
     const early = assess([came(0, 100), buy(3 * MIN, 25, 5_780_123)], NOW, { marks, plan: { kind: 'trade', paid: pepe(5_770_000), got: usdt(25) } })!;
     expect([early.level, chain(early)]).toEqual(['easy', ['number 1', 'soon']]);
-    // Without an amount it is a usual one. Of the hours in which the person did something themselves nobody else is counted.
-    expect(assess(past, NOW, { marks, plan: { kind: 'trade' } })).toMatchObject({ about: 'now', level: 'hard', asked: { paid: usdt(10) }, way: [{ tie: { clue: 'crowd', others: expect.any(Number) } }] });
+    // Without an amount it is the smallest one. Of the hours in which the person did something themselves nobody else is counted.
+    expect(assess(past, NOW, { marks, plan: { kind: 'trade' } })).toMatchObject({ about: 'now', level: 'hard', asked: { paid: usdt(1) }, way: [{ tie: { clue: 'crowd', others: expect.any(Number) } }] });
     // It is not written into the past.
     expect(past).toHaveLength(2);
   });
@@ -245,15 +265,15 @@ describe('what the question is about', () => {
 
   it('and what would be better: another time, or not quite all of it', () => {
     const planned = (past: Step[], paid: { symbol: string; amount: number }) => betterThan(assess(past, NOW, { marks, plan: { kind: 'trade', paid } })!);
-    expect(planned([{ ...came(0, 100), at: NOW - 5 * MIN }], usdt(10))).toBe('wait');
+    expect(planned([{ ...came(0, 100), at: NOW - 5 * MIN }], usdt(10))).toEqual({ wait: true });
     const past = [came(0, 100), buy(3 * MIN, 25, 5_780_123)];
-    expect(planned(past, pepe(5_780_123))).toBe('less');
-    expect(planned([...past, sell(DAY, 1_500_000, 6.5)], pepe(4_280_123))).toBe('less');
+    expect(planned(past, pepe(5_780_123))).toEqual({ less: true });
+    expect(planned([...past, sell(DAY, 1_500_000, 6.5)], pepe(4_280_123))).toEqual({ less: true });
     // Just half of it: keeping back a little more would be another amount altogether.
     expect(assess(past, NOW, { marks, plan: { kind: 'trade', paid: pepe(5_780_123 / 2) } })).toMatchObject({ level: 'easy', way: [{ tie: { clue: 'number', part: 0.5 } }, { tie: { clue: 'soon' } }] });
-    expect(planned(past, pepe(5_780_123 / 2))).toBeUndefined();
-    // Where it is not easy anyway, nothing has to be better.
-    expect(planned(past, pepe(1_100_000))).toBeUndefined();
+    expect(planned(past, pepe(5_780_123 / 2))).toEqual({});
+    // The purchase was easy to link, and no waiting makes this sale of it any better than that.
+    expect(planned(past, pepe(1_100_000))).toEqual({ wait: false });
   });
 });
 
@@ -272,8 +292,8 @@ describe('a busy person in an empty pool', () => {
     expect(kept![0]).toMatchObject({ kind: 'in', gone: 31 });
     const now = all.at(-1)!.at + HOUR;
     for (const trail of [kept!, all]) expect(assess(trail, now, { marks })!.way[0].tie.others).toBe(0);
-    // Somebody else spends 50 every hour. Where the list has forgotten what the person did, it says nothing of others either.
-    const busy = marks.map((m) => ({ ...m, there: { USDT: m.there!.USDT - 50 * Math.floor((m.at - T0) / HOUR) } }));
+    // Somebody else puts in 50 every hour. Where the list has forgotten what the person did, it says nothing of others either.
+    const busy = marks.map((m) => ({ ...m, there: { USDT: m.there!.USDT + 50 * Math.floor((m.at - T0) / HOUR) } }));
     const [first, second] = kept!;
     const since = company(busy, second.at + HOUR, now, usdt(20), kept!)!;
     expect(since).toBeGreaterThan(70);
@@ -283,10 +303,10 @@ describe('a busy person in an empty pool', () => {
 
   it('says that there was nobody where the newest count is older than now', () => {
     const at = (minutes: number, lies: number): Mark => ({ at: NOW - minutes * MIN, total: 1, there: { USDT: lies } });
-    // Money came in 35 minutes ago. The last look is ten minutes old, and since the one before it somebody spent three.
-    expect(company([at(70, 990), at(40, 1_000), at(10, 997)], NOW - 35 * MIN, NOW, usdt(10), [])).toBe(0);
-    // Somebody spent ten in that half hour: perhaps before the money came.
-    expect(company([at(70, 990), at(40, 1_000), at(10, 990)], NOW - 35 * MIN, NOW, usdt(10), [])).toBeUndefined();
+    // Money came in 35 minutes ago. The last look is ten minutes old, and since the one before it somebody put in three.
+    expect(company([at(70, 1_010), at(40, 1_000), at(10, 1_003)], NOW - 35 * MIN, NOW, usdt(10), [])).toBe(0);
+    // Somebody put in ten in that half hour: perhaps before the money came.
+    expect(company([at(70, 1_010), at(40, 1_000), at(10, 1_010)], NOW - 35 * MIN, NOW, usdt(10), [])).toBeUndefined();
   });
 
   it('does not take a step of the same second for a new one that it has forgotten', () => {
@@ -325,7 +345,29 @@ describe('the words for it', () => {
     expect(say(sold, 'ko')).toBe('산 수량 그대로입니다. 그 구매는 누가 했는지 남이 쉽게 알 수 있습니다.');
     expect(say(sold.slice(0, 2), 'en')).toMatch(/^It took exactly as much as came in\. A number like that/);
     expect(say([came(0, 10), buy(2 * MIN, 5)], 'en', 400)).toBe('It came only 2 minutes after the money went in.');
-    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toBe('In between, other users put in or spent this much 12 times. It could have been any of them.');
+    expect(say([came(0, 10), buy(3 * DAY, 5)], 'en')).toBe('In between, other users put in this much 12 times. It could have been any of them.');
+  });
+
+  it('say of a trade that is hidden well when it is one of many that are the same', () => {
+    const daily = [came(0, 200), ...[5, 6, 7, 8].map((day, i) => buy(day * DAY, 10, 2_300_000 + 7_919 * i))];
+    expect([say(daily, 'en'), say(daily, 'ko')]).toEqual([
+      'In between, other users put in this much 32 times. It could have been any of them. But this is the 4th time for the same coin and the same amount, so everyone can tell that it is one person.',
+      '그사이 다른 이용자가 이만큼 넣은 일이 32번 있었습니다. 그중 누구일 수도 있습니다. 다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.',
+    ]);
+    const next = assess(daily.slice(0, 4), T0 + 8 * DAY, { marks: marksWith(4), plan: { kind: 'trade', paid: usdt(10), got: pepe(2_300_000) } })!;
+    expect([WORDS.en.eye.short(next), WORDS.ko.eye.short(next)]).toEqual([
+      ['Hard to link to you.', 'But this is the 4th time for the same coin and the same amount, so everyone can tell that it is one person.'],
+      ['누군지 남이 알기 어렵습니다.', '다만 같은 코인을 같은 금액으로 거래하는 것이 4번째라서, 한 사람이라는 것은 누구나 알 수 있습니다.'],
+    ]);
+    // Where somebody can find the person anyway, that is worth more words than the habit.
+    const soon = assess([came(0, 200), ...daily.slice(1, 4), came(8 * DAY, 200)], T0 + 8 * DAY + 2 * MIN, { marks: marksWith(4), plan: { kind: 'trade', paid: usdt(10), got: pepe(2_300_000) } })!;
+    expect([soon.level, soon.habit?.tie.times, WORDS.en.eye.why(soon), WORDS.en.eye.short(soon)[1]]).toEqual(['easy', 3, expect.not.stringContaining('4th'), expect.not.stringContaining('4th')]);
+    // One of them was made two minutes after the money came in: then it is the habit that leads there.
+    const known = [came(0, 200), buy(2 * MIN, 10), ...daily.slice(2)];
+    expect([say(known, 'en'), say(known, 'ko')]).toEqual([
+      'It was the same coin for the same amount as in 3 earlier trades, and one of those is easy to link to you.',
+      '앞서 3번 거래한 것과 같은 코인, 같은 금액입니다. 그중 한 번은 누가 했는지 남이 쉽게 알 수 있습니다.',
+    ]);
   });
 
   it('are short in the last look before a yes: the answer first, then what it rests on, then the strongest reason', () => {
@@ -347,17 +389,23 @@ describe('the words for it', () => {
     // An amount that stands in two records says more than the time does.
     expect(ahead([before(3 * 24 * 60, 137.42, true)], { ...five, paid: usdt(137.36) })).toEqual([['Easy to link to you.', 'Exactly as much as came in.'], ['누군지 남이 쉽게 알 수 있습니다.', '들어온 금액 그대로입니다.']]);
     expect(ahead([before(3 * 24 * 60, 60, true)], { ...five, paid: usdt(58.5) })).toEqual([['It can be narrowed down to a few people.', 'About as much as came in.'], ['누군지 남이 몇 사람으로 좁힐 수 있습니다.', '들어온 금액과 비슷한 금액입니다.']]);
-    // Hours in which nobody else has shown that they have as much, in which some have, and others whom nobody could count.
-    expect(ahead([before(3 * 60, 60, true)], five, { marks: marksWith(4) })).toEqual([['Easy to link to you.', 'No other user has put in or spent this much since the money went in.'], ['누군지 남이 쉽게 알 수 있습니다.', '돈이 들어간 뒤로 이만큼 넣거나 쓴 다른 이용자가 없습니다.']]);
+    // Hours in which nobody else has put in as much, in which some have, and others whom nobody could count.
+    expect(ahead([before(3 * 60, 60, true)], five, { marks: marksWith(4) })).toEqual([['Easy to link to you.', 'No other user has put in this much since the money went in.'], ['누군지 남이 쉽게 알 수 있습니다.', '돈이 들어간 뒤로 이만큼 넣은 다른 이용자가 없습니다.']]);
     expect(ahead([before(24 * 60, 60, true)], five, { marks: marksWith(4) })).toEqual([
-      ['It can be narrowed down to a few people.', 'Since the money went in, other users have put in or spent this much only 4 times.'], ['누군지 남이 몇 사람으로 좁힐 수 있습니다.', '돈이 들어간 뒤로 다른 이용자가 이만큼 넣거나 쓴 일은 4번뿐입니다.'],
+      ['It can be narrowed down to a few people.', 'Since the money went in, other users have put in this much only 4 times.'], ['누군지 남이 몇 사람으로 좁힐 수 있습니다.', '돈이 들어간 뒤로 다른 이용자가 이만큼 넣은 일은 4번뿐입니다.'],
     ]);
-    expect([6, 12].map((h) => ahead([before(h * 60, 60, true)], five, { marks: marksWith(4) })[0][1])).toEqual(['once', 'twice'].map((times) => `Since the money went in, other users have put in or spent this much only ${times}.`));
-    // Moves that are smaller than the trade are nobody's who could have made it.
-    expect(ahead([before(24 * 60, 60, true)], five, { marks: marksWith(4, 4) })[0][1]).toBe('No other user has put in or spent this much since the money went in.');
+    expect([6, 12].map((h) => ahead([before(h * 60, 60, true)], five, { marks: marksWith(4) })[0][1])).toEqual(['once', 'twice'].map((times) => `Since the money went in, other users have put in this much only ${times}.`));
+    // Whoever has put in less could not have made this trade.
+    expect(ahead([before(24 * 60, 60, true)], five, { marks: marksWith(4, 4) })[0][1]).toBe('No other user has put in this much since the money went in.');
     expect(ahead([before(24 * 60, 60, true)], five)[0]).toEqual(['It can be narrowed down to a few people.', 'Other users since then cannot be counted right now.']);
-    // Well hidden: there is nothing to add, wherever the money came from.
-    for (const open of [true, undefined]) expect(ahead([before(6 * 24 * 60, 60, open)], five, { marks: marksWith(4) })).toEqual([['Hard to link to you.', ''], ['누군지 남이 알기 어렵습니다.', '']]);
+    // Well hidden, wherever the money came from: it rests on how many others there are.
+    for (const open of [true, undefined])
+      expect(ahead([before(6 * 24 * 60, 60, open)], five, { marks: marksWith(4) })).toEqual([
+        ['Hard to link to you.', 'Since the money went in, other users have put in this much 24 times.'],
+        ['누군지 남이 알기 어렵습니다.', '돈이 들어간 뒤로 다른 이용자가 이만큼 넣은 일이 24번 있었습니다.'],
+      ]);
+    // Whoever pays money out is one of all who put as much in or took it out.
+    expect(ahead([before(6 * 24 * 60, 60, true)], { kind: 'out', paid: usdt(5) }, { marks: marksWith(4) })[0][1]).toBe('Since the money went in, other users have put in or paid out this much 24 times.');
     // A minute behind a sale that leads all the way home: it is that trade which gives this one away, and not the money that came in.
     const sold = [before(9 * 24 * 60, 100, true), { ...five, at: NOW - 9 * DAY + 10 * MIN, paid: usdt(20), got: pepe(4_623_807) }, { kind: 'trade' as const, at: NOW - MIN, paid: pepe(4_612_345), got: usdt(19.8) }];
     expect(ahead(sold, { kind: 'trade', paid: usdt(10), got: pepe(2_300_000) })).toEqual([['Easy to link to you.', '1 minute after another trade.'], ['누군지 남이 쉽게 알 수 있습니다.', '다른 거래 1분 뒤입니다.']]);
@@ -376,6 +424,17 @@ describe('the words for it', () => {
     expect(ahead(sale, { kind: 'out', paid: usdt(19.87) }).map(([head]) => head)).toEqual(['This is exactly as much as the sale brought, so everyone can tell that the payment and that trade are by the same person.', '판매 금액 그대로라서, 그 거래를 한 사람이 보냈다는 것은 누구나 알 수 있습니다.']);
   });
 
+  it('say so where the count does not go back to the day on which the money came in: there may be more of them', () => {
+    const marks = marksWith(4).filter((m) => m.at > NOW - 2 * DAY);
+    const about = (at: number, n: number, marks_ = marks) => assess([came(at, 100), buy(9 * DAY - HOUR, n)], NOW, { marks: marks_, plan: undefined })!;
+    const [few, alone, known] = [about(0, 25), about(0, 25, marks.map((m) => ({ ...m, there: { USDT: 1e7 } }))), about(8 * DAY, 25)];
+    expect([few, alone, known].map((v) => [v.level, v.partly])).toEqual([['possible', true], ['easy', true], ['possible', undefined]]);
+    for (const v of [few, alone]) expect([WORDS.en.eye.why(v), WORDS.ko.eye.why(v)]).toEqual([expect.stringContaining('Not all of that time could be counted, so there may be more of them.'), expect.stringContaining('그 기간을 전부 셀 수는 없어서, 더 있을 수 있습니다.')]);
+    expect(WORDS.en.eye.why(known)).not.toContain('Not all');
+    // Whoever is hidden by those that were counted needs no more of them. And where an amount gives it away, no others would have helped.
+    expect([about(0, 25, marksWith(24).filter((m) => m.at > NOW - 2 * DAY)), about(0, 99.8)].map((v) => [v.level, WORDS.en.eye.why(v).includes('Not all')])).toEqual([['hard', false], ['easy', false]]);
+  });
+
   it('say what a verdict rests on, one way or the other or both', () => {
     const all = [['in'], ['out'], ['in', 'out'], []] as Array<Verdict['unsure']>;
     expect(all.map((unsure) => WORDS.en.eye.provided({ level: 'easy', unsure }))).toEqual(['Only if your money came from an ordinary address.', 'Only if the money went to an ordinary address.', 'Only if ordinary addresses were at the other end.', '']);
@@ -389,6 +448,7 @@ describe('the words for it', () => {
       [came(0, 10), buy(2 * MIN, 5)], [came(0, 10), buy(9 * HOUR, 5)], [came(0, 10), buy(DAY, 9.5)], [came(0, 13.42), buy(DAY, 6.71)], [came(0, 10), buy(6 * DAY, 9.5)],
       [came(0, 100), buy(4 * DAY, 37.2), buy(8 * DAY, 62.69)], [came(0, 100), buy(3 * DAY, 25), sell(3 * DAY + 2 * MIN, 1_000_000, 4)],
       [came(0, 100), buy(2 * MIN, 25), sell(8 * DAY, 1_000_000, 4)], [came(0, 100), buy(2 * MIN, 25), sell(8 * DAY, 5_500_000, 24)], [buy(0, 5)],
+      [came(0, 100), buy(2 * MIN, 5), buy(4 * DAY, 5), buy(5 * DAY, 5), buy(6 * DAY, 5)], [came(0, 100), buy(3 * DAY, 5), buy(4 * DAY, 5), buy(5 * DAY, 5), buy(6 * DAY, 5)],
     ];
     for (const steps of pasts) {
       for (const lang of ['en', 'ko'] as const) {

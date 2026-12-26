@@ -2,7 +2,7 @@
 // and killed in between, and everything outside of it, played by this folder, goes wrong once. Twenty people
 // practise, trade, sleep and come back meanwhile. Afterwards what was said is held against what happened.
 //   npm run months -- --days=42 --people=50 --seed=2
-//   npm run months -- --keep          leaves what happened in a folder, and names it
+//   npm run months -- --keep          leaves what happened in a folder, and names it. So it does when something has failed
 //   npm run months -- --look=<folder> reckons once more
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deserialize } from 'node:v8';
-import { asTheReadmeSays, check, conclude } from '../walk/report.js';
+import { asTheReadmeSays, check, conclude, hasFailed } from '../walk/report.js';
 import type { Who, World } from './world.js';
 
 const MINUTE = 60_000;
@@ -169,8 +169,8 @@ const again = people.filter((n) => {
   const landed = of('landed').filter((q) => q.chat === n.chat && q.t > (troubleOf(['accounts'], from, n.t)?.from ?? n.t) && q.t <= n.t).length;
   return copies > Math.max(1, landed) && [...of('asked'), ...of('did')].filter((q) => q.chat === n.chat && q.t > since && q.t <= n.t).length < copies;
 });
-// A Telegram that is slow has taken the message, and the bot cannot know that. From then on it gives it more time.
-const slowly = again.filter((n) => troubleOf(['telegram'], n.t));
+// A Telegram that is slow has taken the message, and the bot cannot know that. From then on it gives it more time. After it the bot may rest for up to ten minutes before it tries again.
+const slowly = again.filter((n) => troubleOf(['telegram'], n.t - 11 * MINUTE, n.t));
 check(`nothing is said again to somebody who has not asked for anything or done anything since, but for ${slowly.length} messages while Telegram was slow`, again.length === slowly.length && slowly.length < 6, some(again.filter((n) => !slowly.includes(n))));
 
 const told = said.filter((n) => n.chat === OPERATOR);
@@ -192,6 +192,7 @@ check(`its log is ${log.split('\n').length} lines long and names nobody: no pers
 check('nobody in this month has stumbled over the stage itself', !of('stumbled').length && !of('not landed').length && !of('did not start').length && !of('stand-in').length, [...of('stumbled'), ...of('not landed'), ...of('did not start'), ...of('stand-in')].slice(0, 2).map((n) => n.why).join(' | '));
 
 if (!process.argv.some((a) => a.startsWith('--'))) asTheReadmeSays('months');
-if (process.argv.includes('--keep')) console.log(`\nWhat happened stands in ${folder}`);
+// Whoever finds something red wants to look at what happened.
+if (process.argv.includes('--keep') || (hasFailed() && !kept)) console.log(`\nWhat happened stands in ${folder}`);
 else if (!kept) rmSync(folder, { recursive: true, force: true });
 conclude();

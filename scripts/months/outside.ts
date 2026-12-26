@@ -119,12 +119,12 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   }
 
   const timeOf = (block: number) => w.started + (block - FIRST_BLOCK) * BLOCK_MS;
-  /** How often others have spent something in AnomaPay by a block: every sixteen hours somebody 10 USDT, and in between somebody 1. */
+  /** How often others have put something into AnomaPay by a block: every sixteen hours somebody 10 USDT, and in between somebody 1. */
   const timesBy = (block: number) => [0, 0.5].map((later) => Math.floor((timeOf(block) - w.started) / (16 * 3600_000) + later) + 1000) as [tens: number, ones: number];
-  /** How much is left there. */
+  /** How much lies there. */
   const potAt = (block: number) => {
     const [tens, ones] = timesBy(block);
-    return 50_000 - 10 * tens - ones;
+    return 50_000 + 10 * tens + ones;
   };
   /** How many hidden records there are: each time adds eight. */
   const countAt = (block: number) => 8 * timesBy(block).reduce((n, times) => n + times, 0);

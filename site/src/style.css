@@ -333,7 +333,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .answer .sum { font-size: 1.4118rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
 @container page (width > 56.5em) {
   .answer.hidden .kv { align-items: stretch; }
-  .answer.hidden .bar { height: calc(100% - .2em); margin-top: .1em; vertical-align: top; }
+  .answer.hidden .bar { --rib: 9px; height: calc(100% - .2em); margin-top: .1em; vertical-align: top; background: var(--flutes), var(--slab), conic-gradient(var(--turned), var(--light)) border-box; }
 }
 .answer p { color: var(--grey); text-wrap: balance; }
 .answer p + p { margin-top: 10px; }
@@ -345,14 +345,13 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 /* ---------- how well hidden ---------- */
 .panel { margin: 32px 0 16px; padding: 24px; border-radius: var(--r-card); background: var(--card); }
 .panel label { font-size: 1.1176rem; letter-spacing: -.02em; }
-.panel label b { font-weight: 900; white-space: nowrap; }
-#wait { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 6px 0 0; background: none; cursor: pointer; --at: 0; }
-#wait::-webkit-slider-runnable-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
-#wait::-moz-range-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
-#wait::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
-#wait::-moz-range-thumb { box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
-.ends, .line-of { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.line-of { margin-top: 16px; }
+.panel label b { font-weight: 900; }
+#others { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 44px; margin: 6px 0 0; background: none; cursor: pointer; --at: 0; }
+#others::-webkit-slider-runnable-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
+#others::-moz-range-track { height: 12px; border-radius: var(--r-full); background: linear-gradient(90deg, var(--ink) calc(15px + (100% - 30px) * var(--at)), var(--panel) 0); }
+#others::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -9px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
+#others::-moz-range-thumb { box-sizing: border-box; width: 30px; height: 30px; border-radius: 50%; background: var(--card); border: 8px solid var(--ink); }
+.ends { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 /* As high as the longest it has to say, see `unseen` in page.ts. */
 .place, .room { display: grid; }
 .place > *, .room > * { grid-area: 1 / 1; min-width: 0; }
@@ -368,20 +367,17 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .crowd-dots { width: min(100%, 540px); margin: 16px 0 6px; }
 .crowd-dots svg { display: block; width: 100%; overflow: visible; }
 .rings circle { fill: none; stroke: var(--ink); stroke-opacity: .2; stroke-width: .3; }
-.all circle { fill: var(--black); transition: fill var(--t-travel); }
-.all .you { fill: var(--mine); stroke: var(--on-mine); transition: fill var(--t-travel), stroke var(--t-travel); }
-.hide.others .you { fill: var(--black); stroke: url(#rim); }
-/* A switch with three sides. */
-.seg.three { grid-template-columns: repeat(3, auto); }
-.seg.three button { min-width: 44px; padding-inline: 14px; white-space: nowrap; }
-.seg.three::before { display: none; }
-.seg.three button[aria-pressed='true']::before { content: ''; position: absolute; z-index: -1; inset: 4px; border-radius: var(--r-full); background: var(--card); }
-.seg.three { isolation: isolate; }
+.all circle { fill: url(#lit); }
+.all .you { fill: var(--mine); stroke: var(--on-mine); }
+.hide.others .you { fill: url(#lit); stroke: url(#rim); }
 /* What the coins are, or, when they all look alike, the question. */
 .tells { justify-items: center; max-width: 34em; text-wrap: balance; }
 .which { font-size: 1.6471rem; line-height: var(--head); font-weight: 900; letter-spacing: -.03em; }
 .hide:not(.others) .which, .hide.others .tells > .sub { visibility: hidden; }
-.crowd-side > .small { max-width: 38em; margin-top: 10px; text-wrap: balance; }
+/* How it is today: the same chart that the app has on its first screen. */
+.today { width: min(100%, 540px); margin-top: 32px; padding: 20px 24px; border-radius: var(--r-card); background: var(--card); text-align: start; }
+.today h3 { font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
+.today .sums { margin: 16px 0 12px; }
 
 /* ---------- the four steps ---------- */
 /* On each card the piece of the app that it is about, on the app's own ground. */
@@ -452,7 +448,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 /* It comes when one gets there. */
 .notes.draw li:first-child { animation: arrives var(--t-travel) .35s var(--comes) both; }
 @keyframes arrives { from { opacity: 0; transform: scale(.86); } }
-.who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; font-size: .7647rem; font-weight: 700; color: color-mix(in srgb, currentColor 70%, transparent); margin-bottom: 4px; white-space: nowrap; }
+.who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; font-size: .7647rem; font-weight: 700; color: color-mix(in srgb, currentColor 70%, transparent); margin-bottom: 4px; }
 .who-says time { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* ---------- limits and questions ---------- */
 /* Red once more is what lies open. Here it is what stays open even with this bot. */
@@ -472,7 +468,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 /* A question, and its answer below it as soon as somebody wants it. */
 .asked { border-top: 1px solid var(--panel-2); }
 .who .asked { border-bottom: 1px solid var(--panel-2); }
-.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; }
+.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
 .else + .else { border-top: 0; }
 .asked summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; cursor: pointer; list-style: none; }
 .asked summary::-webkit-details-marker { display: none; }
@@ -612,11 +608,12 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   /* The slider stands right below the coins that it moves, so that both are in the window. */
   .hide .split { display: flex; flex-direction: column; gap: 0; }
   .hide :is(.ask-it, .crowd-side) { display: contents; }
-  #crowdeyes, .crowd-dots, .tells, #counted { order: 1; align-self: center; text-align: center; }
+  #crowdeyes, .crowd-dots, .tells { order: 1; align-self: center; text-align: center; }
   #crowdeyes { margin-top: 28px; }
   .crowd-dots { width: min(100%, 360px); }
   .hide .panel { order: 2; margin-top: 18px; }
-  .hide .ask-it > .small, #counted { order: 3; }
+  .hide .today { order: 3; width: 100%; margin-top: 0; }
+  .hide .ask-it > .small { order: 4; margin-top: 16px; }
   .fine { flex-direction: column; align-items: start; }
   /* Two columns of the table are left: what each one sees, now in a sentence under the name, and whether they can spend it. */
   tr > :not(:first-child, :last-child) { display: none; }
@@ -654,9 +651,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .answer .paper { padding: 8px 18px; font-size: .9412rem; }
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }
-  .panel { padding: 18px 16px 20px; }
+  .panel, .today { padding: 18px 16px 20px; }
   .verdict .level { font-size: min(1.6471rem, 11vw); }
-  .line-of { flex-wrap: wrap; }
   .cases dl, .broken dl { grid-template-columns: 1fr; gap: 16px; }
   /* A sheet from below, as in the app. */
   .shelf { padding: 0 20px calc(28px + var(--bottom)); }
@@ -681,7 +677,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .lang { padding: 0 8px; }
   .in-top { flex-direction: column; align-items: stretch; gap: 8px; }
   .keys button { padding-inline: 2px; font-size: .7647rem; letter-spacing: -.03em; }
-  .seg.three button { padding-inline: 4px; }
   h2 { font-size: 1.7rem; }
   .phone { width: 100%; }
   .notes li { padding: 11px 12px 12px; }
@@ -693,7 +688,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .bar-top { font-size: min(9px + .353rem, 4.9vw); }
   .lang { padding: 0 4px; }
   .seg button { padding-inline: 10px; font-size: min(.8824rem, 6.9vw); }
-  .seg.three button { font-size: min(.8824rem, 5.6vw); }
   .ends { font-size: min(.8824rem, 5.4vw); }
   h2 { font-size: min(2rem, 10.6vw); }
   h3 { font-size: min(1.2941rem, 11vw); }
@@ -727,8 +721,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 @media (forced-colors: active) {
   .chips button, .find, #ask input, .shelf { border: 1px solid; }
   .find:focus-within { outline: 3px solid Highlight; }
-  #wait::-webkit-slider-runnable-track { border: 1px solid; }
-  #wait::-moz-range-track { border: 1px solid; }
+  #others::-webkit-slider-runnable-track { border: 1px solid; }
+  #others::-moz-range-track { border: 1px solid; }
 }
 /* Letters so large that the name and the address do not fit beside each other any more. */
 @container page (width <= 16em) {

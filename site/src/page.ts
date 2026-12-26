@@ -1,19 +1,18 @@
 // The web page as HTML, one function per part. Nothing here touches the browser: the build writes
 // the English page into the file, so link previews, search engines and slow connections get all of
 // it, and main.ts draws the same parts again in Korean and for what the visitor does in the chat.
-import { barOf, bound, discOf, esc, icon, logo, onPage, slogan, twoPages } from '../../miniapp/src/marks';
+import { barOf, bound, chart, discOf, esc, icon, logo, onPage, slogan, twoPages } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
 import { coinLabel, coinOf, shelfOf } from '../../src/core/coins';
 import { company } from '../../src/core/company';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import type { Mark } from '../../src/core/crowd';
 import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../src/core/format';
-import { type Level, USUAL } from '../../src/core/hiding';
+import { type Level, timeTie } from '../../src/core/hiding';
+import { textOf } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { SOURCE } from '../../src/core/places';
-import { PRACTICE_FEE } from '../../src/core/practice';
 import { DEFAULT_RULES } from '../../src/core/rules';
-import { type Step, type Verdict, follow } from '../../src/core/trail';
 import { look } from './look';
 import { message } from './message';
 import { SITE } from './texts';
@@ -140,49 +139,33 @@ ${shelf(lang)}`;
 
 // ---------- how well hidden ----------
 
-const MIN = 60_000;
-const DEPOSIT = 100;
-/** What is traded: a coffee's worth, a usual amount, or all but the few cents that AnomaPay keeps. */
-const AMOUNTS = [1, USUAL, DEPOSIT - PRACTICE_FEE];
-/**
- * The stops of the slider: so many minutes from the deposit to the trade. And for when no public node answers: how many times
- * others had put in or spent as much as each of the amounts within such a wait, up to December 26, 2026 on BNB Chain.
- */
-const STOPS = [
-  { minutes: 1, times: [0, 0, 0] }, { minutes: 60, times: [0, 0, 0] }, { minutes: 1440, times: [1, 0, 0] }, { minutes: 4320, times: [4, 1, 0] },
-  { minutes: 10_080, times: [10, 2, 0] }, { minutes: 20_160, times: [18, 3, 0] }, { minutes: 40_320, times: [61, 22, 0] },
-];
-/** All that lay in AnomaPay then. */
-const LAY = 1_827;
-/** The same for the bot in the chat: whoever is quicker than the nodes, or has none that answers, is to hear from it what the slider says. */
-export function countedThen(now: number): Mark[] {
-  const marks: Mark[] = [{ at: now, total: 1, there: { [CASH_SYMBOL]: LAY } }];
-  const older = (at: number, more: number) => marks.unshift({ at, total: 1, there: { [CASH_SYMBOL]: marks[0]!.there![CASH_SYMBOL]! + more } });
-  let before = { minutes: 0, times: [0, 0, 0] };
-  for (const stop of STOPS) {
-    // Of every amount as many as came on top in this stretch of time, one after the other.
-    const more = stop.times.map((n, i) => n - before.times[i]!);
-    const spent = AMOUNTS.flatMap((amount, i) => Array<number>(more[i]! - (more[i + 1] ?? 0)).fill(amount));
-    const from = before.minutes;
-    spent.forEach((amount, i) => older(now - (from + ((stop.minutes - from) * (i + 1)) / (spent.length + 1)) * MIN, amount));
-    older(now - stop.minutes * MIN, 0);
-    before = stop;
-  }
-  return marks;
-}
+/** The stops of the slider: so many others have put in as much since. */
+const OTHERS = [0, 1, 2, 3, 5, 7, 10, 14, 20];
+/** Where it stands when the page opens. */
+export const START = 6;
+/** Any time that is long enough not to give anybody away by itself. */
+const DAYS = 3 * 1440;
 
-/** So often others have put in or spent as much in the time that somebody has waited. */
-const othersIn = (marks: Mark[], minutes: number, amount: number): number | undefined => {
-  const now = marks.at(-1)!.at;
-  return company(marks, now - minutes * MIN, now, { symbol: CASH_SYMBOL, amount }, []);
-};
+const FOUR_WEEKS_MS = 28 * 86_400_000;
+/** What was put into AnomaPay on BNB Chain in four weeks is told for trades of these sums. */
+const SUMS = [1, 2, 5, 10, 25];
+/** For when no public node answers: how often others had put in as much in the four weeks up to December 26, 2026, and how much lay there then. */
+const THEN = { times: [19, 10, 3, 0, 0], cash: 1_827 };
+function lately(marks?: Mark[]): { times: number[]; cash: number } {
+  const last = marks?.at(-1);
+  if (!marks || !last?.there) return THEN;
+  return { times: SUMS.map((amount) => company(marks, last.at - FOUR_WEEKS_MS, last.at, { symbol: CASH_SYMBOL, amount }, []) ?? 0), cash: last.there[CASH_SYMBOL]! };
+}
 
 /** The colours that light leaves on a rim of black glass. */
 const RIM = [['0', '#63dcff'], ['.24', '#c4fc50'], ['.42', '#ff7f6a'], ['.56', '#2b2b2f'], ['.76', '#8c7bff'], ['1', '#59c8ff']]
   .map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
+/** Their faces, lit from above like those of all other coins, see `--face` in marks.css. */
+const LIT = [['0', '#85858e'], ['.34', '#38383d'], ['.72', '#17171a'], ['1', '#0b0b0c']].map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
+
 /**
- * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each time that others have put in or spent as much, in
+ * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each time that others have put in as much, in
  * the order in which they came. Yours is the lime one and the last, so that it lies above whatever it passes.
  */
 function crowd(others: number): string {
@@ -196,49 +179,42 @@ function crowd(others: number): string {
   };
   const coins = [...Array.from({ length: n - 1 }, (_, i) => `<circle ${seat(i < you ? i : i + 1)}/>`), `<circle class="you" ${seat(you)}/>`];
   const rings = [36, 67, 98].map((r) => `<circle r="${r}"/>`).join('');
-  return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
+  return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><radialGradient id="lit" cx=".5" cy="0" r=".8">${LIT}</radialGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
 }
 
-/** Everything in that section that changes when the slider or the amount moves, as HTML. `counted`: nothing as long as no node has answered. */
-export function hiding(lang: Lang, wait: number, size: number, counted?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
+/** Everything in that section that changes when the slider moves, as HTML. */
+export function hiding(lang: Lang, at: number): { level: Level; since: string; say: string; dots: string; crowd: string } {
   const w = SITE[lang].hide;
-  const marks = counted ?? countedThen(Date.now());
-  const { minutes } = STOPS[wait]!;
-  const amount = AMOUNTS[size]!;
-  const came: Step = { kind: 'in', at: 0, got: { symbol: CASH_SYMBOL, amount: DEPOSIT } };
-  const trade: Step = { kind: 'trade', at: minutes * MIN, paid: { symbol: CASH_SYMBOL, amount } };
-  const v: Verdict = { about: 'trade', unsure: [], ...follow([came, trade], trade, () => othersIn(marks, minutes, amount)) };
-  const bot = WORDS[lang].eye;
-  const others = othersIn(marks, minutes, amount) ?? 0;
-  const month = (sum: number) => othersIn(marks, STOPS.at(-1)!.minutes, sum) ?? 0;
+  const others = OTHERS[at]!;
+  const { level } = timeTie(DAYS, others);
   return {
-    level: v.level,
-    say: bound(`<p class="level" data-level="${v.level}">${bot.level[v.level]}</p><p>${bot.why(v)}</p>`),
-    dots: bound(w.dots(others, w.amounts[size]!)),
+    level,
+    since: bound(w.since(others)),
+    say: bound(`<p class="level" data-level="${level}">${WORDS[lang].eye.level[level]}</p><p>${w.says(others)}</p>`),
+    dots: bound(w.dots(others)),
     crowd: crowd(others),
-    counted: bound((counted ? w.counted : w.older)(Math.round(marks.at(-1)!.there![CASH_SYMBOL]!).toLocaleString('en-US'), month(USUAL), month(1))),
-    waited: bound(w.waits[wait]!),
   };
+}
+/** How well trades of some sums would be hidden today by whoever put money in four weeks ago. Without marks it is what was so on an earlier day. */
+export function today(lang: Lang, marks?: Mark[]): string {
+  const w = SITE[lang].hide;
+  const { times, cash } = lately(marks);
+  const columns = SUMS.map((amount, i) => ({ amount, others: times[i]!, level: timeTie(FOUR_WEEKS_MS / 60_000, times[i]).level }));
+  const said = columns.map(({ amount, others }) => `${amount} ${CASH_SYMBOL}: ${w.times(others)}`).join('. ');
+  return bound(`<h3>${marks ? w.today : w.then}</h3>${chart(columns, said)}<p class="small sub">${(marks ? w.counted : w.older)(Math.round(cash).toLocaleString('en-US'))}</p>`);
 }
 /**
  * Everything that can stand in a place whose text changes with the slider. It lies there unseen, so
  * that the place is always as high as its longest text: the slider moves by itself, and nothing
  * below may jump.
  */
-const unseen = (texts: string[], tag = 'div') => [...new Set(texts)].map((x) => `<${tag}>${x}</${tag}>`).join('');
-export function rooms(lang: Lang, marks?: Mark[]): { verdict: string; dots: string } {
-  const all = STOPS.flatMap((_, wait) => AMOUNTS.map((_, size) => hiding(lang, wait, size, marks)));
-  return { verdict: unseen(all.map((h) => h.say)), dots: unseen(all.map((h) => h.dots)) };
-}
-const place = (id: string, now: string, room: string) => `<div class="place"><div id="${id}">${now}</div><div class="room" id="${id}-room" aria-hidden="true">${room}</div></div>`;
-/** Where the slider and the amount stand when the page opens. */
-export const START_WAIT = 6;
-export const START_SIZE = 1;
+const unseen = (texts: string[]) => [...new Set(texts)].map((x) => `<div>${x}</div>`).join('');
+const place = (id: string, now: string, all: string[]) => `<div class="place"><div id="${id}">${now}</div><div class="room" aria-hidden="true">${unseen(all)}</div></div>`;
 
 const hide = (lang: Lang): string => {
   const w = SITE[lang].hide;
-  const h = hiding(lang, START_WAIT, START_SIZE);
-  const room = rooms(lang);
+  const all = OTHERS.map((_, at) => hiding(lang, at));
+  const h = all[START]!;
   return `
 <section class="hide" id="hidden">
   <div class="wrap split">
@@ -246,19 +222,18 @@ const hide = (lang: Lang): string => {
       <h2>${w.head}</h2>
       <p class="lead">${w.sub}</p>
       <div class="panel">
-        <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
-        <input type="range" id="wait" min="0" max="${STOPS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${w.waits[START_WAIT]}">
-        <div class="ends small sub" aria-hidden="true"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
-        <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg three" id="size" role="group" aria-label="${w.amount}" data-at="${START_SIZE}">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === START_SIZE}">${l}</button>`).join('')}</div></div>
-        <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
+        <label for="others">${place('since', h.since, all.map((x) => x.since))}</label>
+        <input type="range" id="others" min="0" max="${OTHERS.length - 1}" step="1" value="${START}" aria-label="${w.slider}" aria-valuetext="${textOf(h.since)}">
+        <div class="ends small sub" aria-hidden="true"><span>${w.ends[0]}</span><span>${w.ends[1]}</span></div>
+        <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, all.map((x) => x.say))}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
       </div>
       <p class="small sub">${w.rule}</p>
     </div>
     <div class="crowd-side">
       ${eyes(lang, 'crowdeyes')}
       <div class="crowd-dots" id="crowd">${h.crowd}</div>
-      <div class="place tells"><p class="which">${w.find}</p><div class="sub">${place('dots', h.dots, room.dots)}</div></div>
-      <p class="small sub num" id="counted">${h.counted}</p>
+      <div class="place tells"><p class="which">${w.find}</p><div class="sub">${place('dots', h.dots, all.map((x) => x.dots))}</div></div>
+      <div class="today" id="today">${today(lang)}</div>
     </div>
   </div>
 </section>`;
@@ -353,7 +328,8 @@ const first = (lang: Lang): string => {
 /** How few they are, in the number of the last seven days. */
 export const fewOthers = (lang: Lang, marks?: Mark[]): string => {
   const w = SITE[lang].limits;
-  return bound((marks ? w.few : w.fewThen)(othersIn(marks ?? countedThen(Date.now()), 7 * 24 * 60, USUAL) ?? 0));
+  const { times } = lately(marks);
+  return bound((marks ? w.few : w.fewThen)(times[SUMS.indexOf(1)]!, times[SUMS.indexOf(10)]!));
 };
 
 const limits = (lang: Lang): string => {
@@ -393,5 +369,5 @@ const end = (lang: Lang, bot: Bot): string => {
 export const page = (lang: Lang, bot: Bot): string =>
   bound(
     `<a class="strip gone" id="have" href="./app/"><span>${SITE[lang].wallet.have}</span><b>${SITE[lang].wallet.open}${icon('chev', 16)}</b></a>` +
-      bar(lang, bot) + `<main>${hero(lang, bot)}${look(lang)}${steps(lang)}${hide(lang)}${first(lang)}${who(lang)}${limits(lang)}${questions(lang)}</main>` + end(lang, bot),
+      bar(lang, bot) + `<main>${hero(lang, bot)}${look(lang)}${hide(lang)}${steps(lang)}${first(lang)}${who(lang)}${limits(lang)}${questions(lang)}</main>` + end(lang, bot),
   );

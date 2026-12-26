@@ -62,13 +62,16 @@ const quiz = (first: boolean): Screen => () => {
   let asked = ask();
   let at = 0;
   let waiting = false;
-  const page = show(`${topRow({ back: needsArrow() })}<div id="ask"></div><p id="hint" class="hint"></p><div class="foot">${pill('again', w.again, 'soft')}${pill('skip', w.skip, 'bare')}</div>`);
-  /** `heard`: how the last answer was. The eye sees that beside the next question, and whoever listens hears it before that. */
+  const page = show(`${topRow({ back: needsArrow() })}<div id="ask"></div><div class="foot">${pill('again', w.again, 'soft')}${pill('skip', w.skip, 'bare')}</div>`);
+  /** What was wrong with the last answer. It takes the place of the advice below the question, so that no answer moves under the finger. */
+  let missed = '';
+  const below = () => `<p class="${missed ? 'hint' : 'sub'}">${missed || w.askSub}</p>`;
+  /** `heard`: how the last answer was. The eye sees that below the next question, and whoever listens hears it before that. */
   const draw = (heard = '') => {
     const { word: wanted, no } = asked[at]!;
     const question = w.ask(no);
     const answers = pickSome([wanted, ...pickSome([...new Set(all)].filter((x) => x !== wanted), 3)], 4);
-    page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${heard && `<span class="quiet">${heard} </span>`}${question}</h1><p class="sub">${w.askSub}</p>
+    page.el('ask').innerHTML = bound(`<p class="dots num">${asked.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}<span>${w.of(at + 1, asked.length)}</span></p><h1>${heard && `<span class="quiet">${heard} </span>`}${question}</h1><div id="hint">${below()}</div>
       <div class="choices" translate="no">${answers.map((x) => `<button class="pill" data-do="answer" data-with="${esc(x)}">${esc(x)}</button>`).join('')}</div>`);
   };
   /** The next question, after the answer was seen for a moment. Taps in between count for nothing. */
@@ -91,7 +94,8 @@ const quiz = (first: boolean): Screen => () => {
       buzz(wrong ? 'error' : 'pick');
       button.classList.add(wrong ? 'shake' : 'right');
       const how = wrong ? w.wrong(no) : w.right;
-      page.fill('hint', wrong ? how : '');
+      missed = wrong ? how : '';
+      page.fill('hint', below());
       if (wrong) {
         [asked, at] = [ask(), 0];
         next(() => again(how));

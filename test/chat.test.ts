@@ -490,13 +490,13 @@ describe('an order that repeats a number', () => {
     expect(labels(all)).toEqual([['Approve in my wallet'], ['Sell nearly all instead'], ['Cancel']]);
     const [most] = await w.press(presses(all)[1]!);
     expect(w.store.order(most.card!)).toMatchObject({ side: 'sell', sellAmount: '2500000' });
-    expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
+    expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
     // Two trades one after the other also belong together, but as long as nothing leads to the person there is nothing to warn of.
     w.account.trade(['USDT', 30], ['WBNB', 0.04]);
     await w.read();
     w.wait(3 * MINUTE);
     await w.read();
-    expect(said((await w.say('buy 10 tesla'))[0])).toMatch(/👁️ <b>Hard to link to you\.<\/b>$/);
+    expect(said((await w.say('buy 10 tesla'))[0])).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
     // Spending all the cash that is left is worth a word. So many people trade in USDT that such a sum also fits by chance.
     w.engine.setRule(7, 'maxPerTrade', null);
     w.engine.setRule(7, 'maxPerDay', null);
@@ -529,16 +529,17 @@ describe('what others see', () => {
     expect(await page(w)).toEqual({
       lines: [
         '👁️ What others see',
-        'A stranger could easily link your last trade to you.', 'It came only 10 minutes after the money went in. If your money came from another AnomaPay account, a stranger cannot see that it came in.',
+        'A stranger could easily link your last trade to you.', 'It came only 10 minutes after the money went in. If your money came from another AnomaPay account, a stranger cannot see that it came in. If the money came straight from an exchange, only the exchange knows whose deposit it was.',
         'This is a rule of thumb and can be wrong.',
         'What a stranger can find',
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait after each deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. The smaller they are, the more others have as much, and the sooner you are hidden.',
+        'To hide better', '• Put money in straight from an exchange. Then even a trade that is easy to link leads only to a deposit, and only the exchange knows whose that is.',
+        '• Wait after each deposit until others have put money in, too. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. The smaller they are, the more others put in as much, and the sooner you are hidden.',
         '• Do not sell or send exactly what you bought, or exactly half of it.', '• Put money in at once, not in many small parts. Each deposit stays a piece of its own, and everyone can see how many pieces a trade uses.',
-        '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.',
-        'All money in AnomaPay lies at one address, and everyone can see it grow and shrink. So I count how often others have put in or spent as much as you. It may be the same person twice.',
+        '• Change the amount now and then. The same coin for the same amount, again and again, shows that it is one person.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.',
+        'All money in AnomaPay lies at one address, and everyone can see it grow. So I count how often others have put in as much as you. It may be the same person twice.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
     });
@@ -581,11 +582,11 @@ describe('what others see', () => {
       w.wait(MINUTE);
     }
     await settled(w);
-    // Twice in these minutes somebody else has spent as much. But it was the time alone that gave it away.
-    expect((await page(w)).lines[2]).toMatch(/^It came only 11 minutes after the money went in\. If your [^.]+\. One other trade is easy to link to you\.$/);
+    // Twice in these minutes somebody else has put in as much. But it was the time alone that gave it away.
+    expect((await page(w)).lines[2]).toMatch(/^It came only 11 minutes after the money went in\. If your [^.]+\. If the money came straight from an exchange[^.]+\. One other trade is easy to link to you\.$/);
   });
 
-  it('says how often others have shown that they have as much, and gives no advice to whoever is well hidden', async () => {
+  it('says how often others have put in as much, and gives no advice to whoever is well hidden', async () => {
     let now = () => START;
     const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });
     now = w.at;
@@ -593,7 +594,7 @@ describe('what others see', () => {
     w.account.trade(['USDT', 25], ['PEPE', 2_659_574]);
     await settled(w);
     const { lines, presses: ways } = await page(w);
-    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, other users put in or spent this much 4[78]\d times\. It could have been any of them\.$/), 'This is a rule of thumb and can be wrong.']);
+    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, other users put in this much 4[78]\d times\. It could have been any of them\.$/), 'This is a rule of thumb and can be wrong.']);
     expect(lines.join('\n')).not.toContain('To hide better');
     // Nor is there anything to wait for.
     expect(ways).not.toContain('wait');
@@ -607,7 +608,7 @@ describe('what others see', () => {
     }
     await settled(w);
     const { lines } = await page(w);
-    expect(lines[2]).toMatch(/^It came only 1\d minutes after the money went in\. If your [^.]+\. 5 other trades are easy to link to you\.$/);
+    expect(lines[2]).toMatch(/^It came only 1\d minutes after the money went in\. If your [^.]+\. If the money came straight from an exchange[^.]+\. 5 other trades are easy to link to you\.$/);
     // The five newest and the deposit, of seven.
     expect(lines.filter((l) => l.startsWith('• Dec'))).toHaveLength(6);
     expect(lines).toContain('… and 1 more. The wallet shows them all.');
@@ -641,7 +642,7 @@ describe('waiting to be better hidden', () => {
     now = w.at;
     const [set] = await w.press('wait');
     // They come within the hour, and then there are up to twelve hours that nobody can work out.
-    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
+    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have put in 1 USDT or more\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
     expect(labels(set)).toEqual([['Stop waiting'], ['← Menu']]);
     // Nobody has done anything in the eight days before, and one day later so many. Three of them are needed.
     for (const [perHour, words] of [[8, 'a few hours'], [2, 'about half a day'], [1, 'about a day'], [0.25, 'about 5 days']] as const) {

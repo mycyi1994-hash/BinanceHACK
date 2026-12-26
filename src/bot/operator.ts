@@ -44,7 +44,7 @@ function greeting(cutOff: boolean, people: number, accounts: number, lang: Lang)
     return cutOff ? `⚠️ 봇이 다시 켜졌습니다. 앞서 스스로 끝난 것이 아니라 갑자기 꺼졌습니다. 메모리가 모자랐거나 호스트가 껐을 수 있습니다. ${knows} 자주 보이면 호스트에서 메모리를 확인하세요.` : `✅ 봇이 켜졌습니다. ${knows} 문제가 생기면 여기로 알려 드립니다.`;
   }
   if (!people) return '⚠️ The bot is running and knows nobody. On its very first start that is right. If people have used it before, its volume is missing: at your host, connect it to /data again and restart. Nobody’s money is touched.';
-  const knows = `It knows ${people} people, ${accounts} of them with an account.`;
+  const knows = people === 1 ? `It knows one person, ${accounts ? 'who has an account' : 'who has no account yet'}.` : `It knows ${people} people, ${accounts} of them with an account.`;
   return cutOff ? `⚠️ The bot is running again. It had been cut off: killed by the host, or short of memory. ${knows} If you read this often, look at the memory at your host.` : `✅ The bot is running. ${knows} When something breaks, it tells you here.`;
 }
 

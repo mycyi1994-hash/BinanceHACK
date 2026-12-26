@@ -4,7 +4,7 @@ import { renderSVG } from 'uqr';
 import { FORESEEN, daysFor } from '../../../src/core/company';
 import { type TokenInfo, CASH_SYMBOL, atLeast, cashToken, fromUnits, numberOf } from '../../../src/core/config';
 import { shortAddress, tailOf } from '../../../src/core/format';
-import { FEW, USUAL } from '../../../src/core/hiding';
+import { FEW, SCALE } from '../../../src/core/hiding';
 import { pause } from '../../../src/core/patience';
 import { SHARED, cap } from '../../../src/core/shared-words';
 import { expectMoney, isDust } from '../arrivals';
@@ -77,8 +77,6 @@ const firstTime = (): string => {
   const w = t().deposit;
   return `<h2 class="part">${w.firstTime}</h2>${facts([['alert', ...w.little], ...(botPays() ? [] : [['plus', ...w.fee] as const])])}`;
 };
-/** So much is traded in the examples of how long money should rest. */
-const EXAMPLES = [1, USUAL, 100];
 
 /** The address, and what has arrived there. */
 const where: Screen = () => {
@@ -102,10 +100,16 @@ const where: Screen = () => {
     <div class="foot" id="foot"></div>`);
   // How long that takes changes from day to day, and with the amount. Said only where the others are counted already.
   void wallet.chain().then((chain) => countedFor(chain, false)).then((marks) => {
-    const paces = EXAMPLES.flatMap((amount) => {
+    const all = SCALE.flatMap((amount) => {
       const days = marks && daysFor(FEW, marks, { symbol: CASH_SYMBOL, amount }, lastLook()?.seen.past ?? []);
-      return days === undefined ? [] : [kv(w.toTrade(`${amount} ${CASH_SYMBOL}`), cap(days > FORESEEN ? w.overMonth : SHARED[state.lang].span(days)))];
+      return days === undefined ? [] : [{ sum: `${amount} ${CASH_SYMBOL}`, days }];
     });
+    // The larger the sum, the longer it takes. Of those that take as long, the largest says enough.
+    const upTo = new Map(all.filter((x) => x.days <= FORESEEN).map((x) => [SHARED[state.lang].span(x.days), x.sum]));
+    const paces = [...upTo].map(([span, sum]) => kv(w.toTrade(sum), cap(span)));
+    // From the first one on that takes too long to be foretold, the same is true of all larger ones.
+    const long = all.find((x) => x.days > FORESEEN);
+    if (long) paces.push(kv(w.toTradeMore(long.sum), cap(w.overMonth)));
     page.fill('pace', paces.length ? `${group(paces)}<p class="said below">${sentences(w.guess)}</p>` : '');
   }, () => undefined);
   page.on('copy', () => copyText(address));

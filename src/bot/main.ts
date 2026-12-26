@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { inTime, pause } from '../core/patience.js';
 import { assemble } from './assemble.js';
+import { countsIn, farewellIn } from './beside.js';
 import { claim } from './claim.js';
 import { listen } from './listen.js';
 import { anonymous, farewell, reasonOf } from './operator.js';
@@ -15,7 +16,7 @@ import { startingUp, webServer } from './server.js';
 import { readSettings } from './settings.js';
 import { Sealer, Store } from './store.js';
 
-/** Says in the chat of whoever runs the bot why it ends. There once the settings are read. */
+/** Says in the chat of whoever runs the bot why it ends, unless that was told lately. There once the settings are read. */
 let lastWord = async (_why: string): Promise<unknown> => undefined;
 /** What cannot work ends the start, with a word on what is wrong instead of a page of program code. */
 async function stopHere(why: unknown): Promise<never> {
@@ -46,9 +47,13 @@ process.on('uncaughtException', (e) => {
 
 const settings = await made(() => readSettings(process.env));
 const { token, mode, appUrl, miniApp, port, dataFile, dataKey, operatorChatId, telegramRoot } = settings;
+const farewells = farewellIn(`${dataFile}.farewell`);
 if (operatorChatId !== undefined) {
   // Without the bot's own way to Telegram: that may be what has failed, or is not there yet.
-  lastWord = (why) => inTime(5_000, (signal) => fetch(`${telegramRoot ?? 'https://api.telegram.org'}/bot${token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: operatorChatId, text: farewell(why) }), signal }));
+  const say = (why: string) => inTime(5_000, (signal) => fetch(`${telegramRoot ?? 'https://api.telegram.org'}/bot${token}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: operatorChatId, text: farewell(why) }), signal }));
+  lastWord = async (why) => {
+    if (farewells.isNew(why) && (await say(why)).ok) farewells.told(why);
+  };
 }
 const sealer = await made(() => new Sealer(dataKey));
 const inBuild = (path: string) => fileURLToPath(new URL(`../../miniapp/dist/${path}`, import.meta.url));
@@ -77,7 +82,7 @@ const store = await made(() => new Store(dataFile, dataKey ? sealer : undefined)
 store.mine = release.mine;
 
 if (mode === 'live') await initSdkNode();
-const { chain, engine, bot, post, pulse, operator, trouble, helper, idle, moved, answer: answerPhones } = assemble(settings, { store, sealer, inBuild });
+const { chain, engine, bot, post, pulse, operator, trouble, helper, idle, moved, answer: answerPhones } = assemble(settings, { store, sealer, counts: countsIn(`${dataFile}.counts`), inBuild });
 answer = answerPhones;
 store.onTrouble = trouble('What the bot knows could not be saved');
 store.onBetter = () => operator.over('What the bot knows could not be saved', 'What the bot knows is saved again');
@@ -97,6 +102,7 @@ const listening = listen(bot, {
   stop: ending.signal,
   onReady: () => {
     console.log(`Telegram answers. The bot is here: https://t.me/${bot.botInfo.username}`);
+    farewells.forget();
     void operator.greet(release.cutOff, store.users().length, engine.totals().accounts);
     if (store.notice) operator.report('The data file could not be read', store.notice);
     void helper?.check();

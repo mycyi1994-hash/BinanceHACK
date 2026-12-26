@@ -314,7 +314,9 @@ export async function openBrowser(args: string[] = []) {
         const left = (e: unknown) => inWebkit && /null is not an object .*childElementCount/.test(String(e));
         // And Firefox complains of a font that was still coming when somebody left.
         const gone = (e: unknown) => /downloadable font: download failed .*status=2152398850/.test(String(e));
-        page.on('pageerror', (e: any) => left(e) || gone(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+        // A page that is left while it counts the others gets no answer from the first node, and asks the second one. By then WebKit lets it ask nobody any more.
+        const late = (e: unknown) => inWebkit && /Fetch API cannot load .* due to access control checks/.test(String(e));
+        page.on('pageerror', (e: any) => left(e) || gone(e) || late(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;
     },
@@ -378,6 +380,13 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   return {
     web: `http://localhost:${ports.web}/`,
     engine, store, sent, lookedUp, gas, news,
+    /** Nobody has ever talked to this bot. For an act that is walked a second time, when no other is on. */
+    anew(): void {
+      for (const { id } of store.users()) store.remove(id);
+      for (const list of [sent, lookedUp, gas.asked]) list.length = 0;
+      gas.pays.clear();
+      counting = undefined;
+    },
     /** From now on the money of this person is part of what the bot finds at AnomaPay's address. */
     countIn: (id: number) => void (counting = id),
     /** The same, and it says it in the chat. */

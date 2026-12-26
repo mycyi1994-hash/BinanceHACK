@@ -1,5 +1,6 @@
 // Small pieces of HTML that the phone app and the web page draw the same way. Their look is in
 // marks.css: lime is what only you see, black glass what everybody else gets to see of you.
+import { type Level, FEW } from '../../src/core/hiding';
 import { esc, textOf } from '../../src/core/html';
 
 export { esc };
@@ -26,6 +27,7 @@ const PATHS = {
   search: 'M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM16 16l4 4',
   pen: 'M5 19l1-4L16.5 4.5l3 3L9 18zM14 7l3 3',
   alert: 'M12 4.5 21 19.5H3zM12 10v4.5M12 17h.01',
+  bang: 'M12 4.5v9.5M12 19.5h.01',
   wait: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 2',
   up: 'M12 20V5m0 0-6.5 6.5M12 5l6.5 6.5',
   again: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5',
@@ -112,6 +114,16 @@ export const icon = (name: Icon, size = 24, stamp = false) => {
   const line = stamp ? size / 8 : Math.min(FINE.includes(name) ? 1.6 : 2, size / 8);
   return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="--i:${size};stroke-width:${Number(((line * 24) / size).toFixed(2))}"><path d="${PATHS[name]}"/></svg>`;
 };
+
+/**
+ * How well trades of some sums of cash would be hidden: one column for each, as high as so many others have put in as much.
+ * With enough of them black glass lies over all of it. `said`: the same for whoever listens. Then the columns are large and
+ * have their numbers above them.
+ */
+export function chart(columns: ReadonlyArray<{ amount: number; level: Level; others?: number }>, said?: string): string {
+  const each = columns.map(({ amount, level, others }) => `<span data-level="${level}" style="--part:${(Math.min(others ?? 0, FEW) / FEW) * 100}%">${said ? `<b>${others ?? '–'}</b>` : ''}<i></i>$${amount}</span>`);
+  return `<span class="sums${said ? ' large' : ''}" style="--of:${columns.length}" ${said ? `role="img" aria-label="${said}"` : 'aria-hidden="true"'}>${each.join('')}</span>`;
+}
 
 /** A value that nobody gets to read. `label` is what a screen reader says instead. */
 export const barOf = (label: string, width = 9.2) => `<i class="bar" role="img" aria-label="${label}" style="width:calc(${width}em * var(--zoom, 1))"></i>`;

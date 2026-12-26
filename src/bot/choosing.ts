@@ -6,13 +6,13 @@ import { MOST, ROUND_AMOUNTS } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/wishes.js';
 import type { Desk } from './desk.js';
-import { press } from './presses.js';
+import { inPercent, press } from './presses.js';
 import type { UserRecord } from './records.js';
 import { type Reply, rowsOf, yesOrNo } from './reply.js';
 import { partOf } from './texts.js';
 
 /** First page of the coin list, and the first row of coins on the web page. */
-export const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
+const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
 
 /** Less than this of a holding is told as "less than 0.1%". */
 const TOLD_FROM = 0.001;
@@ -112,7 +112,6 @@ export function choosing(desk: Desk) {
     return { text: bookTag(u, practice) + w.pickSell(share), buttons: [...rows, toMenu(u)], asks: { purpose: 'sell', ...(share && { fraction: share }) } };
   }
 
-  const inPercent = (share: number) => Number((share * 100).toFixed(4));
   const shareButton = (text: string, symbol: string, share: number, practice: boolean) => tradeButton(text, symbol, { side: 'sell', share: inPercent(share) }, practice);
 
   /** `many`, `worth`: they have named a number of coins, or an amount. What share that is gets told, and offered. */

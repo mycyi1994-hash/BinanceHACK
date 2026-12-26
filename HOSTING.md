@@ -16,7 +16,9 @@ Any host works that runs a Docker image all the time, gives it an https address 
    and the bot has to reach Telegram. Then **New Project → GitHub repo**, and pick your fork. Railway builds the
    `Dockerfile`. The first start ends with `BOT_TOKEN is missing`; that comes next. The
    [trial](https://docs.railway.com/pricing/free-plan) stops after 30 days or when its 5 dollars are spent, and the
-   bot with it, unless you choose a plan. The bot takes about 140 MB of memory with nobody in it.
+   bot with it. Before that, move to the **Hobby** plan (5 dollars a month). The free plan will not do: it gives a
+   program like this one no domain of its own and no choice of region, and starts it again ten times at most. 30 days
+   after the trial has ended Railway deletes its volume. The bot takes about 150 MB of memory with nobody in it.
 3. Under **Settings**, choose a region outside the United States: AnomaPay does not answer a server there. The bot
    would run all the same, but it could not learn of new coins (see [below](#good-to-know)).
 4. Under **Variables**, add `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather); guard it like money, see
@@ -36,8 +38,8 @@ Any host works that runs a Docker image all the time, gives it an https address 
    start would help, not when Telegram is away. And set the **restart policy** to *Always*, which every paid plan has:
    by itself Railway starts a bot that has ended [ten times at most](https://docs.railway.com/deployments/restart-policy),
    and then leaves it off.
-9. Deploy again. The log should end with `Telegram answers. The bot is here: https://t.me/…`. If something is not set
-   rightly, the log says what, in one line.
+9. Deploy again. The log should say `Telegram answers. The bot is here: https://t.me/…`, and then that the bot knows
+   nobody: on its very first start that is right. If something is not set rightly, the log says what, in one line.
 10. Send the bot `/id`, and put the number it answers into the variable `OPERATOR_CHAT_ID`. It greets you there at
     every start and says how many people it knows, tells you when something breaks and when that is over, and why it
     stops if it has to. From then on `/stats` tells you, and nobody else, how many people are there and how much they
@@ -47,6 +49,8 @@ Any host works that runs a Docker image all the time, gives it an https address 
     mail when nobody answers, to [whoever switched the workflow on last](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
     So that this is you: **Actions → awake → ⋯ → Disable workflow**, then **Enable workflow**. In a fork it is
     [off at first](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows), so there the second is enough.
+    GitHub switches it off again when nothing was pushed to the fork for 60 days: press **Enable workflow** then, or
+    take a new version now and then.
 12. For a web page of your own, switch on **Settings → Pages** in your fork (your branch, folder `/docs`). Put its
     address and your repository into `src/core/places.ts`. In `site/index.html`, change `<meta name="bot" content="no"`
     to `yes`, and the address behind `data-link` to that of your bot. Run `npm run site:build` and push `docs/`.
@@ -61,6 +65,19 @@ Bot**:
 - **Description Picture**: what people see before they press Start. `miniapp/public/hello-en.jpg` fits.
 
 [`.env.example`](.env.example) explains every setting.
+
+### On a server of your own
+
+With Docker, and something in front that speaks https, such as [Caddy](https://caddyserver.com). `bot.env` holds
+`BOT_TOKEN`, `MODE=live`, `PUBLIC_URL` and `DATA_KEY`, one on a line and without quotes:
+
+```bash
+docker build -t anomaeasy .
+docker run -d --name anomaeasy --restart always --env-file bot.env -v anomaeasy:/data -p 127.0.0.1:8787:8787 anomaeasy
+```
+
+For a new version: `git pull`, the first line again, `docker stop anomaeasy && docker rm anomaeasy`, and the second one
+again. What the bot knows is in the volume and stays there. Steps 1, 7 and 10 to 12 above are the same.
 
 ## In the phone's browser, or inside Telegram
 
@@ -121,14 +138,23 @@ the same limits and the same approval on the phone apply after that.
 
 - **Backups.** Everything is in one file, `/data/store.json`, and it opens only with `DATA_KEY`. Keep both, in two
   different places. On Railway the **Backups** tab of the service makes a copy a day, and `railway volume files
-  download /store.json ./store.json` brings one home. (The `store.json.bak` beside it is no backup: it is on the same
-  disk.) An old copy still holds people who have said `/forget` since, so do not collect them.
-- **`DATA_KEY` is lost.** Nobody's money is touched: the keys to it are on the phones. Move `store.json` and
-  `store.json.bak` away, set a new key and start. The next time somebody opens the app, it offers to let the bot watch
+  download /store.json ./store.json` brings one home. With Docker that is `docker cp anomaeasy:/data/store.json .` (The
+  `store.json.bak` beside it is no backup: it is on the same disk. `store.json.counts` is no loss: the bot counts anew.)
+  An old copy still holds people who have said `/forget` since, so do not collect them.
+- **A backup has to go back.** With Docker: `docker stop anomaeasy`, `docker cp store.json anomaeasy:/data/store.json`,
+  `docker start anomaeasy`. On Railway the **Backups** tab puts its own copies back.
+- **`DATA_KEY` is lost.** Nobody's money is touched: the keys to it are on the phones. Set a new key, and `DATA_FILE` =
+  `/data/second.json`, and start. The old file stays beside it, in case the key turns up. The next time somebody opens the app, it offers to let the bot watch
   their account again. Balance, cost and past trades come back. Alerts, scheduled buys and practice money do not, and
   **everybody's limits are back at 100 USDT a trade and 300 a day**: tell people.
 - **A new version.** Press **Sync fork** on GitHub. Your host builds it, and the new copy waits until the old one has
-  written everything down.
+  written everything down. If you have made the web page your own (step 12), GitHub cannot do it by itself, because
+  `docs/` is built anew on both sides. Do not press *Discard commits*: that takes your own page away. On your computer:
+
+  ```bash
+  git pull --no-rebase https://github.com/mycyi1994-hash/BinanceHACK HEAD   # stops: only docs/ is in conflict
+  npm install && npm run site:build && git add -A && git commit --no-edit && git push
+  ```
 - **A new token.** If the old one may have got out, send @BotFather `/revoke` at once and put the new one into
   `BOT_TOKEN`. Nothing else changes. With `MINI_APP=on`, a new *bot* is something else: Telegram keeps each bot's storage
   apart, so nobody's account is there, and people get theirs back only with their 24 words.
@@ -141,6 +167,9 @@ the same limits and the same approval on the phone apply after that.
   the words, trades and pays. Do not delete the bot at @BotFather, and do not give up the address.
 
 ## Good to know
+
+**Who can use it.** Anybody who finds your bot in Telegram: there is no list of guests. And you can open what is kept
+there, because you have the file and its key. So tell your friends that you could see their trades.
 
 **Where.** The phone has to be in a country AnomaPay serves, because it is the phone that talks to AnomaPay. The
 server asks it for one thing only: the list of coins, every six hours. From a country that AnomaPay does not serve it

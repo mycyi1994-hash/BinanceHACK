@@ -20,8 +20,11 @@ const crowd = { get marks() { return marksAgo(now); } };
 const store = new Records();
 const engine = new Engine({ store, sealer: { seal: (s) => s }, chain: chainOf(SNAPSHOT), prices, mode: 'practice', crowd, now: () => now });
 
+/** What stands on the buttons that were shown. */
+const labels = new Map<string, string>();
 const show = (replies: Reply[]) => {
   for (const r of replies) {
+    for (const b of r.buttons?.flat() ?? []) if (b.data) labels.set(b.data, b.text);
     if (r.wipe) console.log(`\n${' '.repeat(40)}(the message above is deleted)`);
     console.log(`\n🤖 ${textOf(r.text).split('\n').join('\n   ')}`);
     for (const row of r.buttons ?? []) console.log(`   ${row.map((b) => `[ ${b.text} ]`).join(' ')}`);
@@ -31,9 +34,9 @@ const type = async (text: string) => {
   console.log(`\n${' '.repeat(40)}${text}  ◂`);
   show(text === '/start' ? await engine.onStart(ME) : await engine.onText(ME, text));
 };
-/** Presses a button by what it stands for, so the same walk works in both languages. */
+/** Presses a button by what it stands for, so the same walk works in both languages. What is printed is what stands on it. */
 const press = async (data: string) => {
-  console.log(`\n${' '.repeat(40)}( ${data} )  ◂`);
+  console.log(`\n${' '.repeat(40)}( ${labels.get(data) ?? data} )  ◂`);
   show(await engine.onButton(ME, data));
 };
 const lastOrder = async (text: string) => {

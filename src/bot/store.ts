@@ -244,7 +244,7 @@ function read(file: string, sealer?: Sealer): { data?: Data; notice?: string } {
     data = parse(copy, sealer);
   } catch (e) {
     // Starting with an empty memory would write it over what is there, and lose everybody for good.
-    throw new Error(`${file} ${trouble}. The copy next to it does not help either: ${messageOf(e)}. Set the DATA_KEY they were saved with. If that is set already, repair the file, or move both away to start with an empty memory.`);
+    throw new Error(`${file} ${trouble}. The copy next to it does not help either: ${messageOf(e)}. Set the DATA_KEY they were saved with. If that is set already, repair the file, or give DATA_FILE another name to start with an empty memory.`);
   }
   let kept = '';
   if (there) {

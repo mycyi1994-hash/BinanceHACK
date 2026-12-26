@@ -36,14 +36,15 @@ const WAITS: Record<string, string> = {
 };
 const silenceOf = (who: string) => `No answer from ${who} for ten minutes`;
 
-/** What was there before the bot itself: what it knows, how that is sealed, and where the built phone screens lie. */
+/** What was there before the bot itself: what it knows, how that is sealed, what was counted on the chain, and where the built phone screens lie. */
 interface Ground {
   store: Store;
   sealer: Sealer;
+  counts?: { read: () => unknown; write: (what: unknown) => void };
   inBuild: (path: string) => string;
 }
 
-export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChatId, telegramRoot, aiOrders }: BotSettings, { store, sealer, inBuild }: Ground) {
+export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChatId, telegramRoot, aiOrders }: BotSettings, { store, sealer, counts, inBuild }: Ground) {
   /** Everything looks at this one, and `renewal` keeps it up to date. */
   const chain: LiveChain = { ...(keptSettings(store.settings) ?? chainOf(SNAPSHOT, NETWORK)) };
   // These parts need each other. Whatever one of them wants of another is asked for in a function, and when that is called, all of them are there.
@@ -53,6 +54,7 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
   let ahead: number | undefined;
   const prices = new DexScreenerPrices(chain);
   const crowd = new CrowdReader(chain, {
+    keep: counts,
     onTime: (block) => {
       operator.lasting('The clock of this server is wrong', clockTrouble(block, Date.now(), ahead), 'The clock of this server is right again');
     },

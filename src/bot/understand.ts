@@ -28,6 +28,7 @@ const ABOUT: Record<Topic, string> = {
   cost: 'fees',
   time: 'how long a trade takes, why it is slow',
   where: 'who may use it and in which countries, whether a name or papers are needed',
+  law: 'whether this is a way around laws, such as those against money laundering',
   gone: 'what happens when the bot or AnomaPay stops',
   stocks: 'whether the stock tokens are real shares',
   advice: 'what to buy, or where a price will go',

@@ -12,7 +12,7 @@ import type { Lang } from '../core/lang.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Later, Plan, PriceAlert } from '../core/schedule.js';
 import { type OrderStatus, type Stand, isOnItsWay } from '../core/stages.js';
-import type { Step } from '../core/trail.js';
+import type { Guests, Step } from '../core/trail.js';
 import type { Reply } from './reply.js';
 
 export interface Account {
@@ -86,6 +86,8 @@ export interface MoneyData {
    */
   spent: ReadonlyArray<{ at: number; amount: number }>;
   trail?: readonly Step[];
+  /** Others that came at a press, in practice alone. */
+  guests?: readonly Guests[];
 }
 
 /** News that does not stand in the person's chat yet. See post.ts. */
@@ -113,12 +115,17 @@ export interface UserData extends MoneyData {
   hadAccount?: boolean;
   alerts?: readonly PriceAlert[];
   plans?: readonly Plan[];
-  /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */
+  /** The person asked to be told once enough others have put money into AnomaPay after them. A number: there are enough, and from this time on it may be said. */
   waitForCrowd?: true | number;
+  /** For so much, in cash. */
+  waitSum?: number;
   /** They had been told once and asked again: this time it takes so many others that the time gives nothing away. */
   waitLonger?: true;
   /** The order that they put off until then. */
   putOff?: Later & { symbol: string };
+  /** When their phone last had the app open. And whether they have been asked since then to open it, because their browser may forget the key. */
+  visitedAt?: number;
+  visitAsked?: true;
   /** The button next to the message box, once this chat has one of its own: its language, and the address that it opens. */
   buttonLang?: Lang;
   buttonUrl?: string;
@@ -159,7 +166,7 @@ export interface Data {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitLonger: undefined, putOff: undefined, unsaid: undefined } satisfies Partial<UserData>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitSum: undefined, waitLonger: undefined, putOff: undefined, visitedAt: undefined, visitAsked: undefined, unsaid: undefined } satisfies Partial<UserData>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;

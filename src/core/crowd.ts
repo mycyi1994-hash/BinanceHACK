@@ -10,6 +10,7 @@
 // that somebody has done something.
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, cashToken, numberOf } from './config.js';
 import { type Fetch, A_DAY, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
+import { pause } from './patience.js';
 
 /** How many blocks each node lets one question name. The second one lets nobody read everything twice in a row. */
 const NODES: Array<{ url: string; most: number }> = [
@@ -26,22 +27,30 @@ const NODES: Array<{ url: string; most: number }> = [
  * misses more the longer ago it was, and then what has been well hidden no longer is.
  */
 const STEPS = [48_000, 12_000, 3_000, 1_000] as const;
-/** So far back: five weeks. */
+/** Whoever counts for the first time looks back so far: five weeks. */
 const TIMES = 140;
+/** What was read is kept for so long: four months. If less were kept, the count would fall again while somebody's money lies there, and what has been well hidden no longer would be. */
+const KEPT = 120 * A_DAY;
 /** The newest blocks are left out. A node that is a little behind the others does not know them yet. */
 const MARGIN = 200;
-/** The blocks everybody asks for first at the time of block `head`, oldest first. */
-export function blocksAt(head: number): number[] {
+/** The blocks everybody asks for first at the time of block `head`, oldest first. `since`: up to there everything is known from earlier visits. */
+export function blocksAt(head: number, since = Infinity): number[] {
   const last = Math.floor((head - MARGIN) / STEPS[0]);
-  return Array.from({ length: TIMES }, (_, i) => (last - TIMES + 1 + i) * STEPS[0]).filter((b) => b > 0);
+  const first = Math.max(1, Math.ceil((head - KEPT) / STEPS[0]), Math.min(last - TIMES + 1, Math.ceil(since / STEPS[0])));
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (first + i) * STEPS[0]);
 }
 /** The blocks between two others whose number can be divided by `step`. */
 function between(from: number, to: number, step: number): number[] {
   const first = Math.floor(from / step) + 1;
   return Array.from({ length: Math.max(0, Math.ceil(to / step) - first) }, (_, i) => (first + i) * step);
 }
+const cut = <T>(all: T[], size: number): T[][] => Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size));
+
 /** So many questions are on their way to a node at a time. */
 const AT_ONCE = 24;
+/** So often a node is asked what it has not answered, after a pause that grows (milliseconds). Then the next one is. */
+const TRIES = 3;
+const REST_MS = 400;
 
 /** What there was at a moment. */
 export interface Mark {
@@ -173,48 +182,64 @@ export class CrowdReader {
     const of = `${this.chain.protocolAdapterAddress} ${this.chain.forwarderAddress}`;
     if (this.of !== of) this.known = keptOf(this.o.keep?.read(), of);
     this.of = of;
-    const [now] = await this.ask(['latest']);
-    if (!now?.mark) throw new Error('there is no such contract');
+    // Where nobody answers even that, nobody has to wait for it to be said.
+    const { found: [now], failure } = await this.ask(['latest'], 1);
+    if (!now) throw failure;
+    if (!now.mark) throw new Error('there is no such contract');
     this.o.onTime?.(now.mark.at);
-    const blocks = blocksAt(now.block);
-    this.known = this.known.filter((r) => r.block >= blocks[0]! && r.block < now.block);
-    await this.learn(blocks, now);
+    this.known = this.known.filter((r) => r.block >= now.block - KEPT && r.block < now.block);
+    await this.learn(blocksAt(now.block, this.known.at(-1)?.block), now);
     for (const step of STEPS.slice(1)) await this.learn(changesIn([...this.known, now]).flatMap(([a, b]) => between(a.block, Math.min(b.block, now.block - MARGIN + 1), step)), now);
-    this.known = this.known.filter((r, i, all) => r.block % A_DAY === 0 || !isSame(all[i - 1], r) || !isSame(r, all[i + 1]));
-    this.o.keep?.write({ of, known: this.known });
     const marks = [...this.known, now].flatMap((r) => r.mark ?? []);
     this.last = { marks, at: this.now() };
     return marks;
   }
 
-  /** Reads what there was at these blocks, as far as that is not known. */
+  /** Reads what there was at these blocks, as far as that is not known. What was answered is kept, also when the rest was not: it need not be asked for again. */
   private async learn(blocks: number[], newest: Reading): Promise<void> {
     const isKnown = (block: number) => {
       const next = this.known.findIndex((r) => r.block >= block);
       return this.known[next]?.block === block || (block % A_DAY !== 0 && isSame(this.known[next - 1], this.known[next]));
     };
-    this.known = [...this.known, ...(await this.ask(blocks.filter((b) => !isKnown(b))))].sort((a, b) => a.block - b.block);
+    const { found, left, failure } = await this.ask(blocks.filter((b) => !isKnown(b)));
+    this.known = [...this.known, ...found].sort((a, b) => a.block - b.block);
     // Records are only ever added. When one of these numbers says otherwise, none of them is kept.
-    if (![...this.known, newest].every(({ mark }, i, all) => !all[i - 1]?.mark || (mark && mark.at > all[i - 1]!.mark!.at && mark.total >= all[i - 1]!.mark!.total))) {
-      this.known = [];
-      throw new Error('the counts do not fit together');
-    }
+    const fits = [...this.known, newest].every(({ mark }, i, all) => !all[i - 1]?.mark || (mark && mark.at > all[i - 1]!.mark!.at && mark.total >= all[i - 1]!.mark!.total));
+    this.known = fits ? this.known.filter((r, i, all) => r.block % A_DAY === 0 || !isSame(all[i - 1], r) || !isSame(r, all[i + 1])) : [];
+    if (found.length || !fits) this.o.keep?.write({ of: this.of, known: this.known });
+    if (!fits) throw new Error('the counts do not fit together');
+    if (left.length) throw failure;
   }
 
-  /** The same node answers for all of these blocks, or the next one does. */
-  private async ask(blocks: Block[]): Promise<Reading[]> {
-    let failure: unknown;
-    for (const { url, most } of this.nodes) {
-      const parts = Array.from({ length: Math.ceil(blocks.length / most) }, (_, i) => blocks.slice(i * most, (i + 1) * most));
-      const found: Reading[] = [];
+  /** Asks for all of these blocks. What one node does not answer, the next one is asked for. A node now and then refuses one question among many, so after a pause it hears that one again: up to so many `tries`. */
+  private async ask(blocks: Block[], tries = TRIES): Promise<{ found: Reading[]; left: Block[]; failure?: unknown }> {
+    const found: Reading[] = [];
+    let [left, failure] = [blocks, undefined as unknown];
+    /** Returns what this node has not answered. */
+    const missedBy = (url: string) => async (part: Block[]): Promise<Block[]> => {
       try {
-        for (let i = 0; i < parts.length; i += AT_ONCE) found.push(...(await Promise.all(parts.slice(i, i + AT_ONCE).map((part) => this.askNode(url, part)))).flat());
-        return found;
+        found.push(...(await this.askNode(url, part)));
+        return [];
       } catch (e) {
         failure = e;
+        return part;
+      }
+    };
+    for (let turn = 0; turn < tries && left.length; turn++) {
+      if (turn) await pause(turn * REST_MS);
+      for (const { url, most } of this.nodes) {
+        const missed: Block[][] = [];
+        let silent = false;
+        for (const group of cut(cut(left, most), AT_ONCE)) {
+          const not: Block[][] = silent ? group : (await Promise.all(group.map(missedBy(url)))).filter((part) => part.length);
+          // Whoever answers none of them is not asked for the rest.
+          silent ||= not.length === group.length;
+          missed.push(...not);
+        }
+        left = missed.flat();
       }
     }
-    throw failure;
+    return { found, left, failure };
   }
 
   private async askNode(url: string, blocks: Block[]): Promise<Reading[]> {

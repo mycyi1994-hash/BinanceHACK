@@ -238,5 +238,5 @@ What this does not show
   part 4 are the ones the audit report of AnomaPay lists, done with Anoma's official toolkit.
 - The page on the phone comes from the bot's server. Someone who took the server over could show a
   changed page to whoever opens the bot after that, and rob that person. What they cannot do is
-  empty all accounts at once while nobody opens anything, as happened to bots that can sign.`);
+  rob somebody who opens nothing, as happened to users of bots that can sign.`);
 process.exit(failed ? 1 : 0);

@@ -6,7 +6,6 @@ import { type ViewKeys, viewKeysFit } from '../core/account.js';
 import { type Leg, isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
-import { MOST_WEEKS } from '../core/practice.js';
 import { isRule } from '../core/rules.js';
 import { SAID } from '../core/stages.js';
 import { Codes } from './codes.js';
@@ -139,7 +138,7 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     alerts: (u.alerts ?? []).map(({ id, symbol, when, price, then, practice }) => ({ id, symbol, when, price, then, practice })),
     paysGas: !!payGas,
     coins: engine.coins(),
-    practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [] } : null,
+    practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [], guests: u.practice.guests ?? [] } : null,
   });
   const me = (userId: number): Answer => [200, describe(store.user(userId))];
 
@@ -181,7 +180,10 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
 
   return {
     'GET /api/me': (q) => {
-      if (store.has(q.userId)) meet(q);
+      if (store.has(q.userId)) {
+        meet(q);
+        engine.visited(q.userId);
+      }
       return me(q.userId);
     },
 
@@ -304,8 +306,8 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
         engine.practice(userId, what);
         return me(userId);
       }
-      if (what === 'skip' && Number.isInteger(body.weeks) && Number(body.weeks) > 0 && Number(body.weeks) <= MOST_WEEKS) {
-        engine.practice(userId, { weeks: Number(body.weeks) });
+      if (what === 'join' && units > 0) {
+        engine.practice(userId, { join: units });
         return me(userId);
       }
       if (what === 'trade' && (side === 'buy' || side === 'sell')) {

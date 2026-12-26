@@ -12,6 +12,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { COUNTED } from '../walk/counted.js';
 import { ROOT, newWorld, openStage } from '../walk/stage.js';
 import { Camera, DIR, LINES, type Part, PARTS as PLACE, TIMES, stopTheClocks } from './camera.js';
 import { PARTS, STORY } from './story.js';
@@ -26,8 +27,10 @@ if (unknown.length) {
   process.exit(2);
 }
 
-/** The time in the story when the film begins, in Seoul. It ends three weeks later. */
-const START = Date.parse('2026-11-25T18:36:00+09:00');
+/** The time in the story when the film begins, in Seoul: the day on which this project did. It ends five days later. */
+const START = Date.parse('2026-12-22T18:36:00+09:00');
+/** Until then hardly anybody has put in as much, as on the real chain. See `others` in story.ts. */
+COUNTED.pace = 0.05;
 
 /** The page is 1440 points wide and the film 2560 pixels, so that small letters stay sharp. */
 const SCALE = draft ? 1 : 16 / 9;

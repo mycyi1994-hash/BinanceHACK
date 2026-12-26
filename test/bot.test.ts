@@ -620,40 +620,41 @@ describe('the stranger’s view', () => {
     await practising();
     const eye = async () => said(await engine.onText(1, 'what others see'));
     // The pretend money has only just come in, as it would have with real money. So the first thing one sees is what the bot warns of.
-    expect(await eye()).toMatch(/<b>If you trade 10 USDT now, a stranger could easily link it to you\.<\/b>\nThe money went in only 1 minute ago\.[^]*<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 22, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>Practice never reaches the public record\./);
+    expect(await eye()).toMatch(/<b>A trade now would be easy to link to you\.<\/b>\nThe money went in only 1 minute ago\.[^]*<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 22, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>Practice never reaches the public record\./);
     const early = await engine.onText(1, 'buy 10 pepe');
     expect(said(early)).toMatch(/\n\n👁️ If this were real money: <b>Easy to link to you\.<\/b> The money went in only 1 minute ago\.$/);
     // With pretend money nobody has to wait for that to change. It is the same order, and it takes the place of its card.
-    const first = await press(early, 'Let a week pass');
+    const first = await press(early, 'Let 10 others put in as much');
     expect([first[0].edit, first[0].card === early[0].card, first[0].buttons!.flat().map((b) => b.text)]).toEqual([true, true, ['Approve', 'Cancel']]);
-    expect(said(first)).toMatch(/A week has passed<\/b>, in practice only\.\n\n[^]*Buy Pepe[^]*\n\n👁️ If this were real money, put in 7 days ago: <b>Hard to link to you\.<\/b>$/);
-    expect(await eye()).toMatch(/<b>If you trade 10 USDT now, time and amount alone would hardly give you away\.<\/b>\nSince the money went in, other users have put in or spent this much 67\d times\. It could be any of them\.\n<i>This is a rule of thumb and can be wrong\.<\/i>/);
+    expect(said(first)).toMatch(/10 others have put in as much<\/b>, in practice only\.\n\n[^]*Buy Pepe[^]*\n\n👁️ If this were real money, and 10 others had put in as much since: <b>Hard to link to you\.<\/b>$/);
+    // Of more than these others have put in it says nothing better than what was counted on the chain.
+    expect(await eye()).toMatch(/<b>Up to 50 USDT, a trade now would be hard to link to you\.<\/b>\nUp to 100 USDT, it could be narrowed down to a few people\. Since your deposit, others have put in 50 USDT or more \d+ times\. In practice they come at a press\. 100 USDT is about as much as you put in, and that is a hint of its own\.\n<i>This is a rule of thumb and can be wrong\.<\/i>/);
     await press(first, 'Approve');
     // The answer first, then what stands in the record, the newest on top.
-    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users put in or spent this much 67\d times\.[^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
+    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users put in this much \d+ times\.[^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
 
     // What is added later counts from then on.
     await engine.onButton(1, 'practice:top');
     tick(3 * 60_000);
     const second = await engine.onText(1, 'buy 10 pepe');
     expect(said(second)).toContain('👁️ If this were real money: <b>Easy to link to you.</b> The money went in only 3 minutes ago.');
-    // Nobody is told later about a better moment for pretend money: the time goes by at a press.
-    expect(second[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve', 'Let a week pass', 'Cancel']);
+    // Nobody is told later about a better moment for pretend money: the others come at a press.
+    expect(second[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve', 'Let 10 others put in as much', 'Cancel']);
     await press(second, 'Approve');
     expect(await eye()).toContain('<b>A stranger could easily link your last trade to you.</b>\nIt came only 3 minutes after the money went in.');
     tick(42 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     // Three times by others. The pretend trade in between is none: practice moves nothing on the chain.
-    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, other users put in or spent this much only 3 times.');
+    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, other users put in this much only 3 times.');
     expect(await eye()).toContain('To hide better');
   });
 
   it('says after a trade what its card has said before it, whatever the amount', async () => {
     const before = { 'Easy to link': 'easily', 'It can be narrowed down': 'narrow', 'Hard to link': 'hard' } as Record<string, string>;
-    for (const week of [false, true]) {
+    for (const joined of [undefined, 10, 50]) {
       const { engine, store, press, practising } = setup({ others: 0.1, since: START - 30 * DAY });
       await practising();
-      if (week) engine.practice(1, { weeks: 1 });
+      if (joined) engine.practice(1, { join: joined });
       const start = structuredClone(store.user(1).practice!);
       for (let n = 1; n <= 100; n++) {
         store.update(1, (u) => (u.practice = structuredClone(start)));
@@ -661,9 +662,11 @@ describe('the stranger’s view', () => {
         const told = before[/<b>(Easy to link|It can be narrowed down|Hard to link)[^<]*<\/b>/.exec(card[0].text)![1]];
         // The receipt as well, as far as it is not well hidden.
         const still = /<\/blockquote>\nIf this were real money[^<]*<b>(Easy to link|It can be narrowed down)/.exec((await press(card, 'Approve'))[0].text)?.[1];
-        expect(still ? before[still] : 'hard', `the receipt of ${n} USDT${week ? ' after a week' : ''}`).toBe(told);
+        expect(still ? before[still] : 'hard', `the receipt of ${n} USDT, with others who put in ${joined}`).toBe(told);
         const answer = /<b>(?:A stranger could |Going by time and amount, )[^<]*(easily|narrow|hard)[^<]*<\/b>/.exec(said(await engine.onText(1, 'what others see')))![1];
-        expect(answer, `${n} USDT${week ? ' after a week' : ''}`).toBe(told);
+        expect(answer, `${n} USDT, with others who put in ${joined}`).toBe(told);
+        // Those who came at a press hide what is no larger than what each of them has put in.
+        if (joined) expect(told, `${n} USDT, with others who put in ${joined}`).toBe(n <= joined ? 'hard' : told);
       }
     }
   });
@@ -674,16 +677,16 @@ describe('the stranger’s view', () => {
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남이 보는 것'));
-    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자가 이만큼 넣거나 쓴 일이 36번 있었습니다. 그중 누구일 수도 있습니다.\n<i>어림짐작한 것이라');
+    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자가 이만큼 넣은 일이 36번 있었습니다. 그중 누구일 수도 있습니다.\n<i>어림짐작한 것이라');
     expect(r).not.toContain('더 잘 숨으려면');
 
     for (const crowd of [undefined, { marks: undefined }]) {
       const broken = setup({ crowd });
       await broken.practising();
       broken.tick(3 * 86_400_000);
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>If you trade 10 USDT now, a stranger could narrow it down to a few people.</b>\nHow many other users have shown since then that they have this much is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>Up to 100 USDT, a trade now could be narrowed down to a few people.</b>\nHow many other users have put in this much since then is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
       await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nHow many other users had this much in between is not known right now.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nHow many other users put in this much in between is not known right now.');
     }
   });
 

@@ -8,16 +8,17 @@ import { PRACTICE_FEE, practiceTrade as tradePretend } from '../core/practice.js
 import { limitBroken } from '../core/rules.js';
 import type { Later } from '../core/schedule.js';
 import { isOnItsWay } from '../core/stages.js';
-import { type Better, lastTrade } from '../core/trail.js';
+import { lastTrade } from '../core/trail.js';
 import { LEAST_SHARE } from '../core/wishes.js';
 import type { Desk } from './desk.js';
 import { type Done, changeOf } from './done.js';
-import { press } from './presses.js';
+import type { Ahead } from './eye.js';
+import { inPercent, press } from './presses.js';
 import { ifEnough } from './pretend.js';
 import { type Order, type UserRecord, ORDER_LIFETIME_MS, newOrderId } from './records.js';
 import type { Reply } from './reply.js';
 
-/** What the phone may ask an order for: what a button of the bot's own message stands for, or `less` than all in place of an order that waits. */
+/** What the phone may ask an order for: what a button of the bot's own message stands for, or `less` in place of an order that waits. */
 export interface Ask {
   plan?: string;
   less?: string;
@@ -41,7 +42,7 @@ type Traded = Pick<Order, 'side' | 'symbol' | 'sellAmount' | 'practice'>;
 export function laterOf(u: UserRecord, { side, symbol, sellAmount, practice = false }: Traded): Later {
   if (side === 'buy') return { side, amount: Number(sellAmount) };
   const have = (practice ? u.practice : u)?.positions.find((p) => p.symbol === symbol)?.amount ?? 0;
-  return { side, share: Number(Math.min(100, have > 0 ? (Number(sellAmount) / have) * 100 : 100).toFixed(4)) };
+  return { side, share: inPercent(Math.min(1, have > 0 ? Number(sellAmount) / have : 1)) };
 }
 /** The button that asks for the same order at a new price. */
 export function sameAgain(u: UserRecord, order: Traded): string {
@@ -51,7 +52,7 @@ export function sameAgain(u: UserRecord, order: Traded): string {
 
 /** What a stranger could make of an order, as far as that is worth a warning, and what would be better. */
 interface Onlooker {
-  ahead(u: UserRecord, order: Order): { text: string; better?: Better; weeks?: number } | undefined;
+  ahead(u: UserRecord, order: Order): Ahead | undefined;
 }
 export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
   const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, appUrl, money, mostFor, noPrice, priceOf, roomFor, screen, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
@@ -128,14 +129,13 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     return orderCard(u, order, first + text + last);
   }
 
-  /** Some weeks go by in practice, as many as it takes, and the order that waits is shown again as it looks then. */
-  function weeksLater(u: UserRecord, orderId: string, pass: (weeks: number) => void): Reply {
+  /** Others put in as much as an order in practice is worth, and it is shown again as it looks then. */
+  function othersJoin(u: UserRecord, orderId: string, join: (sum: number) => void): Reply {
     const order = pendingOrder(u, orderId);
     if ('text' in order) return order;
-    const weeks = ahead(u, order)?.weeks;
-    if (!weeks) return cardOf(u, order);
-    pass(weeks);
-    return cardOf(u, order, words(u).weeksPassed(weeks));
+    if (!ahead(u, order)?.join) return cardOf(u, order);
+    join(Number(order.side === 'buy' ? order.sellAmount : order.expected));
+    return cardOf(u, order, words(u).othersJoined);
   }
 
   /** "Yes", typed. The one that counts is given on a button, so the order that waits is shown again. */
@@ -148,7 +148,7 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
     const w = words(u);
     const c = coin(u, token.symbol);
-    const none = unread(u, practice, press.sellShare(token.symbol, Number((fraction * 100).toFixed(4)), practice));
+    const none = unread(u, practice, press.sellShare(token.symbol, inPercent(fraction), practice));
     if (none) return { reply: none };
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held || held.amount <= 0) return { reply: { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: press.balance }, { text: w.b.menu, data: press.menu }]] } };
@@ -174,13 +174,14 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     return order;
   }
 
-  /** Most of a holding in place of all of it, for an order that still waits for a yes. */
-  async function sellLess(u: UserRecord, orderId: string | undefined): Promise<Offer> {
+  /** A smaller order in place of one that still waits for a yes: a purchase for `sum`, or most of a holding in place of all of it. */
+  async function orderLess(u: UserRecord, orderId: string | undefined, sum?: number): Promise<Offer> {
     const asked = pendingOrder(u, orderId);
     if ('text' in asked) return { reply: asked };
     const token = tokenOf(asked.symbol);
-    if (!token || asked.side !== 'sell') return { reply: leadsNowhere(u, asked.symbol) };
-    const offer = await makeSell(u, token, MOST, asked.practice === true);
+    const practice = asked.practice === true;
+    if (!token || (asked.side === 'buy' && !(sum! < Number(asked.sellAmount)))) return { reply: leadsNowhere(u, asked.symbol) };
+    const offer = await (asked.side === 'buy' ? makeBuy(u, token, sum!, practice) : makeSell(u, token, MOST, practice));
     // Without a price there is no other order, and the one there was still stands.
     if (!offer.order) return offer;
     // Looked at again after the wait for the price: a phone may have taken it by now.
@@ -206,15 +207,14 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
       card: order.id,
       buttons: [
         [webApp ? { text: b.approveOnPhone, webApp, style: 'success' } : { text: b.approve, data: press.approve(order.id), style: 'success' }],
-        // With pretend money nobody has to wait: the weeks go by at a press.
-        ...(eye?.better === 'wait' ? [[order.practice ? { text: b.pass(eye.weeks!), data: press.weeksLater(order.id) } : { text: b.waitCrowd, data: press.wait(order.id) }]] : []),
-        ...(eye?.better === 'less' && order.side === 'sell' && canKeepSome(u, order) ? [[{ text: b.keepSome, data: press.sellLess(order.id) }]] : []),
+        ...(typeof eye?.less === 'number' ? [[{ text: b.smaller(eye.less), data: press.less(order.id, eye.less) }]] : []),
+        ...(eye?.less === true && order.side === 'sell' && canKeepSome(u, order) ? [[{ text: b.keepSome, data: press.less(order.id) }]] : []),
+        // With pretend money nobody has to wait: others come at a press.
+        ...(eye?.join ? [[{ text: b.joins(), data: press.othersJoin(order.id) }]] : eye?.wait ? [[{ text: b.waitCrowd, data: press.wait(order.id) }]] : []),
         [{ text: b.cancel, data: press.cancel(order.id) }],
       ],
     };
   }
-
-  /** A phone has it, or AnomaPay: nobody can stop it any more, and how it ends is not known yet. */
 
   /** The order, if it can still be approved or cancelled; otherwise what to say. */
   function pendingOrder(u: UserRecord, orderId: string | undefined): Order | Reply {
@@ -311,7 +311,7 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     return { reply: leadsNowhere(u, buy ?? sell) };
   }
 
-  return { overLimit, makeBuy, cardOf, weeksLater, typedYes, makeSell, sellLess, openOrder, approvePractice, cancel, cancelOpen, offerTrade };
+  return { overLimit, makeBuy, cardOf, othersJoin, typedYes, makeSell, orderLess, openOrder, approvePractice, cancel, cancelOpen, offerTrade };
 }
 
 export type Ordering = ReturnType<typeof ordering>;

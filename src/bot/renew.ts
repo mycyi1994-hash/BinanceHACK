@@ -33,13 +33,13 @@ export function renewal(chain: LiveChain, read: () => Promise<unknown>, report: 
   };
 }
 
-/** Anoma can exchange the programs behind AnomaPay's contracts, and stop them. The settings do not say so, but the chain does. When no node answers, nothing is said: that is told already, see `NODES` in main.ts. */
+/** Anoma can exchange the programs behind AnomaPay's contracts, and stop them. The settings do not say so, but the chain does. When no node answers, nothing is said: that is told already, see `NODES` in assemble.ts. */
 export function watchContracts(look: () => Promise<Behind>, operator: Pick<Operator, 'lasting'>): () => Promise<void> {
   return async () => {
     const now = await look().catch(() => undefined);
     if (!now) return;
     operator.lasting('Anoma has stopped AnomaPay’s contract', now.stopped ? 'Nobody can trade, pay or add money until it runs again. What people have stays where it is. You need not do anything.' : undefined, 'AnomaPay’s contract runs again');
     const same = now.programs.join() === CHECKED_WITH.join();
-    operator.lasting('Anoma has put another program behind AnomaPay’s contracts', same ? undefined : 'This version was made for the one before. Run "npm run check:chain" to see whether all still fits, and look for a new version of AnomaEASY.', 'Behind AnomaPay’s contracts stand the programs that this version was made for');
+    operator.lasting('Anoma has put another program behind AnomaPay’s contracts', same ? undefined : 'This version was made for the one before. Look for a new version of AnomaEASY. If you have the code on a computer, "npm run check:chain" helps: its first line fails then, and the others say whether all still fits.', 'Behind AnomaPay’s contracts stand the programs that this version was made for');
   };
 }

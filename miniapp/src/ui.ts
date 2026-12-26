@@ -21,7 +21,8 @@ export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i
 /** The same for a whole screen that can say nothing yet. */
 export const wheel = '<i class="wheel" aria-hidden="true"></i>';
 /** What a screen that says one thing is about. Never a coin with nothing on it: that is one that others cannot see. */
-export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name, 30, true)}</span>`;
+/** In a ring already there is no room for a triangle as well: its mark alone. */
+export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name === 'alert' ? 'bang' : name, 30, true)}</span>`;
 
 /** A page of the public record, as everybody else gets it. `plain`: without its headline, where the screen has already said what it is. */
 export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean } = {}) =>

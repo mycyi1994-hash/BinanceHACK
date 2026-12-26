@@ -332,7 +332,7 @@ describe('telegram wiring', () => {
     await hear(text('buy 10 pepe'));
     const card = sent().at(-1)!;
     expect(card.method).toBe('sendMessage');
-    expect(buttons().map((b) => b.text)).toEqual(['Approve', 'Let a week pass', 'Cancel']);
+    expect(buttons().map((b) => b.text)).toEqual(['Approve', 'Let 10 others put in as much', 'Cancel']);
     const order = store.order(buttons()[0].callback_data.slice(3))!;
     expect(order.messageId).toBe(card.id);
     await hear(tap(buttons()[0].callback_data, card.id));
@@ -496,7 +496,7 @@ describe('telegram wiring', () => {
     const mine = setup({ operator: new Operator(5, async () => undefined) });
     await mine.engine.onStart(5, 'practice');
     await mine.hear(text('/stats'));
-    expect(mine.sent().at(-1)!.payload.text).toBe('0 accounts, 0 trades\n1 people tried practice, 0 practice trades');
+    expect(mine.sent().at(-1)!.payload.text).toBe('Accounts: 0, trades: 0\nTried practice: 1, practice trades: 0');
     const other = setup({ operator: new Operator(6, async () => undefined) });
     await other.engine.onStart(5, 'practice');
     await other.hear(text('/stats'));

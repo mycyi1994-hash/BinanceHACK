@@ -1,8 +1,10 @@
 // The buttons under the bot's messages: what they send back, and that all of it is understood again. The left side of
 // the table is what stands in people's chats. It may grow, and nothing on it may ever change.
 import { describe, expect, it } from 'vitest';
-import { type Press, below, press, readPress } from '../src/bot/presses.js';
-import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import { sameAgain } from '../src/bot/ordering.js';
+import { type Press, below, inPercent, press, readPress } from '../src/bot/presses.js';
+import type { UserRecord } from '../src/bot/records.js';
+import { SNAPSHOT, chainOf, isCoinName } from '../src/core/config.js';
 import type { PlanTime } from '../src/core/schedule.js';
 import { chatOf } from './played-chat.js';
 
@@ -70,8 +72,8 @@ const TABLE: Array<[string, Press, (string | undefined)?]> = [
   ['wait', { kind: 'wait' }, press.wait()],
   ['wait:k3x9', { kind: 'wait', order: 'k3x9' }, press.wait('k3x9')],
   ['wait:on', { kind: 'waitOn' }, press.waitOn],
-  ['skip', { kind: 'weeksLater' }, press.weeksLater()],
-  ['skip:k3x9', { kind: 'weeksLater', order: 'k3x9' }, press.weeksLater('k3x9')],
+  ['skip', { kind: 'othersJoin' }, press.othersJoin()],
+  ['skip:k3x9', { kind: 'othersJoin', order: 'k3x9' }, press.othersJoin('k3x9')],
   ['rule:maxPerDay', { kind: 'rule', rule: 'maxPerDay' }, press.rule('maxPerDay')],
   ['set:stopLossPct:15', { kind: 'setRule', rule: 'stopLossPct', to: 15 }, press.setRule('stopLossPct', 15)],
   ['set:maxPerTrade:off', { kind: 'setRule', rule: 'maxPerTrade', to: null }, press.setRule('maxPerTrade', null)],
@@ -79,7 +81,8 @@ const TABLE: Array<[string, Press, (string | undefined)?]> = [
   ['cover:off', { kind: 'cover', on: false }, press.cover(false)],
   ['ok:k3x9', { kind: 'approve', order: 'k3x9' }, press.approve('k3x9')],
   ['no:k3x9', { kind: 'cancel', order: 'k3x9' }, press.cancel('k3x9')],
-  ['less:k3x9', { kind: 'sellLess', order: 'k3x9' }, press.sellLess('k3x9')],
+  ['less:k3x9', { kind: 'less', order: 'k3x9' }, press.less('k3x9')],
+  ['less:k3x9:2', { kind: 'less', order: 'k3x9', sum: '2' }, press.less('k3x9', 2)],
   // Written differently once, and still in chats: the list of coins with nothing chosen, and with an end that says nothing.
   ['pick:buy:', { kind: 'pick', purpose: 'buy' }],
   ['pick:plan::10:', { kind: 'pick', purpose: 'plan', spend: '10' }],
@@ -98,10 +101,20 @@ describe('what a button sends back', () => {
     expect(new Set(TABLE.map(([, means]) => means.kind)).size).toBe(all);
   });
 
-  it('fits into the 64 letters that Telegram takes, for the longest name of a coin', () => {
-    const longest = chainOf(SNAPSHOT).tokens.map((t) => t.symbol).sort((a, b) => b.length - a.length)[0];
+  it('fits into the 64 bytes that Telegram takes, for the longest name of a coin', () => {
+    // Eight Korean letters take 24 bytes, and one more is no name of a coin any more.
+    const longest = '가'.repeat(8);
+    expect([longest, `${longest}가`, 'X'.repeat(16), 'X'.repeat(17), ...chainOf(SNAPSHOT).tokens.map((t) => t.symbol)].filter((s) => !isCoinName(s))).toEqual([`${longest}가`, 'X'.repeat(17)]);
     for (const data of [press.planFor(longest, true, { spend: '1000000.123456', time: month }), press.pick('plan', { shelf: 'stock', spend: '1000000.123456', time: month }), press.alertAt(longest, 0.000001234567890123, { side: 'buy', amount: 1000000.123456 }), press.sellShare(longest, 33.3333, true)])
-      expect(data.length, data).toBeLessThanOrEqual(64);
+      expect(Buffer.byteLength(data), data).toBeLessThanOrEqual(64);
+  });
+
+  it('sells the smallest share of a holding, too: of nothing no button can speak', () => {
+    const shares = [1, 1 / 3, 0.25, 1e-7, 1e-15].map((share) => readPress(press.sellShare('PEPE', inPercent(share), false)));
+    expect(shares.map((p) => p?.kind === 'sellShare' && p.share)).toEqual([100, 33.3333, 25, 0.0001, 0.0001]);
+    // Five coins were to be sold, and then a billion came in: the button below still means this order.
+    const u = { positions: [{ symbol: 'PEPE', amount: 1e9, cost: 1 }] } as unknown as UserRecord;
+    expect(readPress(sameAgain(u, { side: 'sell', symbol: 'PEPE', sellAmount: '5' }))).toEqual({ kind: 'sellShare', symbol: 'PEPE', share: 0.0001, practice: false });
   });
 
   it('can carry any time that a scheduled buy may have', () => {

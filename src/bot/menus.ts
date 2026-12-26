@@ -3,7 +3,7 @@
 import { shelfOf } from '../core/coins.js';
 import { CASH_SYMBOL, isNameless } from '../core/config.js';
 import type { Lang } from '../core/lang.js';
-import { newBook, topUp, weeksLater } from '../core/practice.js';
+import { newBook, othersJoin, topUp } from '../core/practice.js';
 import { type Topic, TOPICS } from '../core/questions.js';
 import { type Rules, RULE_CHOICES, isRule } from '../core/rules.js';
 import type { Reason } from '../core/wishes.js';
@@ -68,7 +68,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return menu(fresh, words(u).practiceToppedUp(fresh.practice!.cash));
   }
 
-  const letWeeksPass = (u: UserRecord, weeks: number): void => void store.update(u.id, (x) => (x.practice &&= weeksLater(x.practice, weeks)));
+  const letOthersJoin = (u: UserRecord, sum: number): void => void store.update(u.id, (x) => (x.practice &&= othersJoin(x.practice, sum, clock())));
 
   function menu(u: UserRecord, first = ''): Reply {
     const { b, menu } = words(u);
@@ -157,6 +157,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const wallet = screen();
     return wallet ? [[{ text: words(u).b.wallet, webApp: wallet, ...(style && { style }) }]] : [];
   }
+
+  /** To somebody who waits because the bot said so, and whose browser may soon forget the key. */
+  const askToVisit = (u: UserRecord): Reply => ({ text: words(u).askToVisit, buttons: [...toWallet(u, 'primary'), toMenu(u)] });
 
   /** The answer to "Was that you?", when the account did something that nobody has told the bot of. */
   const wasMe = (u: UserRecord): Reply => ({ text: words(u).wasMe, buttons: [toMenu(u)] });
@@ -311,5 +314,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     return [{ text: words(u).notWatching(store.dropAccount(u.id)), buttons: toWallet(u) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letWeeksPass, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letOthersJoin, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, askToVisit, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

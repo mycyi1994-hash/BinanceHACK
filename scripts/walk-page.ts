@@ -103,9 +103,9 @@ const type = async (p: any, words: string): Promise<void> => {
 };
 /** What the chat said last. */
 const last = (p: any): Promise<string> => text(p, '#log .msg >> nth=-1');
-/** Practice: as many weeks as it takes until a trade like this one is hidden. How many that are depends on what others do. */
-const WEEKS = /^Let\s(?:a\sweek|\d\sweeks)\spass$/;
-const LATER = /put in (?:\d+ days|\d weeks) ago/;
+/** Practice: the button that lets others put in as much, and what is said of an order once they have. */
+const JOIN = /^Let\s10\sothers\sput\sin\sas\smuch$/;
+const JOINED = /and 10 others had put in as much since: Hard to link to you\./;
 
 /** Somebody with an ordinary wallet, an address that nobody uses, and the one where everybody's money in AnomaPay lies. */
 const SOMEBODY = `0x${'a1'.repeat(20)}`;
@@ -147,15 +147,16 @@ const acts: Record<string, () => Promise<void>> = {
     });
     check('first screen: once somebody looks at it, the word that nobody sees goes under the glass, and in the same moment the trader on the record', waits === '100,100' && closed && Math.max(...apart) < 25, `${waits} open before, then at most ${Math.round(Math.max(...apart))}% apart`);
     check('no wallet in this browser: nothing is said about one', !(await p.locator('#have').isVisible()));
-    await until(async () => /just now/.test(await text(p, '#counted')));
-    check('the counter comes from the chain', /just now: AnomaPay holds 1,840 USDT\. In the last 4 weeks others put in or spent at least 10 USDT 14×, and at least 1 USDT 32×\./.test(await text(p, '#counted')), await text(p, '#counted'));
+    await until(async () => /just now/.test(await text(p, '#today')));
+    const said = await p.locator('#today .sums').getAttribute('aria-label');
+    check('how often others have put in as much comes from the chain, for five sums', /^On BNB Chain right now 32 \$1 14 \$2 14 \$5 14 \$10 0 \$25 .*just now: AnomaPay holds 1,840 USDT\./.test(await text(p, '#today')) && plain(said) === '1 USDT: 32 times. 2 USDT: 14 times. 5 USDT: 14 times. 10 USDT: 14 times. 25 USDT: never', `${await text(p, '#today')} | ${said}`);
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
       await drawn(img);
     }
     const shown = await p.evaluate(() => [...document.images].map((i) => `${i.currentSrc.split('/').at(-1)} ${i.naturalWidth}`));
     check('each of the four steps shows its piece of the app', shown.join() === 'en-open.webp 680,en-deposit.webp 680,en-approve.webp 680,en-others.webp 680', shown.join(', '));
-    check('the limits name how few others there are, in the number of now', /young\. In the last 7 days other users put in or spent 10 USDT or more only 4×\. /.test(await text(p, '.limits')), await text(p, '#few'));
+    check('the limits name how few others there are, in the number of now', /young\. In the last 4 weeks others put in 1 USDT or more 32×, and 10 USDT or more only 14×\. /.test(await text(p, '.limits')), await text(p, '#few'));
     // The page says that this test runs whenever the code changes, and links to it.
     const proof: string[] = await p.locator('.proof p:last-child a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => a.href.replace(/^.*BinanceHACK\//, '')));
     const runs = readFileSync(`${ROOT}/.github/workflows/checks.yml`, 'utf8');
@@ -183,7 +184,7 @@ const acts: Record<string, () => Promise<void>> = {
     }
     const dark = await browser.window({ lang: 'ko', script: false });
     await dark.goto(HOME);
-    check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 13, await text(dark, '#log'));
+    check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 15, await text(dark, '#log'));
     await dark.locator('.what [popovertarget=shelf]').click();
     check('without JavaScript: the list of all that can be traded still opens', (await dark.locator('#shelf [data-coin]').filter({ visible: true }).count()) === 31);
     await dark.goto(`${HOME}app/`);
@@ -200,14 +201,14 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chips button').first().click();
     await p.locator('.keys .go').waitFor();
     check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
-    check('no chain node answers: the counter says from which day its numbers are', /on December 26, 2026: AnomaPay held 1,827 USDT\. In 4 weeks others put in or spent at least 10 USDT 22×, and at least 1 USDT 61×\./.test(await text(p, '#counted')) && !/just now/.test(await text(p, '#counted')), await text(p, '#counted'));
-    await p.locator('#log .keys button', { hasText: WEEKS }).click();
-    check('no chain node answers: some weeks later the bot finds the order well hidden all the same, by the numbers of that day', await until(async () => LATER.test(await last(p)) && /Hard to link to you\./.test(await last(p))), await last(p));
-    const slider = p.locator('#wait');
+    check('no chain node answers: the chart says from which day its numbers are', /^On BNB Chain in December 2026 19 \$1 10 \$2 3 \$5 0 \$10 0 \$25 .*up to December 26, 2026\. AnomaPay held 1,827 USDT then\./.test(await text(p, '#today')) && !/just now/.test(await text(p, '#today')), await text(p, '#today'));
+    await p.locator('#log .keys button', { hasText: JOIN }).click();
+    check('no chain node answers: with ten others in between the bot finds the order well hidden all the same', await until(async () => JOINED.test(await last(p))), await last(p));
+    const slider = p.locator('#others');
     await slider.scrollIntoViewIfNeeded();
     await p.waitForTimeout(900);
     check('as little movement as possible: the slider does not walk by itself, the page does not glide', (await slider.inputValue()) === '6' && (await p.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)) === 'auto');
-    check('and the limits name how few others there were, in the number of that day', /In the 7 days up to December 26, 2026, other users put in or spent 10 USDT or more only \d+×\./.test(await text(p, '#few')), await text(p, '#few'));
+    check('and the limits name how few others there were, in the number of that day', /In the 4 weeks up to December 26, 2026, others put in 1 USDT or more 19×, and 10 USDT or more not once\./.test(await text(p, '#few')), await text(p, '#few'));
     check('dark: the page follows the device', await p.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor !== 'rgb(255, 255, 255)'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
@@ -330,12 +331,11 @@ const acts: Record<string, () => Promise<void>> = {
     check('by keyboard: after an answer one is still at the same place', await p.evaluate(() => document.activeElement?.parentElement?.id === 'chips'));
 
     // Another language in the middle of it: what was done stays done.
-    await p.locator('#wait').fill('6');
-    await p.locator('#size [data-at="1"]').click();
+    await p.locator('#others').fill('4');
     await p.locator('#lang').click();
     await p.locator('#log .keys').first().waitFor();
     check('another language: the own trade is still there, on the slip and when looked up', (await until(async () => /방금 하신 연습 거래/.test(await text(p, '#whose')))) && /낸 것 10 USDT 받은 것 2,500,000 PEPE/.test(await text(p, '#slips > :last-child .paper:not(.naked)')) && !/방금/.test(await text(p, '#slips > :last-child .paper:not(.naked)')), await text(p, '#slips > :last-child .paper:not(.naked)'));
-    check('another language: slider and amount stand where they were, and say the same', (await p.locator('#wait').inputValue()) === '6' && (await p.locator('#size').getAttribute('data-at')) === '1' && /4주/.test(await text(p, '#waited')), await text(p, '#waited'));
+    check('another language: the slider stands where it was, and says the same', (await p.locator('#others').inputValue()) === '4' && /다른 5명이/.test(await text(p, '#since')) && (await p.locator('#crowd .all circle').count()) === 6, await text(p, '#since'));
     check('another language: by keyboard one is still at the button', await p.evaluate(() => document.activeElement?.id === 'lang'));
     // Approved, and in the same moment another language: the trade was made, so its slip has to come.
     await type(p, '비앤비 5달러 사줘');
@@ -347,13 +347,13 @@ const acts: Record<string, () => Promise<void>> = {
     check('another language in the moment of a trade: it still gets its slip', await until(async () => /Got 0\.00\d+ BNB/.test(await text(p, '#slips > :last-child .paper:not(.naked)'))), await text(p, '#slips > :last-child .paper:not(.naked)'));
     check('and the bot greets once, after it', (await until(async () => (await p.locator('#log .keys').count()) === 1)) && (await p.locator('#log .m').count()) === 2, await text(p, '#log'));
     check('and no trade has two slips', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
-    // More pretend money comes in, and weeks go by once more: what was traded before keeps the one slip it has.
+    // More pretend money comes in, and others once more: what was traded before keeps the one slip it has.
     await type(p, 'deposit');
     await p.locator('#log .keys button', { hasText: '100' }).last().click();
     await type(p, 'buy $5 FLOKI');
-    await p.locator('#log .keys button', { hasText: WEEKS }).last().click();
-    await until(async () => LATER.test(await last(p)));
-    check('weeks that go by after a trade print nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
+    await p.locator('#log .keys button', { hasText: JOIN }).last().click();
+    await until(async () => JOINED.test(await last(p)));
+    check('others that come after a trade print nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
     await p.locator('#again').click();
     // Under the headline about that slip there is one again, and it says that it is an example.
     const back = async () => (await p.locator('#slips > .twice').count()) === 1 && /18:42:07 ?Example/.test(await text(p, '#slips')) && /742,500 PEPE/.test(await text(p, '#slips')) && (await text(p, '#outnote')) === '';
@@ -664,18 +664,17 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chips .now').click();
     await p.locator('#log .go').waitFor();
     // The first thing anybody meets here is what this is for: the bot warns, says why, and there is a way to be hidden.
-    const [warns, weeks] = [await last(p), p.locator('#log .keys button', { hasText: WEEKS })];
-    const passes = plain(await weeks.innerText());
-    check('ordered: the bot warns, the line sends one to the button that is right below the warning, and no chip stands out against it', /If this were real money: Easy to link to you\. The money went in only 1 minute ago\./.test(warns) && (await guide()) === `Too soon: press “${passes}”` && (await weeks.count()) === 1 && !(await offered()).length, `${warns} | ${await guide()}`);
+    const [warns, join] = [await last(p), p.locator('#log .keys button', { hasText: JOIN })];
+    check('ordered: the bot warns, the line sends one to the button that is right below the warning, and no chip stands out against it', /If this were real money: Easy to link to you\. The money went in only 1 minute ago\./.test(warns) && (await guide()) === 'Too soon: press “Let 10 others put in as much”' && (await join.count()) === 1 && !(await offered()).length, `${warns} | ${await guide()}`);
     // An answer comes in from where the chat is. In WebKit it went to its top each time and slid all the way down again, and a press on that way hit nothing.
     const chatAt = (): Promise<number> => p.locator('#log').evaluate(async (e: Element) => { for (let at = NaN; at !== e.scrollTop; ) ((at = e.scrollTop), await new Promise((ok) => setTimeout(ok, 500))); return e.scrollTop; });
     const before = await chatAt();
     await p.evaluate("(() => { const log = document.getElementById('log'), look = () => ((window.__top = Math.min(window.__top ?? Infinity, log.scrollTop)), requestAnimationFrame(look)); look(); })()");
-    await weeks.click();
-    await until(async () => (await weeks.count()) === 0);
+    await join.click();
+    await until(async () => (await join.count()) === 0);
     const [after, highest] = [await chatAt(), Math.round(await p.evaluate('window.__top'))];
     check('an answer leaves the chat where it is, and does not throw it back to its top', before > 100 && highest >= Math.min(before, after) - 2, `${[before, highest, after].map(Math.round)}`);
-    check('some weeks later: it is the same order, it is hard to link now, and the line says to approve it', LATER.test(await last(p)) && /Hard to link to you\./.test(await last(p)) && (await p.locator('#log .go').count()) === 1 && (await guide()) === 'Now press “Approve”' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
+    check('ten others later: it is the same order, it is hard to link now, and the line says to approve it', JOINED.test(await last(p)) && /Buy Pepe \(PEPE\) with 10 USDT/.test(await last(p)) && (await p.locator('#log .go').count()) === 1 && (await guide()) === 'Now press “Approve”' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
     await p.locator('#log .go').click();
     await p.locator('#slips > .twice').nth(1).waitFor();
     check('traded: the older record goes under the new one, and is the black one again', (await p.locator('#slips > .twice').evaluateAll((all: HTMLElement[]) => all.map((x) => x.dataset.at).join())) === '0,0');
@@ -767,7 +766,7 @@ const acts: Record<string, () => Promise<void>> = {
     await type(q, '도움말');
     const quiet = await until(async () => (await guide(q)) === '');
     await type(q, '페페 10달러 사');
-    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => /^봇이 말립니다\. “(?:일주일|\d주) 뒤로 건너뛰기”를 누르세요$/.test(await guide(q)))), await guide(q));
+    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => /^봇이 말립니다\. “다른 10명이 넣은 뒤로 건너뛰기”를 누르세요$/.test(await guide(q)))), await guide(q));
     const row = q.locator('#chips');
     const more = await row.getAttribute('class');
     await row.evaluate((e: Element) => e.scrollTo({ left: 9_999, behavior: 'instant' }));
@@ -940,33 +939,32 @@ const acts: Record<string, () => Promise<void>> = {
   async 'how well hidden'() {
     const { p } = await visitor({ lang: 'en' });
     await arrive(p);
-    const wait = p.locator('#wait');
+    const slider = p.locator('#others');
     const level = () => p.locator('#verdict .level').getAttribute('data-level');
+    const dots = (): Promise<number> => p.locator('#crowd .all circle').count();
     await p.mouse.move(700, 400);
     await p.mouse.wheel(0, 40);
-    await wait.scrollIntoViewIfNeeded();
-    const walked = await until(async () => (await wait.inputValue()) === '1');
-    check('the slider shows by itself what waiting does, and stops at four weeks', walked && (await until(async () => (await wait.inputValue()) === '6')), await text(p, '#waited'));
+    await slider.scrollIntoViewIfNeeded();
+    const walked = await until(async () => (await slider.inputValue()) === '1');
+    check('the slider shows by itself what others do for one, and stops once there are enough of them', walked && (await until(async () => (await slider.inputValue()) === '6')) && /^Since you put money in, 10 others have put in as much as you trade now\.$/.test(await text(p, '#since')), await text(p, '#since'));
     // A screen reader goes down the page without a wheel and without a finger. While it reads, nothing may change.
     const { p: heardOnly } = await visitor({ lang: 'en' });
     await arrive(heardOnly);
-    await heardOnly.locator('#wait').scrollIntoViewIfNeeded();
+    await heardOnly.locator('#others').scrollIntoViewIfNeeded();
     const stands: string[] = [];
     for (let i = 0; i < 4; i++) {
       await pause(300);
-      stands.push(await heardOnly.locator('#wait').inputValue());
+      stands.push(await heardOnly.locator('#others').inputValue());
     }
     check('and it stands still for whoever has the page read out', stands.join() === '6,6,6,6', stands.join());
-    await wait.fill('0');
+    await slider.fill('0');
     const meter = () => p.locator('#meter').getAttribute('data-level');
-    check('a minute after the deposit: easy to guess, and the bar below says so too', (await level()) === 'easy' && /minute/.test(await text(p, '#verdict')) && (await meter()) === 'easy', await text(p, '#verdict'));
-    await wait.fill('6');
-    check('four weeks later: hard, and so is the bar', (await level()) === 'hard' && (await meter()) === 'hard', await text(p, '#verdict'));
+    check('nobody else: easy to guess, and the bar below says so too', (await level()) === 'easy' && /only you can have made this trade/.test(await text(p, '#verdict')) && (await meter()) === 'easy' && (await dots()) === 1, await text(p, '#verdict'));
+    await slider.fill('3');
+    check('three others: down to four people, one of them oneself', (await level()) === 'possible' && /down to 4 people, and you are one of them/.test(await text(p, '#verdict')) && (await meter()) === 'possible' && (await dots()) === 4, await text(p, '#verdict'));
+    await slider.fill('8');
+    check('twenty others: hard, and so is the bar', (await level()) === 'hard' && /any of these 21 people/.test(await text(p, '#verdict')) && (await meter()) === 'hard', await text(p, '#verdict'));
     const legend = await text(p, '.tells');
-    const others = Number(/(\d+) times/.exec(await text(p, '#verdict'))?.[1]);
-    await p.locator('#size [data-at="2"]').click();
-    check('all of the deposit gives it away, however long the wait', (await level()) === 'easy', await text(p, '#verdict'));
-    await p.locator('#size [data-at="1"]').click();
     const places = (): Promise<string[]> => p.locator('#crowd .all circle').evaluateAll((all: SVGElement[]) => all.map((c) => c.style.transform));
     const lay = await places();
     await p.locator('#crowdeyes [data-at="1"]').click();
@@ -976,7 +974,11 @@ const acts: Record<string, () => Promise<void>> = {
     const stayed = lie.filter((x, i) => x === lay[i]).length;
     check('and nothing about it is different any more. All of them have changed places as well, so that nobody knows it from before', (await until(own)) && [...lie].sort().join() === [...lay].sort().join() && stayed < lay.length / 2, `${stayed} of ${lay.length} where they were`);
     await p.locator('#crowdeyes [data-at="0"]').click();
-    check('there is a dot for each time others did as much, and one for the own trade', others === 14 && /The others are the 14 times that other users have put in or spent as much in that time: 10 USDT or more\.$/.test(await text(p, '#dots')) && (await p.locator('#crowd .all circle').count()) === 15, `${others}, ${await p.locator('#crowd .all circle').count()} dots: ${await text(p, '#dots')}`);
+    check('there is a dot for each of the others, and one for oneself', /^The lime one is you\. The 20 others have put in as much, too\.$/.test(await text(p, '#dots')) && (await dots()) === 21, `${await dots()} dots: ${await text(p, '#dots')}`);
+    // What the chart below says of each sum is what the bot in the chat says of a trade for as much.
+    await until(async () => /just now/.test(await text(p, '#today')));
+    const told = await p.locator('#today .sums > span').evaluateAll((all: HTMLElement[]) => all.map((x) => `${x.innerText.replace(/\s+/g, ' ')} ${x.dataset.level}`));
+    check('the chart below: each sum with its number of others and what that means, black glass over those that are hidden', told.join(', ') === '32 $1 hard, 14 $2 hard, 14 $5 hard, 14 $10 hard, 0 $25 easy' && (await p.locator('#today .sums [data-level=hard] i').first().evaluate((e: Element) => getComputedStyle(e).backgroundImage.includes('conic-gradient'))), told.join(', '));
   },
 
   async 'the app next door'() {
@@ -1100,12 +1102,12 @@ const acts: Record<string, () => Promise<void>> = {
     for (const lang of ['ko', 'en'] as const) {
       const { p } = await visitor({ lang, tearing: true, width: 390, height: 844 });
       await arrive(p);
-      await until(async () => /1,840/.test(await text(p, '#counted')));
-      await p.locator('#wait').scrollIntoViewIfNeeded();
-      for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'End']) await p.locator('#wait').press(key);
+      await until(async () => /1,840/.test(await text(p, '#today')));
+      await p.locator('#others').scrollIntoViewIfNeeded();
+      for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'End']) await p.locator('#others').press(key);
       await type(p, lang === 'ko' ? '페페 10달러 사줘' : 'buy $10 pepe');
       await until(async () => /PEPE/.test(await last(p)));
-      check(`${lang}: written as for the newest iPhones, numbers are held together, and nothing of what holds them can be read`, (await p.evaluate("document.querySelector('#counted').innerHTML.includes('<!---->')")) && !/<!--/.test(await text(p, 'body')) && !/[<&]/.test(await p.locator('#wait').getAttribute('aria-valuetext')), await text(p, '#counted'));
+      check(`${lang}: written as for the newest iPhones, numbers are held together, and nothing of what holds them can be read`, (await p.evaluate("document.querySelector('#today').innerHTML.includes('<!---->')")) && !/<!--/.test(await text(p, 'body')) && !/[<&]/.test(await p.locator('#others').getAttribute('aria-valuetext')), await text(p, '#today'));
       await down(p, `iphones-${lang}`);
     }
   },
@@ -1163,15 +1165,12 @@ const acts: Record<string, () => Promise<void>> = {
           const last = await p.locator('.end h2').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
           if (last > 1) bad.push(`${lang} ${width}: the last words take ${last} lines`);
           const heights: number[] = await p.evaluate(() => {
-            const wait = document.querySelector<HTMLInputElement>('#wait')!;
+            const slider = document.querySelector<HTMLInputElement>('#others')!;
             const seen = new Set<number>();
-            for (const size of document.querySelectorAll<HTMLButtonElement>('#size button')) {
-              size.click();
-              for (let at = 0; at <= Number(wait.max); at++) {
-                wait.value = String(at);
-                wait.dispatchEvent(new Event('input'));
-                seen.add(Math.round(document.querySelector('#hidden')!.getBoundingClientRect().height));
-              }
+            for (let at = 0; at <= Number(slider.max); at++) {
+              slider.value = String(at);
+              slider.dispatchEvent(new Event('input'));
+              seen.add(Math.round(document.querySelector('#hidden')!.getBoundingClientRect().height));
             }
             return [...seen];
           });

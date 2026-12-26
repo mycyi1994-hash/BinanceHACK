@@ -133,6 +133,6 @@ jobs:
           docker inspect --format '{{json .State.Health}}' bot; exit 1
       - name: It stops in order when the host asks it to
         run: |
-          docker stop --time 15 bot
+          docker stop -t 15 bot
           docker logs bot
           test "$(docker inspect --format '{{.State.ExitCode}}' bot)" = 0

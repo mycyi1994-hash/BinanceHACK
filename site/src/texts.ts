@@ -1,14 +1,16 @@
 // Every word on the web page, in both languages. `ko` must have every text `en` has: the compiler
 // checks it. Texts are HTML. What the bot itself says is not repeated here: the page runs the bot's
 // own code and shows its own messages (src/bot/texts.ts).
+import { FEW } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
+import { timesEn } from '../../src/core/shared-words';
 
 const en = {
   title: 'AnomaEASY: everyone sees the trade, not who made it',
   about: 'A Telegram bot that trades on BNB Chain inside AnomaPay, a private payment system. The public record shows what was traded, how much and when, never who did it. Try the real bot on this page with pretend money.',
   otherLang: '한국어', menu: 'Menu',
   /** In the order in which they stand on the page. */
-  nav: { seen: 'What others see', how: 'First steps', hidden: 'How well hidden', who: 'Who sees what', limits: 'What it cannot hide', questions: 'Questions' },
+  nav: { seen: 'What others see', hidden: 'How well hidden', how: 'First steps', who: 'Who sees what', limits: 'What it cannot hide', questions: 'Questions' },
   source: 'Source code',
   wallet: { have: 'Your account is in this browser.', open: 'Open it' },
   paper: { here: 'This trade', ordinary: 'An ordinary bot', asOrdinary: 'With an ordinary bot', cap: 'BNB Chain public record', anyone: 'Anyone can read it', time: 'Time', paid: 'Paid', got: 'Got', trader: 'Trader', hidden: 'hidden', covered: 'Covered. Press to see it.' },
@@ -44,7 +46,7 @@ const en = {
     /** The line above them: what is worth doing next. */
     guide: {
       order: 'Try it: press “buy $10 PEPE”',
-      weeks: (button: string) => `Too soon: press “${button}”`,
+      joins: (button: string) => `Too soon: press “${button}”`,
       approve: 'Now press “Approve”',
       need: 'Something has to be bought before it can fall: press “Approve”',
       sell: 'Press “Sell all” and read what the bot finds',
@@ -110,24 +112,22 @@ const en = {
 
   hide: {
     head: 'How well hidden?<br>The bot tells you.',
-    sub: 'Trade a minute after putting money in, and a stranger can guess that it was you. So you wait once after each deposit, until enough other users have put in or spent as much. The smaller the trade, the sooner that is.',
-    put: 'You put in 100 USDT and trade', later: 'later',
-    amounts: ['1 USDT', '10 USDT', 'All of it'],
-    waits: ['1 minute', '1 hour', '1 day', '3 days', '1 week', '2 weeks', '4 weeks'],
-    wait: 'How long you wait', amount: 'How much you trade',
+    sub: 'AnomaPay takes your address off the trade. The time and the amount stay. If those would give you away, the bot says so before you approve. You are hidden once ten others have put in as much since you did.',
+    /** `n`: so many others have put in as much since. */
+    since: (n: number) => `Since you put money in, <b>${n ? `${n} ${n === 1 ? 'other has' : 'others have'}` : 'nobody else has'}</b> put in as much as you trade now.`,
+    slider: 'How many others have put in as much', ends: ['Nobody', '20 others'],
     ask: 'Could a stranger tell that it was you?',
+    says: (n: number) => (!n ? 'As far as anybody can see, only you can have made this trade.' : n < FEW ? `A stranger is down to ${n + 1} people, and you are one of them.` : `It could be any of these ${n + 1} people.`),
     /** What the bar with its three parts shows. */
     meter: 'How well hidden',
-    /** `others`: so many times others have put in or spent as much in that time. `sum`: how much that is. */
-    dots: (others: number, sum: string) =>
-      !others ? 'In that time no other user has put in or spent as much.'
-      : others === 1 ? 'The lime one is you. The other one is another user who has put in or spent as much in that time.'
-      : `The lime one is you. The others are the ${others} times that other users have put in or spent as much in that time: ${sum === 'All of it' ? '100 USDT' : sum} or more.`,
+    dots: (n: number) => (!n ? 'The lime one is you, and nobody else is there.' : n === 1 ? 'The lime one is you. The other one has put in as much, too.' : `The lime one is you. The ${n} others have put in as much, too.`),
     find: 'Which one is you?',
-    /** `cash`: all that lies there. `ten`, `one`: how often others have put in or spent at least so much in four weeks. */
-    counted: (cash: string, ten: number, one: number) => `Read from BNB Chain just now: AnomaPay holds ${cash} USDT. In the last 4 weeks others put in or spent at least 10 USDT ${ten}×, and at least 1 USDT ${one}×.`,
-    older: (cash: string, ten: number, one: number) => `Read from BNB Chain on December 26, 2026: AnomaPay held ${cash} USDT. In 4 weeks others put in or spent at least 10 USDT ${ten}×, and at least 1 USDT ${one}×.`,
-    rule: 'This is the rule the bot uses, too. All money in AnomaPay lies at one address, so everyone can see how much goes in and out. It is a rule of thumb and can be wrong: it may be the same person twice.',
+    /** Over the chart: how well trades of some sums would be hidden by whoever put money in four weeks ago. */
+    today: 'On BNB Chain right now', then: 'On BNB Chain in December 2026', times: (n: number) => (n ? timesEn(n) : 'never'),
+    /** `cash`: all that lies there. */
+    counted: (cash: string) => `So often others have put in as much in the last 4 weeks. Read from BNB Chain just now: AnomaPay holds ${cash} USDT. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
+    older: (cash: string) => `So often others had put in as much in the 4 weeks up to December 26, 2026. AnomaPay held ${cash} USDT then. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
+    rule: 'The bot goes by the same rule. All money in AnomaPay lies at one address, so everyone can see how much comes in. It is a rule of thumb and can be wrong: it may be the same person twice.',
   },
 
   steps: {
@@ -183,7 +183,7 @@ const en = {
 
   first: {
     head: 'It speaks first.<br>You decide.',
-    sub: 'Nobody can watch a hidden balance from outside, so apps that keep an eye on a wallet are blind here. This bot has a key that only looks. It warns you, and waits for your answer.',
+    sub: 'Here there is no address to watch, so apps that keep an eye on a wallet are blind. This bot has a key that only looks. It warns you, and waits for your answer.',
     /** On the button: the coin falls in the chat above, or, once it has fallen, only the way there. */
     fall: (coin: string, pct: number) => `Make ${coin} fall ${pct}% in the chat`, chat: 'Back to the chat',
     note: 'Three of its real messages on a locked phone, with example numbers. Anything about your own coins arrives covered. Tap to see it.',
@@ -201,13 +201,13 @@ const en = {
     list: [
       ['The trade itself', 'What was swapped, how much and when is in the public record. Only your address is missing.'],
       ['Money going in and out', 'Your deposit address and the address you send to are ordinary ones. Everyone can see them, and the amounts.'],
-      ['A small crowd', 'AnomaPay on BNB Chain is young. # The smaller the crowd, the easier a guess. So the bot counts it for you, and everybody who trades here makes it larger.'],
+      ['A small crowd', 'AnomaPay on BNB Chain is young. # The fewer they are, the easier a guess. So the bot counts them for you. Everyone who puts money in hides all the others, too.'],
       ['A large sum', 'Everyone can see how much AnomaPay holds in total. Whoever trades a large part of it is easy to find, however long they wait.'],
-      ['A coin hardly anybody has there', 'Right now that is most of what can be traded. Buy such a coin and sell it again, and everyone can tell that buyer and seller are the same person. Not who it is.'],
+      ['A coin hardly anybody has there', 'Right now that is most of what can be traded. Buy such a coin, and nearly all of it in AnomaPay is yours. So everyone can see how much that person has, and that buyer and seller are the same. Not who it is.'],
     ] as Array<[string, string]>,
     /** Stands where the text above has a "#": counted just now, or on an earlier day. */
-    few: (n: number) => `In the last 7 days other users put in or spent 10 USDT or more ${n ? `only ${n}×` : 'not once'}.`,
-    fewThen: (n: number) => `In the 7 days up to December 26, 2026, other users put in or spent 10 USDT or more ${n ? `only ${n}×` : 'not once'}.`,
+    few: (one: number, ten: number) => `In the last 4 weeks others put in 1 USDT or more ${one}×, and 10 USDT or more ${ten ? `only ${ten}×` : 'not once'}.`,
+    fewThen: (one: number, ten: number) => `In the 4 weeks up to December 26, 2026, others put in 1 USDT or more ${one}×, and 10 USDT or more ${ten ? `only ${ten}×` : 'not once'}.`,
   },
 
   ask: {
@@ -218,6 +218,8 @@ const en = {
     list: [
       ['AnomaPay has an app of its own. What does this bot add?', 'You can trade privately in their app, too. Here you also learn whether it worked: before you approve, the bot says how easily a stranger could tell that this trade is yours, and what would hide it better. It watches prices and your hidden balance, and speaks first. An order is one line of chat. Anoma describes its own Telegram bot as <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">a way to pay your Telegram contacts and to manage what you have</a>.'],
       ['Why should a bot’s server see my balance?', 'It has to, to warn you by itself. It gets a view-only key and no key that moves money. If you would rather not have that, use the app alone, in a browser: the warning before each trade is worked out on your phone, and neither Telegram nor the bot’s server learns anything. Or run the bot yourself. If you write /forget to it, it deletes what it knows about you.'],
+      ['Do I have to wait before I trade?', 'No. From the first trade on, whatever the amount, there is no address that anybody could follow or copy. What a stranger can guess at first is which deposit a trade came from, by its time and amount. If the money came straight from an exchange, only the exchange knows whose deposit that was. And once ten others have put in as much, the guess fails as well.'],
+      ['Is this a way around the rules?', 'No. Every deposit, trade and payment goes through AnomaPay’s servers. <a href="https://docs.anoma.net/anoma-pay-trust-model" rel="noopener" target="_blank">Anoma says</a> that AnomaPay follows the rules on knowing customers and against money laundering, and that whoever runs those servers checks for that. This bot adds no way around it.'],
       ['What is AnomaPay?', '<a href="https://anomapay.app/" rel="noopener" target="_blank">A private payment system</a> by Anoma. You put money in from an ordinary address. What you do inside is written to the public record without saying who did it.'],
       ['Did Anoma or Binance make this?', 'No. AnomaEASY is an independent, open-source project. It uses AnomaPay’s public servers and Anoma’s open-source toolkit.'],
       ['What does it cost?', 'The bot takes nothing. AnomaPay charges a fee for carrying out a trade. It was about 0.03 USDT as far as we know. The price can also be a little worse than the market’s. The app shows both before you approve.'],
@@ -248,7 +250,7 @@ const ko: SiteWords = {
   title: 'AnomaEASY: 거래는 보여도, 누군지는 안 보입니다',
   about: '거래한 사람을 가려 주는 결제 시스템 AnomaPay 안에서 거래하는 BNB Chain 텔레그램 봇입니다. 공개 기록에는 무엇을 얼마나 언제 거래했는지가 남고, 누가 했는지는 남지 않습니다. 이 페이지에서 가짜 돈으로 진짜 봇을 써 보세요.',
   otherLang: 'English', menu: '메뉴',
-  nav: { seen: '남이 보는 것', how: '시작하는 법', hidden: '얼마나 잘 숨었나', who: '누가 무엇을 보나', limits: '숨겨 주지 못하는 것', questions: '자주 묻는 것' },
+  nav: { seen: '남이 보는 것', hidden: '얼마나 잘 숨었나', how: '시작하는 법', who: '누가 무엇을 보나', limits: '숨겨 주지 못하는 것', questions: '자주 묻는 것' },
   source: '소스 코드',
   wallet: { have: '이 브라우저에 내 계좌가 있습니다.', open: '계좌 열기' },
   paper: { here: '이 거래', ordinary: '보통 봇이었다면', asOrdinary: '보통 봇이었다면', cap: 'BNB Chain 공개 기록', anyone: '누구나 봄', time: '시각', paid: '낸 것', got: '받은 것', trader: '거래한 사람', hidden: '가려짐', covered: '가려짐. 누르면 보입니다.' },
@@ -280,7 +282,7 @@ const ko: SiteWords = {
     first: ['페페 10달러 사', '내 돈 가져갈 수 있어?', '테슬라 25달러 사', '비앤비 5% 오르면 알려줘'] as [string, ...string[]],
     guide: {
       order: '써 보세요. “페페 10달러 사”를 누르세요',
-      weeks: (button) => `봇이 말립니다. “${button}”를 누르세요`,
+      joins: (button) => `봇이 말립니다. “${button}”를 누르세요`,
       approve: '이제 “승인”을 누르세요',
       need: '먼저 사야 떨어뜨려 볼 수 있습니다. “승인”을 누르세요',
       sell: '“전부 판매”를 누르고, 봇이 무엇을 알아내는지 읽어 보세요',
@@ -344,21 +346,18 @@ const ko: SiteWords = {
 
   hide: {
     head: '얼마나 잘 숨었는지도<br>봇이 말해 줍니다',
-    sub: '돈을 넣고 1분 뒤에 거래하면 내가 했다는 것을 남이 짐작할 수 있습니다. 그래서 입금할 때마다 한 번, 다른 이용자들도 그만큼 넣거나 쓸 때까지 기다립니다. 거래가 작을수록 빨리 숨습니다.',
-    put: '100 USDT를 넣고, 거래는', later: '뒤에',
-    amounts: ['1 USDT', '10 USDT', '전부'],
-    waits: ['1분', '1시간', '하루', '3일', '일주일', '2주', '4주'],
-    wait: '기다리는 시간', amount: '거래하는 금액',
+    sub: '지갑 주소는 AnomaPay가 지웁니다. 시각과 금액은 남습니다. 그것으로 들킬 거래라면, 승인하기 전에 봇이 말해 줍니다. 내가 넣은 뒤로 다른 열 명이 그만큼 넣으면 잘 숨습니다.',
+    since: (n) => (n ? `내가 돈을 넣은 뒤로 <b>다른 ${n}명이</b> 이번에 거래하는 만큼 넣었습니다.` : '내가 돈을 넣은 뒤로 이번에 거래하는 만큼 넣은 사람이 <b>아무도 없습니다.</b>'),
+    slider: '그만큼 넣은 다른 사람 수', ends: ['아무도 없음', '20명'],
     ask: '누가 했는지 남이 알 수 있을까요?',
+    says: (n) => (!n ? '누가 봐도 이 거래를 할 수 있던 사람은 나뿐입니다.' : n < FEW ? `남이 ${n + 1}명까지 좁힐 수 있고, 그중 하나가 나입니다.` : `이 ${n + 1}명 가운데 누구일 수도 있습니다.`),
     meter: '얼마나 잘 숨었나',
-    dots: (others, sum) =>
-      !others ? '그사이 그만큼 넣거나 쓴 다른 이용자가 없습니다.'
-      : others === 1 ? '연두색이 나입니다. 다른 하나는 그사이 그만큼 넣거나 쓴 다른 이용자입니다.'
-      : `연두색이 나입니다. 나머지는 그사이 다른 이용자가 ${sum === '전부' ? '100 USDT' : sum} 이상을 넣거나 쓴 ${others}번입니다.`,
+    dots: (n) => (!n ? '연두색이 나입니다. 다른 사람은 없습니다.' : `연두색이 나입니다. 나머지 ${n}명도 그만큼 넣었습니다.`),
     find: '어느 것이 나일까요?',
-    counted: (cash, ten, one) => `방금 BNB Chain에서 읽은 숫자입니다. AnomaPay에 ${cash} USDT가 있고, 최근 4주 동안 다른 이용자가 10 USDT 이상을 넣거나 쓴 일이 ${ten}번, 1 USDT 이상은 ${one}번 있었습니다.`,
-    older: (cash, ten, one) => `2026년 12월 26일에 BNB Chain에서 읽은 숫자입니다. AnomaPay에 ${cash} USDT가 있었고, 4주 동안 다른 이용자가 10 USDT 이상을 넣거나 쓴 일이 ${ten}번, 1 USDT 이상은 ${one}번 있었습니다.`,
-    rule: '봇도 같은 규칙을 씁니다. AnomaPay에 있는 돈은 모두 한 주소에 있어서, 들어오고 나가는 금액을 누구나 봅니다. 같은 사람이 두 번 했을 수도 있는 어림짐작이라 틀릴 수 있습니다.',
+    today: '지금 BNB Chain에서는', then: '2026년 12월 BNB Chain에서는', times: (n) => (n ? `${n}번` : '한 번도 없음'),
+    counted: (cash) => `최근 4주 동안 다른 이용자가 그만큼 넣은 횟수입니다. 방금 BNB Chain에서 읽었고, AnomaPay에 지금 ${cash} USDT가 있습니다. 거래가 작을수록 빨리 숨고, 돈을 넣는 사람이 늘수록 모두가 더 잘 숨습니다.`,
+    older: (cash) => `2026년 12월 26일까지 4주 동안 다른 이용자가 그만큼 넣은 횟수입니다. 그날 AnomaPay에 ${cash} USDT가 있었습니다. 거래가 작을수록 빨리 숨고, 돈을 넣는 사람이 늘수록 모두가 더 잘 숨습니다.`,
+    rule: '봇도 같은 규칙을 씁니다. AnomaPay에 있는 돈은 모두 한 주소에 있어서, 얼마가 들어오는지 누구나 봅니다. 어림짐작이라 틀릴 수 있습니다. 같은 사람이 두 번 넣었을 수도 있습니다.',
   },
 
   steps: {
@@ -411,7 +410,7 @@ const ko: SiteWords = {
 
   first: {
     head: '봇이 먼저 말하고,<br>결정은 내가 합니다',
-    sub: '비공개 계좌는 밖에서 볼 수 없습니다. 그래서 지갑을 지켜보다 알려 주는 앱도 여기서는 소용이 없습니다. 이 봇은 보기 전용 열쇠로 지켜보다가 알려 주고, 대답을 기다립니다.',
+    sub: '여기에는 지켜볼 주소가 없습니다. 그래서 지갑을 지켜보다 알려 주는 앱도 소용이 없습니다. 이 봇은 보기 전용 열쇠로 지켜보다가 알려 주고, 대답을 기다립니다.',
     fall: (coin, pct) => `채팅창에서 ${coin} ${pct}% 떨어뜨려 보기`, chat: '채팅창으로 돌아가기',
     note: '봇이 실제로 보내는 메시지 세 개를 잠긴 폰에 띄운 모습입니다. 숫자는 예시입니다. 내 코인에 대한 내용은 가려져서 오고, 누르면 보입니다.',
     now: '지금', yesterday: (time) => `어제 ${time}`,
@@ -427,12 +426,12 @@ const ko: SiteWords = {
     list: [
       ['거래 자체', '무엇을 얼마나 언제 바꿨는지는 공개 기록에 남습니다. 빠지는 것은 내 주소뿐입니다.'],
       ['들어오고 나가는 돈', '입금 주소와 돈을 보내는 주소는 보통 주소입니다. 주소도 금액도 누구나 볼 수 있습니다.'],
-      ['아직 적은 사람 수', 'BNB Chain의 AnomaPay는 나온 지 얼마 안 됐습니다. # 적을수록 짐작하기 쉽습니다. 그래서 봇이 대신 세어 줍니다. 여기서 거래하는 사람이 늘수록 모두가 더 잘 숨습니다.'],
+      ['아직 적은 사람 수', 'BNB Chain의 AnomaPay는 나온 지 얼마 안 됐습니다. # 적을수록 짐작하기 쉽습니다. 그래서 봇이 대신 세어 줍니다. 돈을 넣는 사람이 늘수록 모두가 더 잘 숨습니다.'],
       ['큰 금액', 'AnomaPay에 모두 얼마가 들어 있는지는 누구나 볼 수 있습니다. 그 가운데 큰 몫을 거래하면, 아무리 기다려도 눈에 띕니다.'],
-      ['남들이 거의 갖지 않은 코인', '지금은 거래할 수 있는 것의 대부분이 그렇습니다. 그런 코인을 샀다가 팔면, 산 사람과 판 사람이 같다는 것은 누구나 압니다. 그 사람이 누구인지는 모릅니다.'],
+      ['남들이 거의 갖지 않은 코인', '지금은 거래할 수 있는 것의 대부분이 그렇습니다. 그런 코인을 사면 AnomaPay에 있는 그 코인이 거의 다 내 것입니다. 그래서 그 사람이 얼마나 가졌는지, 산 사람과 판 사람이 같다는 것까지 누구나 압니다. 누구인지는 모릅니다.'],
     ],
-    few: (n) => `최근 7일 동안 다른 이용자가 10 USDT 이상을 넣거나 쓴 일은 ${n ? `${n}번뿐입니다` : '한 번도 없었습니다'}.`,
-    fewThen: (n) => `2026년 12월 26일까지 7일 동안 다른 이용자가 10 USDT 이상을 넣거나 쓴 일은 ${n ? `${n}번뿐이었습니다` : '한 번도 없었습니다'}.`,
+    few: (one, ten) => `최근 4주 동안 다른 이용자가 1 USDT 이상을 넣은 일은 ${one}번이고, 10 USDT 이상은 ${ten ? `${ten}번뿐입니다` : '한 번도 없었습니다'}.`,
+    fewThen: (one, ten) => `2026년 12월 26일까지 4주 동안 다른 이용자가 1 USDT 이상을 넣은 일은 ${one}번이고, 10 USDT 이상은 ${ten ? `${ten}번뿐이었습니다` : '한 번도 없었습니다'}.`,
   },
 
   ask: {
@@ -442,6 +441,8 @@ const ko: SiteWords = {
     list: [
       ['AnomaPay에도 앱이 있는데, 이 봇은 무엇이 다른가요?', '거래한 사람을 가리는 것은 AnomaPay 앱에서도 됩니다. 이 봇은 정말로 가려졌는지까지 말해 줍니다. 승인하기 전에, 누가 했는지 남이 얼마나 쉽게 알 수 있는지와 어떻게 하면 더 잘 숨는지 알려 줍니다. 가격과 비공개 계좌의 잔고를 지켜보다가 먼저 말을 겁니다. 주문은 채팅 한 줄이면 됩니다. Anoma는 직접 만든 텔레그램 봇을 <a href="https://anoma.net/blog/anomapay-v1-is-live" rel="noopener" target="_blank">텔레그램 연락처와 돈을 주고받고 자산을 관리하는 봇</a>으로 소개합니다.'],
       ['봇 서버가 왜 내 잔고를 보나요?', '먼저 알려 주려면 볼 수밖에 없습니다. 봇 서버는 보기 전용 열쇠만 받고, 돈을 움직이는 열쇠는 받지 않습니다. 그것도 싫으면 브라우저에서 앱만 쓰세요. 거래하기 전의 경고는 폰이 스스로 계산하고, 텔레그램도 봇 서버도 아무것도 모릅니다. 봇을 직접 돌릴 수도 있습니다. 봇에게 /forget을 보내면 나에 대해 아는 것을 모두 지웁니다.'],
+      ['거래하기 전에 꼭 기다려야 하나요?', '아닙니다. 첫 거래부터, 금액이 얼마든, 남이 따라오거나 베낄 주소가 없습니다. 처음에 남이 짐작할 수 있는 것은 이 거래가 어느 입금에서 나왔는지입니다. 시각과 금액이 단서가 됩니다. 거래소에서 바로 넣은 돈이라면, 그 입금이 누구 것인지는 거래소만 압니다. 다른 열 명이 그만큼 넣고 나면 그 짐작도 통하지 않습니다.'],
+      ['규제를 피하는 도구인가요?', '아닙니다. 입금, 거래, 송금이 모두 AnomaPay의 서버를 거칩니다. <a href="https://docs.anoma.net/anoma-pay-trust-model" rel="noopener" target="_blank">Anoma의 설명</a>으로는 AnomaPay는 본인 확인과 자금세탁 방지 규정을 지키고, 서버를 운영하는 쪽이 그것을 확인합니다. 이 봇에는 그것을 피하는 길이 없습니다.'],
       ['AnomaPay가 무엇인가요?', 'Anoma가 만든, <a href="https://anomapay.app/" rel="noopener" target="_blank">거래한 사람을 가려 주는 결제 시스템</a>입니다. 보통 주소에서 돈을 넣습니다. 그 안에서 한 일은 공개 기록에 남지만, 누가 했는지는 적히지 않습니다.'],
       ['Anoma나 Binance가 만든 것인가요?', '아닙니다. AnomaEASY는 비공식 오픈소스 프로젝트입니다. AnomaPay의 공개 서버와 Anoma의 오픈소스 도구를 씁니다.'],
       ['비용은 얼마인가요?', '봇은 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 한 번에 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 앱에 나옵니다.'],

@@ -18,7 +18,7 @@ import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { Trouble, explain, raw } from '../trouble';
 import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
-import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weeksLater } from './answers';
+import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, othersJoin, staysBehind } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { withLook } from './looking';
 import { logSheet, message, toAccount } from './message';
@@ -221,15 +221,14 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   let found: Foresight | undefined;
   let most = 0n;
   const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, practice, r.sendLess, {
-    ...(practice && { wait: ({ weeks }) => weeksLater(weeks!, check(to, token, wanted, shown, practice)) }),
+    ...(practice && { wait: ({ join }) => othersJoin(join!, check(to, token, wanted, shown, practice)) }),
     less: () => turnInto(check(to, token, most, numberOf(most, token), practice)),
   });
   const ahead = () => {
     if (to.kind !== 'wallet') return;
-    const known = ready && counted;
-    found = known && foretell(ready!.bal.past, { kind: 'out', paid: { symbol, amount: numberOf(ready!.p.amount, token) }, pieces: ready!.p.pieces }, practice, counted!.marks);
-    page.fill('tell', found ? found.html : known || page.has('warn')?.querySelector('.bad') ? '' : foretelling(practice));
-    buttons.instead(found?.better === 'less' && !most ? undefined : found);
+    found = ready && foretell(ready.bal, { kind: 'out', paid: { symbol, amount: numberOf(ready.p.amount, token) }, pieces: ready.p.pieces }, practice, counted);
+    page.fill('tell', found ? found.html : (ready && counted) || page.has('warn')?.querySelector('.bad') ? '' : foretelling(practice));
+    buttons.instead(found?.better.less && !most ? { ...found, better: { wait: found.better.wait } } : found);
   };
   const much = (n?: number) => {
     page.fill('gets', n === undefined ? wait(4) : figure(n, symbol));

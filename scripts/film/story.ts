@@ -6,6 +6,7 @@ import { renderSVG } from 'uqr';
 import type { Reply } from '../../src/bot/reply';
 import { tailOf } from '../../src/core/format.js';
 import { HOME_PAGE } from '../../src/core/places.js';
+import { COUNTED } from '../walk/counted.js';
 import { EXAMPLE } from '../walk/example.js';
 import { ROOT } from '../walk/stage.js';
 import type { Camera } from './camera.js';
@@ -36,7 +37,7 @@ const record: Play = async (c) => {
   await c.type('#typed', EXAMPLE.short, 0.07);
   await line.to('and', 0.2);
   await c.cue('found');
-  await line.to('everything', 0.3);
+  await line.to('all', 0.3);
   for (const row of ['hold', 'paid', 'winning']) {
     await c.cue(row);
     await c.run(0.3);
@@ -90,7 +91,7 @@ const behind = (replies: Reply[]) => new URL(replies.flatMap((r) => r.buttons ??
 
 const WHOLE = [1.03, 195, 382, 1080, 405] as const;
 
-/** What is ordered, twice: minutes after the deposit, and three weeks later. */
+/** What is ordered, twice: minutes after the deposit, and once ten others have put in as much. */
 const ORDER = 'buy $10 PEPE';
 const DAY = 86_400;
 /** The bot has counted the others anew, as its server does every ten minutes. Now it may have something to say. */
@@ -216,7 +217,7 @@ const warn: Play = async (c) => {
   await c.run(0.25);
   const line = c.say('warn');
   await c.look(1.5, 195, 500, 1080, 405, 0.8);
-  await line.to('warns', 0.15);
+  await line.to('match', 0.15);
   await c.film('mark', 'link', 'bad');
   await line.end(0.25);
 };
@@ -226,31 +227,35 @@ const wait: Play = async (c) => {
   const line = c.say('wait');
   await line.to('tell', 0.35);
   await press(c, '.keys [data-does^="wait:"]');
-  await line.end(0.3);
-  // Days go by. The bot counts, and speaks up once enough others have come in between.
-  await c.leap(5.2 * DAY);
-  await c.stage.look(ID, c.world);
-  await counted(c);
-  await c.leap(0.8 * DAY);
-  await c.film('day', 'Six days later');
-  await counted(c);
-  await c.until('.day + .msg', false);
-  await c.run(1.9);
-  // It is better, and not yet good. So it is to say so once more, and keeps the order that long.
-  await press(c, '.keys [data-does="wait:on"]');
-  await c.run(0.5);
+  await line.end(0.9);
 };
 
+/**
+ * Others put money in, faster than before. After three of them the bot says that it is better already, and is
+ * asked to go on until there are ten. That is left out, and the small print says so.
+ */
+async function others(c: Camera): Promise<void> {
+  const { engine } = c.stage;
+  COUNTED.pace = 5;
+  for (const days of [2, 0.6]) {
+    await c.leap(days * DAY);
+    await c.stage.look(ID, c.world);
+    for (const { told: said } of engine.moments()) said();
+  }
+  await engine.onButton(ID, 'wait:on');
+  await c.leap(1.6 * DAY);
+  if (engine.moments().length) throw new Error('The bot has already said that there are ten');
+  await c.leap(0.55 * DAY);
+}
+
 const approve: Play = async (c) => {
-  await c.leap(14 * DAY);
-  await counted(c);
-  await c.leap(1 * DAY);
+  await others(c);
   await c.cue('approve');
-  await c.film('day', 'Three weeks after the deposit');
+  await c.film('day', 'Ten others later');
   const replies = await counted(c);
   await c.run(0.2);
   const line = c.say('approve');
-  await line.to('hard', 0.2);
+  await line.to('any', 0.2);
   await c.film('mark', 'hidden', 'good');
   await line.to('You', 0.75);
   await visit(c, '#approve:not([disabled])', behind(replies));
@@ -336,13 +341,13 @@ const crowd: Play = async (c) => {
   await c.run(0.35);
   let line = c.say('crowd');
   await line.to('bot', 0.2);
-  await c.film('wait', 2, 700);
+  await c.film('come', 2, 700);
   await line.to('BNB', 0.4);
-  await c.film('wait', 4, 700);
+  await c.film('come', 4, 700);
   await line.end(0.3);
   line = c.say('once');
-  await line.to('The', 0.2);
-  await c.film('wait', 6, 1000);
+  await line.to('And', 0.2);
+  await c.film('come', 6, 1000);
   await line.to('Which', 0.35);
   await c.cue('which');
   await c.film('toggle', '#crowd', 'others');

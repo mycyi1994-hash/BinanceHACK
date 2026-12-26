@@ -136,7 +136,7 @@ export function createBot(token: string, engine: Engine, store: Records, o: BotO
   chat.command('stats', async (ctx, next) => {
     if (!operator.is(ctx.from.id)) return next();
     const { accounts, trades, practising, practiceTrades } = engine.totals();
-    await send(ctx.chat.id, [{ text: `${accounts} accounts, ${trades} trades\n${practising} people tried practice, ${practiceTrades} practice trades` }]);
+    await send(ctx.chat.id, [{ text: `Accounts: ${accounts}, trades: ${trades}\nTried practice: ${practising}, practice trades: ${practiceTrades}` }]);
   });
   chat.on(['message:text', 'edited_message:text', 'message:rich_message', 'edited_message:rich_message'], async (ctx) => {
     await patiently(ctx.chat.id, () => answerText(ctx.chat.id, ctx.from.id, wordsOf(ctx.msg), ctx.msg.message_id));

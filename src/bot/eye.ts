@@ -2,11 +2,11 @@
 // could be put together.
 import { coinLabel } from '../core/coins.js';
 import { type Leg, CASH_SYMBOL } from '../core/config.js';
-import { FEW, SOME } from '../core/hiding.js';
+import { FEW, ROUND_AMOUNTS, SCALE, SOME } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import { recordOf } from '../core/places.js';
-import { PRACTICE_FEE, weeksFor } from '../core/practice.js';
-import { type Better, type Circumstances, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, isUnsure, lastTrade } from '../core/trail.js';
+import { PRACTICE_FEE, toJoin } from '../core/practice.js';
+import { type Circumstances, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, isUnsure, lastTrade, nextOf, placesOf, reachOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { press } from './presses.js';
 import type { Order, UserData, UserRecord } from './records.js';
@@ -19,15 +19,28 @@ const NEWEST = 5;
 const LINGER_MS = 12 * 3600_000;
 /** When nobody has been able to count them for so long, those who wait for a better moment are told so. */
 const UNCOUNTED_MS = 86_400_000;
+/** Some browsers forget a page that nobody has opened for a week, and the key that lies there with it. Whoever waits on the bot's advice is asked for a visit before that. */
+export const VISIT_MS = 6 * 86_400_000;
+
+/** What is worth knowing about an order before the yes, and what would be better than it stands. */
+export interface Ahead {
+  text: string;
+  /** Nearly all of it instead, or a purchase for this much. */
+  less?: true | number;
+  /** The same, once more others have put in as much. With pretend money they come at a press: `join`. */
+  wait: boolean;
+  join: boolean;
+}
 
 export function eyeView(desk: Desk) {
   const { bookTag, clock, coin, hasAccount, laterButtons, moment, money, o, practising, random, screen, some, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
-  /** Which step of a practice time could still hide, and how much of it. */
-  const weeksOf = (practice: boolean, verdict?: Verdict) => (practice && verdict ? weeksFor(verdict, o.crowd?.marks) : undefined);
 
   const trailOf = (u: UserRecord, practice: boolean): readonly Step[] => (practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : []);
+  const around = (u: UserRecord, practice: boolean): Omit<Circumstances, 'plan'> => ({ marks: o.crowd?.marks, practice, guests: practice ? u.practice?.guests : undefined, have: haveOf(u) });
   /** What a stranger could make of that, or of a step that is only being thought of. */
-  const judge = (u: UserRecord, practice: boolean, plan?: Circumstances['plan'], trail = trailOf(u, practice)) => assess(trail, clock(), { marks: o.crowd?.marks, practice, plan, have: haveOf(u) });
+  const judge = (u: UserRecord, practice: boolean, plan?: Circumstances['plan'], trail = trailOf(u, practice)) => assess(trail, clock(), { ...around(u, practice), plan });
+  /** How well purchases of all kinds of sums would be hidden right now, up to all there is. */
+  const places = (u: UserRecord, practice: boolean): Place[] => placesOf(trailOf(u, practice), clock(), around(u, practice), money(u, practice).cash);
 
   /** The last trade with real money that can be looked up. */
   const lastRecord = (u: UserRecord): string | undefined => (o.lookUp && !practising(u) && hasAccount(u) ? lastTrade(pastOf(u))?.hash : undefined);
@@ -57,23 +70,30 @@ export function eyeView(desk: Desk) {
     const title = bookTag(u, practice) + e.title;
     if (!list.length) return { text: `${title}\n\n${e.nothing}`, buttons: [[toDeposit(u)], toMenu(u)] };
 
-    // The answer first, then what it rests on.
+    // The answer first, then what it rests on. Before anything is traded that is up to which sum somebody would be hidden.
     const phone = screen({ place: 'eye' });
-    const answer = verdict && `<b>${e.verdict(verdict)}</b>\n${e.why(verdict)}${verdict.more ? ` ${e.more(verdict.more)}` : ''}\n${e.estimate}\n\n`;
-    const weeks = verdict?.about === 'now' && verdict.level !== 'hard' ? weeksOf(practice, verdict) : undefined;
+    const now = verdict?.about === 'now' ? places(u, practice) : [];
+    // Whoever sent it from an exchange is known to that exchange alone.
+    const from = !practice && verdict && verdict.level !== 'hard' && verdict.way.some((l) => l.earlier.kind === 'in') ? e.from : '';
+    const [head, ...why] = now.length ? [...e.upTo(reachOf(now)), e.sofar(now, verdict!), from] : verdict ? [e.done[verdict.about === 'payment' ? 'payment' : 'trade'][verdict.level], e.why(verdict), from, verdict.more ? e.more(verdict.more) : ''] : [];
+    const answer = head && `<b>${head}</b>\n${why.filter(Boolean).join(' ')}\n${e.estimate}\n\n`;
+    const join = practice && now.length ? sumToJoin(u) : undefined;
     const further: Button[] = [...(lastRecord(u) ? [{ text: w.b.search, data: press.search }] : []), ...(phone ? [{ text: w.b.eyeOnPhone, webApp: phone }] : [])];
     return {
-      text: `${title}\n\n${answer ?? ''}<b>${practice ? e.couldFind : e.canFind}</b>${list.join('')}${e.hidden}${practice ? e.practice : ''}${verdict && verdict.level !== 'hard' ? `\n${e.better}` : ''}`,
+      text: `${title}\n\n${answer || ''}<b>${practice ? e.couldFind : e.canFind}</b>${list.join('')}${e.hidden}${practice ? e.practice : ''}${verdict && verdict.level !== 'hard' ? `\n${e.better}` : ''}`,
       buttons: [
-        ...(practice ? (weeks ? [[{ text: w.b.pass(weeks), data: press.weeksLater(), style: 'primary' as const }]] : []) : u.waitForCrowd ? [[{ text: w.b.stopWaiting, data: press.stopWaiting }]] : waitingHelps(u) ? [[{ text: w.b.waitCrowd, data: press.wait(), style: 'primary' as const }]] : []),
+        ...(practice ? (join ? [[{ text: w.b.joins(join), data: press.othersJoin(), style: 'primary' as const }]] : []) : u.waitForCrowd ? [[{ text: w.b.stopWaiting, data: press.stopWaiting }]] : waitingHelps(u) ? [[{ text: w.b.waitCrowd, data: press.wait(), style: 'primary' as const }]] : []),
         ...(further.length ? [further] : []),
         toMenu(u),
       ],
     };
   }
 
-  /** Of a practice in which nothing was traded yet: so many weeks until a trade would be hidden. */
-  const weeksToGo = (u: UserRecord): number | undefined => weeksOf(true, judge(u, true));
+  /** In practice, where no order says it: so much each of the others is to put in. It begins with a usual purchase, and the next time it is more. */
+  function sumToJoin(u: UserRecord): number | undefined {
+    const now = places(u, true);
+    return nextOf(now, ROUND_AMOUNTS[1]) ?? nextOf(now);
+  }
 
   /**
    * Reads the last trade from a public node and searches it for the person's own address. Done only
@@ -100,10 +120,9 @@ export function eyeView(desk: Desk) {
 
   /**
    * For the card of an order: how easily a stranger could tie it to this person, or at least to an
-   * earlier step, and what would be better. `wait`: the same at another time, which with pretend money
-   * is `weeks` away. `less`: not quite all of it. Nothing where there is nothing to hold it against.
+   * earlier step, and what would be better. Nothing where there is nothing to hold it against.
    */
-  function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): { text: string; better?: Better; weeks?: number } | undefined {
+  function ahead(u: UserRecord, { side, symbol, sellAmount, expected, practice = false }: Order): Ahead | undefined {
     const [given, wanted] = side === 'buy' ? [CASH_SYMBOL, symbol] : [symbol, CASH_SYMBOL];
     // Whoever gives all there is has AnomaPay's fee taken off it, and that odd number is what stands in the record.
     const [asked, brings] = [Number(sellAmount), Number(expected)];
@@ -115,12 +134,12 @@ export function eyeView(desk: Desk) {
     if (!verdict.way.length && !verdict.twin) return undefined;
     const e = words(u).eye;
     const [head, why] = e.short(verdict);
-    const better = betterThan(verdict);
-    const weeks = weeksOf(practice, verdict);
+    const { less, wait = false } = betterThan(verdict, side === 'buy' ? places(u, practice) : []);
     return {
-      text: `\n\n👁️ ${practice ? `${e.unreal(verdict.since)} ` : ''}<b>${head}</b>${why && ` ${why}`}`,
-      better: better === 'wait' && (practice ? !weeks : u.waitForCrowd) ? undefined : better,
-      weeks,
+      text: `\n\n👁️ ${practice ? `${e.unreal(verdict)} ` : ''}<b>${head}</b>${why && ` ${why}`}`,
+      less,
+      wait: wait && !practice && !u.waitForCrowd,
+      join: wait && practice && toJoin(verdict) !== undefined,
     };
   }
 
@@ -135,43 +154,42 @@ export function eyeView(desk: Desk) {
     if (verdict?.about !== 'trade' || verdict.level === 'hard' || !verdict.way.length || verdict.asked.paid?.amount !== paid || verdict.asked.got?.amount !== got) return '';
     const e = words(u).eye;
     const [answer] = e.short(verdict);
-    return `\n${practice ? `${e.unreal(verdict.since)} <b>${answer}</b>` : `<b>${e.but(answer)}</b>`}`;
+    return `\n${practice ? `${e.unreal(verdict)} <b>${answer}</b>` : `<b>${e.but(answer)}</b>`}`;
   }
 
-  /** Whoever is hidden better already, and still wants to wait, waits until they are hidden well. `putOff`: the order that is to come back then. */
-  function waitForCrowd(u: UserRecord, putOff?: UserRecord['putOff']): Reply {
+  /**
+   * Whoever is hidden better already, and still wants to wait, waits until they are hidden well. `sum`: for as much. Nobody has
+   * named one: the next that is not hidden well yet. `putOff`: the order that is to come back then.
+   */
+  function waitForCrowd(u: UserRecord, sum = nextOf(places(u, false)) ?? SCALE[0], putOff?: UserRecord['putOff']): Reply {
     const { b, waitCrowdSet } = words(u);
-    const now = forNow(u, putOff);
+    const now = forNow(u, sum);
     const waitLonger = shownTo(now) >= SOME || undefined;
-    store.update(u.id, (x) => Object.assign(x, { waitForCrowd: true, waitLonger, putOff }));
-    return { text: waitCrowdSet(sumOf(now), daysTo(u, now, waitLonger ? FEW : SOME), !!putOff), buttons: [[{ text: b.stopWaiting, data: press.stopWaiting }], toMenu(u)] };
+    store.update(u.id, (x) => Object.assign(x, { waitForCrowd: true, waitSum: sum, waitLonger, putOff, visitedAt: x.visitedAt ?? clock() }));
+    const days = daysTo(u, now, waitLonger ? FEW : SOME);
+    return { text: waitCrowdSet(sum, days, !!putOff, days === undefined || days * 86_400_000 > VISIT_MS), buttons: [[{ text: b.stopWaiting, data: press.stopWaiting }], toMenu(u)] };
   }
 
   function stopWaiting(u: UserRecord): Reply {
     const { b, notWaiting } = words(u);
-    store.update(u.id, (x) => (x.waitForCrowd = x.waitLonger = x.putOff = undefined));
+    store.update(u.id, (x) => (x.waitForCrowd = x.waitLonger = x.waitSum = x.putOff = undefined));
     return { text: notWaiting, buttons: [[{ text: b.eye, data: press.eye }, ...toMenu(u)]] };
   }
 
-  /** How a trade would be hidden that is made right now: the one that was put off, if it is a purchase, or else one of a usual size. */
-  const forNow = (u: UserRecord, { side, amount }: Partial<NonNullable<UserRecord['putOff']>> = u.putOff ?? {}): Verdict =>
-    judge(u, false, { kind: 'trade', ...(side === 'buy' && amount && { paid: { symbol: CASH_SYMBOL, amount } }) })!;
-  const sumOf = (v: Verdict): number => v.asked.paid!.amount;
-  /** So many times others have shown since this person's money came in that they have as much there. */
-  const shownTo = (v: Verdict): number => v.way[0]?.tie.others ?? 0;
+  /** How a trade of this worth would be hidden that is made right now: as much as they wait for. */
+  const forNow = (u: UserRecord, sum: number = u.waitSum ?? SCALE[0]): Verdict => judge(u, false, { kind: 'trade', paid: { symbol: CASH_SYMBOL, amount: sum } })!;
+  /** So many times others have put in as much since this person's money came in. */
+  const shownTo = (v: Verdict): number => v.others ?? 0;
   /** About how many days it takes until they have done so often enough. Nothing if nobody can say. */
   const daysTo = (u: UserRecord, v: Verdict, enough: number): number | undefined => daysUntil(v, o.crowd?.marks, pastOf(u), enough);
-  /** Whether it would be hidden better later on. */
-  function waitingHelps(u: UserRecord): boolean {
-    const now = hasAccount(u) ? forNow(u) : undefined;
-    return !!now?.way.length && now.level !== 'hard';
-  }
+  /** Whether there is a sum that would be hidden better later on. */
+  const waitingHelps = (u: UserRecord): boolean => hasAccount(u) && nextOf(places(u, false)) !== undefined;
 
   /** Who has heard that nobody can count the others, and since when that was so. */
   const heard = new Map<number, number>();
   store.whenLeaving((userId) => heard.delete(userId));
 
-  /** For someone who asked to be told: have others shown often enough since their money came in that they have as much, and would a trade still be easy to connect with it? */
+  /** For someone who asked to be told: have others put in as much often enough since their money came in, and would a trade still be easy to connect with it? */
   function betterMoment(u: UserRecord): { reply: Reply; told: (x: UserData) => void } | undefined {
     if (!o.crowd?.marks) {
       // They hold back a trade because of this. So they are not left waiting for something that may never come.
@@ -180,7 +198,7 @@ export function eyeView(desk: Desk) {
       return { reply: { text: words(u).noCount(moment(u, since)), buttons: [[{ text: words(u).b.stopWaiting, data: press.stopWaiting }], toMenu(u)], quiet: true }, told: () => void heard.set(u.id, since) };
     }
     const now = forNow(u);
-    const others = now.way[0]?.tie.others;
+    const { others } = now;
     if (now.level === 'easy' || Number(others) < (u.waitLonger ? FEW : SOME)) {
       if (u.waitForCrowd !== true) store.update(u.id, (x) => (x.waitForCrowd = true));
       return undefined;
@@ -189,17 +207,18 @@ export function eyeView(desk: Desk) {
     if (u.waitForCrowd === true) store.update(u.id, (x) => (x.waitForCrowd = clock() + Math.floor(random() * LINGER_MS)));
     if (Number(u.waitForCrowd) > clock()) return undefined;
     const w = words(u);
-    const well = now.level === 'hard';
+    // Where about as much came in, that stays a hint, however long somebody waits.
+    const then = now.level === 'hard' ? 'well' : now.waited === 'hard' ? 'better' : 'hint';
     const off = u.putOff && tokenOf(u.putOff.symbol) ? u.putOff : undefined;
     return {
       reply: {
-        text: w.goodMoment(sumOf(now), others, well, daysTo(u, now, FEW), off && `${esc(coinLabel(coin(u, off.symbol)))}, ${w.later(off)}`),
-        buttons: [off ? laterButtons(u, off.symbol, off, false).map((x) => ({ ...x, text: w.b.putOff })) : [{ text: w.b.buy, data: press.buy() }, { text: w.b.eye, data: press.eye }], ...(well ? [] : [[{ text: w.b.waitMore, data: press.waitOn }]])],
+        text: w.goodMoment(now.asked.paid!.amount, others, then, daysTo(u, now, FEW), off && `${esc(coinLabel(coin(u, off.symbol)))}, ${w.later(off)}`),
+        buttons: [off ? laterButtons(u, off.symbol, off, false).map((x) => ({ ...x, text: w.b.putOff })) : [{ text: w.b.buy, data: press.buy() }, { text: w.b.eye, data: press.eye }], ...(then === 'better' ? [[{ text: w.b.waitMore, data: press.waitOn }]] : [])],
         quiet: true,
       },
       told: (x) => (x.waitForCrowd = undefined),
     };
   }
 
-  return { eye, weeksToGo, ahead, allTheSame, search, searched, waitForCrowd, stopWaiting, betterMoment };
+  return { eye, sumToJoin, ahead, allTheSame, search, searched, waitForCrowd, stopWaiting, betterMoment };
 }

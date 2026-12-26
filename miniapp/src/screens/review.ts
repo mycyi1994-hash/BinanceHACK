@@ -2,7 +2,7 @@
 // of it and how easily they could tell whose it is, and the fee. In this order, because on a low
 // phone only the first half is in sight above the button. A trade from the trade screen and an order
 // from the chat end here in the same way.
-import { CASH_SYMBOL, numberOf } from '../../../src/core/config';
+import { CASH_SYMBOL, numberOf, toUnits } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { cash } from '../../../src/core/format';
 import { FeeRose } from '../../../src/core/request';
@@ -28,7 +28,7 @@ import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { Trouble, explain, raw, reassure } from '../trouble';
 import { coin, figure, fit, glance, group, icon, kv, label, outcomeOf, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
-import { answers, failure, onceMore, weeksLater } from './answers';
+import { answers, failure, onceMore, othersJoin } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { logSheet, toChat } from './message';
 import { closedBy, over as whenOver } from './order-over';
@@ -45,8 +45,8 @@ function overHere(rules: Rules, { balances: { past }, given }: Prepared): string
 /** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
 type Ask =
   | { order?: undefined; side: 'buy' | 'sell'; symbol: string; wanted: Wanted; shown: number; practice: boolean }
-  /** `until`: by this phone's clock. `again`: opens the order anew. `less`: makes one in its place that sells not quite all. */
-  | { order: OrderView; until: number; again: Screen; less: Screen };
+  /** `until`: by this phone's clock. `again`: opens the order anew. `less`: makes one in its place that sells not quite all, or buys for this much. */
+  | { order: OrderView; until: number; again: Screen; less: (sum?: number) => Screen };
 
 /** A new price may be this much worse than the one that was seen. */
 const SLIP = 0.005;
@@ -115,9 +115,9 @@ export const review = (ask: Ask): Screen => () => {
   };
   const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
   const buttons = answers(page, 'approve', out, practice, side === 'buy' ? w.spendLess : SHARED[state.lang].b.keepSome, {
-    wait: async ({ weeks }) => {
+    wait: async ({ join }) => {
       if (practice) {
-        await weeksLater(weeks!, ask.order ? ask.again : review(ask));
+        await othersJoin(join!, ask.order ? ask.again : review(ask));
         return;
       }
       await askToBeTold(order?.id);
@@ -131,21 +131,18 @@ export const review = (ask: Ask): Screen => () => {
       goHome();
       toast(w.willTell);
     },
-    // An order from the chat is made anew by the bot. It knows only how to do that for a sale.
-    ...(!(order && side === 'buy') && {
-      less: () => {
-        if (ask.order) return turnInto(ask.less);
-        const units = most();
-        turnInto(review({ side, symbol, practice, wanted: units, shown: numberOf(units, p!.sell) }));
-      },
-    }),
+    less: ({ better: { less } }) => {
+      const units = typeof less === 'number' ? toUnits(String(less), p!.sell.decimals) : most();
+      const sum = numberOf(units, p!.sell);
+      // An order from the chat is made anew by the bot.
+      turnInto(ask.order ? ask.less(side === 'buy' ? sum : undefined) : review({ side, symbol, practice, wanted: units, shown: sum }));
+    },
   });
   const { yes, doubt, instead } = buttons;
   const ahead = () => {
-    const known = p && counted;
-    found = known && foretell(p!.balances.past, { kind: 'trade', paid: { symbol: give, amount: p!.given }, got: { symbol: get, amount: p!.received }, pieces: p!.pieces }, practice, counted!.marks);
-    page.fill('tell', found ? found.html : known ? '' : foretelling(practice));
-    instead(found?.better === 'less' && !most() ? undefined : found);
+    found = p && foretell(p.balances, { kind: 'trade', paid: { symbol: give, amount: p.given }, got: { symbol: get, amount: p.received }, pieces: p.pieces }, practice, counted);
+    page.fill('tell', found ? found.html : p && counted ? '' : foretelling(practice));
+    instead(found?.better.less === true && !most() ? { ...found, better: { wait: found.better.wait } } : found);
   };
   const draw = () => {
     // Read out once the numbers are there, not while they are on their way.

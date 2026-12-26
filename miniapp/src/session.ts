@@ -4,7 +4,6 @@ import { initSdk } from '@anomaorg/anoma-app-sdk';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { newSeed } from '../../src/core/account';
 import { AnomaPayBackend, ApiError } from '../../src/core/anomapay';
-import { tailOf } from '../../src/core/format';
 import { type Lang, langOf } from '../../src/core/lang';
 import { inTime, pause } from '../../src/core/patience';
 import { sourcesOf } from './balance-now';
@@ -12,7 +11,7 @@ import { ask } from './bot';
 import { ago, now } from './clock';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, wake, wakeOthers } from './keys';
-import { askBot, dropLink, learn } from './link';
+import { askBot, dropLink, learn, tail } from './link';
 import { log, loggedFetch } from './log';
 import { LANG_KEY, SEED_KEY, memory } from './memory';
 import { dropNotes } from './notes';
@@ -34,7 +33,6 @@ type Seed = Uint8Array<ArrayBuffer>;
 const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
 const seedOf = (text: string) => hexToBytes(text as Hex) as Seed;
 /** Enough to tell this phone's accounts apart, and no address. */
-const tail = (w: Wallet) => tailOf(w.payAddress);
 
 // ---------- the person ----------
 

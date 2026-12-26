@@ -184,7 +184,9 @@ describe('a clear sentence that has come to harm', () => {
         const i = c.whole(0, word.length - 1);
         if (/[\d$%.,/:]/.test(word[i]!)) return text;
         word[i] = /[a-z]/i.test(word[i]!) ? String.fromCharCode(97 + c.whole(0, 25)) : c.pick(['가', '이', '고', '구', '파', '미', '서']);
-        return [...words.slice(0, at), word.join(''), ...words.slice(at + 1)].join(' ');
+        // "BNC" for "BNB" is the right name of another coin. Whoever writes that has written what they did not mean, and nobody can tell.
+        const [named, meant] = [word.join(''), words[at]!].map((x) => findToken(chain, x));
+        return named && named !== meant ? text : [...words.slice(0, at), word.join(''), ...words.slice(at + 1)].join(' ');
       }
     }
   }
