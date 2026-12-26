@@ -49,8 +49,8 @@ export interface PriceAlert {
   practice?: boolean;
   /** The price when the alert was set, to say how far it has moved. */
   from: number;
-  /** The price at which it was reached. Set until the person has been told, even if the price turns again before that. */
-  hit?: number;
+  /** When it was reached. Set until the person has been told, even if the price turns again before that. */
+  hitAt?: number;
 }
 
 /**
@@ -124,12 +124,11 @@ export function nextDue(p: PlanTime, zone: string, after: number): number {
   throw new Error('no due date found');
 }
 
-/** Alerts whose price has been reached. */
+/** Alerts whose price has been reached, now or earlier without the person having been told, and what the coin costs now. */
 export function alertsReached(alerts: PriceAlert[], priceOf: (symbol: string) => number | undefined): Array<{ alert: PriceAlert; price: number }> {
   return alerts.flatMap((alert) => {
-    if (alert.hit !== undefined) return [{ alert, price: alert.hit }];
     const price = priceOf(alert.symbol);
     if (price === undefined) return [];
-    return (alert.when === 'above' ? price >= alert.price : price <= alert.price) ? [{ alert, price }] : [];
+    return alert.hitAt !== undefined || (alert.when === 'above' ? price >= alert.price : price <= alert.price) ? [{ alert, price }] : [];
   });
 }

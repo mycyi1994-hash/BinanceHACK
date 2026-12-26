@@ -428,11 +428,15 @@ describe('the whole bot, while Telegram does not take a message', () => {
     expect(store.user(7)).toMatchObject({ blocked: true, alerts: [{ symbol: 'PEPE' }] });
     expect(store.user(7).plans![0].nextAt).toBeLessThan(Date.now());
     telegram.is = 'well';
+    // Meanwhile the price has turned.
+    prices.set('PEPE', 0.000015);
     await rounds(2);
     expect(chat).toEqual([]);
     await write('menu');
     await rounds(1);
     expect(chat.join('\n')).toMatch(/PEPE[^]*above[^]*BNB/);
+    // An hour later "now" is the price of now, and it says when the other one was there.
+    expect(chat.find((t) => t.startsWith('🔔'))).toMatch(/^🔔 PEPE reached 0\.00002 USDT\nThat was on Dec 23, 05:06 UTC\. I could not tell you sooner\.\n\nNow 0\.000015 USDT, [+−][\d.]+% since you set this alert\./);
     expect(store.user(7)).toMatchObject({ blocked: undefined, alerts: [] });
   });
 

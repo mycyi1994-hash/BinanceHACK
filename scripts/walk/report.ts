@@ -159,7 +159,7 @@ export async function perform(command: string, acts: Record<string, () => Promis
       const line = /scripts\/walk-[\w-]+\.ts:\d+/.exec((e as Error)?.stack ?? '')?.[0];
       console.log(`${itself ? 'STUCK' : 'FAIL'} ${name} stopped${line ? ` at ${line}` : ''}: ${String(e).slice(0, 600)}`);
       showed.forEach((what, i) => console.log(`     its window ${i + 1} showed: ${what}`));
-    });
+    }, SHOTS ? (page, no) => page.screenshot({ path: `${SHOTS}/stopped-${name.replace(/\W+/g, '-')}-${no}.png`, timeout: 5_000 }) : undefined);
     return next();
   };
   // WebKit takes several times as much memory, and GitHub stops a machine that runs out of it. Firefox all but stops a window that is not in front.

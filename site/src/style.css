@@ -151,7 +151,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .twice .paper.naked .kv small { color: #fff; }
 @keyframes come-out { from { transform: translateX(103%); } }
 .told a, .guide a { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; }
-.told a { margin: -11px 0; padding: 11px 0; }
+.told a { margin: -12px 0; padding: 12px 0; }
 
 .in { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 32px 18px; background: var(--mine); color: #131313; transition: background .4s, color .4s; }
 /* The wall: a coin of black glass, seen from its edge. And one that rolls over it: which coin it is, both sides can see. */
@@ -224,7 +224,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 /* What to do next. It leads through the chat, and is gone as soon as somebody finds their own way. */
 .guide { display: flex; align-items: center; gap: 5px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
 .guide:empty { display: none; }
-.guide a { margin: -12px 0; padding: 12px 0; font-weight: inherit; }
+.guide a { margin: -13px 0; padding: 13px 0; font-weight: inherit; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scroll-padding-inline: 44px; margin-top: -4px; padding: 6px 12px 8px; scrollbar-width: none; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); mask-image: linear-gradient(90deg, #0000, #000 var(--before) calc(100% - var(--after)), #0000); }
 .chips.before { --before: 28px; }
 .chips.after { --after: 40px; }
@@ -278,7 +278,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + .55s) 
 .under { display: flex; justify-content: space-between; align-items: baseline; gap: 10px 48px; color: var(--grey); }
 .under p { max-width: 50em; text-wrap: balance; }
 .linky { display: inline; font-weight: 700; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
-.under .linky { flex: none; padding-block: 11px; margin-block: -11px; }
+.under .linky { flex: none; padding-block: 12px; margin-block: -12px; }
 .whole { white-space: nowrap; }
 .whole svg { margin-left: .22em; vertical-align: -.08em; }
 .whose { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: clamp(28px, 2.8vw, 40px) 0 18px; }

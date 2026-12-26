@@ -148,9 +148,13 @@ for (const id of new Set(of('plan').map((n) => n.id as string))) {
   }
 }
 check(`every scheduled buy that was due is asked about once, within the hour, ${asked} times`, asked > 20 && !wrongly.length, some(wrongly));
-const alerts = of('alert told').filter((n) => !troubleOf(['telegram', 'prices'], n.at, n.t));
-const late = alerts.filter((n) => n.t - n.at > MINUTE);
-check(`every price that somebody waited for is told within a minute, ${alerts.length} of them`, alerts.length > 20 && !late.length, some(late, (n) => `${Math.round((n.t - n.at) / 1000)} s`));
+const alerts = of('alert told');
+/** After a trouble the bot may rest for up to ten minutes before it tries again. Whoever had it blocked hears of it once they are back. */
+const inTime = (n: Note) => away(n.chat, n.at, n.t) || n.t <= (troubleOf(['telegram', 'prices'], n.at, n.at + MINUTE)?.to ?? n.at - 10 * MINUTE) + 11 * MINUTE;
+const late = [...alerts, ...of('alert waits')].filter((n) => !inTime(n));
+/** Told so late, "now" is another price, and it says when the one they waited for was there. */
+const undated = alerts.filter((n) => n.t - n.at > 11 * MINUTE && !/That was on|에 있었던 일입니다/.test(n.text));
+check(`every price that somebody waited for is told within a minute, ${alerts.length} of them, and what comes later says when it was`, alerts.length > 20 && !late.length && !undated.length, some([...late, ...undated], (n) => `${n.what} ${Math.round((n.t - n.at) / 1000)} s`));
 
 const again = people.filter((n) => {
   if (n.what !== 'sent' || killedBefore(n.t)) return false;
@@ -178,7 +182,7 @@ const heap = of('hour').map((n) => [n.t, n.heap / 2 ** 20] as const);
 const [first, last] = [heap.filter(([t]) => t < FROM + 5 * DAY), heap.filter(([t]) => t > END - DAY)].map((h) => Math.round(Math.max(...h.map(([, mb]) => mb))));
 check(`the memory it needs goes from ${first} to ${last} MB`, last < first + 15 && last < 100);
 const log = readFileSync(join(folder, 'log.txt'), 'utf8');
-const names = log.split('\n').filter((line) => /0x[\da-f]{6}|7000\d{5}|USDT|payAddress/i.test(line));
+const names = log.split('\n').filter((line) => /0x[\da-f]{6}|\b700\d{6}\b|USDT|payAddress/i.test(line));
 check(`its log is ${log.split('\n').length} lines long and names nobody: no person, no address, no amount`, log.length > 1000 && !names.length, names[0] ?? '');
 check('nobody in this month has stumbled over the stage itself', !of('stumbled').length && !of('not landed').length && !of('did not start').length && !of('stand-in').length, [...of('stumbled'), ...of('not landed'), ...of('did not start'), ...of('stand-in')].slice(0, 2).map((n) => n.why).join(' | '));
 

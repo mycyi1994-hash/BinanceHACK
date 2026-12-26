@@ -661,8 +661,14 @@ const acts: Record<string, () => Promise<void>> = {
     // The first thing anybody meets here is what this is for: the bot warns, says why, and there is a way to be hidden.
     const [warns, week] = [await last(p), p.locator('#log .keys button', { hasText: /^Let a week pass$/ })];
     check('ordered: the bot warns, the line sends one to the button that is right below the warning, and no chip stands out against it', /If this were real money: Easy to link to you\. The money went in only 1 minute ago\./.test(warns) && (await guide()) === 'Too soon: press “Let a week pass”' && (await week.count()) === 1 && !(await offered()).length, `${warns} | ${await guide()}`);
+    // An answer comes in from where the chat is. In WebKit it went to its top each time and slid all the way down again, and a press on that way hit nothing.
+    const chatAt = (): Promise<number> => p.locator('#log').evaluate(async (e: Element) => { for (let at = NaN; at !== e.scrollTop; ) ((at = e.scrollTop), await new Promise((ok) => setTimeout(ok, 500))); return e.scrollTop; });
+    const before = await chatAt();
+    await p.evaluate("(() => { const log = document.getElementById('log'), look = () => ((window.__top = Math.min(window.__top ?? Infinity, log.scrollTop)), requestAnimationFrame(look)); look(); })()");
     await week.click();
     await until(async () => (await week.count()) === 0);
+    const [after, highest] = [await chatAt(), Math.round(await p.evaluate('window.__top'))];
+    check('an answer leaves the chat where it is, and does not throw it back to its top', before > 100 && highest >= Math.min(before, after) - 2, `${[before, highest, after].map(Math.round)}`);
     check('a week later: it is the same order, it is hard to link now, and the line says to approve it', /put in 7 days ago: Hard to link to you\./.test(await last(p)) && (await p.locator('#log .go').count()) === 1 && (await guide()) === 'Now press “Approve”' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
     await p.locator('#log .go').click();
     await p.locator('#slips > .twice').nth(1).waitFor();
