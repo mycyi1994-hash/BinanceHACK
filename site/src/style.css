@@ -200,7 +200,6 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .in-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; width: min(25.9rem, 100%); margin-bottom: 14px; }
 .own { flex: 1; overflow-wrap: break-word; font-size: .8824rem; line-height: var(--one); font-weight: 700; text-wrap: balance; }
 .in .seg.eyes { flex: 0 1 auto; background: var(--black); }
-.in .seg.eyes :focus-visible { border-radius: var(--r-full); }
 .in .seg.eyes button[aria-pressed='false'] { color: var(--on-glass-soft); }
 .in .seg.eyes[data-at='1']::before { background: var(--struck) padding-box, conic-gradient(var(--turned), var(--light)) border-box var(--black); }
 .real { margin-top: 12px; text-align: center; text-wrap: balance; }

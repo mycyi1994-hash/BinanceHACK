@@ -118,8 +118,10 @@ export const outcomeOf = (got: number, cost: number): string => dotted(signed(go
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '&lt;0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
-/** A figure at the right of a row, and how many signs it has, a Korean letter for one and a half: at the largest letters a long one is a little smaller, so that it stays in its row. */
-export const firm = (figure: string) => `<b style="--signs:${[...textOf(figure)].reduce((n, c) => n + (c > '\u1100' ? 1.5 : 1), 0)}">${figure}</b>`;
+/** About how wide a text is: how many signs it has, a Korean letter for one and a half. */
+export const signsOf = (text: string): number => [...text].reduce((n, c) => n + (c > '\u1100' ? 1.5 : 1), 0);
+/** A figure at the right of a row: at the largest letters a long one is a little smaller, so that it stays in its row. */
+export const firm = (figure: string) => `<b style="--signs:${signsOf(textOf(figure))}">${figure}</b>`;
 /** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `said`: what whoever listens hears of it instead. */
 export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; said?: string }) =>
   `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num">${firm(o.figure)}${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
@@ -203,11 +205,14 @@ export function grow(field: HTMLTextAreaElement): void {
  * apart. On the narrowest phone that still lets the text become twice as large, on all others larger than that.
  */
 const FEWEST = 9;
+/** How high a letter is at least, in pixels: whoever wants smaller text gets it, but the smallest words here do not fall below 11. */
+const LOWEST = 15.6;
 
 /**
  * People make the text of their phone larger, up to three times. What stands next to each other then has to stand
- * below each other, and the style sheet asks `data-text` whether it is time for that: `big` where fewer than 18 or so
- * letters fit on a line, `huge` below 14.
+ * below each other, and the style sheet asks `data-text` whether it is time for that: `big` where fewer than 20
+ * letters fit on a line, `huge` below 15 or so. Between them lie the sizes that phones really offer, on all widths from
+ * 320 to 430 pixels: Android 1.15, 1.3, 1.5, 1.8 and 2 times, the iPhone 1.12, 1.24, 1.35, 1.65 and up to 3.1 times.
  * A letter is measured for it, because in the web views of Android the phone's setting enlarges the letters and
  * nothing else: a length in em or rem stays as it was, so no query in the style sheet would ever notice.
  */
@@ -215,12 +220,13 @@ function sizeText(letter: HTMLElement): void {
   // As wide as the person has set a letter to be, and as high as it is drawn: not the same where only letters grow.
   const { width, height } = letter.getBoundingClientRect();
   const line = Math.min(window.innerWidth, 430);
-  const high = Math.min(height, line / FEWEST);
+  const high = Math.min(Math.max(height, LOWEST), line / FEWEST);
   const onALine = line / high;
   const root = document.documentElement;
-  root.style.fontSize = high < height ? `${(width * high) / height}px` : '';
-  if (onALine > 18.5) delete root.dataset.text;
-  else root.dataset.text = onALine > 14 ? 'big' : 'huge';
+  root.style.fontSize = high === height ? '' : `${(width * high) / height}px`;
+  // With text of the usual size a phone 320 pixels wide holds as few letters as a wider one with larger text. For that phone the style sheet has rules of its own, and all of it fits.
+  if (onALine > (high > 17.5 ? 20 : 18.5)) delete root.dataset.text;
+  else root.dataset.text = onALine > 15.5 ? 'big' : 'huge';
   root.style.setProperty('--em', `${high}px`);
   root.style.setProperty('--zoom', String(height / width));
 }

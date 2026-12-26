@@ -89,13 +89,15 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 /* 17 points, or whatever the person has set in the browser or, on an iPhone, for the whole phone.
    Every size of text is given in rem, so all of it follows. */
-html { background: var(--bg); font-size: 106.25%; }
+html { background: var(--bg); font-size: max(106.25%, 15.6px); }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 @supports (height: 100dvh) { :root { --vh: 100dvh; } }
 body {
   margin: 0; font: 500 1rem/var(--read) 'Nata Sans', var(--others), -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
-  color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  color: var(--ink); background: var(--bg); overflow-wrap: anywhere; text-wrap: pretty; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
+/* A Korean word is not parted. English has no need of this, and an iPhone would then break no line after a hyphen, but the word behind it. */
+:lang(ko) { word-break: keep-all; }
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; }
@@ -106,6 +108,8 @@ h1, h2, h3 { text-wrap: balance; }
 h1:focus, .sheet:focus { outline: none; }
 /* `--ring`: on a ground that stays the same in the dark, what stands out from that. */
 :focus-visible { outline: 3px solid var(--ring, var(--ink)); outline-offset: 2px; }
+/* It has the corners of what it goes around, and round ones where that has none. */
+:where(a, button, summary, select):focus-visible { border-radius: var(--r-word); }
 i { font-style: normal; }
 b { font-weight: 700; }
 svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) * var(--sign) / 17); fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -135,7 +139,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
 .seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: var(--r-full); }
-.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color var(--t-change); }
+.seg button { position: relative; border-radius: var(--r-full); min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color var(--t-change); }
 .seg button[aria-pressed='true'] { color: var(--ink); }
 .seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: var(--r-full); background: var(--card); transition: transform var(--t-change) var(--comes), background var(--t-change); }
 .seg[data-at='1']::before { transform: translateX(100%); }
@@ -182,7 +186,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .paper.naked :is(.cap, .kv > :first-child, .sub) { color: var(--on-naked-soft); }
 .paper.naked .open { background: none; padding: 0; margin: 0; }
 /* The same trade twice. What is only on one of the two pages looks out from behind the other. */
-.twice { --peek: calc(2.765rem * var(--zoom, 1)); position: relative; z-index: 1; display: grid; padding-bottom: var(--peek); }
+.twice { --peek: max(46px, 2.765rem * var(--zoom, 1)); position: relative; z-index: 1; display: grid; padding-bottom: var(--peek); }
 .twice > .paper { z-index: 1; grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 0; box-shadow: var(--lies); transition: transform var(--t-glass) var(--comes), translate var(--t-press) var(--quick); }
 /* Under a finger it comes out a little already. */
 .twice > .paper:has(> .apart:active) { translate: 0 6px; }

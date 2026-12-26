@@ -2756,7 +2756,10 @@ const acts: Record<string, () => Promise<void>> = {
       ['glued', '<p><b>Two</b><i style="padding-left:9px">USDT</i></p>', '<p style="display:flex;gap:9px"><b>Two</b><i>USDT</i></p>'],
       ['small', field('<div style="position:absolute;inset:0 0 70px"></div><div style="position:absolute;inset:70px 0 0"></div>'), field('<button style="position:absolute;right:0;bottom:0;width:120px;height:50px">Ok</button>')],
     ];
-    if (inChromium) pairs.push(['mute', '<button style="width:90px;height:50px;opacity:1">Press</button>', '<button style="width:90px;height:50px">Press</button>']);
+    if (inChromium) pairs.push(
+      ['mute', '<button style="width:90px;height:50px;opacity:1">Press</button>', '<button style="width:90px;height:50px">Press</button>'],
+      ['ring', '<a href="#there" style="display:block;width:90px;height:50px">Press</a>', '<a href="#there" style="display:block;width:90px;height:50px;border-radius:8px">Press</a>'],
+    );
     const told: string[] = [];
     for (const [, ...both] of pairs)
       for (const html of both) {
@@ -2767,21 +2770,29 @@ const acts: Record<string, () => Promise<void>> = {
     check('and it tells what is wrong from what only looks like it', told.join() === pairs.map(([kind]) => `${kind},nothing`).join(), told.join());
   },
 
-  async 'larger text: every screen again'() {
-    // A third larger, twice as large, and as large as an iPhone can make it.
-    await Promise.all([everyScreen('large', { text: 1.35 }), everyScreen('huge', { lang: 'en', text: 2 }), everyScreen('largest', { text: 3.1 })]);
-    // The same on narrower phones. Whoever needs large letters often makes everything larger, and then a small iPhone is 320 pixels wide.
-    const narrow = { width: 320, height: 568 };
-    await Promise.all([everyScreen('large-360', { lang: 'en', text: 1.35, width: 360, height: 740 }), everyScreen('large-320', { ...narrow, text: 1.35 }), everyScreen('largest-320', { ...narrow, lang: 'en', text: 3.1 })]);
+  // Each phone has steps for its letters, and the screens are looked at in those: where they change their order, and where they hold the least.
+  async 'larger text: every screen, in the steps of an Android phone'() {
+    const android = { width: 360, height: 740 };
+    await Promise.all(([[1.15, 'en'], [1.3, 'ko'], [1.5, 'en'], [2, 'ko']] as const).map(([text, lang]) => everyScreen(`android-${text}`, { ...android, lang, text })));
+  },
+  async 'larger text: every screen, in the steps of an iPhone'() {
+    await Promise.all(([[1.353, 'ko'], [1.941, 'en'], [3.118, 'ko']] as const).map(([text, lang]) => everyScreen(`iphone-${text}`, { lang, text })));
+    // Whoever needs large letters often makes everything larger, too, and then a small iPhone is 320 pixels wide.
+    await Promise.all(([[0.824, 'ko'], [1.235, 'en'], [3.118, 'en']] as const).map(([text, lang]) => everyScreen(`small-iphone-${text}`, { width: 320, height: 568, lang, text })));
+  },
+  async 'every screen: on a phone that lies on its side'() {
+    await everyScreen('sideways', { width: 844, height: 390 });
+  },
 
+  async 'larger text: what has to stay as it is'() {
     // On an ordinary phone, with letters twice as large, what one does next is still in the window.
     const seen: string[] = [];
     const inWindow = async (p: any, what: string) => {
       const below = await p.locator(what).first().evaluate((e: Element) => (scrollTo(0, 0), Math.round(e.getBoundingClientRect().bottom - innerHeight)));
       if (below > 0) seen.push(`${what} ${below} px below`);
     };
-    for (const lang of ['ko', 'en'] as const) {
-      const [empty, full] = [await stage.phone(newOne({ holds: [], past: [] }), { lang, text: 2 }), await stage.phone(newOne(), { lang, text: 2 })];
+    for (const look of [{ lang: 'ko', text: 2 }, { lang: 'en', text: 2 }, { lang: 'ko', text: 1.5, width: 360, height: 740 }, { lang: 'en', text: 1.5, width: 360, height: 740 }] as const) {
+      const [empty, full] = [await stage.phone(newOne({ holds: [], past: [] }), look), await stage.phone(newOne(), look)];
       await open(empty);
       await empty.locator('.empty .pill').first().waitFor();
       await inWindow(empty, '.empty .pill');
@@ -2797,7 +2808,7 @@ const acts: Record<string, () => Promise<void>> = {
         await inWindow(full, '#see');
       }
     }
-    check('letters twice as large: the button for the next step is in the window, in an empty account and below the number pad, whatever it says', !seen.length, seen.join(', '));
+    check('letters twice as large, or half as large again on a narrow phone: the button for the next step is in the window, in an empty account and below the number pad, whatever it says', !seen.length, seen.join(', '));
 
     // The web view of an Android phone draws every letter larger, and leaves all lengths as they are.
     const p = await stage.phone(newOne(), { lang: 'en' });

@@ -9,7 +9,7 @@ import type { Page } from './nav';
 import { type Balances, type Wanted, isTied } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
-import { bound, coin, esc, fit, heldInRow, icon, label, owned, pill, sentences, side } from './ui';
+import { bound, coin, esc, fit, heldInRow, icon, label, owned, pill, sentences, side, signsOf } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -228,12 +228,14 @@ export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: {
   // The coin itself stands right below. Whoever listens hears it here.
   const says = later ? t().home.free : t().trade.have;
   const all = `<button id="have" class="link have num"${have ? ` aria-label="${esc(says(textOf(owned(numberOf(have, token), token.symbol))))}"` : ' disabled'}>${have ? says(heldInRow(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
+  // How many amounts there are to choose from, how many stand in the first of two rows, and how wide the widest is.
+  const chips = `--n:${quick.length};--half:${Math.ceil(quick.length / 2)};--signs:${Math.max(...quick.map((q) => signsOf(q.text)))}`;
   // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
   const below = o.get ? '' : `<p id="about" class="worth num${token.symbol === CASH_SYMBOL ? ' gone' : ''}"></p>`;
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>
     <p id="tip" class="said center" aria-live="polite"></p>
     <p id="hint" class="quiet" aria-live="assertive" aria-atomic="true"></p><p id="typed" class="quiet" aria-live="polite" aria-atomic="true"></p>
-    <div class="chips" id="chips" role="group" aria-label="${o.title}">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
+    <div class="chips" id="chips" style="${chips}" role="group" aria-label="${o.title}">${quick.map((q) => `<button class="chip num" data-n="${q.n}" aria-pressed="false">${q.text}</button>`).join('')}</div>
     ${keypadHtml()}<div class="foot">${have || later ? pill('see', o.next, 'main', true) : pill('add', o.nothing.act)}</div>`;
 }
 

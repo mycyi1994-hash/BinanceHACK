@@ -322,7 +322,7 @@ function standing(a: Account, marks: Mark[] | undefined, later = ''): string {
   const places = placesNow(a, marks);
   if (!places.length) return '';
   // Nobody has counted the others for this person, and only their number could tell. A press does it. Empty columns would look like "not hidden at all".
-  if (!marks && !later && places[0]!.level !== 'easy') return card(`<b>${w.countThem}</b>${icon('chev', 18)}`, ' ask');
+  if (!marks && !later && places[0]!.level !== 'easy') return card(`<b>${w.countThem}</b>${icon('chev', 18)}`, ' unasked');
   const { hard, possible } = reachOf(places);
   const level = hard ? 'hard' : possible ? 'possible' : 'easy';
   const next = nextOf(places);

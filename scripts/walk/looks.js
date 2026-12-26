@@ -337,6 +337,9 @@
     if (!el.matches(':focus-visible')) continue;
     const s = getComputedStyle(el), out = parseFloat(s.outlineOffset) + parseFloat(s.outlineWidth);
     if (s.outlineStyle === 'none') { found.add(`ring: none around ${name(el)}`); continue; }
+    // It takes the shape of what it goes around. What has no ground of its own, and is no link within a text, gets round corners like everything here.
+    const bare = s.backgroundColor === 'rgba(0, 0, 0, 0)' && s.backgroundImage === 'none';
+    if (bare && s.display !== 'inline' && parseFloat(s.borderTopLeftRadius) === 0) found.add(`ring: with sharp corners around ${name(el)}`);
     const windows = [];
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') windows.push(a);
     // On how many sides it ends too early: at the edge of a box around it, or under what stays at the upper or lower edge.

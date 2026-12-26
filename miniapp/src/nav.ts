@@ -244,10 +244,12 @@ export function readOut(title: HTMLElement | null): void {
  */
 function keepClear(scrolls: HTMLElement, stays: HTMLElement | null, edge: 'top' | 'bottom'): void {
   if (!stays) return;
-  new ResizeObserver(() => {
+  const seen = new ResizeObserver(() => {
     const covers = getComputedStyle(stays).position === 'sticky' ? stays.offsetHeight + 6 : 0;
     scrolls.style.setProperty(`scroll-padding-${edge}`, covers ? `calc(${covers}px + ${scrolls === document.documentElement ? 'var(--inset)' : '0px'})` : '');
-  }).observe(stays);
+  });
+  // In a low window it no longer stays, and may be as high as before.
+  for (const box of [stays, scrolls]) seen.observe(box);
 }
 
 /**
@@ -517,7 +519,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   root.querySelector('.shade')!.addEventListener('click', () => close());
   pullable(root.querySelector<HTMLElement>('.grab')!, box, close);
   const inner = root.querySelector<HTMLElement>('.inner')!;
-  keepClear(inner, inner.querySelector('.stays'), 'top');
+  keepClear(inner, inner.querySelector('.stays, :scope > h2:first-child'), 'top');
   keepClear(inner, inner.querySelector('.foot.stick'), 'bottom');
   box.focus({ preventScroll: true });
   follow();

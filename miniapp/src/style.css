@@ -104,7 +104,7 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 .card > .said + * { margin-top: 8px; }
 
 /* The figures get what they need first, and the text next to them the rest. Where a long name and a long figure cannot stand side by side, the figures go below. */
-.coin { --in: 72px; overflow-wrap: break-word; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 68px; padding-block: 11px; }
+.coin { --in: 72px; overflow-wrap: break-word; word-break: keep-all; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 68px; padding-block: 11px; }
 .coin > :nth-child(2) { flex: 1 1 min-content; }
 .coin .sub { display: block; font-size: .8235rem; line-height: var(--read); }
 /* Two things on the small line: next to each other where there is room, else below each other. */
@@ -293,8 +293,8 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 #hidden:not(:empty) { margin-top: 12px; }
 .stand { position: relative; display: block; width: 100%; padding: 14px 44px 14px 16px; }
 /* Where nothing was counted yet it only asks. */
-.stand.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-top: 0; padding-right: 16px; }
-.stand.ask > svg { position: static; flex: none; }
+.stand.unasked { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-top: 0; padding-right: 16px; }
+.stand.unasked > svg { position: static; flex: none; }
 .stand .name, .stand small { color: var(--grey); font-size: .8235rem; line-height: var(--read); }
 /* Half way down the two lines that it belongs to, as in every other row. */
 .stand > svg { position: absolute; right: 16px; top: calc(14px + .7 * (.8235rem + .9412rem) - 12 * var(--sign) / 17); color: var(--faint); }
@@ -505,6 +505,8 @@ button.short:active::after { background: color-mix(in srgb, var(--white) 10%, tr
 .words ol[aria-hidden] { visibility: hidden; }
 .words .veil { position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; border-radius: var(--r-card); border: 2px solid transparent; background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; color: var(--on-glass); text-align: center; font-weight: 700; }
 /* Pressed, the glass slides off, as it does everywhere else. */
+/* It can be higher than the window, and its ring with it. */
+.words .veil:focus-visible { --ring: var(--on-glass); outline-offset: -8px; }
 .words .veil.off { pointer-events: none; animation: unveil var(--t-glass) var(--shuts) both; }
 @keyframes unveil { from { clip-path: inset(0 0 0 0 round var(--r-card)); } to { clip-path: inset(0 0 0 100% round var(--r-card)); } }
 /* The answers lie where the thumb is, the question where the eye begins. */
@@ -609,7 +611,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root:has(> body > .over:not(.leaving)) { overflow: hidden; padding-right: var(--bar); }
 .shade { position: absolute; inset: 0; background: var(--shade); animation: fade var(--t-change) both; }
 .sheet { --ground: var(--raised); --card: var(--card-up); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--room) - var(--above)); overflow: hidden; background: var(--ground); border-radius: var(--r-carry) var(--r-carry) 0 0; animation: rise var(--t-travel) var(--comes) both; transition: translate var(--t-change) var(--quick); }
-.sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
+.sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 28px 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
 /* As high as it may be, see above. */
 .sheet.tall { height: var(--vh); }
 .sheet .stays { position: sticky; top: -6px; z-index: 1; margin: -6px calc(var(--side) * -1) 0; padding: 6px var(--side) 0; background: var(--ground); }
@@ -765,6 +767,11 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text] .head > :last-child:not(h2) { flex: 0 1 auto; }
 :root[data-text] .ribbon span { flex: 1 1 auto; }
 :root[data-text] .chips > * { flex-basis: calc(50% - 8px); }
+/* The amounts to choose from stand on one line as long as that has room for all of them, each as wide as the widest. Otherwise in two rows, and never one of them alone. */
+:root[data-text] #chips > * {
+  padding-inline: 8px;
+  flex-basis: max((100% + 8px) / var(--n) - 9px, min((100% + 8px) / var(--half) - 9px, (var(--n) * (var(--signs) * .59rem * var(--zoom, 1) + 24px) - 8px - 100%) * 999));
+}
 :root[data-text] .picks { grid-template-columns: 1fr 1fr; }
 :root[data-text] .choices { display: flex; flex-wrap: wrap; }
 :root[data-text] .choices > * { flex: 1 1 calc(50% - 8px); min-width: max-content; }
@@ -795,12 +802,12 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 /* The question, the field and the shelves would take more than half of the window from the list. They go up with it, and the field does not pass below the cross. */
 :root[data-text='huge'] .sheet .stays { position: relative; top: auto; }
 :root[data-text='huge'] .stays .find { margin-right: 46px; }
+/* Where nothing stays at the upper edge of a sheet, a finger there presses what was scrolled to it, and does not pull. */
+:root[data-text] .grab { height: 22px; }
 :root[data-text='huge'] .foot.two { grid-template-columns: 1fr; }
 :root[data-text='huge'] .words ol { grid-template-rows: repeat(24, auto); grid-template-columns: auto; justify-content: start; }
 /* What lies over them says what it is for, in the window and not far below it. */
-:root[data-text='huge'] .words:has(ol[aria-hidden]) { height: 340px; overflow: hidden; }
-:root[data-text='huge'] .words .veil { --ring: var(--on-glass); }
-:root[data-text='huge'] .words .veil:focus-visible { outline-offset: -8px; }
+:root[data-text] .words:has(ol[aria-hidden]) { height: 340px; overflow: hidden; }
 :root[data-text='huge'] .top:has(.brand) { display: flex; flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] .slogan { text-wrap: balance; }
 :root[data-text='huge'] .picks { grid-template-columns: 1fr; }
@@ -836,10 +843,11 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] .line { padding-inline: 12px; }
 :root[data-text='huge'] .line li { padding-left: calc(8px + var(--dot)); }
 :root[data-text='huge'] .seg::before { inset: 4px 4px 50%; border-radius: var(--r-card); }
+:root[data-text='huge'] .seg button { border-radius: var(--r-card); }
 :root[data-text='huge'] .seg[data-at='1']::before { transform: translateY(100%); }
 /* These two words are short, and the height is needed for the keys and the button below them. */
 :root[data-text='huge'] #side { grid-template-columns: 1fr 1fr; border-radius: var(--r-full); }
-:root[data-text='huge'] #side button { padding-inline: 12px; font-size: min(.8824rem, 8vw / var(--zoom, 1)); }
+:root[data-text='huge'] #side button { padding-inline: 12px; border-radius: var(--r-full); font-size: min(.8824rem, 8vw / var(--zoom, 1)); }
 :root[data-text='huge'] #side::before { inset: 4px 50% 4px 4px; border-radius: var(--r-full); }
 :root[data-text='huge'] #side[data-at='1']::before { transform: translateX(100%); }
 :root[data-text='huge'] .keys button { height: clamp(44px, 6.4vh, 54px); }
@@ -849,7 +857,11 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 @media (max-width: 350px) { :root[data-text='huge'] .sheet h2 { font-size: min(calc(22px + .8 * var(--more)), 10.6vw / var(--zoom, 1)); } }
 
 /* In a window as low as at 400 % zoom, or on a phone held sideways, what stays in sight would leave no room for the rest. */
-@media (max-height: 420px) { .foot.stick, .foot.stick.whole, .sheet .stays { position: static; } }
+@media (max-height: 420px) {
+  .foot.stick, .foot.stick.whole, .sheet .stays, :root:not([data-text]) .sheet .inner > h2:first-child { position: static; }
+  .stays .find { margin-right: 46px; }
+  .grab { height: 22px; }
+}
 /* Where the system puts its own colours over everything, see marks.css. Grounds and shadows are not to be seen there. */
 @media (forced-colors: active) {
   .chip, .act, .leg, .field, .find, .sheet, .switch, #toast { border: 1px solid; }

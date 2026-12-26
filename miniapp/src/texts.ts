@@ -23,7 +23,7 @@ const en = {
     openTrade: 'Coin, amount, time', openSent: 'Amount, time, address', openHidden: 'Only the time' },
 
   welcome: {
-    head: 'Everyone sees<br>the trade.<br>Not <span class="mine secret">who</span> made it.',
+    head: 'Everyone sees<br>the trade.<br>Not <span class="mine secret">who</span> <span class="one">made it.</span>',
     sub: 'An address gets followed and copied. Trades here carry none.',
     open: 'Open an account', tryIt: 'Try it with pretend money', haveWords: 'Restore with 24 words',
     blockedSub: 'Real money does not work from here. Pretend money does: the same screens, the real prices.', anyway: 'Open an account anyway',
