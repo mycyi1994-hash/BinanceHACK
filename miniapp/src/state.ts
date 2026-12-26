@@ -37,7 +37,7 @@ export interface Me {
  * its key, and Telegram can bring it back. `silent`: the place for keys does not answer.
  * `notLoaded`: the key is there, but the calculating part of the app is not.
  */
-export type Missing = 'asleep' | 'silent' | 'notLoaded';
+type Missing = 'asleep' | 'silent' | 'notLoaded';
 
 export const state = {
   lang: 'en' as Lang,

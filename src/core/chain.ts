@@ -55,7 +55,7 @@ export async function depositState(owner: Hex, token: Hex): Promise<DepositState
 const AT_ONCE = 500;
 const READS = parseAbi(['function getCurrentBlockTimestamp() view returns (uint256)', 'function balanceOf(address) view returns (uint256)']);
 
-export interface Lying {
+interface Lying {
   /** The time on the chain for which this holds. */
   at: number;
   /** Token units, one number per address. */

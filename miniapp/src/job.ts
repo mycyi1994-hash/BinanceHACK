@@ -28,7 +28,7 @@ export type What =
   | { kind: 'add'; amount: Leg; permission?: boolean }
   | { kind: 'send'; sent: Leg; to: Destination };
 
-export type End = { ok: true; at: number; seconds?: number; hash?: string } | { ok: false; error: unknown; pending: boolean };
+type End = { ok: true; at: number; seconds?: number; hash?: string } | { ok: false; error: unknown; pending: boolean };
 
 /** A money step that is about to begin. */
 export interface Task {
@@ -282,7 +282,7 @@ function finish(j: Job, end: End, shown = false): void {
   // A screen that shows this step has taken it from here. If there was none, say it in one line;
   // what did not end well stays on the home screen until it was looked at.
   if (watchers.size === 0) {
-    toast(end.ok ? `${icon('check', 18, 3)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what, end.error));
+    toast(end.ok ? `${icon('check', 18, true)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what, end.error));
     if (end.ok) clearJob();
   }
 }

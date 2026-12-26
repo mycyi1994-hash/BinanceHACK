@@ -5,6 +5,7 @@ import { ROUND_AMOUNTS, asTyped } from '../core/hiding.js';
 import type { Line, Wish } from '../core/orders.js';
 import { type LineHit, lineHits, recovered } from '../core/rules.js';
 import { type Every, type Later, type Plan, type PlanTime, type PriceAlert, SPREAD_MS, alertsReached, asksAt, dayIn, nextDue } from '../core/schedule.js';
+import { cap } from '../core/shared-words.js';
 import { planButton } from './choosing.js';
 import { type Desk, GAP_MS, markOf } from './desk.js';
 import type { Offer, Ordering } from './ordering.js';
@@ -311,7 +312,7 @@ export function standing(desk: Desk, { cardOf, isOnItsWay, makeBuy }: Ordering, 
     const choice = (every: Every): Button[] => {
       const time = firstTime(u, every);
       const text = w.when(time);
-      return [{ text: text[0].toUpperCase() + text.slice(1), data: planButton(token.symbol, spend, time, markOf(practice)) }];
+      return [{ text: cap(text), data: planButton(token.symbol, spend, time, markOf(practice)) }];
     };
     return {
       text: bookTag(u, practice) + w.pickPlanEvery(coin(u, token.symbol), Number(spend)),

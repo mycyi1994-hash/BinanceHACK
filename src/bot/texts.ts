@@ -14,7 +14,7 @@ import { type Lang, datesIn } from '../core/lang.js';
 import { REPORT, SOURCE } from '../core/places.js';
 import type { Topic } from '../core/questions.js';
 import type { Later, PlanTime } from '../core/schedule.js';
-import { DAYS_EN, DAYS_KO, SHARED, cap, countOf, ordinal, stepsEn } from '../core/shared-words.js';
+import { DAYS_EN, DAYS_KO, SHARED, cap, countOf, ordinal, stepsEn, uncap } from '../core/shared-words.js';
 import { ORDER_LIFETIME_MS } from './records.js';
 import { widthOf } from './reply.js';
 
@@ -78,7 +78,7 @@ const TRY: Record<Lang, string> = {
 };
 
 /** What was given in a trade, and what came back. */
-export interface RecordLine {
+interface RecordLine {
   paid: string;
   got: string;
 }
@@ -402,7 +402,7 @@ const en = {
   eye: {
     ...SHARED.en.eye,
     /** Below "Trader: hidden", where a trade that is done can be linked all the same. */
-    but: (answer: string) => `Even so: ${answer[0].toLowerCase()}${answer.slice(1)}`,
+    but: (answer: string) => `Even so: ${uncap(answer)}`,
     title: '👁️ <b>What others see</b>',
     nothing: 'Nothing about you is public yet.',
     /** `records`: how many hidden records of others the answer rests on. */
@@ -488,7 +488,7 @@ const en = {
   planLine: (c: Coin, n: number, when: string) => `${c.emoji} ${USDT(n)} of ${esc(coinLabel(c))}, ${when}`,
   /** The same on a button. */
   planShort: (c: Coin, n: number, p: PlanTime) =>
-    `${onButton(c)} ${USDT(n)}, ${p.every === 'day' ? 'daily' : p.every === 'week' ? DAYS_EN[p.weekday ?? 1].slice(0, 3) : ordinal(p.monthday ?? 1)} ${pad(p.hour)}:${pad(p.minute)}`,
+    `${onButton(c)} ${USDT(n)}, ${p.every === 'day' ? 'daily' : p.every === 'week' ? (DAYS_EN[p.weekday ?? 1] ?? '').slice(0, 3) : ordinal(p.monthday ?? 1)} ${pad(p.hour)}:${pad(p.minute)}`,
   /** `zone`: the name of the person's own time zone, once their phone has told it. */
   planSet: (line: string, next: string, zone: string | undefined, note: string) =>
     `🗓️ <b>I will ask you when it is time</b>\n\n${line}\nFirst time: ${next}${zone ? ` (${esc(zone)})` : ''}, or up to an hour later.${note}\n\nEvery buy still needs your approval.\n\n👁️ The same amount at the same time, again and again, can be recognised as one person’s. So I ask at another minute each time. Change the amount now and then, too.`,

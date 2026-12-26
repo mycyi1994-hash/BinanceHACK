@@ -6,10 +6,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 afterEach(() => vi.unstubAllGlobals());
 
 /** Telegram's own script, as the app of this kind and age brings it. */
-async function inside(app: object): Promise<typeof import('../miniapp/src/telegram.js')> {
+async function inside(app: object, around: object = {}): Promise<typeof import('../miniapp/src/telegram.js')> {
   vi.resetModules();
   const WebApp = { initData: 'user=1', platform: 'ios', showScanQrPopup: () => undefined, isVersionAtLeast: () => true, ...app };
-  vi.stubGlobal('window', { external: {}, Telegram: { WebApp } });
+  vi.stubGlobal('window', { external: {}, Telegram: { WebApp }, ...around });
   vi.stubGlobal('location', { hash: SIGNED, search: '' });
   vi.stubGlobal('document', { querySelector: () => null });
   return import('../miniapp/src/telegram.js');
@@ -43,6 +43,14 @@ describe('the places that Telegram has for a key', () => {
     expect(await places({ ...asNewAs(8), SecureStorage, DeviceStorage })).toEqual([]);
     // Its script lies in the page, but nobody has opened that inside Telegram.
     expect(await places({ ...asNewAs(9), initData: '', SecureStorage, DeviceStorage })).toEqual([]);
+  });
+});
+
+describe('Telegram in a browser', () => {
+  it('is told apart from its app: what such a page keeps is gone with the browser, and people are to know that', async () => {
+    const frame = (inFrame: boolean) => { const self = {}; return { self, top: inFrame ? {} : self }; };
+    const is = async (app: object, inFrame: boolean) => (await inside(app, frame(inFrame))).inBrowserTelegram;
+    expect([await is({}, true), await is({}, false), await is({ initData: '' }, true)]).toEqual([true, false, false]);
   });
 });
 

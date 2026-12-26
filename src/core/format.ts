@@ -10,7 +10,7 @@ export const randomName = (bytes: number): string => hexOf(crypto.getRandomValue
 const trim = (s: string) => s.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
 /** Sets the thousands apart: "1234.5" becomes "1,234.5", and "1234.", which somebody is still typing, "1,234.". */
 export const commas = (s: string): string => {
-  const [whole, frac] = s.split('.');
+  const [whole = '', frac] = s.split('.');
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (frac === undefined ? '' : `.${frac}`);
 };
 
@@ -79,4 +79,4 @@ export const EXAMPLE_TRADE = { paid: '3 USDT', got: '742,500 PEPE' };
 /** All of it, in groups of four. The first and the last one are what the short form shows. */
 export const inGroups = (a: string): string[] => a.match(/^0x.{4}|.{1,4}/g) ?? [];
 /** The way back: an address that was copied in groups, or that a mail has broken in two. Signs that nobody sees go as well. */
-export const inOnePiece = (text: string): string => text.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '');
+export const inOnePiece = (text: string): string => text.replace(/[\s\u200B-\u200D\u2060]/g, '');

@@ -55,7 +55,7 @@ export const stopTheClocks = (start: number) => {
     constructor(...a: any[]) {
       super(...((a.length ? a : [now]) as [number]));
     }
-    static now = () => now;
+    static override now = () => now;
   }
   Object.assign(window, {
     Date: Held,

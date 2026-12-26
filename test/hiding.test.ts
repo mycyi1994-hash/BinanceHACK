@@ -63,6 +63,8 @@ describe('what ties two steps together', () => {
     expect(restTie({ amount: 62.69, cash: 62.69 }, -3, 1)).toBeUndefined();
     // A round sum with the fee on top, and a number of a coin that somebody could have typed.
     expect(restTie({ amount: 60.055, cash: 60.055, withFee: true }, 60.1, 1)).toBeUndefined();
+    // Without a word of a fee it is not 60 and a fee, but the odd number that was left.
+    expect(restTie({ amount: 60.055, cash: 60.055 }, 60.1, 1)).toEqual({ level: 'easy', clue: 'number', part: 'rest' });
     expect(restTie({ amount: 1_100_000, cash: 10, coin: true }, 1_100_000, 1)).toBeUndefined();
     expect(restTie({ amount: 1_188_781, cash: 10, coin: true }, 1_188_781, 1)).toEqual({ level: 'easy', clue: 'number', part: 'rest' });
   });

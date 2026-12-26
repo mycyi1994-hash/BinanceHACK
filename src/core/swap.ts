@@ -19,7 +19,7 @@ import type { ChainSettings, TokenInfo } from './config.js';
 import { choosePieces, mostPieces } from './pieces.js';
 import type { Draft } from './request.js';
 
-export interface SwapPlan {
+interface SwapPlan {
   chain: ChainSettings;
   sell: TokenInfo;
   buy: TokenInfo;

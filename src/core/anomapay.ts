@@ -56,7 +56,7 @@ export interface SwapQuote {
 
 export interface TransactionResult {
   /** On the way: pending, validating, proofGeneration, broadcast. At the end: completed or failed. */
-  status: 'pending' | 'validating' | 'proofGeneration' | 'broadcast' | 'completed' | 'failed' | string;
+  status: string;
   transactionHash?: string;
   error?: string;
 }
@@ -70,7 +70,7 @@ export interface IndexedRecord {
 }
 
 /** A record that was spent: its nullifier (`tag`), the transaction that spent it, and when (seconds). */
-export interface SpentRecord {
+interface SpentRecord {
   tag: string;
   transaction_hash?: string;
   timestamp?: number;

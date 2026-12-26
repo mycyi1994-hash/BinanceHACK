@@ -218,7 +218,7 @@ export class Engine {
     if (!isLost(intent) || !understand || u.askClaude === false || !this.desk.ready(u) || !mayBeShown(text)) return undefined;
     if (!u.askClaude) {
       this.unread.note(u.id, text);
-      return [this.menus.offerClaude(u, (await this.answer(u, text, intent))[0])];
+      return (await this.answer(u, text, intent)).slice(0, 1).map((first) => this.menus.offerClaude(u, first));
     }
     if (!this.helper.one.take(u.id) || !this.helper.all.take('all')) return undefined;
     const read = await understand(text).catch(() => null);
@@ -234,7 +234,8 @@ export class Engine {
     this.desk.store.update(u.id, (x) => (x.askClaude = wish !== 'off'));
     if (!text) return this.menus.claudeSet(u, wish);
     const intent = this.read(text);
-    return ((await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent)))[0];
+    const [first] = (await this.askHelper(u, text, intent)) ?? (await this.answer(u, text, intent));
+    return first ?? this.home(u);
   }
 
   private async answer(u: UserRecord, text: string, intent: Intent): Promise<Reply[]> {
@@ -326,9 +327,9 @@ export class Engine {
         if (!token) return this.choose.pickCoin(u, { ...wish, purpose });
         return spend ? (await this.orders.makeBuy(u, token, Number(spend), practice, wish.bare)).reply : this.choose.pickAmount(u, token, wish.many);
       case 'sell': {
-        const held = this.desk.money(u, practice).positions;
+        const [held, more] = this.desk.money(u, practice).positions;
         // "Sell half": with one coin there, no need to ask which.
-        const what = token ?? (fraction && held.length === 1 ? this.desk.tokenOf(held[0].symbol) : undefined);
+        const what = token ?? (fraction && held && !more ? this.desk.tokenOf(held.symbol) : undefined);
         if (!what) return this.choose.pickHolding(u, fraction);
         return fraction ? (await this.orders.makeSell(u, what, fraction, practice)).reply : this.choose.pickShare(u, what, wish);
       }
@@ -349,7 +350,7 @@ export class Engine {
 
   private async press(u: UserRecord, data: string): Promise<Reply> {
     const w = this.desk.words(u);
-    const [action, a, b, c, d, e] = data.slice(data.startsWith(BELOW) ? BELOW.length : 0).split(':');
+    const [action, a = '', b = '', c, d, e] = data.slice(data.startsWith(BELOW) ? BELOW.length : 0).split(':');
     switch (action) {
       case 'menu':
         return this.desk.ready(u) ? this.menus.menu(u) : this.menus.welcome(u);
@@ -404,7 +405,7 @@ export class Engine {
       case 'wd':
         return this.menus.withdraw(u);
       case 'pick':
-        if (a === 'buy' || a === 'alert' || a === 'plan') return this.choose.pickCoin(u, { purpose: a, shelf: b as Shelf | undefined, spend: more, time: timeOf(d) });
+        if (a === 'buy' || a === 'alert' || a === 'plan') return this.choose.pickCoin(u, { purpose: a, shelf: (b || undefined) as Shelf | undefined, spend: more, time: timeOf(d) });
         break;
       case 'buy': {
         const practice = bookOf(d);

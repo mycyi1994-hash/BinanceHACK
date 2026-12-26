@@ -285,6 +285,10 @@ describe('what is never made into an order', () => {
     expect(far.text).toContain('far away from the price now');
     await press(far.buttons![0][0].data!);
     expect(store.user(ME).alerts!.at(-1)).toMatchObject({ symbol: 'WBNB', when: 'below', price: 3, then: { side: 'buy', amount: 10 }, practice: true });
+    // Whoever sells at a price takes a higher one as well.
+    expect(said(await say(`sell half my bnb at ${Math.round(px * 1.3)}`))).toContain('BNB above');
+    expect(said(await say(`sell half my bnb at ${Math.round(px * 0.7)}`))).toContain('is already there');
+    store.update(ME, (u) => (u.alerts = u.alerts!.slice(0, 2)));
     // More than a buy may spend is said now, and not only when it is too late to change that.
     expect(said(await say(`buy $500 bnb at ${Math.round(px * 0.8)}`))).toContain('Your limit is 100 USDT per buy, and this one is 500 USDT.');
     expect(store.user(ME).alerts).toHaveLength(2);
@@ -689,6 +693,42 @@ describe('the optional helper', () => {
     const failing = await talk({ understand: async () => { throw new Error('down'); } });
     await failing.press('claude:on');
     expect(said(await failing.say(FROG))).toMatch(/is not on AnomaPay’s list[\s\S]*That did not help/);
+  });
+
+  it('is not needed for an answer either when somebody says yes to it and has used up their questions for today', async () => {
+    const { heard, understand } = helped(() => null);
+    const { say, press } = await talk({ understand });
+    await press('claude:on');
+    for (let i = 0; i < 15; i++) await say(`hmm ${'z'.repeat(i + 1)}`);
+    expect(heard).toHaveLength(15);
+    // Everything is forgotten but how often they have asked. So they are asked for their yes once more.
+    await press('forget:yes');
+    await press('practice:on');
+    expect(said(await say(FROG))).toContain('May I ask Claude');
+    const answer = await press('claude:now');
+    expect([heard.length, said(answer)]).toEqual([15, expect.stringContaining('is not on AnomaPay’s list')]);
+  });
+});
+
+describe('a bot without a phone app', () => {
+  it('has no button in its menu that leads to one', async () => {
+    const { say } = await talk();
+    const [menu] = await say('menu');
+    expect(said([menu])).toContain('Practice');
+    expect(menu.buttons!.flat().filter((b) => !b.data)).toEqual([]);
+  });
+});
+
+describe('the ten minutes of an order', () => {
+  it('last to their very end, and not one moment longer', async () => {
+    const { say, press, wait } = await talk();
+    const approvedAfter = async (ms: number) => {
+      const card = await say('buy 10 pepe');
+      wait(ms);
+      return said(await press(keys(card)[0]));
+    };
+    expect(await approvedAfter(ORDER_LIFETIME_MS)).toContain('Your purchase is done');
+    expect(await approvedAfter(ORDER_LIFETIME_MS + 1)).toContain('The 10 minutes are over');
   });
 });
 

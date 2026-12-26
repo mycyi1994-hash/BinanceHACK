@@ -97,8 +97,8 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
       <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers are played by <span class="whole">stand-ins</span> here, so no money moves. With real money, the app has made one deposit and one trade on BNB Chain. Left out: four digits that connect the app to the chat, and writing down 24 words.</p>
       <div id="phone">
-        <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20, 2.4)}</button></form></div>
-        <div class="mini" id="mini"><div class="mini-top"><span>${icon('x', 20)}</span><b>${icon('lock', 15, 2.6)}AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
+        <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20)}</button></form></div>
+        <div class="mini" id="mini"><div class="mini-top"><span>${icon('x', 20)}</span><b>${icon('lock', 15)}AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
       </div>`,
   },
   crowd: {

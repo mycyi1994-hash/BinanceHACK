@@ -18,6 +18,19 @@ const coin = (chain: ChainSettings, symbol: string) => findToken(chain, symbol)!
 const OTHER = `0x${'66'.repeat(20)}`;
 
 describe('what AnomaPay says about its coins and contracts', () => {
+  it('is no news as long as nothing is wrong: whoever runs the bot hears of the end only of what they have heard of', async () => {
+    const heard: string[] = [];
+    let says: () => Answer = () => answer(() => 0);
+    const renew = renewal({ ...known }, async () => says(), (what) => heard.push(`wrong: ${what}`), { over: (what) => heard.push(`over: ${what}`) });
+    await renew();
+    expect(heard).toEqual([]);
+    says = () => { throw new Error('nobody there'); };
+    for (let i = 0; i < 2; i++) await renew();
+    says = () => answer(() => 0);
+    for (let i = 0; i < 2; i++) await renew();
+    expect(heard).toEqual([expect.stringMatching(/^wrong: /), heard[0].replace('wrong', 'over')]);
+  });
+
   it('is taken as it is when nothing has changed', () => {
     const now = checkedSettings(answer(() => 0));
     expect(now).toEqual({ ...known, tokens: now.tokens, strange: undefined });

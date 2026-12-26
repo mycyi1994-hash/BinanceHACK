@@ -3547,7 +3547,20 @@ const acts: Record<string, () => Promise<void>> = {
     await open(p, `${web}?screen=create${signedIn(ID)}`);
     await home(p);
     await until(() => !!store.user(ID).account);
+    // Whatever has two sides, and glides from one to the other. A thumb that is on the other side at once was not moved, but exchanged.
+    await p.evaluate("addEventListener('transitionrun', (e) => e.propertyName === 'transform' && e.pseudoElement && (window.glided ??= []).push(e.target.id || e.target.closest('[data-do]').dataset.do))");
+    const over = async (id: string, side: string) => {
+      await p.locator(`#${id} [data-${side}]:not([aria-pressed=true])`).click();
+      await until(async () => (await p.locator(`#${id} [data-${side}]`).getAttribute('aria-pressed')) === 'true');
+    };
+    for (const n of [1, 0]) await over('eyes', `at="${n}"`);
+    await p.locator('[data-do=buy]').first().click();
+    for (const s of ['sell', 'buy']) await over('side', `side=${s}`);
+    await goBack(p);
     await p.locator('[data-do=settings]').click();
+    for (const n of [0, 1]) await over('lang', `at="${n}"`);
+    await p.locator('[data-do=cover]').click();
+    await until(() => store.user(ID).openly === true);
     await p.locator('[data-do=rule]').first().click();
     const choice = p.locator('.sheet [data-do=set][aria-pressed=false]').first();
     const wanted = Number(await choice.getAttribute('data-with'));
@@ -3557,6 +3570,8 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('[data-do=watch]').click();
     await p.locator('.sheet #unwatch').click();
     await p.locator('.over').waitFor({ state: 'detached' });
+    const glided: string = await p.evaluate('String(window.glided)');
+    check('every switch glides over to its other side, also one that is drawn anew', glided === 'eyes,eyes,side,side,lang,lang,cover,watch', glided);
     check('settings: a bot that is to watch no more has forgotten the account', !store.user(ID).account && (await p.locator('[data-do=watch]').getAttribute('aria-checked')) === 'false', JSON.stringify(store.user(ID).account ?? null).slice(0, 80));
   },
 

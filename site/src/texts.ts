@@ -38,7 +38,7 @@ const en = {
     prices: { none: 'pretend money', live: 'live prices, pretend money', made: 'example prices, pretend money' },
     madeUp: 'The price source does not answer right now, so this page uses example prices.',
     again: 'Start over', placeholder: 'Type to the bot', send: 'Send', typing: 'The bot is typing', failed: 'Something went wrong here. Please try that again.',
-    first: ['buy $10 PEPE', 'can you take my money?', 'buy $25 Tesla', 'alert BNB +5%'],
+    first: ['buy $10 PEPE', 'can you take my money?', 'buy $25 Tesla', 'alert BNB +5%'] as [string, ...string[]],
     /** The line above them: what is worth doing next. */
     guide: {
       order: 'Try it: press “buy $10 PEPE”',
@@ -90,7 +90,7 @@ const en = {
       link: 'No address at hand? Look up AnomaPay’s own.',
       title: 'AnomaPay’s own address',
       text: (address: string, link: string) => `The money of everybody who uses AnomaPay on BNB Chain is held at ${address}. This was read just now. ${link}`,
-      flow: ['Money in and out', 'Every payment, one by one'],
+      flow: { name: 'Money in and out', text: 'Every payment, one by one' },
       whose: ['Who owns how much now', 'Who made which trade'],
       openNote: 'Anyone can look there, just as you did now.',
       note: 'If you put money in, it is there too, among all the rest. The public record does not say who owns which part of it.',
@@ -229,7 +229,7 @@ const en = {
   },
 };
 
-export type SiteWords = typeof en;
+type SiteWords = typeof en;
 
 const ko: SiteWords = {
   title: 'AnomaEASY: 거래는 보여도, 누군지는 안 보입니다',
@@ -263,7 +263,7 @@ const ko: SiteWords = {
     prices: { none: '가짜 돈', live: '진짜 가격, 가짜 돈', made: '예시 가격, 가짜 돈' },
     madeUp: '지금 가격을 받아 오지 못해서, 이 페이지는 예시 가격을 씁니다.',
     again: '처음부터', placeholder: '봇에게 보내기', send: '보내기', typing: '봇이 쓰는 중', failed: '여기서 문제가 생겼습니다. 다시 한번 해 주세요.',
-    first: ['페페 10달러 사', '내 돈 가져갈 수 있어?', '테슬라 25달러 사', '비앤비 5% 오르면 알려줘'],
+    first: ['페페 10달러 사', '내 돈 가져갈 수 있어?', '테슬라 25달러 사', '비앤비 5% 오르면 알려줘'] as [string, ...string[]],
     guide: {
       order: '써 보세요. “페페 10달러 사”를 누르세요',
       week: '봇이 말립니다. “일주일 뒤로 건너뛰기”를 누르세요',
@@ -312,7 +312,7 @@ const ko: SiteWords = {
       link: '넣을 주소가 없으면 AnomaPay의 주소를 찾아보세요',
       title: 'AnomaPay의 주소',
       text: (address, link) => `BNB Chain에서 AnomaPay를 쓰는 모든 사람의 돈이 ${address} 주소에 있습니다. 방금 읽은 내용입니다. ${link}`,
-      flow: ['들어오고 나간 돈', '한 건 한 건 전부'],
+      flow: { name: '들어오고 나간 돈', text: '한 건 한 건 전부' },
       whose: ['지금 누구 돈이 얼마인지', '어느 거래를 누가 했는지'],
       openNote: '방금 하신 것처럼 누구나 찾아볼 수 있습니다.',
       note: '내가 넣은 돈도 여기에 다른 돈과 함께 있습니다. 그중 어느 만큼이 누구 것인지는 공개 기록에 적혀 있지 않습니다.',

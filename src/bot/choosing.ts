@@ -88,7 +88,7 @@ export function choosing(desk: Desk) {
     const none = unread(u, practice, `buy:c:${token.symbol}`);
     if (none) return none;
     const room = roomFor(u, practice);
-    const fits = (list: number[]) => list.filter((n) => n <= room);
+    const fits = (list: readonly number[]) => list.filter((n) => n <= room);
     const amounts = fits(ROUND_AMOUNTS).length ? fits(ROUND_AMOUNTS) : fits([1, 2, 3]);
     // With money there but no room, it is the person's own limit for today that is used up.
     const m = money(u, practice);

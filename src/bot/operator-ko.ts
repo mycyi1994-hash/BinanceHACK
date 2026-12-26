@@ -59,13 +59,13 @@ const WHO: Record<string, [name: string, waits: string]> = {
 const about = (who: string) => WHO[who] ?? [who, ''];
 
 /** What holds a name or a number. */
-const FORMS: Array<[RegExp, (found: string[], why: string) => [what: string, so: string]]> = [
-  [/^No answer from (.+) for ten minutes$/, ([, who]) => [`${about(who)[0]}에서 10분째 답이 없습니다`, `${about(who)[1]} ${NOTHING} 끝나면 알려 드립니다.`.trim()]],
-  [/^There are answers again from (.+)$/, ([, who], why) => {
+const FORMS: Array<[RegExp, (named: string, why: string) => [what: string, so: string]]> = [
+  [/^No answer from (.+) for ten minutes$/, (who) => [`${about(who)[0]}에서 10분째 답이 없습니다`, `${about(who)[1]} ${NOTHING} 끝나면 알려 드립니다.`.trim()]],
+  [/^There are answers again from (.+)$/, (who, why) => {
     const [, n, unit] = /(\d+) (minutes|hours)/.exec(why) ?? [];
     return [`${about(who)[0]}에서 다시 답이 옵니다`, `${n ? `${n}${unit === 'hours' ? '시간' : '분'} 동안 답이 없었습니다. ` : ''}밀린 것은 저절로 나갑니다. ${NOTHING}`];
   }],
-  [/^No price for (.+) for ten minutes$/, ([, coins]) => [`가격이 10분째 없는 코인이 있습니다: ${coins}`, `이 코인의 알림과 손절선이 기다립니다. ${NOTHING}`]],
+  [/^No price for (.+) for ten minutes$/, (coins) => [`가격이 10분째 없는 코인이 있습니다: ${coins}`, `이 코인의 알림과 손절선이 기다립니다. ${NOTHING}`]],
 ];
 
 /** What the bot has written itself behind these words is said above already. An error of somebody else's is shown as it came. */
@@ -82,8 +82,8 @@ export const endInKorean = (why: string): string => ENDS.find(([sign]) => sign.t
 
 /** Nothing when these words are not known here. */
 export function inKorean(what: string, why: string): string | undefined {
-  const form = FORMS.map(([sign, say]) => ({ found: sign.exec(what), say })).find((x) => x.found);
-  const known = form ? form.say([...form.found!], why) : SAID[what];
+  const form = FORMS.map(([sign, say]) => ({ named: sign.exec(what)?.[1], say })).find((x) => x.named);
+  const known = form?.named ? form.say(form.named, why) : SAID[what];
   if (!known) return undefined;
   const address = /https:\/\/\S+$/.exec(why)?.[0];
   const rest = !why ? '' : OWN.test(why) ? (address ?? '') : `(${why})`;

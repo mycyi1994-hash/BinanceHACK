@@ -634,6 +634,17 @@ describe('what the bot answers', () => {
     expect(diagnostics()).toContain('/api/x -> no answer: TypeError: Failed to fetch');
   });
 
+  it('is not all that the log knows: what nobody has caught stands there, too', async () => {
+    const [{ diagnostics }, { logTheUnforeseen }] = [await import('../miniapp/src/log.js'), await import('../miniapp/src/trouble.js')];
+    const page = new EventTarget();
+    logTheUnforeseen(page as unknown as Window);
+    page.dispatchEvent(Object.assign(new Event('error'), { error: new RangeError('too deep') }));
+    page.dispatchEvent(Object.assign(new Event('error'), { message: 'Script error.' }));
+    page.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: `it was 0x${'ab'.repeat(32)}` }));
+    // And of a key, not more than its beginning.
+    expect(diagnostics().split('\n').slice(-3).map((l) => l.slice(13))).toEqual(['unforeseen: RangeError: too deep', 'unforeseen: Script error.', 'unforeseen: it was 0xababab…']);
+  });
+
   it('is waited for fifteen seconds when it is needed, and four when it is not', async () => {
     vi.useFakeTimers();
     bot.answer = () => 'silence';

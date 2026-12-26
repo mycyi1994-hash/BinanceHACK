@@ -82,8 +82,9 @@ const meter = (level?: Level) => `<span class="meter"${level ? ` data-level="${l
  * it. Where an amount or a few minutes do that, no crowd would have helped.
  */
 function crowdBehind({ way }: Verdict): number | undefined {
-  if (way.length !== 1) return undefined;
-  const { clue, others } = way[0].tie;
+  const [link] = way;
+  if (!link || way.length > 1) return undefined;
+  const { clue, others } = link.tie;
   return clue === 'alone' || clue === 'few' || clue === 'crowd' || (clue === 'soon' && Number(others) < ALONE) ? others : undefined;
 }
 
@@ -159,7 +160,8 @@ const inRecord = ({ amount, symbol }: Leg): string => (discreet() ? label(coin(s
  */
 function trace(s: PublicStep, ordinary: boolean, clue?: Link): string {
   const [w, p] = [t().eye, t().paper];
-  const [paid, got] = [s.paid, s.got].map((x) => (x ? inRecord(x) : '?'));
+  const said = (x?: Leg) => (x ? inRecord(x) : '?');
+  const [paid, got] = [said(s.paid), said(s.got)];
   const own = () => open(shortAddress(addressOf(!!state.practice)));
   if (s.kind === 'trade') return line(disc(coin(about(s))), `${paid} → ${got}`, whenOf(s.at), [s.withFee ? cap(t().records.withFee) : '', `<span class="who">${p.trader} ${ordinary ? own() : bar(5)}</span>`], clue);
   const came = s.kind === 'in';
@@ -183,8 +185,8 @@ function lookup({ hash }: Step, f: Findings): string {
   // What was found out about another trade says nothing about this one.
   const is = f.search?.hash === hash ? f.search.is : undefined;
   const words = (head: string, sub: string) => `<span><b>${head}</b><small>${sub}</small></span>`;
-  if (is === 'clean') return `<div class="row look good">${icon('check', 22)}${words(w.checkNo[0], w.checkNo[1])}</div>`;
-  if (is === 'found') return `<button class="row look bad" data-do="report">${icon('alert', 22)}${words(w.checkYes[0], w.checkYes[1])}${icon('out', 18)}</button>`;
+  if (is === 'clean') return `<div class="row look good">${icon('check', 22)}${words(...w.checkNo)}</div>`;
+  if (is === 'found') return `<button class="row look bad" data-do="report">${icon('alert', 22)}${words(...w.checkYes)}${icon('out', 18)}</button>`;
   return `<button id="lookup" class="row look"${is === 'asking' ? ' aria-busy="true"' : ''}>${icon('search', 22)}${words(w.checkDo, is === 'failed' ? w.checkFail : botLooks() ? w.checkNoteBot : w.checkNote)}${icon('chev', 18)}</button>`;
 }
 
@@ -289,8 +291,9 @@ export const isFresh = (at: number | undefined): boolean => at !== undefined && 
 const nowOf = (l: Look, marks?: Mark[]): Verdict | undefined => assess(inPublic(l.seen.past), now(), { marks, practice: !!state.practice, plan: { kind: 'trade' } });
 /** About how many days it takes until there are enough others. Undefined where nobody can say, or where waiting is not what helps. */
 function daysToGo({ way }: Verdict, marks?: Mark[]): number | undefined {
-  if (!marks || way.length !== 1) return undefined;
-  const { clue, others = 0 } = way[0].tie;
+  const [link] = way;
+  if (!marks || !link || way.length > 1) return undefined;
+  const { clue, others = 0 } = link.tie;
   return clue === 'soon' || clue === 'alone' || clue === 'few' ? daysFor(CROWD - others, crowdOf(marks)) : undefined;
 }
 

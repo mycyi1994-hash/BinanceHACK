@@ -77,8 +77,9 @@ export class Stranger {
   /** Something has happened in the chat. Whatever was looked up here stays until there is a new trade. */
   traded(book: Book, prices: Record<string, number>, clock: (at: number) => string): void {
     const trades = (book.trail ?? []).filter((s): s is Step & Required<Pick<Step, 'paid' | 'got'>> => s.kind === 'trade' && !!s.paid && !!s.got).reverse();
-    if (!trades.length || (trades[0].at === this.last && !this.own)) return;
-    this.last = trades[0].at;
+    const [newest] = trades;
+    if (!newest || (newest.at === this.last && !this.own)) return;
+    this.last = newest.at;
     const came = book.given!;
     const now = book.cash + book.positions.reduce((sum, p) => sum + p.amount * (prices[p.symbol] ?? 0), 0);
     const holds = [...book.positions.map(({ symbol, amount }) => ({ symbol, amount })), { symbol: CASH_SYMBOL, amount: book.cash }];

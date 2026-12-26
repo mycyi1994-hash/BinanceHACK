@@ -20,7 +20,7 @@ export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i
 /** The same for a whole screen that can say nothing yet. */
 export const wheel = '<i class="wheel" aria-hidden="true"></i>';
 /** What a screen that says one thing is about. Never a coin with nothing on it: that is one that others cannot see. */
-export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name, 30, 2.6)}</span>`;
+export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name, 30, true)}</span>`;
 
 /** A page of the public record, as everybody else gets it. `plain`: without its headline, where the screen has already said what it is. */
 export const paper = (rows: Array<[label: string, value: string]>, o: { left?: string; right?: string; plain?: boolean } = {}) =>
@@ -124,7 +124,7 @@ export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; 
 
 /** A coin to choose in a list. The check stands behind the name of the one that is chosen already, so that the figures on the right stay in one column. */
 export const choice = (c: Coin, on: boolean, sub: string, right = '') =>
-  `<button class="coin${on ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${on ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}${on ? icon('check', 17, 3.2) : ''}</b><span class="sub num">${sub}</span></span>${right && `<span class="r num">${right}</span>`}</button>`;
+  `<button class="coin${on ? ' on' : ''}" data-do="choose" data-with="${esc(c.symbol)}"${on ? ' aria-current="true"' : ''}>${disc(c)}<span><b>${label(c)}${on ? icon('check', 17) : ''}</b><span class="sub num">${sub}</span></span>${right && `<span class="r num">${right}</span>`}</button>`;
 
 /** One side of a deal: what it is called, how much, and of what. `token`: a pill that may be a button. */
 export const side = (o: { name: string; right?: string; figure: string; token: string; below?: string }) =>

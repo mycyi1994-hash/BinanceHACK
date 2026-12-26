@@ -9,7 +9,7 @@ import { inTime, pause } from './patience.js';
 
 // ---------- what somebody has put into the field ----------
 
-export type Pasted =
+type Pasted =
   | { is: 'address'; address: string }
   /** Twelve words or more: they look like the secret words of a wallet. `key`: 64 hex digits, a key or the number of a transaction. */
   | { is: 'nothing' | 'words' | 'key' | 'anomapay' | 'name' | 'length' | 'else' };

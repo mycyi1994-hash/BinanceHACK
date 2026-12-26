@@ -13,15 +13,15 @@ import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint2
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
-import { createPhoneServer } from '../../src/bot/server.js';
+import { phoneServer, webServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
-import { signInitData, signLogin } from '../../src/bot/telegram-auth.js';
 import { haveOf } from '../../src/bot/under-way.js';
 import type { ViewKeys } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
 import { NETWORK, SNAPSHOT, chainOf, numberOf, tokenCalled } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
+import { signInitData, signLogin } from '../../test/telegram-signs.js';
 import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
 import { IPHONE } from './iphone.js';
 import { fromWire, judge, outOfTime } from './judge.js';
@@ -439,10 +439,10 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   /** The bot's gas helper, as far as the phone sees it: who has asked it to pay, and what it does then (nothing, unless an act says so). */
   const gas = { asked: [] as number[], pays: new Map<number, () => void>() };
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
-  const apiServer = createPhoneServer({
+  const apiServer = webServer(phoneServer({
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
     tell: post, say: (id, reply) => post(id, [reply]), botName: () => 'AnomaEASYbot', onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
-  });
+  }));
   await new Promise<void>((ok) => apiServer.listen(ports.api, ok));
   const browser = await openBrowser(o.browser);
   /** The bot reads this person's account with the view-only keys that their phone has given it, and has something to say about it. */

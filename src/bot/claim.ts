@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } 
 import { dirname } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
-export interface Claim {
+interface Claim {
   /** Told once, if another copy is at work. */
   onWait?: () => void;
   /** Another copy has taken over, because this one gave no sign of life for so long. It must not write any more. */

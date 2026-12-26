@@ -46,7 +46,7 @@ export const chooseAccount = (next?: Screen): Screen => () => {
 
 /** What stands at the top right after something was done with the account, and below it the head of what comes next. */
 const after = (just: string | undefined, head: string): string =>
-  just ? `<div class="gotten"><span class="stampmark">${icon('check', 32, 3.2)}</span><h1>${just}</h1></div><h2 class="part">${head}</h2>` : `<h1>${head}</h1>`;
+  just ? `<div class="gotten"><span class="stampmark">${icon('check', 32, true)}</span><h1>${just}</h1></div><h2 class="part">${head}</h2>` : `<h1>${head}</h1>`;
 
 const DIGITS = 4;
 /** The last step to it, in the phone's browser: the digits that the bot has just written into the chat, see `needsDigits`. */

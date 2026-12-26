@@ -8,7 +8,7 @@ import { cap } from '../../src/core/shared-words';
 export const KEY = { success: 'go', primary: 'next', danger: 'alarm', plain: '' } as const;
 
 /** What is said to those who cannot see them: of the black bars in a record, and of a cover that a tap takes away. */
-export interface Unseen {
+interface Unseen {
   hidden: string;
   covered: string;
   /** How the line of a record begins that says what an ordinary bot would have written. */
@@ -48,18 +48,19 @@ function marked(text: string, say: Unseen, tap: boolean): string {
  */
 function record(text: string, say: Unseen): string {
   const rows = text.split('\n').map((line) => {
-    const [label, ...value] = line.split(/ {2,}|: /);
+    const [label = '', ...value] = line.split(/ {2,}|: /);
     return [marked(label, say, false), marked(value.map(cap).join(' '), say, false)] as const;
   });
   const lines = (some: typeof rows) => some.map(([label, value]) => kv(label, value)).join('');
-  if (rows.at(-1)![0] !== say.ordinary) return `<div class="paper s draw">${lines(rows)}</div>`;
-  const [[trader, hidden], [ordinary, shown]] = rows.splice(-2);
-  return `<div class="twice draw" data-at="0"><div class="paper s"><div class="same">${lines(rows)}</div><div class="apart"><span><span>${trader}</span><span></span></span>${hidden}</div></div><div class="paper s naked"><div class="apart"><span><span></span><span>${ordinary}</span></span><span class="open">${shown}</span></div></div></div>`;
+  const [who, bot] = rows.slice(-2);
+  if (!who || bot?.[0] !== say.ordinary) return `<div class="paper s draw">${lines(rows)}</div>`;
+  const [[trader, hidden], [ordinary, shown]] = [who, bot];
+  return `<div class="twice draw" data-at="0"><div class="paper s"><div class="same">${lines(rows.slice(0, -2))}</div><div class="apart"><span><span>${trader}</span><span></span></span>${hidden}</div></div><div class="paper s naked"><div class="apart"><span><span></span><span>${ordinary}</span></span><span class="open">${shown}</span></div></div></div>`;
 }
 
 /** A list that stays folded until somebody wants to know. Its first line says what is in it. */
 function fold(text: string, say: Unseen): string {
-  const [head, ...list] = text.split('\n');
+  const [head = '', ...list] = text.split('\n');
   return `<details class="fold"><summary><span class="t">${marked(head, say, false)}</span></summary><span class="t">${marked(list.join('\n'), say, false)}</span></details>`;
 }
 

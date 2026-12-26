@@ -24,7 +24,7 @@ import { state } from './state';
 import './style.css';
 import { cutOff, followTheme, inTelegram, openFrame } from './telegram';
 import { clearOfKeyboard, pressAsElsewhere } from './touch';
-import { explain, raw } from './trouble';
+import { explain, logTheUnforeseen, raw } from './trouble';
 import { keepFitting } from './ui';
 
 /** Screens that lie on top of home and that a link can open. */
@@ -71,6 +71,7 @@ function followKey(e: StorageEvent): void {
   look();
 }
 
+logTheUnforeseen();
 followTheme();
 keepFitting();
 pressAsElsewhere();

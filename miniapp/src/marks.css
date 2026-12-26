@@ -9,25 +9,50 @@
 @font-face { font-family: 'Coin Faces'; src: url('./fonts/coin-faces.woff2') format('woff2'); font-display: block; }
 
 :root {
-  --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4;
+  /* Every colour there is has a name here, and no rule below says one of its own. See test/shape.test.ts.
+     `--raised`: what comes up over the screen, and `--card-up` a card on that. In the dark both are lighter, as if they were closer. */
+  --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4; --raised: var(--bg); --card-up: var(--card);
   --ink: #131313; --grey: #635a5b; --faint: #706667;
-  --mine: #c4fc50; --mine-press: #aeea34; --on-mine: #131313;
-  --naked: #df0f1d; --on-naked-soft: #fff3f3;
+  --mine: #c4fc50; --mine-press: #aeea34; --on-mine: #131313; --on-mine-line: #13131333;
+  --naked: #df0f1d; --naked-deep: #ab0a16; --on-naked: #ffffff; --on-naked-soft: #fff3f3; --on-naked-line: #ffffff66;
   --up: #07703a; --mid: #855600; --down: #c70f1c; --down-soft: #ffe1df; --warn-soft: #ffeeb4;
   --pill: #131313; --on-pill: #ffffff; --shade: rgba(19, 14, 14, .5);
+  /* The same by day and by night. */
+  --white: #ffffff; --black: #0b0b0c; --pitch: #000000;
   /* Black glass: a dark face, and a rim that catches the light in every colour. */
-  --glass: linear-gradient(158deg, #242427, #0b0b0c 52%); --on-glass: #ffffff; --on-glass-soft: #bdb4b5;
-  --dull: #2b2b2f;
+  --glass: linear-gradient(158deg, #242427, #0b0b0c 52%); --on-glass: #ffffff; --on-glass-soft: #bdb4b5; --on-glass-line: #ffffff2b; --on-glass-ghost: #ffffff14;
+  --on-glass-up: #7ddf8a; --on-glass-mid: #f2b84b; --on-glass-down: #ff8084;
+  --dull: #2b2b2f; --turned: from 250deg at 62% 38%;
   --light: var(--dull) 0 6%, #63dcff 13%, #c4fc50 19%, #ffd76a 25%, #ff7f6a 31%, var(--dull) 40% 56%, #ff7ad0 64%, #8c7bff 71%, #59c8ff 78%, var(--dull) 88%;
-  --struck: linear-gradient(178deg, #96969f 0, #4c4c54 15%, #2e2e33 60%, #424249);
-  /* What lies over a thing that nobody gets to read: the same black glass, and an edge that catches the light. */
-  --slab: linear-gradient(178deg, #7b7b84 0, #3d3d43 20%, #1f1f23 60%, #313137) padding-box; --veil: var(--slab), conic-gradient(from 250deg at 62% 38%, var(--light)) border-box;
+  --rainbow: #63dcff, #c4fc50, #ffd76a, #ff7f6a, #ff7ad0, #8c7bff, #63dcff;
+  /* What lies over a thing that nobody gets to read: the same black glass, and an edge that catches the light. On black paper the glass is
+     lighter than the ground (`--struck`), or nobody would see that something lies there. */
+  --cut: linear-gradient(178deg, #7b7b84 0, #3d3d43 20%, #1f1f23 60%, #313137); --struck: linear-gradient(178deg, #96969f 0, #4c4c54 15%, #2e2e33 60%, #424249);
+  --slab: var(--cut) padding-box; --veil: var(--slab), conic-gradient(var(--turned), var(--light)) border-box;
+  /* The face of a coin, lit from above. */
+  --face: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%) padding-box, radial-gradient(circle, #131315 0 56%, #26262a 71%) padding-box;
+  /* A place whose value is still on its way. */
+  --shimmer: linear-gradient(90deg, #8a7f8038 25%, #8a7f8018 50%, #8a7f8038 75%) 0 0 / 200% 100%;
+  /* The colours in which light falls into a dark room. */
+  --dawn-1: #b9d6d1; --dawn-2: #6fa19f; --dawn-3: #245058; --dawn-4: #2c2450; --dawn-5: #10090f;
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
   --bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-inset-bottom, 0px));
   --vh: 100vh;
   /* Who draws what Nata Sans does not have. */
   --others: 'Wanted Sans';
-  --quick: cubic-bezier(.4, 0, .2, 1);
+  /* One set of corners. A card is rounded by 20, what is pressed or typed into by 15, what carries cards by 24, and a button inside of
+     either by 12, so that the corners of what lies in each other run side by side. What lies on a line of text is rounded by a third
+     of its letters, and whatever is a track, a tag or a switch as far as it goes. */
+  --r-card: 20px; --r-press: 15px; --r-carry: 24px; --r-in: 12px; --r-word: .36em; --r-full: 100px;
+  /* Two heights above the ground: one page lies on another, and something hangs over the window. */
+  --lies: 0 8px 20px -6px rgba(19, 14, 14, .5); --hangs: 0 24px 48px -20px rgba(19, 14, 14, .55);
+  /* One set of movements. A finger is answered at once, what is there changes a little slower, what comes or goes across the screen slower
+     still, and glass takes the longest: it is heavy. `--breath` is for what goes on until something else happens. */
+  --t-press: .15s; --t-change: .25s; --t-travel: .35s; --t-glass: .55s; --breath: 1.4s;
+  /* How: from one place to another, coming, going, falling shut, and springing up for good news. */
+  --quick: cubic-bezier(.4, 0, .2, 1); --comes: cubic-bezier(.2, .8, .2, 1); --goes: cubic-bezier(.5, 0, .9, .4); --shuts: cubic-bezier(.7, 0, .2, 1); --springs: cubic-bezier(.2, 1.4, .4, 1);
+  /* How strong: pressed, pointed at, and not to be had now. */
+  --pressed: .6; --pointed: .86; --off: .45;
   /* One set of type for all there is. Three weights: 500 is read, 700 is pressed or stands out, 900 is a title or a figure. Four heights
      of a line besides that of a figure, which is 1: a title, what fits on one line, what is read, and what is compared sign by sign. And
      the larger the letters, the closer they stand: -.012em is read, -.02em stands out, -.03em is a title, -.04em a poster. */
@@ -40,10 +65,11 @@
 }
 /* An arrow or two and the word 한국어: for that nobody has to load all of Korean. */
 :root[lang='en'] { --others: 'Wanted Few'; }
-:root[data-theme='dark'] {
-  --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a;
+/* The app in the dark. On the page, `.night` is a part that is dark by day as well. */
+:root[data-theme='dark'], .night {
+  --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --raised: #171516; --card-up: #252223;
   --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192;
-  --up: #7ddf8a; --mid: #f2b84b; --down: #ff8084; --down-soft: #401a1c; --warn-soft: #3b3110;
+  --up: var(--on-glass-up); --mid: var(--on-glass-mid); --down: var(--on-glass-down); --down-soft: #401a1c; --warn-soft: #3b3110;
   --pill: #f7f1f1; --on-pill: #131313; --shade: rgba(0, 0, 0, .66);
   --glass: linear-gradient(158deg, #2c2c30, #101011 52%);
   color-scheme: dark;
@@ -68,7 +94,7 @@ button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit
 button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 button:disabled { cursor: default; }
 /* Whatever can be pressed answers the finger, if only by growing paler. What does something else instead says so where it is described. */
-:where(button:not(:disabled):active, a[href]:active, summary:active) { opacity: .6; }
+:where(button:not(:disabled):active, a[href]:active, summary:active) { opacity: var(--pressed); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
 h1, h2, h3 { text-wrap: balance; }
 h1:focus, .sheet:focus { outline: none; }
@@ -88,98 +114,95 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* ---------- buttons and switches ---------- */
 /* Black is the next step. Lime is kept for the one button that moves money. */
-.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: 15px; font-size: 1rem; line-height: var(--one); font-weight: 700; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform .15s var(--quick), background .15s var(--quick), opacity .15s; }
-.pill:active:not(:disabled) { transform: scale(.975); opacity: .86; }
+.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: var(--r-press); font-size: 1rem; line-height: var(--one); font-weight: 700; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform var(--t-press) var(--quick), background var(--t-press) var(--quick), opacity var(--t-press); }
+.pill:active:not(:disabled) { transform: scale(.975); opacity: var(--pointed); }
 .pill:disabled { background: var(--panel); color: var(--faint); }
 .pill.go { background: var(--mine); color: var(--on-mine); }
 .pill.go:active:not(:disabled) { background: var(--mine-press); opacity: 1; }
 .pill.go:disabled { background: color-mix(in srgb, var(--mine) 42%, var(--bg)); color: var(--ink); }
 .pill.soft { background: var(--panel); color: var(--ink); }
 .pill.bare { background: none; color: var(--ink); min-height: 48px; }
-.pill.alarm { background: var(--naked); color: #fff; }
+.pill.alarm { background: var(--naked); color: var(--on-naked); }
 /* It is working on something: a small wheel next to what it says. */
 .pill[data-busy]::before, .pill[aria-busy='true']::before { content: ''; flex: none; width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: wheel .8s linear infinite; }
 @keyframes wheel { to { transform: rotate(1turn); } }
 
 /* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
-.seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 100px; }
-.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color .2s; }
+.seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: var(--r-full); }
+.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color var(--t-change); }
 .seg button[aria-pressed='true'] { color: var(--ink); }
-.seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: 100px; background: var(--card); transition: transform .28s cubic-bezier(.3, .9, .3, 1), background .28s; }
+.seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: var(--r-full); background: var(--card); transition: transform var(--t-change) var(--comes), background var(--t-change); }
 .seg[data-at='1']::before { transform: translateX(100%); }
 :root[data-theme='dark'] .seg::before { background: var(--panel-2); }
 /* The switch between your eyes and everybody else's wears the two materials of the app. */
 .seg.eyes[data-at='0']::before { background: var(--mine); }
 .seg.eyes[data-at='0'] button[aria-pressed='true'] { color: var(--on-mine); }
-.seg.eyes[data-at='1']::before { background: #0b0b0c; }
-.seg.eyes[data-at='1']::before { border: 2px solid transparent; background: linear-gradient(158deg, #2c2c30, #0b0b0c 60%) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.seg.eyes[data-at='1'] button[aria-pressed='true'] { color: #fff; }
+.seg.eyes[data-at='1']::before { border: 2px solid transparent; background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box var(--black); }
+.seg.eyes[data-at='1'] button[aria-pressed='true'] { color: var(--on-glass); }
 
 /* ---------- lime: yours alone ---------- */
 .mine { display: inline-block; position: relative; background: var(--mine); color: var(--on-mine); padding: 0 .16em; border-radius: .16em; }
 /* What was yours alone and now lies under glass. */
-.secret::after { content: ''; position: absolute; inset: 0; border: max(1.5px, .03em) solid transparent; border-radius: inherit; background: var(--veil); clip-path: inset(-2px 100% -2px -2px); transition: clip-path .5s cubic-bezier(.7, 0, .2, 1); }
+.secret::after { content: ''; position: absolute; inset: 0; border: max(1.5px, .03em) solid transparent; border-radius: inherit; background: var(--veil); clip-path: inset(-2px 100% -2px -2px); transition: clip-path var(--t-glass) var(--shuts); }
 .struck .secret::after { clip-path: inset(-2px); }
-.slogan .secret::after { animation: strike .55s 1.1s cubic-bezier(.7, 0, .2, 1) both; }
+.slogan .secret::after { animation: strike var(--t-glass) 1.1s var(--shuts) both; }
 
 /* ---------- black glass: what others see ---------- */
 /* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
-.paper { position: relative; border: 2px solid transparent; border-radius: 20px; padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
+.paper { position: relative; border: 2px solid transparent; border-radius: var(--r-card); padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
 .paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: var(--read); font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
 .paper .kv { padding: 5px 0; }
 .paper :is(.kv > :first-child, .sub) { color: var(--on-glass-soft); }
-/* A value that nobody gets to read. On black paper the glass is lighter than the ground, or nobody would see that something lies there. */
-.paper, :root[data-theme='dark'] .group { --slab: linear-gradient(178deg, #96969f 0, #4c4c54 15%, #2e2e33 60%, #424249) padding-box; }
-.bar { display: inline-block; vertical-align: -.24em; height: calc(1.24em * var(--zoom, 1)); max-width: 100%; border: 1.5px solid transparent; border-radius: .36em; background: var(--slab), conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.draw .bar { animation: strike .5s cubic-bezier(.7, 0, .2, 1) both; transform-origin: left; }
+/* A value that nobody gets to read. */
+.paper, :root[data-theme='dark'] .group { --slab: var(--struck) padding-box; }
+.bar { display: inline-block; vertical-align: -.24em; height: calc(1.24em * var(--zoom, 1)); max-width: 100%; border: 1.5px solid transparent; border-radius: var(--r-word); background: var(--slab), conic-gradient(var(--turned), var(--light)) border-box; }
+.draw .bar { animation: strike var(--t-glass) var(--shuts) both; transform-origin: left; }
 @keyframes strike { from { clip-path: inset(-2px 100% -2px -2px); } to { clip-path: inset(-2px); } }
 /* The glass on its way over an amount, or off it. */
 .slide { display: inline-grid; align-items: center; }
 .group .slide { justify-items: end; }
 .slide > * { grid-area: 1 / 1; }
 .slide.on > :first-child, .slide.off > .bar { visibility: hidden; }
-.slide.on > .bar { animation: strike .3s cubic-bezier(.6, 0, .2, 1) both; }
-.slide.on > :first-child { animation: cut .3s cubic-bezier(.6, 0, .2, 1) both; }
-.slide.off > .bar { animation: cut .3s cubic-bezier(.6, 0, .2, 1) both; }
-.slide.off > :first-child { animation: strike .3s cubic-bezier(.6, 0, .2, 1) both; }
+.slide.on > .bar, .slide.off > :first-child { animation: strike var(--t-travel) var(--shuts) both; }
+.slide.on > :first-child, .slide.off > .bar { animation: cut var(--t-travel) var(--shuts) both; }
 @keyframes cut { from { visibility: visible; clip-path: inset(-2px); } to { visibility: hidden; clip-path: inset(-2px -2px -2px 100%); } }
 /* A value that everybody gets to read, and that says who it was. */
-.open { display: inline-block; white-space: nowrap; border-radius: 5px; padding: 0 .4em; margin-right: -.1em; background: var(--naked); color: #fff; font-weight: 700; }
+.open { display: inline-block; white-space: nowrap; border-radius: var(--r-word); padding: 0 .4em; margin-right: -.1em; background: var(--naked); color: var(--on-naked); font-weight: 700; }
 /* The whole page as an ordinary bot leaves it. */
 .paper.naked { background: var(--naked); }
 .paper.naked :is(.cap, .kv > :first-child, .sub) { color: var(--on-naked-soft); }
 .paper.naked .open { background: none; padding: 0; margin: 0; }
 /* The same trade twice. What is only on one of the two pages looks out from behind the other. */
 .twice { --peek: calc(2.765rem * var(--zoom, 1)); position: relative; z-index: 1; display: grid; padding-bottom: var(--peek); }
-.twice > .paper { z-index: 1; grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 0; box-shadow: 0 8px 20px -6px #0b0b0c80; transition: transform .45s cubic-bezier(.3, .8, .25, 1), translate .15s var(--quick); }
+.twice > .paper { z-index: 1; grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; padding-bottom: 0; box-shadow: var(--lies); transition: transform var(--t-glass) var(--comes), translate var(--t-press) var(--quick); }
 /* Under a finger it comes out a little already. */
 .twice > .paper:has(> .apart:active) { translate: 0 6px; }
 .twice[data-at='0'] > :last-child, .twice[data-at='1'] > :first-child { z-index: 0; transform: translateY(var(--peek)) scale(.956); transform-origin: bottom; }
-.twice .apart { --ring: #fff; flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
+.twice .apart { --ring: var(--on-glass); flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
 /* Drawn smaller, it would be a little too low for a finger. So all of the strip that looks out can be pressed. */
 .twice .apart { position: relative; }
 .twice .apart::before { content: ''; position: absolute; inset: -4px 0 0; }
 .twice .apart > :first-child { display: grid; font-weight: 500; color: var(--on-glass-soft); }
 /* Two names for one line. Only the one that is right now is read out, too. */
-.twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity .25s, visibility .25s; }
+.twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity var(--t-change), visibility var(--t-change); }
 .twice[data-at='0'] > :first-child .apart > :first-child > :last-child, .twice[data-at='1'] > :last-child .apart > :first-child > :last-child,
 .twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { opacity: 0; visibility: hidden; }
-.twice .naked .apart > :first-child { color: #fff; font-weight: 700; }
-@media (max-width: 340px) { .twice .apart { gap: 6px; font-size: .8824rem; } }
-:root[data-text] .twice .apart { gap: 6px; font-size: .8824rem; }
+.twice .naked .apart > :first-child { color: var(--on-naked); font-weight: 700; }
+@media (max-width: 340px) { .twice .apart { gap: 4px; font-size: .8824rem; } }
+:root[data-text] .twice .apart { gap: 4px; font-size: .8824rem; }
 :root[data-text='huge'] .twice, :root[data-text='huge'] .purse .back .apart { --peek: calc(4rem * var(--zoom, 1)); }
 /* The page behind is drawn a little smaller, so its last line has to be a little higher than what shows of it. */
 :root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; min-height: calc(var(--peek) / .956 - 2px); font-size: 1rem; }
 /* What stands there has one line for its name and one for its value. The longest name still fits on it with the largest text. */
 :root[data-text='huge'] :is(.twice, .purse .back) .apart > :first-child { font-size: min(1em, 10vw / var(--zoom, 1)); }
 :root[data-text='huge'] .twice .naked .apart .open { padding-inline: .3em; font-size: .86em; }
-.twice .naked .apart .open { padding: .1em .45em; background: #fff; color: var(--naked); }
+.twice .naked .apart .open { padding: .1em .45em; background: var(--on-naked); color: var(--naked); }
 /* The one that comes to the front is drawn out from below, and laid on top. */
-.twice.swapped[data-at='1'] > :last-child, .twice.swapped[data-at='0'] > :first-child { animation: drawout .56s cubic-bezier(.35, .1, .2, 1) both; }
+.twice.swapped[data-at='1'] > :last-child, .twice.swapped[data-at='0'] > :first-child { animation: drawout var(--t-glass) var(--quick) both; }
 @keyframes drawout { from { z-index: -1; transform: translateY(var(--peek)) scale(.956); } 40% { z-index: -1; transform: translateY(70%) scale(.985); } 41% { z-index: 2; } to { z-index: 2; transform: none; } }
 /* An address that is there for a moment, and then the glass goes over it. */
 .cover { position: relative; display: inline-block; white-space: nowrap; }
-.cover::after { content: ''; position: absolute; inset: -1px; border: 1.5px solid transparent; border-radius: .36em; background: var(--veil); animation: strike .55s 1.1s cubic-bezier(.7, 0, .2, 1) both; }
+.cover::after { content: ''; position: absolute; inset: -1px; border: 1.5px solid transparent; border-radius: var(--r-word); background: var(--veil); animation: strike var(--t-glass) 1.1s var(--shuts) both; }
 
 /* ---------- a label with its value ---------- */
 /* Where both do not fit, the label takes a second line, and the value none. With a smaller number than this one
@@ -190,23 +213,22 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* ---------- coins ---------- */
 /* Yours has a face. The same coin without one is what is left of it for others. */
-.disc { --s: 44px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s); border: calc(var(--s) * .055) solid transparent; border-radius: 50%; flex: none; color: #fff; box-shadow: 0 0 0 calc(var(--s) * .024) #0a0a0b;
-  background: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%) padding-box, radial-gradient(circle, #131315 0 56%, #26262a 71%) padding-box, conic-gradient(from 300deg, var(--light)) border-box; }
+.disc { --s: 44px; position: relative; display: grid; place-items: center; width: var(--s); height: var(--s); border: calc(var(--s) * .055) solid transparent; border-radius: 50%; flex: none; color: var(--on-glass); box-shadow: 0 0 0 calc(var(--s) * .024) var(--black);
+  background: var(--face), conic-gradient(from 300deg, var(--light)) border-box; }
 .disc > i { font: 400 calc(var(--s) * .56 / var(--zoom, 1))/1 'Coin Faces', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-variant-emoji: text; letter-spacing: 0; }
 .disc > svg { width: calc(var(--s) * .5); height: calc(var(--s) * .5); }
 .disc.s { --s: 32px; }
 .disc.l { --s: 64px; }
 /* Something is being made of it: light goes round its rim. `--full`: how far, from 0 to 1. */
-.disc.filling { background: radial-gradient(90% 58% at 50% 2%, #ffffff40 0, #ffffff12 46%, #0000 62%) padding-box, radial-gradient(circle, #131315 0 56%, #26262a 71%) padding-box,
-  conic-gradient(#0000 calc(var(--full, 0) * 1turn), #3a3a3f 0) border-box, conic-gradient(#63dcff, #c4fc50, #ffd76a, #ff7f6a, #ff7ad0, #8c7bff, #63dcff) border-box; }
+.disc.filling { background: var(--face), conic-gradient(transparent calc(var(--full, 0) * 1turn), var(--dull) 0) border-box, conic-gradient(var(--rainbow)) border-box; }
 .disc.s.filling { --s: 36px; border-width: 3px; }
 @property --full { syntax: '<number>'; inherits: true; initial-value: 0; }
 /* No coin, only a sign on a quiet ground. */
 .disc.flat { border: 0; background: var(--panel); color: var(--ink); box-shadow: none; }
 
 /* ---------- how well hidden ---------- */
-.meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin: 12px 0; }
-.meter i { height: 8px; border-radius: 4px; background: var(--panel); }
+.meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 12px 0; }
+.meter i { height: 8px; border-radius: var(--r-full); background: var(--panel); }
 .meter[data-level='easy'] i:nth-child(1) { background: var(--down); }
 .meter[data-level='possible'] i:nth-child(-n + 2) { background: var(--mid); }
 .meter[data-level='hard'] i { background: var(--up); }
@@ -214,17 +236,17 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */
-.wait { display: inline-block; max-width: 100%; height: .8em; vertical-align: -.06em; border-radius: 6px; background: linear-gradient(90deg, #8a7f8038 25%, #8a7f8018 50%, #8a7f8038 75%) 0 0 / 200% 100%; animation: shimmer 1.3s linear infinite; }
+.wait { display: inline-block; max-width: 100%; height: .8em; vertical-align: -.06em; border-radius: var(--r-word); background: var(--shimmer); animation: shimmer var(--breath) linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
-.come { animation: come .32s cubic-bezier(.2, .8, .2, 1) both; }
+.come { animation: come var(--t-travel) var(--comes) both; }
 @keyframes come { from { opacity: 0; transform: translateY(12px); } }
 /* Coins, bars and the lime keep their colours where the system replaces all others. */
 @media (forced-colors: active) {
   .bar, .paper, .disc, .purse, .pill.go, .seg::before, .open, .mine { forced-color-adjust: none; }
   /* What can be pressed gets an edge there, and what is chosen or full the colour that the system has for it. */
   .pill, .seg, .meter i { border: 1px solid; }
-  .seg:not(.eyes) button[aria-pressed='true'] { forced-color-adjust: none; border-radius: 100px; background: Highlight; color: HighlightText; }
+  .seg:not(.eyes) button[aria-pressed='true'] { forced-color-adjust: none; border-radius: var(--r-full); background: Highlight; color: HighlightText; }
   .pill[data-busy]::before, .pill[aria-busy='true']::before, .wheel { forced-color-adjust: none; border-color: CanvasText; border-right-color: transparent; }
   .meter[data-level='easy'] i:first-child, .meter[data-level='possible'] i:not(:last-child), .meter[data-level='hard'] i { forced-color-adjust: none; background: CanvasText; }
 }

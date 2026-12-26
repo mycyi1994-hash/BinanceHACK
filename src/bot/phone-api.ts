@@ -13,7 +13,7 @@ import type { StepWord } from './phone-news.js';
 import type { Records, UserRecord } from './records.js';
 import type { Reply } from './reply.js';
 
-export type Answer = [status: number, data: unknown];
+type Answer = [status: number, data: unknown];
 
 export interface Question {
   userId: number;

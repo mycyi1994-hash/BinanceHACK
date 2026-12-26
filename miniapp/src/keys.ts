@@ -60,7 +60,7 @@ const places = (): Place[] => [...telegramStores().map(([kind, store]) => telegr
 const where = (name: string) => `${name}-in`;
 const before = (name: string) => `${name}-before`;
 
-export interface Found {
+interface Found {
   value?: string;
   kept?: Kept;
   /** Places that did not answer. The key may well lie in one of them. */

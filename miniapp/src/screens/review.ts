@@ -41,7 +41,7 @@ function overHere(rules: Rules, { balances: { past }, given }: Prepared): string
 }
 
 /** A trade put together on the phone, or an order from the chat. The deal itself says which money it is about. */
-export type Ask =
+type Ask =
   | { order?: undefined; side: 'buy' | 'sell'; symbol: string; wanted: Wanted; shown: number; practice: boolean }
   /** `until`: by this phone's clock. `again`: opens the order anew. */
   | { order: OrderView; until: number; again: Screen };
@@ -128,7 +128,7 @@ export const review = (ask: Ask): Screen => () => {
     const half = (name: string, n: number | undefined, of: string, right = '') => sideOf({ name, right, figure: `<div class="figure num">${n === undefined ? wait(4) : figure(n, of)}</div>`, token: tokenOf(coin(of)) });
     // "Everything" is only known once the fee is.
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
-    return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give)}${half(w.gets, p?.received, get, against())}<span class="flip">${icon('down', 20, 2.6)}</span></div>`;
+    return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give)}${half(w.gets, p?.received, get, against())}<span class="flip">${icon('down', 20)}</span></div>`;
   };
   /** Nearly all there is, if that is less than this. Of a few cents the fee would take the rest, and after several purchases it can still be all of one. */
   const most = () => {
@@ -138,12 +138,18 @@ export const review = (ask: Ask): Screen => () => {
   const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
   const { yes, doubt, instead } = answers(page, 'approve', out, practice, side === 'buy' ? w.spendLess : SHARED[state.lang].b.keepSome, {
     wait: async () => {
-      if (practice) return weekLater(ask.order ? ask.again : review(ask));
+      if (practice) {
+        await weekLater(ask.order ? ask.again : review(ask));
+        return;
+      }
       await askToBeTold(order?.id);
       // Whoever has said yes meanwhile is on their way, and is not called back from there.
       if (!page.live) return;
       buzz('success');
-      if (order) return toChat().go();
+      if (order) {
+        toChat().go();
+        return;
+      }
       restart(home);
       toast(w.willTell);
     },

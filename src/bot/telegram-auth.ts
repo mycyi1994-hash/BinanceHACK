@@ -7,13 +7,13 @@
 //     https://core.telegram.org/widgets/login-legacy#checking-authorization
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
-export interface TelegramUser {
+interface TelegramUser {
   id: number;
   first_name?: string;
   language_code?: string;
 }
 
-export type SignInCheck = { ok: true; user: TelegramUser; authDate: number } | { ok: false; reason: 'malformed' | 'bad-signature' | 'expired' | 'no-user' };
+type SignInCheck = { ok: true; user: TelegramUser; authDate: number } | { ok: false; reason: 'malformed' | 'bad-signature' | 'expired' | 'no-user' };
 
 const keyOfApp = (botToken: string): Buffer => createHmac('sha256', 'WebAppData').update(botToken).digest();
 const keyOfPage = (botToken: string): Buffer => createHash('sha256').update(botToken).digest();
@@ -46,13 +46,3 @@ function check(signIn: string, key: Buffer, userIn: (params: URLSearchParams) =>
 export const verifyInitData = (initData: string, botToken: string): SignInCheck => check(initData, keyOfApp(botToken), (params) => JSON.parse(params.get('user') ?? 'null'));
 /** What stood in the address of a page, all of it: Telegram signs every field it sends. It does not say which language somebody speaks. */
 export const verifyLogin = (login: string, botToken: string): SignInCheck => check(login, keyOfPage(botToken), (params) => ({ id: Number(params.get('id')), first_name: params.get('first_name') ?? undefined }));
-
-const now = () => Math.floor(Date.now() / 1000);
-const signed = (fields: Record<string, string>, key: Buffer): string => {
-  const params = new URLSearchParams(fields);
-  params.set('hash', signatureOf(params, key).toString('hex'));
-  return params.toString();
-};
-/** Both signed the way Telegram signs them. Only the tests, the walks and the proof about the server use these. */
-export const signInitData = (user: TelegramUser, botToken: string, authDate = now()): string => signed({ auth_date: String(authDate), user: JSON.stringify(user) }, keyOfApp(botToken));
-export const signLogin = ({ id, ...user }: { id: number; first_name?: string; username?: string }, botToken: string, authDate = now()): string => signed({ id: String(id), ...user, auth_date: String(authDate) }, keyOfPage(botToken));

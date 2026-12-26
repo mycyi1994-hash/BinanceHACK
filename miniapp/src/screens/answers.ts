@@ -31,7 +31,7 @@ export const handedEarly = (early: boolean | undefined): string => (early ? rema
 export const failure = (e: unknown, why = explain(e, state.lang)): string => `${remark('alert', why, 'bad')}<button data-do="log" class="link">${t().failed.log}</button>`;
 
 /** The two buttons under a deal. */
-export interface Answers {
+interface Answers {
   /** What the large one is for right now. Without `act` it only says what is going on. */
   yes: (text: string, kind: PillKind, act?: () => unknown) => void;
   /** Asks a second time. Then the large button is the safe one, and going on is the small one below it. */
@@ -92,7 +92,7 @@ export async function topUp(): Promise<void> {
   await state.practice?.books.top();
   balancesChanged();
   buzz('success');
-  toast(`${icon('plus', 18, 3)} ${PRACTICE_GRANT} ${CASH_SYMBOL}`);
+  toast(`${icon('plus', 18, true)} ${PRACTICE_GRANT} ${CASH_SYMBOL}`);
 }
 
 /** Lets a week go by in practice, and shows the same step as it looks then. */

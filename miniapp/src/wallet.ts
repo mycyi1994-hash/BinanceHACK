@@ -84,7 +84,7 @@ function extentIn(kept: unknown): Extent | undefined {
 }
 
 /** The requests of an account, as far as what stands there can be one. */
-const requestsIn = (kept: unknown): Handed[] => (Array.isArray(kept) ? kept.filter((x) => Array.isArray(x?.used) && Array.isArray(x?.made)) : []);
+const requestsIn = (kept: unknown): Handed[] => (Array.isArray(kept) ? (kept as Array<Partial<Handed> | null>).filter((x): x is Handed => Array.isArray(x?.used) && Array.isArray(x.made)) : []);
 
 export class Wallet implements Purse {
   readonly practice = false;
@@ -313,7 +313,8 @@ export class Wallet implements Purse {
 
   /** The records of this token that a request may use. Looked at again: another tab may have used some of them since they were read. */
   private still(token: TokenInfo, amount: bigint, unspent: AppResource[]): AppResource[] {
-    const [read, left] = [unspent, this.usable(unspent).usable].map((all) => getResourcesForToken(token.address as Hex, all));
+    const ofToken = (all: AppResource[]) => getResourcesForToken(token.address as Hex, all);
+    const [read, left] = [ofToken(unspent), ofToken(this.usable(unspent).usable)];
     if (left.length < read.length && reachOf(left, Infinity) <= amount) throw new Trouble({ code: 'tied' });
     return left;
   }

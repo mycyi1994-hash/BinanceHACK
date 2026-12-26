@@ -12,6 +12,7 @@ import { NoAnswer } from '../../src/core/patience';
 import { TooManyPieces } from '../../src/core/pieces';
 import { FeeRose, FeeUnsettled } from '../../src/core/request';
 import type { What } from './job';
+import { log } from './log';
 import { PHONE, type PhoneWords } from './texts';
 
 type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice' | 'failedDeposit' | 'newContracts'>;
@@ -113,3 +114,10 @@ export function aftermath(e: unknown, lang: Lang, practice: boolean): { money: s
 
 /** The same failure for the log: what kind it is and what it said, without what the person typed. */
 export const raw = (e: unknown): string => (e instanceof Error ? `${e.name}: ${(e as { shortMessage?: string }).shortMessage ?? e.message}` : String(e)).slice(0, 400);
+
+/** What nobody has foreseen, and so nobody has caught, goes into the log as well. Otherwise only the browser's own console would know of it, and on a phone nobody sees that. */
+export function logTheUnforeseen(page: Pick<Window, 'addEventListener'> = window): void {
+  const said = (e: unknown) => log(`unforeseen: ${raw(e)}`);
+  page.addEventListener('error', (e) => said((e.error as unknown) ?? e.message));
+  page.addEventListener('unhandledrejection', (e) => said(e.reason));
+}

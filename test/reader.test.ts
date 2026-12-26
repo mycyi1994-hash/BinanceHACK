@@ -617,3 +617,29 @@ describe('how coins are shown', () => {
     ]);
   });
 });
+
+describe('a rhythm that the bot does not keep', () => {
+  it.each(['buy 10 usdt of pepe every other day', 'buy 10 usdt of pepe every weekday', 'buy 10 usdt of pepe every weekend', 'buy 10 usdt of pepe 3 times a week', 'buy 10 usdt of pepe every two weeks', '페페 10달러 이틀마다 사줘', '페페 10달러 3시간마다 사줘'])('is asked about, and nothing is bought once instead: %s', (text) => {
+    expect(parseIntent(chain, text)).toEqual({ kind: 'unknown', reason: 'time' });
+  });
+  it('and an amount may stand apart from its sign', () => {
+    for (const text of ['buy 10 $ of pepe', 'buy $ 10 of pepe', 'buy 10 $ pepe', '페페 10 $ 사줘']) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'buy', token: { symbol: 'PEPE' }, spend: '10' });
+  });
+});
+
+describe('a text that was made to hold the bot up', () => {
+  // Built by a tool that looks for the text a pattern is slowest with. The first of them once kept everybody waiting for nine seconds.
+  const made: Array<[string, string, string]> = [
+    ['궁금한', '점많n', '\tx'], ['설정 내려A', '줘m', '\tx'], ['돈어디', '있거', '\nx'], ['진짜돈', '할래', '\tx'], ['숨', '있\u0000', ' ㅋ x'], ['', '금돈', '금충충충충충'], ['', 't-why do see-', ''],
+    ['0', '<3', 'ㅋ'], ['', ' 주식', 'x'], ['A', '-W', 'x'], ['if ', 'l ', 'x'], ['잔', '지에서 기', ' x'], ['', 't매', '\u0000'],
+  ];
+  it.each([300, 4096])('is read within a moment, however it is written (%i letters, and Telegram lets no more through)', (length) => {
+    for (const [begins, again, ends] of made) {
+      const text = begins + again.repeat(Math.floor((length - begins.length - ends.length) / again.length)) + ends;
+      const began = performance.now();
+      const intent = parseIntent(chain, text);
+      expect(performance.now() - began, `${begins}${again}…`).toBeLessThan(1_000);
+      if (length > 300) expect(intent).toEqual({ kind: 'unknown', reason: 'unclear' });
+    }
+  });
+});

@@ -126,7 +126,8 @@ function takeOver(old: Node, now: Node): boolean {
     for (const name of old.getAttributeNames()) if (name !== 'aria-busy' && !now.hasAttribute(name)) old.removeAttribute(name);
     for (const name of now.getAttributeNames()) if (old.getAttribute(name) !== now.getAttribute(name)) old.setAttribute(name, now.getAttribute(name)!);
   } else if (old.nodeValue !== now.nodeValue) old.nodeValue = now.nodeValue;
-  return [...old.childNodes].every((x, i) => takeOver(x, now.childNodes[i]));
+  const news = [...now.childNodes];
+  return [...old.childNodes].every((x, i) => takeOver(x, news[i]!));
 }
 
 /** What now stands where `e` stood in `box`, whose children are about to be replaced by those of `next`. */
@@ -241,6 +242,24 @@ function keepClear(scrolls: HTMLElement, stays: HTMLElement | null, edge: 'top' 
   }).observe(stays);
 }
 
+/**
+ * A switch that is drawn anew glides from where it stood, like one that stays. Otherwise its thumb would be on the other
+ * side at once, and nobody would see that it was moved.
+ */
+function glide(old: Element[], root: HTMLElement): void {
+  const moved = old.flatMap((was) => {
+    const now = root.querySelector(markOf(was));
+    if (!now || now.isEqualNode(was)) return [];
+    const goal = now.cloneNode(true);
+    takeOver(now, was);
+    return [{ now, goal }];
+  });
+  if (!moved.length) return;
+  // Only from a place that the browser has worked out can something move. It must do so once, when all of them are back.
+  void root.clientWidth;
+  for (const { now, goal } of moved) takeOver(now, goal);
+}
+
 /** Draws a screen in place of the present one. */
 export function show(html: string, className = ''): Page {
   closeSheet?.(true);
@@ -248,7 +267,9 @@ export function show(html: string, className = ''): Page {
   const root = document.createElement('div');
   root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
   root.innerHTML = bound(html);
+  const switches = [...app().querySelectorAll('.seg[id], [role=switch]')];
   app().replaceChildren(root);
+  glide(switches, root);
   root.querySelectorAll<HTMLElement>('h1:not(.quiet, .slogan)').forEach(fit);
   keepClear(document.documentElement, root.querySelector('.foot.stick'), 'bottom');
   if (motion !== 'none') {
@@ -307,12 +328,14 @@ export const needsArrow = () => !inTelegram && hasBelow() && !locked;
 
 /** Far longer than a browser needs, also a slow one. What arrives later would be taken for a press on its back button. */
 const TRAVEL_MS = 3000;
+/** How many steps into the app the browser's own list says one is. */
+const depth = (): number => (history.state as { depth?: number } | null)?.depth ?? 0;
 
 function follow(): void {
   showBack(!locked && (stack.length > 1 || closeSheet !== null));
   if (inTelegram || travelling) return;
   const want = stack.length - 1 + (closeSheet ? 1 : 0);
-  const have: number = history.state?.depth ?? 0;
+  const have = depth();
   if (want < have) {
     travelling = setTimeout(() => (travelling = undefined), TRAVEL_MS);
     history.go(want - have);
@@ -395,7 +418,7 @@ if (globalThis.window) {
       travelling = undefined;
       return follow();
     }
-    const at: number = history.state?.depth ?? 0;
+    const at = depth();
     const want = stack.length - 1 + (closeSheet ? 1 : 0);
     if (at === want) return;
     // The browser's back button was pressed: do what the arrow does, or stay if it is locked.
@@ -437,7 +460,7 @@ function pullable(edge: HTMLElement, sheet: HTMLElement, close: () => void): voi
 }
 
 /** As long as the way out in style.css takes. */
-const LEAVE_MS = 200;
+const LEAVE_MS = 250;
 
 /** Something small on top of a screen. Closes by its cross, by pulling it down, a tap beside it, Escape or going back. `name` is plain text. */
 export function sheet(html: string, name: string, className = ''): Page & { close: () => void } {
@@ -446,7 +469,7 @@ export function sheet(html: string, name: string, className = ''): Page & { clos
   const mark = markOf(before);
   const root = document.createElement('div');
   root.className = 'over';
-  root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20, 2.4)}</button><div class="inner">${bound(html)}</div></div>`;
+  root.innerHTML = `<div class="shade"></div><div class="sheet ${className}" role="dialog" aria-modal="true" aria-label="${esc(name)}" tabindex="-1"><div class="grab"></div><button id="closesheet" class="round shut" aria-label="${t().close}">${icon('x', 20)}</button><div class="inner">${bound(html)}</div></div>`;
   settle(root);
   // On a computer the bar for scrolling goes meanwhile, and what lies below must not move over into its room.
   document.documentElement.style.setProperty('--bar', `${window.innerWidth - document.documentElement.clientWidth}px`);
@@ -510,7 +533,7 @@ export function toast(html: string, long = false): void {
 export async function copyText(text: string, said = t().copied): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`${icon('check', 18, 3)} ${said}`);
+    toast(`${icon('check', 18, true)} ${said}`);
   } catch {
     const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copy);
     s.el<HTMLTextAreaElement>('byhand').select();

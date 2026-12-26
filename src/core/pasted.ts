@@ -9,7 +9,7 @@ const LINK = /(?:https?:\/\/|\bwww\.)\S+|\b[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}\
 /** Of a coin or a person on BNB Chain; with 64 signs, of a pool in its newest exchanges; then those of other chains, and of AnomaPay. */
 const ADDRESS = /0x(?:[\da-fA-F]{64}|[\da-fA-F]{40})(?![\da-zA-Z])|(?<![\da-zA-Z])(?=[A-Za-z]*[1-9])[1-9A-HJ-NP-Za-km-z]{32,}(?![\da-zA-Z])/g;
 
-export interface Unpacked {
+interface Unpacked {
   text: string;
   /** The one coin that was pasted, by its address. */
   coin?: string;

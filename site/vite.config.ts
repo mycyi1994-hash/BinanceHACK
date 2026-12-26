@@ -37,8 +37,8 @@ const write = (): Plugin => {
       order: 'post',
       handler: (html, { bundle }) => {
         const { title, about } = SITE.en;
-        const bot = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html);
-        if (!bot) throw new Error('index.html does not say whether the bot is there');
+        const [, on, link] = /<meta name="bot" content="(yes|no)" data-link="([^"]+)"/.exec(html) ?? [];
+        if (!on || !link) throw new Error('index.html does not say whether the bot is there');
         const tag = (name: string, content: string, key = 'property') => `<meta ${key}="${name}" content="${content}" />`;
         // The letters are named as well. Otherwise the browser would learn of them only from the finished page, and that would jump when they come.
         const letters = (name: string) => {
@@ -55,7 +55,7 @@ const write = (): Plugin => {
           ['<!--letters-->', latin],
           // Behind the names of all the other files, so that none of them waits for this one.
           ['</head>', `  <script src="./forward.js"${more}></script>\n  </head>`],
-          ['<!--page-->', page('en', { on: bot[1] === 'yes', link: bot[2] })],
+          ['<!--page-->', page('en', { on: on === 'yes', link })],
           [FIRST, FIRST + locks],
         ];
         return marks.reduce((done, [mark, instead]) => put(done, mark, instead), html);

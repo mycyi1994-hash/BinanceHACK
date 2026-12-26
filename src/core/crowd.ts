@@ -10,7 +10,7 @@ import { type ChainSettings, cashToken, numberOf } from './config.js';
 import { type Fetch, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
 
 /** How many blocks each node lets one question name. The second one lets nobody read everything twice in a row. */
-const NODES = [
+const NODES: Array<{ url: string; most: number }> = [
   { url: RECORD_NODES[0], most: 5 },
   { url: RECORD_NODES[1], most: 50 },
 ];
@@ -44,7 +44,7 @@ export interface Mark {
 
 const DAY = 86_400_000;
 /** All hidden records, and how many of them the last 24 hours and the last 7 days added. Never more than there were: counted from the first mark within that time. */
-export interface Crowd {
+interface Crowd {
   total: number;
   day: number;
   week: number;
@@ -93,9 +93,9 @@ function read(answer: unknown, chain: Asked, asked: Block): Reading {
   const coins = coinsAt(chain, asked);
   const { block, said: [total, at, ...sums] } = apart(answer, 2 + coins.length);
   if (!total) return { block };
-  if (total.length !== 64 || at.length !== 64) throw new Error('a node answered with something else');
+  if (total.length !== 64 || at?.length !== 64) throw new Error('a node answered with something else');
   // A coin that was not there yet has nothing to say. Then nothing is known of it. Five figures are plenty, and quickly sent to a phone.
-  const there = coins.flatMap((t, i) => (sums[i].length === 64 ? [[t.symbol, Number(numberOf(BigInt(`0x${sums[i]}`), t).toPrecision(5))] as const] : []));
+  const there = coins.flatMap((t, i) => (sums[i]?.length === 64 ? [[t.symbol, Number(numberOf(BigInt(`0x${sums[i]}`), t).toPrecision(5))] as const] : []));
   return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`), there: Object.fromEntries(there) } };
 }
 
@@ -104,7 +104,7 @@ const FRESH = 540_000;
 /** And told for so long when no node answers. They are still true then, only not the newest. */
 const USABLE = 3600_000;
 
-export interface CrowdReaderOptions {
+interface CrowdReaderOptions {
   /** Somebody who may have counted already and is asked before any node. */
   first?: () => Promise<Mark[] | undefined>;
   fetchFn?: Fetch;
@@ -180,16 +180,17 @@ export class CrowdReader {
     const of = `${this.chain.protocolAdapterAddress} ${this.chain.forwarderAddress}`;
     if (this.of !== of) this.known.clear();
     this.of = of;
-    const [{ block: head, mark: newest }] = await this.ask(['latest']);
+    const [now] = await this.ask(['latest']);
+    const newest = now?.mark;
     if (!newest) throw new Error('there is no such contract');
     this.o.onTime?.(newest.at);
-    const blocks = blocksAt(head);
+    const blocks = blocksAt(now.block);
     const missing = blocks.filter((b) => !this.known.has(b));
     const known = new Map([...this.known, ...(await this.ask(missing)).map(({ block, mark }) => [block, mark] as const)]);
     this.known = new Map(blocks.map((b) => [b, known.get(b)]));
     const marks = [...this.known.values(), newest].filter((m) => m !== undefined);
     // Records are only ever added. When one of these numbers says otherwise, none of them is kept.
-    if (marks.some((m, i) => i > 0 && (m.at <= marks[i - 1].at || m.total < marks[i - 1].total))) {
+    if (marks.some((m, i) => marks.slice(Math.max(0, i - 1), i).some((before) => m.at <= before.at || m.total < before.total))) {
       this.known.clear();
       throw new Error('the counts do not fit together');
     }

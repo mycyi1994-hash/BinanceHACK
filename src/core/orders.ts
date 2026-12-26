@@ -89,7 +89,7 @@ const SCREENS: Array<[RegExp, Screen]> = [
   [/^((회원\s*|계정\s*|계좌\s*)?탈퇴|(내\s*)?(정보|기록|데이터|계정|계좌)\s*(모두|전부|다)?\s*(지우기|지워\s*줘?|삭제)|forget(\s*me)?|(delete|remove|erase|close)\s*(all\s+)?(my\s*)?(data|account|everything|history)|stop\s+watching(\s+(me|my\s+account))?)$/, 'forget'],
   [/^(고마워요?|고맙습니다|고맙다|감사합니다|감사해요|감사|땡큐|ㄱㅅ|ㄳ|수고(했어요?|하셨습니다)?|(thanks?(\s+you)?(\s+(so|very)\s+much|\s+a\s+lot)?|thx|ty)(\s+(bro|man|mate))?)$/, 'thanks'],
   [/^(네+|넵|넹|예|응|ㅇㅇ|ㅇㅋ|오케이|오키|좋아요?|그래요?|맞(아요?|습니다|음)|확인|승인(\s*할게요?|\s*해\s*줘요?)?|해\s*줘요?|yes(\s+please)?|yeah|yep|yup|y|ok(ay)?|sure|(that'?s\s+)?(right|correct)|do\s+it|go(\s+ahead)?|confirm|approved?|👍|👌|✅|🆗)$/, 'yes'],
-  [/^(아니|아니요?|아뇨|ㄴㄴ+|노노|(안\s*(해|할래|사|살래)|싫어|(사지|하지)\s*마)(요|세요)?|나중에(\s*할게요?)?|no(\s+thanks?)?|nope|nah|((no|nope|nah),?\s+)?(don'?t|not\s+now|(maybe\s+)?later|forget\s+it|never\s*mind)|nvm|👎|❌)$/, 'no'],
+  [/^(아니요?|아뇨|ㄴㄴ+|노노|(안\s*(해|할래|사|살래)|싫어|(사지|하지)\s*마)(요|세요)?|나중에(\s*할게요?)?|no(\s+thanks?)?|nope|nah|((no|nope|nah),?\s+)?(don'?t|not\s+now|(maybe\s+)?later|forget\s+it|never\s*mind)|nvm|👎|❌)$/, 'no'],
 ];
 /** "Show me my balance", "How do I delete my data?", "잔고 보여줘": the wish is in the middle. */
 const POLITE = /^(?:please\s+|i\s+(?:want|need|would\s+like)\s+to\s+|i'd\s+like\s+to\s+|(?:how|where)\s+(?:do|can)\s+i\s+|(?:can|could)\s+(?:i|you)\s+)?(?:(?:show|open|see|check)\s+(?:me\s+)?(?:my\s+|the\s+)?)?|\s*(?:좀\s*)?(?:보여\s*줘|보여\s*주세요|알려\s*줘|알려\s*주세요|열어\s*줘|확인|볼래|please)$/g;
@@ -103,6 +103,7 @@ type Kind<K extends Part['is'], P = Part> = P extends { is: infer S } ? (K exten
 const LONGEST = 16;
 /** Nor a smaller share of a holding: a hundredth of a percent. */
 export const LEAST_SHARE = 0.0001;
+const LONGEST_TEXT = 300;
 
 const ask = (reason: Reason, word?: string): Intent => ({ kind: 'unknown', reason, ...(word && { word }) });
 
@@ -121,10 +122,11 @@ const readers = new WeakMap<ChainSettings, ReturnType<typeof reader>>();
  * `coinAt`: which coin is traded in a pool, for links to its chart.
  */
 export function parseIntent(chain: ChainSettings, raw: string, asked?: Question, coinAt?: CoinAt): Intent {
+  // An order, a question and the name of a screen are one short sentence. A long text is something else, and is not even looked
+  // through: some of the patterns below take seconds for one that was made for it, and the bot would answer nobody meanwhile.
+  if (raw.length > LONGEST_TEXT) return ask('unclear');
   const screen = screenOf(raw);
   if (screen) return screen;
-  // An order is one short sentence. A long text is something else.
-  if (raw.length > 300) return ask('unclear');
   const { text, coin, lost, stranger } = unpack(chain, raw, coinAt);
   if (lost) return ask('link');
   const intent = order(chain, text, asked, coin !== undefined);
@@ -150,6 +152,8 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   const every = <K extends Part['is']>(is: K) => parts.filter((p) => p.is === is) as Array<Kind<K>>;
   const named = every('coin').map((p) => p.token);
   const coins = [...new Set(named)].filter((t) => t.symbol !== CASH_SYMBOL);
+  /** The coin, if there is one and no other. */
+  const only = coins.length === 1 ? coins[0] : undefined;
   const odd = every('odd').map((p) => p.text);
   const values = (is: 'cash' | 'number' | 'percent') => [...new Set(every(is).map((p) => Number(p.n)))];
   const trade = has('buy', 'sell', 'swap');
@@ -165,7 +169,7 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   }
   function korean(i: number): boolean {
     const part = parts[i];
-    return 'text' in part && /[가-힣]/.test(part.text);
+    return !!part && 'text' in part && /[가-힣]/.test(part.text);
   }
   const level = condition !== undefined || has('limit');
   const about = (token: TokenInfo): Intent => (token.swapProviders.length ? { kind: 'coin', token } : ask('not-tradable', token.symbol));
@@ -173,15 +177,15 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   // ---------- what must not become an order ----------
 
   const amounts = has('cash', 'number', 'percent');
-  if (wantsOpinion(raw)) return coins.length === 1 ? about(coins[0]) : { kind: 'about', topic: topicOf(raw) === 'wait' ? 'wait' : 'advice' };
+  if (wantsOpinion(raw)) return only ? about(only) : { kind: 'about', topic: topicOf(raw) === 'wait' ? 'wait' : 'advice' };
   // "How long does it take to buy PEPE?" names a trade and wants none. "Can you buy 10 PEPE privately?" wants one.
-  const request = trade && coins.length === 1 && amounts && /^\s*(?:can|could|would|will) you\b|줘|줄/i.test(raw);
+  const request = trade && only && amounts && /^\s*(?:can|could|would|will) you\b|줘|줄/i.test(raw);
   const topic = isNoOrder(raw) ?? (odd.length && !request && isQuestion(raw) ? topicOf(raw) : undefined);
   if (topic === 'deposit') return { kind: 'deposit' };
   if (topic && topic !== 'withdraw') {
     // "Is it safe to buy PEPE?" and "How much does PEPE cost?" are about the coin.
     const price = topic === 'cost' && !amounts && !/fee|gas|slippage|commission|charge|수수료|가스|슬리피지/i.test(raw);
-    return coins.length === 1 && (price || topic === 'safe') ? about(coins[0]) : { kind: 'about', topic };
+    return only && (price || topic === 'safe') ? about(only) : { kind: 'about', topic };
   }
 
   if (broken && (trade || rhythm || has('alert') || asked)) return ask('no-amount');
@@ -191,7 +195,7 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
     return coins.length > 1 ? ask('one-at-a-time') : { kind: 'cancel', ...(coins[0] && { token: coins[0] }) };
   }
   /** "테슬라 손절해줘", "페페 익절", "take profit on PEPE": sell it. With a number it is a line to be told of. */
-  const leaving = has('line') && coins.length === 1 && !has('cash', 'number', 'percent', 'alert', 'if') && /(?:손절|익절)매?(?:해|하|할|쳐|치|[\s.!~ㅠㅜ]*$)|\btake (?:some )?profits?\b/i.test(raw);
+  const leaving = has('line') && only && !has('cash', 'number', 'percent', 'alert', 'if') && /(?:손절|익절)매?(?:해|하|할|쳐|치|[\s.!~ㅠㅜ]*$)|\btake (?:some )?profits?\b/i.test(raw);
   if (has('line') && !leaving) return exit() ?? { kind: 'rules' };
   if ((coins.length > 1 && (trade || rhythm || has('alert'))) || (has('buy') && has('sell')) || (trade && has('deposit', 'withdraw'))) return ask('one-at-a-time');
   if (has('foreign') && (trade || rhythm || has('alert') || coins.length > 0 || parts.length === 1 || asked)) return ask('only-usdt');
@@ -211,10 +215,11 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   /** The one amount of money that was named. A number with a unit beats a bare one, but then something is left over. */
   const amount = (): { spend?: string; sure: boolean } => {
     const [cash, numbers] = [values('cash'), values('number')];
+    const [n = 0, more] = cash.length ? cash : numbers;
     // "Buy 0.5 BNB" may well mean half a BNB. As an answer to "How much?" 0.5 is money.
-    const n = cash.length === 1 ? cash[0] : cash.length === 0 && numbers.length === 1 && (numbers[0] >= 1 || (asked && !trade)) ? numbers[0] : undefined;
-    const said = every(cash.length ? 'cash' : 'number')[0]?.n;
-    if (!n || said.length > LONGEST || negative || has('percent', 'part', 'all', 'except', 'count')) return { sure: false };
+    const isMoney = cash.length > 0 || n >= 1 || (asked && !trade);
+    const said = every(cash.length ? 'cash' : 'number')[0]?.n ?? '';
+    if (!n || more !== undefined || !isMoney || said.length > LONGEST || negative || has('percent', 'part', 'all', 'except', 'count')) return { sure: false };
     return { spend: said, sure: cash.length + numbers.length === 1 };
   };
   /** The share of a holding, from 0 to 1. The bot sells shares, so any other number is a question. */
@@ -223,15 +228,16 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
     if (negative || has('cash', 'count') || (has('number') && (trade || coins.length > 0 || asked?.purpose !== 'sell'))) return undefined;
     // "Half of half" is neither.
     if (every('percent').length + every('part').length > 1) return undefined;
-    if (has('except')) return shares.length === 1 && shares[0] > 0 && 1 - shares[0] >= LEAST_SHARE ? 1 - shares[0] : undefined;
-    if (has('all')) return shares.every((n) => n === 1) ? 1 : undefined;
-    return shares.length === 1 && shares[0] >= LEAST_SHARE && shares[0] <= 1 ? shares[0] : undefined;
+    if (has('all') && !has('except')) return shares.every((n) => n === 1) ? 1 : undefined;
+    const [said = 0, more] = shares;
+    const part = has('except') && said > 0 ? 1 - said : said;
+    return more === undefined && part >= LEAST_SHARE && part <= 1 ? part : undefined;
   };
   const sureOf = (guess: Wish, sure: boolean): Intent => (odd.length || !sure ? { kind: 'unsure', guess, odd } : guess);
 
   /** The one number of coins that was named. */
   function howMany(): number | undefined {
-    const [n, more] = [...every('count').map((c) => c.n ?? 0), ...values('number')];
+    const [n = 0, more] = [...every('count').map((c) => c.n ?? 0), ...values('number')];
     return !has('cash') && more === undefined && !negative && n > 0 && n < 1e15 ? n : undefined;
   }
 
@@ -253,7 +259,7 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
     if (has('except') && !has('percent', 'part', 'cash', 'number', 'count')) return ask('one-at-a-time');
     const { token, no } = coin(known?.token);
     if (no) return no;
-    const [worth, more] = values('cash');
+    const [worth = 0, more] = values('cash');
     const [many, brings] = fraction || !token || has('percent', 'part', 'all') ? [] : [howMany(), more === undefined && !has('number', 'count') && !negative && worth < 1e15 ? worth : undefined];
     if (!token || !fraction) return { kind: 'pick', purpose: 'sell', ...(token && { token }), ...(fraction && { fraction }), ...(many && { many }), ...(brings && { worth: brings }) };
     return sureOf({ kind: 'sell', token, fraction }, true);
@@ -298,19 +304,19 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
     if (!token) return again;
     const numbers = parts.flatMap((p, i) => (p.is === 'cash' || p.is === 'number' || p.is === 'percent' ? [{ ...p, i }] : []));
     // "비앤비 800달러 되면 10달러 사줘", "when LINK hits 20 buy 10": before a Korean "if", behind an English one.
-    const near = condition === undefined || !trade ? numbers : korean(condition) ? numbers.filter((p) => p.i < condition).slice(-1) : numbers.filter((p) => p.i > condition).slice(0, 1);
-    const down = has('down', 'below') || near[0]?.sign === '-';
-    const up = has('up', 'above') || near[0]?.sign === '+';
+    const [near, second] = condition === undefined || !trade ? numbers : korean(condition) ? numbers.filter((p) => p.i < condition).slice(-1) : numbers.filter((p) => p.i > condition).slice(0, 1);
+    const down = has('down', 'below') || near?.sign === '-';
+    const up = has('up', 'above') || near?.sign === '+';
     const when = down ? 'below' : up ? 'above' : undefined;
     // "Up", "내리면", after "10%: up or down?"
-    if (!near.length && known?.pct && when && !(up && down) && !odd.length) return { found: { token, pct: known.pct, when } };
-    const n = Number(near[0]?.n);
-    if (near.length !== 1 || !(n > 0) || (up && down)) return again;
-    const used = near[0].i;
+    if (!near && known?.pct && when && !(up && down) && !odd.length) return { found: { token, pct: known.pct, when } };
+    const n = Number(near?.n);
+    if (!near || second || !(n > 0) || (up && down)) return again;
+    const used = near.i;
     const rest = odd.length ? { odd } : {};
-    if (near[0].is === 'percent' && !when && !odd.length) return n < 100 ? { missing: { ...again.missing, pct: n } } : { found: { token, pct: n, when: 'above' }, used };
-    if (near[0].is === 'percent') return when && !(down && n >= 100) ? { found: { token, pct: n, when, ...rest }, used } : again;
-    const move = (has('by') || near[0].sign !== '' || has('up', 'down')) && !has('above', 'below', 'hit', 'to', 'at');
+    if (near.is === 'percent' && !when && !odd.length) return n < 100 ? { missing: { ...again.missing, pct: n } } : { found: { token, pct: n, when: 'above' }, used };
+    if (near.is === 'percent') return when && !(down && n >= 100) ? { found: { token, pct: n, when, ...rest }, used } : again;
+    const move = (has('by') || near.sign !== '' || has('up', 'down')) && !has('above', 'below', 'hit', 'to', 'at');
     return { found: { token, price: n, ...(when && { when }), ...(move && { move }), ...rest }, used };
   }
   const alert = (known?: Question): Intent => {
@@ -354,13 +360,14 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   }
   if ((trade || (coins.length > 0 && amounts)) && has('later', 'time', 'oddtime', 'weekday', 'monthday')) return ask('time');
   // "At 9 buy 10 PEPE": the hour. "Buy LINK at 18": the price.
-  if (trade && has('at') && parts[0].is === 'at' && Number((parts[1] as { n?: string }).n) <= 24) return ask('time');
+  const [first, next] = parts;
+  if (trade && first?.is === 'at' && next && 'n' in next && Number(next.n) <= 24) return ask('time');
   if (trade && level) {
     const read = line();
     if ('found' in read) {
       const limit = read.found.price !== undefined && !has('if', 'up', 'down', 'above', 'below', 'hit');
       // "Sell half at 2x", "at +50%": more than one has paid. "If it rises 20%": from now.
-      const ofCost = side() === 'sell' && read.found.pct !== undefined && (parts[condition]?.is === 'at' || /\d ?x\b|\bx\d|\bdoubles\b|[두세네섯열\d] ?배/i.test(raw));
+      const ofCost = side() === 'sell' && read.found.pct !== undefined && ((condition !== undefined && parts[condition]?.is === 'at') || /\d ?x\b|\bx\d|\bdoubles\b|[두세네섯열\d] ?배/i.test(raw));
       return { kind: 'when', ...later(side(), read.used), ...(limit && { limit }), ...read.found, ...(ofCost && { ofCost }) };
     }
     return read.missing.kind === 'unknown' && read.missing.reason !== 'no-token' ? read.missing : ask('alone');
@@ -374,14 +381,14 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   // ---------- no wish of its own: an answer to the question before, or a coin's name ----------
 
   // "What is Tesla?", also when the bot has just asked for a coin.
-  if (coins.length === 1 && odd.length && isQuestion(raw)) return about(coins[0]);
+  if (only && odd.length && isQuestion(raw)) return about(only);
   // "Look at this one!! Up 40% today" is no alert at 40%, and "PEPE $0.0000094 - PEPE / USDT" no amount.
   if (pasted && (odd.length || level)) return ask('unclear');
   const says = coins.length > 0 || has('cash', 'number', 'percent', 'part', 'all', 'memes', 'stocks', 'count') || (asked?.purpose === 'plan' && has('time', 'weekday', 'monthday')) || (asked?.pct !== undefined && has('up', 'down', 'above', 'below'));
   if (asked && says && coins.length <= 1) {
     return { buy, sell, plan, alert }[asked.purpose](asked);
   }
-  if (coins.length === 1) {
+  if (only) {
     if (level && amounts) return alert();
     if (has('cash', 'number')) {
       const guess = buy();
@@ -396,6 +403,7 @@ function order(chain: ChainSettings, raw: string, asked?: Question, pasted = fal
   // "USDT", or its address.
   if (named.length > 0 && !coins.length && !amounts && (parts.length === 1 || isQuestion(raw))) return ask('cash-token');
   // One word by itself is a name more often than not. "/stats" is none, and nothing long is said back.
-  if (odd.length === 1 && /^[^\s/]\S{0,29}$/.test(raw.trim()) && !isAsking(odd[0])) return ask(asked && !asked.token ? 'no-token' : 'word', odd[0]);
+  const [name, another] = odd;
+  if (name && !another && /^[^\s/]\S{0,29}$/.test(raw.trim()) && !isAsking(name)) return ask(asked && !asked.token ? 'no-token' : 'word', name);
   return ask('unclear');
 }

@@ -6,7 +6,7 @@ import { MOST } from './hiding.js';
 import type { Every } from './schedule.js';
 
 /** What a word stands for when it is no amount, no coin and no time. */
-export type Sign =
+type Sign =
   | 'buy' | 'sell' | 'swap' | 'alert' | 'price' | 'deposit' | 'withdraw' | 'line'
   /** Regularly, without saying how often. */
   | 'plan'
@@ -231,7 +231,7 @@ const PHRASES: Array<[RegExp, string]> = [
   [/풀매도/g, ' 전부 팔아 '],
   [/\bdoubles\b/g, ' rises 100% '],
   // What time. A "§t" is done with and not looked at again.
-  [/(?<![\d:])(\d{1,2}):(\d{2})(?: ?([ap]m)(?![a-z]))?(?:에|마다)?(?![a-z\d])/g, ' §t$1:$2 §$3 '],
+  [/(?<![\d:])(\d{1,2}):(\d{2})(?: ?([ap]m))?(?:에|마다)?(?![a-z\d])/g, ' §t$1:$2 §$3 '],
   [/\bhalf past (\d{1,2})(?: ?([ap]m)\b)?/g, ' §t$1:30 §$2 '],
   [/(?<![\d:])(\d{1,2}) ?o'?clock(?: ?([ap]m)\b)?/g, ' §t$1:00 §$2 '],
   [/(?<![\d:])(\d{1,2}) ?([ap]m)(?![a-z])/g, ' §t$1:00 §$2 '],
@@ -277,7 +277,7 @@ function multiples(text: string): string {
   const risen = (times: number) => (times > 1 ? `${Math.round((times - 1) * 100)}%` : undefined);
   return text
     .replace(/(?<![\d.])(?:(두|세|네|다섯|열)|(\d{1,3}(?:\.\d{1,2})?)) ?배(?:로|가|까지|쯤)?(?=에?(?:\s|$))/g, (all, word: string | undefined, n: string) => {
-      const pct = risen(word ? TIMES_OF[word] : Number(n));
+      const pct = risen(word ? (TIMES_OF[word] ?? 0) : Number(n));
       return pct ? ` +${pct}` : all;
     })
     .replace(/(?:\b(goes|is|hits|does|reaches|at|it) )?(?:\bup )?\b(?:(\d{1,3}(?:\.\d{1,2})?)x|x(\d{1,3}(?:\.\d{1,2})?))\b/g, (all, before: string | undefined, n: string | undefined, behind: string) => {
@@ -328,18 +328,17 @@ const UNITS: Array<['cash' | 'percent' | 'count' | 'foreign', string]> = [
   ['foreign', '(?:만|천|백)*원|won|krw|eur|euros?|gbp|pounds?|yen|yuan|유로|엔|위안|파운드|(?!\\$)\\p{Sc}'],
   ['count', '(?:만|천|백)?(?:개|주)|k|m|shares?|coins?|tokens?|pieces?|units?|만(?:달러|불)?|천(?:달러|불)?|백(?:달러|불)?'],
 ];
-const NUMBER = new RegExp(`^([+-]?)(\\p{Sc}?)([+-]?)(\\d+(?:\\.\\d+)?)(?:${UNITS.map(([, u]) => `(${u})`).join('|')})?(?:어치|치|짜리|정도|쯤|가량|만큼|씩|만)*(로|으로|까지|보다|에|이|가|을|를|은|는|의)?만?(?:이?요|예요|이에요)?$`, 'u');
+const NUMBER = new RegExp(`^(?<before>[+-]?)(?<money>\\p{Sc}?)(?<inside>[+-]?)(?<n>\\d+(?:\\.\\d+)?)(?:${UNITS.map(([unit, words]) => `(?<${unit}>${words})`).join('|')})?(?:어치|치|짜리|정도|쯤|가량|만큼|씩|만)*(?<ending>로|으로|까지|보다|에|이|가|을|를|은|는|의)?만?(?:이?요|예요|이에요)?$`, 'u');
 
 const TIMES: Record<string, number> = { k: 1e3, m: 1e6, 백: 100, 천: 1e3, 만: 1e4 };
 /** "10만" alone may be won, and "10만달러" is money. */
 const OF_COINS = /[개주a-z]$/;
 function numberIn(w: string): Raw[] | undefined {
-  const m = NUMBER.exec(w);
-  if (!m) return undefined;
-  const [, before, money, inside, n, cash, percent, foreign, count, ending] = m;
+  const { before, money, inside, n, cash, percent, foreign, count, ending } = NUMBER.exec(w)?.groups ?? {};
+  if (!n) return undefined;
   const sign = (before || inside) as '' | '+' | '-';
   if (foreign || (money && money !== '$')) return [{ is: 'foreign', text: w }];
-  if (count) return [{ is: 'count', text: w, ...(OF_COINS.test(count) && { n: Number(n) * (TIMES[count[0]] ?? 1) }) }];
+  if (count) return [{ is: 'count', text: w, ...(OF_COINS.test(count) && { n: Number(n) * (TIMES[count.slice(0, 1)] ?? 1) }) }];
   // "800달러로", "1000이 되면": a level, not a distance. "800달러에 사줘" names a price as "at 800" does.
   const to: Raw[] = ending === '에' ? [{ is: 'at', text: ending }] : ending && /^(?:로|으로|까지|보다|이|가)$/.test(ending) ? [{ is: 'to', text: ending }] : [];
   return [{ is: percent ? 'percent' : cash || money ? 'cash' : 'number', n, sign }, ...to];
@@ -401,9 +400,9 @@ export function reader(chain: ChainSettings) {
   }
 
   function cut(w: string, tried: Map<string, Raw[] | undefined>): Raw[] | undefined {
-    const glued = /^(\$?\d+(?:\.\d+)?)([a-z$][a-z\d$&]*)$/.exec(w) ?? /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(w);
-    if (glued && !HANGUL.test(w)) {
-      const both = [meaning(glued[1]), meaning(glued[2])];
+    const [, left, right] = /^(\$?\d+(?:\.\d+)?)([a-z$][a-z\d$&]*)$/.exec(w) ?? /^([a-z]+)(\d+(?:\.\d+)?)$/.exec(w) ?? [];
+    if (left && right && !HANGUL.test(w)) {
+      const both = [meaning(left), meaning(right)];
       return both.every((p) => p?.some((x) => x.is === 'coin' || x.is === 'number' || x.is === 'cash')) ? both.flatMap((p) => p!) : undefined;
     }
     if (!HANGUL.test(w) || w.length > 24) return undefined;
@@ -438,7 +437,7 @@ export function reader(chain: ChainSettings) {
         i += wide.n;
         continue;
       }
-      const w = words[i++];
+      const w = words[i++] ?? '';
       found.push(...(meaning(w) ?? apart(w, tried) ?? [{ is: 'odd' as const, text: w }]));
     }
     return { parts: withTimes(found), broken };

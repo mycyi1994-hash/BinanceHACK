@@ -50,7 +50,7 @@ const all = (legs: Leg[], lang: Lang): string => {
 /** A link that leads somewhere else, or up to the chat. The arrow never stands alone in a new line. */
 const withArrow = (text: string, arrow: 'out' | 'up'): string => {
   const words = text.split(' ');
-  return `${[...words.slice(0, -1), ''].join(' ')}<span class="whole">${words.at(-1)}${icon(arrow, 15, 2.6)}</span>`;
+  return `${[...words.slice(0, -1), ''].join(' ')}<span class="whole">${words.at(-1)}${icon(arrow, 15)}</span>`;
 };
 /** The short form of an address, never torn in two. */
 const inOne = (address: string) => `<span class="whole">${shortAddress(address)}</span>`;
@@ -76,7 +76,7 @@ export function example(lang: Lang): Seen {
 }
 
 /** The visitor's own practice trades, newest first. */
-export interface Own {
+interface Own {
   came: number;
   trades: Array<{ at: string; paid: Leg; got: Leg }>;
   holds: Leg[];
@@ -155,7 +155,7 @@ export function commonPot(lang: Lang, address: string, found: Found, prices: Rec
     text: w.pot.text(inOne(address), explorer(address, w.found.link)),
     heads: [w.anyone, w.nowhere],
     // What all of it is worth stands on other sites, too. In red and large it would look like somebody's loss.
-    rows: [...holding(found, prices, w, lang).filter((r) => !r.sum), { label: w.pot.flow[0], lines: [{ text: w.pot.flow[1] }] }],
+    rows: [...holding(found, prices, w, lang).filter((r) => !r.sum), { label: w.pot.flow.name, lines: [{ text: w.pot.flow.text }] }],
     instead: w.pot.whose,
     notes: [`<p>${w.pot.openNote}</p>`, `<p>${w.pot.note}</p>`],
   };
