@@ -89,6 +89,8 @@ export interface Given {
 /** AnomaPay's fee is a few cents, so it is a larger share of a small step. At most this much, and that. */
 const FEE = 0.1;
 const feeShare = (cash: number | undefined) => (cash ? Math.min(0.06, FEE / cash) : 0.01);
+/** And it is never nothing, but at least this part of the most. */
+const LEAST = 1 / 20;
 /** A share this close to the whole is the whole to anybody, whatever the fee. */
 const LOOSE = 0.005;
 
@@ -128,16 +130,16 @@ export function restTie({ amount, cash, coin, withFee }: Given, left: number, ti
 const ROUND = [10, 12, ...Array.from({ length: 18 }, (_, i) => 15 + 5 * i)];
 /** The place of the second digit: 100,000 for 1,083,127, of which the first two digits then are 10.83 times that. */
 const secondPlace = (n: number) => 10 ** (Math.floor(Math.log10(n)) - 1);
-/** Whether it is one of these, with up to a share of `fee` on top. */
+/** Whether it is one of these, with a fee on top that may be up to such a share. Where there has to be one and none is, the fee was taken off, and what stands in the public record is no such number. */
 const begins = (n: number, with_: number, fee: number) => {
   const first = n / secondPlace(n);
-  return first >= with_ * (1 - 1e-9) && first <= with_ * (1 + fee + 1e-9);
+  return first >= with_ * (1 + fee * LEAST - 1e-9) && first <= with_ * (1 + fee + 1e-9);
 };
 
 /** A number that many people type, such as 5, 15, 250 or 1,000,000: it says little about anybody. `fee`: up to this share on top of it is AnomaPay's. */
 export const isRound = (n: number, fee = 0): boolean => ROUND.some((r) => begins(n, r, fee));
 /** Of a coin, where nobody thinks in tens and hundreds, any number of two digits and nothing but zeros is as good. */
-const isShort = (n: number, fee = 0) => begins(n, Math.floor(n / secondPlace(n) + 1e-6), fee);
+const isShort = (n: number, fee = 0) => begins(n, Math.floor(n / secondPlace(n) / (1 + fee * LEAST) + 1e-6), fee);
 
 /**
  * The closest number that somebody could have typed. Exactly half of what was bought can be found

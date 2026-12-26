@@ -91,11 +91,12 @@ Then it follows these links back: a sale of just what you bought leads to the pu
 a deposit leads to your address. The whole way counts as easy only when each step of it is.
 
 You wait once, after you put money in, and not before every trade. How long depends on how much you trade, because small
-sums move more often than large ones. In December 2026 it takes about ten days for 1 dollar, three to four weeks for 10,
-and for 100 longer than anybody could foretell. That is long, and it is the truth: AnomaPay is young on BNB Chain, and
-an app that called you hidden after a day would be flattering you. The home screen shows from day to day how far it is
-and about how long it still takes. That is a guess from the last four weeks. Held against the first five weeks of
-AnomaPay's public record, it was right to within a factor of two about three times out of five.
+sums move more often than large ones. In December 2026 it takes about a week for 1 dollar, about three weeks for 10, and
+for 100 longer than anybody could foretell. That is long, and it is the truth: AnomaPay is young on BNB Chain, and an app
+that called you hidden after a day would be flattering you. The home screen shows from day to day how far it is, and that
+only ever grows while your money lies there. It also says about how long it still takes: as long as the last ten took, or
+as long as ten take at the pace of the last four weeks, whichever is longer. That is a guess, and it says so. Of the first
+five weeks of AnomaPay's public record one was as busy as the other four together, and nothing foretold that.
 
 ![A slider: 1 dollar traded some time after money was put in. Could a stranger tell that it was you? Below it a place for each time others have moved as much since](docs/pictures/5-how-well-hidden.png)
 
@@ -235,7 +236,7 @@ says whose it is.
 | Reading an account: AnomaPay's indexer finds its resources with the discovery key. The phone and the bot open them with the encryption key, leave out what only looks like money, work out the nullifiers and ask which of them are spent. The commitments of the rest are looked for in the transactions that brought them | [`core/balance.ts`](src/core/balance.ts), [`core/outside.ts`](src/core/outside.ts) |
 | Trades, payments, cost and profit, from those resources alone | [`core/history.ts`](src/core/history.ts), [`core/ledger.ts`](src/core/ledger.ts) |
 | AnomaPay's servers: quotes, the fee, and each stage of a request until it is on the chain | [`core/anomapay.ts`](src/core/anomapay.ts) |
-| How much of each coin lies in AnomaPay, now and at fixed moments of the last five weeks, asked in a way that tells nobody whom it is about | [`core/crowd.ts`](src/core/crowd.ts) |
+| How much of each coin lies in AnomaPay, now and at fixed moments of the last five weeks, closer together where something has happened, asked in a way that tells nobody whom it is about | [`core/crowd.ts`](src/core/crowd.ts) |
 | How many times others have shown that they have as much there | [`core/company.ts`](src/core/company.ts) |
 | How well a step is hidden, and what would hide it better | [`core/hiding.ts`](src/core/hiding.ts), [`core/trail.ts`](src/core/trail.ts) |
 | Whoever robs the server cannot pay | [`scripts/prove-server.ts`](scripts/prove-server.ts), [`scripts/walk/judge.ts`](scripts/walk/judge.ts) |
@@ -251,7 +252,7 @@ prices, scheduled buys, spending limits, orders as sentences, and practice.
 - **Money going in and out.** Your deposit address and an ordinary address you send to are public, and so are
   the amounts.
 - **A small crowd.** AnomaPay on BNB Chain is young. In the four weeks before December 26, 2026, others put in or spent
-  1 dollar or more about 28 times there, 10 or more 13 times, and 100 or more twice. The fewer they are, the easier a
+  1 dollar or more about 60 times there, 10 or more 22 times, and 100 or more not once. The fewer they are, the easier a
   guess. That is why the bot counts them for you. And everybody who trades here makes it larger, for all of AnomaPay.
 - **A large sum.** Everyone can see how much AnomaPay holds in total. Whoever trades a large part of it is easy to
   find, however long they wait.
@@ -376,9 +377,9 @@ Further limits:
 | Live prices, how often others move as much, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The bot, left alone for a month | `npm run months`, 16 checks: the real program lives through thirty days in some minutes, because its clock skips the hours in which nobody does anything. Twenty people trade, sleep by their own clock, block it and come back, all of them made up. It is stopped and killed in between, and Telegram, the price list, the nodes and AnomaPay's server each fail in a way of their own. Every question is answered, every trade is told once, and every scheduled buy is asked about once |
-| The code | More than 1400 tests, no network needed |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 502 checks |
-| The web page | The same: `npm run walk:page`, 188 checks |
+| The code | More than 2700 tests, no network needed. In some of them somebody types, presses, waits and loses the line at random, and `SEEDS=300 npx vitest run test/any- test/storm` lets many more of them do so |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 523 checks |
+| The web page | The same: `npm run walk:page`, 190 checks |
 | Other browsers | Both once more, on every push: in WebKit, which shows the pages of Safari and of every app on an iPhone, and in Firefox |
 | Read out loud | Listened to from the first screen to the receipt with a screen reader, Orca in Firefox. A practice trade, sending money and the 24 words can be done by ear. Not yet tried with the ones of iPhones and Android |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |

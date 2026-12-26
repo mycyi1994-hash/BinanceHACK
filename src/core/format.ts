@@ -1,4 +1,5 @@
 // How numbers, sums and bytes are written, shared by the chat and the phone so both show the same thing the same way.
+import type { Lang } from './lang.js';
 
 /** Bytes as text: two hex digits for each, or base64. */
 export const hexOf = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -60,6 +61,19 @@ export const held = {
   amount: (n: number): string => amount(n >= 1000 || !(n > 0) ? n : down(n, n >= 1 ? 4 : decimalsOf(n))),
   dollars: (n: number): string => dollars(n >= 0.01 ? down(n, 2) : n),
 };
+
+/** What very large amounts are counted in, the largest first. Koreans count by ten thousands, so they have others. */
+const UNITS: Record<Lang, Array<[of: number, name: string]>> = { en: [[1e12, 'T'], [1e9, 'B']], ko: [[1e12, '조'], [1e8, '억']] };
+/**
+ * What somebody has, for one row of a list. Of the cheapest coins a few dollars buy a thousand millions. Nobody reads that
+ * many digits, and next to the name of the coin there is no room for them. Whoever opens the row finds all of them.
+ */
+export function brief(n: number, lang: Lang): string {
+  const unit = n >= 1e9 && UNITS[lang].find(([of]) => n >= of);
+  if (!unit) return held.amount(n);
+  const many = n / unit[0];
+  return `${amount(down(many, many >= 100 ? 0 : many >= 10 ? 1 : 2))}${unit[1]}`;
+}
 
 /** A change in percent, with its sign. */
 export function percent(n: number): string {

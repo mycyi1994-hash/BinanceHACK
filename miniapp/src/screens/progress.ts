@@ -1,6 +1,7 @@
 // What a money step looks like while it is on its way, and the two ways it can end that are not
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
+import { FeeRose } from '../../../src/core/request';
 import { SHARED } from '../../../src/core/shared-words';
 import { ago } from '../clock';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
@@ -131,7 +132,9 @@ const failed = (j: Job): Screen => () => {
   // The bot did not give the order away, and will not.
   const last = order && over(error);
   if (last) return last();
-  const retry = again && mayRepeat(j) ? [{ id: 'again', text: priceGone(error) ? t().failed.newPrice : t().retry, go: () => turnInto(again) }] : [];
+  // The button says what the sentence above it asks for.
+  const text = priceGone(error) ? t().failed.newPrice : error instanceof FeeRose ? t().failed.newFee : t().retry;
+  const retry = again && mayRepeat(j) ? [{ id: 'again', text, go: () => turnInto(again) }] : [];
   const { money, why } = aftermath(error, state.lang, j.practice);
   message({ head: failedOf(j.what, error), lead: money, sub: why, mark: isUnclear(error) ? ['wait', 'warn'] : ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()],
     // Whoever knows why has nothing to look into.

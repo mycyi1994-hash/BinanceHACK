@@ -4,11 +4,12 @@
 import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
 import { commas, held, plain } from '../../src/core/format';
 import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
+import { textOf } from '../../src/core/html';
 import type { Page } from './nav';
 import { type Balances, type Wanted, isTied } from './purse';
 import { t } from './state';
 import { buzz } from './telegram';
-import { bound, coin, fit, icon, label, owned, pill, sentences, side } from './ui';
+import { bound, coin, esc, fit, heldInRow, icon, label, owned, pill, sentences, side } from './ui';
 
 /** Longer numbers do not fit, and nobody means them. */
 const MAX_LENGTH = 16;
@@ -43,10 +44,10 @@ export class Amount {
     const [before, after] = [this.text.slice(0, from), this.text.slice(to)];
     if (k === 'del') {
       const start = from === to ? Math.max(0, from - 1) : from;
-      // What is left of "1.5" without its 1 is 0.5.
       const rest = this.text.slice(0, start) + after;
-      this.text = rest === '.' ? '' : rest.replace(/^\./, '0.');
-      return start + (rest.startsWith('.') && this.text ? 1 : 0);
+      // What is left of "1.5" without its 1 is 0.5, and of "1006" it is 6.
+      this.text = rest === '.' ? '' : rest.replace(/^\./, '0.').replace(/^0+(?=\d)/, '');
+      return Math.max(0, start + this.text.length - rest.length);
     }
     let typed = k;
     if (k === '.') {
@@ -58,7 +59,7 @@ export class Amount {
     // No more decimals than the coin has.
     if (next.length > MAX_LENGTH || (next.split('.')[1]?.length ?? 0) > Math.min(this.token.decimals, 8)) return from;
     this.text = next;
-    return next.length - after.length;
+    return Math.max(0, next.length - after.length);
   }
 
   /** Puts an exact amount there, for example from "25%"; people see it rounded down. */
@@ -94,12 +95,14 @@ export class Amount {
 }
 
 /**
- * At most four decimals, but of less than one as many as a balance is written with: "You have 0.01136"
- * must not turn into 0.0113. Of an amount so small that nothing would be left of it, all of them.
+ * At most four decimals, and none that a large number has no room for. But of less than one as many as a
+ * balance is written with: "You have 0.01136" must not turn into 0.0113. Of an amount so small that
+ * nothing would be left of it, all of them.
  */
 function shown(units: bigint, token: TokenInfo): string {
   const n = numberOf(units, token);
-  const decimals = n < 1 && n >= 1e-4 ? held.amount(n).length - '0.'.length : 4;
+  const room = MAX_LENGTH - '.'.length - String(units / 10n ** BigInt(token.decimals)).length;
+  const decimals = n < 1 && n >= 1e-4 ? held.amount(n).length - '0.'.length : Math.max(0, Math.min(4, room));
   const short = fromUnits(units, token.decimals, decimals).replace(/,/g, '');
   return Number(short) > 0 ? short : exactUnits(units, token.decimals).slice(0, MAX_LENGTH);
 }
@@ -222,7 +225,9 @@ export function wantedOf({ amount, have }: Entry): Wanted {
  * on. `nothing`: what stands there instead when there is nothing to give.
  */
 export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
-  const all = `<button id="have" class="link have num"${have ? '' : ' disabled'}>${have ? (later ? t().home.free : t().trade.have)(owned(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
+  // The coin itself stands right below. Whoever listens hears it here.
+  const says = later ? t().home.free : t().trade.have;
+  const all = `<button id="have" class="link have num"${have ? ` aria-label="${esc(says(textOf(owned(numberOf(have, token), token.symbol))))}"` : ' disabled'}>${have ? says(heldInRow(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
   // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
   const below = o.get ? '' : `<p id="about" class="worth num${token.symbol === CASH_SYMBOL ? ' gone' : ''}"></p>`;
   return `<div class="pair${o.get ? '' : ' one'}">${side({ name: o.title, right: all, figure: amountHtml(`${o.title}: ${label(coin(token.symbol, token))}`), token: o.token, below })}${o.get ?? ''}</div>

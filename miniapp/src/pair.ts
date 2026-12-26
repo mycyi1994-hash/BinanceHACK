@@ -21,8 +21,8 @@ interface Page {
   name: string;
 }
 export function twice(pages: [Page, Page], whose = t().paper.trader): string {
-  const side = ({ head, rows, who, name }: Page) => ({ same: onPage(...head, rows), whose, name, who });
-  return twoPages([side(pages[0]), side(pages[1])], { id: 'page' });
+  const side = ({ head, rows, who, name }: Page, other: Page) => ({ same: onPage(...head, rows, other.head[0]), whose, name, who });
+  return twoPages([side(pages[0], pages[1]), side(pages[1], pages[0])], { id: 'page' });
 }
 
 /** What everybody can read of a step. */

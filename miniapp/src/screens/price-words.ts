@@ -17,6 +17,8 @@ export interface Deal {
   practice: boolean;
   /** The person's own limit that it goes over, in words. */
   over: string;
+  /** It has become worse since it was approved, and has to be approved again. */
+  moved: boolean;
 }
 
 /** The share of the trade from which a fee is small. */
@@ -43,15 +45,17 @@ export function against(deal: Deal): string {
 }
 
 export function warnings(deal: Deal): string[] {
-  const { p, market, side, practice, over } = deal;
+  const { p, market, side, practice, over, moved } = deal;
   if (!p) return [];
   const w = t().review;
   const [price, much] = gap(deal) >= WORSE ? [w.gap(share(gap(deal))), gap(deal) >= MUCH_WORSE] : less(deal) >= WORSE ? [w.worse(share(less(deal))), true] : ['', false];
   const part = p.feeGiven / p.given;
   const fine = Math.ceil(((side === 'buy' ? p.given : p.received) * part) / FINE_FEE);
   const fee = part > HIGH_FEE ? w.feeHigh(share(part), `${fine} ${CASH_SYMBOL}`, share(FINE_FEE)) : '';
-  // Both say what gets lost on the way, so they stand in one box, and that stands first if it is much.
-  const lost = price || fee ? remark('alert', [price, fee].filter(Boolean).join(' '), much ? 'bad' : 'warn') : '';
+  // All of them say what gets lost on the way, so they stand in one box, and that stands first if it is much, or new.
+  const says = [moved ? w.moved : '', price, fee, moved ? w.lookAgain : ''].filter(Boolean);
+  const lost = says.length ? remark('alert', says.join(' '), much ? 'bad' : 'warn') : '';
+  const first = much || moved;
   const blind = !price && !practice && !market ? remark('alert', w.noMarket) : '';
-  return [much ? lost : '', ...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', much ? '' : lost, blind, handedEarly(p.early), ...staysBehind(p.rest, p.sell)];
+  return [first ? lost : '', ...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', first ? '' : lost, blind, handedEarly(p.early), ...staysBehind(p.rest, p.sell)];
 }

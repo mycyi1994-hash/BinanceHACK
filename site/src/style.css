@@ -71,6 +71,13 @@ h2 + .lead { margin-top: 22px; }
 :root:has(.cinema[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .cinema video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-card); background: var(--pitch); }
 .cinema .round { position: absolute; right: 0; top: -54px; color: var(--on-glass); background: var(--on-glass-line); }
+/* What is said in it, below it: only where it is held upright, see `upright` in main.ts. As high as the longest of them, so that the film stays where it is. */
+.cinema .spoken { display: none; }
+@media (orientation: portrait) and (max-width: 700px) {
+  /* Nothing of the page shines through behind the words. */
+  .cinema::backdrop { background: var(--black); }
+  .cinema .spoken { display: block; min-height: 3lh; padding: 16px 8px 0; color: var(--on-glass); line-height: var(--read); font-weight: 700; text-align: center; text-wrap: balance; }
+}
 /* A mouse is finer than a finger. */
 @media (hover: hover) and (pointer: fine) {
   .keys button { min-height: 38px !important; }
@@ -247,7 +254,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); animation: wait 1s infinite alternate; }
 .typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
 @keyframes wait { from { opacity: var(--off); } }
-.aside { align-self: center; max-width: 88%; text-align: center; font-size: .7647rem; color: var(--grey); padding: 6px 0; }
+.aside { align-self: center; max-width: 88%; text-align: center; text-wrap: balance; font-size: .7647rem; color: var(--grey); padding: 6px 0; }
 /* What to do next. It leads through the chat, and is gone as soon as somebody finds their own way. */
 .guide { display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
 .guide:empty { display: none; }
@@ -692,7 +699,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   h3 { font-size: min(1.2941rem, 11vw); }
   .limits h2 { font-size: min(2.6rem, 23vw); }
   .limits dt { font-size: min(1.4118rem, 11.4vw); }
-  .cases dt { font-size: min(1.8rem, 12.6vw); }
+  .cases dt { font-size: min(1.8rem, 12.2vw); }
   /* The conversation keeps its share of the window, and the frame around it grows. */
   .chat { height: auto; max-height: none; }
   .log { flex: none; height: 62svh; }

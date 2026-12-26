@@ -501,6 +501,27 @@ describe('the way people write', () => {
     ]);
   });
 
+  it('hears a "not" however it is said, and buys and sells nothing then', () => {
+    table([
+      ['do not buy 10 pepe', 'cancel PEPE'], ['will not buy 10 pepe', 'cancel PEPE'], ['you should not buy 10 pepe', 'cancel PEPE'], ['please do not sell my pepe', 'cancel PEPE'], ['never mind', 'no'],
+    ]);
+  });
+
+  it('knows a half by its sign, a share of a company by the word, and "more than" as a line', () => {
+    table([
+      ['sell ½ of my pepe', 'sell PEPE 0.5'], ['sell 1⁄2 of my pepe', 'sell PEPE 0.5'], ['PEPE 10달러 1일마다 사줘', 'plan PEPE 10 day 9:00'],
+      ['tell me when PEPE is more than 0.00001', 'alert PEPE above 0.00001'], ['tell me when PEPE is less than 0.00001', 'alert PEPE below 0.00001'],
+      ['withdraw 20 usdt', 'withdraw'], ['20달러 출금', 'withdraw'],
+    ]);
+    const many = (said: string) => parseIntent(chain, said) as Extract<Intent, { kind: 'pick' }>;
+    expect(['buy one share of tesla', '테슬라 한 주 사줘', 'buy two shares of tesla', '테슬라 두 주 사줘'].map((x) => [many(x).token?.symbol, many(x).many])).toEqual([['TSLAB', 1], ['TSLAB', 1], ['TSLAB', 2], ['TSLAB', 2]]);
+  });
+
+  it('takes an amount of money or of coins for no share of what is held, when it is to be sold later', () => {
+    for (const said of ['sell 20 dollars of pepe when it doubles', 'sell 20 pepe when it hits 0.00002']) expect(parseIntent(chain, said), said).not.toHaveProperty('share');
+    expect(parseIntent(chain, 'sell 20% of my pepe when it doubles')).toMatchObject({ kind: 'when', side: 'sell', share: 20 });
+  });
+
   it('says thanks, and no', () => {
     table([['고맙습니다', 'thanks'], ['땡큐', 'thanks'], ['thx bro', 'thanks'], ['사지 마', 'no'], ['안살래', 'no'], ['하지 마세요', 'no'], ['나중에', 'no'], ['don’t', 'no'], ['forget it', 'no'], ['not now', 'no'], ['nvm', 'no'], ['no thanks', 'no']]);
   });

@@ -119,14 +119,15 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   }
 
   const timeOf = (block: number) => w.started + (block - FIRST_BLOCK) * BLOCK_MS;
-  /** How much lies in AnomaPay at a block: every sixteen hours somebody else spends 10 USDT there, and in between somebody 1. */
+  /** How often others have spent something in AnomaPay by a block: every sixteen hours somebody 10 USDT, and in between somebody 1. */
+  const timesBy = (block: number) => [0, 0.5].map((later) => Math.floor((timeOf(block) - w.started) / (16 * 3600_000) + later) + 1000) as [tens: number, ones: number];
+  /** How much is left there. */
   const potAt = (block: number) => {
-    const times = Math.floor((timeOf(block) - w.started) / (16 * 3600_000)) + 1000;
-    const halves = Math.floor((timeOf(block) - w.started) / (16 * 3600_000) + 0.5) + 1000;
-    return 50_000 - 10 * times - halves;
+    const [tens, ones] = timesBy(block);
+    return 50_000 - 10 * tens - ones;
   };
-  /** How many hidden records there are: about thirty more each day. */
-  const countAt = (block: number) => Math.max(0, Math.floor(11_659 + ((timeOf(block) - w.started) / 86_400_000) * 30));
+  /** How many hidden records there are: each time adds eight. */
+  const countAt = (block: number) => 8 * timesBy(block).reduce((n, times) => n + times, 0);
   function node(q: { id: number; method: string; params: any[] }, behindMs: number): object {
     const say = (result: unknown) => ({ jsonrpc: '2.0', id: q.id, result });
     if (q.method === 'eth_getTransactionReceipt') return say(slipOf(chain.protocolAdapterAddress, [...byFinder.values()].flatMap((h) => h.records.filter((r) => r.hash === q.params[0]).map((r) => r.mark))));

@@ -644,13 +644,15 @@ describe('waiting to be better hidden', () => {
     expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
     expect(labels(set)).toEqual([['Stop waiting'], ['← Menu']]);
     // Nobody has done anything in the eight days before, and one day later so many. Three of them are needed.
-    for (const [perHour, words] of [[8, 'a few hours'], [2, 'about half a day'], [1, 'about a day'], [0.25, 'about 5 days'], [0.05, 'about 4 weeks']] as const) {
+    for (const [perHour, words] of [[8, 'a few hours'], [2, 'about half a day'], [1, 'about a day'], [0.25, 'about 5 days']] as const) {
       pace.perHour = perHour;
       expect(said((await w.press('wait'))[0]), words).toContain(`At a guess, that takes ${words}.`);
     }
-    // Nobody at all does so.
-    pace.perHour = 0.001;
-    expect(said((await w.press('wait'))[0])).toContain('At this pace, that takes more than a month. A smaller amount is hidden sooner.');
+    // One has done it in all that time, or nobody at all. Nobody can say then when there will be three.
+    for (const perHour of [0.05, 0.001]) {
+      pace.perHour = perHour;
+      expect(said((await w.press('wait'))[0])).toContain('At this pace, that takes more than a month. A smaller amount is hidden sooner.');
+    }
 
     // While it waits, the page offers to stop that, and not to begin it once more.
     expect(w.store.user(7).waitForCrowd).toBe(true);

@@ -2,7 +2,7 @@
 // only you see, and black glass is what everybody else gets to see of you.
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { amount, cash, dollars, held, inGroups, pad, percent } from '../../src/core/format';
+import { amount, brief, cash, dollars, held, inGroups, pad, percent } from '../../src/core/format';
 import { datesIn } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
@@ -50,7 +50,7 @@ export const facts = (rows: Array<readonly [sign: Icon, title: string, sub?: str
 
 /** A notice. With `act` it can be pressed, see `Page.acts`. */
 export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn' | 'bad'; act?: string } = {}) =>
-  `<${o.act ? `button data-do="${o.act}"` : 'div'} class="note${o.kind ? ` ${o.kind}` : ''}">${icon(name)}<span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.act ? icon('chev', 18) : ''}</${o.act ? 'button' : 'div'}>`;
+  `<${o.act ? `button data-do="${o.act}"` : 'div'} class="note${o.kind ? ` ${o.kind}` : ''}">${icon(name)}<span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.act ? (o.act === 'again' ? icon('again', 20) : icon('chev', 18)) : ''}</${o.act ? 'button' : 'div'}>`;
 
 /** A notice that is a sentence or two and nothing more. */
 export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div class="note sentence${kind ? ` ${kind}` : ''}">${icon(name)}<span>${sentences(text)}</span></div>`;
@@ -82,6 +82,10 @@ export const figure = (n: number, symbol: string): string => (isNameless(symbol)
 export const leg = (n: number, symbol: string): string => `${figure(n, symbol)} ${label(coin(symbol))}`;
 /** The same for what somebody has: never rounded up, or typing that very number would be "more than you have". */
 export const owned = (n: number, symbol: string): string => `${symbol === CASH_SYMBOL ? held.cash(n) : held.amount(n)} ${label(coin(symbol))}`;
+/** The same in a row of a list, where very large amounts are written short. */
+export const inRow = (n: number, symbol: string): string => (isNameless(symbol) || symbol === CASH_SYMBOL ? figure(n, symbol) : brief(n, state.lang));
+/** And of what somebody has. */
+export const heldInRow = (n: number, symbol: string): string => (symbol === CASH_SYMBOL ? held.cash(n) : brief(n, state.lang));
 /** The top of a screen that asks for a yes, all on one line: the way back where one is needed, the title, and which money it is about. */
 export const titled = (back: boolean, title: string, practice: boolean): string =>
   `<div class="titled${back ? ' top' : ''}">${back ? wayBack() : ''}<h1>${title}</h1><span class="kindof${practice ? ' pretend' : ''}">${practice ? t().review.kinds.practice : t().review.kinds.real}</span></div>`;
@@ -127,17 +131,59 @@ export const token = (c: Coin) => `<span class="token">${disc(c, 's')}${label(c)
 
 /** As small as the smallest print gets, in pixels. */
 const SMALL = 12;
-/** Long numbers get smaller instead of running into what stands next to them. */
+/** Below this part of its size, an amount next to its coin is no longer the first thing that one sees. */
+const TINY = 0.6;
+/**
+ * Long numbers get smaller instead of running into what stands next to them. An amount that would be tiny then gets a line
+ * of its own. While it is being typed that may not push the keys away from under the finger, unless it would be cut off.
+ */
 export function fit(box: HTMLElement): void {
+  const leg = box.closest('.leg');
+  leg?.classList.remove('tall');
+  if (shrink(box) > TINY || !leg) return;
+  const cut = box.scrollWidth > box.clientWidth;
+  const long = () => (leg.closest('.entering') ? document.documentElement.scrollHeight : 0);
+  const before = long();
+  leg.classList.add('tall');
+  if (!cut && long() > before) leg.classList.remove('tall');
+  shrink(box);
+}
+/** As far as it has to. Comes back with the part of its size that is left. */
+function shrink(box: HTMLElement): number {
   box.dataset.fit = '';
   box.style.setProperty('--fit', '1');
   const least = Math.min(1, SMALL / parseFloat(getComputedStyle(box).fontSize));
   // Letters do not shrink exactly in step with their size on every phone, so it is measured after every step.
-  for (let scale = 1; scale > least && box.scrollWidth > box.clientWidth; ) {
+  let scale = 1;
+  while (scale > least && box.scrollWidth > box.clientWidth) {
     scale = Math.max(least, (scale * box.clientWidth) / box.scrollWidth - 0.01);
     box.style.setProperty('--fit', String(scale));
   }
+  return scale;
 }
+/** A sum as it stands on the screen: "$1,234.50". */
+const SUM = /^\$[\d,]+(\.\d+)?$/;
+/** As long as the figures take to roll over, see `.roll` in style.css. */
+const ROLL_MS = 350;
+/**
+ * A sum that was `was` a moment ago rolls over into what stands in `box` now, upwards when it is more and downwards when it is
+ * less, and only from the first figure that is another. So the eye is told that it has changed, and in which direction.
+ */
+export function roll(box: HTMLElement, was: string): void {
+  const now = box.textContent!;
+  if (was === now || !SUM.test(was) || !SUM.test(now)) return;
+  const [before, after] = [was, now].map((x) => Number(x.replace(/[$,]/g, ''))) as [number, number];
+  let same = 0;
+  while (was[same] === now[same]) same += 1;
+  const html = box.innerHTML;
+  // What was there is drawn by the styles, so that nobody reads or hears it as a part of the new sum.
+  box.innerHTML = `${esc(now.slice(0, same))}<span class="roll${after < before ? ' less' : ''}"><span data-was="${esc(was.slice(same))}">${esc(now.slice(same))}</span></span>`;
+  const rolling = box.lastElementChild!;
+  setTimeout(() => {
+    if (rolling.parentElement === box) box.innerHTML = html;
+  }, ROLL_MS);
+}
+
 /** As high as what stands in it, so that nothing in it ever lies behind what is in its corners. */
 export function grow(field: HTMLTextAreaElement): void {
   // The page around it stays as long as it is until the field is measured. Shorter for a moment, it

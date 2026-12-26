@@ -6,7 +6,7 @@ import type { OrderWord } from '../src/bot/phone-news.js';
 import type { Order, Records } from '../src/bot/records.js';
 
 /** What the person has said yes to on the phone. Without a word it is just what the card in the chat said. */
-interface Yes {
+export interface Yes {
   /** From everything there is, the fee is taken out of what is given. */
   gives?: number;
   /** The price has moved since the card was written. */
@@ -23,8 +23,8 @@ export function signed({ side, symbol, sellAmount, expected }: Order, { gives = 
   return { paid: { symbol: given, amount: gives }, got: { symbol: coming, amount: brings }, leaves: gives + fee };
 }
 
-export function phoneOf(engine: Engine, store: Records, user: number) {
-  const yeses = new Map<string, Yes>();
+/** `yeses`: what the person has said yes to so far, where the phone goes on with another run of the bot. */
+export function phoneOf(engine: Engine, store: Records, user: number, yeses = new Map<string, Yes>()) {
   /** Every try has a name of its own. Here that is one per order, unless another one is given. */
   const named = (order: string, word: Word) => {
     const o = store.order(order);

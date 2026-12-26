@@ -1,6 +1,7 @@
 // Moving between screens. A screen is a function that draws itself; the ones to go back to are
 // kept in a list. In a browser the list follows the browser's own back button; inside Telegram,
 // Telegram's back arrow. One sheet at a time can lie on top, and going back closes it first.
+import { cutNote, whenBack } from './line';
 import { log } from './log';
 import { state, t } from './state';
 import { askBeforeClosing, buzz, inTelegram, lookWith, showBack } from './telegram';
@@ -35,6 +36,8 @@ const app = () => document.getElementById('app')!;
 let stack: { screen: Screen; top: number }[] = [];
 const fresh = (screen: Screen) => ({ screen, top: 0 });
 let motion: 'forward' | 'back' | 'none' = 'none';
+/** The browser has moved the screens itself already, following a finger that wiped back from the edge. Moved once more, they would come in twice. */
+let wiped = false;
 let locked = false;
 let closeSheet: ((atOnce?: boolean) => void) | null = null;
 /** The browser is on its way back through its own list; until it has arrived, or for as long as this runs, that list is left alone. */
@@ -54,6 +57,11 @@ function settle(root: HTMLElement): void {
   addEventListener('mousedown', letFall);
   falling = setTimeout(() => removeEventListener('mousedown', letFall), SETTLE_MS);
 }
+
+/** As long as the longest of what moves here takes: a screen that comes in. */
+const COMES_MS = 350;
+/** Until when something on the screen is on its way. */
+let moving = 0;
 
 /** Whoever is at no button and in no field is at the page itself, or at the frame that all screens stand in. */
 const nowhere = (e: Element | null) => !e || e === document.body || e === app();
@@ -258,6 +266,7 @@ function glide(old: Element[], root: HTMLElement): void {
   // Only from a place that the browser has worked out can something move. It must do so once, when all of them are back.
   void root.clientWidth;
   for (const { now, goal } of moved) takeOver(now, goal);
+  moving = performance.now() + COMES_MS;
 }
 
 /** Draws a screen in place of the present one. */
@@ -265,8 +274,8 @@ export function show(html: string, className = ''): Page {
   closeSheet?.(true);
   lookWith();
   const root = document.createElement('div');
-  root.className = `screen ${className} ${motion === 'none' ? '' : motion}`;
-  root.innerHTML = bound(html);
+  root.className = `screen ${className} ${motion === 'none' || wiped ? '' : motion}`;
+  root.innerHTML = bound(cutNote() + html);
   const switches = [...app().querySelectorAll('.seg[id], [role=switch]')];
   app().replaceChildren(root);
   glide(switches, root);
@@ -274,11 +283,13 @@ export function show(html: string, className = ''): Page {
   keepClear(document.documentElement, root.querySelector('.foot.stick'), 'bottom');
   if (motion !== 'none') {
     settle(root);
+    moving = performance.now() + COMES_MS;
     // A new screen begins at its top, and whoever goes back comes to where they were: once the screen has put in what it holds, or it is too short for that.
     const top = motion === 'back' ? (stack.at(-1)?.top ?? 0) : 0;
     queueMicrotask(() => window.scrollTo(0, top));
   }
   motion = 'none';
+  wiped = false;
   const page = pageOf(root);
   page.on('back', back);
   readOut(root.querySelector<HTMLElement>('h1'));
@@ -287,10 +298,11 @@ export function show(html: string, className = ''): Page {
 
 /**
  * Draws the present screen anew because something in it has changed by itself. Not while a sheet
- * lies on it: that would vanish from under somebody's finger. Then nothing comes back.
+ * lies on it: that would vanish from under somebody's finger. And not while something on it moves:
+ * that would be at its goal at once. Then nothing comes back.
  */
 export function anew(draw: () => Page): Page | undefined {
-  if (closeSheet) return undefined;
+  if (closeSheet || performance.now() < moving) return undefined;
   const mark = markOf(document.activeElement);
   const page = draw();
   // Whoever goes by keyboard stays where they were, instead of at the title.
@@ -300,7 +312,8 @@ export function anew(draw: () => Page): Page | undefined {
 
 /**
  * Runs `work` again and again while the screen is open and looked at, and never twice at the same
- * time. It returns the pause until the next time. What comes back runs it without that pause.
+ * time. It returns the pause until the next time. What comes back runs it without that pause, and so
+ * does a line that is there again.
  */
 export function repeat(page: Page, work: () => Promise<number>): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -318,6 +331,7 @@ export function repeat(page: Page, work: () => Promise<number>): () => Promise<v
       timer = setTimeout(turn, next);
     }));
   void turn();
+  whenBack(() => page.live, turn);
   return turn;
 }
 
@@ -382,7 +396,7 @@ export function go(screen: Screen): void {
 }
 export function back(): void {
   if (locked) return;
-  if (closeSheet) return closeSheet();
+  if (closeSheet) return closeSheet(wiped);
   if (stack.length < 2) return;
   stack.pop();
   draw('back');
@@ -411,7 +425,7 @@ export function lock(yes: boolean): void {
 if (globalThis.window) {
   // Left to itself, the browser would scroll a new screen to where an old one in its list had been.
   history.scrollRestoration = 'manual';
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (e) => {
     if (inTelegram) return;
     if (travelling) {
       clearTimeout(travelling);
@@ -422,7 +436,9 @@ if (globalThis.window) {
     const want = stack.length - 1 + (closeSheet ? 1 : 0);
     if (at === want) return;
     // The browser's back button was pressed: do what the arrow does, or stay if it is locked.
+    wiped = e.hasUAVisualTransition;
     if (at < want && !locked) back();
+    wiped = false;
     follow();
   });
   window.addEventListener('beforeunload', (e) => {

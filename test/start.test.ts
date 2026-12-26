@@ -493,7 +493,7 @@ describe('a day in its life', { timeout: 30_000 }, () => {
         globalThis.fetch = async (to, how) => {
           if (!/sentio|pocket/.test(String(to.url ?? to))) return ask(to, how);
           await new Promise((ok) => setTimeout(ok, there ? 0 : 2000));
-          there ??= (await import('${COUNTED}')).nodes({ head: () => 1.4e8, at: (b) => now() - ${behind * 60_000} + (b - 1.4e8) * 450, total: (b) => Math.floor(b / 1000) }).fetchFn;
+          there ??= (await import('${COUNTED}')).nodes({ head: () => 1.4e8, at: (b) => now() - ${behind * 60_000} + (b - 1.4e8) * 450, total: (b) => Math.floor(b / 100_000) }).fetchFn;
           return there(to, how).finally(() => writeFileSync('counted', ''));
         };`);
       const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77', NODE_OPTIONS: CHAIN });

@@ -9,7 +9,7 @@ import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
-import { choice, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, disc, esc, figure, group, icon, inRow, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { withLook } from './looking';
 import { review } from './review';
 import { deposit } from './ways';
@@ -41,7 +41,7 @@ export function trade(first: Side, wanted?: string): Screen {
     };
     page.el('side').addEventListener('click', (e) => over((e.target as HTMLElement).closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined));
   };
-  const draw = () => withLook(top, enter, attach);
+  const draw = () => withLook(top, enter, { attached: attach });
 
   function enter(l: Look): Page {
     const w = t().trade;
@@ -155,7 +155,7 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {
     const h = side === 'sell' ? mine.get(c.symbol) : undefined;
-    if (h) return `<b>${h.value === undefined ? '' : held.dollars(h.value)}</b><span class="sub">${figure(h.amount, h.symbol)}</span>`;
+    if (h) return `<b>${h.value === undefined ? '' : held.dollars(h.value)}</b><span class="sub">${inRow(h.amount, h.symbol)}</span>`;
     // Until the prices are there a place is kept for them; what then has none says so.
     if (!prices) return wait(4);
     const m = prices[c.symbol];

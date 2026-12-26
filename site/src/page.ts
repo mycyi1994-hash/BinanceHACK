@@ -45,7 +45,7 @@ const FILM = './film/';
 export const film = (lang: Lang): string => {
   const w = SITE[lang].film;
   const track = (l: Lang) => `<track kind="captions" srclang="${l}" label="${w.subtitles[l]}" src="${FILM}${l}.vtt"${l === lang ? ' default' : ''}>`;
-  return `<button type="button" class="round" aria-label="${w.close}">${icon('x', 22)}</button><video controls playsinline poster="${FILM}poster.webp" src="${FILM}AnomaEASY.mp4">${track('en')}${track('ko')}</video>`;
+  return `<button type="button" class="round" aria-label="${w.close}">${icon('x', 22)}</button><video controls playsinline poster="${FILM}poster.webp" src="${FILM}AnomaEASY.mp4">${track('en')}${track('ko')}</video><p class="spoken" aria-hidden="true"></p>`;
 };
 
 // ---------- the first screen: what gets out, and what stays with you ----------
@@ -63,8 +63,8 @@ export const EXAMPLE_SLIP = { time: '18:42:07', ...EXAMPLE_TRADE };
 export const slip = (lang: Lang, s: Slip): string => {
   const w = SITE[lang].paper;
   const rows: Array<[string, string]> = [[w.time, `${esc(s.time)} <small>${esc(s.note)}</small>`], [w.paid, esc(s.paid)], [w.got, esc(s.got)]];
-  const page = (head: string, name: string, who: string) => ({ same: onPage(head, w.anyone, rows), whose: w.trader, name, who });
-  return bound(twoPages([page(w.cap, w.here, barOf(w.hidden)), page(w.asOrdinary, w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`)]));
+  const page = (head: string, other: string, name: string, who: string) => ({ same: onPage(head, w.anyone, rows, other), whose: w.trader, name, who });
+  return bound(twoPages([page(w.cap, w.asOrdinary, w.here, barOf(w.hidden)), page(w.asOrdinary, w.cap, w.ordinary, `<span class="open">${shortAddress(EXAMPLE_ADDRESS)}</span>`)]));
 };
 /** What lies there before the visitor has traded, and says that it is an example. */
 export const exampleSlip = (lang: Lang): string => slip(lang, { ...EXAMPLE_SLIP, note: SITE[lang].hero.example });
@@ -149,8 +149,8 @@ const AMOUNTS = [1, USUAL, DEPOSIT - PRACTICE_FEE];
  * others had put in or spent as much as each of the amounts within such a wait, up to December 26, 2026 on BNB Chain.
  */
 const STOPS = [
-  { minutes: 1, times: [0, 0, 0] }, { minutes: 60, times: [0, 0, 0] }, { minutes: 1440, times: [1, 1, 0] }, { minutes: 4320, times: [3, 1, 0] },
-  { minutes: 10_080, times: [8, 2, 0] }, { minutes: 20_160, times: [11, 3, 0] }, { minutes: 40_320, times: [28, 13, 2] },
+  { minutes: 1, times: [0, 0, 0] }, { minutes: 60, times: [0, 0, 0] }, { minutes: 1440, times: [1, 0, 0] }, { minutes: 4320, times: [4, 1, 0] },
+  { minutes: 10_080, times: [10, 2, 0] }, { minutes: 20_160, times: [18, 3, 0] }, { minutes: 40_320, times: [61, 22, 0] },
 ];
 /** All that lay in AnomaPay then. */
 const LAY = 1_827;

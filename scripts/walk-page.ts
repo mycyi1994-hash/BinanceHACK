@@ -148,7 +148,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('first screen: once somebody looks at it, the word that nobody sees goes under the glass, and in the same moment the trader on the record', waits === '100,100' && closed && Math.max(...apart) < 25, `${waits} open before, then at most ${Math.round(Math.max(...apart))}% apart`);
     check('no wallet in this browser: nothing is said about one', !(await p.locator('#have').isVisible()));
     await until(async () => /just now/.test(await text(p, '#counted')));
-    check('the counter comes from the chain', /just now: AnomaPay holds 1,840 USDT\. In the last 4 weeks others put in or spent at least 10 USDT 14×, and at least 1 USDT 28×\./.test(await text(p, '#counted')), await text(p, '#counted'));
+    check('the counter comes from the chain', /just now: AnomaPay holds 1,840 USDT\. In the last 4 weeks others put in or spent at least 10 USDT 14×, and at least 1 USDT 32×\./.test(await text(p, '#counted')), await text(p, '#counted'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
       await drawn(img);
@@ -200,7 +200,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chips button').first().click();
     await p.locator('.keys .go').waitFor();
     check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
-    check('no chain node answers: the counter says from which day its numbers are', /on December 26, 2026: AnomaPay held 1,827 USDT\. In 4 weeks others put in or spent at least 10 USDT 13×, and at least 1 USDT 28×\./.test(await text(p, '#counted')) && !/just now/.test(await text(p, '#counted')), await text(p, '#counted'));
+    check('no chain node answers: the counter says from which day its numbers are', /on December 26, 2026: AnomaPay held 1,827 USDT\. In 4 weeks others put in or spent at least 10 USDT 22×, and at least 1 USDT 61×\./.test(await text(p, '#counted')) && !/just now/.test(await text(p, '#counted')), await text(p, '#counted'));
     await p.locator('#log .keys button', { hasText: WEEKS }).click();
     check('no chain node answers: some weeks later the bot finds the order well hidden all the same, by the numbers of that day', await until(async () => LATER.test(await last(p)) && /Hard to link to you\./.test(await last(p))), await last(p));
     const slider = p.locator('#wait');
@@ -873,6 +873,23 @@ const acts: Record<string, () => Promise<void>> = {
     await p.goto('about:blank');
     await arrive(p, `${HOME}#film`);
     check('a link can lead straight to the film', (await p.locator('.cinema video').count()) === 1);
+
+    // Held upright, a phone shows it so low that its subtitles would lie over what it shows.
+    const { p: phone } = await visitor({ lang: 'ko', width: 390, height: 844 });
+    await arrive(phone);
+    await phone.locator('.hero a.film').click();
+    const spoken = () => phone.locator('.cinema').evaluate((c: Element) => {
+      const [v, s] = [c.querySelector('video')!, c.querySelector('.spoken')!];
+      return { below: s.textContent!, room: Math.round(s.getBoundingClientRect().top - v.getBoundingClientRect().bottom), over: [...v.textTracks].filter((t) => t.mode === 'showing').map((t) => t.language).join() };
+    });
+    const says = (what: RegExp) => until(async () => what.test((await spoken()).below), 12_000);
+    const [one, other] = [await says(/보통 텔레그램 봇으로/), await says(/공개 기록에 남습니다/)];
+    const upright = await spoken();
+    check('on a phone what is said stands below the film and not over it, and goes on with it', one && other && upright.room >= 0 && upright.over === '', JSON.stringify(upright));
+    // As an iPhone does it, whose own player then has the whole screen.
+    const fills = async (event: string) => (await phone.locator('.cinema video').evaluate((v: HTMLVideoElement, event: string) => v.dispatchEvent(new Event(event)), event), spoken());
+    const [filling, again] = [await fills('webkitbeginfullscreen'), await fills('webkitendfullscreen')];
+    check('where the film fills the screen, it has its subtitles inside', filling.over === 'ko' && filling.below === '' && again.over === '', JSON.stringify([filling, again]));
   },
 
   async 'two languages'() {

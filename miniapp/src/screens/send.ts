@@ -17,7 +17,7 @@ import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { raw } from '../trouble';
-import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weeksLater } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { withLook } from './looking';
@@ -165,7 +165,7 @@ function howMuch(to: To, symbol: string): Screen {
     );
     attachEntry(page, entry);
     page.on('pick', () => {
-      const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map((x) => choice(coin(x.symbol, x.token), x.symbol === symbol, owned(x.amount, x.symbol))))}`, t().home.have);
+      const s = sheet(`<h2>${t().home.have}</h2>${group(holdings.map((x) => choice(coin(x.symbol, x.token), x.symbol === symbol, inRow(x.amount, x.symbol))))}`, t().home.have);
       s.acts({
         choose: (next) => {
           buzz('pick');

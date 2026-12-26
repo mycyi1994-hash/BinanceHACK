@@ -7,6 +7,7 @@ import { pause } from '../../src/core/patience';
 import { askSoon } from './bot';
 import { ago, now } from './clock';
 import { type Picture, pictureOf } from './holdings';
+import { keptCrowd } from './memory';
 import type { Balances, Purse } from './purse';
 import { purse } from './state';
 import { withBot } from './telegram';
@@ -17,7 +18,7 @@ const countedByBot = async (): Promise<Mark[] | undefined> => (await askSoon<{ m
 const sources = new WeakMap<ChainSettings, { prices: DexScreenerPrices; crowd: CrowdReader }>();
 export function sourcesOf(chain: ChainSettings) {
   let found = sources.get(chain);
-  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: withBot ? countedByBot : undefined }) }));
+  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: withBot ? countedByBot : undefined, keep: keptCrowd }) }));
   return found;
 }
 

@@ -32,6 +32,9 @@ const stretches = (marks: Mark[], symbol: string): Stretch[] => {
   return told.slice(1).map((m, i) => [told[i]!, m]);
 };
 
+/** No record was added in it, and nothing moved. */
+const isQuiet = ([a, b]: Stretch, symbol: string): boolean => a.total === b.total && a.there![symbol] === b.there![symbol];
+
 /**
  * What others put in and what they took out in a stretch, at the least. Whatever may have been an own
  * step in it, or just outside, is taken off, and nothing is ever added for one: it might have come at
@@ -60,11 +63,11 @@ export function company(marks: Mark[], from: number, to: number, { symbol, amoun
   };
   // Nothing is known of the time since the newest mark.
   const end = Math.min(to, marks.at(-1)?.at ?? 0);
-  const all = stretches(marks, symbol);
-  const within = all.filter(([a, b]) => a.at >= from && b.at <= end);
+  const around = stretches(marks, symbol).filter(([a, b]) => a.at < end && b.at > from);
+  // Where nobody did anything in a stretch, nobody did in a part of it either.
+  const within = around.filter(([a, b]) => (a.at >= from && b.at <= end) || isQuiet([a, b], symbol));
   if (within.length) return times(within);
   // Too short a time to hold two marks. But where nobody did such a thing around it, nobody did within it.
-  const around = all.filter(([a, b]) => a.at < end && b.at > from);
   return around.length && around[0]![0].at <= from && around.at(-1)![1].at >= end && !times(around) ? 0 : undefined;
 }
 
@@ -74,18 +77,28 @@ const PACE = 28 * DAY;
 /** What is further away than this many days cannot be foretold: the marks do not go back any further either. */
 export const FORESEEN = 35;
 /**
- * About how many days it takes until others have shown it `more` times again, if they go on as they
- * did in the last weeks. Held against the first five weeks of AnomaPay V2 on BNB Chain that was right
- * to within a factor of two about three times out of five, so it is told as a guess. Endless as long
- * as nobody does so at all. Nothing where the marks do not tell.
+ * About how many days it takes until others have shown it `more` times again: as many as the last
+ * `more` times took, or as many as at the pace of the last weeks, whichever is longer. Held against
+ * the first five weeks of AnomaPay V2 on BNB Chain nothing foretold it well, for the second of them
+ * was as busy as the other four together. But this was too short least often, so it is told as a
+ * guess. Endless where as many are not known of. Nothing where the marks do not tell.
  */
 export function daysFor(more: number, marks: Mark[], leg: Leg, own: readonly Step[]): number | undefined {
   const [first, last] = [marks[0], marks.at(-1)];
   if (!first || !last) return undefined;
-  const since = Math.max(first.at, last.at - PACE);
-  const times = company(marks, since, last.at, leg, own);
+  const since = (at: number) => company(marks, at, last.at, leg, own);
+  const from = Math.max(first.at, last.at - PACE);
+  const times = since(from);
   if (times === undefined) return undefined;
-  return more > 0 ? (more * (last.at - since)) / DAY / times : 0;
+  if (more <= 0) return 0;
+  // The newest mark since which it was so many times. The further back, the more there were.
+  let [far, near] = [-1, marks.length];
+  while (near - far > 1) {
+    const mid = (far + near) >> 1;
+    if ((since(marks[mid]!.at) ?? 0) >= more) far = mid;
+    else near = mid;
+  }
+  return far < 0 ? Infinity : Math.max(last.at - marks[far]!.at, (more * (last.at - from)) / times) / DAY;
 }
 
 /**

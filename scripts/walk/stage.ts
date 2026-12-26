@@ -56,6 +56,8 @@ export interface World extends AnomaPayWorld {
   late: Array<[words: string, then: Promise<unknown>]>;
   /** The bot is being started anew: its host answers in its place. */
   away: boolean;
+  /** This phone has no line, and nothing that it asks gets through. See `cutOff`. */
+  offline: boolean;
   /** What was sent along with every transaction that a chain node is asked for. */
   written: string;
   /** What the chain node says about the ordinary deposit address, and the signed transactions it was handed. */
@@ -73,7 +75,7 @@ export interface World extends AnomaPayWorld {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, records: new HiddenRecords(holds, past), submitted: [], offers: [], written: '0x',
+    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, offline: false, records: new HiddenRecords(holds, past), submitted: [], offers: [], written: '0x',
     deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
@@ -290,6 +292,8 @@ export async function openBrowser(args: string[] = []) {
         // The server that the page came from is asked for the time.
         await ctx.route(/^http:\/\/localhost:\d+\/\?time=/, (r: any) => r.fulfill({ status: 200, headers: { date: new Date(world.now()).toUTCString() } }));
         await ctx.route('http://localhost:*/api/**', (r: any) => (world.away ? (world.refused.add(`502 ${r.request().url()}`), r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' })) : r.fallback()));
+        // Asked first of all. The browser would go on hearing from the stand-ins without a line.
+        await ctx.route('**/*', (r: any) => (world.offline ? r.abort('internetdisconnected') : r.fallback()));
       }
       if (o.clock) await ctx.addInitScript({ content: `{ const off = ${o.clock}, Real = Date; window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.now() + off])); } static now() { return Real.now() + off; } }; }` });
       // What a walk runs in the page has come through tsx, which marks every function that has a name with this.
@@ -304,7 +308,7 @@ export async function openBrowser(args: string[] = []) {
       if (o.text && !inChromium) await ctx.addInitScript({ content: `new MutationObserver((_, all) => { if (!document.body) return; all.disconnect(); const s = document.createElement('style'); s.textContent = 'html:root:root { font-size: ${106.25 * o.text}%; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); }).observe(document, { childList: true, subtree: true });` });
       else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
-        const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`);
+        const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`) || /ERR_INTERNET_DISCONNECTED/.test(m.text()) || (world.offline && !inChromium);
         page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(`${m.text().slice(0, 200)}${inChromium ? '' : ` at ${m.location().url}:${m.location().lineNumber}`}`));
         // WebKit lets the program of a page that has been left already begin all the same, and it finds nothing there to draw in.
         const left = (e: unknown) => inWebkit && /null is not an object .*childElementCount/.test(String(e));
@@ -319,6 +323,14 @@ export async function openBrowser(args: string[] = []) {
 
 /** SIGN_IN=browser: wherever an act opens the app from the chat, that happens in the phone's browser and not inside Telegram. The bot is an ordinary bot then. */
 export const inPages = process.env.SIGN_IN === 'browser';
+
+/** Takes the line away from the phone that `p` is a window of, or gives it back. */
+export async function cutOff(p: any, world: World, yes = true): Promise<void> {
+  world.offline = yes;
+  // Said twice it would not be passed on. The browser may have forgotten it meanwhile, as when the screen was measured.
+  if (yes) await p.context().setOffline(false);
+  await p.context().setOffline(yes);
+}
 
 /** `now` lets the bot live in the time of a film; `vite` adds to the dev server's settings; `helper: false` is a bot that pays nobody's network fee. */
 export async function openStage(ports: { web: number; api: number }, o: { now?: () => number; vite?: InlineConfig; browser?: string[]; helper?: false } = {}) {

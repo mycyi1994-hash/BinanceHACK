@@ -6,7 +6,8 @@
 // Whoever runs the node that answers must not learn from the question whom it is about. All of
 // AnomaPay sees some fifteen steps a day there, so asking "how much was there at 12:10, and how much
 // at 12:50?" would name a deposit and the trade that belongs to it. So everybody asks for the same
-// moments, whatever they did.
+// moments, whatever they did: first every six hours, and then closer wherever the chain itself shows
+// that somebody has done something.
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, cashToken, numberOf } from './config.js';
 import { type Fetch, A_DAY, MULTICALL, RECORD_NODES, TIME, apart, askNode, balanceAt, together } from './nodes.js';
 
@@ -16,23 +17,31 @@ const NODES: Array<{ url: string; most: number }> = [
   { url: RECORD_NODES[1], most: 50 },
 ];
 /**
- * The blocks asked for: the last `times` ones whose number can be divided by `every`. One block
- * comes about every 0.45 seconds, so that is every half hour for a day, every two hours for a week
- * and every six hours for five weeks. Of five real weeks these showed almost as much as all the half hours do.
+ * The blocks asked for are those whose number can be divided by the first of these: one block comes
+ * about every 0.45 seconds, so that is one every six hours. Where records were added between two of
+ * them, those by the next number are asked for, too, and so on: every ninety minutes, every 23 and
+ * every seven and a half. Elsewhere nobody has done anything. In five real weeks that took 1,100
+ * blocks out of 6,700, and more than one step in the same few minutes was rare. A coarse look does
+ * not only miss a third of what others do, because one puts in what the next one spends. It also
+ * misses more the longer ago it was, and then what has been well hidden no longer is.
  */
-const GRID = [
-  { every: 4_000, times: 48 },
-  { every: 16_000, times: 84 },
-  { every: 48_000, times: 140 },
-];
+const STEPS = [48_000, 12_000, 3_000, 1_000] as const;
+/** So far back: five weeks. */
+const TIMES = 140;
 /** The newest blocks are left out. A node that is a little behind the others does not know them yet. */
 const MARGIN = 200;
-/** The blocks everybody asks for at the time of block `head`, oldest first. They change every 4,000 blocks. */
+/** The blocks everybody asks for first at the time of block `head`, oldest first. */
 export function blocksAt(head: number): number[] {
-  const last = (every: number) => Math.floor((head - MARGIN) / every);
-  const blocks = GRID.flatMap(({ every, times }) => Array.from({ length: times }, (_, i) => (last(every) - i) * every));
-  return [...new Set(blocks)].filter((b) => b > 0).sort((a, b) => a - b);
+  const last = Math.floor((head - MARGIN) / STEPS[0]);
+  return Array.from({ length: TIMES }, (_, i) => (last - TIMES + 1 + i) * STEPS[0]).filter((b) => b > 0);
 }
+/** The blocks between two others whose number can be divided by `step`. */
+function between(from: number, to: number, step: number): number[] {
+  const first = Math.floor(from / step) + 1;
+  return Array.from({ length: Math.max(0, Math.ceil(to / step) - first) }, (_, i) => (first + i) * step);
+}
+/** So many questions are on their way to a node at a time. */
+const AT_ONCE = 24;
 
 /** What there was at a moment. */
 export interface Mark {
@@ -65,6 +74,17 @@ function read(answer: unknown, chain: Asked, asked: Block): Reading {
   return { block, mark: { at: Number(`0x${at}`) * 1000, total: Number(`0x${total}`), there: Object.fromEntries(there) } };
 }
 
+/** Between two readings that tell of as many records nobody has done anything. */
+const isSame = (a: Reading | undefined, b: Reading | undefined): boolean => a !== undefined && b !== undefined && a.mark?.total === b.mark?.total;
+/** Those that follow each other and between which something has happened. */
+const changesIn = (all: Reading[]): Array<[Reading, Reading]> => all.slice(1).flatMap((b, i) => (isSame(all[i], b) ? [] : [[all[i]!, b]]));
+/** What an earlier visit has left, as far as it has the right form and is about these contracts. */
+function keptOf(kept: unknown, of: string): Reading[] {
+  const { of: whose, known } = (kept ?? {}) as Partial<Kept>;
+  const isReading = (r?: Partial<Reading>) => Number.isSafeInteger(r?.block) && (r?.mark === undefined || [r.mark?.at, r.mark?.total, r.mark?.there?.[CASH_SYMBOL]].every((n) => Number.isFinite(n)));
+  return whose === of && Array.isArray(known) && known.every(isReading) ? [...known].sort((a, b) => a.block - b.block) : [];
+}
+
 /** The counts are read again when they are older than this: a clock that strikes every ten minutes always finds them so. */
 const FRESH = 540_000;
 /** And told for so long when no node answers. They are still true then, only not the newest. */
@@ -78,11 +98,18 @@ interface CrowdReaderOptions {
   now?: () => number;
   /** Hears the time of the chain's newest block (milliseconds) whenever a node has just named it. */
   onTime?: (at: number) => void;
+  /** Where what was read is kept from one visit to the next. Anybody may have changed it since. */
+  keep?: { read: () => unknown; write: (what: Kept) => void };
+}
+/** What was read, and of which contracts. */
+interface Kept {
+  of: string;
+  known: Reading[];
 }
 
 export class CrowdReader {
-  /** What was counted before, and of which contracts. The past does not change, so it is asked for once. */
-  private known = new Map<number, Mark | undefined>();
+  /** What was read before, oldest first: the past does not change, so it is asked for once. Between two that say the same nothing has happened, so what was read there is left out. */
+  private known: Reading[] = [];
   private of = '';
   private last?: { marks: Mark[]; at: number };
   private began: number;
@@ -144,24 +171,34 @@ export class CrowdReader {
     if (given) return given;
     // AnomaPay may move to new contracts while the bot runs.
     const of = `${this.chain.protocolAdapterAddress} ${this.chain.forwarderAddress}`;
-    if (this.of !== of) this.known.clear();
+    if (this.of !== of) this.known = keptOf(this.o.keep?.read(), of);
     this.of = of;
     const [now] = await this.ask(['latest']);
-    const newest = now?.mark;
-    if (!newest) throw new Error('there is no such contract');
-    this.o.onTime?.(newest.at);
+    if (!now?.mark) throw new Error('there is no such contract');
+    this.o.onTime?.(now.mark.at);
     const blocks = blocksAt(now.block);
-    const missing = blocks.filter((b) => !this.known.has(b));
-    const known = new Map([...this.known, ...(await this.ask(missing)).map(({ block, mark }) => [block, mark] as const)]);
-    this.known = new Map(blocks.map((b) => [b, known.get(b)]));
-    const marks = [...this.known.values(), newest].filter((m) => m !== undefined);
-    // Records are only ever added. When one of these numbers says otherwise, none of them is kept.
-    if (marks.some((m, i) => marks.slice(Math.max(0, i - 1), i).some((before) => m.at <= before.at || m.total < before.total))) {
-      this.known.clear();
-      throw new Error('the counts do not fit together');
-    }
+    this.known = this.known.filter((r) => r.block >= blocks[0]! && r.block < now.block);
+    await this.learn(blocks, now);
+    for (const step of STEPS.slice(1)) await this.learn(changesIn([...this.known, now]).flatMap(([a, b]) => between(a.block, Math.min(b.block, now.block - MARGIN + 1), step)), now);
+    this.known = this.known.filter((r, i, all) => r.block % A_DAY === 0 || !isSame(all[i - 1], r) || !isSame(r, all[i + 1]));
+    this.o.keep?.write({ of, known: this.known });
+    const marks = [...this.known, now].flatMap((r) => r.mark ?? []);
     this.last = { marks, at: this.now() };
     return marks;
+  }
+
+  /** Reads what there was at these blocks, as far as that is not known. */
+  private async learn(blocks: number[], newest: Reading): Promise<void> {
+    const isKnown = (block: number) => {
+      const next = this.known.findIndex((r) => r.block >= block);
+      return this.known[next]?.block === block || (block % A_DAY !== 0 && isSame(this.known[next - 1], this.known[next]));
+    };
+    this.known = [...this.known, ...(await this.ask(blocks.filter((b) => !isKnown(b))))].sort((a, b) => a.block - b.block);
+    // Records are only ever added. When one of these numbers says otherwise, none of them is kept.
+    if (![...this.known, newest].every(({ mark }, i, all) => !all[i - 1]?.mark || (mark && mark.at > all[i - 1]!.mark!.at && mark.total >= all[i - 1]!.mark!.total))) {
+      this.known = [];
+      throw new Error('the counts do not fit together');
+    }
   }
 
   /** The same node answers for all of these blocks, or the next one does. */
@@ -169,8 +206,10 @@ export class CrowdReader {
     let failure: unknown;
     for (const { url, most } of this.nodes) {
       const parts = Array.from({ length: Math.ceil(blocks.length / most) }, (_, i) => blocks.slice(i * most, (i + 1) * most));
+      const found: Reading[] = [];
       try {
-        return (await Promise.all(parts.map((part) => this.askNode(url, part)))).flat();
+        for (let i = 0; i < parts.length; i += AT_ONCE) found.push(...(await Promise.all(parts.slice(i, i + AT_ONCE).map((part) => this.askNode(url, part)))).flat());
+        return found;
       } catch (e) {
         failure = e;
       }

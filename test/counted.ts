@@ -23,6 +23,14 @@ export const counter = (now: () => number, since: number, perHour: number, sum =
   },
 });
 
+const [SIX_HOURS, CLOSE] = [21_600_000, 450_000];
+/** When the reader looks, up to `now`: every six hours for five weeks, and right before and right after everything that has happened, see crowd.ts. */
+export function looksAt(now: number, moments: readonly number[]): number[] {
+  const last = Math.floor(now / SIX_HOURS);
+  const [each, near] = [Array.from({ length: 140 }, (_, i) => (last - i) * SIX_HOURS), moments.filter((m) => m <= now).flatMap((m) => [0, 1].map((k) => (Math.floor(m / CLOSE) + k) * CLOSE))];
+  return [...new Set([...each, ...near.filter((at) => at > each.at(-1)! && at < now), now])].sort((a, b) => a - b);
+}
+
 const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
 const { tokens } = chainOf(SNAPSHOT);
 const number = (n: number | bigint): Hex => pad(toHex(BigInt(n)), { size: 32 });

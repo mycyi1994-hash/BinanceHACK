@@ -290,6 +290,7 @@ describe('the programs behind AnomaPay’s contracts', () => {
     expect(await behind(known, nodes(undefined, [word(OTHER), word(CHECKED_WITH[1]!), word('0x1')]).fetchFn)).toEqual({ programs: [OTHER, CHECKED_WITH[1]], stopped: true });
     expect(await behind(known, nodes(['0x', '0x', '0x'], [word(CHECKED_WITH[0]!), word(CHECKED_WITH[1]!), word('0x0')]).fetchFn)).toMatchObject({ stopped: false });
     await expect(behind(known, nodes(undefined, ['0x', '0x', '0x']).fetchFn)).rejects.toThrow('something else');
+    await expect(behind(known, async () => Promise.reject(new Error('no node is there')))).rejects.toThrow('no node is there');
   });
 
   it('are news to whoever runs the bot when others stand there, or the contract is stopped: told once, and once more when it is over', async () => {

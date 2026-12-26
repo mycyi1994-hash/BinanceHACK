@@ -466,10 +466,12 @@ describe('the server behind the phone screens', () => {
   it('runs a whole practice trade from the phone, without a hidden account or a key', async () => {
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).status).toBe(409);
     const on = (await call(73, 'practice', { do: 'on' })).body;
+    const trades = engine.totals().practiceTrades;
     expect(on).toMatchObject({ practising: true, hasAccount: false, practice: { cash: 100, positions: [] } });
     const bought = (await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).body;
     // As with AnomaPay the fee comes on top of what was asked for.
     expect(bought.received).toBeCloseTo(10 / MADE_UP_PRICES.PEPE, 6);
+    expect(engine.totals().practiceTrades).toBe(trades + 1);
     expect(bought.practice.cash).toBeCloseTo(90 - PRACTICE_FEE, 9);
     expect(bought.practice.positions[0]).toMatchObject({ symbol: 'PEPE', cost: 10 + PRACTICE_FEE });
     expect((await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 1000 })).body).toEqual({ error: 'not-enough' });
@@ -691,7 +693,7 @@ describe('the server behind the phone screens', () => {
 
   it('puts an account behind a chat or takes it away only for whoever has just opened Telegram, and says so there', async () => {
     const [first, second] = [account().body, account().body];
-    const hourOld = as(77, 'en', Date.now() - 2 * 3600_000);
+    const hourOld = as(77, 'en', Date.now() - 61 * 60_000);
     const old = { status: 401, body: { error: 'not-fresh' } };
     const chat = () => sent.filter((s) => s.userId === 77).map((s) => textOf(s.replies[0].text).split('\n')[0]);
     // Somebody has copied the start data. They cannot bring an account of theirs, not even as the first one.

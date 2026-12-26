@@ -509,17 +509,17 @@ describe('amounts that are covered', () => {
     expect(app.mine('57.30', 4)).toMatch(/^<i class="bar" role="img" aria-label="[^"\d]+" style="width:calc\(4em \* var\(--zoom, 1\)\)"><\/i>$/);
     const covered = (html: string) => textOf(html).replace(/\s+/g, ' ');
     const row = app.stepRow(buy(DAY, 5, 1_156_000), 0, 'Dec 19');
-    expect(covered(row)).toBe('🐸Bought PEPEDec 19');
+    expect(covered(row)).toBe('🐸PEPEBought · Dec 19');
     // A cover is as long as the kind of number it lies on, and never shows how long this one is.
     expect([...row.matchAll(/style="width:calc\(([\d.]+)em /g)].map((x) => x[1])).toEqual(['4', '4']);
     app.recordSheet([{ ...buy(DAY, 5, 1_156_000), withFee: true }], 0);
-    expect(covered(shown.sheets[0])).not.toMatch(/1,156,000|5 USDT|with fee/);
+    expect(covered(shown.sheets[0])).not.toMatch(/1,156,000|5 USDT|with fee/i);
     // On the page of the public record a bar means that others do not see it. They do see these sums, so there a word covers them.
     expect([...shown.sheets[0].matchAll(/<div class="kv"><span>(Paid|Got)<\/span><span>(.*?)<\/span>/g)].map(([, , what]) => what)).toEqual(Array(4).fill('Public'));
     app = await open();
     expect(app.discreet()).toBe(true);
     app.setDiscreet(false);
-    expect([app.mine('57.30'), covered(app.stepRow(buy(DAY, 5, 1_156_000), 0, 'Dec 19'))]).toEqual(['57.30', '🐸Bought PEPEDec 19+1,156,000−5 USDT']);
+    expect([app.mine('57.30'), covered(app.stepRow(buy(DAY, 5, 1_156_000), 0, 'Dec 19'))]).toEqual(['57.30', '🐸PEPEBought · Dec 19+1,156,000−5 USDT']);
     app = await open();
     expect(app.discreet()).toBe(false);
   });
@@ -557,11 +557,11 @@ describe('what a step is called', () => {
       { kind: 'in', at: NOW - 6 * DAY, got: pepe(5) }, sell(5 * DAY, 5, 1), { kind: 'out', at: NOW - DAY, paid: usdt(3.05), withFee: true },
       buy(3 * DAY, 2, 1000), { kind: 'trade', at: NOW - 2 * DAY, paid: pepe(500), got: { symbol: 'CAKE', amount: 3 } },
     ];
-    expect(rows(past, 1)).toEqual({ Paid: '1,000,000 PEPE with fee', Got: '6 USDT', 'Handled by': 'AnomaPay', 'Sent from': '0xabab…c1d2', 'Profit or loss': '+$1.00 · +20%' });
+    expect(rows(past, 1)).toEqual({ Paid: '1,000,000 PEPE With fee', Got: '6 USDT', 'Handled by': 'AnomaPay', 'Sent from': '0xabab…c1d2', 'Profit or loss': '+$1.00 · +20%' });
     expect(rows(past, 2)['Profit or loss']).toBe('−$1.00 · −20%');
     // A buy, coins that somebody sent, money sent out, and one coin for another: three of those are not three dollars.
     expect([0, 4, 5, 7].map((at) => rows(past, at)['Profit or loss'])).toEqual([undefined, undefined, undefined, undefined]);
-    expect(rows(past, 5)).toEqual({ Sent: '3.05 USDT with fee' });
+    expect(rows(past, 5)).toEqual({ Sent: '3.05 USDT With fee' });
     // For a spreadsheet: every number alone in its column, without commas, signs for money or the long minus, so that one can calculate with it.
     const table = app.asTable(past).split('\n').map((line) => line.split('\t'));
     expect(table.map((row) => row[6])).toEqual(['Profit or loss (USDT)', '', '1', '-1', '', '', '', '', '']);

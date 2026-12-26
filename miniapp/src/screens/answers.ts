@@ -7,6 +7,7 @@ import { SHARED } from '../../../src/core/shared-words';
 import type { Better } from '../../../src/core/trail';
 import { balancesChanged } from '../balance-now';
 import { type What, isAlike, unsettled } from '../job';
+import { whenBack } from '../line';
 import { type Page, type Screen, changing, toast, turnInto } from '../nav';
 import { state, t } from '../state';
 import { doingOf } from '../step-words';
@@ -39,17 +40,22 @@ interface Answers {
   doubt: (goOn: () => unknown) => void;
   /** Below the yes there is a way out, or something better than what is asked for here. */
   instead: (found: Foresight | undefined) => void;
+  /** It did not work. The large one tries once more, and does so by itself when there is a line again. */
+  retry: (load: () => unknown) => void;
 }
 
-/** `yes`: the id of the large button. `stop`: how the way out is called where somebody is asked a second time. `less`: what it is called to do this with a little kept back. */
-export function answers(page: Page, yes: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: string, better: Partial<Record<Better, (found: Foresight) => unknown>>): Answers {
-  const [large, small] = [changing(page.el(yes)), changing(page.el('no'))];
+/** `id`: that of the large button. `stop`: how the way out is called where somebody is asked a second time. `less`: what it is called to do this with a little kept back. */
+export function answers(page: Page, id: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: string, better: Partial<Record<Better, (found: Foresight) => unknown>>): Answers {
+  const [large, small] = [changing(page.el(id)), changing(page.el('no'))];
   const { b } = SHARED[state.lang];
   let doubtful = false;
   /** What is known of the step, if there is something better than the step as it is. */
   let known: Foresight | undefined;
   /** What the small button is for right now. A button that is told the same again would rest again. */
   let drawn = '';
+  /** What failed and can be tried again. */
+  let failed: (() => unknown) | undefined;
+  whenBack(() => page.live, () => failed?.());
   const below = () => {
     const found = known;
     const other = found?.better;
@@ -61,14 +67,21 @@ export function answers(page: Page, yes: string, no: { text: string; stop: strin
     if (other) small(text, kind, () => better[other]!(found));
     else small(text, 'bare', no.act);
   };
+  const yes: Answers['yes'] = (text, kind, act) => {
+    doubtful = false;
+    failed = undefined;
+    large(text, kind, act);
+    below();
+  };
   return {
-    yes: (text, kind, act) => {
-      doubtful = false;
-      large(text, kind, act);
-      below();
+    yes,
+    retry: (load) => {
+      yes(t().retry, 'main', load);
+      failed = load;
     },
     doubt: (goOn) => {
       doubtful = true;
+      failed = undefined;
       drawn = '';
       large(no.stop, 'main', no.act);
       small(t().review.sure, 'bare', goOn);
@@ -81,9 +94,9 @@ export function answers(page: Page, yes: string, no: { text: string; stop: strin
 }
 
 /** After something went wrong: once more, or all the same where that is for the person to decide. */
-export function onceMore({ yes, doubt }: Answers, e: unknown, load: () => Promise<void>): void {
+export function onceMore({ retry, doubt }: Answers, e: unknown, load: () => Promise<void>): void {
   const contracts = contractsIn(e);
-  if (!contracts && !isTrouble(e, 'wantsSigned')) return yes(t().retry, 'main', load);
+  if (!contracts && !isTrouble(e, 'wantsSigned')) return retry(load);
   doubt(() => {
     if (contracts) state.wallet?.settings.agree(contracts);
     else state.wallet?.signFirst();

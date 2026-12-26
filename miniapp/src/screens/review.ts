@@ -82,10 +82,12 @@ export const review = (ask: Ask): Screen => () => {
   let p: Prepared | undefined;
   /** The coin's price in cash from another source, to hold AnomaPay's against. */
   let market: number | undefined;
-  /** What was just said about a price that moved, or about a failure. */
+  /** What was just said about a fee that rose, or about a failure. */
   let said = '';
-  /** There is no price, and nothing to look at but why. */
+  /** There is no price, and why stands below. */
   let none = false;
+  /** The price became worse while the person was looking at it. */
+  let moved = false;
   /** The person's own limit that this buy goes over, in the bot's words. The bot looks after an order from the chat itself. */
   let over = '';
   /** Of what, the person has said that they want it all the same. */
@@ -96,12 +98,12 @@ export const review = (ask: Ask): Screen => () => {
   let found: Foresight | undefined;
 
   /** All that is known of the price that stands there. */
-  const deal = () => ({ p, market, promised: Number(order?.expected ?? 0), side, practice, over });
+  const deal = () => ({ p, market, promised: Number(order?.expected ?? 0), side, practice, over, moved });
   /** Of a sale: what the coins had cost, those that go for the fee included. */
   const cost = () => (p && side === 'sell' ? costOf(p.balances, p.sell, p.given + p.feeGiven) : undefined);
   /** What is given and what is got, one above the other. */
   const pair = () => {
-    const half = (name: string, n: number | undefined, of: string, right = '') => sideOf({ name, right, figure: `<div class="figure num">${n === undefined ? wait(4) : figure(n, of)}</div>`, token: tokenOf(coin(of)) });
+    const half = (name: string, n: number | undefined, of: string, right = '') => sideOf({ name, right, figure: `<div class="figure num">${n !== undefined ? figure(n, of) : none ? '<span class="none">—</span>' : wait(4)}</div>`, token: tokenOf(coin(of)) });
     // "Everything" is only known once the fee is.
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
     return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give, p && `<span class="num">${w.withFee(figure(p.given + p.feeGiven, give))}</span>`)}${half(w.gets, p?.received, get, against(deal()))}<span class="flip">${icon('down', 20)}</span></div>`;
@@ -112,7 +114,7 @@ export const review = (ask: Ask): Screen => () => {
     return numberOf(units, p!.sell) < p!.given ? units : 0n;
   };
   const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
-  const { yes, doubt, instead } = answers(page, 'approve', out, practice, side === 'buy' ? w.spendLess : SHARED[state.lang].b.keepSome, {
+  const buttons = answers(page, 'approve', out, practice, side === 'buy' ? w.spendLess : SHARED[state.lang].b.keepSome, {
     wait: async ({ weeks }) => {
       if (practice) {
         await weeksLater(weeks!, ask.order ? ask.again : review(ask));
@@ -138,6 +140,7 @@ export const review = (ask: Ask): Screen => () => {
       },
     }),
   });
+  const { yes, doubt, instead } = buttons;
   const ahead = () => {
     const known = p && counted;
     found = known && foretell(p!.balances.past, { kind: 'trade', paid: { symbol: give, amount: p!.given }, got: { symbol: get, amount: p!.received }, pieces: p!.pieces }, practice, counted!.marks);
@@ -147,7 +150,7 @@ export const review = (ask: Ask): Screen => () => {
   const draw = () => {
     // Read out once the numbers are there, not while they are on their way.
     for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
-    page.fill('deal', none ? '' : pair());
+    page.fill('deal', pair());
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
     const fee = p ? w.fee(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(13);
     page.fill('rows', none ? '' : `${cost() ? group([kv(t().coin.result, outcomeOf(p!.received, cost()!))]) : ''}<p class="said below">${fee} ${practice ? '' : `${w.takes} `}${w.recheck(share(SLIP))}</p>`);
@@ -205,7 +208,7 @@ export const review = (ask: Ask): Screen => () => {
     // Whoever has said yes already may think that something went out.
     said = pressed ? failure(e, reassure(e, state.lang, 'step', practice)) : failure(e);
     draw();
-    onceMore({ yes, doubt, instead }, e, () => {
+    onceMore(buttons, e, () => {
       said = '';
       return load();
     });
@@ -214,6 +217,7 @@ export const review = (ask: Ask): Screen => () => {
   const approve = async (): Promise<void> => {
     yes(w.checking, 'go');
     said = '';
+    moved = false;
     try {
       if (ask.order) await stillOpen(ask.order, ask.until);
       const seen = p!;
@@ -225,7 +229,7 @@ export const review = (ask: Ask): Screen => () => {
         if (d.received < seen.received * (1 - SLIP) || doubts().length) {
           // The yes was to another price.
           agreed = agreed.filter((why) => why !== 'price');
-          said = remark('alert', w.moved, 'warn');
+          moved = true;
           buzz('error');
           draw();
           return ready();

@@ -126,9 +126,12 @@ export const discOf = (sign = '', as = '') =>
   // Without the character that asks for a coloured picture: our signs are of one colour.
   `<span class="disc${as ? ` ${as}` : ''}" aria-hidden="true">${sign ? `<i>${sign.replace(/\ufe0f/g, '')}</i>` : ''}</span>`;
 
-/** What stands on a page of the public record: a headline with something on its left and on its right, and the lines. */
-export const onPage = (left: string, right: string, rows: Array<[label: string, value: string]>): string =>
-  `<div class="cap"><span>${left}</span><span class="num">${right}</span></div>${rows.map(([k, v]) => kv(k, v)).join('')}`;
+/**
+ * What stands on a page of the public record: a headline with something on its left and on its right, and the lines.
+ * `twin`: what stands on the left of the other page that lies at the same place. So both headlines take one line, or both two.
+ */
+export const onPage = (left: string, right: string, rows: Array<[label: string, value: string]>, twin = ''): string =>
+  `<div class="cap"><span${twin && ` data-twin="${esc(textOf(twin))}"`}>${left}</span><span class="num">${right}</span></div>${rows.map(([k, v]) => kv(k, v)).join('')}`;
 
 /** One of two pages that lie one behind the other. */
 interface Side {

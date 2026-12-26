@@ -6,6 +6,7 @@ import { type Opening, type Place, openingOf } from '../../src/core/links';
 import { whenForeign } from './bot';
 import { sureOfTime } from './clock';
 import { setTheDesk } from './desk';
+import { watchLine } from './line';
 import { log } from './log';
 import { SEED_KEY, memory } from './memory';
 import { type Screen, back, end, restart, toast, whenBroken } from './nav';
@@ -78,6 +79,7 @@ function followKey(e: StorageEvent): void {
 logTheUnforeseen();
 followTheme();
 keepFitting();
+watchLine();
 pressAsElsewhere();
 clearOfKeyboard();
 if (!inTelegram) setTheDesk();

@@ -5,16 +5,18 @@ import { plain, shortAddress } from '../../../src/core/format';
 import { costOfSold } from '../../../src/core/history';
 import { textOf } from '../../../src/core/html';
 import { recordOf } from '../../../src/core/places';
+import { cap } from '../../../src/core/shared-words';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { mine, publicly } from '../discreet';
 import { botWatches } from '../link';
-import { copyText, needsArrow, sheet, show } from '../nav';
+import { copyText, go, needsArrow, sheet, show } from '../nav';
 import { type Note, inPublic, noteFor } from '../notes';
 import { type Seen, bothWays, layable, onePage } from '../pair';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, sign, small, stamp, timeOf, topRow, wheel } from '../ui';
+import { coin, dayOf, disc, dotted, ends, esc, flat, group, grouped, inRow, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, small, stamp, timeOf, topRow, wheel } from '../ui';
 import { withLook } from './looking';
+import { deposit } from './ways';
 
 /** The coin a step is about: for a trade the one that is not cash. */
 export const about = (s: Past): string => (s.kind === 'trade' && sideOf(s) === 'sell' ? s.paid : (s.got ?? s.paid))?.symbol ?? CASH_SYMBOL;
@@ -27,15 +29,19 @@ export function didOf(s: Past): string {
   return sideOf(s) === 'buy' ? w.bought(name) : w.sold(name);
 }
 
+/** The same for the narrow rows of a list: what it was about, and next to the time what was done with it. */
+const titleOf = (s: Past): [name: string, did: string] => (s.kind === 'trade' ? [label(coin(about(s))), sideOf(s) === 'buy' ? t().records.buy : t().records.sell] : [didOf(s), '']);
+
 const pictureOf = (s: Past) => (s.kind === 'trade' ? disc(coin(about(s))) : flat(s.kind === 'in' ? 'down' : 'out'));
 
 /** One line of the list. `at` is its place in the whole past, for the sheet that opens. `time`: when it was, as short as the place allows. */
 export function stepRow(s: Past, at: number, time: string): string {
   // The title of a trade has named the coin already.
-  const written = (sign: string, l: Leg) => mine(`${sign}${s.kind === 'trade' && l.symbol === about(s) ? figure(l.amount, l.symbol) : leg(l.amount, l.symbol)}`, 4);
+  const written = (sign: string, l: Leg) => mine(`${sign}${inRow(l.amount, l.symbol)}${s.kind === 'trade' && l.symbol === about(s) ? '' : ` ${label(coin(l.symbol))}`}`, 4);
   const main = s.got ? written('+', s.got) : s.paid ? written('−', s.paid) : '';
   const other = s.got && s.paid ? written('−', s.paid) : '';
-  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${didOf(s)}</b><span class="sub num">${time}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
+  const [name, did] = titleOf(s);
+  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${name}</b><span class="sub num">${dotted(did, time)}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
 }
 
 const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : fee ? small(fee.amount, fee.symbol) : '');
@@ -52,7 +58,7 @@ function costIn(past: Past[], at: number): number | undefined {
 function sumsOf(s: Past, cover: (text: string) => string = (text) => mine(text, 6)): Array<[string, string]> {
   const w = t().records;
   const row = (name: string, l?: Leg, more = ''): Array<[string, string]> => (l ? [[name, cover(`${leg(l.amount, l.symbol)}${more}`)]] : []);
-  return [...row(s.kind === 'out' ? w.sent : w.pay, s.paid, s.withFee ? ` <small class="sub">${w.withFee}</small>` : ''), ...row(t().paper.got, s.got)];
+  return [...row(s.kind === 'out' ? w.sent : w.pay, s.paid, s.withFee ? ` <small class="sub">${cap(w.withFee)}</small>` : ''), ...row(t().paper.got, s.got)];
 }
 
 /** Nothing of it can be read by others: it was paid from one account in AnomaPay to another. */
@@ -142,10 +148,11 @@ export function records(): void {
     });
     const list = [...days].map(([day, rows]) => `<div class="day" style="--rows:${rows.length}"><h2 class="shelf">${day}</h2>${group(rows)}</div>`).join('');
     // Nothing read yet is not the same as nothing done yet.
-    const none = bal.synced ? `${sign('menu', 'calm')}<p class="sub">${w.empty}</p>` : `${wheel}<p class="sub">${sentences(t().home.syncing)}</p>`;
+    const none = bal.synced ? `<h2>${w.empty}</h2><p class="sub">${sentences(w.emptySub)}</p>${pill('add', t().created.addMoney)}` : `${wheel}<p class="sub">${sentences(t().home.syncing)}</p>`;
     const page = show(`${top(past.length ? `<button id="copyall" class="topword">${w.copyAll}</button>` : '')}<div id="list">${list || `<div class="empty">${none}</div>`}</div>`);
     page.on('copyall', () => copyText(asTable(past), w.copied));
+    page.on('add', () => go(deposit));
     page.acts({ record: (at) => recordSheet(past, Number(at)) });
     return page;
-  });
+  }, { noData: w.noData });
 }

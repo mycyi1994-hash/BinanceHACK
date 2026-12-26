@@ -250,6 +250,22 @@
     const drawn = rgba(s.backgroundColor)[3] > 0.02 || parseFloat(s.borderTopWidth) > 0 || el.localName === 'img';
     if (drawn && !el.matches(WIDE) && !el.closest('.coins') && !slides(el) && !el.closest('svg') && (r.left < EDGE - 6 || r.right > W - EDGE + 6)) found.add(`edge: the box ${name(el)} stands ${Math.round(Math.min(r.left, W - r.right))} from the side`);
     if (/hidden|clip/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1 && s.textOverflow !== 'ellipsis' && el.innerText?.trim() && !el.matches(WIDE)) found.add(`cut off: ${name(el)} needs ${el.scrollWidth}, has ${el.clientWidth}`);
+    // What stands in a row ends where the row's own edge begins. Pushed out by its neighbour, it no longer stands in line with what lies above it.
+    const row = el.parentElement, q = getComputedStyle(row);
+    if (!/flex|grid/.test(q.display) || /absolute|fixed/.test(s.position) || !el.innerText?.trim() || slides(el)) continue;
+    const o = row.getBoundingClientRect(), scale = o.width / (row.offsetWidth || o.width), inner = o.right - (parseFloat(q.paddingRight) + parseFloat(q.borderRightWidth)) * scale;
+    // Of a box that nobody sees only the words in it count.
+    let end = drawn ? r.right : 0;
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), range = document.createRange();
+    while (!drawn && words.nextNode()) {
+      const { data, parentElement: by } = words.currentNode;
+      if (!data.trim() || !seen(by)) continue;
+      range.selectNodeContents(words.currentNode);
+      // Words that are only there to be heard stand in a box that shows nothing of them.
+      for (const x of range.getClientRects()) { const shown = left(x, by); if (shown.width > 1) end = Math.max(end, shown.right); }
+    }
+    const out = Math.round(end + Math.min(0, parseFloat(s.marginRight)) * scale - inner);
+    if (out > 1) found.add(`sticks out: ${name(el)} by ${out} at the end of ${name(row)}`);
   }
   for (const el of top.querySelectorAll('button, a[href], input, textarea, select, [data-do], summary')) {
     if (!seen(el) || el.disabled) continue;

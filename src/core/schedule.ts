@@ -98,7 +98,8 @@ function momentOf(zone: string, year: number, month: number, day: number, hour: 
     const c = clockIn(zone, at);
     return wanted - Date.UTC(c.year, c.month - 1, c.day, c.hour, c.minute);
   };
-  let at = wanted;
+  // One night a year has two of them. Looked for from the day before on, it is the first one, as in every calendar.
+  let at = wanted - 86_400_000;
   // Two rounds are enough also on the days the clocks change.
   for (let i = 0; i < 2; i++) at += missing(at);
   // One night a year has no 2:30: the clocks jump over it. Then it is 3:30, as in every calendar, and not 1:30.

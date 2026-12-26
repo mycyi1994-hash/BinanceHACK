@@ -16,6 +16,14 @@
 .screen { display: flex; flex-direction: column; min-height: var(--room); padding: calc(16px + var(--top)) var(--side) 0; }
 /* Buttons at the very top bring some air of their own, and what ends without a button gets it here. */
 .screen > :is(.top, .ribbon, .homebar):first-child { margin-top: -8px; }
+/* There is no line: said above everything else, and it stays in sight while the rest is read. What passes below it fades out, as above the buttons at the lower edge. */
+.cut { position: sticky; top: calc(var(--top) + var(--inset)); z-index: 3; order: -3; pointer-events: none; margin: -16px calc(var(--side) * -1) 0; padding: 8px var(--side) 16px; background: linear-gradient(var(--bg) calc(100% - 16px), transparent); }
+.cut > span { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 36px; padding: 4px 16px; border-radius: var(--r-full); background: var(--warn-soft); font-size: .8235rem; line-height: var(--one); font-weight: 700; }
+.cut svg { flex: none; }
+.cut.new { animation: unfold var(--t-change) var(--comes); }
+.cut.leaving { animation: foldup var(--t-change) var(--goes) forwards; }
+@keyframes unfold { from { margin-bottom: -48px; opacity: 0; } }
+@keyframes foldup { to { margin-bottom: -48px; opacity: 0; } }
 .screen:not(:has(.foot)) { padding-bottom: calc(24px + var(--bottom)); }
 .foot { margin-top: auto; padding: 24px 0 calc(16px + var(--bottom)); display: grid; gap: 8px; }
 .foot.two { grid-template-columns: 1fr 1fr; }
@@ -77,8 +85,12 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 .group { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
 .group > * { position: relative; width: 100%; padding-inline: 16px; }
 .group > * + *::before { content: ''; position: absolute; inset: 0 16px auto var(--in, 16px); height: 1px; background: var(--line); }
-.group > button { transition: background var(--t-press) var(--quick); }
-.group > button:active { background: color-mix(in srgb, var(--panel) 60%, var(--card)); opacity: 1; }
+/* How a press shows is the same everywhere: a surface takes on another ground, what has a shape of its own gives way, and a mere word fades. That ground
+   also stands out from the page. Otherwise a card would seem to lose its corners with its first or last row. */
+:is(.group > button, button.note, button.card) { transition: background var(--t-press) var(--quick); }
+:is(.group > button, button.note, button.card):active { background: var(--panel); opacity: 1; }
+button.note.warn:active { background: color-mix(in srgb, var(--ink) 10%, var(--warn-soft)); }
+button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--down-soft)); }
 /* The list cuts off what sticks out of it, so the ring lies inside its row. */
 .group > :focus-visible { outline-offset: -3px; border-radius: var(--r-card); }
 .group .kv { font-size: .9412rem; gap: 12px; }
@@ -91,12 +103,13 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 :is(.coin, .row, .stand) b, .note > span > b { display: block; font-size: .9412rem; text-wrap: balance; }
 .card > .said + * { margin-top: 8px; }
 
-.coin { --in: 72px; overflow-wrap: break-word; display: flex; align-items: center; gap: 12px; min-height: 68px; padding-block: 11px; }
-.coin > :nth-child(2) { min-width: min-content; }
+/* The figures get what they need first, and the text next to them the rest. Where a long name and a long figure cannot stand side by side, the figures go below. */
+.coin { --in: 72px; overflow-wrap: break-word; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 68px; padding-block: 11px; }
+.coin > :nth-child(2) { flex: 1 1 min-content; }
 .coin .sub { display: block; font-size: .8235rem; line-height: var(--read); }
 /* Two things on the small line: next to each other where there is room, else below each other. */
 .coin .parts { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 1px; }
-.coin .r { flex: 0 1 auto; min-width: min-content; margin-left: auto; text-align: right; }
+.coin .r { flex: 999 1 min-content; max-width: max-content; margin-left: auto; text-align: right; }
 .coin .r b { white-space: nowrap; }
 /* Two covered lines, one below the other, are two. */
 .coin .r .bar { height: calc(1.04em * var(--zoom, 1)); vertical-align: -.14em; }
@@ -139,6 +152,7 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 /* ---------- notices ---------- */
 .notices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; }
 .notices:empty { display: none; }
+.notices + .pill { margin-top: 8px; }
 /* The sign stands next to the first line, however many follow. A coin stands in the middle, as in every list. */
 .note { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px 16px; border-radius: var(--r-card); background: var(--card); font-size: .8824rem; line-height: var(--read); }
 .note > svg:first-child { margin-top: -1px; }
@@ -218,6 +232,17 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 #total { display: block; font-size: calc((60px + .4 * var(--more)) * var(--fit, 1)); line-height: 1; font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
 /* As large as this, a figure keeps the width it was drawn with: made all alike, the noughts run into each other and every 1 stands alone. */
 #total, .leg .figure, .sheet .big { font-variant-numeric: normal; }
+/* Nobody knows how much it is. As thick as a figure, a line would be taken for one that is covered. */
+:is(#total, #price) .none { opacity: var(--off); font-weight: 500; }
+/* What has changed in it rolls past, as on a counter. */
+#total .roll, #total .roll > span { display: inline-block; }
+#total .roll { clip-path: inset(0 -1em); }
+#total .roll > span { position: relative; animation: rollup var(--t-travel) var(--comes); }
+#total .roll > span::before { content: attr(data-was); position: absolute; left: 0; bottom: 100%; }
+#total .roll.less > span { animation-name: rolldown; }
+#total .roll.less > span::before { top: 100%; bottom: auto; }
+@keyframes rollup { from { transform: translateY(100%); } }
+@keyframes rolldown { from { transform: translateY(-100%); } }
 #line { min-height: 1.5em; margin-top: 8px; font-size: .8824rem; font-weight: 700; }
 /* A covered sum: a bar as high as its figures, of the same glass in both looks. */
 #total .bar { height: .74em; vertical-align: -.02em; border-width: 2px; border-radius: var(--r-in); }
@@ -242,7 +267,9 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 .purse .back .naked .apart { border-color: var(--on-naked-line); }
 /* The line above it belongs to the page in front. */
 .purse .back .apart:not(:disabled) { border-color: transparent; }
-@media (max-width: 340px) { .purse .back .apart { font-size: .8235rem; } .purse .back .naked .apart .open { padding-inline: .3em; } }
+/* Beside the longest name an address of the widest letters still ends where the lines above it end. */
+@media (max-width: 380px) { .purse .back .apart { font-size: .8824rem; } .purse .back .naked .apart .open { padding-inline: .3em; } }
+@media (max-width: 340px) { .purse .back .apart { font-size: .8235rem; } }
 .purse.turned { position: relative; z-index: 1; margin-bottom: calc(2.765rem * var(--zoom, 1)); }
 :root[data-text='huge'] .purse.turned { margin-bottom: calc(4rem * var(--zoom, 1)); }
 :root[data-text='huge'] .purse .back .balance { padding-block: 7px 9px; }
@@ -293,11 +320,11 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 /* As wide as each other, unless one of them needs more. */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips > * { flex: 1 1 0; min-width: max-content; }
-.chip { min-height: 44px; border-radius: var(--r-press); background: var(--card); font-weight: 700; text-align: center; font-size: .8824rem; padding: 0 12px; transition: background var(--t-press), color var(--t-press); }
+.chip { min-height: 44px; border-radius: var(--r-press); background: var(--card); font-weight: 700; text-align: center; font-size: .8824rem; padding: 0 12px; transition: background var(--t-press), color var(--t-press), transform var(--t-press) var(--quick); }
 .sheet .chip { background: var(--panel); }
 .chip[aria-pressed='true'], .sheet .chip[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
 .chip:disabled { opacity: var(--off); }
-.chip:active:not(:disabled) { opacity: var(--pressed); }
+.chip:active:not(:disabled) { transform: scale(.95); opacity: 1; }
 .picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 
 /* Pressed, and the answer is not there yet. */
@@ -311,7 +338,10 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 .leg:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--ink); }
 .leg > .label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; font-size: .8235rem; font-weight: 700; color: var(--grey); padding-right: 4px; }
 .leg .figure { min-width: 0; font-size: calc((38px + .7 * var(--more)) * var(--fit, 1)); line-height: var(--title); font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
-.leg .figure .none { color: var(--faint); }
+.leg .figure .none { color: var(--faint); font-weight: 500; }
+/* So long that it would be tiny next to the coin, it has a line of its own. See `fit` in ui.ts. */
+.leg.tall > :is(.figure, .token) { grid-column: 1 / -1; }
+.leg.tall > .token { justify-self: end; }
 /* What is only about right says so, and does not shout it. */
 .leg .figure small { margin-right: .22em; font-size: max(.72em, 12px); font-weight: 500; letter-spacing: 0; color: var(--grey); }
 .leg .figure:not(.amount) { overflow: hidden; }
@@ -319,8 +349,9 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 .pair:is([data-wrong='odd'], [data-wrong='much']) .amount, .pair[data-wrong='much'] .have { color: var(--down); }
 .pill.why:disabled { color: var(--down); }
 .leg .worth { grid-column: 1 / -1; min-height: 1.4em; font-size: .8824rem; color: var(--grey); }
-.token { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 172px; padding: 4px 12px 4px 7px; border-radius: var(--r-full); background: var(--bg); font-weight: 700; line-height: var(--one); }
-button.token:not(:disabled):active { opacity: var(--pressed); }
+.token { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 12px 4px 7px; border-radius: var(--r-full); background: var(--bg); font-weight: 700; line-height: var(--one); }
+button.token { transition: transform var(--t-press) var(--quick); }
+button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .flip { --disc: 30px; position: absolute; z-index: 1; left: calc(50% - var(--disc) / 2); top: calc(50% - var(--disc) / 2); width: var(--disc); height: var(--disc); border-radius: 50%; display: grid; place-items: center; background: var(--black); color: var(--mine); box-shadow: 0 0 0 4px var(--bg); }
 /* The same on the last look: nothing to press, everything a little closer. */
 .pair.fixed .leg { min-height: 0; padding-block: 7px 11px; }
@@ -328,9 +359,11 @@ button.token:not(:disabled):active { opacity: var(--pressed); }
 .pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
 .mid { color: var(--mid); }
 
-/* Its place to press reaches upwards: below it stands the coin, which can be pressed too. */
-.link.have { align-items: flex-end; margin: -16px -4px 0; padding: 0 4px 4px; font-size: inherit; }
+/* Its place to press reaches upwards: below it stands the coin, which can be pressed too. Only free room reaches there, also where it takes two lines. */
+.link.have { align-items: flex-end; margin: -16px -4px 0; padding: 16px 4px 4px; font-size: inherit; }
 .leg > .label:has(> .have) { align-items: baseline; }
+.leg > .label > :first-child { flex: none; }
+.leg > .label > :last-child { text-align: right; }
 .amount .twin { display: inline-grid; align-items: center; min-width: 44px; max-width: 100%; }
 .amount .twin > * { grid-area: 1 / 1; }
 .amount .twin > span { visibility: hidden; white-space: pre; }
@@ -452,7 +485,9 @@ button.token:not(:disabled):active { opacity: var(--pressed); }
 /* One line of it alone is lower than a finger needs. The free room around it belongs to it, too. */
 button.short { position: relative; }
 button.short::after { content: ''; position: absolute; inset: -10px -16px -12px; }
-button.short:active { opacity: var(--pressed); }
+button.short::after { border-radius: 0 0 var(--r-card) var(--r-card); transition: background var(--t-press) var(--quick); }
+button.short:active { opacity: 1; }
+button.short:active::after { background: color-mix(in srgb, var(--white) 10%, transparent); }
 .sheet .sub + .sub { margin-top: 12px; }
 
 /* ---------- words ---------- */
@@ -695,12 +730,14 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text] .hero .paper .cap { font-size: calc(.7647 * var(--page)); }
 :root[data-text='huge'] .hero .twice { --peek: calc(4 * var(--page) * var(--zoom)); }
 :root[data-text='huge'] .hero .twice .apart { font-size: var(--page); }
-:root[data-text] .dotted { display: block; }
-:root[data-text] .dotted > span { display: block; white-space: normal; text-wrap: balance; }
-:root[data-text] .dotted > i { display: none; }
+/* Not below the name in a row: that text has as much room as the figures next to it leave, and breaks where it has to. */
+:root[data-text] .dotted:not(.coin > :nth-child(2) *) { display: block; }
+:root[data-text] .dotted:not(.coin > :nth-child(2) *) > span { display: block; white-space: normal; text-wrap: balance; }
+:root[data-text] .dotted:not(.coin > :nth-child(2) *) > i { display: none; }
 :root[data-text] :is(.kv, .head, .rule, .shelf, .titled, .ribbon, .whom #whole, .glance .both, .leg > .label) { flex-wrap: wrap; row-gap: 2px; }
 /* A label and its value, side by side as long as both fit. */
 :root[data-text] :is(.kv > *, .kv > :first-child, .kv > :last-child, .glance .both > :last-child) { flex: 0 1 auto; text-align: left; }
+:root[data-text] .kv > :last-child:has(small) { text-align: right; }
 :root[data-text] .row:has(> .value) { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-right: 52px; }
 :root[data-text] .row:has(> .value) > :first-child { flex: 0 1 auto; }
 :root[data-text] .row > .value { max-width: 100%; text-align: left; }
@@ -753,7 +790,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] .choices > * { flex-basis: 100%; }
 :root[data-text='huge'] .coin { flex-wrap: wrap; align-items: flex-start; }
 :root[data-text='huge'] .coin > :nth-child(2) { flex: 1; }
-:root[data-text='huge'] .coin .r { flex: 1 0 100%; padding-left: 56px; text-align: left; margin-top: -8px; }
+:root[data-text='huge'] .coin .r { flex: 1 0 100%; max-width: none; padding-left: 56px; text-align: left; }
 /* What is given, and of what; then how much of it, on a line of its own; then what goes with it. The arrow stands between the two. */
 :root[data-text='huge'] .leg { display: flex; flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] .leg > .label { display: contents; }

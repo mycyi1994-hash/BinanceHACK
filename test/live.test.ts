@@ -590,7 +590,7 @@ describe('the conversation in live mode', () => {
     // Right after the deposit the first button is to wait, not to buy.
     expect(arrived[0].buttons!.flat().map((b) => [b.data, b.style])).toEqual([['+wait', 'primary'], ['+buy', undefined]]);
     tick(3 * 3600_000);
-    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you when you are better hidden<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At a guess, that takes about \d+ (days|weeks)\./);
+    expect(text(await engine.onButton(7, '+wait'))).toMatch(/I will tell you when you are better hidden<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At this pace, that takes more than a month\./);
     expect(await round(engine)).toEqual([]);
     // Every two hours somebody else spends so much. After five hours that was twice, and three are needed.
     tick(2 * 3600_000);

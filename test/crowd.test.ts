@@ -15,11 +15,14 @@ const T0 = Date.UTC(2026, 11, 23, 7);
 const HEAD = 140_980_500;
 const PACE = 450;
 
-/** One block every 0.45 seconds, one new record every 1,000 blocks: 192 in a day. */
+/** Somebody does something every 30,000 blocks, that is some six times a day, and adds eight records. */
+const [EVERY, FIRST] = [30_000, 5_250];
+const totalAt = (block: number) => 8 * (Math.floor((block - FIRST) / EVERY) + 1);
+/** One block every 0.45 seconds. */
 function world() {
   let head = HEAD;
   const at = (block: number) => T0 + (block - HEAD) * PACE;
-  const chainNodes = nodes({ head: () => head, at, total: (block) => Math.floor(block / 1000) });
+  const chainNodes = nodes({ head: () => head, at, total: totalAt });
   const now = () => at(head);
   const reader = (o = {}) => new CrowdReader(chain, { fetchFn: chainNodes.fetchFn, nodes: [{ url: 'http://one', most: 50 }, { url: 'http://two', most: 5 }], now, ...o });
   return { ...chainNodes, now, reader, pass: (ms: number) => (head += Math.round(ms / PACE)) };
@@ -33,7 +36,7 @@ describe('the question to a public node', () => {
     const first = blocksOf(asked.splice(0));
     await reader().read();
     expect(blocksOf(asked)).toEqual(first);
-    expect(first).toEqual(['latest', ...blocksAt(HEAD)]);
+    expect(first.slice(0, 141)).toEqual(['latest', ...blocksAt(HEAD)]);
   });
 
   it('is about all coins there are, now and once a day, and about the cash in between: never about those that somebody has', async () => {
@@ -96,35 +99,41 @@ describe('the question to a public node', () => {
     expect([await later(30 * HOUR), r.marks]).toEqual([3 * HOUR, undefined]);
   });
 
-  it('names whole steps of the grid only: every half hour for a day, every two hours for a week, every six hours for five weeks', () => {
+  it('is about one block every six hours for five weeks, and about others only where a record was added in between', async () => {
     const blocks = blocksAt(HEAD);
-    expect(blocks).toEqual([...blocks].sort((a, b) => a - b));
-    expect(blocks.every((b) => b % 4_000 === 0)).toBe(true);
-    const gaps = blocks.slice(1).map((b, i) => ({ back: (HEAD - b) * PACE, gap: (b - blocks[i]) * PACE }));
-    for (const { back, gap } of gaps) expect(gap).toBeLessThanOrEqual(back < DAY - 2 * HOUR ? 30 * MIN : back < 7 * DAY - DAY ? 2 * HOUR : 6 * HOUR);
+    expect(blocks).toEqual(Array.from({ length: 140 }, (_, i) => 140_976_000 - (139 - i) * 48_000));
     expect((HEAD - blocks[0]) * PACE).toBeGreaterThan(34 * DAY);
-    expect(blocks.length).toBeLessThan(240);
-    // The newest blocks may not have reached every node.
-    expect(HEAD - blocks.at(-1)!).toBeGreaterThanOrEqual(200);
-    // Everybody who asks within the same half hour asks for the same blocks.
-    expect(blocksAt(140_980_300)).toEqual(blocksAt(140_984_199));
-    expect(blocksAt(140_984_200)).not.toEqual(blocksAt(140_984_199));
+    // Everybody who asks within the same six hours begins with the same blocks. The newest ones may not have reached every node.
+    expect(blocksAt(141_024_199)).toEqual(blocks);
+    expect(blocksAt(141_024_200)).not.toEqual(blocks);
     // A chain that is younger than that is counted from its first step on.
-    expect(blocksAt(9_000)).toEqual([4_000, 8_000]);
+    expect(blocksAt(100_000)).toEqual([48_000, 96_000]);
+
+    // One step in all that time, and one ten minutes ago.
+    const steps = [140_500_777, 140_979_250];
+    const { fetchFn, asked } = nodes({ head: () => HEAD, at: (b) => T0 + (b - HEAD) * PACE, total: (b) => 100 + 8 * steps.filter((s) => s <= b).length });
+    const marks = await new CrowdReader(chain, { fetchFn, nodes: [{ url: 'http://one', most: 50 }], now: () => T0 }).read();
+    const closer = blocksOf(asked).slice(141) as number[];
+    expect([...closer].sort((a, b) => a - b)).toEqual([140_499_000, 140_500_000, 140_501_000, 140_502_000, 140_505_000, 140_508_000, 140_520_000, 140_532_000, 140_979_000, 140_980_000]);
+    // Only what says something is handed on: right before and right after each of them, and all coins once a day.
+    expect(marks.map((m) => HEAD + (m.at - T0) / PACE).map(Math.round).filter((b) => b % 192_000)).toEqual([134_304_000, 140_500_000, 140_501_000, 140_979_000, 140_980_000, HEAD]);
+    expect(marks).toHaveLength(6 + 35);
   });
 
   it('goes to one node in as few parts as it takes, and to the next when that one fails', async () => {
     const { reader, asked, down } = world();
     await reader().read();
-    expect(asked.map((a) => a.url)).toEqual(Array(6).fill('http://one'));
+    expect(new Set(asked.map((a) => a.url))).toEqual(new Set(['http://one']));
     expect(Math.max(...asked.map((a) => a.blocks.length))).toBe(50);
+    // The newest one, and four rounds of looking closer: none of them has more than one part that is not full.
+    expect(asked.length).toBeLessThanOrEqual(1 + 4 + blocksOf(asked).length / 50);
     expect(new Set(asked.map((a) => a.contract))).toEqual(new Set([chain.protocolAdapterAddress.toLowerCase()]));
     asked.length = 0;
     down.add('http://one');
-    expect((await reader().read()).at(-1)!.total).toBe(140_980);
+    expect((await reader().read()).at(-1)!.total).toBe(totalAt(HEAD));
     const second = asked.filter((a) => a.url === 'http://two');
     expect(Math.max(...second.map((a) => a.blocks.length))).toBe(5);
-    expect(blocksOf(second)).toEqual(['latest', ...blocksAt(HEAD)]);
+    expect(blocksOf(second).slice(0, 141)).toEqual(['latest', ...blocksAt(HEAD)]);
     down.add('http://two');
     await expect(reader().read()).rejects.toThrow('a node refused: 503');
   });
@@ -213,20 +222,52 @@ describe('the count', () => {
     await r.read();
     expect(blocksOf(asked)).toEqual(['latest']);
     asked.length = 0;
-    pass(HOUR);
+    // Somebody does something three hours later. Only what is new is looked at, and only around it.
+    pass(4 * HOUR);
     const later = await r.read();
-    const [latest, ...more] = blocksOf(asked);
+    const [latest, ...more] = blocksOf(asked) as number[];
     expect(latest).toBe('latest');
-    expect(more).toHaveLength(2);
-    expect(later.at(-1)!.total - marks.at(-1)!.total).toBe(Math.floor((HEAD + (70 * MIN) / PACE) / 1000) - Math.floor(HEAD / 1000));
+    expect(more.length).toBeGreaterThan(2);
+    expect(more.length).toBeLessThan(10);
+    expect(Math.min(...more)).toBeGreaterThan(HEAD - 5_250);
+    expect(later.at(-1)!.total - marks.at(-1)!.total).toBe(8);
+  });
+
+  it('is not asked for again after a visit to the page, if the browser has kept it', async () => {
+    const { reader, asked, now } = world();
+    let kept: unknown;
+    const keep = { read: () => JSON.parse(JSON.stringify(kept ?? null)) as unknown, write: (what: unknown) => (kept = what) };
+    const marks = await reader({ keep }).read();
+    asked.length = 0;
+    expect(await reader({ keep }).read()).toEqual(marks);
+    expect(blocksOf(asked)).toEqual(['latest']);
+    // What somebody else has written there, or an earlier version, or what was about other contracts, is worth nothing.
+    const whole = kept as { of: string; known: Array<{ block: number; mark: Mark }> };
+    for (const [what, wrong] of Object.entries({
+      'nothing of the kind': 7, 'no list': { ...whole, known: {} }, 'other contracts': { ...whole, of: 'another' },
+      'no numbers': { ...whole, known: [{ block: 140_976_000, mark: { at: 'now', total: 1, there: { USDT: 1 } } }] }, 'no money': { ...whole, known: [{ block: 140_976_000, mark: { at: now(), total: 1 } }] },
+    })) {
+      kept = wrong;
+      asked.length = 0;
+      expect(await reader({ keep }).read(), what).toEqual(marks);
+      expect(blocksOf(asked).length, what).toBeGreaterThan(140);
+    }
+    // Numbers that cannot be true are found out, and the next look begins anew.
+    kept = { ...whole, known: whole.known.map((r, i) => (i === 50 ? { ...r, mark: { ...r.mark, total: 1 } } : r)) };
+    const r = reader({ keep });
+    await expect(r.read()).rejects.toThrow('do not fit');
+    expect(await r.read()).toEqual(marks);
+    expect(await reader({ keep }).read()).toEqual(marks);
   });
 
   it('is asked for once when several want it at the same moment', async () => {
     const { reader, asked } = world();
+    await reader().read();
+    const once = asked.splice(0).length;
     const r = reader();
     const [a, b] = await Promise.all([r.read(), r.read()]);
     expect(a).toBe(b);
-    expect(asked).toHaveLength(6);
+    expect(asked).toHaveLength(once);
   });
 
   it('can be looked at without asking anybody, and is told for an hour when no node answers', async () => {
@@ -254,7 +295,7 @@ describe('the count', () => {
     for (const nothing of [undefined, []]) {
       given = nothing;
       pass(20 * MIN);
-      expect((await r.read()).at(-1)!.total).toBe(Math.floor((HEAD + (now() - T0) / PACE) / 1000));
+      expect((await r.read()).at(-1)!.total).toBe(totalAt(HEAD + (now() - T0) / PACE));
     }
     expect((await reader({ first: async () => Promise.reject(new Error('silent')) }).read()).at(-1)!.total).toBeGreaterThan(7);
   });

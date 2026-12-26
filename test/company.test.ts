@@ -2,22 +2,25 @@
 // shrank, never more than there were, and never from one's own steps.
 import { describe, expect, it } from 'vitest';
 import { FORESEEN, addedUp, company, daysFor } from '../src/core/company.js';
-import { type Mark, blocksAt } from '../src/core/crowd.js';
+import type { Mark } from '../src/core/crowd.js';
 import { FEW, SOME } from '../src/core/hiding.js';
 import { weeksFor } from '../src/core/practice.js';
 import { type Circumstances, type Step, assess, daysUntil } from '../src/core/trail.js';
+import { looksAt } from './counted.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 11, 26, 7);
-const HEAD = 141_545_500;
 
 /** What moves at that address: more than nothing comes in, less goes out. */
 type Move = [at: number, sum: number];
-/** The marks as the reader would have them, with all of that in them. */
-const WHEN = [...blocksAt(HEAD).map((b) => T0 + (b - HEAD) * 450), T0];
-const marksOf = (moves: Move[], when = WHEN, lay = 10_000): Mark[] => when.map((at) => ({ at, total: 1, there: { USDT: lay + moves.reduce((n, [on, sum]) => (on <= at ? n + sum : n), 0) } }));
+/** The marks as the reader would have them, with all of that in them. Each move adds eight records. */
+const marksOf = (moves: Move[], lay = 10_000): Mark[] =>
+  looksAt(T0, moves.map(([on]) => on)).map((at) => {
+    const by = moves.filter(([on]) => on <= at);
+    return { at, total: 11_000 + 8 * by.length, there: { USDT: by.reduce((n, [, sum]) => n + sum, lay) } };
+  });
 const usdt = (amount: number) => ({ symbol: 'USDT', amount });
 const came = (ago: number, amount = 100): Step => ({ kind: 'in', at: T0 - ago, got: usdt(amount), open: true });
 const bought = (ago: number, amount: number): Step => ({ kind: 'trade', at: T0 - ago, paid: usdt(amount), got: { symbol: 'PEPE', amount: 1_083_127 } });
@@ -45,8 +48,8 @@ describe('how many times others have shown that they have as much', () => {
   });
 
   it('knows nothing of a time too short to hold two marks, unless nobody did anything around it', () => {
-    // Both between two of the half hours.
-    const [from, to] = [T0 - 5 * HOUR - 11 * MIN, T0 - 5 * HOUR - 3 * MIN];
+    // Both between the two marks around one of them.
+    const [from, to] = [T0 - 5 * HOUR - 7.2 * MIN, T0 - 5 * HOUR - 2 * MIN];
     expect([company(marks, from, to, usdt(10), []), company(marks, from, to, usdt(100), [])]).toEqual([undefined, 0]);
     // Nor of the time since the newest mark, of the time before the oldest, or of a coin that nobody has looked for.
     expect(company(marks, T0 + MIN, T0 + 9 * MIN, usdt(10), [])).toBeUndefined();
@@ -81,7 +84,7 @@ describe('how many times others have shown that they have as much', () => {
       const start = T0 - span - chance() * 9 * DAY;
       const amount = [1, 5, 10, 25, 50][Math.floor(chance() * 5)]!;
       const pace = chance() * 0.6;
-      // As on the chain today: one at a time, some small, some large. Two in one stretch of six hours are too rare to matter.
+      // As on the chain today: one at a time, some small, some large. Two within the same few minutes are too rare to matter.
       const others = Array.from({ length: Math.round((span / HOUR + 40) * pace) }, (): Move => [start - 20 * HOUR + chance() * (span + 40 * HOUR), (chance() < 0.4 ? 1 : -1) * [0.05, 1, 2, 5, 10, 25, 60][Math.floor(chance() * 7)]!]);
       // The own steps stand on the chain up to a minute and a half before the time the bot wrote down.
       const late = () => chance() * 90_000;
@@ -91,13 +94,13 @@ describe('how many times others have shown that they have as much', () => {
         { on: start + span, step: bought(T0 - start - span - late(), amount) },
       ];
       for (const o of own) if (o.step.at === T0) o.step.at = o.on + late();
-      const marks_ = marksOf([...others, ...own.map(({ on, step }): Move => [on, addedUp([step])('USDT')])], WHEN, 1e6);
+      const marks_ = marksOf([...others, ...own.map(({ on, step }): Move => [on, addedUp([step])('USDT')])], 1e6);
       const said = company(marks_, own[0]!.step.at, own.at(-1)!.step.at, usdt(amount), own.map((o) => o.step));
       if (said === undefined) continue;
       counted += 1;
       // Within a stretch several small ones may look like a large one. So those are taken together here, too.
       const within = others.filter(([on]) => on > start && on <= start + span + 90_000);
-      const real = WHEN.filter((at, i) => i && within.filter(([on]) => on > WHEN[i - 1]! && on <= at).reduce((n, [, sum]) => n + Math.abs(sum), 0) >= 0.97 * amount).length;
+      const real = marks_.filter(({ at }, i) => i && within.filter(([on]) => on > marks_[i - 1]!.at && on <= at).reduce((n, [, sum]) => n + Math.abs(sum), 0) >= 0.97 * amount).length;
       expect(said, `round ${round}`).toBeLessThanOrEqual(real);
       alone += Number(said === 0);
       crowded += Number(said >= FEW);
@@ -110,7 +113,7 @@ describe('how many times others have shown that they have as much', () => {
 
 describe('what a stranger could make of it, by that count', () => {
   /** What others really did in a week of December 2026, as far as it was one USDT or more: nobody moved more than a few. */
-  const week = marksOf([[T0 - 6 * DAY, -1], [T0 - 5 * DAY, -17], [T0 - 3 * DAY, 2], [T0 - 2.5 * DAY, -1.4], [T0 - 2.2 * DAY, 3], [T0 - DAY, 1], [T0 - 5 * HOUR, 1]].map(([at, sum]): Move => [at! + 7 * MIN, sum!]), WHEN, 1_839);
+  const week = marksOf([[T0 - 6 * DAY, -1], [T0 - 5 * DAY, -17], [T0 - 3 * DAY, 2], [T0 - 2.5 * DAY, -1.4], [T0 - 2.2 * DAY, 3], [T0 - DAY, 1], [T0 - 5 * HOUR, 1]].map(([at, sum]): Move => [at! + 7 * MIN, sum!]), 1_839);
   const said = (steps: Step[], o: Circumstances = {}) => {
     const v = assess(steps, T0, { marks: week, ...o })!;
     return [v.level, v.way[0]?.tie.clue, v.way[0]?.tie.others];
@@ -164,6 +167,16 @@ describe('how long it takes', () => {
     expect([daysFor(FEW, [], usdt(10), []), daysFor(FEW, marks, { symbol: 'PEPE', amount: 1 }, [])]).toEqual([undefined, undefined]);
   });
 
+  it('is as long as the last ones took, or as four weeks at that pace say, whichever is longer', () => {
+    const daysAgo = (...days: number[]) => daysFor(FEW, marksOf(days.map((d): Move => [T0 - d * DAY, -10])), usdt(10), []);
+    // A busy time three weeks ago, and next to nothing since: the pace alone would say 20.
+    expect(daysAgo(2, 9, ...Array.from({ length: 12 }, (_, i) => 19 + i / 2))).toBeCloseTo(22.5, 1);
+    // All of them in the last two days, as nobody has done it before.
+    expect(daysAgo(...Array.from({ length: 10 }, (_, i) => 0.2 + i / 5))).toBeCloseTo(28, 1);
+    // One too few in all this time.
+    expect(daysAgo(...Array.from({ length: FEW - 1 }, (_, i) => 1 + i))).toBe(Infinity);
+  });
+
   it('is told only where time is what helps, and nobody has counted enough yet', () => {
     const marks = steady(24, 10);
     const days = (steps: Step[], o: Circumstances = {}) => daysUntil(assess(steps, T0, { marks, ...o })!, marks, []);
@@ -188,12 +201,12 @@ describe('how long it takes', () => {
     // Some of them have gone by before.
     expect(weeks(steady(48, 10), 9 * DAY)).toBe(2);
     // Too few do it for five weeks to be enough: then as many as make it better. And where nobody does it, none.
-    expect([weeks(steady(8 * 24, 10), MIN), weeks(steady(24, 10), MIN, 20)]).toEqual([4, undefined]);
+    expect([weeks(steady(8 * 24, 10), MIN), weeks(steady(24, 10), MIN, 20)]).toEqual([3, undefined]);
     // Nobody could count: a week, once.
     expect([weeks(undefined, MIN), weeks(undefined, 7 * DAY + MIN)]).toEqual([1, undefined]);
   });
 
   it('is never foretold for longer than the marks go back', () => {
-    expect(FORESEEN * DAY).toBeLessThanOrEqual(T0 - WHEN[0]! + DAY);
+    expect(FORESEEN * DAY).toBeLessThanOrEqual(T0 - marksOf([])[0]!.at + DAY);
   });
 });

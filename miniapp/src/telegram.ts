@@ -88,8 +88,17 @@ export function openFrame(onBack: () => void): void {
 
 export const showBack = (yes: boolean) => since('6.1', (t) => (yes ? t.BackButton.show() : t.BackButton.hide()));
 export const askBeforeClosing = (yes: boolean) => since('6.2', (t) => (yes ? t.enableClosingConfirmation() : t.disableClosingConfirmation()));
-export const buzz = (kind: 'tap' | 'pick' | 'success' | 'error') =>
-  since('6.1', ({ HapticFeedback: h }) => (kind === 'tap' ? h.impactOccurred('light') : kind === 'pick' ? h.selectionChanged() : h.notificationOccurred(kind)));
+/**
+ * What a browser can make felt, in milliseconds on, off, on. Only how something ended: whether a phone may answer every
+ * touch is set in its system, and of that a page learns nothing. An iPhone's browser cannot do it at all.
+ */
+const PULSES: Record<string, number[]> = { success: [16, 90, 16], error: [24, 70, 24, 70, 24] };
+/** Lets the hand feel it. */
+export function buzz(kind: 'tap' | 'pick' | 'success' | 'error'): void {
+  if (inTelegram) since('6.1', ({ HapticFeedback: h }) => (kind === 'tap' ? h.impactOccurred('light') : kind === 'pick' ? h.selectionChanged() : h.notificationOccurred(kind)));
+  // Before anybody has touched the page it is not allowed to.
+  else if (PULSES[kind] && 'vibrate' in navigator && navigator.userActivation?.hasBeenActive) navigator.vibrate(PULSES[kind]);
+}
 
 /** Back to the chat. `bot`: its name in Telegram, for the way there from a browser. */
 export const closeApp = (bot?: string): void => (inTelegram ? tg!.close() : bot ? location.assign(`https://t.me/${bot}`) : undefined);

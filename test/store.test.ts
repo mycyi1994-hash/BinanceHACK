@@ -201,6 +201,10 @@ describe('what lies on the disk', () => {
     store.copy();
     writeFileSync(file, '');
     expect(new Store(file).user(77001).lang).toBe('en');
+    // What was changed a moment before the copy is made is in it, too.
+    store.update(77001, (u) => (u.lang = 'ko'));
+    store.copy();
+    expect([lang(file), lang(`${file}.bak`)]).toEqual(['ko', 'ko']);
   });
 
   it('holds nothing any more of somebody who left, also when the bot was killed while it renewed the copy', () => {

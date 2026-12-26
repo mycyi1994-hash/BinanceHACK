@@ -151,6 +151,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 /* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
 .paper { position: relative; border: 2px solid transparent; border-radius: var(--r-card); padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
 .paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: var(--read); font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
+.cap > [data-twin] { display: grid; }
+.cap > [data-twin]::after { content: attr(data-twin); height: 0; visibility: hidden; }
 .paper .kv { padding: 5px 0; }
 .paper :is(.kv > :first-child, .sub) { color: var(--on-glass-soft); }
 /* A value that nobody gets to read. */
@@ -178,25 +180,28 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 /* Under a finger it comes out a little already. */
 .twice > .paper:has(> .apart:active) { translate: 0 6px; }
 .twice[data-at='0'] > :last-child, .twice[data-at='1'] > :first-child { z-index: 0; transform: translateY(var(--peek)) scale(.956); transform-origin: bottom; }
-.twice .apart { --ring: var(--on-glass); flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
-/* Drawn smaller, it would be a little too low for a finger. So all of the strip that looks out can be pressed. */
+.twice .apart { --ring: var(--on-glass); flex: none; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-height: calc(var(--peek) - 2px); padding-bottom: 5px; white-space: nowrap; font-weight: 700; }
+/* Drawn smaller, it would be a little too low for a finger. So all of the strip that looks out can be pressed, its rim included. */
 .twice .apart { position: relative; }
-.twice .apart::before { content: ''; position: absolute; inset: -4px 0 0; }
+.twice .apart::before { content: ''; position: absolute; inset: -4px 0 -2px; }
 .twice .apart > :first-child { display: grid; font-weight: 500; color: var(--on-glass-soft); }
-/* Two names for one line. Only the one that is right now is read out, too. */
+/* Two names for one line. Only the one that is right now is read out, too, and only that one takes room from the value next to it. */
 .twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity var(--t-change), visibility var(--t-change); }
 .twice[data-at='0'] > :first-child .apart > :first-child > :last-child, .twice[data-at='1'] > :last-child .apart > :first-child > :last-child,
-.twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { opacity: 0; visibility: hidden; }
+.twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { position: absolute; opacity: 0; visibility: hidden; }
 .twice .naked .apart > :first-child { color: var(--on-naked); font-weight: 700; }
-@media (max-width: 340px) { .twice .apart { gap: 4px; font-size: .8824rem; } }
-:root[data-text] .twice .apart { gap: 4px; font-size: .8824rem; }
+.twice .naked .apart .open { padding: .1em .45em; background: var(--on-naked); color: var(--naked); }
+@media (max-width: 340px) { .twice .apart { font-size: .8824rem; } }
+:root[data-text] .twice .apart { font-size: .8824rem; }
+:root[data-text] .twice .naked .apart .open { flex: none; padding-inline: .3em; }
+/* Where the name and an address of wide letters have no room next to each other, it is the name that takes two lines. */
+:root[data-text]:not([data-text='huge']) .twice .apart > :first-child { min-width: 0; line-height: var(--one); text-wrap: balance; white-space: normal; }
 :root[data-text='huge'] .twice, :root[data-text='huge'] .purse .back .apart { --peek: calc(4rem * var(--zoom, 1)); }
 /* The page behind is drawn a little smaller, so its last line has to be a little higher than what shows of it. */
 :root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; min-height: calc(var(--peek) / .956 - 2px); font-size: 1rem; }
 /* What stands there has one line for its name and one for its value. The longest name still fits on it with the largest text. */
 :root[data-text='huge'] :is(.twice, .purse .back) .apart > :first-child { font-size: min(1em, 10vw / var(--zoom, 1)); }
-:root[data-text='huge'] .twice .naked .apart .open { padding-inline: .3em; font-size: .86em; }
-.twice .naked .apart .open { padding: .1em .45em; background: var(--on-naked); color: var(--naked); }
+:root[data-text='huge'] .twice .naked .apart .open { font-size: .86em; }
 /* The one that comes to the front is drawn out from below, and laid on top. */
 .twice.swapped[data-at='1'] > :last-child, .twice.swapped[data-at='0'] > :first-child { animation: drawout var(--t-glass) var(--quick) both; }
 @keyframes drawout { from { z-index: -1; transform: translateY(var(--peek)) scale(.956); } 40% { z-index: -1; transform: translateY(70%) scale(.985); } 41% { z-index: 2; } to { z-index: 2; transform: none; } }
@@ -209,7 +214,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
    the value would give way by a hair's breadth, and break in two for it. */
 .kv { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; }
 .kv > :first-child { flex: 0 99999 auto; min-width: min-content; overflow-wrap: break-word; color: var(--grey); }
-.kv > :last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
+.kv > :last-child { font-weight: 700; text-align: right; text-wrap: balance; font-variant-numeric: tabular-nums; min-width: 0; }
 
 /* ---------- coins ---------- */
 /* Yours has a face. The same coin without one is what is left of it for others. */

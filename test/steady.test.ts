@@ -1,6 +1,6 @@
 // The bot stays up and keeps its word: odd requests, slow answers, chats that cannot be reached,
 // and two orders at once.
-import { existsSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -84,6 +84,8 @@ describe('the web server', () => {
   writeFileSync(join(dir, 'index.html'), '<p>hello</p>'.repeat(200));
   writeFileSync(join(dir, 'app.js'), script);
   writeFileSync(join(dir, 'pic.png'), 'not packed');
+  mkdirSync(join(dir, 'assets'));
+  writeFileSync(join(dir, 'assets', 'app-1a2b.js'), script);
   const post = new Post(store, async () => Promise.reject(new Error('the chat cannot be reached')), (e) => void trouble.push((e as Error).message));
   const server = webServer(phoneServer({
     engine, store, botToken: BOT_TOKEN, mode: 'live', staticDir: dir,
@@ -129,6 +131,9 @@ describe('the web server', () => {
     const picture = await get('/pic.png', { 'accept-encoding': 'gzip, br' });
     expect(picture.headers['content-encoding']).toBeUndefined();
     expect(picture.body.toString()).toBe('not packed');
+    // Only what comes in several packings is told apart by them. And only a file whose name changes with what is in it may be kept for good.
+    expect([picture.headers.vary, page.headers['cache-control'], picture.headers['cache-control']]).toEqual([undefined, 'no-cache', 'no-cache']);
+    expect((await get('/assets/app-1a2b.js')).headers['cache-control']).toContain('immutable');
     const head = await get('/app.js', {}, 'HEAD');
     expect(head).toMatchObject({ status: 200, body: Buffer.alloc(0) });
     expect(head.headers['content-length']).toBe(String(script.length));
@@ -235,6 +240,48 @@ describe('orders', () => {
     expect(bought(store.user(1).practice!)).toBe(10);
   });
 
+  it('gives everybody the order of their own scheduled buy, also when two are pressed at the same moment', async () => {
+    const { engine, store, person } = setup();
+    const planned = async (id: number, said: string) => {
+      await engine.onText(id, said);
+      return store.user(id).plans!.at(-1)!.id;
+    };
+    for (const id of [1, 2]) await person(id, { USDT: 100 });
+    const [mine, other, theirs] = [await planned(1, 'buy 5 pepe every day at 9'), await planned(1, 'buy 6 bnb every day at 9'), await planned(2, 'buy 7 pepe every day at 9')];
+    const offers = await Promise.all([engine.offer(1, { plan: mine }), engine.offer(1, { plan: other }), engine.offer(2, { plan: theirs }), engine.offer(1, { plan: mine })]);
+    expect(offers.map(({ order: o }) => o && [o.userId, o.symbol, Number(o.sellAmount)])).toEqual([[1, 'PEPE', 5], [1, 'WBNB', 6], [2, 'PEPE', 7], [1, 'PEPE', 5]]);
+    // Pressed twice it is one order all the same.
+    expect(offers[3]!.order!.id).toBe(offers[0]!.order!.id);
+  });
+
+  it('asks for a scheduled buy with the money it was planned with, and says which one that is', async () => {
+    for (const practice of [true, false]) {
+      const { engine, store, person, wait, at } = setup();
+      await person(1, { USDT: 100 });
+      if (practice) await engine.onStart(1, 'practice');
+      await engine.onText(1, 'buy 5 pepe every day at 9');
+      // Pretend money is what is looked at when it is due, either way.
+      if (!practice) await engine.onStart(1, 'practice');
+      wait(asksAt(store.user(1).plans![0]) - at());
+      const [{ reply }] = await engine.tick();
+      expect(reply.text).toContain('Time for your scheduled buy');
+      expect([/Practice/.test(reply.text), new URL(reply.buttons![0][0].webApp!).searchParams.get('practice')], String(practice)).toEqual([practice, practice ? '1' : null]);
+      // What it was planned with stands in the file, and only where it is not the usual kind.
+      expect(store.user(1).plans![0].practice).toBe(practice ? true : undefined);
+    }
+  });
+
+  it('names the line that a coin has crossed: the one for a loss, or the one for a gain', async () => {
+    for (const [times, says] of [[0.5, 'A coin is down 10% or more'], [2, 'A coin is up 50% or more']] as const) {
+      const { engine, prices, person, look } = setup();
+      const account = await person(1, { USDT: 100 });
+      account.trade(['USDT', 20], ['PEPE', 20 / MADE_UP_PRICES.PEPE!]);
+      await look(1);
+      prices.set('PEPE', MADE_UP_PRICES.PEPE! * times);
+      expect((await engine.tick()).map((w) => told([w.reply])).join(), String(times)).toContain(says);
+    }
+  });
+
   it('asks again with the same kind of money the expired order was made with', async () => {
     const { engine, store, person, wait } = setup({ appUrl: undefined });
     await person(1, { USDT: 100 });
@@ -243,6 +290,7 @@ describe('orders', () => {
     wait(ORDER_LIFETIME_MS + 1);
     const [late] = await engine.onButton(1, `no:${card.card}`);
     expect(late.text).toContain('The 10 minutes are over');
+    expect(store.order(card.card!)!.status).toBe('expired');
     const [again] = await engine.onButton(1, late.buttons![0][0].data!);
     expect(again.text).not.toContain('Practice');
     expect(store.order(again.card!)!.practice).toBeUndefined();

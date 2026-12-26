@@ -9,7 +9,7 @@ import { figure, owned } from '../miniapp/src/ui.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { CASH_SYMBOL, SNAPSHOT, chainOf, numberOf, toUnits, tradableTokens } from '../src/core/config.js';
-import { amount, cash, held, percent, price } from '../src/core/format.js';
+import { amount, brief, cash, held, percent, price } from '../src/core/format.js';
 import { type Level, asTyped, nearlyAll } from '../src/core/hiding.js';
 import { uncover } from '../src/core/html.js';
 import { parseIntent } from '../src/core/intent.js';
@@ -124,6 +124,15 @@ describe('what a screen shows', () => {
       }
       expect(worth(percent(n)) / n, String(n)).toBeCloseTo(1, n > 100 ? 2 : n > 10 ? 1 : -10);
     }
+  });
+
+  it('is short in a list from a thousand millions on, counted as people count in either language, and never more than there is', () => {
+    const said: Array<[n: number, en: string, ko: string]> = [
+      [0.0123456, '0.01234', '0.01234'], [2_000_000, '2,000,000', '2,000,000'], [999_999_999.9, '999,999,999', '999,999,999'],
+      [1e9, '1B', '10억'], [8_333_333_333, '8.33B', '83.3억'], [99_999_999_999, '99.9B', '999억'], [123_456_789_012, '123B', '1,234억'],
+      [1e12, '1T', '1조'], [9_876_543_210_987, '9.87T', '9.87조'], [12_345e12, '12,345T', '12,345조'],
+    ];
+    for (const [n, en, ko] of said) expect([brief(n, 'en'), brief(n, 'ko')], String(n)).toEqual([en, ko]);
   });
 });
 

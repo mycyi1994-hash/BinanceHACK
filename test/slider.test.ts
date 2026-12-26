@@ -58,12 +58,12 @@ describe('the slider on the web page', () => {
   it('goes by an earlier count when no node answers, and says of which day that is', () => {
     const levels = (size: number) => WAITS.map((_, wait) => hiding('en', wait, size).level);
     expect([levels(0), levels(1), levels(2)]).toEqual([
-      ['easy', 'easy', 'possible', 'possible', 'possible', 'hard', 'hard'],
-      ['easy', 'easy', 'possible', 'possible', 'possible', 'possible', 'hard'],
+      ['easy', 'easy', 'possible', 'possible', 'hard', 'hard', 'hard'],
+      ['easy', 'easy', 'easy', 'possible', 'possible', 'possible', 'hard'],
       // All of it stands in the record as the very sum that came in.
       WAITS.map(() => 'easy'),
     ]);
-    expect(hiding('en', 6, 0).counted.replace(/\s/g, ' ')).toBe('Read from BNB Chain on December 26, 2026: AnomaPay held 1,827 USDT. In 4 weeks others put in or spent at least 10 USDT 13×, and at least 1 USDT 28×.');
+    expect(hiding('en', 6, 0).counted.replace(/\s/g, ' ')).toBe('Read from BNB Chain on December 26, 2026: AnomaPay held 1,827 USDT. In 4 weeks others put in or spent at least 10 USDT 22×, and at least 1 USDT 61×.');
     expect(fewOthers('en').replace(/\s/g, ' ')).toBe('In the 7 days up to December 26, 2026, other users put in or spent 10 USDT or more only 2×.');
     expect(fewOthers('en', PASTS.large).replace(/\s/g, ' ')).toMatch(/^In the last 7 days other users put in or spent 10 USDT or more only [23]×\.$/);
   });
@@ -72,8 +72,8 @@ describe('the slider on the web page', () => {
     // Spread evenly over each stretch of the slider, and in three sizes.
     const marks = countedThen(NOW);
     const times = (days: number, amount: number) => company(marks, NOW - days * 24 * HOUR, NOW, { symbol: 'USDT', amount }, []);
-    expect([1, 3, 7, 14, 28].map((d) => [times(d, 1), times(d, 10), times(d, 99.97)])).toEqual([[1, 1, 0], [3, 1, 0], [8, 2, 0], [11, 3, 0], [28, 13, 2]]);
+    expect([1, 3, 7, 14, 28].map((d) => [times(d, 1), times(d, 10), times(d, 99.97)])).toEqual([[1, 0, 0], [4, 1, 0], [10, 2, 0], [18, 3, 0], [61, 22, 0]]);
     const gaps = marks.slice(1).map((m, i) => Math.round((m.there!.USDT! - marks[i]!.there!.USDT!) * 100) / 100);
-    expect(new Set(gaps)).toEqual(new Set([0, -1, -10, -99.97]));
+    expect(new Set(gaps)).toEqual(new Set([0, -1, -10]));
   });
 });

@@ -11,7 +11,7 @@ type Pair = [title: string, sub: string];
 
 const en = {
   otherLang: '한국어',
-  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', pad: 'Number pad', later: 'Later', retry: 'Try again', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
+  back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', pad: 'Number pad', later: 'Later', retry: 'Try again', cut: 'You are offline', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this text by hand:',
   buy: 'Buy', sell: 'Sell', add: 'Deposit', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today',
   unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay or Binance. It takes no fee itself; AnomaPay does. For adults (18+).',
   /** Beside the app, on the screen of a computer. */
@@ -105,7 +105,7 @@ const en = {
     emptyNow: 'Nothing in here right now', invented: (sum: string) => `Somebody pretends to have paid you: ${sum}`, inventedSub: 'BNB Chain knows of no such payment, so it is not in your balance. Do not hand anything over for it.',
     emptyNowSub: 'Put in some USDT to go on trading.', wordsBefore: 'Before you put money in again, write down your 24 words.', emptyPractice: 'Get more pretend money and go on.',
     going: (s: number) => `${s} s`, have: 'What you have', since: 'Since you bought', free: (n: string) => `${n} free now`, latest: 'Latest', movers: 'Big moves in 24 h', seeAll: 'See all',
-    unpriced: 'Some coins have no price right now. They are left out of the total.',
+    unpriced: 'Coins without a price are left out',
     settling: 'Your last step will show up soon', reading: 'Still loading, about 20 seconds',
     syncing: 'Still loading your account from AnomaPay. That takes about 20 seconds.',
     words: 'Write down your 24 words', wordsSub: { phone: 'Without them, a lost phone is lost money.', bot: 'Without them, money is lost when the phone or the bot is gone.' },
@@ -193,7 +193,7 @@ const en = {
     kinds: { real: 'Real money', practice: 'Pretend money' },
     feeHigh: (pct: string, min: string, fine: string) => `The fee is ${pct} of this trade. Above about ${min} it is under ${fine}.`,
     worse: (pct: string) => `You get ${pct} less than the chat showed.`,
-    moved: 'The price moved while you were looking. Check the new numbers and approve again.',
+    moved: 'The price moved while you were looking.', lookAgain: 'Check the new numbers and approve again.',
     checking: 'Checking the price',
     gap: (pct: string) => `You get ${pct} less than the market price.`,
     /** Where the person is asked a second time, the safe answer is the large one. */
@@ -244,7 +244,7 @@ const en = {
   failed: {
     buy: (coin: string) => `${coin} was not bought`, sell: (coin: string) => `${coin} was not sold`, send: (coin: string) => `${coin} was not sent`, add: 'Your money was not moved in',
     unclear: (coin: string) => `Not known whether ${coin} was sent`,
-    log: 'Show the error log', newPrice: 'See the new price',
+    log: 'Show the error log', newPrice: 'See the new price', newFee: 'See the new fee',
     /** What has become of the money, on a line of its own. `there`: a sentence of the explanation says it more exactly. */
     safe: 'Your money is where it was.', there: ['Your money is where it was', 'Your money is still at your deposit address'],
     /** What a failure has done to the money. `said`: the explanation says it already. */
@@ -295,7 +295,7 @@ const en = {
     met: (day: string) => `You have sent there before (${day}).`, unmet: 'This phone has no record of sending there. Compare the whole address, not only its ends.', unmetHidden: 'This phone has no record of sending there. Check that it is the right one.',
   },
   records: {
-    head: 'History', empty: 'Nothing has happened here yet.', in: 'Received', out: 'Sent', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`, came: (coin: string) => `Received ${coin}`, went: (coin: string) => `Sent ${coin}`,
+    head: 'History', empty: 'Nothing here yet', emptySub: 'Put in a little USDT. From then on every step is listed here.', noData: 'Could not read your history', buy: 'Bought', sell: 'Sold', in: 'Received', out: 'Sent', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`, came: (coin: string) => `Received ${coin}`, went: (coin: string) => `Sent ${coin}`,
     withFee: 'with fee', fee: 'AnomaPay fee', took: 'Took', seconds: (s: number) => `${s} s`, tookIn: 'Took (s)', onRecord: 'Public record', copyAll: 'Copy as a table', copied: 'Copied. Paste it into a spreadsheet.', mine: 'This list is not public. This phone makes it with your keys.', mineAndBot: 'This list is not public. This phone makes it with your keys, and the bot can do the same with its view-only keys.', pretend: 'All of this is practice. None of it is on the public record.',
     pay: 'Paid', sent: 'Sent', kindInHidden: 'This came from another AnomaPay account. Others cannot see it.', kindIn: 'If it came from an ordinary address, everyone can see that address and the amount.', kindOut: 'If it went to an ordinary address, everyone can see that address and the amount.',
   },
@@ -422,7 +422,7 @@ export type PhoneWords = typeof en;
 
 const ko: PhoneWords = {
   otherLang: 'English',
-  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', pad: '숫자판', later: '나중에', retry: '다시 하기', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
+  back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', pad: '숫자판', later: '나중에', retry: '다시 하기', cut: '인터넷이 끊겼습니다', copy: '복사', copied: '복사했습니다', copyByHand: '아래 글을 직접 복사해 주세요.',
   buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘',
   unofficial: '비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상만 쓸 수 있습니다.',
   desk: { head: '폰에서 쓰는<br>앱입니다.', sub: '이 창에서도 똑같이 됩니다. 여기서 만든 계좌는 이 브라우저에 있고, 24개 단어로 폰에서 되찾을 수 있습니다.', scan: '폰 카메라로 비추면 폰에서 앱이 열립니다.' },
@@ -510,7 +510,7 @@ const ko: PhoneWords = {
     emptyNow: '지금은 비어 있습니다', invented: (sum) => `가짜 입금 기록이 있습니다: ${sum}`, inventedSub: 'BNB Chain에는 그런 돈이 들어온 적이 없어서 잔고에 넣지 않았습니다. 이 돈을 받았다고 생각하고 무엇을 넘겨주지 마세요.',
     emptyNowSub: 'USDT를 넣으면 다시 거래할 수 있습니다.', wordsBefore: '돈을 다시 넣기 전에 24개 단어를 적어 두세요.', emptyPractice: '가짜 돈을 더 받아 계속해 보세요.',
     going: (s) => `${s}초째`, have: '가진 것', since: '구매가 대비', free: (n) => `${n} 쓸 수 있음`, latest: '최근 거래', movers: '24시간 급등락', seeAll: '전부 보기',
-    unpriced: '지금 시세를 못 받은 코인이 있습니다. 합계에서 뺐습니다.',
+    unpriced: '시세를 못 받은 코인은 뺐습니다',
     settling: '방금 한 일은 잠시 뒤에 나옵니다', reading: '불러오는 중입니다. 20초쯤 걸립니다',
     syncing: 'AnomaPay에서 내 거래를 불러오는 중입니다. 20초쯤 걸립니다.',
     words: '24개 단어를 적어 두세요', wordsSub: { phone: '단어가 없으면 폰을 잃을 때 돈도 잃습니다.', bot: '단어가 없으면 폰이나 봇이 없어질 때 돈도 잃습니다.' },
@@ -592,7 +592,7 @@ const ko: PhoneWords = {
     kinds: { real: '진짜 돈', practice: '가짜 돈' },
     feeHigh: (pct, min, fine) => `수수료가 거래 금액의 ${pct}입니다. ${min}쯤부터는 ${fine} 아래로 내려갑니다.`,
     worse: (pct) => `채팅에서 본 것보다 ${pct} 적게 받습니다.`,
-    moved: '보는 사이에 가격이 움직였습니다. 새 숫자를 확인하고 다시 승인해 주세요.',
+    moved: '보는 사이에 가격이 움직였습니다.', lookAgain: '새 숫자를 확인하고 다시 승인해 주세요.',
     checking: '가격 확인 중',
     gap: (pct) => `시장 가격보다 ${pct} 적게 받습니다.`,
     stop: { buy: '그만두기', sell: '그만두기', send: '그만두기', add: '나중에 하기' }, sure: '그래도 계속하기',
@@ -640,7 +640,7 @@ const ko: PhoneWords = {
   failed: {
     buy: (coin) => `${coin} 구매가 안 됐습니다`, sell: (coin) => `${coin} 판매가 안 됐습니다`, send: (coin) => `${coin} 송금이 안 됐습니다`, add: '비공개 계좌로 옮기지 못했습니다',
     unclear: (coin) => `${coin} 송금 결과를 알 수 없습니다`,
-    log: '오류 기록 보기', newPrice: '새 가격 보기',
+    log: '오류 기록 보기', newPrice: '새 가격 보기', newFee: '새 수수료 보기',
     safe: '돈은 그대로 있습니다.', there: ['돈은 그대로 있', '돈은 입금 주소에 그대로 있'],
     money: { step: '아무것도 보내지 않았습니다. 돈은 그대로 있습니다.', look: '돈에는 아무 일도 없습니다.', sent: '보내지 않았' },
   },
@@ -687,7 +687,7 @@ const ko: PhoneWords = {
     met: (day) => `전에도 이 주소로 보냈습니다(${day}).`, unmet: '이 폰에는 이 주소로 보낸 기록이 없습니다. 앞뒤만 보지 말고 전부 비교하세요.', unmetHidden: '이 폰에는 이 주소로 보낸 기록이 없습니다. 맞는 주소인지 확인하세요.',
   },
   records: {
-    head: '거래 내역', empty: '아직 아무 일도 없었습니다.', in: '입금', out: '송금', bought: (coin) => `${coin} 구매`, sold: (coin) => `${coin} 판매`, came: (coin) => `${coin} 입금`, went: (coin) => `${coin} 송금`,
+    head: '거래 내역', empty: '아직 거래가 없습니다', emptySub: '돈을 넣고 나면 하나하나 여기에 남습니다.', noData: '거래 내역을 읽지 못했습니다', buy: '구매', sell: '판매', in: '입금', out: '송금', bought: (coin) => `${coin} 구매`, sold: (coin) => `${coin} 판매`, came: (coin) => `${coin} 입금`, went: (coin) => `${coin} 송금`,
     withFee: '수수료 포함', fee: 'AnomaPay 수수료', took: '걸린 시간', seconds: (s) => `${s}초`, tookIn: '걸린 시간 (초)', onRecord: '공개 기록', copyAll: '표로 복사', copied: '복사했습니다. 스프레드시트에 붙여 넣으세요.', mine: '이 목록은 공개되지 않습니다. 이 폰이 내 열쇠로 만든 것입니다.', mineAndBot: '이 목록은 공개되지 않습니다. 이 폰이 내 열쇠로 만든 것이고, 봇도 보기 전용 열쇠로 같은 목록을 만들 수 있습니다.', pretend: '모두 연습이라 공개 기록에는 없습니다.',
     pay: '낸 것', sent: '보낸 것', kindInHidden: '다른 AnomaPay 계좌에서 온 돈입니다. 남에게는 보이지 않습니다.', kindIn: '보통 주소에서 왔다면 그 주소와 금액이 누구에게나 보입니다.', kindOut: '보통 주소로 갔다면 그 주소와 금액이 누구에게나 보입니다.',
   },

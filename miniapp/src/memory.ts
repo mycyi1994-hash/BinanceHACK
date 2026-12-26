@@ -58,3 +58,7 @@ export const memory = {
     return this.set(name, JSON.stringify(value));
   },
 };
+
+const CROWD_KEY = 'crowd-v1';
+/** What was read of the money that everybody together has in AnomaPay (see crowd.ts), for the next visit: hundreds of questions fewer. It says nothing about this person. The web page and the app share it. */
+export const keptCrowd = { read: () => memory.read(CROWD_KEY), write: (what: unknown) => void memory.write(CROWD_KEY, what) };

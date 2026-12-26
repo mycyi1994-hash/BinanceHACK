@@ -111,5 +111,5 @@ it('no rule takes a movement away that another one gives to the same thing', () 
 it('the code waits exactly as long as the screen moves', () => {
   const long = (name: string) => Number.parseFloat(sheets[0][1].find(({ what }) => what === `--t-${name}`)!.how) * 1000;
   const waits = (path: string, name: string) => Number(new RegExp(`const ${name} = (\\d+);`).exec(read(path))![1]);
-  expect([waits('miniapp/src/nav.ts', 'LEAVE_MS'), waits('miniapp/src/discreet.ts', 'SLIDE'), waits('miniapp/src/marks.ts', 'TURN_MS')]).toEqual([long('change'), long('travel'), long('glass')]);
+  expect([waits('miniapp/src/nav.ts', 'LEAVE_MS'), waits('miniapp/src/line.ts', 'LEAVE_MS'), waits('miniapp/src/nav.ts', 'COMES_MS'), waits('miniapp/src/discreet.ts', 'SLIDE'), waits('miniapp/src/marks.ts', 'TURN_MS')]).toEqual([long('change'), long('change'), long('travel'), long('travel'), long('glass')]);
 });

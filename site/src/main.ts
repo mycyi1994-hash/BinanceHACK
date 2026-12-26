@@ -1,6 +1,6 @@
 import './style.css';
 import { bound, icon, layOnTop, mayTurn, tears } from '../../miniapp/src/marks';
-import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
+import { LANG_KEY, SEED_KEY, keptCrowd, memory } from '../../miniapp/src/memory';
 import { pressAsElsewhere } from '../../miniapp/src/touch';
 import { coinOf, quantity } from '../../src/core/coins';
 import type { Leg } from '../../src/core/config';
@@ -19,7 +19,7 @@ const root = document.documentElement;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
 const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
-const crowd = new CrowdReader(chain);
+const crowd = new CrowdReader(chain, { keep: keptCrowd });
 /** What the bot in the chat goes by. */
 const company = { get marks() { return crowd.marks ?? countedThen(Date.now()); } };
 
@@ -85,10 +85,15 @@ function print(step: Step, isNew = true): void {
   // Whichever page of the older one was on top: under a new slip it is the black one again.
   const turned = slips.querySelector<HTMLButtonElement>('.twice[data-at="1"] .apart[data-at="0"]');
   if (turned) layOnTop(turned);
+  const below = el('seen');
+  const stood = below.getBoundingClientRect().top;
   slips.insertAdjacentHTML('beforeend', slip(lang, { time: clock(step.at, true), note: isNew ? w.now : '', paid: leg(step.paid), got: leg(step.got) }));
   while (slips.children.length > 3) slips.firstElementChild!.remove();
   el('outcap').innerHTML = bound(w.outYours);
   el('outnote').innerHTML = `<a href="#seen">${bound(w.found)}${icon('down', 16)}</a>`;
+  // On a phone there was no room for it so far. What stands below makes way for it, instead of being somewhere else at once.
+  const down = below.getBoundingClientRect().top - stood;
+  if (isNew && down > 1 && !still.matches) below.animate([{ transform: `translateY(${-down}px)` }, {}], { duration: 550, easing: way('--comes') });
   // "Just now" is true for a minute.
   const now = slips.lastElementChild!.querySelector('small');
   setTimeout(() => now?.remove(), 60_000);
@@ -137,6 +142,8 @@ const stranger = new Stranger(live, () => {
 
 // ---------- the film ----------
 
+/** Higher than wide, as a phone is held. */
+const upright = matchMedia('(orientation: portrait) and (max-width: 700px)');
 /** Lays the film over the page. Nothing of it is loaded before somebody asks for it. */
 function showFilm(play: boolean): void {
   const cinema = document.createElement('dialog');
@@ -150,8 +157,28 @@ function showFilm(play: boolean): void {
   document.body.append(cinema);
   cinema.showModal();
   const video = cinema.querySelector('video')!;
+  const spoken = cinema.querySelector<HTMLElement>('.spoken')!;
+  // On a phone held upright the film is so low that its subtitles would lie over what it shows. There they stand below it, unless it fills the screen.
+  let full = false;
+  const inside = (): TextTrackMode => (upright.matches && !full ? 'hidden' : 'showing');
   // Which subtitles are meant stands in the page. Safari shows them only to whoever has asked for subtitles everywhere, unless it is told once the film is there.
-  video.addEventListener('loadedmetadata', () => [...video.querySelectorAll('track')].forEach((t) => (t.track.mode = t.default ? 'showing' : 'disabled')), { once: true });
+  const tracks = [...video.querySelectorAll('track')];
+  const say = () => (spoken.textContent = tracks.flatMap(({ track: t }) => (t.mode === 'hidden' ? [...(t.activeCues ?? [])] : [])).map((c) => (c as VTTCue).text).join(' '));
+  const choose = () => {
+    for (const t of tracks) t.track.mode = t.default ? inside() : 'disabled';
+    say();
+  };
+  video.addEventListener('loadedmetadata', choose, { once: true });
+  for (const { track } of tracks) track.oncuechange = say;
+  const fills = (yes: boolean) => () => {
+    full = yes;
+    choose();
+  };
+  // An iPhone has words of its own for that.
+  video.addEventListener('fullscreenchange', () => fills(document.fullscreenElement === video)());
+  video.addEventListener('webkitbeginfullscreen', fills(true));
+  video.addEventListener('webkitendfullscreen', fills(false));
+  upright.onchange = choose;
   if (play) void video.play().catch(() => undefined);
 }
 
