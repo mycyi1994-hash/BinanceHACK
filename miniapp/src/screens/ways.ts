@@ -7,6 +7,12 @@ import { type Page, type Screen, restart } from '../nav';
 import { startPractising, stopPractising } from '../session';
 import { state } from '../state';
 
+/** A payment, and the name of its step. */
+export interface Payment {
+  id: string;
+  what: Extract<What, { kind: 'send' }>;
+}
+
 interface Ways {
   home: Screen;
   deposit: Screen;
@@ -17,7 +23,7 @@ interface Ways {
   /** How the last step stands: on its way, done, or failed. */
   outcome: Screen;
   /** The last look at a payment that is just like this one. */
-  payAgain: (payment: Extract<What, { kind: 'send' }>) => Screen;
+  payAgain: (first: Payment) => Screen;
 }
 let ways: Ways;
 export const setWays = (all: Ways): void => void (ways = all);
@@ -25,7 +31,7 @@ export const deposit: Screen = () => ways.deposit();
 export const openAccount: Screen = () => ways.openAccount();
 export const restored: Screen = () => ways.restored();
 export const outcome: Screen = () => ways.outcome();
-export const payAgain: Ways['payAgain'] = (payment) => () => ways.payAgain(payment)();
+export const payAgain: Ways['payAgain'] = (first) => () => ways.payAgain(first)();
 /** Home at the bottom of the list again, and `screen` on top of it, if there is one. */
 export const goHome = (screen?: Screen, how?: Parameters<typeof restart>[2]): void => restart(ways.home, screen, how);
 

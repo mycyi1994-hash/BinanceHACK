@@ -215,12 +215,15 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
 - **One yes, one trade:** before the phone signs an order from the chat, it takes the order from the bot. Open
   on two devices, it is still traded once. If the bot does not answer, nothing is sent.
 - **One payment, once:** if the line breaks while you pay, nobody knows whether the payment went out. You can send it
-  again at once: the second one uses up the same record as the first, and the chain takes a record only once.
+  again at once: the second one uses up the same record as the first, and the chain takes a record only once. Where
+  that record cannot be used again, nothing is sent until it is known how the first one ended.
 - **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden). BNB arrives at an ordinary
   address as WBNB, and the app says so before you approve.
 - **Reading:** balance, trades, cost and profit are worked out from the encrypted records alone, with the
   view-only keys. A record counts as money only if AnomaPay's contract has made it, whatever it says of itself.
-  The bot's server does the same, so it reports a trade even if the phone was closed.
+  AnomaPay's own node is asked for that. If it cannot say three times in a row, the record is believed, as in the
+  official app, and asked about again every hour. The bot's server does the same, so it reports a trade even if the
+  phone was closed.
 
 And this is where to find it in the code. What this page calls a hidden record is a *resource* of the Anoma protocol:
 AnomaPay's contract keeps a *commitment* for each one ever made and a *nullifier* for each one used up, and neither
@@ -378,7 +381,7 @@ Further limits:
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The bot, left alone for a month | `npm run months`, 16 checks: the real program lives through thirty days in some minutes, because its clock skips the hours in which nobody does anything. Twenty people trade, sleep by their own clock, block it and come back, all of them made up. It is stopped and killed in between, and Telegram, the price list, the nodes and AnomaPay's server each fail in a way of their own. Every question is answered, every trade is told once, and every scheduled buy is asked about once |
 | The code | More than 1450 tests, no network needed, on Node 22.9, 22, 24 and 26. On top of them come 18 in which somebody types, presses, waits and loses the line at random: `npm test` plays 1270 rounds of these, and `SEEDS=300 npx vitest run test/any- test/storm` many more |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 523 checks |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 525 checks |
 | The web page | The same: `npm run walk:page`, 190 checks |
 | Other browsers | Both once more, on every push: in WebKit, which shows the pages of Safari and of every app on an iPhone, and in Firefox |
 | Read out loud | Listened to from the first screen to the receipt with a screen reader, Orca in Firefox. A practice trade, sending money and the 24 words can be done by ear. Not yet tried with the ones of iPhones and Android |

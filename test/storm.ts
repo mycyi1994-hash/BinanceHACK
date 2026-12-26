@@ -72,8 +72,8 @@ export interface Yes {
   id: string;
   what: What;
   order?: string;
-  /** It uses up the same record as this one, so that only one of the two can go through. */
-  repeats?: string;
+  /** It uses up the same record as these, so that only one of all of them can go through. */
+  repeats?: string[];
   /** What was handed over under this name, and the requests that AnomaPay has taken of it. */
   handed: Signed[];
   requests: Request[];
@@ -86,13 +86,15 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
   ownTimers();
   const pause = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
 
+  /** What becomes of the next requests, where a test wants to say so: how the line behaves while one is handed over, and how long AnomaPay takes until it goes through. */
+  const fated: Array<{ line: 'lost' | 'unheard' | 'fine'; ms?: number }> = [];
   /** How bad the lines are: the share of questions that something happens to. */
   let gusts = 0;
   /** What becomes of a question on its way. `lost`: it never arrives. `unheard`: it does, and the answer gets lost. `mute`: the same, and nobody says so. `down`: somebody in front of the server turns it away. */
   const fate = () => (chance.some(gusts) ? chance.pick(['lost', 'unheard', 'mute', 'down', 'late', 'late'] as const) : 'fine');
   /** Brings a question to whoever answers it, and the answer back, as far as the line allows. */
-  async function over(answer: () => Promise<Response>, signal?: AbortSignal | null): Promise<Response> {
-    const [whose, what] = [running.getStore(), fate()];
+  async function over(answer: () => Promise<Response>, signal?: AbortSignal | null, line?: 'lost' | 'unheard' | 'fine'): Promise<Response> {
+    const [whose, what] = [running.getStore(), line ?? fate()];
     const travel = async (): Promise<Response> => {
       await pause(what === 'late' ? chance.whole(1_000, 25_000) : chance.whole(20, 400));
       if (what === 'lost') throw new TypeError('Failed to fetch');
@@ -119,21 +121,21 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
     records, submitted: [], offers: [], deposit: { token: 0n, gas: 10n ** 16n, allowance: 0n }, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], errors: [],
   };
   /** Some time after it has taken a request, AnomaPay brings it onto the chain, or finds that it cannot. A trade is good for a minute only, so of that it hears soon. */
-  function work(r: Request): void {
+  function work(r: Request, sure?: number): void {
     const isTrade = r.body.resources.some((x: any) => x.consumed?.witnessData.GenericCallEphemeral);
     const ms = chance.some(wild ? 0.15 : 0.05) ? chance.whole(MINUTE, (isTrade ? 1.5 : 25) * MINUTE) : chance.whole(8_000, 50_000);
     setTimeout(() => {
       const gone = records.wrongWith(r.body, []) !== undefined;
-      r.end = gone || chance.some(wild ? 0.2 : 0.1) ? 'failed' : 'completed';
+      r.end = gone || (sure === undefined && chance.some(wild ? 0.2 : 0.1)) ? 'failed' : 'completed';
       if (r.end === 'failed') return;
       anoma.deposit.token -= records.finish(r, Date.now());
       // The server that the records are read from learns of it later: first of what was used up, then of what was made.
       records.behind = true;
       setTimeout(() => (records.behind = 'half'), chance.whole(0, 20_000));
       setTimeout(() => (records.behind = false), chance.whole(20_000, 60_000));
-    }, ms);
+    }, sure ?? ms);
   }
-  async function askAnoma(url: URL, method: string, key: string | null, body: string, yes?: Yes): Promise<Response> {
+  async function askAnoma(url: URL, method: string, key: string | null, body: string, yes?: Yes, ms?: number): Promise<Response> {
     const [before, wrong] = [anoma.submitted.length, anoma.errors.length];
     // It does not know every number at once, nor for good.
     const asked = anoma.submitted.find((r) => url.pathname === `/transactions/${r.id}`);
@@ -143,7 +145,7 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
     if (yes?.repeats && /in another request already|spent before/.test(anoma.errors[wrong] ?? '')) anoma.errors.length = wrong;
     for (const r of anoma.submitted.slice(before)) {
       yes?.requests.push(r);
-      work(r);
+      work(r, ms);
     }
     if (typeof said === 'string') return never;
     return json(said.data, said.status);
@@ -257,7 +259,8 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
     const url = new URL(path);
     if (/heliax/.test(url.host)) {
       const yes = handing.get(running.getStore()!);
-      return over(() => askAnoma(url, method, new Headers(how.headers).get('x-discovery-key'), body, yes), how.signal);
+      const sure = method === 'POST' && /^\/transactions\/[a-z]+$/.test(url.pathname) ? fated.shift() : undefined;
+      return over(() => askAnoma(url, method, new Headers(how.headers).get('x-discovery-key'), body, yes, sure?.ms), how.signal, sure?.line);
     }
     if (/dexscreener/.test(url.host)) return over(async () => json([]), how.signal);
     if (!body.includes('"jsonrpc"')) throw new Error(`no stand-in for ${path}`);
@@ -342,14 +345,16 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
           const d = { ...p, fee: seen.fee };
           say({ what: { kind: side, paid: { symbol: d.sell.symbol, amount: d.given }, got: { symbol: d.buy.symbol, amount: d.received } }, practice: false, order: id, fee: d.feeGiven }, (step, options) => live.executeTrade(wallet, d, step, options));
         }),
-        /** Sends. One that is just like an open one takes the same records, as in screens/send.ts. */
-        send: (symbol: string, wanted: bigint | 'all', to: Destination, shown: number) => me.run(async () => {
+        /** Sends. One that is just like an open one takes the same records, as in screens/send.ts. `first`: that one, where its screen offers to send it again. */
+        send: (symbol: string, wanted: bigint | 'all', to: Destination, shown: number, first?: string) => me.run(async () => {
           const token = findToken(chain, symbol)!;
           const bal = await wallet.balances();
+          job.hear(bal);
+          if (first && job.hasGone(first)) return;
           const twin = job.openLike({ kind: 'send', sent: { symbol, amount: shown }, to });
           const p = await wallet.prepareSend(token, wanted, to, bal, twin?.used);
           await think();
-          say({ what: { kind: 'send', sent: { symbol, amount: numberOf(p.amount, token) }, to }, practice: false, fee: numberOf(p.fee, token), repeats: p.shared && twin?.id }, (step, options) => wallet.sendOut(token, p.amount, to, p.shared ?? bal.unspent, step, { ...options, shownFee: p.fee, again: p.shared && twin?.used }));
+          say({ what: { kind: 'send', sent: { symbol, amount: numberOf(p.amount, token) }, to, units: String(p.amount) }, practice: false, fee: numberOf(p.fee, token), repeats: twin?.ids }, (step, options) => wallet.sendOut(token, p.amount, to, p.shared ?? bal.unspent, step, { ...options, shownFee: p.fee, again: twin?.used }));
         }),
         /** Moves in what lies at the deposit address. As in screens/deposit.ts. */
         deposit: () => me.run(async () => {
@@ -363,7 +368,7 @@ export async function storm(chance: Chance, { wild }: { wild: boolean }) {
   }
 
   return {
-    anoma, records, chat, yeses, troubles, seed, prices, openApp, inChat,
+    anoma, records, chat, yeses, troubles, seed, prices, fated, openApp, inChat,
     get bot() {
       return bot;
     },

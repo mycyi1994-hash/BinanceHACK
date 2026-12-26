@@ -1,6 +1,8 @@
-// Reads AnomaPay's transactions and contracts the way a stranger does: from a public node, with no key.
-// It answers three questions. Does any address of mine stand anywhere in this transaction? Has it really
-// made the money that I was told of? And are the contracts still the ones that this version was made for?
+// Reads AnomaPay's transactions and contracts the way a stranger does: with no key. It answers three
+// questions. Does any address of mine stand anywhere in this transaction? Which records has it really
+// made? And are the contracts still the ones that this version was made for? The first and the last are
+// put to public nodes. The second never is, for it is asked of all that one person has: whoever got to
+// see that could tell which trades and which deposit belong together.
 import type { ChainSettings } from './config.js';
 import { type Fetch, MULTICALL, RECORD_NODES, apart, askNode, together } from './nodes.js';
 import { inTime } from './patience.js';
@@ -47,16 +49,6 @@ export function marksIn(receipt: unknown, contract: string): Set<string> | undef
     return list.every((x) => x.length === 64) ? [list.slice(1)] : [];
   });
   return lists.length ? new Set(lists.flat()) : undefined;
-}
-
-/** The same of a transaction on the chain, asked for at the public nodes one after the other. Nothing when none of them can say. */
-export async function madeIn(hash: string, contract: string, fetchFn: Fetch = (i, o) => fetch(i, o)): Promise<Set<string> | undefined> {
-  for (const node of RECORD_NODES) {
-    const [receipt] = await askNode(node, [{ method: 'eth_getTransactionReceipt', params: [hash] }], fetchFn).catch(() => []);
-    const marks = marksIn(receipt, contract);
-    if (marks) return marks;
-  }
-  return undefined;
 }
 
 /** Whether an address stands in a transaction on the chain, asked for at the public nodes one after the other. Fails when none of them has it. */

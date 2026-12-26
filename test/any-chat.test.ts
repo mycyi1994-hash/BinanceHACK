@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Reply } from '../src/bot/engine.js';
 import type { UserRecord } from '../src/bot/records.js';
 import { textOf, uncover } from '../src/core/html.js';
@@ -154,6 +154,8 @@ describe.each(['en', 'ko'] as const)('whatever somebody says and presses (%s)', 
     // The same life once more, and the bot is started again every now and then.
     names.next = 0;
     const again = await chatOf(lang, { random: luck() }, newFile());
+    // What has changed is written down a moment later, and by then the folder must not be gone.
+    onTestFinished(() => again.store.settle());
     for (const [i, deed] of deeds.entries()) {
       const said = asRead([await perform(again, deed, true), again.came()]);
       const at = [...said].findIndex((x, k) => x !== answers[i]![k]);

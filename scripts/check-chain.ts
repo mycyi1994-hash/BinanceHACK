@@ -17,7 +17,8 @@ import { CrowdReader } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
 import { lookUp } from '../src/core/onlooker.js';
-import { CHECKED_WITH, behind, madeIn } from '../src/core/outside.js';
+import { CHECKED_WITH, behind, marksIn } from '../src/core/outside.js';
+import { pause } from '../src/core/patience.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -123,7 +124,17 @@ check(`each of the ${stocks.length} stock tokens stands for as many shares as th
 
 // The newest one that made any records: where the contract's own counter rose the last time. Whose it is stays unsaid here.
 const [NODE] = RECORD_NODES;
-const askOne = async <T>(method: string, ...params: unknown[]): Promise<T> => (await askNode(NODE, [{ method, params }], fetch))[0] as T;
+/** A public node now and then refuses one question among many. It hears that one again. */
+async function askOne<T>(method: string, ...params: unknown[]): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return (await askNode(NODE, [{ method, params }], fetch))[0] as T;
+    } catch (e) {
+      if (i === 4) throw e;
+      await pause(i * 500);
+    }
+  }
+}
 const hex = (n: number) => `0x${n.toString(16)}`;
 const counter = async (block: number) => Number(await askOne<string>('eth_call', { to: chain.protocolAdapterAddress, data: '0xc44956d1' }, hex(block)));
 let above = Number(await askOne<string>('eth_blockNumber')) - 200;
@@ -136,7 +147,7 @@ while (above - below > 1) {
 }
 const rose = total - (await counter(below));
 const logs = await askOne<Array<{ transactionHash: string }>>('eth_getLogs', { address: chain.protocolAdapterAddress, fromBlock: hex(above), toBlock: hex(above) });
-const made = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map((hash) => madeIn(hash, chain.protocolAdapterAddress)));
+const made = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map(async (hash) => marksIn(await askOne('eth_getTransactionReceipt', hash), chain.protocolAdapterAddress)));
 check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
 
 // ---------- how much lies in AnomaPay, and how often others move some ----------

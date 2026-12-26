@@ -92,7 +92,7 @@ export function explain(e: unknown, lang: Lang): string {
 }
 
 /** What is tied up in another step, or gone with it, is not where it was. And nobody knows it of what may have been handed over. */
-const unsettling = (e: unknown): boolean => e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent');
+const unsettling = (e: unknown): boolean => e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent', 'itsMoneyMoved', 'itsMoneyHeld');
 
 /**
  * The same for somebody who may fear for their money. What has become of it comes first, unless the

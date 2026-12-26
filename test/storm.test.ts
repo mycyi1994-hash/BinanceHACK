@@ -96,10 +96,11 @@ async function live(seed: number, steps: number) {
     }],
     [3, (app) => {
       if (!app || busy.has(app)) return;
-      const again = open().at(-1)?.what as Extract<What, { kind: 'send' }> | undefined;
-      const { sent: { symbol, amount }, to } = again && chance.some(0.7) ? again : { sent: { symbol: chance.pick(['USDT', 'USDT', 'PEPE']), amount: chance.pick([3, 7]) }, to: chance.pick(places) };
+      const first = open().at(-1);
+      const again = chance.some(0.7) ? (first?.what as Extract<What, { kind: 'send' }> | undefined) : undefined;
+      const { sent: { symbol, amount }, to } = again ?? { sent: { symbol: chance.pick(['USDT', 'USDT', 'PEPE']), amount: chance.pick([3, 7]) }, to: chance.pick(places) };
       const { decimals } = findToken(chain, symbol)!;
-      hand(app, `send ${amount} ${symbol}${again ? ' (one is open)' : ''}`, app.send(symbol, units(amount, decimals), to, amount));
+      hand(app, `send ${amount} ${symbol}${again ? ' again' : first ? ' (one is open)' : ''}`, app.send(symbol, units(amount, decimals), to, amount, again && first!.id));
     }],
     [2, (app) => app && !busy.has(app) && anoma.deposit.token > 0n && hand(app, 'move money in', app.deposit())],
     [1, () => (w.arrives(chance.pick([10, 20])), log('money arrives at the deposit address'))],
@@ -183,7 +184,11 @@ describe('a person, a phone, a bot, and lines that break', () => {
 
     // One yes, one request.
     for (const y of w.yeses) expect(of(y).length, say(`${JSON.stringify(y)}: one request for one yes`)).toBeLessThanOrEqual(1);
-    // The same payment, tried again because nobody knew how the first one had ended, goes out once.
+    // The same payment, tried again and again because nobody knew how the ones before had ended, goes out once.
+    for (const y of w.yeses.filter((x) => x.repeats)) {
+      const all = w.yeses.filter((x) => x.id === y.id || y.repeats!.includes(x.id));
+      expect(all.flatMap(of).filter((r) => r.end === 'completed').length, say(`${JSON.stringify(all)}: one of them goes out`)).toBeLessThanOrEqual(1);
+    }
     for (const y of w.yeses) {
       const [mine] = of(y);
       const others = requests.filter((r) => r !== mine && r.moves.some((m) => m.sign < 0 && mine?.moves.some((x) => x.sign < 0 && x.id === m.id)));

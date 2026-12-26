@@ -1879,6 +1879,22 @@ const acts: Record<string, () => Promise<void>> = {
     await q.getByText('보냈습니다').first().waitFor({ timeout: 60_000 });
     await q.locator('#done').click();
     check('the same payment once more: where the first one was lost, it goes out, and nothing is left open', (await shows(q, '$69.95')) && lost.submitted.length === 1 && (await settled(q)) && !/결과를 기다리는 중/.test(await notices(q)), `${await total(q)} | ${await notices(q)}`);
+
+    // And this time the first one goes through while the last look at the second one is on its way.
+    const through = newOne({ holds, past });
+    const r = await twice(through);
+    through.unread = true;
+    await r.locator('#repeat').click();
+    await r.locator('#go:not([disabled])', { hasText: '다시' }).waitFor();
+    goThrough(through);
+    through.unread = false;
+    through.errors.splice(0);
+    await r.locator('#go').click();
+    await r.getByText('이미 나갔습니다').waitFor();
+    check('the same payment once more: where the first one is through, it says so, and no second one is made ready', /돈은 한 번만 나갔습니다/.test(await text(r)) && (await r.locator('#go').count()) === 0 && through.submitted.length === 1, await text(r));
+    await shot(r, 'repeat-gone');
+    await r.locator('#home').click();
+    check('the same payment once more: and the account shows one payment, with nothing left open', (await shows(r, '$69.95')) && (await settled(r)) && !/결과를 기다리는 중/.test(await notices(r)), `${await total(r)} | ${await notices(r)}`);
   },
 
   async 'a part of the app that does not load'() {

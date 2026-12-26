@@ -107,9 +107,9 @@ const pending: Screen = () => {
     const { accepted, heard } = job()!;
     return sentences(!accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub);
   };
-  const { what } = job()!;
+  const { id, what } = job()!;
   // A trade is made at a price of its own, so a second one would come on top. A payment can be made so that only one of two goes out.
-  const again = what.kind === 'send' ? [{ id: 'repeat', text: w.repeat, kind: 'soft' as const, go: () => go(payAgain(what)) }] : [];
+  const again = what.kind === 'send' ? [{ id: 'repeat', text: w.repeat, kind: 'soft' as const, go: () => go(payAgain({ id, what })) }] : [];
   message({
     head: w.head, lead: dealOf(what), sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
     more: `<div class="notices">${again.length ? remark('check', w.mayRepeat) : remark('alert', w.warn, 'warn')}</div><p class="sub">${sentences(w.then)}</p>`,

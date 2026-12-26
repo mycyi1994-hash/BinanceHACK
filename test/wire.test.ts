@@ -60,6 +60,12 @@ describe('what goes out to AnomaPay, to the letter', () => {
     ]);
   });
 
+  it('calls a transaction as the chain does, however the one that keeps the records writes it: without the 0x no node knows which one is meant', async () => {
+    const listed = (...hashes: string[]) => JSON.stringify({ resources: [{ chain: 56, resources: hashes.map((transaction_hash) => ({ resource_payload: { blob: 'aa' }, transaction_hash, transaction_timestamp: 1 })) }] });
+    const records = await new AnomaPayIndexer('https://find', wire(listed('AB12', '0xAb12', '')).fetchFn).records('0xsecret');
+    expect(records.map((r) => r.transactionHash)).toEqual(['0xab12', '0xab12', '']);
+  });
+
   it('asks the one that keeps the records', async () => {
     const { asked, fetchFn } = wire('[]');
     const records = new AnomaPayIndexer('https://find', fetchFn);

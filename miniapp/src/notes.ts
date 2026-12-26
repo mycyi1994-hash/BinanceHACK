@@ -39,6 +39,8 @@ function all(): Record<string, Note> {
 }
 
 export const noteOf = (hash: string | undefined): Note | undefined => (hash ? all()[plain(hash)] : undefined);
+/** Whether something is noted of this step: then it has gone through. */
+export const hasNote = (step: string): boolean => Object.values(all()).some((n) => n?.step === step);
 
 /** The note as far as it is about this step. Of a payment between two accounts on this phone, fee and receiver belong to the one that paid. */
 export function noteFor(s: Step): Note | undefined {

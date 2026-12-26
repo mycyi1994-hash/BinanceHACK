@@ -14,7 +14,7 @@ import { afterwards, claimOrder, reportEnd, reportHanding, reportSent } from './
 import { log } from './log';
 import { memory, ofAccount } from './memory';
 import { type Page, type Screen, lock, toast } from './nav';
-import { noteOf } from './notes';
+import { hasNote, noteOf } from './notes';
 import type { Balances, Done, Progress, SendOptions, Signed, Stage } from './purse';
 import { state, t } from './state';
 import { failedOf, saidOf } from './step-words';
@@ -27,7 +27,8 @@ export type What =
   | { kind: 'buy'; paid: Leg; got: Leg }
   | { kind: 'sell'; paid: Leg; got: Leg }
   | { kind: 'add'; amount: Leg; permission?: boolean }
-  | { kind: 'send'; sent: Leg; to: Destination };
+  /** `units`: the same amount in the smallest unit, for another try. A number has not enough digits for all of it. */
+  | { kind: 'send'; sent: Leg; to: Destination; units?: string };
 
 type End = { ok: true; at: number; seconds?: number; hash?: string } | { ok: false; error: unknown; pending: boolean };
 
@@ -49,8 +50,8 @@ export interface Task {
   account?: string;
   /** The last look before it, for another try after something went wrong. */
   again?: Screen;
-  /** It repeats an open payment and uses up the same records, so only one of the two can go out: the name of the first one. */
-  repeats?: string;
+  /** It repeats open payments and uses up the same records, so only one of them can go out: the names of those before it. */
+  repeats?: string[];
 }
 
 export interface Job extends Task {
@@ -99,7 +100,7 @@ interface Slip {
   /** AnomaPay has turned it down. The person hears of that when it is its turn on the screen. */
   refused?: boolean;
   /** See `Task`. */
-  repeats?: string;
+  repeats?: string[];
 }
 
 const slipName = (account: string) => ofAccount('on-its-way', account);
@@ -109,9 +110,9 @@ const unkept = new Map<string, Slip[]>();
 function slipsOf(account: string): Slip[] {
   const kept = unkept.get(account) ?? memory.read(slipName(account));
   const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string');
-  // An earlier version kept only one at a time, and that had no name.
+  // An earlier version kept only one at a time, and that had no name. Another one knew only the last one that a payment repeats.
   return (Array.isArray(kept) ? kept : [kept]).flatMap((s: Partial<Slip> | null) =>
-    s && typeof s.at === 'number' && typeof s.what?.kind === 'string' && names(s.used) && names(s.made) ? [{ ...(s as Slip), id: typeof s.id === 'string' ? s.id : String(s.at) }] : [],
+    s && typeof s.at === 'number' && typeof s.what?.kind === 'string' && names(s.used) && names(s.made) ? [{ ...(s as Slip), id: typeof s.id === 'string' ? s.id : String(s.at), ...(s.repeats && { repeats: [s.repeats].flat() }) }] : [],
   );
 }
 
@@ -133,8 +134,15 @@ const newestFirst = (all: Slip[]) => [...all].sort((a, b) => b.at - a.at);
 const whereTo = (to: Destination): string => (to.kind === 'wallet' ? to.address.toLowerCase() : to.payAddress);
 /** The same payment: as much of the same coin to the same address. */
 export const isAlike = (a: What, b: What): boolean => a.kind === 'send' && b.kind === 'send' && a.sent.symbol === b.sent.symbol && a.sent.amount === b.sent.amount && whereTo(a.to) === whereTo(b.to);
-/** The open payment of this account that is just like this one, and the records that it has taken. */
-export const openLike = (what: What): Pick<Slip, 'id' | 'used'> | undefined => (state.wallet ? newestFirst(openOf(state.wallet.payAddress)).find((s) => isAlike(s.what, what)) : undefined);
+/** The open payments of this account that are just like this one, and the records that every one of them has taken: whoever takes those as well makes sure that only one of all of them can go out. */
+export function openLike(what: What): { ids: string[]; used: string[] } | undefined {
+  const like = state.wallet ? newestFirst(openOf(state.wallet.payAddress)).filter((s) => isAlike(s.what, what)) : [];
+  return like.length ? { ids: like.map((s) => s.id), used: like[0]!.used.filter((id) => like.every((s) => s.used.includes(id))) } : undefined;
+}
+/** Payments that this window has seen go out, and all those that had been made to take their place. */
+const gone = new Set<string>();
+/** Whether this payment has gone out, or another one just like it that had taken the same money. What another window has seen stands in the notes. */
+export const hasGone = (id: string): boolean => gone.has(id) || hasNote(id);
 
 /** This long another window may still be waiting for the outcome, see `Wallet.patience`. */
 const ELSEWHERE_MS = 6 * 60_000;
@@ -278,7 +286,7 @@ function failed(j: Job, error: unknown): void {
   // What a reason such as "expired" means depends on what was done.
   const known = error instanceof Trouble && error.problem.code === 'failed' ? new Trouble({ ...error.problem, step: j.what.kind }) : error;
   // Of two that use up the same records this one has come to nothing. The other one may still go out, so the money is not called safe.
-  const first = !pending && j.repeats && openOf(j.account!).some((s) => s.id === j.repeats);
+  const first = !pending && j.repeats && openOf(j.account!).some((s) => j.repeats!.includes(s.id));
   finish(j, { ok: false, error: first ? new Trouble({ code: 'thisOneNot' }) : known, pending });
 }
 
@@ -290,8 +298,8 @@ function finish(j: Job, end: End, shown = false): void {
   if (j.end && !open(j)) return;
   j.end = end;
   if (j.slip && !open(j)) keep(j.account!, j.id);
-  // The one that it has repeated can never go out any more, and nobody needs to hear of that: the money has gone where it should.
-  if (end.ok && j.slip?.repeats) keep(j.account!, j.slip.repeats);
+  if (end.ok) overtake(j);
+  else if (isTrouble(end.error, 'theFirstWent')) gone.add(j.id);
   afterwards(j, shown);
   // An older one, whose outcome turned up while another one is looked at.
   if (current !== j) return;
@@ -304,6 +312,23 @@ function finish(j: Job, end: End, shown = false): void {
   if (!followed) {
     toast(end.ok ? `${icon('check', 18, true)} ${t().receipt.toast(saidOf(j.what))}` : end.pending ? t().pending.head : failedOf(j.what, end.error));
     if (end.ok) clearJob();
+  }
+}
+
+/**
+ * It has gone out. Payments that are just like it and have taken the same money never can any more, and nobody needs to hear
+ * of that: the money has gone where it should. But the bot still waits for them, and would say after half an hour that they
+ * most likely did not go out.
+ */
+function overtake({ id, what, slip, account }: Job): void {
+  gone.add(id);
+  if (!account || !slip) return;
+  for (const s of openOf(account)) {
+    // The one that is looked at hears of it on the screen.
+    if (s.id === id || s.id === current?.id || !isAlike(s.what, what) || !s.used.some((x) => slip.used.includes(x))) continue;
+    gone.add(s.id);
+    keep(account, s.id);
+    reportEnd({ ...jobOf(s, account), end: { ok: false, pending: false, error: new Trouble({ code: 'overtaken' }) } });
   }
 }
 
@@ -440,7 +465,7 @@ function judge(j: Job, slip: Slip, { own, synced }: Balances): void {
     // so does the indexer: it learns of new records and of used ones one after the other.
     if (!noted && !longAgo(by.at)) return;
     rivals.forEach((s) => keep(j.account!, s.id));
-    return finish(j, { ok: false, pending: false, error: new Trouble({ code: rivals.length ? 'oneOfTwo' : noted && noted.step === slip.repeats ? 'theFirstWent' : 'overtaken' }) });
+    return finish(j, { ok: false, pending: false, error: new Trouble({ code: rivals.length ? 'oneOfTwo' : noted?.step && slip.repeats?.includes(noted.step) ? 'theFirstWent' : 'overtaken' }) });
   }
   // As long as AnomaPay has it, it can still go through, however long that takes.
   if ((!slip.requestId || j.heard === NOT_KNOWN) && longAgo(slip.at)) finish(j, { ok: false, pending: false, error: new Trouble({ code: j.what.kind === 'send' ? 'lateMaybe' : 'vanished' }) });

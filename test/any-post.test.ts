@@ -12,8 +12,16 @@ import { chanceOf, seeds } from './chance.js';
 
 const MINUTE = 60_000;
 let folder: string | undefined;
+/** What has changed is written down a moment later, and by then the folder must not be gone. */
+const stores: Store[] = [];
+const storeIn = (file: string): Store => {
+  const store = new Store(file);
+  stores.push(store);
+  return store;
+};
 afterEach(() => {
   vi.useRealTimers();
+  for (const store of stores.splice(0)) store.settle();
   if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
@@ -31,7 +39,7 @@ it.each(seeds(60))('news reaches everybody once and in order, whatever Telegram 
   let [fails, dies] = [0, false];
   let count = 0;
 
-  let store = new Store(file);
+  let store = storeIn(file);
   const announce = async (id: number, reply: Reply, _first: boolean, wanted: () => boolean): Promise<boolean> => {
     const mine = store;
     // On its way for a moment, in which something else may happen.
@@ -79,7 +87,7 @@ it.each(seeds(60))('news reaches everybody once and in order, whatever Telegram 
       await settle();
       dies = false;
       store.flush();
-      store = new Store(file);
+      store = storeIn(file);
       post = begin();
     }
     if (c.some(0.8)) await settle();

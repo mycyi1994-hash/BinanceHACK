@@ -362,10 +362,10 @@ export class Wallet implements Purse {
 
   /**
    * What a payment out of the hidden account would be: the amount that arrives and the fee on top, in the same token.
-   * `again`: it repeats an open one that has taken these records. If they are still there and cover it, they are taken once
-   * more: a record can be used up only once, so whatever becomes of the first request, not both of them can go out.
+   * `again`: others just like it are open, and all of them have taken these records. Then it takes them, too, or it is not made
+   * at all: a record can be used up only once, so whatever becomes of the others, only one of all of them can go out.
    */
-  async prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances, again: string[] = []): Promise<Priced> {
+  async prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances, again?: string[]): Promise<Priced> {
     const chain = await this.settings.forMoney();
     this.fits(to, chain);
     const with_ = (from: Balances) => {
@@ -375,10 +375,13 @@ export class Wallet implements Purse {
         return { fee: await this.feeFor(chain, token, build(withFee)), early: this.signsFirst };
       });
     };
-    const shared = (bal.tied ?? []).filter((r) => again.includes(recordId(r)));
-    if (!shared.length) return with_(bal);
+    if (!again) return with_(bal);
+    // One of the others has gone out, and only the word of that is still missing.
+    if (again.some((id) => bal.own.get(id)?.spent)) throw new Trouble({ code: 'itsMoneyMoved' });
+    const shared = [...bal.unspent, ...(bal.tied ?? [])].filter((r) => again.includes(recordId(r)));
     // The fee may have risen since, and then they are not enough.
-    return with_({ ...bal, unspent: shared, bySymbol: balancesOf(shared, chain) }).then((p) => ({ ...p, shared }), (e) => (isTrouble(e, 'notEnough', 'feeShort', 'tied', 'manyPieces') ? with_(bal) : Promise.reject(e)));
+    const tooLittle = (e: unknown) => (isTrouble(e, 'notEnough', 'feeShort', 'tied', 'manyPieces') ? new Trouble({ code: 'itsMoneyHeld' }) : e);
+    return with_({ ...bal, unspent: shared, bySymbol: balancesOf(shared, chain) }).then((p) => ({ ...p, shared }), (e: unknown) => Promise.reject(tooLittle(e)));
   }
 
   /** Sends out of the hidden account: to an AnomaPay address (stays hidden) or a wallet address (public). */

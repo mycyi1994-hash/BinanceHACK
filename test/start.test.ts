@@ -17,6 +17,7 @@ import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
+import { RECORD_NODES } from '../src/core/nodes.js';
 import { signInitData } from './telegram-signs.js';
 
 const TOKEN = '123456:played';
@@ -90,9 +91,9 @@ const addressOf = async (bot: { out: string }) => {
 const ahead = (code: string) => `--import=data:text/javascript,${encodeURIComponent(code)}`;
 /** Nothing that a test does reaches a price list or a public node. */
 const ALONE = ahead("const go = fetch; globalThis.fetch = (to, how) => (new URL(to.url ?? to).hostname === '127.0.0.1' ? go(to, how) : Promise.reject(new Error('no way out')))");
-/** AnomaPay's reading server has caught up, and lists for everybody what stands in the file `listed`. A node has the receipt in the file `slip`. */
-const LISTED = ahead(`import { readFileSync } from 'node:fs'; const ask = fetch; const say = (x) => Promise.resolve(new Response(x));
-  globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : String(how?.body).includes('eth_getTransactionReceipt') ? say(readFileSync('slip')) : ask(to, how))`);
+/** AnomaPay's reading server has caught up, and lists for everybody what stands in the file `listed`. AnomaPay's own node has the receipt in the file `slip`. What anybody else is asked is noted. */
+const LISTED = ahead(`import { appendFileSync, readFileSync } from 'node:fs'; const ask = fetch; const say = (x) => Promise.resolve(new Response(x));
+  globalThis.fetch = (to, how) => (/heliax|127\\.0\\.0\\.1/.test(String(to)) || appendFileSync('public', JSON.stringify([String(to), how?.body ?? '']) + '\\n'), String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : String(to).includes('/transactions/receipt/') ? say(readFileSync('slip')) : ask(to, how))`);
 /** What the bot does every half minute comes ten times a second. */
 const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 ? 100 : ms, ...more)');
 
@@ -336,7 +337,7 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     const token = usdt.address as Hex;
     const record = client.createTransferResource({ forwarderAddress, quantity: toUnits('50', usdt.decimals), receiverPublicKeys: to, token });
     const blob = sealed(record.encode(), { forwarder: forwarderAddress, token }, to.encryptionPublicKey);
-    writeFileSync(join(folder, 'slip'), JSON.stringify([{ jsonrpc: '2.0', id: 0, result: slipOf(chain.protocolAdapterAddress, [record.commitment().toHex()]) }]));
+    writeFileSync(join(folder, 'slip'), JSON.stringify(slipOf(chain.protocolAdapterAddress, [record.commitment().toHex()])));
     writeFileSync(join(folder, 'listed'), JSON.stringify({ resources: [{ chain: 56, resources: [{ resource_payload: { blob }, transaction_hash: 'ab'.repeat(32), transaction_timestamp: 1_780_000_000 }] }] }));
     const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', PUBLIC_URL: 'https://bot.example', NODE_OPTIONS: LISTED });
     const brings = { payAddress: payAddressOf(keyring), depositAddress: `0x${'1'.repeat(40)}`, viewKeys: viewKeysOf(keyring) };
@@ -348,6 +349,12 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(heard(42)[1]).toMatch(/^💰 <b>50 USDT<\/b>/);
     // The toolkit complains when its program does not come as what it is, and then starts more slowly.
     expect(bot.out).not.toMatch(/wasm/i);
+
+    // Nobody has pressed "search the public record". So no public node has heard of the transaction that this money came in with:
+    // whoever is asked for all transactions of one person, the deposit among them, knows which trades are theirs.
+    const asked = readFileSync(join(folder, 'public'), 'utf8').trim().split('\n').map((line) => JSON.parse(line) as [string, string]);
+    expect(asked.filter(([, body]) => /getTransaction|abababab/.test(body))).toEqual([]);
+    expect(asked.some(([to]) => RECORD_NODES.some((node) => to.startsWith(node))), 'they are asked how much lies in AnomaPay').toBe(true);
   });
 
   it('notices within minutes that AnomaPay has switched BNB Chain on again', async () => {

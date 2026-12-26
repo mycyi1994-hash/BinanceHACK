@@ -76,6 +76,9 @@ interface SpentRecord {
   timestamp?: number;
 }
 
+/** A transaction's name as the chain writes it. The indexer may leave out the 0x, and then no node knows which one is meant. */
+const hashOf = (hash: string): string => hash && `0x${hash.toLowerCase().replace(/^0x/, '')}`;
+
 /** Wrapped, not stored bare: a browser refuses `fetch` called as a method of another object. */
 const plainFetch: typeof fetch = (input, init) => fetch(input, init);
 const bigintAsString = (_k: string, v: unknown) => (typeof v === 'bigint' ? v.toString() : v);
@@ -256,7 +259,7 @@ export class AnomaPayIndexer {
       raw.resources.flatMap((c) =>
         c.resources.map((r) => ({
           payload: `0x${r.resource_payload.blob.toLowerCase().replace(/^0x/, '')}` as const,
-          transactionHash: r.transaction_hash,
+          transactionHash: hashOf(r.transaction_hash),
           transactionTimestamp: r.transaction_timestamp,
           chainId: c.chain,
         })),

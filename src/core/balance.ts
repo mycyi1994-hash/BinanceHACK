@@ -38,9 +38,9 @@ type Found = Awaited<ReturnType<typeof deserializeResourcesPayload>>[number];
 /**
  * What stands in a record, and its two marks, both without 0x: `made` is on the chain since it was
  * made, and `tag` will be once it is used up. The official app asks for the second one. `is`: what the
- * chain says of the first, and `asked`: how many times nobody could tell, see `inventedOf`.
+ * chain says of the first, `asked`: how many times nobody could tell, and `askedAt`: when that was last, see `inventedOf`.
  */
-type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { made: string; tag: string; is?: 'real' | 'invented'; asked?: number };
+type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { made: string; tag: string; is?: 'real' | 'invented'; asked?: number; askedAt?: number };
 /**
  * The records of one account that have been opened, by the way they stand on the chain. `null`: not
  * the account's money. A number: it did not open, so many times. What is in a record never changes,
@@ -50,6 +50,8 @@ type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { ma
 export type Opened = Map<Hex, Content | null | number>;
 /** So often a record is tried that does not open, and so often somebody is asked whether one is real. It should take more than a bad moment to lose sight of money, but nobody is to keep a phone busy for good with what never opens. */
 const TRIES = 3;
+/** And after that nobody is asked again before this (milliseconds). */
+const ASK_AGAIN_MS = 3_600_000;
 
 /** For so long records are opened without a break (milliseconds). Then a finger on the screen, or the next person in the chat, has its turn. */
 const SPELL_MS = 20;
@@ -139,23 +141,23 @@ export type MarksOf = (transaction: string) => Promise<ReadonlySet<string> | und
  * transaction with a program of their own, and what they write into it for this account may read like
  * anything. But its mark is worked out from all that is in it, and the contract writes down the marks
  * of what it has really made. What has been used up once was real: nobody else can use it up.
- * Where nobody can say, a record is taken for what it reads like, as the official app does. `open`:
- * for some of them that may still be found out.
+ * Where nobody could say three times, a record is taken for what it reads like, as the official app
+ * does, and it is asked about again an hour later. `open`: for some of them it has not come to that yet.
  */
-async function inventedOf<T extends { content: Content; transactionHash: string }>(unspent: T[], marksOf: MarksOf): Promise<{ invented: Set<T>; open: boolean }> {
-  const unknown = () => unspent.filter(({ content: { is, asked = 0 }, transactionHash }) => !is && asked < TRIES && transactionHash);
-  const rest = unknown();
+async function inventedOf<T extends { content: Content; transactionHash: string }>(unspent: T[], marksOf: MarksOf, now: number): Promise<{ invented: Set<T>; open: boolean }> {
+  const unknown = (since = Infinity) => unspent.filter(({ content: { is, asked = 0, askedAt = 0 }, transactionHash }) => !is && transactionHash && (asked < TRIES || askedAt <= since));
+  const rest = unknown(now - ASK_AGAIN_MS);
   await Promise.all(
     [...new Set(rest.map((r) => r.transactionHash))].map(async (hash) => {
       const marks = await marksOf(hash).catch(() => undefined);
       for (const { content, transactionHash } of rest) {
         if (transactionHash !== hash) continue;
         if (marks) content.is = marks.has(content.made) ? 'real' : 'invented';
-        else content.asked = (content.asked ?? 0) + 1;
+        else Object.assign(content, { asked: (content.asked ?? 0) + 1, askedAt: now });
       }
     }),
   );
-  return { invented: new Set(unspent.filter((r) => r.content.is === 'invented')), open: unknown().length > 0 };
+  return { invented: new Set(unspent.filter((r) => r.content.is === 'invented')), open: unknown(-Infinity).length > 0 };
 }
 
 /** What one request uses up and what it makes, by the names of the records. */
@@ -231,7 +233,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   // What this device has asked for itself needs no proof.
   const own = new Set(those(handed.flatMap((h) => h.made)));
   const left = mine.filter((r) => !spent.has(r.tag));
-  const { invented, open: unproven } = marksOf ? await inventedOf(left.filter((r) => !own.has(r)), marksOf) : { invented: new Set<(typeof mine)[number]>(), open: false };
+  const { invented, open: unproven } = marksOf ? await inventedOf(left.filter((r) => !own.has(r)), marksOf, now?.() ?? Date.now()) : { invented: new Set<(typeof mine)[number]>(), open: false };
   const legOf = (r: (typeof mine)[number]): Leg => {
     const token = tokenAt(chain, r.erc20TokenAddress);
     return { symbol: token.symbol, amount: numberOf(BigInt(r.encoded.quantity), token) };
@@ -283,7 +285,7 @@ export function halfWritten(records: Trace[], at: number): boolean {
  * caller simply reads again a little later. `at`: now. `how`: see Reading.
  */
 export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, at: number, how: Pick<Reading, 'opened' | 'marksOf'> = {}): Promise<Account | null> {
-  const account = await loadAccount(indexer, keys, chain, { ...how, strict: true });
+  const account = await loadAccount(indexer, keys, chain, { ...how, strict: true, now: () => at });
   const again = await indexer.records(keys.discoveryPrivateKey);
   // Not knowing whether the indexer has caught up counts as "not caught up".
   return account.synced && again.length === account.listed && !account.unproven && !halfWritten(account.records, at) ? account : null;

@@ -21,6 +21,7 @@ import { recordId } from '../src/core/balance.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { shelfOf } from '../src/core/coins.js';
 import { type TokenInfo, SNAPSHOT, cashToken, chainOf, findToken, numberOf, toUnits } from '../src/core/config.js';
+import { plain } from '../src/core/format.js';
 import { FeeRose } from '../src/core/request.js';
 import { quoteIsFresh } from '../src/core/swap.js';
 
@@ -564,13 +565,30 @@ describe('the phone wallet against stand-in servers', () => {
       expect(namesOf(world.submitted[1])).toEqual([recordId(pieces[0]!)]);
     });
 
-    it('goes the ordinary way where those records are gone, or do not cover it with a fee that has risen', async () => {
+    it('is not made at all, rather than with other money, where that record is used up, is not there, or does not cover it with a fee that has risen', async () => {
       const { wallet, pieces, first, forty, bal } = await broken();
-      expect((await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [] }, first.used)).shared).toBeUndefined();
-      expect((await wallet.prepareSend(usdt, forty, friend, bal, ['another one'])).shared).toBeUndefined();
-      const little = { ...pieces[0]!, quantity: forty };
-      expect(await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [little] }, first.used)).toMatchObject({ amount: forty, fee: toUnits('0.05', 18) });
-      expect((await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [little] }, first.used)).shared).toBeUndefined();
+      const again = (part: Partial<Balances>, used = first.used) => wallet.prepareSend(usdt, forty, friend, { ...bal, ...part }, used);
+      await expect(again({ tied: [], own: new Map(first.used.map((id) => [id, { spent: { hash: '0x1', at: 1 } }])) })).rejects.toMatchObject(refusal('itsMoneyMoved'));
+      for (const none of [again({ tied: [] }), again({}, ['another one']), again({}, []), again({ tied: [{ ...pieces[0]!, quantity: forty }] })]) await expect(none).rejects.toMatchObject(refusal('itsMoneyHeld'));
+      // All of them would have been possible with the other record.
+      expect(await wallet.prepareSend(usdt, forty, friend, bal)).toMatchObject({ amount: forty });
+      for (const code of ['itsMoneyMoved', 'itsMoneyHeld'] as const) expect(explain(new Trouble({ code }), 'en')).toMatch(/It is not sent/);
+    });
+
+    it('takes that record also when it is not set aside any more, because AnomaPay has taken so long', async () => {
+      const { wallet, pieces, first, forty, bal } = await broken();
+      const large = await owned(wallet, usdt, '500');
+      expect(await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [], unspent: [large, ...pieces] }, first.used)).toMatchObject({ amount: forty, shared: [pieces[0]] });
+    });
+
+    it('can be a payment of everything, to the last unit', async () => {
+      const wallet = new Wallet(newSeed());
+      const all = await holding(wallet, usdt, '10.522736782690615190');
+      const p = await wallet.prepareSend(usdt, 'all', friend, all);
+      const used = all.unspent.map(recordId);
+      expect(await wallet.prepareSend(usdt, BigInt(String(p.amount)), friend, { ...all, unspent: [], tied: all.unspent }, used)).toMatchObject({ amount: p.amount, shared: all.unspent });
+      // By the number that is shown it would be a little more than there is.
+      await expect(wallet.prepareSend(usdt, toUnits(plain(numberOf(p.amount, usdt)), 18), friend, { ...all, unspent: [], tied: all.unspent }, used)).rejects.toMatchObject(refusal('itsMoneyHeld'));
     });
 
     it('leaves them set aside when it comes to nothing itself: the first one may still go out', async () => {

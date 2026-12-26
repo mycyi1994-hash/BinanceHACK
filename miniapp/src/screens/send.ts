@@ -7,7 +7,7 @@ import { type Destination, addressInCode, isDeadEnd, parseDestination } from '..
 import { Amount, type Entry, attachEntry, entryHtml, notYet, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
 import { type Look, countFor, lastLook } from '../balance-now';
 import { mine as discreetly } from '../discreet';
-import { type What, openLike, start } from '../job';
+import { type What, hasGone, hear, openLike, start } from '../job';
 import { log } from '../log';
 import { type Page, type Screen, RETHINK_MS, back, go, needsArrow, sheet, show, turnInto } from '../nav';
 import { inPublic, paidBefore } from '../notes';
@@ -16,13 +16,13 @@ import { otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
-import { raw } from '../trouble';
+import { Trouble, explain, raw } from '../trouble';
 import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weeksLater } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { withLook } from './looking';
-import { logSheet } from './message';
-import { deposit, goHome, outcome } from './ways';
+import { logSheet, message, toAccount } from './message';
+import { type Payment, deposit, goHome, outcome } from './ways';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
@@ -182,13 +182,15 @@ function howMuch(to: To, symbol: string): Screen {
 }
 
 /** The last look at a payment that is just like an open one. */
-export function sendAgain({ sent, to }: Extract<What, { kind: 'send' }>): Screen {
+export function sendAgain({ id, what: { sent, to, units } }: Payment): Screen {
   const token = tokenCalled(lastLook()?.chain ?? chainOf(SNAPSHOT), sent.symbol)!;
-  return check(to, token, toUnits(plain(sent.amount), token.decimals), sent.amount, false);
+  return check(to, token, units ? BigInt(units) : toUnits(plain(sent.amount), token.decimals), sent.amount, false, id);
 }
+/** Somebody was about to send it again, and it has turned out to be through. */
+const goneAlready: Screen = () => message({ head: t().pending.gone, sub: explain(new Trouble({ code: 'theFirstWent' }), state.lang), mark: ['check', 'calm'], ways: [toAccount()] })();
 
-/** The last look. Sending cannot be undone, so the whole address stands there. */
-const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice: boolean): Screen => () => {
+/** The last look. Sending cannot be undone, so the whole address stands there. `first`: the name of the payment that is made again. */
+const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice: boolean, first?: string): Screen => () => {
   const w = t().out;
   const r = t().review;
   const { symbol } = token;
@@ -244,7 +246,11 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     page.fill('rows', `<p class="said below">${wait(13)}</p>`);
     try {
       const bal = await money.balances();
+      if (!page.live) return;
       const what: What = { kind: 'send', sent: { symbol, amount: shown }, to };
+      // What has just been read may tell how an open one has ended.
+      if (!practice) hear(bal);
+      if (first && hasGone(first)) return turnInto(goneAlready);
       const twin = practice ? undefined : openLike(what);
       const p = await money.prepareSend(token, wanted, to, bal, twin?.used);
       if (!page.live) return;
@@ -252,12 +258,12 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       much(amount);
       page.fill('withfee', r.withFee(figure(amount + fee, symbol)));
       page.fill('rows', `<p class="said below">${r.fee(small(fee, symbol), share(fee / amount))}${practice ? '' : ` ${r.takes}`}</p>`);
-      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice, p.shared && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
+      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice, twin && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);
       most = nearly < p.amount ? nearly : 0n;
       ahead();
-      buttons.yes(r.okSend, 'go', () => begin(p, bal, p.shared && twin));
+      buttons.yes(r.okSend, 'go', () => begin(p, bal, twin));
     } catch (e) {
       log(`failed: ${raw(e)}`);
       if (!page.live) return;
@@ -272,8 +278,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   const begin = (p: Priced, bal: Balances, twin?: ReturnType<typeof openLike>) => {
     start(
       {
-        what: { kind: 'send', sent: { symbol, amount: numberOf(p.amount, token) }, to },
-        practice, fee: numberOf(p.fee, token), found: found?.found, explain: found?.explain, account: practice ? undefined : state.wallet!.payAddress, again: check(to, token, wanted, shown, practice), repeats: twin?.id,
+        what: { kind: 'send', sent: { symbol, amount: numberOf(p.amount, token) }, to, units: String(p.amount) },
+        practice, fee: numberOf(p.fee, token), found: found?.found, explain: found?.explain, account: practice ? undefined : state.wallet!.payAddress, again: check(to, token, wanted, shown, practice, first), repeats: twin?.ids,
       },
       (step, options) => money.sendOut(token, p.amount, to, p.shared ?? bal.unspent, step, { ...options, shownFee: p.fee, again: twin?.used }),
     );

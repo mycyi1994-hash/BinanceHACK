@@ -13,7 +13,7 @@ import { type AnomaPayIndexer, type IndexedRecord, ApiError } from '../src/core/
 import { type Extent, type Opened, balancesOf, halfWritten, loadAccount, loadSettled, recordId, weigh } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
-import { madeIn, marksIn } from '../src/core/outside.js';
+import { marksIn } from '../src/core/outside.js';
 import { pause } from '../src/core/patience.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -311,6 +311,17 @@ describe('money that somebody has only invented', () => {
     expect([asked.length, has((await read())!), asked.length]).toEqual([6, USDT(510), 6]);
   });
 
+  it('is asked about again an hour later, and is no money any more once somebody can say', async () => {
+    const { keys, real, invented, indexer, asked, chainSays, marksOf, opened, has } = await setup();
+    chainSays.clear();
+    const read = (minutes: number) => loadSettled(indexer, keys, chain, at(500) + minutes * 60_000, { opened, marksOf });
+    for (const minutes of [0, 1, 2]) await read(minutes);
+    chainSays.set(real.transactionHash, [real.mark]).set(invented.transactionHash, []);
+    expect([has((await read(61))!), asked.length]).toEqual([USDT(510), 6]);
+    expect([has((await read(62))!), asked.length]).toEqual([USDT(10), 8]);
+    expect([has((await read(63))!), asked.length]).toEqual([USDT(10), 8]);
+  });
+
   it('is found out as soon as somebody can say, also when nobody could at first', async () => {
     const { keys, real, invented, indexer, chainSays, marksOf, opened, has } = await setup();
     chainSays.clear();
@@ -340,21 +351,6 @@ describe('money that somebody has only invented', () => {
     for (const none of [undefined, null, {}, 'success', { status: 'success' }, { logs: 5 }, { logs: [null, {}, { ...log, topics: [] }, { ...log, topics: ['0x00'] }, { ...log, data: undefined }] }]) expect(marksIn(none, contract), JSON.stringify(none)).toBeUndefined();
     // What is cut off says nothing.
     expect(marksIn({ logs: [{ ...log, data: log!.data.slice(0, -400) }] }, contract)).toBeUndefined();
-  });
-
-  it('is looked up at one node after the other, and nobody can say when none of them has it', async () => {
-    const [contract, mark] = [chain.protocolAdapterAddress, 'a'.repeat(64)];
-    const nodes: string[] = [];
-    const answers = (first: unknown, second: unknown): typeof fetch => async (url, init) => {
-      nodes.push(new URL(String(url)).hostname);
-      expect(JSON.parse(String(init!.body))).toMatchObject([{ method: 'eth_getTransactionReceipt', params: ['0xab'] }]);
-      return new Response(JSON.stringify([{ id: 0, result: nodes.length % 2 ? first : second }]));
-    };
-    expect(await madeIn('0xab', contract, answers(slipOf(contract, [mark]), null))).toEqual(new Set([mark]));
-    expect(nodes.splice(0)).toHaveLength(1);
-    expect(await madeIn('0xab', contract, answers(null, slipOf(contract, [mark])))).toEqual(new Set([mark]));
-    expect(new Set(nodes.splice(0)).size).toBe(2);
-    expect(await madeIn('0xab', contract, answers(null, { logs: [] }))).toBeUndefined();
   });
 });
 

@@ -124,7 +124,7 @@ describe('what a failure says about the money', () => {
     ...[400, 404, 429, 451, 500, 503].map((status): [string, unknown] => [`AnomaPay: ${status}`, new ApiError('/x', status, 'no')]),
   ];
   /** Of these nobody can say what has become of the money. */
-  const unknown = ['busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent'];
+  const unknown = ['busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent', 'itsMoneyMoved', 'itsMoneyHeld'];
   /** Whatever is said here about what has become of the money. */
   const about = { en: [/nothing was sent/gi, /your money is /gi, /nothing about your money/gi], ko: [/보내지 않았/g, /돈은 (그대로|아직|입금)/g, /돈에는 아무 일도/g] };
 

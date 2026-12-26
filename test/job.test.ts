@@ -154,7 +154,7 @@ describe('a payment that is made again while nobody knows what has become of it'
   async function second(app: App) {
     vi.setSystemTime(NOW + MINUTE);
     const like = app.openLike(pay)!;
-    const s = await handmade(app, { what: pay, repeats: like.id }, 'b');
+    const s = await handmade(app, { what: pay, repeats: like.ids }, 'b');
     await s.handOver(like.used);
     return s;
   }
@@ -163,7 +163,7 @@ describe('a payment that is made again while nobody knows what has become of it'
     const app = await open();
     expect(app.openLike(pay)).toBeUndefined();
     const { job } = await first(app);
-    expect(app.openLike({ ...pay, to: { ...to, address: to.address.toLowerCase() as `0x${string}` } })).toMatchObject({ id: job.id, used: ['u1a'] });
+    expect(app.openLike({ ...pay, to: { ...to, address: to.address.toLowerCase() as `0x${string}` } })).toEqual({ ids: [job.id], used: ['u1a'] });
     const others = [{ ...pay, sent: { symbol: 'USDT', amount: 41 } }, { ...pay, sent: { symbol: 'PEPE', amount: 40 } }, { ...pay, to: { ...to, address: `0xAb${'2'.repeat(38)}` as `0x${string}` } }, { ...pay, to: { kind: 'anomapay' as const, payAddress: to.address } }, buy];
     for (const what of others) expect(app.openLike(what), JSON.stringify(what)).toBeUndefined();
   });
@@ -207,6 +207,51 @@ describe('a payment that is made again while nobody knows what has become of it'
     expect(s.job.end).toMatchObject({ ok: false, pending: false, error: { problem: { code: 'theFirstWent' } } });
     expect(slips()).toEqual([]);
     expect(bot.heard.map((x) => [x.body.id, x.body.state])).toContainEqual([job.id, 'done']);
+    // Either of the two names stands for money that has gone out.
+    expect([job.id, s.job.id, 'another'].map(app.hasGone)).toEqual([true, true, false]);
+  });
+
+  it('is over with all the others when the third one goes through, and the bot does not go on waiting for any of them', async () => {
+    const app = await open();
+    const { job } = await first(app);
+    const s = await second(app);
+    await s.not(new app.PendingError(''));
+    vi.setSystemTime(NOW + 2 * MINUTE);
+    const like = app.openLike(pay)!;
+    expect(like).toEqual({ ids: [s.job.id, job.id], used: ['u1a'] });
+    const last = await handmade(app, { what: pay, repeats: like.ids }, 'c');
+    await last.handOver(like.used);
+    await last.accept();
+    await last.ok();
+    expect([last.job.end, slips(), app.isOpen(), app.openLike(pay)]).toMatchObject([{ ok: true }, [], false, undefined]);
+    expect([job.id, s.job.id, last.job.id].map(app.hasGone)).toEqual([true, true, true]);
+    const ends = new Map(bot.heard.filter((x) => x.body.id).map((x) => [x.body.id, x.body.state]));
+    expect([job.id, s.job.id, last.job.id].map((id) => ends.get(id))).toEqual(['failed', 'failed', 'done']);
+  });
+
+  it('is known by the note of the window that has seen it go out', async () => {
+    const one = await open();
+    const { job } = await first(one);
+    const two = await open();
+    two.resume();
+    await settled();
+    two.hear(balance({ m1a: { made: itself } }));
+    expect([one.hasGone(job.id), two.hasGone(job.id)]).toEqual([true, true]);
+  });
+
+  it('takes what all of the open ones have taken, and nothing where they have nothing in common', async () => {
+    const app = await open();
+    await first(app);
+    vi.setSystemTime(NOW + MINUTE);
+    const s = await handmade(app, { what: pay }, 'b');
+    await s.handOver(['u1a', 'u9']);
+    await s.not(new app.PendingError(''));
+    expect(app.openLike(pay)!.used).toEqual(['u1a']);
+    vi.setSystemTime(NOW + 2 * MINUTE);
+    const t = await handmade(app, { what: pay }, 'c');
+    await t.handOver(['u9']);
+    await t.not(new app.PendingError(''));
+    expect(app.openLike(pay)).toMatchObject({ ids: { length: 3 }, used: [] });
   });
 });
 

@@ -5,7 +5,7 @@ import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
 import { type LiveChain, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
-import { behind, foundIn, madeIn } from '../core/outside.js';
+import { behind, foundIn, marksIn } from '../core/outside.js';
 import { clockTrouble } from './clock.js';
 import { Engine } from './engine.js';
 import { GasHelper, overNodes } from './gas.js';
@@ -83,8 +83,11 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
   });
   // Once or twice is over before anybody could look: Telegram was slow, or a line broke.
   const post = new Post(store, announce, (e, times) => operator.report('A message could not be delivered yet. It is tried again', e, times > 2));
+  const anomaPay = new AnomaPayBackend();
+  /** What a transaction has made, by AnomaPay's own node. AnomaPay knows these accounts anyway. A public node would learn from the questions which transactions belong to one person, their deposit among them. */
+  const marksOf = async (hash: string) => marksIn(await anomaPay.receipt(chain.chain, hash), chain.protocolAdapterAddress);
   /** Looks after the hidden accounts. With pretend money alone there are none. */
-  const watcher: Watcher | undefined = mode === 'practice' ? undefined : new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), marksOf: (hash) => madeIn(hash, chain.protocolAdapterAddress), post, onTrouble: (what, why) => operator.report(what, why), log: (line) => console.log(anonymous(line)) });
+  const watcher: Watcher | undefined = mode === 'practice' ? undefined : new Watcher({ store, sealer, engine, chain, indexer: new AnomaPayIndexer(), marksOf, post, onTrouble: (what, why) => operator.report(what, why), log: (line) => console.log(anonymous(line)) });
 
   const pulse = new Pulse(mode === 'live' ? [TELEGRAM, PRICES, ACCOUNTS, NODES] : [TELEGRAM, PRICES], (what, e) => operator.report(what, e));
   pulse.onBack = (who, minutes) => operator.over(silenceOf(who), `There are answers again from ${who}`, `It was silent for ${minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`}. What waited goes out by itself, you need not do anything.`, who === TELEGRAM);
