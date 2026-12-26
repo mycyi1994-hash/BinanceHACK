@@ -162,7 +162,9 @@ const again = people.filter((n) => {
   const copies = people.filter((m) => m.what === 'sent' && m.chat === n.chat && m.text === n.text && m.t > from && m.t <= n.t).length;
   // What was asked while Telegram was away is answered after it.
   const since = Math.min(from, troubleOf(['telegram'], from, n.t)?.from ?? from);
-  return copies > 1 && [...of('asked'), ...of('did')].filter((q) => q.chat === n.chat && q.t > since && q.t <= n.t).length < copies;
+  // So is what happened while no account could be read: two payments in one minute then read the same.
+  const landed = of('landed').filter((q) => q.chat === n.chat && q.t > (troubleOf(['accounts'], from, n.t)?.from ?? n.t) && q.t <= n.t).length;
+  return copies > Math.max(1, landed) && [...of('asked'), ...of('did')].filter((q) => q.chat === n.chat && q.t > since && q.t <= n.t).length < copies;
 });
 // A Telegram that is slow has taken the message, and the bot cannot know that. From then on it gives it more time.
 const slowly = again.filter((n) => troubleOf(['telegram'], n.t));
