@@ -10,11 +10,8 @@ export function initSdkNode(): Promise<void> {
   started ??= (async () => {
     const original = globalThis.fetch;
     globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      const url = String(input instanceof Request ? input.url : input);
-      if (url.startsWith('file:')) {
-        return new Response(readFileSync(new URL(url)), { headers: { 'content-type': 'application/wasm' } });
-      }
-      return original(input, init);
+      const url = String(input);
+      return url.startsWith('file:') ? new Response(readFileSync(new URL(url)), { headers: { 'content-type': 'application/wasm' } }) : original(input, init);
     }) as typeof fetch;
     try {
       await initSdk();

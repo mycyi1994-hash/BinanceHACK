@@ -226,7 +226,7 @@ export function findToken(chain: ChainSettings, query: string): TokenInfo | unde
 
 /** Turns "12.5" into the token's smallest unit without floating point. */
 export function toUnits(amount: string, decimals: number): bigint {
-  const m = /^(\d+)(?:\.(\d+))?$/.exec(amount.trim());
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(amount);
   if (!m) throw new Error(`Not a plain number: "${amount}"`);
   const frac = (m[2] ?? '').slice(0, decimals).padEnd(decimals, '0');
   return BigInt(m[1]) * 10n ** BigInt(decimals) + BigInt(frac || '0');
@@ -243,12 +243,9 @@ export function parseAmount(text: string, decimals: number): bigint {
 
 /** Turns the smallest unit back into a short decimal string for people to read. */
 export function fromUnits(units: bigint, decimals: number, maxFraction = 4): string {
-  const neg = units < 0n;
-  const abs = neg ? -units : units;
   const base = 10n ** BigInt(decimals);
-  const whole = abs / base;
-  const frac = (abs % base).toString().padStart(decimals, '0').slice(0, maxFraction).replace(/0+$/, '');
-  return `${neg ? '-' : ''}${whole.toLocaleString('en-US')}${frac ? `.${frac}` : ''}`;
+  const frac = (units % base).toString().padStart(decimals, '0').slice(0, maxFraction).replace(/0+$/, '');
+  return `${(units / base).toLocaleString('en-US')}${frac ? `.${frac}` : ''}`;
 }
 
 /** The same rounded up, for "send at least this much". */

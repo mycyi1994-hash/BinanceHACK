@@ -250,7 +250,7 @@ async function three(name: string, phones: Array<[head: string, ground: 'mine' |
     .three .mine { background: var(--mine); color: #131313; }
     .three .night { background: #000; }
     .three .naked { background: var(--naked); }
-    .three h2 { display: grid; align-content: end; min-height: 80px; margin-bottom: 26px; font-size: 40px; line-height: 1; letter-spacing: -.034em; text-align: center; }
+    .three h2 { display: grid; align-content: end; min-height: 80px; margin-bottom: 26px; font-size: 40px; line-height: 1; letter-spacing: -.04em; text-align: center; }
     .three img { width: 352px; border: 9px solid #131313; border-radius: 54px; }
     .three .night img { border-color: #1b1b1e; box-shadow: 0 0 0 1.5px #3f3f46; }`);
   await p.evaluate((all: string[][]) => {
@@ -285,13 +285,13 @@ async function keys(): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
     .map { position: relative; height: 810px; overflow: hidden; background: linear-gradient(90deg, var(--mine) 566px, var(--bg) 0); }
-    .map h2 { font-size: 54px; line-height: 1; letter-spacing: -.034em; }
-    .map h3 { font-size: 28px; font-weight: 900; letter-spacing: -.028em; }
-    .map p { font-size: 18px; line-height: 1.42; margin-top: 7px; }
+    .map h2 { font-size: 54px; line-height: 1; letter-spacing: -.04em; }
+    .map h3 { font-size: 28px; font-weight: 900; letter-spacing: -.03em; }
+    .map p { font-size: 18px; line-height: var(--read); margin-top: 7px; }
     .map .yours { position: absolute; left: 72px; top: 60px; }
     .map .yours p { margin-top: 12px; }
     .map .key-card { position: absolute; left: 72px; width: 408px; height: 116px; border-radius: 20px; padding: 0 22px; display: flex; align-items: center; gap: 16px; background: #fff; }
-    .map .key-card b { display: block; font-size: 23px; font-weight: 900; letter-spacing: -.025em; }
+    .map .key-card b { display: block; font-size: 23px; font-weight: 900; letter-spacing: -.02em; }
     .map .key-card small { display: block; font-size: 16.5px; margin-top: 5px; color: #635a5b; }
     .map .pays { background: #131313; color: #fff; }
     .map .pays small { color: #d8cbcb; }
@@ -299,9 +299,9 @@ async function keys(): Promise<void> {
     .map .slit { position: absolute; z-index: 3; left: 557px; width: 18px; background: linear-gradient(90deg, var(--mine) 50%, var(--bg) 0); }
     .map .party { position: absolute; left: 776px; right: 72px; margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; }
     .map .party p { color: var(--grey); max-width: 25em; text-wrap: pretty; }
-    .map .no { padding: 10px 18px; border-radius: 15px; background: #131313; color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; }
+    .map .no { padding: 10px 18px; border-radius: 15px; background: #131313; color: #fff; font-size: 18px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
     .map svg.lines { position: absolute; z-index: 4; inset: 0; width: 1440px; height: 810px; fill: none; stroke: #131313; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-    .map .step { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+    .map .step { position: absolute; display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; line-height: var(--one); white-space: nowrap; }
     .map .step i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131313; color: #fff; font-size: 15px; font-weight: 900; }
     .map .try { position: absolute; left: 72px; bottom: 56px; }
     .map .try code { display: inline-block; background: #131313; color: #fff; border-radius: 9px; padding: 5px 13px; margin-bottom: 10px; font: 700 17px/1.4 'Nata Sans', sans-serif; }
@@ -344,13 +344,13 @@ async function preview(): Promise<void> {
     .og { position: relative; height: 630px; overflow: hidden; background: linear-gradient(90deg, var(--bg) 560px, var(--mine) 0); }
     .og > * { position: absolute; }
     .og .name { left: 52px; top: 44px; font-size: 28px; }
-    .og h1 { left: 52px; top: 132px; font-size: 54px; line-height: 1.1; }
+    .og h1 { left: 52px; top: 132px; font-size: 54px; line-height: var(--huge); }
     .og .struck .secret::after { transition: none; }
     .og .twice { left: 311px; top: 44px; width: 414px; zoom: 1.6; }
     .og .twice * { animation: none; }
     .og .twice small { display: none; }
-    .og p { left: 52px; bottom: 44px; font-size: 25px; line-height: 1.3; font-weight: 700; letter-spacing: -.02em; }
-    .og .out { left: 610px; bottom: 40px; font-size: 36px; line-height: 1.08; font-weight: 900; letter-spacing: -.03em; }`);
+    .og p { left: 52px; bottom: 44px; font-size: 25px; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
+    .og .out { left: 610px; bottom: 40px; font-size: 36px; line-height: var(--huge); font-weight: 900; letter-spacing: -.03em; }`);
   await p.evaluate(
     ([name, both, out]: string[]) => {
       document.body.innerHTML = `<div class="og"><span class="name">${name}</span><h1 class="struck">Everyone<br>sees the trade.<br>Not <span class="mine secret">who</span><br>made it.</h1><p>Private trading in Telegram,<br>on BNB Chain with AnomaPay</p>${both}<p class="out">${out}</p></div>`;
@@ -395,7 +395,7 @@ async function hello(lang: Lang): Promise<void> {
     .hello { display: grid; place-items: center; height: 675px; background: var(--mine); }
     .hello .twice { --peek: 134px; width: 1000px; }
     .hello .twice * { animation: none; }
-    .hello .paper { padding: 34px 54px 0; border-width: 5px; border-radius: 58px; font-size: 66px; line-height: 1.2; }
+    .hello .paper { padding: 34px 54px 0; border-width: 5px; border-radius: 58px; font-size: 66px; line-height: var(--one); }
     .hello .paper .kv { padding: 13px 0; }
     .hello .paper .kv > :first-child, .hello .apart { white-space: nowrap; }
     .hello .cap, .hello .cap + .kv { display: none; }

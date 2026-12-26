@@ -196,20 +196,21 @@ export class AnomaPayBackend {
    */
   async estimateDuration(network: string, parameters: Parameters): Promise<number> {
     const r = await this.http.post<{ estimatedTotalSeconds?: number }>(`/transactions/${network}/estimate-duration`, toWire(parameters));
-    const seconds = Number(r?.estimatedTotalSeconds);
-    if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('No duration estimate');
-    return Math.round(seconds);
+    const seconds = Math.round(Number(r?.estimatedTotalSeconds));
+    // "0 seconds" and "11 days" are no estimate either.
+    if (!(seconds >= 1 && seconds <= 3600)) throw new Error('No duration estimate');
+    return seconds;
   }
 
   /**
-   * Asks every two seconds until AnomaPay itself says the transaction completed or failed.
+   * Asks again and again until AnomaPay itself says the transaction completed or failed.
    * A status check that fails (network, server hiccup) is simply tried again: only the server's
    * own word counts as an outcome. If none comes in time, the answer is PendingError, not failure.
    * Nor is it one when the server does not know the number: it may have taken it a moment ago.
    * `onStage` hears each stage the server reports on the way (see TransactionResult.status).
    * `newMs`: only for so long is that number waited for.
    */
-  async waitFor(requestId: string, timeoutMs = 300_000, pauseMs = 2000, onStage?: (status: string) => void, newMs = timeoutMs): Promise<TransactionResult> {
+  async waitFor(requestId: string, timeoutMs: number, pauseMs: number, onStage?: (status: string) => void, newMs = timeoutMs): Promise<TransactionResult> {
     const began = performance.now();
     let stage = '';
     for (let misses = 0; ; ) {

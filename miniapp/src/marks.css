@@ -28,6 +28,10 @@
   /* Who draws what Nata Sans does not have. */
   --others: 'Wanted Sans';
   --quick: cubic-bezier(.4, 0, .2, 1);
+  /* One set of type for all there is. Three weights: 500 is read, 700 is pressed or stands out, 900 is a title or a figure. Four heights
+     of a line besides that of a figure, which is 1: a title, what fits on one line, what is read, and what is compared sign by sign. And
+     the larger the letters, the closer they stand: -.012em is read, -.02em stands out, -.03em is a title, -.04em a poster. */
+  --title: 1.15; --one: 1.25; --read: 1.4; --wide: 1.5;
   /* How many pixels larger than usual the text is. Whatever is large already grows by less than all else, as Apple's own titles do: 28 points become 58 where 17 become 53. */
   --more: calc(1rem - 17px);
   /* Signs grow with the text next to them, until they fill a button. `--em` is what 1rem of text really measures, see `sizeText` in the app. */
@@ -57,7 +61,7 @@ html { background: var(--bg); font-size: 106.25%; }
 @supports (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
 @supports (height: 100dvh) { :root { --vh: 100dvh; } }
 body {
-  margin: 0; font: 500 1rem/1.42 'Nata Sans', var(--others), -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
+  margin: 0; font: 500 1rem/var(--read) 'Nata Sans', var(--others), -apple-system, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; letter-spacing: -.012em;
   color: var(--ink); background: var(--bg); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }
 button, input, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
@@ -76,7 +80,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .gone { display: none !important; }
 .num { font-variant-numeric: tabular-nums; }
 .sub { color: var(--grey); }
-.small { font-size: .8824rem; line-height: 1.42; }
+.small { font-size: .8824rem; line-height: var(--read); }
 .up { color: var(--up); } .down { color: var(--down); }
 .center { text-align: center; }
 /* A title that is there for those who listen instead of look. */
@@ -84,14 +88,14 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* ---------- buttons and switches ---------- */
 /* Black is the next step. Lime is kept for the one button that moves money. */
-.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: 15px; font-size: 1rem; line-height: 1.25; font-weight: 800; letter-spacing: -.015em; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform .15s var(--quick), background .15s var(--quick), opacity .15s; }
+.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: 15px; font-size: 1rem; line-height: var(--one); font-weight: 700; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform .15s var(--quick), background .15s var(--quick), opacity .15s; }
 .pill:active:not(:disabled) { transform: scale(.975); opacity: .86; }
 .pill:disabled { background: var(--panel); color: var(--faint); }
 .pill.go { background: var(--mine); color: var(--on-mine); }
 .pill.go:active:not(:disabled) { background: var(--mine-press); opacity: 1; }
 .pill.go:disabled { background: color-mix(in srgb, var(--mine) 42%, var(--bg)); color: var(--ink); }
 .pill.soft { background: var(--panel); color: var(--ink); }
-.pill.bare { background: none; color: var(--ink); min-height: 48px; font-weight: 700; }
+.pill.bare { background: none; color: var(--ink); min-height: 48px; }
 .pill.alarm { background: var(--naked); color: #fff; }
 /* It is working on something: a small wheel next to what it says. */
 .pill[data-busy]::before, .pill[aria-busy='true']::before { content: ''; flex: none; width: 1em; height: 1em; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: wheel .8s linear infinite; }
@@ -99,7 +103,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
 .seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: 100px; }
-.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: 1.2; color: var(--grey); text-align: center; transition: color .2s; }
+.seg button { position: relative; min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color .2s; }
 .seg button[aria-pressed='true'] { color: var(--ink); }
 .seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: 100px; background: var(--card); transition: transform .28s cubic-bezier(.3, .9, .3, 1), background .28s; }
 .seg[data-at='1']::before { transform: translateX(100%); }
@@ -121,7 +125,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 /* ---------- black glass: what others see ---------- */
 /* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
 .paper { position: relative; border: 2px solid transparent; border-radius: 20px; padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(from 250deg at 62% 38%, var(--light)) border-box; }
-.paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: 1.4; font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
+.paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: var(--read); font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
 .paper .kv { padding: 5px 0; }
 .paper :is(.kv > :first-child, .sub) { color: var(--on-glass-soft); }
 /* A value that nobody gets to read. On black paper the glass is lighter than the ground, or nobody would see that something lies there. */
@@ -166,6 +170,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 :root[data-text='huge'] .twice, :root[data-text='huge'] .purse .back .apart { --peek: calc(4rem * var(--zoom, 1)); }
 /* The page behind is drawn a little smaller, so its last line has to be a little higher than what shows of it. */
 :root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; min-height: calc(var(--peek) / .956 - 2px); font-size: 1rem; }
+/* What stands there has one line for its name and one for its value. The longest name still fits on it with the largest text. */
+:root[data-text='huge'] :is(.twice, .purse .back) .apart > :first-child { font-size: min(1em, 10vw / var(--zoom, 1)); }
 :root[data-text='huge'] .twice .naked .apart .open { padding-inline: .3em; font-size: .86em; }
 .twice .naked .apart .open { padding: .1em .45em; background: #fff; color: var(--naked); }
 /* The one that comes to the front is drawn out from below, and laid on top. */
@@ -204,7 +210,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .meter[data-level='easy'] i:nth-child(1) { background: var(--down); }
 .meter[data-level='possible'] i:nth-child(-n + 2) { background: var(--mid); }
 .meter[data-level='hard'] i { background: var(--up); }
-.level { font-size: calc(24px + .9 * var(--more)); line-height: 1.2; font-weight: 900; letter-spacing: -.025em; }
+.level { font-size: calc(22px + .8 * var(--more)); line-height: var(--one); font-weight: 900; letter-spacing: -.02em; }
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */

@@ -1,12 +1,14 @@
 // What belongs together stays on one line. A browser may end a line in front of what Korean adds to a word ("을 누르세요"
 // would then begin a line of its own), after a word of one syllable ("한 / 번"), and between a number and what is counted.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bound, cut } from '../miniapp/src/marks';
 import { PHONE } from '../miniapp/src/texts';
+import { EXAMPLE, showExample } from '../scripts/walk/example';
 import { caption, cards, whatIsThere } from '../site/src/look';
 import { message } from '../site/src/message';
 import { FALL, fallText, fewOthers, hiding, page } from '../site/src/page';
 import { SITE } from '../site/src/texts';
+import { shortAddress } from '../src/core/format';
 import { SHARED } from '../src/core/shared-words';
 
 const JOINED = '\u2060';
@@ -139,4 +141,14 @@ describe('on the web page', () => {
     expect(drawn.at(-1)).toContain(`”${JOINED}을`);
     expect(drawn.at(-1)).toContain('한\u00a0번');
   });
+});
+
+it('shows the example in a picture and in the film wherever an address stands, also held together: nobody has the key of one that was made for a picture', () => {
+  const nodes = [bound(shortAddress(`0x${'aB'.repeat(20)}`)), 'from 0xabcd…ef01 to 0xAbCd…9999', '0xab, 3fcF…v3My'].map((data) => ({ data }));
+  let at = -1;
+  const words = { nextNode: () => ++at < nodes.length, get currentNode() { return nodes[at]; } };
+  vi.stubGlobal('NodeFilter', { SHOW_TEXT: 4 });
+  showExample({ body: {}, querySelectorAll: () => [], createTreeWalker: () => words } as never, EXAMPLE);
+  vi.unstubAllGlobals();
+  expect(nodes.map((n) => n.data)).toEqual([bound(EXAMPLE.short), `from ${EXAMPLE.short} to ${EXAMPLE.short}`, '0xab, 3fcF…v3My']);
 });

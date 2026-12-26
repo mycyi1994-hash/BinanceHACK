@@ -1,13 +1,17 @@
-import { beforeAll, describe, expect, it } from 'vitest';
 import { type AppResource, TransferBuilder, getUserPublicKeysFromKeyring, isValidPayAddress } from '@anomaorg/anoma-app-sdk';
+import { type Hex, decodeFunctionData, erc20Abi } from 'viem';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { toWire, type SwapQuote } from '../src/core/anomapay.js';
+import { PERMIT2 } from '../src/core/chain.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, fromUnits, parseAmount, toUnits, tradableTokens } from '../src/core/config.js';
 import { settleFee, signedBy } from '../src/core/request.js';
 import { bestQuote, quoteExpiresAt, quoteIsFresh, swapRequestBuilder } from '../src/core/swap.js';
 
 const chain = chainOf(SNAPSHOT);
+/** As it was before anything was started. */
+const itsOwnFetch = globalThis.fetch;
 
 describe('settings snapshot', () => {
   it('lists BNB Chain with USDT, memecoins and tokenized stocks that can be traded', () => {
@@ -25,6 +29,11 @@ describe('settings snapshot', () => {
     expect(findToken(chain, '테슬라')?.symbol).toBe('TSLAB');
     expect(findToken(chain, '0x25D887CE7A35172C62FEBFD67A1856F20FAEBB00')?.symbol).toBe('PEPE');
     expect(findToken(chain, 'dogecoin')).toBeUndefined();
+    expect([' pepe ', '', '  '].map((q) => findToken(chain, q)?.symbol)).toEqual(['PEPE', undefined, undefined]);
+    // One that has come since: by its name without the "$", by its full name, and by its contract, whichever way the list and the person write that.
+    const address = `0x${'aB'.repeat(20)}`;
+    const grown = { ...chain, tokens: [...chain.tokens, { ...chain.tokens[0], symbol: '$MOON', name: 'Moon Rabbit', address }] };
+    for (const q of ['moon', '$Moon', 'moon rabbit', address, address.toLowerCase(), address.toUpperCase().replace('X', 'x')]) expect(findToken(grown, q)?.symbol, q).toBe('$MOON');
   });
 
   it('converts amounts without rounding errors', () => {
@@ -49,12 +58,21 @@ describe('settings snapshot', () => {
     expect(quoteExpiresAt(quote(now / 1000 + 60))).toBe(now + 60_000);
     expect(quoteExpiresAt(quote(now + 60_000))).toBe(now + 60_000);
     expect(quoteExpiresAt(quote())).toBeUndefined();
+    expect(quoteExpiresAt(quote(String(now / 1000 + 60) as never))).toBe(now + 60_000);
     // No expiry given: good for 25 seconds after it arrived.
     expect(quoteIsFresh(quote(), now - 20_000, now)).toBe(true);
     expect(quoteIsFresh(quote(), now - 26_000, now)).toBe(false);
+    // Nor in a way that can be read: that is no reason to call every price of theirs too old.
+    for (const odd of ['2026-12-22T00:01:00Z', 'soon', 0, -1, null, {}]) {
+      expect(quoteIsFresh(quote(odd as never), now - 20_000, now), JSON.stringify(odd)).toBe(true);
+      expect(quoteIsFresh(quote(odd as never), now - 26_000, now), JSON.stringify(odd)).toBe(false);
+    }
     // An expiry closer than the 15 seconds AnomaPay needs to prove and submit is too close, however new the quote is.
     expect(quoteIsFresh(quote(now / 1000 + 10), now - 1000, now)).toBe(false);
     expect(quoteIsFresh(quote(now / 1000 + 40), now - 1000, now)).toBe(true);
+    // To the moment: 25 seconds old, or 15 seconds left, will just do.
+    expect([25_000, 25_001].map((age) => quoteIsFresh(quote(), now - age, now))).toEqual([true, false]);
+    expect([15_000, 14_999].map((left) => quoteIsFresh(quote(now + left), now, now))).toEqual([true, false]);
   });
 });
 
@@ -72,12 +90,23 @@ describe('account (official toolkit, offline)', () => {
     expect(depositAccountFromSeed(seed).address).not.toBe(depositAccountFromSeed(newSeed()).address);
   });
 
+  it('starts the toolkit without leaving anything of that behind', () => {
+    expect(globalThis.fetch).toBe(itsOwnFetch);
+  });
+
   it('is made of 32 bytes and nothing else', () => {
     for (const n of [0, 16, 31, 33, 64]) {
       const seed = new Uint8Array(new ArrayBuffer(n));
       expect(() => keyringFromSeed(seed), `${n}`).toThrow('32 bytes');
       expect(() => depositAccountFromSeed(seed), `${n}`).toThrow('32 bytes');
     }
+  });
+
+  it('hands the toolkit AnomaPay\'s keys for the fee as bytes, with or without "0x" in front of them', () => {
+    const keys = ['feeDiscoveryPk', 'feeEncryptionPk', 'feeAuthorityPk', 'feeNullifierKeyCommitment'] as const;
+    const written = (as: (hex: string) => string) => toChainConfig({ ...chain, ...Object.fromEntries(keys.map((k) => [k, as(chain[k].replace(/^0x/, ''))])) }).feePublicKeys;
+    expect(Object.values(written((hex) => hex)).map((k) => Buffer.from(k).toString('hex')).sort()).toEqual(keys.map((k) => chain[k].replace(/^0x/, '')).sort());
+    expect(written((hex) => `0x${hex}`)).toEqual(written((hex) => hex));
   });
 
   it('gives the bot keys to look, and leaves the signing key out', () => {
@@ -107,6 +136,11 @@ describe('the best price', () => {
     for (const more of fine) expect(bestQuote([offer('fine', '99', more), offer('good', '1')])?.provider, JSON.stringify(more)).toBe('fine');
   });
 });
+
+/** What the contract that carries out a trade is told to do, one after the other. */
+interface Calls {
+  GenericCallEphemeral: { forwarderAddress: string; calls: Array<{ to: string; value: bigint; data: string }> };
+}
 
 describe('private swap request (official toolkit, offline)', () => {
   beforeAll(() => initSdkNode());
@@ -162,10 +196,35 @@ describe('private swap request (official toolkit, offline)', () => {
     const spent = parameters.resources.flatMap((r) => ('consumed' in r ? [r.consumed.witnessData as Record<string, { senderAuthorizationSignature?: string }>] : []));
     expect(spent[0].TokenTransferPersistent?.senderAuthorizationSignature).toHaveLength(88);
     // The swap itself: approve, the provider's call, approve for wrapping the bought token.
-    const call = spent.find((w) => 'GenericCallEphemeral' in w) as unknown as { GenericCallEphemeral: { forwarderAddress: string; calls: unknown[] } };
+    const call = spent.find((w) => 'GenericCallEphemeral' in w) as unknown as Calls;
     expect(call.GenericCallEphemeral.forwarderAddress.toLowerCase()).toBe(chain.genericCallForwarderAddress);
     expect(call.GenericCallEphemeral.calls).toHaveLength(3);
     expect(wire).not.toContain(Buffer.from(keyring.authorityKeyPair.privateKey).toString('hex'));
+  });
+
+  it('lets the trading house take just what is sold, by the contract it has named for that, and calls it with just what it said', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const [usdt, pepe] = [cashToken(chain), findToken(chain, 'PEPE')!];
+    const tb = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const forwarder = toChainConfig(chain).forwarderAddress;
+    const start = tb.client.createTransferResource({ forwarderAddress: forwarder, quantity: toUnits('50', 18), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: usdt.address as Hex });
+    const owned: AppResource = { ...start.encode(), chainId: 56, network: 'bsc', erc20TokenAddress: usdt.address as Hex, forwarder };
+    const [HOUSE, TILL]: Hex[] = [`0x${'44'.repeat(20)}`, `0x${'33'.repeat(20)}`];
+    const callsFor = async (quote: Partial<SwapQuote>, value: string) => {
+      const plan = { chain, sell: usdt, buy: pepe, sellAmount: toUnits('30', 18), resources: [owned], keyring, quote: { provider: 'x', buyAmount: '99', minBuyAmount: '77', tx: { to: HOUSE, data: '0x123456', value }, ...quote } };
+      const { resources } = signedBy(keyring.authorityKeyPair.privateKey, (await swapRequestBuilder(plan))(5n));
+      const { calls } = (resources.flatMap((r) => ('consumed' in r ? [r.consumed.witnessData as unknown as Calls] : [])).find((w) => 'GenericCallEphemeral' in w))!.GenericCallEphemeral;
+      return calls.map(({ to, value: wei, data }) => {
+        const hex: Hex = `0x${Buffer.from(data, 'base64').toString('hex')}`;
+        return [to, wei, hex.startsWith('0x095ea7b3') ? decodeFunctionData({ abi: erc20Abi, data: hex }).args : hex];
+      });
+    };
+    const allows = (spender: Hex) => [usdt.address, 0n, [spender, toUnits('30', 18)]];
+    // What was bought is taken in by AnomaPay's forwarder, by way of Permit2 like every deposit.
+    const takesIn = [pepe.address, 0n, [PERMIT2, 77n]];
+    expect(await callsFor({ approvalTarget: TILL }, '7')).toEqual([allows(TILL), [HOUSE, 7n, '0x123456'], takesIn]);
+    // Nobody named: the house itself. No value: none.
+    expect(await callsFor({}, '')).toEqual([allows(HOUSE), [HOUSE, 0n, '0x123456'], takesIn]);
   });
 });
 

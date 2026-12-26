@@ -108,7 +108,7 @@ describe('a server that says "fine" and something else', () => {
   });
 
   it('has not said how long it will take', async () => {
-    for (const data of [...odd, { estimatedTotalSeconds: 0 }, { estimatedTotalSeconds: -5 }, { estimatedTotalSeconds: 'soon' }]) await expect(says(data).estimateDuration('bsc', parameters), JSON.stringify(data)).rejects.toThrow('No duration estimate');
+    for (const data of [...odd, { estimatedTotalSeconds: 0 }, { estimatedTotalSeconds: 0.4 }, { estimatedTotalSeconds: -5 }, { estimatedTotalSeconds: 1e6 }, { estimatedTotalSeconds: 'soon' }]) await expect(says(data).estimateDuration('bsc', parameters), JSON.stringify(data)).rejects.toThrow('No duration estimate');
     expect(await says({ estimatedTotalSeconds: 41.6 }).estimateDuration('bsc', parameters)).toBe(42);
   });
 
@@ -140,7 +140,7 @@ describe('a server that says "fine" and something else', () => {
     const askedInAMinute = async (data: unknown) => {
       let asked = 0;
       const backend = new AnomaPayBackend('http://a', (async () => (asked++, answer(data))) as typeof fetch);
-      const end = backend.waitFor('r-1', 60_000).catch(() => undefined);
+      const end = backend.waitFor('r-1', 60_000, 2000).catch(() => undefined);
       await vi.advanceTimersByTimeAsync(60_000);
       const n = asked;
       await vi.advanceTimersByTimeAsync(60_000);

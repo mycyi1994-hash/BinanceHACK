@@ -60,7 +60,7 @@ export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prep
   const balances = await purse.balances();
   const { sell } = await pairOf(purse, order.side, order.symbol);
   const have = balances.bySymbol.get(sell.symbol) ?? 0n;
-  const asked = toUnits(Number(order.sellAmount).toFixed(Math.min(sell.decimals, 12)), sell.decimals);
+  const asked = toUnits(order.sellAmount, sell.decimals);
   // A sell of clearly more than the account holds is not quietly turned into "all": the chat's
   // picture was out of date, and "half" of an old number could be everything there is now.
   if (order.side === 'sell' && asked * 1000n > have * 1001n) {

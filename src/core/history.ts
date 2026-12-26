@@ -6,7 +6,7 @@ import { type Leg, CASH_SYMBOL } from './config.js';
 import { type Position, applyFill } from './rules.js';
 import { type Step, sideOf } from './trail.js';
 
-/** A transaction and when it was put on the chain (milliseconds since 1970). */
+/** A transaction and when it was put on the chain (milliseconds since 1970). 0: nobody says when. */
 export interface Moment {
   hash: string;
   at: number;
@@ -21,17 +21,19 @@ export interface OwnRecord {
 }
 
 /** Hashes come with and without 0x and in both cases; times come in seconds or milliseconds. */
-export const momentOf = (hash: string, time: number): Moment => ({
-  hash: `0x${hash.toLowerCase().replace(/^0x/, '')}`,
-  at: time > 1e12 ? time : time * 1000,
-});
+export const momentOf = (hash: string, time?: number): Moment => {
+  const at = typeof time === 'number' && time > 0 && time < Infinity ? time : 0;
+  return { hash: `0x${hash.toLowerCase().replace(/^0x/, '')}`, at: at > 1e12 ? at : at * 1000 };
+};
 
 /** What is left of a sum of large and small numbers after everything cancelled out. */
 const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-9;
 
 /**
  * The account's past, oldest first. In a trade, `paid` includes AnomaPay's fee: the records show
- * what left the account, not what it was split into.
+ * what left the account, not what it was split into. A step of which nobody says when it was counts as
+ * one of just now: it may be too new to have a time, and of money that came in long ago it would be
+ * said that it is well hidden.
  */
 export function historyOf(records: OwnRecord[]): Step[] {
   /** `after`: the transactions whose records this one has used. */
@@ -49,7 +51,10 @@ export function historyOf(records: OwnRecord[]): Step[] {
     if (r.spent) add(r.spent, r.symbol, -r.amount, [r.made.hash]);
   }
   const steps: Step[] = [];
-  for (const [hash, { at, tokens }] of byTx) {
+  const now = Date.now();
+  for (const [hash, tx] of byTx) {
+    tx.at ||= now;
+    const { at, tokens } = tx;
     const changed = [...tokens].filter(([, t]) => !nothing(t.net, t.moved));
     const largest = (sign: 1 | -1): Leg | undefined =>
       changed

@@ -104,13 +104,13 @@ export async function square(said: Said[]): Promise<void> {
       ${font('Wanted Sans', 'wanted-sans')}
       * { margin: 0; box-sizing: border-box; }
       body { width: 1080px; height: 1080px; background: #000; color: #f7f1f1; font-family: 'Nata Sans', 'Wanted Sans'; word-break: keep-all; }
-      header { height: ${HEAD}px; padding: 0 60px; display: flex; align-items: center; gap: 13px; font-size: 32px; letter-spacing: -.045em; font-weight: 900; }
-      header span { margin-left: auto; font-size: 24px; letter-spacing: -.015em; font-weight: 600; color: #bdb4b5; }
-      p { position: absolute; left: 0; top: ${HEAD + PICTURE}px; width: 1080px; height: ${1080 - HEAD - PICTURE}px; padding: 58px 60px 0; font-size: 57px; line-height: 1.14; letter-spacing: -.032em; font-weight: 800; text-wrap: balance; }
+      header { height: ${HEAD}px; padding: 0 60px; display: flex; align-items: center; gap: 13px; font-size: 32px; letter-spacing: -.03em; font-weight: 900; }
+      header span { margin-left: auto; font-size: 24px; letter-spacing: -.012em; font-weight: 500; color: #bdb4b5; }
+      p { position: absolute; left: 0; top: ${HEAD + PICTURE}px; width: 1080px; height: ${1080 - HEAD - PICTURE}px; padding: 58px 60px 0; font-size: 57px; line-height: 1.15; letter-spacing: -.04em; font-weight: 900; text-wrap: balance; }
       /* The light on the edge of the glass, as between the two sides of the web page. */
       p::before { content: ''; position: absolute; inset: 0 0 auto; height: 7px; background: linear-gradient(90deg, transparent 6%, #63dcffb0 13%, #c4fc50b0 17%, #ffd76ab0 21%, #ff7f6ab0 26%, transparent 34% 58%, #ff7ad0b0 66%, #8c7bffb0 73%, #59c8ffb0 80%, transparent 90%), #1c1c20; }
     </style><header>${logo(46)}AnomaEASY<span>${WHAT[lang]}</span></header><p></p>`);
-    await page.evaluate(() => Promise.all([600, 800, 900].flatMap((w) => ['a', '가'].map((c) => document.fonts.load(`${w} 40px 'Nata Sans', 'Wanted Sans'`, c)))));
+    await page.evaluate(() => Promise.all([500, 900].flatMap((w) => ['a', '가'].map((c) => document.fonts.load(`${w} 40px 'Nata Sans', 'Wanted Sans'`, c)))));
     await page.screenshot({ path: `${work}/back.png` });
 
     // One picture after the other, each for as long as it is to be seen.

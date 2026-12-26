@@ -70,7 +70,7 @@ const en = {
     ask: {
       trade: 'Could a stranger link your last trade to you?',
       payment: 'Could a stranger link your last payment to your deposit?',
-      now: 'If you traded right now, could a stranger link it to you?',
+      now: 'If you traded now, could a stranger link it to you?',
     } as Record<Verdict['about'], string>,
     level: { easy: 'Yes, easily.', possible: 'They could narrow it down to a few people.', hard: 'Hardly, going by time and amount.' } as Record<Level, string>,
     /** The answer where nothing asks: with a step that stands right there. */

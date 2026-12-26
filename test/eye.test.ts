@@ -161,7 +161,7 @@ describe('how well a trade would be hidden right now, on the own side of the car
       return shown.sheets[0];
     };
     const early = sheet(DAY);
-    expect(textOf(early)).toMatch(/^If you traded right now, could a stranger link it to you\?/);
+    expect(textOf(early)).toMatch(/^If you traded now, could a stranger link it to you\?/);
     expect([count(early, 'id="better"'), textOf(early)]).toEqual([1, expect.stringMatching(/It should be hard to tell in about [23] days\./)]);
     const late = sheet(5 * DAY);
     expect([count(late, 'id="better"'), /at a guess/.test(textOf(late))]).toEqual([0, false]);
@@ -187,7 +187,7 @@ describe('the answer to who made it', () => {
     // With nothing done since money last came in, it is about a trade right now, and stands above the record.
     for (const steps of [[came(DAY, 60)], [...past, came(HOUR, 7)]]) {
       const ahead = app.eyePanel(looked(steps), { marks: marks(300) });
-      expect([count(ahead, 'data-do="answer"'), ahead.indexOf('data-do="answer"') < ahead.indexOf('Public record</h2>'), textOf(ahead)]).toEqual([1, true, expect.stringMatching(/If you traded right now, could a stranger link it to you\?(They could narrow it down to a few people|Yes, easily)\./)]);
+      expect([count(ahead, 'data-do="answer"'), ahead.indexOf('data-do="answer"') < ahead.indexOf('Public record</h2>'), textOf(ahead)]).toEqual([1, true, expect.stringMatching(/If you traded now, could a stranger link it to you\?(They could narrow it down to a few people|Yes, easily)\./)]);
     }
     // Of money that nobody saw come in there is nothing to say.
     expect(app.eyePanel(looked([{ ...came(DAY, 60), open: false }]), { marks: marks(300) })).not.toContain('class="row look told"');

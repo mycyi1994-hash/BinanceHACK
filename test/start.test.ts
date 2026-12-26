@@ -1,5 +1,6 @@
 // The bot as a host starts and stops it: its own process, its settings, its data file, and a
 // Telegram played by a small server on this machine.
+import { TransferBuilder, getUserPublicKeysFromKeyring } from '@anomaorg/anoma-app-sdk';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -9,12 +10,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { sealed } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { signInitData } from '../src/bot/telegram-auth.js';
-import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
-import { SNAPSHOT } from '../src/core/config.js';
+import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
+import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 
 const TOKEN = '123456:played';
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -85,6 +88,9 @@ const addressOf = async (bot: { out: string }) => {
 const ahead = (code: string) => `--import=data:text/javascript,${encodeURIComponent(code)}`;
 /** Nothing that a test does reaches a price list or a public node. */
 const ALONE = ahead("const go = fetch; globalThis.fetch = (to, how) => (new URL(to.url ?? to).hostname === '127.0.0.1' ? go(to, how) : Promise.reject(new Error('no way out')))");
+/** AnomaPay's reading server has caught up, and lists for everybody what stands in the file `listed`. */
+const LISTED = ahead(`import { readFileSync } from 'node:fs'; const ask = fetch; const say = (x) => Promise.resolve(new Response(x));
+  globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : ask(to, how))`);
 /** What the bot does every half minute comes ten times a second. */
 const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 ? 100 : ms, ...more)');
 
@@ -320,6 +326,27 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     }
   });
 
+  it('looks after an account: a phone brings its view-only keys, and the bot opens with them what AnomaPay lists, as soon as it is asked', async () => {
+    await initSdkNode();
+    const [chain, keyring] = [chainOf(SNAPSHOT), keyringFromSeed(newSeed())];
+    const [{ forwarderAddress }, usdt, to] = [toChainConfig(chain), cashToken(chain), getUserPublicKeysFromKeyring(keyring)];
+    const { client } = await TransferBuilder.init(chain.transferLogicVerifyingKey);
+    const token = usdt.address as Hex;
+    const record = client.createTransferResource({ forwarderAddress, quantity: toUnits('50', usdt.decimals), receiverPublicKeys: to, token }).encode();
+    const blob = sealed(record, { forwarder: forwarderAddress, token }, to.encryptionPublicKey);
+    writeFileSync(join(folder, 'listed'), JSON.stringify({ resources: [{ chain: 56, resources: [{ resource_payload: { blob }, transaction_hash: 'ab'.repeat(32), transaction_timestamp: 1_780_000_000 }] }] }));
+    const bot = start({ BOT_TOKEN: TOKEN, DATA_KEY: 'a phrase of twenty characters', MODE: 'live', PUBLIC_URL: 'https://bot.example', NODE_OPTIONS: LISTED });
+    const brings = { payAddress: payAddressOf(keyring), depositAddress: `0x${'1'.repeat(40)}`, viewKeys: viewKeysOf(keyring) };
+    const answer = await fetch(`${await addressOf(bot)}/api/account`, { method: 'POST', headers: { 'x-telegram-init-data': signInitData({ id: 42 }, TOKEN) }, body: JSON.stringify(brings) });
+    expect([answer.status, await answer.json()]).toEqual([200, { ok: true }]);
+    expect(await until(() => heard(42).length), bot.out).toBe(true);
+    write(42, 'balance', 'en');
+    expect(await until(() => heard(42).length > 1), bot.out).toBe(true);
+    expect(heard(42)[1]).toMatch(/^💰 <b>50 USDT<\/b>/);
+    // The toolkit complains when its program does not come as what it is, and then starts more slowly.
+    expect(bot.out).not.toMatch(/wasm/i);
+  });
+
   it('notices within minutes that AnomaPay has switched BNB Chain on again', async () => {
     const [bsc] = SNAPSHOT.configurations;
     const says = (enabled: boolean) => writeFileSync(join(folder, 'settings.json'), JSON.stringify({ configurations: [{ ...bsc, enabled }] }));
@@ -425,8 +452,8 @@ describe('a day in its life', { timeout: 30_000 }, () => {
         // So much there was to read, until more than ten minutes ago. Now there is nothing.
         extent: { made: 4, used: 2, less: [0, 0], lessSince: Date.now() - 11 * 60_000 },
       });
-      const NOTHING = ahead("const ask = fetch; const say = (x) => Promise.resolve(new Response(JSON.stringify(x))); globalThis.fetch = (to, how) => (String(to).endsWith('/tags') ? say({ resources: [] }) : String(to).endsWith('/sync-status') ? say([{ chain_id: 56, synced: true }]) : ask(to, how))");
-      const bot = start({ ...live, OPERATOR_CHAT_ID: '77', NODE_OPTIONS: `${NOTHING} ${QUICK}` });
+      writeFileSync(join(folder, 'listed'), '{"resources":[]}');
+      const bot = start({ ...live, OPERATOR_CHAT_ID: '77', NODE_OPTIONS: `${LISTED} ${QUICK}` });
       for (const what of [/alerts and schedules of one person could not be checked/, /reading server does not show all of an account/]) expect(await until(() => heard(77).some((said) => what.test(said))), bot.out).toBe(true);
     });
 

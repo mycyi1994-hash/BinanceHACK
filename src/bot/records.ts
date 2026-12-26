@@ -290,12 +290,11 @@ export class Records {
     return Object.values(this.data.orders).filter((o) => o.userId === userId && o.status === 'pending');
   }
 
-  updateOrder(id: string, change: (o: Order) => void): Order | undefined {
+  updateOrder(id: string, change: (o: Order) => void): void {
     const o = this.order(id);
-    if (!o) return undefined;
+    if (!o) return;
     change(o);
     this.save();
-    return o;
   }
 }
 

@@ -11,6 +11,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaJSONSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/beta/json-schema';
 import { type ChainSettings, CASH_SYMBOL, tradableTokens } from '../core/config.js';
+import { plain } from '../core/format.js';
 import type { Intent } from '../core/orders.js';
 import { TOPICS, type Topic, isTopic } from '../core/questions.js';
 
@@ -94,7 +95,7 @@ export function intentFromAnswer(chain: ChainSettings, a: Answer): Intent | null
   if (!token) return null;
   if (a.action === 'buy') {
     const spend = a.spend_usdt;
-    return typeof spend === 'number' && Number.isFinite(spend) && spend > 0 && spend <= 1_000_000 ? { kind: 'buy', token, spend: String(spend) } : null;
+    return typeof spend === 'number' && Number.isFinite(spend) && spend > 0 && spend <= 1_000_000 ? { kind: 'buy', token, spend: plain(spend) } : null;
   }
   const percent = a.sell_percent;
   return typeof percent === 'number' && percent > 0 && percent <= 100 ? { kind: 'sell', token, fraction: percent / 100 } : null;
@@ -102,7 +103,6 @@ export function intentFromAnswer(chain: ChainSettings, a: Answer): Intent | null
 
 /** `onTrouble`: told when Claude does not answer, or refuses these credentials. The person hears that the bot did not understand. */
 export function createUnderstand(chain: ChainSettings, onTrouble: (error: unknown) => void, client: Pick<Anthropic, 'beta' | 'models'> = new Anthropic()) {
-  const system = instructions(chain);
   /** Asked once at the start, and free: may this model be used with the credentials set here? */
   const check = async (): Promise<void> => void (await client.models.retrieve(MODEL).catch(onTrouble));
   const read = async (text: string): Promise<Intent | null> => {
@@ -111,7 +111,8 @@ export function createUnderstand(chain: ChainSettings, onTrouble: (error: unknow
         {
           model: MODEL,
           max_tokens: 2048,
-          system,
+          // Anew for every sentence: the list of coins may have grown since the bot was started.
+          system: instructions(chain),
           messages: [{ role: 'user', content: text }],
           output_config: { effort: 'low', format: betaJSONSchemaOutputFormat(ANSWER) },
           // If the model declines the request, Anthropic's API retries it on its default fallback model.

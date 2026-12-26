@@ -18,7 +18,7 @@ export const diagnostics = () => lines.join('\n');
 
 /** fetch that records where it went and what came back. Request bodies and headers are never recorded. */
 export const loggedFetch: typeof fetch = async (input, init) => {
-  const url = new URL(String(input instanceof Request ? input.url : input));
+  const url = new URL(String(input));
   const where = `${init?.method ?? 'GET'} ${url.host}${url.pathname}`;
   const started = performance.now();
   try {
