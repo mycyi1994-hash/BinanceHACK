@@ -3,6 +3,7 @@
 import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
 import { amount, brief, cash, dollars, held, inGroups, pad, percent } from '../../src/core/format';
+import { textOf } from '../../src/core/html';
 import { datesIn } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
@@ -116,9 +117,11 @@ export const outcomeOf = (got: number, cost: number): string => dotted(signed(go
 /** A share such as a fee's: "0.3%". */
 export const share = (part: number): string => (part > 0 && part < 0.001 ? '&lt;0.1%' : `${(part * 100).toFixed(part < 0.1 ? 1 : 0).replace(/\.0$/, '')}%`);
 
+/** A figure at the right of a row, and how many signs it has, a Korean letter for one and a half: at the largest letters a long one is a little smaller, so that it stays in its row. */
+export const firm = (figure: string) => `<b style="--signs:${[...textOf(figure)].reduce((n, c) => n + (c > '\u1100' ? 1.5 : 1), 0)}">${figure}</b>`;
 /** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `said`: what whoever listens hears of it instead. */
 export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; said?: string }) =>
-  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num"><b>${o.figure}</b>${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
+  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num">${firm(o.figure)}${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
 
 /** A coin to choose in a list. The check stands behind the name of the one that is chosen already, so that the figures on the right stay in one column. */
 export const choice = (c: Coin, on: boolean, sub: string, right = '') =>

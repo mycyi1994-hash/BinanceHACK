@@ -791,6 +791,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] .coin { flex-wrap: wrap; align-items: flex-start; }
 :root[data-text='huge'] .coin > :nth-child(2) { flex: 1; }
 :root[data-text='huge'] .coin .r { flex: 1 0 100%; max-width: none; padding-left: 56px; text-align: left; }
+/* As large as it can be and still stand on one line. */
+:root[data-text='huge'] .coin .r b { font-size: min(.9412rem, (100vw - 104px) / var(--signs, 1) / .66); }
 /* What is given, and of what; then how much of it, on a line of its own; then what goes with it. The arrow stands between the two. */
 :root[data-text='huge'] .leg { display: flex; flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] .leg > .label { display: contents; }

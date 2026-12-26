@@ -5,7 +5,7 @@ import type { InlineKeyboardButton } from 'grammy/types';
 import { uncover } from '../core/html.js';
 import { pause } from '../core/patience.js';
 import type { Button, Reply } from './engine.js';
-import { Operator } from './operator.js';
+import { Operator, reasonOf } from './operator.js';
 import type { Announce } from './post.js';
 import type { Records } from './records.js';
 import { Gate, Lines } from './turns.js';
@@ -29,8 +29,12 @@ function keyboardOf(reply: Reply, opens: Opens): InlineKeyboard | undefined {
 }
 
 const code = (e: unknown): number => (e instanceof GrammyError ? e.error_code : 0);
+/** Telegram does not know the token. That is no word about the message, and may be over in a minute (see listen.ts). */
+const isStranger = (e: unknown) => code(e) === 401 || code(e) === 404;
 /** What Telegram has refused stays refused, however often it is asked. "Too many requests" is no refusal. */
-export const isRefusal = (e: unknown) => code(e) >= 400 && code(e) < 500 && code(e) !== 429;
+export const isRefusal = (e: unknown) => code(e) >= 400 && code(e) < 500 && code(e) !== 429 && !isStranger(e);
+/** Nobody was there to take it, so it does not stand in the chat. Where a line breaks in the middle, it may. */
+const isAway = (e: unknown) => isStranger(e) || code(e) >= 500 || /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH/.test(reasonOf(e));
 /** For the bot there is no such chat: the person has blocked it, or never pressed Start. */
 const isClosed = (e: unknown) => code(e) === 403 || (code(e) === 400 && /chat not found/i.test(String(e)));
 /** Telegram signs people in only at the address that @BotFather has for this bot. */
@@ -39,23 +43,25 @@ const isStrange = (e: unknown) => /DOMAIN_INVALID/.test(String(e));
 const APART_MS = 40;
 /** So long it is tried to bring one message into a chat. */
 const PATIENCE_MS = 60_000;
-/** When Telegram itself names a time to wait, it will take the message after that. So long nobody's question is dropped. */
-const FLOOD_MS = 15 * 60_000;
+/** The same while Telegram itself names a time to wait, or is not there at all: a question that it has handed over right before is not dropped for that. */
+const AWAY_MS = 15 * 60_000;
+/** It is never asked more seldom than this, so that nobody waits long once it is back. */
+const SELDOM_MS = 30_000;
 
 /**
  * Asks Telegram, and once more when that was too much at once, after as long as Telegram says.
  * `patient`: also when the line broke or Telegram is in trouble, after one second, three, nine and
- * so on. If only the answer was lost, a message comes twice that way. Better than never.
+ * so on. If only the answer was lost, a message comes twice that way. Better than never, for a minute.
  */
 export async function insist<T>(ask: () => Promise<T>, patient: boolean): Promise<T> {
   const began = performance.now();
-  for (let next = 1_000; ; next *= 3) {
+  for (let next = 1_000; ; next = Math.min(next * 3, SELDOM_MS)) {
     try {
       return await ask();
     } catch (e) {
       const asked = e instanceof GrammyError ? e.parameters.retry_after : undefined;
       const rest = asked !== undefined ? Math.max(asked, 1) * 1000 : patient && !isRefusal(e) ? next : Infinity;
-      if (performance.now() - began + rest > (patient && asked !== undefined ? FLOOD_MS : PATIENCE_MS)) throw e;
+      if (performance.now() - began + rest > (patient && (asked !== undefined || isAway(e)) ? AWAY_MS : PATIENCE_MS)) throw e;
       await pause(rest);
     }
   }

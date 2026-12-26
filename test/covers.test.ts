@@ -263,7 +263,7 @@ describe('a moment in the chat', () => {
 
   it('is told in Korean time to whoever speaks Korean, until their phone says otherwise', async () => {
     const w = await chatOf('ko');
-    expect(await plan(w)).toContain('첫 번째: 12월 23일 09:00부터 한 시간 안 (한국 표준시)');
+    expect(await plan(w)).toMatch(/첫 번째: 12월 23일 09:00부터 한 시간 안 \((대한민국|한국) 표준시\)/);
     w.engine.setZone(7, 'America/New_York');
     expect(await plan(w)).toContain('첫 번째: 12월 22일 09:00부터 한 시간 안 (미 동부 표준시)');
   });

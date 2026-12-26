@@ -14,7 +14,7 @@ import { type Note, inPublic, noteFor } from '../notes';
 import { type Seen, bothWays, layable, onePage } from '../pair';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
-import { coin, dayOf, disc, dotted, ends, esc, flat, group, grouped, inRow, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, small, stamp, timeOf, topRow, wheel } from '../ui';
+import { coin, dayOf, disc, dotted, ends, esc, firm, flat, group, grouped, inRow, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, small, stamp, timeOf, topRow, wheel } from '../ui';
 import { withLook } from './looking';
 import { deposit } from './ways';
 
@@ -41,7 +41,7 @@ export function stepRow(s: Past, at: number, time: string): string {
   const main = s.got ? written('+', s.got) : s.paid ? written('−', s.paid) : '';
   const other = s.got && s.paid ? written('−', s.paid) : '';
   const [name, did] = titleOf(s);
-  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${name}</b><span class="sub num">${dotted(did, time)}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
+  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${name}</b><span class="sub num">${dotted(did, time)}</span></span><span class="r num">${firm(main)}<span class="sub">${other}</span></span></button>`;
 }
 
 const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : fee ? small(fee.amount, fee.symbol) : '');

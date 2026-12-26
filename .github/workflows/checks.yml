@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # What the image runs on, and what people install today.
-        node: [22, 24]
+        # The oldest that the README promises, what the image runs on, and what people install today.
+        node: ['22.9', '22', '24', '26']
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

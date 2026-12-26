@@ -22,6 +22,8 @@ import { signInitData } from './telegram-signs.js';
 const TOKEN = '123456:played';
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const TSX = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+/** What `npm run bot` tells Node to be silent about. */
+const SILENT = (JSON.parse(readFileSync(here('../package.json'), 'utf8')) as { scripts: { bot: string } }).scripts.bot.match(/--disable-warning=\w+/g)!;
 let folder: string;
 let telegram: Server;
 /** What the bot asked of Telegram, in order. */
@@ -100,7 +102,7 @@ function start({ NODE_OPTIONS = '', ...settings }: Record<string, string>) {
     PATH: process.env.PATH!, PORT: '0', DATA_FILE: join(folder, 'store.json'), NODE_OPTIONS: `${ALONE} ${NODE_OPTIONS}`,
     TELEGRAM_API_ROOT: `http://127.0.0.1:${(telegram.address() as AddressInfo).port}`, ...settings,
   };
-  const run = spawn(process.execPath, ['--disable-warning=DEP0151', '--import', TSX, here('../src/bot/main.ts')], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const run = spawn(process.execPath, [...SILENT, '--import', TSX, here('../src/bot/main.ts')], { cwd: folder, env, stdio: ['ignore', 'pipe', 'pipe'] });
   running.push(run);
   const bot = { run, out: '', over: once(run, 'exit').then(([code]) => code as number | null) };
   for (const from of [run.stdout, run.stderr]) from.on('data', (x) => (bot.out += x));
@@ -432,8 +434,9 @@ describe('a day in its life', { timeout: 30_000 }, () => {
 
     it('includes that nobody can count the hidden records, once somebody has waited for that for a day', async () => {
       known({ account, waitForCrowd: true });
-      // The day is over after two seconds, and what comes every ten minutes comes ten times a second.
-      const LATER = ahead('const [now, every] = [Date.now, setInterval]; let more = 0; setTimeout(() => (more = 86_400_000), 2_000); Date.now = () => now() + more; globalThis.setInterval = (job, ms, ...x) => every(job, ms === 600_000 ? 100 : ms, ...x)');
+      // What comes every ten minutes comes ten times a second, and a second after that begins the day is over.
+      const LATER = ahead(`const [now, every] = [Date.now, setInterval]; let more = 0; Date.now = () => now() + more;
+        globalThis.setInterval = (job, ms, ...x) => (ms === 600_000 && setTimeout(() => (more = 86_400_000), 1_000), every(job, ms === 600_000 ? 100 : ms, ...x))`);
       const bot = start({ ...live, NODE_OPTIONS: LATER });
       expect(await until(() => heard(42).length), bot.out).toBe(true);
       await new Promise((ok) => setTimeout(ok, 500));

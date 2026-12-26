@@ -490,7 +490,8 @@ describe('scheduled buys', () => {
     await practising('ko'); // Korea time until the phone says otherwise: 12:00
     let r = await engine.onText(1, '매일 21시 비앤비 5달러 사줘');
     expect(said(r)).toContain('🔶 BNB 5 USDT어치, 매일 21:00쯤');
-    expect(said(r)).toMatch(/21:00부터 한 시간 안 \(한국 표준시\)/);
+    // Older versions of Node call it by the full name of the country.
+    expect(said(r)).toMatch(/21:00부터 한 시간 안 \((대한민국|한국) 표준시\)/);
     tick(9 * 3600_000 - 60_000);
     expect(await round(engine)).toEqual([]);
     tick(60_000);

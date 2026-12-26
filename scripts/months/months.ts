@@ -68,8 +68,11 @@ const half = (all: number[]) => [...all].sort((a, b) => a - b)[Math.floor(all.le
 /** What had to be told at `t` is told by then: a while after it happened, or after the trouble that kept the bot from it. */
 const latest = (who: Who[], t: number, ms: number) => Math.max(t, troubleOf(who, t, t + ms)?.to ?? 0) + ms;
 
+/** So long the bot goes on bringing an answer to a Telegram that is away. What was asked right before a longer trouble is lost. */
+const GIVEN_UP = 15 * MINUTE;
+const lost = (n: Note) => (troubleOf(['telegram'], n.asked, n.asked + MINUTE)?.to ?? 0) - n.asked > GIVEN_UP;
 const waited = of('answered').filter((n) => !troubleOf(['telegram'], n.asked, n.t)).map((n) => n.after as number);
-const unanswered = of('no answer').filter((n) => !people.some((m) => m.chat === n.chat && m.t > n.asked && m.t < latest(['telegram'], n.asked, 5 * MINUTE)) && !away(n.chat, n.asked, latest(['telegram'], n.asked, 5 * MINUTE)));
+const unanswered = of('no answer').filter((n) => !lost(n) && !people.some((m) => m.chat === n.chat && m.t > n.asked && m.t < latest(['telegram'], n.asked, 5 * MINUTE)) && !away(n.chat, n.asked, latest(['telegram'], n.asked, 5 * MINUTE)));
 check(`every question is answered, ${of('asked').length} of them, half within ${half(waited)} ms and none later than ten seconds, unless Telegram itself was in trouble`, waited.length > 100 && !unanswered.length && Math.max(...waited) < 10_000, some(unanswered, (n) => `“${n.text}”`) || `the slowest ${Math.max(...waited)} ms`);
 check('no phone was left without an answer of the server', !of('phone without an answer').length, some(of('phone without an answer'), (n) => `${n.path} ${n.status} ${n.error}`));
 check('Telegram has refused none of the messages', !of('refused').length && people.length > 100, some(of('refused'), (n) => `${n.wrong}: ${n.text}`));

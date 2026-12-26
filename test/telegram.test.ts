@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
@@ -155,15 +156,41 @@ describe('a Telegram that does not take a message at once', () => {
     }
   });
 
-  it('is given up after a minute, and whoever runs the bot hears of it', async () => {
+  it('is given up after a minute when the line breaks in the middle, and whoever runs the bot hears of it', async () => {
     vi.useFakeTimers();
     const reports: string[] = [];
-    const { hear, calls } = setup({ operator: new Operator(1, async (_, said) => void reports.push(said)), answer: (m) => (m === 'sendMessage' ? DOWN : undefined) });
+    const { hear, calls } = setup({ operator: new Operator(1, async (_, said) => void reports.push(said)), answer: (m) => { if (m === 'sendMessage') throw new Error('No answer within 20 seconds'); return undefined; } });
     const done = hear(text('menu'));
     await vi.advanceTimersByTimeAsync(120_000);
     await done;
+    // Each time the message may have come to stand there.
     expect(when(calls)).toEqual([0, 1, 4, 13, 40].map((s) => `sendMessage ${s}`));
     expect(reports).toEqual([expect.stringContaining('A message could not be answered')]);
+  });
+
+  it('is asked every half minute for a quarter of an hour while nobody is there, and what was asked right before gets its answer', async () => {
+    vi.useFakeTimers();
+    const gone = [
+      DOWN,
+      // For some minutes it does not know its own bot. It happens, and the token is good all the same.
+      { ok: false, error_code: 401, description: 'Unauthorized' },
+      Object.assign(new Error("Network request for 'sendMessage' failed!"), { error: { code: 'ECONNREFUSED' } }),
+    ] as const;
+    for (const no of gone) for (const minutes of [3, 20]) {
+      const [began, reports] = [performance.now(), [] as string[]];
+      const { hear, calls, sent } = setup({
+        operator: new Operator(1, async (_, said) => void reports.push(said)),
+        answer: (m) => { if (m !== 'sendMessage' || performance.now() - began >= minutes * 60_000) return undefined; if (no instanceof Error) throw no; return no; },
+      });
+      const done = hear(text('menu'));
+      await vi.advanceTimersByTimeAsync(25 * 60_000);
+      await done;
+      const tried = when(calls).map((x) => Number(x.split(' ')[1]));
+      expect(tried.slice(0, 7)).toEqual([0, 1, 4, 13, 40, 70, 100]);
+      expect(sent().at(-1)!.id !== undefined, `${minutes} minutes`).toBe(minutes === 3);
+      expect(tried.at(-1)! <= (minutes === 3 ? 210 : 900) && tried.at(-1)! >= (minutes === 3 ? 180 : 870), String(tried.at(-1))).toBe(true);
+      expect(reports.length).toBe(minutes === 3 ? 0 : 1);
+    }
   });
 
   it('is asked again after as long as it says itself. What the bot says by itself does not wait longer than a minute here', async () => {
@@ -676,7 +703,7 @@ describe('telegram wiring', () => {
 
   it('gives itself a picture only while it has none', async () => {
     const kept = (total_count: number) => setup({ answer: (m) => (m === 'getMe' ? { ok: true, result: { id: 99 } } : m === 'getUserProfilePhotos' ? { ok: true, result: { total_count, photos: [] } } : undefined) });
-    const picture = new URL('../miniapp/public/logo.jpg', import.meta.url).pathname;
+    const picture = fileURLToPath(new URL('../miniapp/public/logo.jpg', import.meta.url));
     expect(existsSync(picture)).toBe(true);
     const fresh = kept(0);
     await setProfile(fresh.bot, undefined, picture);

@@ -9,7 +9,7 @@ import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
-import { choice, coin, disc, esc, figure, group, icon, inRow, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, disc, esc, figure, firm, group, icon, inRow, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { withLook } from './looking';
 import { review } from './review';
 import { deposit } from './ways';
@@ -155,12 +155,12 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
   let prices: Awaited<ReturnType<typeof marketOf>> | undefined;
   const figures = (c: Coin): string => {
     const h = side === 'sell' ? mine.get(c.symbol) : undefined;
-    if (h) return `<b>${h.value === undefined ? '' : held.dollars(h.value)}</b><span class="sub">${inRow(h.amount, h.symbol)}</span>`;
+    if (h) return `${firm(h.value === undefined ? '' : held.dollars(h.value))}<span class="sub">${inRow(h.amount, h.symbol)}</span>`;
     // Until the prices are there a place is kept for them; what then has none says so.
     if (!prices) return wait(4);
     const m = prices[c.symbol];
     if (!m) return `<span class="sub">${t().coin.noPrice}</span>`;
-    return `<b>$${price(m.price)}</b><span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
+    return `${firm(`$${price(m.price)}`)}<span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
   };
   const row = (c: Coin): string => choice(c, c.symbol === now, esc(c.shelf === 'stock' ? c.symbol : c.name), figures(c));
   const contracts = new Map(l.chain.tokens.map((x) => [x.symbol, x.address]));

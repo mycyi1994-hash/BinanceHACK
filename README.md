@@ -377,7 +377,7 @@ Further limits:
 | Live prices, how often others move as much, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The bot, left alone for a month | `npm run months`, 16 checks: the real program lives through thirty days in some minutes, because its clock skips the hours in which nobody does anything. Twenty people trade, sleep by their own clock, block it and come back, all of them made up. It is stopped and killed in between, and Telegram, the price list, the nodes and AnomaPay's server each fail in a way of their own. Every question is answered, every trade is told once, and every scheduled buy is asked about once |
-| The code | More than 2700 tests, no network needed. In some of them somebody types, presses, waits and loses the line at random, and `SEEDS=300 npx vitest run test/any- test/storm` lets many more of them do so |
+| The code | More than 1450 tests, no network needed, on Node 22.9, 22, 24 and 26. On top of them come 18 in which somebody types, presses, waits and loses the line at random: `npm test` plays 1270 rounds of these, and `SEEDS=300 npx vitest run test/any- test/storm` many more |
 | The phone app | Pressed through in a real browser: `npm run walk:money`, 523 checks |
 | The web page | The same: `npm run walk:page`, 190 checks |
 | Other browsers | Both once more, on every push: in WebKit, which shows the pages of Safari and of every app on an iPhone, and in Firefox |
