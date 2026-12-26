@@ -1,7 +1,7 @@
 // What people paste into a trading bot instead of typing a name: the address of a coin, or a link
 // to its chart. If a coin of the list is behind it, the address of that coin takes its place.
-import { type ChainSettings, CASH_SYMBOL, findToken } from './config.js';
 
+import { type ChainSettings, CASH_SYMBOL, findToken } from './config.js';
 /** Names a coin by the address of a pool in which it is traded: a link to a chart holds that one, not the coin's own. */
 export type CoinAt = (pool: string) => string | undefined;
 

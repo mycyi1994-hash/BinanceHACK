@@ -1,9 +1,12 @@
 // The account behind "try it with pretend money": real prices, no real money, nothing on the
 // chain. The bot server keeps one per person; the stand-alone web page keeps one in the browser.
 // It behaves like the real one, the fee included, so that nothing has to be learned twice.
+import { company } from './company.js';
 import { CASH_SYMBOL } from './config.js';
+import type { Mark } from './crowd.js';
+import { FEW, SOME } from './hiding.js';
 import { type Position, applyFill } from './rules.js';
-import { type Step, remember } from './trail.js';
+import { type Step, type Verdict, inTime, remember } from './trail.js';
 
 /** There is less in the account than the step needs. */
 export class NotEnough extends Error {}
@@ -16,8 +19,8 @@ const WEEK_MS = 7 * 86_400_000;
 
 export interface Book {
   cash: number;
-  positions: Position[];
-  trail?: Step[];
+  positions: readonly Position[];
+  trail?: readonly Step[];
   /** All the pretend money that was ever handed out. The trail forgets what is long past. */
   given?: number;
 }
@@ -35,10 +38,29 @@ export function topUp(book: Book, at: number): Book {
 }
 
 /**
- * Lets a week go by, which only pretend money can do: everything in this account was a week earlier
- * then. So whoever tries it out sees at once what waiting changes, and need not take it on trust.
+ * Lets some weeks go by, which only pretend money can do: everything in this account was so much
+ * earlier then. So whoever tries it out sees at once what waiting changes, and need not take it on trust.
  */
-export const weekLater = <B extends Book>(book: B): B => ({ ...book, trail: book.trail?.map((s) => ({ ...s, at: s.at - WEEK_MS })) });
+export const weeksLater = <B extends Book>(book: B, weeks: number): B => ({ ...book, trail: book.trail?.map((s) => ({ ...s, at: s.at - weeks * WEEK_MS })) });
+
+/** No mark is older than so many weeks. */
+export const MOST_WEEKS = 5;
+/**
+ * So many weeks have to go by until a step would be hidden, going by what others really did in the
+ * last ones, or at least hidden better. Nothing where waiting changes nothing.
+ */
+export function weeksFor(verdict: Verdict, marks?: Mark[]): number | undefined {
+  const at = inTime(verdict);
+  if (!at) return undefined;
+  const passed = at.minutes / (WEEK_MS / 60_000);
+  if (!marks?.length) return passed < 1 ? 1 : undefined;
+  const now = marks.at(-1)!.at;
+  // An hour less: the newest mark may be a little older than the moment that is asked about.
+  const shown = Array.from({ length: MOST_WEEKS }, (_, i) => company(marks, now - (i + 1) * WEEK_MS + 3_600_000, now, at.leg, []) ?? 0);
+  const enough = [FEW, SOME, 1].find((n) => shown.some((times) => times >= n));
+  const weeks = enough === undefined ? 0 : shown.findIndex((times) => times >= enough) + 1;
+  return weeks > passed ? Math.ceil(weeks - passed) : undefined;
+}
 
 const held = (book: Book, symbol: string) => (symbol === CASH_SYMBOL ? book.cash : (book.positions.find((p) => p.symbol === symbol)?.amount ?? 0));
 

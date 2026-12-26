@@ -5,7 +5,7 @@
 import type { Hex } from 'viem';
 import type { ViewKeys } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
-import { type Opened, balancesOf, loadSettled, weigh } from '../core/balance.js';
+import { type MarksOf, type Opened, balancesOf, loadSettled, weigh } from '../core/balance.js';
 import { balancesAt } from '../core/chain.js';
 import { type ChainSettings, cashToken, numberOf, tokenCalled } from '../core/config.js';
 import type { Engine } from './engine.js';
@@ -23,6 +23,8 @@ interface WatcherOptions {
   indexer: AnomaPayIndexer;
   /** Takes what there is to tell, and sees to it that it arrives. No reading waits for that. */
   post: Pick<Post, 'tell' | 'say'>;
+  /** Asks the chain what a transaction has made, so that nobody is told of money that somebody has only invented. */
+  marksOf?: MarksOf;
   /** Reads the ordinary deposit addresses, all of them in one question. Replaced in tests. */
   readDeposits?: typeof balancesAt;
   /** Hears of what goes wrong and concerns whoever runs the bot. */
@@ -62,6 +64,9 @@ export class Watcher {
   /** What keeps failing does so for everybody and in every round. One line an hour says as much as thousands. */
   private lines: Limiter;
   private planned = new Map<number, Array<ReturnType<typeof setTimeout>>>();
+  /** Whether AnomaPay's reading server did its work when it was asked last, as far as anybody can tell. */
+  answers = true;
+  private answersSince = -Infinity;
 
   constructor(private o: WatcherOptions) {
     this.readDeposits = o.readDeposits ?? balancesAt;
@@ -112,7 +117,7 @@ export class Watcher {
     // leaving and arriving again. If it is not settled, the next round reads again.
     const opened = this.opened.get(account) ?? (new Map() as Opened);
     this.opened.set(account, opened);
-    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now(), opened);
+    const found = await loadSettled(this.o.indexer, { ...keys, payAddress: account.payAddress }, this.o.chain, this.now(), { opened, marksOf: this.o.marksOf });
     if (!found) return false;
     // The account may have been replaced or taken out while we were reading the old one.
     const u = this.o.store.user(userId);
@@ -208,9 +213,6 @@ export class Watcher {
     return count;
   }
 
-  /** Whether AnomaPay's reading server did its work when it was asked last, as far as anybody can tell. */
-  answers = true;
-  private answersSince = -Infinity;
   /** For ten minutes it has been showing less of an account than it did before. One that is only a little behind the others, or has just come back, catches up by itself. */
   get short(): boolean {
     return this.lessFor(SHORT_MS) && this.now() - this.answersSince >= SHORT_MS;

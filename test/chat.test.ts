@@ -288,7 +288,7 @@ describe('a message that rings, and one that does not', () => {
   it('neither does the news that a trade would be better hidden now, nor that this cannot be told', async () => {
     let now = () => START;
     const nobody = { counts: false, since: undefined as number | undefined };
-    const w = await chatOf('en', { crowd: { get marks() { return nobody.counts ? undefined : counter(() => now(), START - 24 * HOUR, 40).marks; }, get countedAt() { return nobody.since; } } });
+    const w = await chatOf('en', { crowd: { get marks() { return nobody.counts ? undefined : counter(() => now(), START - 24 * HOUR, 4).marks; }, get countedAt() { return nobody.since; } } });
     now = w.at;
     await w.press('wait');
     w.wait(20 * HOUR);
@@ -462,7 +462,7 @@ describe('an order whose end nobody saw', () => {
 
 describe('an order that repeats a number', () => {
   it('is not offered again as something less: nearly all of two purchases can be as much as the first', async () => {
-    const w = await chatOf('en', { crowd: counter(() => START, START - 24 * HOUR, 40) });
+    const w = await chatOf('en', { crowd: counter(() => START, START - 24 * HOUR, 4) });
     w.account.trade(['USDT', 50], ['PEPE', 11_049_235]);
     w.account.trade(['USDT', 2], ['PEPE', 441_969]);
     await w.read();
@@ -477,7 +477,7 @@ describe('an order that repeats a number', () => {
 
   it('is warned of even when it leads to nobody: two records show that they belong together', async () => {
     let now = () => START;
-    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 40) });
+    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });
     now = w.at;
     w.wait(5 * 24 * HOUR);
     w.account.trade(['USDT', 25], ['PEPE', 2_659_574]);
@@ -521,7 +521,7 @@ describe('what others see', () => {
 
   it('begins with the answer and its reason, and then lists what everyone can find', async () => {
     let now = () => START;
-    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 40) });
+    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });
     now = w.at;
     // The chain shows what was given together with the fee.
     w.account.trade(['USDT', 25], ['PEPE', 2_659_574], 0.05);
@@ -530,13 +530,15 @@ describe('what others see', () => {
       lines: [
         '👁️ What others see',
         'A stranger could easily link your last trade to you.', 'It came only 10 minutes after the money went in. If your money came from another AnomaPay account, a stranger cannot see that it came in.',
-        'A rule of thumb. It can be wrong.',
+        'This is a rule of thumb and can be wrong.',
         'What a stranger can find',
         '• Dec 22, 03:10 UTC  25.05 USDT → 2,659,574 PEPE (fee included) (10 minutes after the deposit)',
         '• Dec 22, 03:00 UTC  1,000 USDT came in (if from an ordinary address)',
         'Trader, balance: ██████ (hidden)',
-        'To hide better', '• Wait two days to a week after each deposit, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. Everyone can see how much of each coin is in AnomaPay, so a large amount stands out.',
-        '• Do not sell or send exactly what you bought, or exactly half of it.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.', 'I count records, not people: one busy person can leave many.',
+        'To hide better', '• Wait after each deposit. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. The smaller they are, the more others have as much, and the sooner you are hidden.',
+        '• Do not sell or send exactly what you bought, or exactly half of it.', '• Put money in at once, not in many small parts. Each deposit stays a piece of its own, and everyone can see how many pieces a trade uses.',
+        '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.',
+        'All money in AnomaPay lies at one address, and everyone can see it grow and shrink. So I count how often others have put in or spent as much as you. It may be the same person twice.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
     });
@@ -570,28 +572,28 @@ describe('what others see', () => {
     ]);
   });
 
-  it('names a number of others only where the answer rests on it', async () => {
+  it('names the others only where the answer rests on them', async () => {
     let now = () => START;
-    const w = await chatOf('en', { crowd: { get marks() { return Array.from({ length: (now() - START) / (5 * MINUTE) + 300 }, (_, i) => ({ at: START + (i - 299) * 5 * MINUTE, total: 11_000 + i * 25 })); } } });
+    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 12) });
     now = w.at;
     for (const amount of [12, 13]) {
       w.account.trade(['USDT', amount], ['PEPE', amount * 100_000]);
       w.wait(MINUTE);
     }
     await settled(w);
-    // About fifty records of others are counted in these minutes. But it was the time alone that gave it away.
-    expect((await page(w)).lines.slice(2, 4)).toEqual([expect.stringMatching(/^It came only 11 minutes after the money went in\. If your [^.]+\. One other trade is easy to link to you\.$/), 'A rule of thumb. It can be wrong.']);
+    // Twice in these minutes somebody else has spent as much. But it was the time alone that gave it away.
+    expect((await page(w)).lines[2]).toMatch(/^It came only 11 minutes after the money went in\. If your [^.]+\. One other trade is easy to link to you\.$/);
   });
 
-  it('says how many records of others the answer rests on, and gives no advice to whoever is well hidden', async () => {
+  it('says how often others have shown that they have as much, and gives no advice to whoever is well hidden', async () => {
     let now = () => START;
-    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 40) });
+    const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });
     now = w.at;
     w.wait(5 * 24 * HOUR);
     w.account.trade(['USDT', 25], ['PEPE', 2_659_574]);
     await settled(w);
     const { lines, presses: ways } = await page(w);
-    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, other users made about 2,4\d\d deposits, payments and trades\./), expect.stringMatching(/^A rule of thumb from 4,[78]\d\d hidden records of others\. It can be wrong\.$/)]);
+    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, other users put in or spent this much 4[78]\d times\. It could have been any of them\.$/), 'This is a rule of thumb and can be wrong.']);
     expect(lines.join('\n')).not.toContain('To hide better');
     // Nor is there anything to wait for.
     expect(ways).not.toContain('wait');
@@ -631,22 +633,24 @@ describe('what others see', () => {
 });
 
 describe('waiting to be better hidden', () => {
-  it('says how long that may take, by the pace of the last day, and can be called off', async () => {
+  it('says how long that may take, by the pace of the last weeks, and can be called off', async () => {
     let now = () => START;
     const pace = { perHour: 40 };
     const crowd = { get marks() { return counter(() => now(), START - 24 * HOUR, pace.perHour).marks; } };
     const w = await chatOf('en', { crowd });
     now = w.at;
     const [set] = await w.press('wait');
-    // Twenty others are there within the hour, and then come up to twelve hours that nobody can work out.
-    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have used AnomaPay\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
+    // They come within the hour, and then there are up to twelve hours that nobody can work out.
+    expect(said(set)).toMatch(/<\/b>\n\nI wait until enough other users have put in or spent 10 USDT or more\. At a guess, that takes a few hours\. After that I will wait up to 12 more hours, so that nobody can work out when I told you\.$/);
     expect(labels(set)).toEqual([['Stop waiting'], ['← Menu']]);
-    for (const [perHour, words] of [[4, 'about half a day'], [0.9, 'about a day'], [0.25, 'about a day'], [0.08, 'about 4 days']] as const) {
+    // Nobody has done anything in the eight days before, and one day later so many. Three of them are needed.
+    for (const [perHour, words] of [[8, 'a few hours'], [2, 'about half a day'], [1, 'about a day'], [0.25, 'about 5 days'], [0.05, 'about 4 weeks']] as const) {
       pace.perHour = perHour;
       expect(said((await w.press('wait'))[0]), words).toContain(`At a guess, that takes ${words}.`);
     }
-    pace.perHour = 0;
-    expect(said((await w.press('wait'))[0])).toContain('How long that takes cannot be said right now.');
+    // Nobody at all does so.
+    pace.perHour = 0.001;
+    expect(said((await w.press('wait'))[0])).toContain('At this pace, that takes more than a month. A smaller amount is hidden sooner.');
 
     // While it waits, the page offers to stop that, and not to begin it once more.
     expect(w.store.user(7).waitForCrowd).toBe(true);
@@ -708,11 +712,17 @@ describe('the balance', () => {
 });
 
 describe('the pages of the chat', () => {
-  it('adding money mentions BNB only until something has come in', async () => {
-    const w = await chatOf();
-    expect(said((await w.press('dep'))[0])).not.toMatch(/first time only|a cent/);
-    w.store.update(7, (u) => (u.trail = []));
-    expect(said((await w.press('dep'))[0])).toMatch(/<b>The first time only<\/b>, send a tiny bit of BNB there too: the network fee takes about a cent of it\./);
+  it('adding and sending money leave what there is to know to the screen they lead to, and are short', async () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const w = await chatOf(lang);
+      for (const [button, screen] of [['dep', 'deposit'], ['wd', 'withdraw']] as const) {
+        const [reply] = await w.press(button);
+        expect(presses(reply)[0]).toBe(`https://example.test/?screen=${screen}`);
+        expect(said(reply).split(/[.:] |\.\n|\.$/).filter(Boolean).length, said(reply)).toBeLessThanOrEqual(6);
+      }
+      // No address in a chat is to be trusted, and the chat is the place to say so.
+      expect(said((await w.press('dep'))[0])).toMatch(lang === 'en' ? /Do not trust an address that is written in a chat/ : /채팅에 적힌 주소는 믿지 마세요/);
+    }
   });
 
   it('the menu holds what is needed every day, and “More” the rest', async () => {

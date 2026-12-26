@@ -2,12 +2,12 @@
 // failed, a phone without the key. And the log, for when something has to be looked into.
 import { botName } from '../bot';
 import { diagnostics } from '../log';
-import { type Page, copyText, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { type Page, copyText, needsArrow, redraw, sheet, show } from '../nav';
 import { state, t } from '../state';
 import { closeApp, inTelegram } from '../telegram';
 import { explain } from '../trouble';
 import { type PillKind, esc, pill, sentences, sign, topRow } from '../ui';
-import { home } from './home';
+import { goHome } from './ways';
 
 export interface Way {
   id: string;
@@ -48,7 +48,7 @@ export const broken = (e: unknown, out: Way): (() => void) =>
 
 /** Out of something that began in the chat: back there. From a browser that takes the name of the bot, and without a bot there is no chat behind the page. */
 export const toChat = (): Way => (inTelegram || botName() ? { id: 'chat', text: t().receipt.toChat, go: () => closeApp(botName()) } : toAccount());
-export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: () => restart(home) });
+export const toAccount = (): Way => ({ id: 'home', text: t().pending.home, go: () => goHome() });
 
 export function logSheet(): void {
   const w = t().settings;

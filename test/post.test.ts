@@ -60,6 +60,26 @@ function setup(store: Records = new Records()) {
 const news = (...texts: string[]): Reply[] => texts.map((text) => ({ text }));
 const soon = () => vi.advanceTimersByTimeAsync(0);
 
+describe('what somebody looks for in their chat at this moment', () => {
+  it('is tried at once, also in a chat that rests and while another one is on its way, and says whether it is there', async () => {
+    const { post, said, telegram, word } = setup();
+    telegram.is = 'down';
+    post.say([word('an alert')]);
+    await soon();
+    // This chat is left alone now. But the person sits in front of a page that asks for the digits.
+    expect(await post.atOnce(5, { text: '1234' })).toBe(false);
+    telegram.is = 'well';
+    telegram.answers = 100;
+    const both = [post.atOnce(5, { text: '5678' }), post.atOnce(5, { text: '9012' })];
+    await vi.advanceTimersByTimeAsync(100);
+    expect([await Promise.all(both), said()]).toEqual([[true, true], ['5678', '9012']]);
+    telegram.is = 'closed';
+    const last = post.atOnce(5, { text: '3456' });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await last).toBe(false);
+  });
+});
+
 describe('what has happened to somebody’s money', () => {
   it('is told at once, and only once', async () => {
     const { post, said, store, rounds, asked } = setup();

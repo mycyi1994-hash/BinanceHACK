@@ -12,10 +12,11 @@ import { CASH_SYMBOL, SNAPSHOT, chainOf, numberOf, toUnits, tradableTokens } fro
 import { amount, cash, held, percent, price } from '../src/core/format.js';
 import { type Level, asTyped, nearlyAll } from '../src/core/hiding.js';
 import { uncover } from '../src/core/html.js';
-import { type Intent, parseIntent } from '../src/core/orders.js';
+import { parseIntent } from '../src/core/intent.js';
 import type { Book } from '../src/core/practice.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { type Step, follow } from '../src/core/trail.js';
+import type { Intent } from '../src/core/wishes.js';
 
 const chain = chainOf(SNAPSHOT);
 const coins = tradableTokens(chain).filter((t) => t.symbol !== CASH_SYMBOL);

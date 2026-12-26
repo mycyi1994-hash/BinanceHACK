@@ -169,7 +169,7 @@ describe('an answer typed in place of a press', () => {
     const en = await chatOf();
     const add = buttons((await en.say('menu')).at(-1)!).find((b) => b.webApp?.includes('screen=deposit'))!;
     expect(add.text).toBe('Deposit');
-    expect((await en.say(add.text))[0].text).toContain('Your deposit address is only there.');
+    expect((await en.say(add.text))[0].text).toContain('Your deposit address stands only there.');
   });
 
   it('does not outlive the message with the buttons by more than ten minutes', async () => {

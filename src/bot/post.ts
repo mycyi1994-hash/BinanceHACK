@@ -5,8 +5,8 @@
 // Such a message may pop up on a locked phone, in front of others. So coins and amounts in it are
 // covered until they are tapped, unless the person wants to read them at once.
 import { zoneOf } from '../core/lang.js';
-import { newsFor } from './covers.js';
-import type { Records, Unsaid } from './records.js';
+import { coveredFor } from './covers.js';
+import type { Kept, Records, Unsaid } from './records.js';
 import type { Reply, Word } from './reply.js';
 import { WORDS, momentText } from './texts.js';
 
@@ -75,6 +75,16 @@ export class Post {
     }
   }
 
+  /**
+   * Something that somebody looks for in their chat at this moment. It is tried at once, also in a chat that rests, and is
+   * of no use later. False: it does not stand there.
+   */
+  atOnce(userId: number, reply: Reply): Promise<boolean> {
+    const told = this.hand(userId, reply, true, () => this.store.has(userId));
+    this.run(async () => void (await told));
+    return told;
+  }
+
   /** The person has just written or pressed something. So they can be reached. */
   here(userId: number): void {
     this.failed.delete(userId);
@@ -111,7 +121,7 @@ export class Post {
   }
 
   /** The news that is next for this person, if they can be reached. */
-  private next(userId: number): Unsaid | undefined {
+  private next(userId: number): Kept<Unsaid> | undefined {
     const u = this.store.user(userId);
     return u.blocked || this.rests(userId) ? undefined : u.unsaid?.[0];
   }
@@ -122,7 +132,7 @@ export class Post {
 
   private async hand(userId: number, reply: Reply, first: boolean, wanted: () => boolean): Promise<boolean> {
     const u = this.store.user(userId);
-    const { text, explains } = newsFor({ ...u, coverTold: u.coverTold || this.explaining.has(userId) }, reply.text);
+    const { text, explains } = coveredFor({ ...u, coverTold: u.coverTold || this.explaining.has(userId) }, reply.text);
     if (explains) this.explaining.add(userId);
     try {
       const there = await this.announce(userId, { ...reply, text }, first, wanted);
@@ -141,7 +151,7 @@ export class Post {
   }
 
   /** Read hours later, "bought" would sound like a moment ago. So the time stands right below the title. Such news need not ring any more, unless it is an alarm. */
-  private dated(userId: number, { at, reply }: Unsaid): Reply {
+  private dated(userId: number, { at, reply }: Kept<Unsaid>): Reply {
     if (this.now() - at < LATE_MS) return reply;
     const { lang = 'en', tz } = this.store.user(userId);
     const late = WORDS[lang].late(momentText(at, tz ?? (lang === 'ko' ? zoneOf(lang) : undefined), lang, this.now()));

@@ -1,17 +1,25 @@
-// Stand-ins for the count of hidden records.
+// Stand-ins for the marks: how much lies in AnomaPay, and how many hidden records there are.
 import { type Hex, decodeFunctionData, encodeFunctionResult, pad, parseAbi, toHex } from 'viem';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
 
 const HALF_AN_HOUR = 1_800_000;
 
-/** What the bot has at hand: everybody else adds `perHour` records from `since` on, and for eight days before that nobody adds any. They are counted every half hour and just now. */
-export const counter = (now: () => number, since: number, perHour: number): { readonly marks: Mark[] } => ({
+/**
+ * What the bot has at hand: from `since` on somebody else spends `sum` USDT there `perHour` times an hour, and for eight days
+ * before that nobody does anything. It looks every half hour, right after each of them, and just now.
+ */
+export const counter = (now: () => number, since: number, perHour: number, sum = 1000): { readonly marks: Mark[] } => ({
   get marks() {
-    const at = (t: number): Mark => ({ at: t, total: 11_000 + Math.max(0, Math.floor(((t - since) / 3600_000) * perHour)) });
-    const marks: Mark[] = [];
-    for (let t = Math.ceil((since - 8 * 86_400_000) / HALF_AN_HOUR) * HALF_AN_HOUR; t < now(); t += HALF_AN_HOUR) marks.push(at(t));
-    return [...marks, at(now())];
+    const each = 3600_000 / perHour;
+    const at = (t: number): Mark => {
+      const times = Math.max(0, Math.floor((t - since) / each + 1e-6));
+      return { at: t, total: 11_000 + times, there: { USDT: 1e7 - sum * times } };
+    };
+    const when = new Set([now()]);
+    for (let t = Math.ceil((since - 8 * 86_400_000) / HALF_AN_HOUR) * HALF_AN_HOUR; t < now(); t += HALF_AN_HOUR) when.add(t);
+    for (let t = since + each; perHour && t < now(); t += each) when.add(Math.ceil(t));
+    return [...when].sort((a, b) => a - b).map(at);
   },
 });
 

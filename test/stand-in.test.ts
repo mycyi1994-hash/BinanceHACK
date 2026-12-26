@@ -9,7 +9,7 @@ import { initSdkNode } from '../src/bot/sdk-node';
 import { keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account';
 import { toWire } from '../src/core/anomapay';
 import { balancesOf } from '../src/core/balance';
-import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config';
+import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 import { signedBy } from '../src/core/request';
 import { transferRequestBuilder } from '../src/core/transfer';
 

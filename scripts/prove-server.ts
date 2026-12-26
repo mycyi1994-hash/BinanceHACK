@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { Wallet } from '../miniapp/src/wallet';
+import { Wallet } from '../miniapp/src/wallet.js';
 import { Engine } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { phoneServer, webServer } from '../src/bot/server.js';

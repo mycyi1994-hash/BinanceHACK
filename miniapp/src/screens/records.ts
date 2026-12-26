@@ -7,10 +7,10 @@ import { textOf } from '../../../src/core/html';
 import { recordOf } from '../../../src/core/places';
 import { type Step as Past, sideOf } from '../../../src/core/trail';
 import { mine, publicly } from '../discreet';
+import { botWatches } from '../link';
 import { copyText, needsArrow, sheet, show } from '../nav';
 import { type Note, inPublic, noteFor } from '../notes';
 import { type Seen, bothWays, layable, onePage } from '../pair';
-import { botWatches } from '../session';
 import { state, t } from '../state';
 import { openLink } from '../telegram';
 import { coin, dayOf, disc, ends, esc, figure, flat, group, grouped, kv, label, leg, momentOf, open, outcomeOf, pill, sentences, sign, small, stamp, timeOf, topRow, wheel } from '../ui';
@@ -19,7 +19,7 @@ import { withLook } from './looking';
 /** The coin a step is about: for a trade the one that is not cash. */
 export const about = (s: Past): string => (s.kind === 'trade' && sideOf(s) === 'sell' ? s.paid : (s.got ?? s.paid))?.symbol ?? CASH_SYMBOL;
 
-export function titleOf(s: Past): string {
+export function didOf(s: Past): string {
   const w = t().records;
   if (s.kind === 'in') return w.in;
   if (s.kind === 'out') return w.out;
@@ -35,7 +35,7 @@ export function stepRow(s: Past, at: number, time: string): string {
   const written = (sign: string, l: Leg) => mine(`${sign}${s.kind === 'trade' && l.symbol === about(s) ? figure(l.amount, l.symbol) : leg(l.amount, l.symbol)}`, 4);
   const main = s.got ? written('+', s.got) : s.paid ? written('−', s.paid) : '';
   const other = s.got && s.paid ? written('−', s.paid) : '';
-  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${titleOf(s)}</b><span class="sub num">${time}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
+  return `<button class="coin" data-do="record" data-with="${at}">${pictureOf(s)}<span><b>${didOf(s)}</b><span class="sub num">${time}</span></span><span class="r num"><b>${main}</b><span class="sub">${other}</span></span></button>`;
 }
 
 const feeIn = ({ fee }: Note): string => (typeof fee === 'string' ? esc(fee) : fee ? small(fee.amount, fee.symbol) : '');
@@ -103,9 +103,9 @@ export function recordSheet(past: Past[], at: number): void {
   const says = !seen || (hidden && s.kind === 'in') ? `<p class="said below">${sentences(openIn(s, n))}</p>` : '';
   // Shown as the public record shows it, and as an ordinary bot would have left it. Below that is what only this phone knows.
   const page = sheet(
-    `<h2>${titleOf(s)}</h2>${seen ? `<p class="said">${t().paper.seen}</p>${seen}` : `<p class="said num">${momentOf(s.at)}</p>`}${own.some(Boolean) ? group(own, seen ? 'below' : '') : ''}${says}
+    `<h2>${didOf(s)}</h2>${seen ? `<p class="said">${t().paper.seen}</p>${seen}` : `<p class="said num">${momentOf(s.at)}</p>`}${own.some(Boolean) ? group(own, seen ? 'below' : '') : ''}${says}
      ${s.hash && !state.practice ? `<div class="foot">${pill('open', t().receipt.open, 'soft')}<p class="said center">${sentences(t().receipt.openNote)}</p></div>` : ''}`,
-    textOf(titleOf(s)),
+    textOf(didOf(s)),
   );
   layable(page);
   page.on('open', () => openLink(recordOf(s.hash!)));
@@ -123,7 +123,7 @@ export function asTable(past: Past[]): string {
   const rows = past.map((s, at) => {
     const [n, cost] = [noteFor(s), costIn(past, at)];
     return [
-      stamp(s.at), `${textOf(titleOf(s))}${s.withFee ? ` (${w.withFee})` : ''}`, ...pair(s.paid), ...pair(s.got), cost ? exact(s.got!.amount - cost) : '',
+      stamp(s.at), `${textOf(didOf(s))}${s.withFee ? ` (${w.withFee})` : ''}`, ...pair(s.paid), ...pair(s.got), cost ? exact(s.got!.amount - cost) : '',
       ...(typeof n?.fee === 'string' ? [n.fee, ''] : pair(n?.fee)), n?.seconds ?? '', s.hash ? recordOf(s.hash) : '',
     ];
   });
@@ -133,8 +133,8 @@ export function asTable(past: Past[]): string {
 
 export function records(): void {
   const w = t().records;
-  const top = () => `${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub said">${sentences(state.practice ? w.pretend : botWatches() ? w.mineAndBot : w.mine)}</p>`;
-  withLook(top, ({ seen: { past }, bal }) => {
+  const top = (right = '') => `${topRow({ back: needsArrow(), right })}<h1>${w.head}</h1><p class="sub said">${sentences(state.practice ? w.pretend : botWatches() ? w.mineAndBot : w.mine)}</p>`;
+  withLook(() => top(), ({ seen: { past }, bal }) => {
     const days = new Map<string, string[]>();
     past.map((s, i) => [s, i] as const).reverse().forEach(([s, i]) => {
       const day = dayOf(s.at);
@@ -143,7 +143,7 @@ export function records(): void {
     const list = [...days].map(([day, rows]) => `<div class="day" style="--rows:${rows.length}"><h2 class="shelf">${day}</h2>${group(rows)}</div>`).join('');
     // Nothing read yet is not the same as nothing done yet.
     const none = bal.synced ? `${sign('menu', 'calm')}<p class="sub">${w.empty}</p>` : `${wheel}<p class="sub">${sentences(t().home.syncing)}</p>`;
-    const page = show(`${top()}<div id="list">${list || `<div class="empty">${none}</div>`}</div><div class="foot">${past.length ? pill('copyall', w.copyAll, 'soft') : ''}</div>`);
+    const page = show(`${top(past.length ? `<button id="copyall" class="topword">${w.copyAll}</button>` : '')}<div id="list">${list || `<div class="empty">${none}</div>`}</div>`);
     page.on('copyall', () => copyText(asTable(past), w.copied));
     page.acts({ record: (at) => recordSheet(past, Number(at)) });
     return page;

@@ -1,5 +1,6 @@
 // Everything the bot can say to somebody who has everything, held against Telegram's own rules.
 import { beforeAll, describe, expect, it } from 'vitest';
+import { press } from '../src/bot/presses.js';
 import type { Button, Reply } from '../src/bot/reply.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { CASH_SYMBOL, tradableTokens } from '../src/core/config.js';
@@ -14,8 +15,9 @@ it('the rules, as they are tried here, refuse what Telegram refuses', () => {
   const button = (b: Button) => refusedBy({ text: 'x', buttons: [[b]] });
   for (const bad of ['a < b', 'a & b', '<b>a', 'a</b>', '<b><i>a</b></i>', '<p>a</p>', '<img src="x">', '&nbsp;', ' ', '<b></b>', 'a'.repeat(4097)]) expect(text(bad), bad.slice(0, 20)).toBeDefined();
   for (const good of ['a &lt; b &amp; c', '<b><i>a</i></b>', '<a href="https://x.y">a</a>', '<b>a</b>'.repeat(4096)]) expect(text(good), good.slice(0, 20)).toBeUndefined();
-  for (const bad of [{ text: 'a', data: '가'.repeat(22) }, { text: '', data: 'a' }, { text: 'a', webApp: 'http://x.y' }, { text: 'a', url: 'x.y' }]) expect(button(bad), JSON.stringify(bad)).toBeDefined();
-  for (const good of [{ text: 'a', data: '가'.repeat(21) }, { text: 'a', webApp: 'https://x.y' }, { text: 'a', url: 'tg://resolve?domain=x' }]) expect(button(good), JSON.stringify(good)).toBeUndefined();
+  // One byte more than Telegram takes, in letters of three bytes. And one that the bot itself would not know.
+  for (const bad of [{ text: 'a', data: press.keep(`xxx${'가'.repeat(19)}`) }, { text: 'a', data: 'x:y' }, { text: '', data: 'menu' }, { text: 'a', webApp: 'http://x.y' }, { text: 'a', url: 'x.y' }]) expect(button(bad), JSON.stringify(bad)).toBeDefined();
+  for (const good of [{ text: 'a', data: press.keep(`xx${'가'.repeat(19)}`) }, { text: 'a', webApp: 'https://x.y' }, { text: 'a', url: 'tg://resolve?domain=x' }]) expect(button(good), JSON.stringify(good)).toBeUndefined();
 });
 
 describe.each(['en', 'ko'] as const)('what the bot says in %s to somebody who holds every coin', (lang) => {

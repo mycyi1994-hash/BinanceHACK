@@ -67,12 +67,12 @@ describe('settings snapshot', () => {
       expect(quoteIsFresh(quote(odd as never), now - 20_000, now), JSON.stringify(odd)).toBe(true);
       expect(quoteIsFresh(quote(odd as never), now - 26_000, now), JSON.stringify(odd)).toBe(false);
     }
-    // An expiry closer than the 15 seconds AnomaPay needs to prove and submit is too close, however new the quote is.
-    expect(quoteIsFresh(quote(now / 1000 + 10), now - 1000, now)).toBe(false);
-    expect(quoteIsFresh(quote(now / 1000 + 40), now - 1000, now)).toBe(true);
-    // To the moment: 25 seconds old, or 15 seconds left, will just do.
+    // AnomaPay needs up to 35 seconds to prove and send, and a few go by before that. A price that ends sooner is too short, however new it is.
+    expect(quoteIsFresh(quote(now / 1000 + 40), now - 1000, now)).toBe(false);
+    expect(quoteIsFresh(quote(now / 1000 + 50), now - 1000, now)).toBe(true);
+    // To the moment: 25 seconds old, or 45 seconds left, will just do.
     expect([25_000, 25_001].map((age) => quoteIsFresh(quote(), now - age, now))).toEqual([true, false]);
-    expect([15_000, 14_999].map((left) => quoteIsFresh(quote(now + left), now, now))).toEqual([true, false]);
+    expect([45_000, 44_999].map((left) => quoteIsFresh(quote(now + left), now, now))).toEqual([true, false]);
   });
 });
 

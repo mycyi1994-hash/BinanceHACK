@@ -56,7 +56,7 @@ topics, and being asked from other chats. What only you can set stands at @BotFa
 Bot**:
 
 - **Name**: what stands above the chat.
-- **Privacy Policy**: an address where it says who sees what, such as the part [*Who sees what*](https://mycyi1994-hash.github.io/BinanceHACK/#who)
+- **Privacy Policy**: an address where it says who sees what, such as the part [*Who sees what*](https://mycyi1994-hash.github.io/BinanceHACK/#keeps)
   of the web page. Otherwise Telegram shows a text of its own, and that one speaks of statistics that this bot does not keep.
 - **Description Picture**: what people see before they press Start. `miniapp/public/hello-en.jpg` fits.
 

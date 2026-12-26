@@ -2,7 +2,7 @@
 // wrong then must not come back.
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { claim } from '../miniapp/src/marks.js';
+import { slogan } from '../miniapp/src/marks.js';
 import { page } from '../site/src/page.js';
 
 const at = (path: string) => new URL(`../${path}`, import.meta.url);
@@ -24,8 +24,8 @@ describe('what speaks by itself', () => {
 });
 
 describe('what is read out of the page', () => {
-  it('is the claim in one breath, although a word of it is struck out', () => {
-    expect(claim('Not <span class="mine secret">who</span><br>made it.')).toBe('<h1 aria-label="Not who made it.">Not <span class="mine secret">who</span><br>made it.</h1>');
+  it('is the slogan in one breath, although a word of it is struck out', () => {
+    expect(slogan('Not <span class="mine secret">who</span><br>made it.')).toBe('<h1 aria-label="Not who made it.">Not <span class="mine secret">who</span><br>made it.</h1>');
     expect(page('ko', { on: false, link: '' })).toContain('<h1 aria-label="거래는 보여도, 누군지는 안 보입니다.">');
   });
 

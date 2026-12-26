@@ -2,6 +2,7 @@
 // name of whoever signed the address, so a link alone must not be enough. And what becomes of the
 // sign-in that Telegram adds to the address when it opens the phone's browser instead.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { linkTo } from '../src/core/links.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -106,6 +107,14 @@ describe('a page that Telegram has opened in the phone’s browser', () => {
     expect(page.login).toBe(LOGIN);
     expect(page.address()).toBe('/?screen=trade&practice=1');
     expect((await arrive(`?${LOGIN}`)).address()).toBe('/');
+  });
+
+  it('is whole behind every link that the bot can write: none of its own fields is taken for one of Telegram’s', async () => {
+    const own = [{}, { place: 'eye' as const }, { order: 'a1' }, { offer: { plan: 'p1' } }, { offer: { buy: 'PEPE', amount: 10 } }, { offer: { sell: 'PEPE', share: 50 } }];
+    for (const link of own.flatMap((x) => [linkTo(x), linkTo({ ...x, practice: true })])) {
+      const page = await arrive(`${link || '?'}${link && '&'}${LOGIN}`);
+      expect([page.login, page.address()], link).toEqual([LOGIN, `/${link}`]);
+    }
   });
 
   it('still knows it when it is loaded again, and not once it was refused', async () => {

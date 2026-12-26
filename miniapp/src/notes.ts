@@ -1,8 +1,9 @@
 // What this phone remembers about its own transactions beyond what the chain can give back: whether
 // money came from an ordinary address, what the fee was, how many seconds it took. Kept in this
 // browser only. Losing it costs nothing but those details.
-import type { Leg } from '../../src/core/config';
+import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import type { Step } from '../../src/core/trail';
+import { now } from './clock';
 import { memory } from './memory';
 
 const KEY = 'notes-v1';
@@ -59,6 +60,12 @@ export function inPublic(past: Step[]): PublicStep[] {
     // Money that another account on this phone has sent here was noted as a hidden payment.
     return { ...rest, ...paid, ...(s.kind !== 'trade' && { open: n.kind !== 'hidden' }) };
   }) as PublicStep[];
+}
+
+/** What was spent on buys since midnight, without the fees: so the bot counts it as well. */
+export function spentToday(past: Step[]): number {
+  const midnight = new Date(now()).setHours(0, 0, 0, 0);
+  return inPublic(past).reduce((sum, s) => (s.kind === 'trade' && s.at >= midnight && s.paid?.symbol === CASH_SYMBOL ? sum + s.paid.amount : sum), 0);
 }
 
 /** Where money was sent from this phone, the latest first, each place once with its last time. Older notes have hidden accounts only in short, and nothing can be sent there. */

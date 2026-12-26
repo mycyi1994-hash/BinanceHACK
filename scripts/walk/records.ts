@@ -7,14 +7,15 @@
 // that are there, not spent, and in no other request. So a wallet that offers the same money twice
 // or loses some on the way fails here too, and not only with real money.
 import { KeyPair, TransferBuilder, calculateLabelRef, decodePayAddress } from '@anomaorg/anoma-app-sdk';
-import type { EncodedResource } from '@anomaorg/arm-bindings';
+import { type EncodedResource, Resource } from '@anomaorg/arm-bindings';
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { toChainConfig } from '../../src/core/account.js';
 import { AnomaPayIndexer } from '../../src/core/anomapay.js';
 import { type Account, type ReadKeys, loadSettled } from '../../src/core/balance.js';
+import { addedUp } from '../../src/core/company.js';
 import { type TokenInfo, SNAPSHOT, chainOf, numberOf, toUnits, tokenCalled } from '../../src/core/config.js';
-import { type Step, addedUp } from '../../src/core/trail.js';
+import type { Step } from '../../src/core/trail.js';
 import { fromWire, markOf, publicKey } from './judge.js';
 import { sealed } from './seal.js';
 
@@ -38,6 +39,10 @@ interface Kept {
   /** What only its owner can read there. */
   token: Hex;
   quantity: bigint;
+  /** What the main contract has written down when it was made. */
+  mark: string;
+  /** Somebody has only written it there, with a program of their own: no money has ever stood behind it. */
+  invented?: boolean;
 }
 export interface Request {
   id: string;
@@ -127,14 +132,30 @@ export class HiddenRecords {
       const said = await this.says(new URL(String(url)).pathname, new Headers(init?.headers).get('x-discovery-key'), init?.body && JSON.parse(String(init.body)));
       return new Response(JSON.stringify(said ?? {}), { status: said ? 200 : 401 });
     };
-    const account = await loadSettled(new AnomaPayIndexer(undefined, asked), keys, chain, now);
+    const account = await loadSettled(new AnomaPayIndexer(undefined, asked), keys, chain, now, { marksOf: async (hash) => new Set(this.made(hash)) });
     if (!account) throw new Error('The account stands there only in half');
     return { ...account, steps: [...before, ...account.steps.filter((s) => s.hash !== START)] };
   }
 
+  /** The marks of what a transaction has made. That of an invented record is not the one of what is written in it. */
+  made(hash: string): string[] {
+    const there = this.kept.filter((r) => r.made.hash === hash);
+    return there.map((r) => (r.invented ? 'f'.repeat(64) : r.mark));
+  }
+
+  /** Somebody writes a record for this account that reads like money. */
+  async invent(payAddress: string, symbol: string, amount: string, at: number): Promise<void> {
+    const { client } = await ready();
+    const { address, decimals } = tokenCalled(chain, symbol)!;
+    const to = decodePayAddress(payAddress);
+    const r = client.createTransferResource({ forwarderAddress, quantity: toUnits(amount, decimals), receiverPublicKeys: to, token: address as Hex });
+    this.write(r.encode(), address as Hex, bytesToHex(to.discoveryPublicKey), to.encryptionPublicKey, { hash: `0x${'e'.repeat(64)}`, at: Math.floor(at / 1000) });
+    this.kept.at(-1)!.invented = true;
+  }
+
   /** How much of a coin all accounts here have together: what their records hold, or what they say they have come to, if that is more. */
   sumOf({ address, decimals, symbol }: TokenInfo): number {
-    const mine = this.kept.filter((r) => r.token.toLowerCase() === address.toLowerCase() && !this.used.has(r.name));
+    const mine = this.kept.filter((r) => r.token.toLowerCase() === address.toLowerCase() && !r.invented && !this.used.has(r.name));
     return Math.max(numberOf(mine.reduce((n, r) => n + r.quantity, 0n), { decimals }), addedUp(this.before)(symbol));
   }
 
@@ -149,7 +170,7 @@ export class HiddenRecords {
     if ([...sums.values()].some((n) => n !== 0n)) return 'the request does not add up';
     const inUse = new Set(open.flatMap((o) => usedBy(o.body).map((r) => nameOf(r.resource))));
     for (const name of usedBy(body).map((r) => nameOf(r.resource))) {
-      if (!this.kept.some((k) => k.name === name)) return 'a record is used that does not exist';
+      if (!this.kept.some((k) => k.name === name && !k.invented)) return 'a record is used that does not exist';
       if (this.used.has(name)) return 'a record is used that was spent before';
       if (inUse.has(name)) return 'a record is used that is in another request already';
     }
@@ -179,6 +200,6 @@ export class HiddenRecords {
   private write(r: EncodedResource, token: Hex, finder: Hex, to: Uint8Array, made: Moment): void {
     const fits = (forwarder: Hex) => Buffer.from(calculateLabelRef(forwarder, token).toBytes()).toString('base64') === r.labelRef;
     const written = sealed(r, { forwarder: fits(NEXT_FORWARDER) ? NEXT_FORWARDER : forwarderAddress, token }, to);
-    this.kept.push({ name: nameOf(r), finder, written, made, token, quantity: BigInt(r.quantity) });
+    this.kept.push({ name: nameOf(r), finder, written, made, token, quantity: BigInt(r.quantity), mark: Resource.decode(r).commitment().toHex() });
   }
 }

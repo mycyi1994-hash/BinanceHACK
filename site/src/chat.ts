@@ -2,9 +2,10 @@
 // runs, here in the visitor's browser, with pretend money and live prices. Nothing is sent to a
 // server of ours, and everything is forgotten when the page is closed.
 import { bound, esc, icon } from '../../miniapp/src/marks';
-import { newsFor } from '../../src/bot/covers';
+import { coveredFor } from '../../src/bot/covers';
 import { type Button, Engine, type Reply } from '../../src/bot/engine';
 import { sameAgain } from '../../src/bot/ordering';
+import { press } from '../../src/bot/presses.js';
 import { type Order, Records } from '../../src/bot/records';
 import { coinLabel, coinOf } from '../../src/core/coins';
 import type { CrowdReader } from '../../src/core/crowd';
@@ -77,10 +78,10 @@ class Prices implements PriceSource {
   }
 }
 
-/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. `read`: what the bot has found out about a sale. `week`: the bot warns, because the money has only just come in. */
-type Next = 'order' | 'week' | 'approve' | 'need' | 'sell' | 'read' | 'others' | 'fall' | 'look';
+/** What is worth doing next, in the order in which it is worth doing. `need`: an order that a wished-for fall waits for. `read`: what the bot has found out about a sale. `weeks`: the bot warns, because the money has only just come in. */
+type Next = 'order' | 'weeks' | 'approve' | 'need' | 'sell' | 'read' | 'others' | 'fall' | 'look';
 /** What is told stands further up: in the last message, or above the chat. */
-const UP = new Set<Next>(['week', 'approve', 'need', 'sell', 'read', 'others']);
+const UP = new Set<Next>(['weeks', 'approve', 'need', 'sell', 'read', 'others']);
 
 export class Chat {
   private store: Records;
@@ -102,8 +103,8 @@ export class Chat {
   private warned = false;
   /** They have seen this chat the way others see it. */
   private looked: boolean;
-  /** The last card offers to let a week pass. */
-  private early = false;
+  /** What the button says with which the last card offers to let some weeks pass. */
+  private early?: string;
   /** They asked for a fall before they had anything that could fall. */
   private wished: boolean;
   /** What the line above the chips says, and what it says no more: whoever did something else than that knows their way. */
@@ -228,7 +229,7 @@ export class Chat {
     if (this.over || !said.length) return;
     const put = this.steady(() => said.map(({ reply, told }) => {
       // As on a real phone: nobody has asked for this, so it comes covered.
-      const { text, explains } = newsFor(this.store.user(ME), reply.text);
+      const { text, explains } = coveredFor(this.store.user(ME), reply.text);
       if (explains) this.store.update(ME, (u) => (u.coverTold = true));
       const el = this.put({ ...reply, text });
       told();
@@ -330,7 +331,7 @@ export class Chat {
     el.dataset.id = instead?.dataset.id ?? String(++this.last);
     if (reply.card) {
       this.store.updateOrder(reply.card, (o) => (o.messageId = Number(el.dataset.id)));
-      this.early = !!reply.buttons?.flat().some((b) => b.data === `week:${reply.card}`);
+      this.early = reply.buttons?.flat().find((b) => b.data === press.weeksLater(reply.card))?.text;
     }
     const text = document.createElement('div');
     text.className = 'm bot';
@@ -344,7 +345,7 @@ export class Chat {
     return el;
   }
 
-  private keys(rows: Button[][], el: HTMLElement): HTMLElement {
+  private keys(rows: ReadonlyArray<readonly Button[]>, el: HTMLElement): HTMLElement {
     const box = document.createElement('div');
     box.className = 'keys';
     for (const row of rows) {
@@ -408,7 +409,7 @@ export class Chat {
   private step(): Next {
     const order = this.open().at(-1);
     // Of a sale the bot has more to say than of a purchase: it knows what was bought before.
-    if (order) return this.wished ? 'need' : order.side === 'sell' ? 'read' : this.early ? 'week' : 'approve';
+    if (order) return this.wished ? 'need' : order.side === 'sell' ? 'read' : this.early ? 'weeks' : 'approve';
     if (!lastTrade(this.book?.trail ?? [])) return 'order';
     // The coin has fallen, and the bot has asked whether to sell it.
     if (this.pushed && this.book?.positions.some((p) => p.alerted)) return 'sell';
@@ -423,7 +424,7 @@ export class Chat {
     if (acted && next === this.next) this.enough = next;
     this.next = next;
     const says = next === this.enough ? undefined : next;
-    const line = says ? `<span class="t">${bound(w.guide[says])}</span>` : '';
+    const line = says ? `<span class="t">${bound(says === 'weeks' ? w.guide.weeks(this.early!) : w.guide[says])}</span>` : '';
     guide.innerHTML = says === 'look' ? `<a href="#seen">${line}${icon('down', 17)}</a>` : says && UP.has(says) ? line + icon('up', 17) : line;
 
     const chip = (text: string, act: () => void, kind = '') => {

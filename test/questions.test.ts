@@ -10,10 +10,11 @@ import { WORDS } from '../src/bot/texts.js';
 import { seedToWords } from '../src/core/backup.js';
 import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import { textOf } from '../src/core/html.js';
+import { parseIntent } from '../src/core/intent.js';
 import { DexScreenerPrices } from '../src/core/market.js';
-import { type Intent, type Question, parseIntent } from '../src/core/orders.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { TOPICS, type Topic } from '../src/core/questions.js';
+import type { Intent, Question } from '../src/core/wishes.js';
 import { refusedBy } from './telegram-rules.js';
 
 const chain = chainOf(SNAPSHOT);

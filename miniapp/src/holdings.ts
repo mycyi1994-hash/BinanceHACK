@@ -22,12 +22,11 @@ export interface Holding extends Quoted {
 /** Whether it can be sold, or more of it bought. A coin that AnomaPay does not trade right now can only be kept or sent. */
 export const isTraded = ({ symbol, token }: Quoted): boolean => symbol !== CASH_SYMBOL && token.swapProviders.length > 0;
 
-/** The coins on offer whose price has moved most in 24 hours, up or down. */
-export const moversOf = (chain: ChainSettings, market: Record<string, Market>, most: number): Quoted[] =>
+/** The coins on offer, those first whose price has moved most in 24 hours, up or down. */
+export const moversOf = (chain: ChainSettings, market: Record<string, Market>): Quoted[] =>
   tradableTokens(chain)
     .flatMap((token) => (token.symbol !== CASH_SYMBOL && market[token.symbol]?.day !== undefined ? [{ symbol: token.symbol, token, ...market[token.symbol] }] : []))
-    .sort((a, b) => Math.abs(b.day!) - Math.abs(a.day!))
-    .slice(0, most);
+    .sort((a, b) => Math.abs(b.day!) - Math.abs(a.day!));
 
 /** What so much of a coin has cost, the fee for buying it included. Nothing where that is not known for certain. */
 export function costOf({ costs, owned }: Pick<Balances, 'owned' | 'costs'>, token: TokenInfo, much: number): number | undefined {

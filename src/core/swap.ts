@@ -55,14 +55,15 @@ export function quoteExpiresAt({ expiry }: SwapQuote): number | undefined {
 }
 
 /**
- * Whether a quote received at `receivedAt` can still be signed and sent. AnomaPay needs a while
- * to prove and submit, so a quote about to run out is fetched again first. The official app
- * refreshes a price when it has 5 seconds left; this is stricter (15 seconds, and never older
- * than 25 seconds).
+ * A price has to hold until the trade is on the chain. AnomaPay has needed up to 35 seconds to prove
+ * and send one, and turns down what cannot last that long. Before that lie a question for the fee
+ * and a word with the bot, for which 10 more are left.
  */
+const HOLDS_MS = 45_000;
+/** Whether a quote received at `receivedAt` can still be signed and sent. One that is about to run out, or older than 25 seconds, is fetched again first. */
 export function quoteIsFresh(quote: SwapQuote, receivedAt: number, now = Date.now()): boolean {
   const expires = quoteExpiresAt(quote);
-  return now - receivedAt <= 25_000 && (expires === undefined || expires - now >= 15_000);
+  return now - receivedAt <= 25_000 && (expires === undefined || expires - now >= HOLDS_MS);
 }
 
 const registry = (t: TokenInfo, network: string): TokenRegistry => ({ ...t, address: t.address as Hex, network, swapProviders: t.swapProviders as never });

@@ -78,8 +78,10 @@ const REASONS: Record<string, Problem> = {
   'other-account': { code: 'otherAccount' },
   'not-practising': { code: 'practiceOver' },
   'not-traded': { code: 'untraded' },
+  'not-fresh': { code: 'signedOut' },
   'wrong-code': { code: 'wrongDigits' },
   'no-code': { code: 'digitsOver' },
+  'not-told': { code: 'digitsLost' },
 };
 
 /** Why there was no yes, as something a person can act on. */

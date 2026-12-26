@@ -17,6 +17,8 @@ export const DEFAULT_RULES: Rules = { maxPerTrade: 100, maxPerDay: 300, stopLoss
 /** What the chat and the phone offer to choose from. "No limit" and "off" come on top. */
 export const RULE_CHOICES: Record<keyof Rules, number[]> = { maxPerTrade: [30, 50, 100, 300], maxPerDay: [100, 300, 500, 1000], stopLossPct: [5, 10, 20, 30], takeProfitPct: [20, 50, 100, 200] };
 
+export const isRuleName = (x: string | undefined): x is keyof Rules => x !== undefined && Object.hasOwn(RULE_CHOICES, x);
+
 /** Whether this can be set: a limit that exists, and a sensible number for it or none at all. No coin falls by more than all of it. */
 export const isRule = (rule: string, value: unknown): rule is keyof Rules =>
   Object.hasOwn(RULE_CHOICES, rule) && (value === null || (typeof value === 'number' && value > 0 && (rule === 'stopLossPct' ? value < 100 : value <= 1_000_000)));
@@ -65,7 +67,7 @@ const HAIR = 1e-9;
 const CRUMB = 0.05;
 
 /** Holdings whose value reached the stop line or the profit line and that were not told yet. */
-export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): LineHit[] {
+export function lineHits(rules: Rules, positions: readonly Position[], priceOf: (symbol: string) => number | undefined): LineHit[] {
   const hits: LineHit[] = [];
   for (const p of positions) {
     const price = priceOf(p.symbol);
@@ -83,7 +85,7 @@ export function lineHits(rules: Rules, positions: Position[], priceOf: (symbol: 
  * Lines that were told and may be told again: the holding has come halfway back to what it cost.
  * Without this the bot would warn once and then stay silent through every later fall.
  */
-export function recovered(rules: Rules, positions: Position[], priceOf: (symbol: string) => number | undefined): Array<{ symbol: string; line: LineHit['line'] }> {
+export function recovered(rules: Rules, positions: readonly Position[], priceOf: (symbol: string) => number | undefined): Array<{ symbol: string; line: LineHit['line'] }> {
   return positions.flatMap((p): Array<{ symbol: string; line: LineHit['line'] }> => {
     const price = priceOf(p.symbol);
     if (price === undefined || p.cost <= 0) return [];
@@ -98,7 +100,7 @@ export function recovered(rules: Rules, positions: Position[], priceOf: (symbol:
  * Updates a holding after a buy (adds amount and cost) or a sell (removes the same share of both). A
  * cost of NaN stands for one that nobody knows. It stays unknown until none of the holding is left.
  */
-export function applyFill(positions: Position[], fill: { side: 'buy' | 'sell'; symbol: string; amount: number; cash: number }): Position[] {
+export function applyFill(positions: readonly Position[], fill: { side: 'buy' | 'sell'; symbol: string; amount: number; cash: number }): Position[] {
   const rest = positions.filter((p) => p.symbol !== fill.symbol);
   const cur = positions.find((p) => p.symbol === fill.symbol) ?? { symbol: fill.symbol, amount: 0, cost: 0 };
   if (fill.side === 'buy') {

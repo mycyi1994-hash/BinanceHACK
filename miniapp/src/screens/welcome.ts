@@ -1,17 +1,18 @@
 // The first screens: what this is, opening an account, and what to say when a key that should be
 // on this phone cannot be had right now.
 import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../../src/core/format';
-import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show } from '../nav';
+import { botWatches, linkQuietly, needsDigits, notWatched, setWordsChecked } from '../link';
+import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show, toast } from '../nav';
 import { layable, twice } from '../pair';
-import { botWatches, linkQuietly, needsDigits, newAccount, notWatched, setLang, setWordsChecked, stopPractising, turnedAway, wakeAccount } from '../session';
+import { newAccount, setLang, stopPractising, turnedAway, wakeAccount } from '../session';
 import { state, t } from '../state';
-import { closeApp, inBrowserTelegram, inTelegram, telegramUser, withBot } from '../telegram';
+import { closeApp, inTelegram, telegramUser, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { claim, esc, group, icon, kv, logo, open, pill, remark, sentences, steps, topRow } from '../ui';
+import { esc, facts, group, icon, kv, logo, open, pill, remark, sentences, slogan, topRow } from '../ui';
 import { restore, words } from './backup';
-import { home, startWith, toPractice } from './home';
 import { type Way, message } from './message';
 import { askToWatch, toWatching, typeDigits, unwatchedNote } from './watching';
+import { came, card, goHome, hasReal, toPractice } from './ways';
 
 /** Where somebody without an open account begins. What is known about a missing key comes first. */
 export function welcome(): void {
@@ -26,14 +27,34 @@ export function welcome(): void {
   first();
 }
 
-/** They come by the button that opens a real account. So that is what the large button does. */
-let forReal = false;
-export const startForReal = () => void (forReal = true);
+
+/** One of the two buttons that open an account, on either of these screens. */
+function opens(page: Page): void {
+  page.on('words', () => go(restore()));
+  page.on('open', async () => {
+    if (!(await turnedAway())) return openNew(page);
+    if (!page.live) return;
+    const w = t().welcome;
+    const s = sheet(`<h2>${t().home.blocked}</h2><p class="sub">${w.blockedSub}</p><div class="foot">${pill('try', w.tryIt)}${pill('anyway', w.anyway, 'bare')}</div>`, t().home.blocked);
+    s.on('try', () => toPractice(page));
+    s.on('anyway', () => openNew(page));
+  });
+}
+
+const legal = () => `<p class="said center tiny">${t().unofficial}</p>`;
+/** They have decided already, so this is not said what it is once more, but what an account takes and who can do what with it. */
+function forAnAccount(): void {
+  const w = t().welcome;
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.open}</h1>
+    ${facts([['check', w.asks], ['key', w.keyHere], ...(withBot ? [['eye', w.openNote[needsDigits ? 'page' : 'inside']] as const] : [])])}
+    <div class="foot">${pill('open', w.open)}${pill('words', w.haveWords, 'bare')}${legal()}</div>`);
+  opens(page);
+}
 
 function first(): void {
   const w = t().welcome;
-  // A bot that was started for practice only has no real accounts.
-  const real = state.me?.mode !== 'practice';
+  const real = hasReal();
+  if (real && came.forReal) return forAnAccount();
   // The same trade twice. The address lies in the open for a moment, and then the glass goes over it.
   const [p, r] = [t().paper, t().receipt];
   const rows: Array<[string, string]> = [[p.paid, EXAMPLE_TRADE.paid], [p.got, EXAMPLE_TRADE.got]];
@@ -42,24 +63,17 @@ function first(): void {
     { head: [p.cap, p.anyone], rows, who: `<span class="cover open num" role="img" aria-label="${p.hidden}">${address}</span>`, name: r.here },
     { head: [r.asOrdinary, p.anyone], rows, who: open(address), name: r.ordinary },
   ]);
-  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="lang" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
-    ${claim(w.head, 'slogan')}<p class="sub">${sentences(w.sub)}</p>
+  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="topword" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
+    ${slogan(w.head, 'slogan')}<p class="sub">${sentences(w.sub)}</p>
     <div class="hero">${both}</div>
-    <div class="foot">${real && forReal ? pill('open', w.open) + openNote() + pill('try', w.tryIt, 'soft') : pill('try', w.tryIt) + (real ? pill('open', w.open, 'soft') + openNote() : '')}${real ? pill('words', w.haveWords, 'bare') : ''}<p class="said center tiny">${t().unofficial}</p></div>`, 'welcome');
+    <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() + pill('words', w.haveWords, 'bare') : ''}${legal()}</div>`, 'welcome');
   page.on('lang', () => {
     setLang(state.lang === 'ko' ? 'en' : 'ko');
     redraw();
   });
   layable(page);
   page.on('try', () => toPractice(page));
-  page.on('words', () => go(restore()));
-  page.on('open', async () => {
-    if (!(await turnedAway())) return openNew(page);
-    if (!page.live) return;
-    const s = sheet(`<h2>${t().home.blocked}</h2><p class="sub">${w.blockedSub}</p><div class="foot">${pill('try', w.tryIt)}${pill('anyway', w.anyway, 'bare')}</div>`, t().home.blocked);
-    s.on('try', () => toPractice(page));
-    s.on('anyway', () => openNew(page));
-  });
+  opens(page);
 }
 
 /** What the bot gets when a new account is opened. It stands where the account is opened, so nobody hears it afterwards. */
@@ -86,28 +100,28 @@ export function opened(how: How, bot?: 'watch' | 'instead'): void {
   if (how === 'typed') setWordsChecked();
   stopPractising();
   // Others see nothing of it yet, and there is no way to put money in on that side.
-  startWith('mine');
-  const told = bot && state.kept !== 'browser' ? linkQuietly(bot === 'instead') : undefined;
+  card.turned = false;
+  if (bot && state.kept !== 'browser') void linkQuietly(bot === 'instead');
   const { head, headBack, headOther } = t().created;
-  const next = created(how, told);
-  restart(how !== 'new' && notWatched() ? askToWatch(undefined, how === 'other' ? headOther : headBack) : bot && needsDigits && notWatched() ? typeDigits(bot === 'instead', next, head) : next, undefined, 'forward');
+  if (how !== 'new') {
+    const back = how === 'other' ? headOther : headBack;
+    return restart(notWatched() ? askToWatch(undefined, back) : isBack(back), undefined, 'forward');
+  }
+  // A new account is worth nothing before there is a way back to it. So that comes first.
+  if (bot && needsDigits && notWatched()) return restart(typeDigits(bot === 'instead', words(true), head), undefined, 'forward');
+  goHome(words(true), 'forward');
+  toast(`${icon('check', 18, true)} ${head}`);
 }
 
-/** What happened, and what comes next. Two of the three steps can wait. `told`: the bot is just getting to know the account. */
-const created = (how: How, told?: Promise<unknown>): Screen => () => {
+/** An account that was somewhere else is open here now. */
+const isBack = (head: string): Screen => () => {
   const w = t().created;
-  const restored = how !== 'new';
   const name = telegramUser()?.name;
-  const watched = remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`);
-  const bot = () => (botWatches() ? watched : unwatchedNote());
-  const page = show(`${topRow()}<div class="${restored ? 'word' : 'gotten'}"><span class="stampmark">${icon('check', 32, true)}</span><h1>${how === 'other' ? w.headOther : restored ? w.headBack : w.head}</h1></div>
-    ${restored ? '' : `<div class="group">${steps([{ text: w.one, sub: `${w.oneSub} ${w.kept[state.kept === 'browser' && inBrowserTelegram ? 'page' : state.kept]}`, at: 'done' }, { text: w.two, sub: w.twoSub[withBot ? 'bot' : 'phone'], at: 'now' }, { text: w.three, sub: w.threeSub, at: 'next' }])}</div>`}
-    <div id="bot" class="notices" aria-live="polite">${told ? watched : bot()}</div>
-    <div class="foot stick">${restored ? pill('home', w.home) : pill('words', w.words) + pill('home', t().later, 'bare')}</div>`, restored ? 'saying' : '');
-  void told?.then(() => page.fill('bot', bot()));
+  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, true)}</span><h1>${head}</h1></div>
+    <div class="notices">${botWatches() ? remark('eye', `${w.botSees}${name ? ` ${w.whose(esc(name))}` : ''}`) : unwatchedNote()}</div>
+    <div class="foot stick">${pill('home', w.home)}</div>`, 'saying');
   page.acts({ watch: toWatching });
-  page.on('words', () => restart(home, words(true), 'forward'));
-  page.on('home', () => restart(home, undefined, 'forward'));
+  page.on('home', () => goHome(undefined, 'forward'));
 };
 
 /** There is an account, but this phone does not have its key at hand: a new phone, or the app was installed again. */

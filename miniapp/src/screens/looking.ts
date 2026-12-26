@@ -1,9 +1,9 @@
 // For screens that need the balance: a placeholder until it is there, the reason when it cannot be
 // read, and the screen drawn anew when something comes in or goes out while it is open.
+import { type Look, lastLook, look } from '../balance-now';
 import { log } from '../log';
 import { type Page, anew, repeat, show } from '../nav';
-import { isUnsure } from '../purse';
-import { type Look, lastLook, look } from '../session';
+import { isUnsettled } from '../purse';
 import { state, t } from '../state';
 import { raw, reassure } from '../trouble';
 import { note, pill, wait } from '../ui';
@@ -15,13 +15,13 @@ const same = (a: Look, b: Look) =>
 /** Money that was just put in shows up a few seconds later, and a trade from the chat can end at any time. */
 function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {
   repeat(page, async () => {
-    const l = await look(isUnsure(shown.bal) ? 3_000 : 60_000);
+    const l = await look(isUnsettled(shown.bal) ? 3_000 : 60_000);
     if (page.live && !same(l, shown)) {
       const next = anew(() => draw(l));
       if (!next) return 1_000;
       keepUp(next, l, draw);
     }
-    return isUnsure(l.bal) ? 4_000 : 30_000;
+    return isUnsettled(l.bal) ? 4_000 : 30_000;
   });
 }
 

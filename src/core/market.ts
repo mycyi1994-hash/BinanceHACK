@@ -5,6 +5,8 @@ import type { ChainSettings, TokenInfo } from './config.js';
 import { inTime } from './patience.js';
 import type { PriceSource } from './prices.js';
 
+export const PRICE_URL = 'https://api.dexscreener.com';
+
 /** One pool, as far as it is used here. Any part of it may be missing, or be something else. */
 interface Pair {
   pairAddress?: unknown;
@@ -114,7 +116,7 @@ export class DexScreenerPrices implements PriceSource {
   /** Returns for how many of these coins there was a price. Nothing: that was no answer. */
   private async read(tokens: TokenInfo[]): Promise<number | undefined> {
     const pairs = await inTime(8_000, async (signal) => {
-      const res = await this.fetchFn(`https://api.dexscreener.com/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`, { signal });
+      const res = await this.fetchFn(`${PRICE_URL}/tokens/v1/bsc/${tokens.map((t) => t.address).join(',')}`, { signal });
       return res.ok ? ((await res.json()) as unknown) : undefined;
     });
     if (!Array.isArray(pairs)) return undefined;

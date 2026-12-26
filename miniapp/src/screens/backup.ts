@@ -1,35 +1,45 @@
 // The 24 words: showing them, checking that they were written down right, and typing them back in.
 // They are drawn only while they are on the screen, and never sent, copied or stored anywhere.
 import { finishedWordsIn, oddWord, proposed, putWord, seedToWords, wordsIn, wordsToSeed } from '../../../src/core/backup';
-import { type Screen, back, go, needsArrow, readOut, restart, show } from '../nav';
-import { openWallet, setWordsChecked } from '../session';
+import { setWordsChecked } from '../link';
+import { type Screen, back, go, needsArrow, readOut, show, toast } from '../nav';
+import { openWallet } from '../session';
 import { state, t } from '../state';
-import { buzz } from '../telegram';
+import { buzz, inBrowserTelegram } from '../telegram';
 import { closeKeyboard } from '../touch';
-import { bound, esc, fit, grow, icon, pill, remark, sentences, topRow } from '../ui';
-import { deposit } from './deposit';
-import { home } from './home';
-import { opened } from './welcome';
+import { bound, esc, fit, grow, icon, pill, remark, topRow } from '../ui';
+import { deposit, goHome, restored } from './ways';
 
-/** `first`: the next step is putting money in, so the way leads there afterwards. */
+/**
+ * One screen for all that is to be said before somebody writes them down: why, that nobody else should look on, and then
+ * how. The key can get lost with the phone, with a browser's storage, and inside Telegram with the bot, for no other can
+ * open the drawer that it lies in. `first`: nothing else can be done before this, and putting money in comes next.
+ */
 export const words = (first = false): Screen => () => {
   const w = t().backup;
+  const why = w.why[state.kept !== 'browser' ? 'telegram' : inBrowserTelegram ? 'page' : 'browser'];
   // Under the glass there is nothing: the words come into the page when somebody asks for them. No browser may translate
   // them, as many do with every page in a foreign language: whoever wrote those down would have nothing.
   const list = (known?: string[]) => `<div class="words" translate="no"><ol${known ? '' : ' aria-hidden="true"'}>${(known ?? Array<string>(24).fill('·····')).map((word, i) => `<li><i class="num">${i + 1}</i><span>${esc(word)}</span></li>`).join('')}</ol>
     ${known ? '<span class="veil off" aria-hidden="true"></span>' : `<button class="veil" data-do="show" translate="yes">${icon('eye', 30)}<span>${w.veil}</span></button>`}</div>`;
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
-    <div id="list">${list()}</div><p class="said below">${w.only}</p>
-    <div class="foot" id="foot">${pill('show', w.show)}${first ? pill('later', t().later, 'bare') : ''}</div>`);
-  const later = () => restart(home, undefined, 'forward');
+  const page = show(`${topRow({ back: needsArrow() })}<h1 id="head">${first ? w.first : w.head}</h1><p class="sub" id="say">${why}</p>
+    <div id="list">${list()}</div><p class="said below" id="only"></p>
+    <div class="foot stick" id="foot">${pill('show', w.show)}${first ? pill('later', t().later, 'bare') : ''}</div>`);
+  const later = () => goHome(undefined, 'forward');
   page.acts({
     later,
     show: () => {
       buzz('tap');
+      page.fill('head', w.how);
+      page.fill('say', w.rules);
+      page.fill('only', w.only);
       page.el('list').innerHTML = list(seedToWords(state.wallet!.seed).split(' '));
-      page.el('foot').innerHTML = bound(pill('wrote', w.wrote) + (first ? pill('later', t().later, 'bare') : ''));
+      const foot = page.el('foot');
+      foot.innerHTML = bound(pill('wrote', w.wrote) + (first ? pill('later', t().later, 'bare') : ''));
+      // Over the glass it may lie on a low screen. Over the words it may not: whoever writes them down is to see all of them.
+      foot.classList.remove('stick');
       fit(page.root.querySelector('ol')!);
-      readOut(page.root.querySelector('ol'));
+      readOut(page.el('head'));
     },
     wrote: () => go(quiz(first)),
   });
@@ -88,22 +98,17 @@ const quiz = (first: boolean): Screen => () => {
       } else if (++at < asked.length) next(() => again(how));
       else {
         setWordsChecked();
-        next(() => restart(home, right(first), 'forward'));
+        next(() => {
+          buzz('success');
+          goHome(first ? deposit : undefined, 'forward');
+          toast(`${icon('check', 18, true)} ${w.ok}`);
+        });
       }
     },
   });
   page.on('again', back);
-  page.on('skip', () => restart(home));
+  page.on('skip', () => goHome());
   again();
-};
-
-const right = (first: boolean): Screen => () => {
-  const w = t().backup;
-  buzz('success');
-  const page = show(`${topRow()}<div class="word"><span class="stampmark">${icon('check', 32, true)}</span><h1>${w.okHead}</h1><p class="sub">${sentences(w.okSub)}</p></div>
-    <div class="foot">${first ? pill('add', t().created.addMoney) + pill('home', t().created.home, 'bare') : pill('home', t().done)}</div>`, 'saying');
-  page.on('home', () => restart(home));
-  page.on('add', () => restart(home, deposit, 'forward'));
 };
 
 /**
@@ -167,7 +172,7 @@ export function restore(): Screen {
       }
       await openWallet(seed);
       typed = '';
-      if (page.live) opened('typed');
+      if (page.live) await restored();
     });
   };
 }

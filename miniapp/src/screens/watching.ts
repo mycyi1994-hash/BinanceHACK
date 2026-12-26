@@ -1,15 +1,15 @@
 // Which account the bot watches. Its view-only keys show everything that ever happens in it, to the
 // bot and to whoever that Telegram account belongs to. So the screens here say whose it is, and ask.
 import { shortAddress } from '../../../src/core/format';
+import { askForDigits, leaveUnlinked, linkBot, needsDigits, notWatched, otherWatched } from '../link';
 import { log } from '../log';
-import { type Screen, back, go, hasBelow, needsArrow, restart, show, toast, turnInto } from '../nav';
-import { askForDigits, leaveUnlinked, linkBot, needsDigits, notWatched, otherWatched } from '../session';
+import { type Screen, back, go, hasBelow, needsArrow, show, toast, turnInto } from '../nav';
 import { state, t } from '../state';
 import { buzz, telegramUser } from '../telegram';
 import { explain, isTrouble, raw } from '../trouble';
 import { esc, facts, group, icon, kv, note, pill, remark, sentences, topRow } from '../ui';
 import { restore } from './backup';
-import { home } from './home';
+import { goHome } from './ways';
 
 /** Whose Telegram this is. Where Telegram does not keep the key, the page may also have been opened by somebody else's link. */
 const whose = (): string => {
@@ -20,7 +20,7 @@ const whose = (): string => {
 };
 
 /** On to where the person was going, or back to where they came from. */
-const goOn = (next?: Screen) => (next ? turnInto(next) : hasBelow() ? back() : restart(home, undefined, 'forward'));
+const goOn = (next?: Screen) => (next ? turnInto(next) : hasBelow() ? back() : goHome(undefined, 'forward'));
 
 /** One line that leads to the question. Nothing when the bot watches this account, or when the person does not want that. */
 export const unwatchedNote = (): string => (notWatched() ? note('eye', otherWatched() ? t().known.botHead : t().home.unlinked, { sub: t().home.unlinkedSub, act: 'watch' }) : '');
@@ -31,11 +31,10 @@ export const chooseAccount = (next?: Screen): Screen => () => {
   const theirs = otherWatched();
   if (!theirs) return goOn(next);
   const w = t().known;
-  // What each choice means stands with the account it is about.
-  const one = (name: string, address: string, means: string) => `<div class="which">${kv(name, shortAddress(address))}<p class="said">${means}</p></div>`;
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.botHead}</h1><p class="sub">${w.botSub}</p>
-    <div class="stack">${group([one(w.theirs, theirs, w.theirsSub), one(w.mine, state.wallet!.payAddress, w.mineSub)])}${whose()}</div>
-    <div class="foot">${pill('restore', w.restore)}${pill('use', w.use, 'soft')}</div>`);
+  // The account itself is the button, and below it stands what the choice means.
+  const one = (id: string, name: string, address: string, means: string) => `<button id="${id}" class="row"><span><b>${name}</b><small class="num">${shortAddress(address)}</small><small>${means}</small></span>${icon('chev', 18)}</button>`;
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.which}</h1>
+    <div class="stack">${group([one('restore', w.theirs, theirs, w.theirsSub), one('use', w.mine, state.wallet!.payAddress, w.mineSub)])}${whose()}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
     if (needsDigits) return turnInto(typeDigits(true, next));
@@ -110,8 +109,8 @@ export const askToWatch = (next?: Screen, just?: string): Screen => () => {
   const w = t().known;
   const theirs = otherWatched();
   const page = show(`${topRow({ back: needsArrow() })}${after(just, w.askHead)}
-    ${facts([['bell', w.tells, w.tellsSub], ['eye', w.sees, w.seesSub], ['lock', w.never, w.neverSub]])}
-    <div class="stack">${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), theirs ? kv(w.theirs, shortAddress(theirs)) : ''])}${theirs ? `<p class="said">${w.askInstead}</p>` : ''}${whose()}</div>
+    ${facts([['bell', w.tells], ['eye', w.sees], ['lock', w.never]])}
+    <div class="stack">${theirs ? `${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), kv(w.theirs, shortAddress(theirs))])}<p class="said">${w.askInstead}</p>` : ''}${whose()}</div>
     <div class="foot">${pill('yes', w.yes)}${pill('no', w.no, 'bare')}</div>`);
   page.on('yes', async () => {
     // Both accounts stand on this screen, and what happens to the other one.

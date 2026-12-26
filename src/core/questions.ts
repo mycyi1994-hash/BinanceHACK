@@ -1,5 +1,5 @@
 // Questions, as people type them into a chat: "fees?", "is this official?", "수수료 얼마야".
-// orders.ts asks here only for sentences that are no order and name no screen, and for those that
+// intent.ts asks here only for sentences that are no order and name no screen, and for those that
 // name a trade without wanting one. No word that stands here changes what an order means.
 import { listed } from './backup.js';
 

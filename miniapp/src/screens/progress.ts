@@ -3,24 +3,23 @@
 import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { SHARED } from '../../../src/core/shared-words';
 import { ago } from '../clock';
-import { dealOf, failedOf, givenOf, isUnclear, mayRepeat } from '../closing';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
-import { type Screen, repeat, restart, show, toast, turnInto } from '../nav';
+import { type Screen, go, repeat, show, turnInto } from '../nav';
 import { seenOf } from '../pair';
-import type { Stage } from '../purse';
 import { state, t } from '../state';
+import { dealOf, failedOf, givenOf, isUnclear, mayRepeat } from '../step-words';
 import { withBot } from '../telegram';
 import { aftermath, priceGone } from '../trouble';
 import { coin, disc, dotted, leg, note, pill, remark, sentences, topRow } from '../ui';
-import { home } from './home';
 import { message, toAccount, toChat } from './message';
-import { over } from './order';
+import { over } from './order-over';
 import { publicPage, receipt } from './receipt';
+import { goHome, payAgain } from './ways';
 
 /** Wherever the step stands: on its way, done, failed, or nobody knows. */
 export function outcome(): void {
   const j = job();
-  if (!j) return restart(home);
+  if (!j) return goHome();
   if (!j.end) return onItsWay(j);
   clearJob();
   // The receipt grows out of this very screen: nothing that is on both of them moves.
@@ -29,23 +28,14 @@ export function outcome(): void {
   if (scrollY) scrollTo({ top: 0, behavior: 'instant' });
 }
 
-/** The part a stage belongs to. Any other stage is around the signature. */
-const PART: Partial<Record<Stage, 'allow' | 'proof' | 'chain'>> = {
-  allowing: 'allow', 'allow-seen': 'allow',
-  sending: 'proof', pending: 'proof', validating: 'proof', proofGeneration: 'proof',
-  broadcast: 'chain',
-};
-/** The parts of a step up to where it is there, and what is being done right now. */
-function nowIn(j: Job): { parts: string[]; at: number; text: string; sub: string } {
-  const w = t().progress;
-  const adds = j.what.kind === 'add';
-  const permission = j.what.kind === 'add' && j.what.permission === true;
+/** What is being done right now, in one sentence. Any stage that is not named here is around the signature. */
+function nowIn({ what, stage }: Job): string {
+  const w = t().progress.now;
+  const adds = what.kind === 'add';
   // "Checking" and signing come before and after the permission; the permission counts first.
-  const part = permission && j.stage === 'checking' ? 'allow' : (PART[j.stage] ?? 'sign');
-  // Whose deposit it is, everybody can see. What comes out of it is a hidden record, for the trades after that.
-  const text = { allow: w.allow, sign: w.signing, proof: adds ? w.wrap : w.proof, chain: w.chain }[part];
-  const parts = [...(permission ? ['allow'] : []), 'sign', 'proof', 'chain', 'there'];
-  return { parts, at: parts.indexOf(part), text, sub: part === 'allow' ? w.allowSub : (w.sub[j.stage as keyof typeof w.sub] ?? '') };
+  if (stage === 'allowing' || stage === 'allow-seen' || (stage === 'checking' && adds && what.permission)) return w.allow;
+  if (stage === 'proofGeneration') return adds ? w.wrapping : w.hiding;
+  return w[stage as keyof typeof w] ?? w.sign;
 }
 
 /** How far round the light on the coin is: nearly there at the expected time, and never quite before the end. */
@@ -73,17 +63,18 @@ function inTheMaking(j: Job): string {
 function onItsWay(j: Job): void {
   const w = t().progress;
   const page = show(`${topRow()}${inTheMaking(j)}
-    <div class="group" id="rows"></div><p id="said" class="quiet" aria-live="polite" aria-atomic="true"></p><p id="free" class="quiet" aria-live="polite" aria-atomic="true"></p>
-    <div class="foot" id="foot"></div>`);
-  let said = '';
+    <p id="stage" class="said below" aria-live="polite" aria-atomic="true"></p>
+    <div class="foot" id="foot"><div id="free" aria-live="polite" aria-atomic="true"></div><div id="way"></div></div>`);
   // An order came from the chat, so the way leads back there. Everything else began in the account.
   const way = j.order ? toChat() : toAccount();
-  const below = () => {
-    // Pretend money is there in a few seconds.
-    if (j.practice) return '';
-    if (j.told === undefined) return `<p class="said center">${sentences(w.stay)}</p>`;
-    if (!isNoted(j) && !(withBot && j.told)) return remark('alert', w.unkept, 'warn');
-    return note('bell', withBot && j.told ? w.closeChat : w.closeWeb) + pill(way.id, way.text, 'soft');
+  /** Whether one may go meanwhile, and where to. Pretend money is there in a few seconds. */
+  const below = (): [says: string, leads: string] => {
+    const said = (text: string) => `<p class="said center">${sentences(text)}</p>`;
+    if (j.practice) return ['', ''];
+    if (j.told === undefined) return [said(w.stay), ''];
+    if (!isNoted(j) && !(withBot && j.told)) return [remark('alert', w.unkept, 'warn'), ''];
+    // A bell only where somebody will ring it.
+    return [withBot && j.told ? note('bell', w.closeChat) : said(w.closeWeb), pill(way.id, way.text, 'soft')];
   };
   const draw = () => {
     if (j.end) return outcome();
@@ -92,13 +83,10 @@ function onItsWay(j: Job): void {
     page.fill('clock', j.practice ? SHARED[state.lang].shortened : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
     page.el('fill').style.setProperty('--full', lightOf(j));
     // The page above shows what is being done. In words there is only the part it is at.
-    const { parts, at, text, sub } = nowIn(j);
-    page.fill('rows', `<div class="row atstep"><span class="dots" aria-hidden="true">${parts.map((_, i) => `<i class="${i < at ? 'on' : i === at ? 'at' : ''}"></i>`).join('')}</span><span><b>${text}</b>${sub ? `<small>${sub}</small>` : ''}</span></div>`);
-    page.fill('foot', below());
-    // Whoever listens hears the part that begins, and once whether they may leave.
-    if (said !== text + sub) page.fill('said', (said.startsWith(text) ? [sub] : [text, sub]).filter(Boolean).join('. '));
-    said = text + sub;
-    page.fill('free', page.el('foot').querySelector('.said, b')?.textContent ?? '');
+    page.fill('stage', nowIn(j));
+    const [says, leads] = below();
+    page.fill('free', says);
+    page.fill('way', leads);
   };
   page.acts({ [way.id]: way.go });
   watch(page, draw);
@@ -118,16 +106,13 @@ const pending: Screen = () => {
     const { accepted, heard } = job()!;
     return sentences(!accepted ? w.cut : heard && heard !== NOT_KNOWN ? w.behind : w.sub);
   };
+  const { what } = job()!;
+  // A trade is made at a price of its own, so a second one would come on top. A payment can be made so that only one of two goes out.
+  const again = what.kind === 'send' ? [{ id: 'repeat', text: w.repeat, kind: 'soft' as const, go: () => go(payAgain(what)) }] : [];
   message({
-    head: w.head, lead: dealOf(job()!.what), sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
-    more: `<div class="notices">${remark('alert', w.warn, 'warn')}</div><p class="sub">${sentences(w.then)}</p>`,
-    ways: [
-      { id: 'ask', text: w.ask, go: async () => {
-        await askAgain();
-        if (open()) toast(w.still, true);
-      } },
-      toAccount(),
-    ],
+    head: w.head, lead: dealOf(what), sub: `<span id="known">${known()}</span>`, mark: ['wait', 'warn'],
+    more: `<div class="notices">${again.length ? remark('check', w.mayRepeat) : remark('alert', w.warn, 'warn')}</div><p class="sub">${sentences(w.then)}</p>`,
+    ways: [toAccount(), ...again],
     log: true,
     open: (page) => {
       watch(page, () => (open() ? page.fill('known', known()) : outcome()));
@@ -148,5 +133,8 @@ const failed = (j: Job): Screen => () => {
   if (last) return last();
   const retry = again && mayRepeat(j) ? [{ id: 'again', text: priceGone(error) ? t().failed.newPrice : t().retry, go: () => turnInto(again) }] : [];
   const { money, why } = aftermath(error, state.lang, j.practice);
-  message({ head: failedOf(j.what, error), lead: money, sub: why, mark: isUnclear(error) ? ['wait', 'warn'] : ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()], log: true })();
+  message({ head: failedOf(j.what, error), lead: money, sub: why, mark: isUnclear(error) ? ['wait', 'warn'] : ['x', 'bad'], ways: [...retry, order ? toChat() : toAccount()],
+    // Whoever knows why has nothing to look into.
+    log: !priceGone(error),
+  })();
 };

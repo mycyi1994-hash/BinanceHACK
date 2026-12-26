@@ -11,15 +11,15 @@ const chain = chainOf(SNAPSHOT);
 describe('what ties two steps together', () => {
   it('goes by the very numbers that the page and the chat name', () => {
     const level = (others: number | undefined, minutes: number) => timeTie(minutes, others).level;
-    expect([level(4, 600), level(5, 600)]).toEqual(['easy', 'possible']);
+    expect([level(0, 600), level(1, 600)]).toEqual(['easy', 'possible']);
     expect([level(500, 29), level(500, 30)]).toEqual(['easy', 'hard']);
-    expect([level(99, 600), level(100, 600)]).toEqual(['possible', 'hard']);
+    expect([level(9, 600), level(10, 600)]).toEqual(['possible', 'hard']);
     // Where nobody could count, it takes six hours instead of half an hour, and never gets hard.
     expect([level(undefined, 359), level(undefined, 360), level(undefined, 60_000)]).toEqual(['easy', 'possible', 'possible']);
   });
   it('says why: nobody else there, minutes apart, few others, or a crowd', () => {
-    expect(timeTie(9 * 60, 2)).toEqual({ level: 'easy', clue: 'alone', minutes: 540, others: 2 });
-    expect([timeTie(1, 0), timeTie(60, 0), timeTie(300, 30), timeTie(2880, 240), timeTie(400)].map((t) => t.clue)).toEqual(['soon', 'alone', 'few', 'crowd', 'few']);
+    expect(timeTie(9 * 60, 0)).toEqual({ level: 'easy', clue: 'alone', minutes: 540, others: 0 });
+    expect([timeTie(1, 0), timeTie(60, 0), timeTie(300, 3), timeTie(2880, 24), timeTie(400)].map((t) => t.clue)).toEqual(['soon', 'alone', 'few', 'crowd', 'few']);
   });
   it('knows a number again, also when AnomaPay’s few cents are taken off it or stand on top', () => {
     const part = (amount: number, whole: number, withFee?: boolean) => amountTie({ amount, cash: amount, withFee }, whole)?.part;

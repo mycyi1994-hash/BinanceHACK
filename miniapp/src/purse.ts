@@ -3,7 +3,7 @@
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import type { Trace } from '../../src/core/balance';
-import type { ChainSettings, TokenInfo } from '../../src/core/config';
+import type { ChainSettings, Leg, TokenInfo } from '../../src/core/config';
 import type { Step } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 
@@ -35,10 +35,12 @@ export interface SendOptions {
   accepted?: (requestId: string) => void;
   /** The fee the person saw and said yes to. Clearly more than this is not paid without asking again. */
   shownFee?: bigint;
+  /** It repeats an open payment, and is to use up records that this one has taken: their names. */
+  again?: string[];
 }
 
 /** What is there cannot all be named yet: the last step is still changing it, or the account is being read for the first time. */
-export const isUnsure = ({ settling, synced }: Balances): boolean => settling || !synced;
+export const isUnsettled = ({ settling, synced }: Balances): boolean => settling || !synced;
 /** There is as much of it, but the last step still ties it up: it will be free by itself. */
 export const isTied = ({ settling, torn, owned }: Balances, symbol: string, units: bigint): boolean => settling && (torn || (owned.get(symbol) ?? 0n) >= units);
 
@@ -55,8 +57,12 @@ export interface Balances {
   owned: Map<string, bigint>;
   /** The records that can be used now. */
   unspent: AppResource[];
+  /** Those that a step on its way has taken, as long as nobody knows that they are used up. */
+  tied?: AppResource[];
   /** Every record that is or ever was the account's, by its name. */
   own: ReadonlyMap<string, Trace>;
+  /** What somebody has written for this account so that it reads like money, though AnomaPay's contract has never made it. It is in none of the sums here. */
+  invented?: Leg[];
   /** False while AnomaPay's indexer is still catching up for this account. */
   synced: boolean;
   /** True while a transaction this phone just made is not yet in what the indexer shows. */
@@ -75,8 +81,12 @@ export interface Priced {
   fee: bigint;
   /** What stays behind when "all" is more than one request can carry. */
   rest: bigint;
+  /** So many hidden records it uses up. Pretend money has none. */
+  pieces?: number;
   /** AnomaPay named the fee only for a request signed by the account, so it already holds one that it could carry out. */
   early?: boolean;
+  /** Of a payment that repeats an open one: the records that both use up. The chain takes a record once, so only one of the two can go out. */
+  shared?: AppResource[];
 }
 
 export interface PricedSwap extends Priced {
@@ -101,6 +111,6 @@ export interface Purse {
   balances(): Promise<Balances>;
   prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap>;
   swap(sell: TokenInfo, buy: TokenInfo, sellAmount: bigint, quote: SwapQuote, unspent: AppResource[], step: Progress, options?: SendOptions): Promise<Done>;
-  prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances): Promise<Priced>;
+  prepareSend(token: TokenInfo, wanted: Wanted, to: Destination, bal: Balances, again?: string[]): Promise<Priced>;
   sendOut(token: TokenInfo, amount: bigint, to: Destination, unspent: AppResource[], step: Progress, options?: SendOptions): Promise<Done>;
 }

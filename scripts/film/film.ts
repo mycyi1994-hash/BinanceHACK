@@ -26,8 +26,8 @@ if (unknown.length) {
   process.exit(2);
 }
 
-/** The time in the story when the film begins, in Seoul. */
-const START = Date.parse('2026-12-17T18:36:00+09:00');
+/** The time in the story when the film begins, in Seoul. It ends three weeks later. */
+const START = Date.parse('2026-11-25T18:36:00+09:00');
 
 /** The page is 1440 points wide and the film 2560 pixels, so that small letters stay sharp. */
 const SCALE = draft ? 1 : 16 / 9;
@@ -49,8 +49,6 @@ async function work(number: number): Promise<void> {
     {
       now,
       browser: STILL,
-      // Every six hours, for nine days back.
-      counted: Array.from({ length: 37 }, (_, i) => 216 - 6 * i),
       // The bot is not set up to pay the first network fee for anybody.
       helper: false,
       vite: {

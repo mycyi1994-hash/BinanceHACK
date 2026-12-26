@@ -36,7 +36,7 @@ const find = (r: Reply[], label: string) => {
   return b;
 };
 
-/** `others`: so many hidden records everybody else adds in an hour, from `since` on. Without it nobody could count. */
+/** `others`: so many times an hour somebody else spends more than any trade here, from `since` on. Without it nobody could count. */
 function setup({ others, since = START, ...o }: Partial<EngineOptions> & { others?: number; since?: number } = {}) {
   let now = START;
   const prices = new MadeUpPrices();
@@ -455,6 +455,27 @@ describe('price alerts', () => {
     // One press asks again.
     expect(without.buttons![0]).toMatchObject([{ data: 'alert:c:PEPE' }]);
   });
+  it('need no account and no pretend money: a price is everybody’s to know', async () => {
+    const { engine, store, prices, press } = setup({ mode: 'live', appUrl: 'https://example.test' });
+    let r = await engine.onText(1, 'alert BNB above 1000');
+    expect(said(r)).toContain('🔶 BNB above 1,000 USDT');
+    r = await engine.onButton(1, 'pick:alert');
+    r = await press(r, 'NVIDIA');
+    await press(r, '−10%');
+    // Nothing is said of coins that somebody has bought: they have none.
+    r = await engine.onText(1, 'alerts');
+    expect([said(r).includes('🔶 BNB above 1,000 USDT'), said(r).includes('of its own accord'), find(r, 'Menu').data]).toEqual([true, false, 'menu']);
+    // Practice comes and goes. They stay, and speak.
+    await engine.onStart(1, 'practice');
+    await engine.onButton(1, 'practice:off');
+    prices.set('WBNB', 1003);
+    expect((await round(engine)).map((h) => h.reply.text).join()).toContain('BNB reached 1,000 USDT');
+    r = await engine.onButton(1, 'alerts');
+    expect(said(await press(r, '✕ NVIDIA'))).toContain('None yet');
+    expect(store.user(1).alerts).toEqual([]);
+    // Whatever moves money still wants an account.
+    for (const text of ['buy 10 pepe', 'balance', 'plans']) expect(said(await engine.onText(1, text)), text).toContain('You have no account here yet');
+  });
   it('stop at twenty', async () => {
     const { engine, practising } = setup();
     await practising();
@@ -549,7 +570,7 @@ describe('scheduled buys', () => {
     waitUntil(nine + 2 * DAY);
     expect(await round(engine)).toHaveLength(1);
     // A plan from before this was so has no such minute yet.
-    delete store.user(1).plans![0].late;
+    store.update(1, (u) => delete u.plans![0].late);
     chance = 0.5;
     waitUntil(nine + 3 * DAY);
     expect(await round(engine)).toHaveLength(1);
@@ -594,45 +615,44 @@ describe('scheduled buys', () => {
 
 describe('the stranger’s view', () => {
   it('shows what practice would have left behind, and how easily it could be put together', async () => {
-    const { engine, press, practising, tick } = setup({ others: 14, since: START - 7 * 86_400_000 });
+    const { engine, press, practising, tick } = setup({ others: 4, since: START - 7 * 86_400_000 });
     await practising();
     const eye = async () => said(await engine.onText(1, 'what others see'));
     // The pretend money has only just come in, as it would have with real money. So the first thing one sees is what the bot warns of.
-    expect(await eye()).toMatch(/<b>If you trade now, a stranger could easily link it to you\.<\/b>\nThe money went in only 1 minute ago\.[^]*<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 22, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>Practice never reaches the public record\./);
+    expect(await eye()).toMatch(/<b>If you trade 10 USDT now, a stranger could easily link it to you\.<\/b>\nThe money went in only 1 minute ago\.[^]*<b>With real money, a stranger could find<\/b>\n• <tg-time[^>]*>Dec 22, 03:00 UTC<\/tg-time> {2}an address put in 100 USDT\n\nTrader, balance: █+ \(hidden\)\n\n<i>Practice never reaches the public record\./);
     const early = await engine.onText(1, 'buy 10 pepe');
     expect(said(early)).toMatch(/\n\n👁️ If this were real money: <b>Easy to link to you\.<\/b> The money went in only 1 minute ago\.$/);
     // With pretend money nobody has to wait for that to change. It is the same order, and it takes the place of its card.
     const first = await press(early, 'Let a week pass');
     expect([first[0].edit, first[0].card === early[0].card, first[0].buttons!.flat().map((b) => b.text)]).toEqual([true, true, ['Approve', 'Cancel']]);
     expect(said(first)).toMatch(/A week has passed<\/b>, in practice only\.\n\n[^]*Buy Pepe[^]*\n\n👁️ If this were real money, put in 7 days ago: <b>Hard to link to you\.<\/b>$/);
-    expect(await eye()).toMatch(/<b>If you trade now, time and amount alone would hardly give you away\.<\/b>\nSince the money went in, other users have made about 1,176 deposits, payments and trades\.[^\n]*\n<i>A rule of thumb from 2,352 hidden records of others\. It can be wrong\.<\/i>/);
+    expect(await eye()).toMatch(/<b>If you trade 10 USDT now, time and amount alone would hardly give you away\.<\/b>\nSince the money went in, other users have put in or spent this much 67\d times\. It could be any of them\.\n<i>This is a rule of thumb and can be wrong\.<\/i>/);
     await press(first, 'Approve');
     // The answer first, then what stands in the record, the newest on top.
-    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users made about 1,176 [^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
+    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users put in or spent this much 67\d times\.[^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
 
     // What is added later counts from then on.
     await engine.onButton(1, 'practice:top');
     tick(3 * 60_000);
     const second = await engine.onText(1, 'buy 10 pepe');
     expect(said(second)).toContain('👁️ If this were real money: <b>Easy to link to you.</b> The money went in only 3 minutes ago.');
-    // Nobody is told later about a better moment for pretend money: a week goes by at a press.
+    // Nobody is told later about a better moment for pretend money: the time goes by at a press.
     expect(second[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve', 'Let a week pass', 'Cancel']);
     await press(second, 'Approve');
     expect(await eye()).toContain('<b>A stranger could easily link your last trade to you.</b>\nIt came only 3 minutes after the money went in.');
     tick(42 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
-    // Ten records by others. The pretend trade in between is none: practice adds nothing to the chain.
-    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, other users made only about 5 deposits, payments and trades. That is not many.');
+    // Three times by others. The pretend trade in between is none: practice moves nothing on the chain.
+    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, other users put in or spent this much only 3 times.');
     expect(await eye()).toContain('To hide better');
-    expect(await eye()).toContain('A rule of thumb from 10 hidden records of others');
   });
 
   it('says after a trade what its card has said before it, whatever the amount', async () => {
     const before = { 'Easy to link': 'easily', 'It can be narrowed down': 'narrow', 'Hard to link': 'hard' } as Record<string, string>;
     for (const week of [false, true]) {
-      const { engine, store, press, practising } = setup({ others: 14, since: START - 30 * DAY });
+      const { engine, store, press, practising } = setup({ others: 0.1, since: START - 30 * DAY });
       await practising();
-      if (week) await engine.practice(1, 'week');
+      if (week) engine.practice(1, { weeks: 1 });
       const start = structuredClone(store.user(1).practice!);
       for (let n = 1; n <= 100; n++) {
         store.update(1, (u) => (u.practice = structuredClone(start)));
@@ -648,21 +668,21 @@ describe('the stranger’s view', () => {
   });
 
   it('says so when it is hard to tell, and still answers when the counter does not', async () => {
-    const { engine, press, practising, tick } = setup({ others: 5.5 });
+    const { engine, press, practising, tick } = setup({ others: 0.5 });
     await practising('ko');
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남이 보는 것'));
-    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자들의 입금, 송금, 거래가 198건쯤 있었습니다. 그중 비슷해 보이는 것만 숨는 데 도움이 됩니다.\n<i>다른 이용자들의 숨은 기록 396개로 어림짐작한');
+    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자가 이만큼 넣거나 쓴 일이 36번 있었습니다. 그중 누구일 수도 있습니다.\n<i>어림짐작한 것이라');
     expect(r).not.toContain('더 잘 숨으려면');
 
     for (const crowd of [undefined, { marks: undefined }]) {
       const broken = setup({ crowd });
       await broken.practising();
       broken.tick(3 * 86_400_000);
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>If you trade now, a stranger could narrow it down to a few people.</b>\nHow many other users have been active since the money went in is not known right now.\n<i>A rule of thumb. It can be wrong.</i>');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>If you trade 10 USDT now, a stranger could narrow it down to a few people.</b>\nHow many other users have shown since then that they have this much is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
       await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nHow many other users were active in between is not known right now.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nHow many other users had this much in between is not known right now.');
     }
   });
 
@@ -746,7 +766,7 @@ describe('looking after the bot', () => {
     const said = [...code.matchAll(/(?:\breport|\blasting|onTrouble(?:\?\.)?|\btrouble|return say|\binsist|pulse\.every)\((?:[\dA-Z_ *]+, )?'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
     expect(said.length).toBeGreaterThan(25);
     const ends = [...code.matchAll(/(?:(?:\blasting|\bover)\([^\n]*, '([A-Z][^']+)'\)|\binsist\('[^']+', '([^']+)')/g)].map((m) => m[1] ?? m[2]);
-    expect(ends).toHaveLength(7);
+    expect(ends).toHaveLength(9);
     for (const what of [...said, 'No answer from the public nodes of BNB Chain for ten minutes', 'There are answers again from Telegram', 'No price for PEPE, FLOKI for ten minutes', ...ends]) {
       const words = inKorean(what, '');
       expect(words, what).toMatch(/^[^\n]*[가-힣]/);

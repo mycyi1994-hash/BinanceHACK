@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
 import { licences } from '../scripts/licences';
 import { fileServer } from '../src/bot/files';
+import { PRICE_URL } from '../src/core/market';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../src/core/nodes';
 import { HOME_PAGE } from '../src/core/places';
 import { page } from './src/page';
@@ -14,7 +15,7 @@ const CSP = [
   "default-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  `connect-src https://api.dexscreener.com ${[...RECORD_NODES, PAST_NODE, ...ADDRESS_NODES].join(' ')}`,
+  `connect-src ${[PRICE_URL, ...RECORD_NODES, PAST_NODE, ...ADDRESS_NODES].join(' ')}`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

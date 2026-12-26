@@ -1,12 +1,17 @@
 // What the bot remembers about each person, kept in memory. The server keeps the same thing in a
 // file (see store.ts); the project's web page runs the whole bot on this alone, inside the browser.
 // Fields added after the first version are optional, so an older file still loads.
+//
+// `user` and `order` hand out what is kept itself and no copy of it. It is there to be read (`Kept`),
+// and whoever has it sees every change that `update` makes from then on. The bot relies on that: it
+// tells by `===` whether somebody is still the one it began with, and an entry of theirs still the same.
 import type { Extent } from '../core/balance.js';
 import type { Heard, Leg } from '../core/config.js';
 import { randomName } from '../core/format.js';
 import type { Lang } from '../core/lang.js';
 import { DEFAULT_RULES, type Position, type Rules } from '../core/rules.js';
 import type { Later, Plan, PriceAlert } from '../core/schedule.js';
+import { type OrderStatus, type Stand, isOnItsWay } from '../core/stages.js';
 import type { Step } from '../core/trail.js';
 import type { Reply } from './reply.js';
 
@@ -34,12 +39,7 @@ export interface Order {
   expected: string;
   /** Of a sale: what these coins had cost, if that is known. When the news of its end comes, the holding may already be gone. */
   cost?: number;
-  /**
-   * `handed`: one phone has been given it and is handing it over at this moment. `sent`: AnomaPay
-   * took it, and needs about a minute to finish. `unknown`: the phone could not learn how it
-   * ended; the chain will tell.
-   */
-  status: 'pending' | 'handed' | 'sent' | 'filled' | 'failed' | 'cancelled' | 'expired' | 'unknown';
+  status: OrderStatus;
   createdAt: number;
   expiresAt: number;
   /** Pretend money: never signed, never sent anywhere. */
@@ -48,14 +48,6 @@ export interface Order {
   messageId?: number;
   txHash?: string;
 }
-
-/**
- * `handed`: the phone is handing it over, and nobody knows yet whether it arrives. `going`:
- * AnomaPay has it. `unknown`: the phone could not learn how it ended. `lost`: it did not show up
- * in time, and the person was told so. `done` and `failed`: the phone says so. `seen`: the chain
- * has shown it, and that is the last word on it.
- */
-export type Stand = 'handed' | 'going' | 'unknown' | 'lost' | 'done' | 'failed' | 'seen';
 
 /** A real trade, payment or deposit that the bot has heard of. See under-way.ts. */
 export interface Going {
@@ -85,15 +77,15 @@ export interface Going {
 }
 
 /** Cash, holdings and the steps so far. A person has one of these for real and one for practice. */
-export interface Money {
+export interface MoneyData {
   cash: number;
-  positions: Position[];
+  positions: readonly Position[];
   /**
    * What was spent on buys lately: one sum for each quarter of an hour (`at`: when it began). The
    * person's day may begin somewhere else tomorrow, but it begins on a quarter of an hour everywhere.
    */
-  spent: Array<{ at: number; amount: number }>;
-  trail?: Step[];
+  spent: ReadonlyArray<{ at: number; amount: number }>;
+  trail?: readonly Step[];
 }
 
 /** News that does not stand in the person's chat yet. See post.ts. */
@@ -104,7 +96,7 @@ export interface Unsaid {
 }
 
 /** For the real account: cash and holdings as the bot last saw them on the chain. */
-export interface UserRecord extends Money {
+export interface UserData extends MoneyData {
   id: number;
   account?: Account;
   rules: Rules;
@@ -112,13 +104,15 @@ export interface UserRecord extends Money {
   /** The person's time zone, as their phone reports it. */
   tz?: string;
   /** Pretend money: kept after the person leaves practice, so they can come back to it. */
-  practice?: Money;
+  practice?: MoneyData;
   /** True while the chat talks about the pretend money instead of the real account. */
   practising?: boolean;
+  /** When the person last asked for that. A phone may have left practice before, and only now say so. */
+  practisingSince?: number;
   /** An account was looked after here, and the person ended that. Whichever comes next is not the first one. */
   hadAccount?: boolean;
-  alerts?: PriceAlert[];
-  plans?: Plan[];
+  alerts?: readonly PriceAlert[];
+  plans?: readonly Plan[];
   /** The person asked to be told once enough others have used AnomaPay since their deposit. A number: there are enough, and from this time on it may be said. */
   waitForCrowd?: true | number;
   /** They had been told once and asked again: this time it takes so many others that the time gives nothing away. */
@@ -143,13 +137,18 @@ export interface UserRecord extends Money {
   /** The amount waiting in the deposit address that the person was last told about. */
   waitingTold?: string;
   /** The newest trades, payments and deposits, whether still on their way or done. */
-  going?: Going[];
+  going?: readonly Going[];
   /** What has happened and could not be told yet. Oldest first. */
-  unsaid?: Unsaid[];
+  unsaid?: readonly Unsaid[];
 }
 
+/** Something that is kept, as it is handed out: to be read. */
+export type Kept<T> = T extends object ? { readonly [K in keyof T]: Kept<T[K]> } : T;
+export type UserRecord = Kept<UserData>;
+export type Money = Kept<MoneyData>;
+
 export interface Data {
-  users: Record<string, UserRecord>;
+  users: Record<string, UserData>;
   orders: Record<string, Order>;
   /** How many trades there have been. Numbers only. */
   counts?: Record<string, number>;
@@ -160,7 +159,7 @@ export interface Data {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitLonger: undefined, putOff: undefined, unsaid: undefined } satisfies Partial<UserRecord>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitLonger: undefined, putOff: undefined, unsaid: undefined } satisfies Partial<UserData>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;
@@ -194,7 +193,7 @@ export class Records {
    * person. So whatever was still under way when they asked to be forgotten does not bring them back.
    */
   meet(id: number): UserRecord {
-    const u = this.user(id);
+    const u = this.person(id);
     if (!this.has(id)) {
       this.data.users[String(id)] = u;
       this.save();
@@ -204,16 +203,25 @@ export class Records {
 
   /** What is known about a person. Of a stranger that is an empty record, and it is not kept. */
   user(id: number): UserRecord {
+    return this.person(id);
+  }
+  /** The same to be changed, for this class alone. */
+  private person(id: number): UserData {
     const known = this.has(id) ? this.data.users[String(id)] : undefined;
     return known ?? { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] };
   }
 
   /** Changes what is known about a person. Of a stranger, nothing is kept. */
-  update(id: number, change: (u: UserRecord) => void): UserRecord {
-    const u = this.user(id);
+  update(id: number, change: (u: UserData) => void): UserRecord {
+    const u = this.person(id);
     change(u);
     if (this.has(id)) this.save();
     return u;
+  }
+
+  /** The same for something that is not worth writing everything to the disk for. It is written with the next change. */
+  touch(id: number, change: (u: UserData) => void): void {
+    change(this.person(id));
   }
 
   has(id: number): boolean {
@@ -236,7 +244,7 @@ export class Records {
   /** Takes out the hidden account of a person and all that was made for it. False: not gone everywhere yet. */
   dropAccount(id: number): boolean {
     for (const o of Object.values(this.data.orders)) if (o.userId === id && !o.practice) delete this.data.orders[o.id];
-    Object.assign(this.user(id), NO_ACCOUNT, { positions: [] });
+    Object.assign(this.person(id), NO_ACCOUNT, { positions: [] });
     return this.erase();
   }
 
@@ -261,7 +269,7 @@ export class Records {
     this.save();
   }
 
-  order(id: string): Order | undefined {
+  order(id: string): Readonly<Order> | undefined {
     return Object.hasOwn(this.data.orders, id) ? this.data.orders[id] : undefined;
   }
 
@@ -282,18 +290,17 @@ export class Records {
 
   /** Whether something of this person's is on its way that the chain has not shown yet. */
   awaits(userId: number): boolean {
-    return (this.user(userId).going ?? []).some((g) => g.state === 'handed' || g.state === 'going' || g.state === 'unknown');
+    return (this.user(userId).going ?? []).some((g) => isOnItsWay(g.state));
   }
 
   /** Orders that nobody has decided on, as far as the bot knows. Oldest first. */
-  pending(userId: number): Order[] {
+  pending(userId: number): Array<Readonly<Order>> {
     return Object.values(this.data.orders).filter((o) => o.userId === userId && o.status === 'pending');
   }
 
   updateOrder(id: string, change: (o: Order) => void): void {
-    const o = this.order(id);
-    if (!o) return;
-    change(o);
+    if (!this.order(id)) return;
+    change(this.data.orders[id]!);
     this.save();
   }
 }

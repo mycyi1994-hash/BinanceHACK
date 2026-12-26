@@ -6,10 +6,12 @@ import type { Mark } from '../core/crowd.js';
 import { plain } from '../core/format.js';
 import { asTyped, nearlyAll } from '../core/hiding.js';
 import { type Lang, zoneOf } from '../core/lang.js';
-import type { Intent } from '../core/orders.js';
+import { linkTo } from '../core/links.js';
 import type { PriceSource } from '../core/prices.js';
 import { type Later, dayBegan } from '../core/schedule.js';
-import type { Money, Records, UserRecord } from './records.js';
+import type { Intent } from '../core/wishes.js';
+import { press } from './presses.js';
+import type { Money, MoneyData, Records, UserRecord } from './records.js';
 import type { Button, Reply } from './reply.js';
 import { WORDS, type Words, momentText } from './texts.js';
 
@@ -44,8 +46,6 @@ export const GAP_MS = 10 * 60_000;
 /** Longer than any day, in whatever time zone. */
 const TWO_DAYS_MS = 2 * 86_400_000;
 
-/** Which money a button is about. It stays with the button, whatever the person switches to later. */
-export const markOf = (practice: boolean): 'p' | 'r' => (practice ? 'p' : 'r');
 
 export function openDesk(o: EngineOptions) {
   const { store, sealer, chain, prices, mode } = o;
@@ -68,7 +68,7 @@ export function openDesk(o: EngineOptions) {
     const off = !tokenOf(symbol) && chain.tokens.find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
     return { text: off ? words(u).notTradable(coin(u, off.symbol).short) : words(u).oldButton, buttons: [toMenu(u)] };
   };
-  const screen = (query: string): string | undefined => (appUrl ? `${appUrl}/${query}` : undefined);
+  const screen = (what?: Parameters<typeof linkTo>[0]): string | undefined => (appUrl ? `${appUrl}/${linkTo(what)}` : undefined);
 
   /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
   const hasAccount = (u: UserRecord): boolean => mode === 'live' && Boolean(u.account?.payAddress);
@@ -90,7 +90,7 @@ export function openDesk(o: EngineOptions) {
     const since = unpricedSince(symbol, GAP_MS);
     return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : moment(u, since));
   };
-  const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: 'menu' }];
+  const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: press.menu }];
   /** The answer as long as the account was never read: nobody can say what is in it, or what others see of it. `again`: the button that asks once more. */
   const unread = (u: UserRecord, practice: boolean, again: string): Reply | undefined =>
     practice || u.syncedAt ? undefined : { text: words(u).balanceUnread, buttons: [[{ text: words(u).b.again, data: again }], toMenu(u)] };
@@ -98,8 +98,8 @@ export function openDesk(o: EngineOptions) {
    * The chat never names a deposit address: only the phone works it out from its key. So nobody can
    * slip in an address of theirs, not even somebody who has got hold of this server.
    */
-  const toDeposit = (u: UserRecord): Button => ({ text: words(u).b.add, webApp: screen('?screen=deposit') });
-  const toSend = (u: UserRecord): Button => ({ text: words(u).b.out, webApp: screen('?screen=withdraw') });
+  const toDeposit = (u: UserRecord): Button => ({ text: words(u).b.add, webApp: screen({ place: 'deposit' }) });
+  const toSend = (u: UserRecord): Button => ({ text: words(u).b.out, webApp: screen({ place: 'withdraw' }) });
 
   /**
    * A button for a trade that is known down to its amount. On the phone its last look opens at once,
@@ -107,9 +107,8 @@ export function openDesk(o: EngineOptions) {
    * order comes as a card in the chat.
    */
   function tradeButton(text: string, symbol: string, { side, amount, share }: Later, practice: boolean): Button {
-    const [query, data] = side === 'buy' ? [`buy=${encodeURIComponent(symbol)}&amount=${plain(amount!)}`, `buy:a:${symbol}:${plain(amount!)}`] : [`sell=${encodeURIComponent(symbol)}&share=${share}`, `sell:f:${symbol}:${share}`];
-    const webApp = screen(`?${query}${practice ? '&practice=1' : ''}`);
-    return webApp ? { text, webApp } : { text, data: `${data}:${markOf(practice)}` };
+    const webApp = screen({ offer: side === 'buy' ? { buy: symbol, amount: amount! } : { sell: symbol, share: share! }, practice });
+    return webApp ? { text, webApp } : { text, data: side === 'buy' ? press.buyFor(symbol, plain(amount!), practice) : press.sellShare(symbol, share!, practice) };
   }
 
   /** The buttons for a trade that the person has named before. What they left open is asked: for how much, or all or half of it. */
@@ -118,7 +117,7 @@ export function openDesk(o: EngineOptions) {
     const { side, amount, share } = later;
     const sell = (text: string, part: number) => tradeButton(text, symbol, { side, share: part }, practice);
     if (side === 'sell') return share === undefined ? [sell(b.sellAll, 100), sell(b.sellHalf, 50)] : [{ ...sell(appUrl ? b.approveOnPhone : b.sell, share), style: 'success' }];
-    if (amount === undefined) return [{ text: b.buy, data: `buy:c:${symbol}` }];
+    if (amount === undefined) return [{ text: b.buy, data: press.buy(symbol) }];
     return [{ ...tradeButton(appUrl ? b.approveOnPhone : b.buyNow, symbol, later, practice), style: 'success' }];
   }
 
@@ -142,14 +141,19 @@ export function openDesk(o: EngineOptions) {
   }
 
   /** Notes a buy made at `at`, or takes one back. Sells do not count. */
-  function countBuy(m: Money, spend: number, at = clock()): void {
+  function countBuy(m: MoneyData, spend: number, at = clock()): void {
     const quarter = at - (at % QUARTER_MS);
     const amount = (m.spent.find((s) => s.at === quarter)?.amount ?? 0) + spend;
     const others = m.spent.filter((s) => s.at !== quarter && clock() - s.at < TWO_DAYS_MS);
     m.spent = amount > 0 ? [...others, { at: quarter, amount }] : others;
   }
 
-  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  /** Whether they have this money at all: pretend money, or an account. */
+  const hasBook = (u: UserRecord, practice: boolean): boolean => (practice ? u.practice !== undefined : hasAccount(u));
+  /** The real account is watched even while the person is practising. */
+  const books = (u: UserRecord): boolean[] => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
+
+  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { type Plugin, defineConfig } from 'vite';
 import { licences } from '../scripts/licences';
 import { BACKEND_URL, INDEXER_URL } from '../src/core/anomapay';
+import { PRICE_URL } from '../src/core/market';
 import { ADDRESS_NODES, RECORD_NODES } from '../src/core/nodes';
 import { HOME_PAGE } from '../src/core/places';
 
@@ -14,7 +15,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
   "font-src 'self'",
-  `connect-src 'self' ${[BACKEND_URL, INDEXER_URL, ...ADDRESS_NODES, ...RECORD_NODES].join(' ')} https://api.dexscreener.com`,
+  `connect-src 'self' ${[BACKEND_URL, INDEXER_URL, ...ADDRESS_NODES, ...RECORD_NODES, PRICE_URL].join(' ')}`,
   "base-uri 'none'",
   "form-action 'none'",
   "object-src 'none'",

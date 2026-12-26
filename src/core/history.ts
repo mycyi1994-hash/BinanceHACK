@@ -33,10 +33,10 @@ const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-9;
  * The account's past, oldest first. In a trade, `paid` includes AnomaPay's fee: the records show
  * what left the account, not what it was split into. A step of which nobody says when it was counts as
  * one of just now: it may be too new to have a time, and of money that came in long ago it would be
- * said that it is well hidden.
+ * said that it is well hidden. `now`: on a phone, whose clock may be wrong, the right time.
  */
-export function historyOf(records: OwnRecord[]): Step[] {
-  /** `after`: the transactions whose records this one has used. */
+export function historyOf(records: OwnRecord[], now = Date.now()): Step[] {
+  /** `after`: the transactions whose records this one has used, once for each record. */
   interface Tx {
     at: number;
     tokens: Map<string, { net: number; moved: number }>;
@@ -56,10 +56,9 @@ export function historyOf(records: OwnRecord[]): Step[] {
     if (r.spent) add(r.spent, r.symbol, -r.amount, [r.made.hash]);
   }
   const steps: Step[] = [];
-  const now = Date.now();
   for (const [hash, tx] of byTx) {
     tx.at ||= now;
-    const { at, tokens } = tx;
+    const { at, tokens, after } = tx;
     const changed = [...tokens].filter(([, t]) => !nothing(t.net, t.moved));
     const largest = (sign: 1 | -1): Leg | undefined =>
       changed
@@ -69,7 +68,7 @@ export function historyOf(records: OwnRecord[]): Step[] {
     const got = largest(1);
     const paid = largest(-1);
     if (!got && !paid) continue;
-    steps.push({ kind: got && paid ? 'trade' : got ? 'in' : 'out', at, paid, got, hash, ...(paid && { withFee: true }) });
+    steps.push({ kind: got && paid ? 'trade' : got ? 'in' : 'out', at, paid, got, hash, ...(paid && { withFee: true }), ...(after.length > 1 && { pieces: after.length }) });
   }
   // The chain names whole seconds, and more than one block fits into one. What used a record comes after what made it.
   const places = new Map<string, number>();
@@ -90,7 +89,7 @@ export function historyOf(records: OwnRecord[]): Step[] {
  * What each holding cost, replayed from the past, next to the amount that should be there. Where
  * some of it came in without a trade (somebody sent it), nobody knows the cost, and it is left out.
  */
-export function costsOf(steps: Step[]): Position[] {
+export function costsOf(steps: readonly Step[]): Position[] {
   let positions: Position[] = [];
   for (const s of steps) {
     if (s.kind === 'trade' && s.paid && s.got) {
@@ -104,7 +103,7 @@ export function costsOf(steps: Step[]): Position[] {
 }
 
 /** What the coins of a sale had cost, going by everything the account did before it. Nothing for money, and nothing where it is not known for all of them. */
-export function costOfSold(before: Step[], sold: Leg): number | undefined {
+export function costOfSold(before: readonly Step[], sold: Leg): number | undefined {
   const held = costsOf(before).find((p) => p.symbol === sold.symbol);
   return held && sold.amount <= held.amount * (1 + 1e-6) ? held.cost * Math.min(1, sold.amount / held.amount) : undefined;
 }

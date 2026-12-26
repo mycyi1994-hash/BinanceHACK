@@ -477,20 +477,21 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.submitted).toHaveLength(2);
   });
 
-  it('gives its signature for a fee only to an AnomaPay that insists on it, and says so before the yes', async () => {
+  it('gives its signature for a fee only to an AnomaPay that insists on it, and only after the person has said yes to that', async () => {
     const wallet = new Wallet(newSeed());
     wallet.patience = { total: 5000, pause: 1 };
     const bal = await holding(wallet, usdt, '50');
     world.insists = true;
+    for (const _ of ['once', 'and once more']) await expect(prepareTrade(wallet, 'buy', 'PEPE', toUnits('3', 18), bal)).rejects.toMatchObject(refusal('wantsSigned'));
+    expect(world.questions.splice(0)).toEqual(['wrong signature', 'wrong signature']);
+    wallet.signFirst();
     const p = await prepareTrade(wallet, 'buy', 'PEPE', toUnits('3', 18), bal);
     expect(p.early).toBe(true);
-    expect(world.questions).toEqual(['wrong signature', 'passes']);
-    expect(diagnostics()).toContain('AnomaPay names its fee only for a request signed by the account');
     // From then on it is not asked in vain any more, and every last look says it.
     const pay = await wallet.prepareSend(usdt, toUnits('3', 18), { kind: 'wallet', address: '0x1111111111111111111111111111111111111111' }, bal);
     expect(pay).toMatchObject({ fee: toUnits('0.05', 18), early: true });
     await executeTrade(wallet, p, step);
-    expect(world.questions).toEqual(['wrong signature', ...Array(3).fill('passes')]);
+    expect(world.questions).toEqual(Array(3).fill('passes'));
     expect(world.submitted).toHaveLength(1);
   });
 
@@ -510,17 +511,82 @@ describe('the phone wallet against stand-in servers', () => {
     expect(world.questions).toEqual(Array(9).fill('wrong signature'));
   });
 
-  it('takes a no for a no when the signature was not the reason, and starts without it the next time', async () => {
+  it('shows no signature to an AnomaPay that says no for whatever reason, and with the yes to that takes its no for a no', async () => {
     const wallet = new Wallet(newSeed());
     const bal = await holding(wallet, usdt, '50');
     const look = () => wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
-    world.feeTrouble = [422, 422];
-    await expect(look()).rejects.toMatchObject({ name: 'ApiError', status: 422 });
-    world.feeTrouble = [500, 500, 500];
-    await expect(look()).rejects.toMatchObject({ name: 'ApiError', status: 500 });
-    expect(world.questions).toEqual(['wrong signature', 'passes', 'wrong signature', 'wrong signature', 'passes']);
+    world.feeTrouble = [422];
+    await expect(look()).rejects.toMatchObject(refusal('wantsSigned'));
+    // One that fell over is asked once more before that.
+    world.feeTrouble = [500, 500];
+    await expect(look()).rejects.toMatchObject(refusal('wantsSigned'));
     expect(await look()).toMatchObject({ early: false });
-    expect(world.questions.at(-1)).toBe('wrong signature');
+    expect(world.questions.splice(0)).toEqual(Array(4).fill('wrong signature'));
+    wallet.signFirst();
+    world.feeTrouble = [422];
+    await expect(look()).rejects.toMatchObject({ name: 'ApiError', status: 422 });
+    expect(world.questions).toEqual(['passes']);
+  });
+
+  describe('the same payment once more, while nobody knows what has become of the first', () => {
+    const friend = { kind: 'wallet', address: `0x${'1'.repeat(40)}` } as const;
+    const namesOf = (sent: any) => consumed(sent).filter((c: any) => !c.resource.is_ephemeral).map((c: any) => recordId({ nonce: c.resource.nonce, randSeed: c.resource.rand_seed })).sort();
+    /** Two records, of 60 and 50. The line has broken while 40 of it were handed over. */
+    async function broken() {
+      const wallet = new Wallet(newSeed());
+      wallet.patience = { total: 40, pause: 5 };
+      const pieces = [await owned(wallet, usdt, '60'), await owned(wallet, usdt, '50')];
+      const all = (left: AppResource[], tied: AppResource[]): Balances => ({
+        chain, bySymbol: new Map([[usdt.symbol, left.reduce((n, r) => n + r.quantity, 0n)]]), owned: new Map([[usdt.symbol, toUnits('110', 18)]]), unspent: left, tied, of: wallet.payAddress, own: new Map(), synced: true, settling: tied.length > 0, torn: false, past: [], costs: new Map(),
+      });
+      const [before, forty] = [all(pieces, []), toUnits('40', 18)];
+      const p = await wallet.prepareSend(usdt, forty, friend, before);
+      let first!: Signed;
+      world.submit = 'broken';
+      await expect(wallet.sendOut(usdt, forty, friend, before.unspent, step, { shownFee: p.fee, handing: async (r) => void (first = r) })).rejects.toBeInstanceOf(PendingError);
+      const { usable } = wallet.usable(pieces);
+      return { wallet, pieces, first, forty, bal: all(usable, pieces.filter((r) => !usable.includes(r))) };
+    }
+
+    it('takes the very record that the first one has taken, so the chain can let only one of the two through', async () => {
+      const { wallet, pieces, first, forty, bal } = await broken();
+      expect([bal.unspent, bal.tied]).toEqual([[pieces[1]], [pieces[0]]]);
+      // Made without a word about the first one, it would take the other record, and both could go out.
+      const blind = await wallet.prepareSend(usdt, forty, friend, bal);
+      expect(blind.shared).toBeUndefined();
+      const p = await wallet.prepareSend(usdt, forty, friend, bal, first.used);
+      expect(p).toMatchObject({ amount: forty, shared: [pieces[0]] });
+      world.submit = 'taken';
+      world.outcome = { status: 'completed', transactionHash: '0xfeed' };
+      await wallet.sendOut(usdt, forty, friend, p.shared!, step, { shownFee: p.fee, again: first.used });
+      expect(world.submitted).toHaveLength(2);
+      expect(namesOf(world.submitted[1])).toEqual(namesOf(world.submitted[0]));
+      expect(namesOf(world.submitted[1])).toEqual([recordId(pieces[0]!)]);
+    });
+
+    it('goes the ordinary way where those records are gone, or do not cover it with a fee that has risen', async () => {
+      const { wallet, pieces, first, forty, bal } = await broken();
+      expect((await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [] }, first.used)).shared).toBeUndefined();
+      expect((await wallet.prepareSend(usdt, forty, friend, bal, ['another one'])).shared).toBeUndefined();
+      const little = { ...pieces[0]!, quantity: forty };
+      expect(await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [little] }, first.used)).toMatchObject({ amount: forty, fee: toUnits('0.05', 18) });
+      expect((await wallet.prepareSend(usdt, forty, friend, { ...bal, tied: [little] }, first.used)).shared).toBeUndefined();
+    });
+
+    it('leaves them set aside when it comes to nothing itself: the first one may still go out', async () => {
+      const { wallet, pieces, first, forty, bal } = await broken();
+      const again = async () => {
+        const p = await wallet.prepareSend(usdt, forty, friend, bal, first.used);
+        return wallet.sendOut(usdt, forty, friend, p.shared!, step, { shownFee: p.fee, again: first.used }).catch((e) => e);
+      };
+      world.submit = 409;
+      expect(await again()).toMatchObject({ name: 'ApiError', status: 409 });
+      expect(wallet.usable(pieces).usable).toEqual([pieces[1]]);
+      world.submit = 'taken';
+      world.outcome = { status: 'failed', error: 'nullifier exists' };
+      expect(await again()).toMatchObject(refusal('failed'));
+      expect(wallet.usable(pieces).usable).toEqual([pieces[1]]);
+    });
   });
 
   it('buys: best usable quote, fee on top, change back, every created record accounted for', async () => {
@@ -754,7 +820,7 @@ describe('the phone wallet against stand-in servers', () => {
     const bal = await holding(wallet, usdt, '50');
     const to = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as Hex };
     const p = await wallet.prepareSend(usdt, toUnits('20', 18), to, bal);
-    expect(p).toEqual({ amount: toUnits('20', 18), fee: toUnits('0.05', 18), rest: 0n, early: false });
+    expect(p).toEqual({ amount: toUnits('20', 18), fee: toUnits('0.05', 18), rest: 0n, early: false, pieces: 1 });
     expect(world.submitted).toEqual([]);
     expect(await wallet.sendOut(usdt, p.amount, to, bal.unspent, step, { shownFee: p.fee })).toEqual({ txHash: '0xfeed', fee: 0.05 });
     expect(quantities(created(world.submitted[0]))).toEqual([toUnits('0.05', 18), toUnits('20', 18), toUnits('29.95', 18)]);
@@ -764,7 +830,7 @@ describe('the phone wallet against stand-in servers', () => {
     const friend = { kind: 'anomapay' as const, payAddress: new Wallet(newSeed()).payAddress };
     const next = await holding(wallet, usdt, '50');
     const all = await wallet.prepareSend(usdt, 'all', friend, next);
-    expect(all).toEqual({ amount: toUnits('49.95', 18), fee: toUnits('0.05', 18), rest: 0n, early: false });
+    expect(all).toEqual({ amount: toUnits('49.95', 18), fee: toUnits('0.05', 18), rest: 0n, early: false, pieces: 1 });
     let handed: Signed | undefined;
     await wallet.sendOut(usdt, all.amount, friend, next.unspent, step, { shownFee: all.fee, handing: async (r) => void (handed = r) });
     expect(quantities(created(world.submitted[1])).filter((q) => q > 0n)).toEqual([toUnits('0.05', 18), toUnits('49.95', 18)]);
@@ -880,7 +946,9 @@ describe('the phone wallet against stand-in servers', () => {
     await expect(wallet.prepareSwap(usdt, pepe, toUnits('50', 18), bal)).rejects.toMatchObject({ problem: { code: 'manyPieces', most: '44 USDT' } });
     await expect(wallet.prepareSwap(usdt, pepe, toUnits('44', 18), bal)).rejects.toMatchObject({ problem: { code: 'manyPieces', most: '43.95 USDT' } });
     const all = await wallet.prepareSwap(usdt, pepe, 'all', bal);
-    expect(all).toMatchObject({ amount: toUnits('43.95', 18), fee: toUnits('0.05', 18), rest: toUnits('16', 18) });
+    expect(all).toMatchObject({ amount: toUnits('43.95', 18), fee: toUnits('0.05', 18), rest: toUnits('16', 18), pieces: 44 });
+    // The fee is paid out of pieces, too.
+    expect((await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal)).pieces).toBe(4);
     await wallet.swap(usdt, pepe, all.amount, all.quote, bal.unspent, step, { shownFee: all.fee });
     expect(consumed(world.submitted[0]).filter((c: any) => !c.resource.is_ephemeral)).toHaveLength(44);
     expect(world.submitted[0].resources.length * 2).toBeLessThanOrEqual(2 * 50);
@@ -979,13 +1047,13 @@ describe('the phone wallet against stand-in servers', () => {
       expect([world.quoteAsked.length, world.questions.length, world.submitted.length, world.rawSent.length]).toEqual([...before, 0, 0]);
       // Looking is not signing: the balance is there.
       await expect(stranger.balances()).resolves.toMatchObject({ of: stranger.payAddress });
-      expect(explain(stranger.objection(await stranger.chain()), 'en')).toMatch(/new programs to hold your money, and this version of the app does not know them/);
+      expect(explain(stranger.settings.objection(await stranger.chain()), 'en')).toMatch(/new programs to hold your money, and this version of the app does not know them/);
 
-      stranger.agree(`forwarderAddress ${first}`);
+      stranger.settings.agree(`forwarderAddress ${first}`);
       await expect(stranger.prepareSwap(usdt, pepe, toUnits('3', 18), bal)).resolves.toMatchObject({ amount: toUnits('3', 18) });
       // One yes is enough for these, also after the app was opened anew. Others are a new question.
       const again = new Wallet(seed);
-      expect(again.objection(await again.chain())).toBeUndefined();
+      expect(again.settings.objection(await again.chain())).toBeUndefined();
       world.settings = named(second);
       const third = new Wallet(seed);
       for (const act of steps(third, bal)) expect(contractsIn(await act().catch((e) => e))).toBe(`forwarderAddress ${second}`);
@@ -994,8 +1062,8 @@ describe('the phone wallet against stand-in servers', () => {
       // A browser that keeps nothing asks again next time, and not at every step.
       vi.stubGlobal('localStorage', undefined);
       const forgetful = new Wallet(seed);
-      forgetful.agree(`forwarderAddress ${second}`);
-      expect(forgetful.objection(await forgetful.chain())).toBeUndefined();
+      forgetful.settings.agree(`forwarderAddress ${second}`);
+      expect(forgetful.settings.objection(await forgetful.chain())).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
       vi.stubGlobal('fetch', standIn);
@@ -1593,7 +1661,7 @@ describe('the phone wallet against stand-in servers', () => {
     expect(diagnostics()).toContain(`request ${number}: went to 0xc0dec0…, with aGVsbG8/…`);
     expect(written).toMatch(/^\d\d:\d\d:\d\d\.\d{3} POST pay\.v2\.prod\.heliax\.app\/transactions\/bsc -> 200 \(\d+ ms\)$/m);
     // Which trading houses have offered what, and why one has not.
-    expect(written).toMatch(/ quotes: fynd=\d+, bebop=\d+, broken=\d+$/m);
+    expect(written).toMatch(/ quotes: fynd=\d+ of \d+, bebop=\d+ of \d+, broken=\d+ of \d+$/m);
     expect(written).toContain('451');
     const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
     for (const secret of [hex(wallet.seed), hex(wallet.keyring.authorityKeyPair.privateKey), hex(wallet.keyring.encryptionKeyPair.privateKey), hex(wallet.keyring.discoveryKeyPair.privateKey)]) {

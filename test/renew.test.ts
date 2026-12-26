@@ -1,10 +1,16 @@
 // What AnomaPay's server says about its coins and contracts decides what a phone signs, and what
 // everybody's balance is counted in. So it is held against what this version knows.
+import { readFileSync } from 'node:fs';
+import { type Hex, decodeFunctionData, encodeFunctionResult, pad, parseAbi, toFunctionSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { renewal } from '../src/bot/renew.js';
-import { coinOf, coinLabel, quantity } from '../src/core/coins.js';
-import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, changedCoins, chainOf, checkedSettings, findToken, isNameless, keptSettings, tokenAt, tokenCalled, tradableTokens, withCoins } from '../src/core/config.js';
-import { parseIntent } from '../src/core/orders.js';
+import { Operator } from '../src/bot/operator.js';
+import { renewal, watchContracts } from '../src/bot/renew.js';
+import { EVER } from '../src/core/balance.js';
+import { coinLabel, coinOf, quantity } from '../src/core/coins.js';
+import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, chainOf, changedCoins, checkedSettings, findToken, isNameless, keptSettings, tokenAt, tokenCalled, tradableTokens, withCoins } from '../src/core/config.js';
+import { parseIntent } from '../src/core/intent.js';
+import { MULTICALL, RECORD_NODES } from '../src/core/nodes.js';
+import { type Behind, CHECKED_WITH, behind } from '../src/core/outside.js';
 
 const known = chainOf(SNAPSHOT);
 type Answer = { configurations: ChainSettings[] };
@@ -257,5 +263,66 @@ describe('the bot while it runs', () => {
     expect(chain.strange).toBeUndefined();
     // From one trouble to the next nothing was over.
     expect(over).toEqual(['AnomaPay names contracts that this version does not know']);
+  });
+});
+
+describe('the programs behind AnomaPay’s contracts', () => {
+  const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
+  const word = (hex: string): Hex => pad(hex as Hex, { size: 32 });
+  /** Nodes that answer with this, one after the other. Nothing: they are down. */
+  const nodes = (...said: Array<Hex[] | undefined>) => {
+    const asked: Array<{ url: string; to: string; calls: string[] }> = [];
+    const fetchFn = (async (url: string, init: { body: string }) => {
+      const [{ params: [{ to, data }] }] = JSON.parse(init.body);
+      asked.push({ url, to, calls: decodeFunctionData({ abi: TOGETHER, data }).args[0].map((c) => `${c.target.toLowerCase()} ${c.callData}`) });
+      const now = said.shift();
+      return now ? new Response(JSON.stringify([{ id: 0, result: encodeFunctionResult({ abi: TOGETHER, result: [1n, now] }) }])) : new Response('busy', { status: 503 });
+    }) as unknown as typeof fetch;
+    return { asked, fetchFn };
+  };
+
+  it('are asked for at a public node, both of them and whether the main contract is stopped, in one question', async () => {
+    const { asked, fetchFn } = nodes([word(CHECKED_WITH[0]!), word(CHECKED_WITH[1]!), word('0x0')]);
+    expect(await behind(known, fetchFn)).toEqual({ programs: CHECKED_WITH, stopped: false });
+    const [main, money] = [known.protocolAdapterAddress, known.forwarderAddress].map((a) => a.toLowerCase());
+    expect(asked).toEqual([{ url: RECORD_NODES[0], to: MULTICALL, calls: [`${main} ${toFunctionSelector('getImplementation()')}`, `${money} ${toFunctionSelector('getImplementation()')}`, `${main} ${toFunctionSelector('paused()')}`] }]);
+    // Another node is asked when the first one is down, or has never heard of these contracts.
+    expect(await behind(known, nodes(undefined, [word(OTHER), word(CHECKED_WITH[1]!), word('0x1')]).fetchFn)).toEqual({ programs: [OTHER, CHECKED_WITH[1]], stopped: true });
+    expect(await behind(known, nodes(['0x', '0x', '0x'], [word(CHECKED_WITH[0]!), word(CHECKED_WITH[1]!), word('0x0')]).fetchFn)).toMatchObject({ stopped: false });
+    await expect(behind(known, nodes(undefined, ['0x', '0x', '0x']).fetchFn)).rejects.toThrow('something else');
+  });
+
+  it('are news to whoever runs the bot when others stand there, or the contract is stopped: told once, and once more when it is over', async () => {
+    const said: string[] = [];
+    const operator = new Operator(77, async (_, text) => void said.push(text));
+    let now: Behind | undefined = { programs: CHECKED_WITH, stopped: false };
+    const round = async (next: typeof now) => {
+      now = next;
+      for (let i = 0; i < 2; i++) await watchContracts(async () => now ?? Promise.reject(new Error('no node')), operator)();
+      return said.splice(0).map((x) => x.replace(/<[^>]+>/g, '').split('\n').join(' '));
+    };
+    const fine = { programs: CHECKED_WITH, stopped: false };
+    expect(await round(fine)).toEqual([]);
+    expect(await round({ ...fine, stopped: true })).toEqual([expect.stringMatching(/Anoma has stopped AnomaPay’s contract .*What people have stays where it is/)]);
+    // Nobody answers: nothing is taken back.
+    expect(await round(undefined)).toEqual([]);
+    expect(await round(fine)).toEqual([expect.stringMatching(/AnomaPay’s contract runs again/)]);
+    expect(await round({ ...fine, programs: [CHECKED_WITH[0]!, OTHER] })).toEqual([expect.stringMatching(/another program behind AnomaPay’s contracts .*npm run check:chain/)]);
+    expect(await round(fine)).toEqual([expect.stringMatching(/the programs that this version was made for/)]);
+  });
+
+  it('and all that AnomaPay ever made money with stay known, so that nothing vanishes from sight when it moves on', () => {
+    // When this fails, a newer copy of the settings has come: put the new program and contract into `EVER`, and leave the old ones there.
+    expect(EVER.programs).toContain(known.transferLogicVerifyingKey.toLowerCase().replace(/^(0x)?/, '0x'));
+    expect(EVER.contracts).toContain(known.forwarderAddress.toLowerCase());
+  });
+
+  it('the official toolkit and the part of it that this project uses by itself are one version, and one copy', () => {
+    const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
+    const { packages } = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+    const copies = Object.keys(packages).filter((at) => at.endsWith('node_modules/@anomaorg/arm-bindings'));
+    expect(copies).toEqual(['node_modules/@anomaorg/arm-bindings']);
+    expect(dependencies['@anomaorg/arm-bindings']).toBe(packages['node_modules/@anomaorg/anoma-app-sdk'].dependencies['@anomaorg/arm-bindings']);
+    expect(dependencies['@anomaorg/anoma-app-sdk']).toBe(packages['node_modules/@anomaorg/anoma-app-sdk'].version);
   });
 });

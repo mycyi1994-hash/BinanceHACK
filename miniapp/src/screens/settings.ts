@@ -1,25 +1,26 @@
 // Everything that is set once and then left alone.
-import { renderSVG } from 'uqr';
 import { depositKeyFromSeed } from '../../../src/core/account';
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { held, price, shortAddress } from '../../../src/core/format';
 import { HOME_PAGE, SOURCE } from '../../../src/core/places';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { SHARED, cap } from '../../../src/core/shared-words';
+import { lastLook } from '../balance-now';
 import { mine } from '../discreet';
-import { type Screen, copyText, go, needsArrow, redraw, restart, sheet, show } from '../nav';
-import { botWatches, dropPlanned, lastLook, lastOpen, openWallet, otherAccounts, otherWatched, removeAccount, secondAccount, setCovered, setLang, setRule, unlinkBot, wakeOtherAccounts, wordsChecked } from '../session';
+import { botWatches, dropPlanned, otherWatched, setCovered, setRule, unlinkBot, wordsChecked } from '../link';
+import { go, needsArrow, redraw, sheet, show } from '../nav';
+import { lastOpen, openWallet, otherAccounts, removeAccount, secondAccount, setLang, wakeOtherAccounts } from '../session';
 import { state, t } from '../state';
 import { buzz, openLink, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { coin, coinRow, dateOf, dotted, ends, esc, facts, group, grouped, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
+import { coin, coinRow, dateOf, dotted, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
+import { addressSheet } from './address';
 import { restore, words } from './backup';
-import { aloneWith, gate } from './deposit';
-import { home, leavePractice, toPractice } from './home';
 import { logSheet } from './message';
 import { toWatching } from './watching';
-import { opened, welcome } from './welcome';
+import { goHome, hasReal, leavePractice, openAccount, startForReal, toPractice } from './ways';
+import { opened } from './welcome';
 
 /** `due`: something is still to be done here. `alarm`: it takes something away. */
 const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
@@ -45,8 +46,7 @@ const RULES = Object.keys(RULE_CHOICES) as Array<keyof Rules>;
 export function settings(): void {
   const w = t().settings;
   const { me, wallet, practice } = state;
-  // A bot that was started for practice only has nothing to do with real money.
-  const real = me?.mode !== 'practice';
+  const real = hasReal();
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
     <div class="stack">${group([
       wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
@@ -57,7 +57,6 @@ export function settings(): void {
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
       row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
-      row('address', w.address, { sub: w.addressSub, value: shortAddress(wallet.depositAccount.address) }),
       withBot && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
       row('manage', w.manage, { sub: w.manageSub }),
     ])}<div id="others"></div>` : ''}
@@ -105,7 +104,10 @@ export function settings(): void {
   page.acts({
     words: () => go(words()),
     practice: () => (practice ? leavePractice() : toPractice(page)),
-    open: () => go(welcomeAgain),
+    open: () => {
+      startForReal();
+      go(openAccount);
+    },
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
     planned: (id) => plannedSheet(id, drawRules),
     cover: async () => {
@@ -113,13 +115,15 @@ export function settings(): void {
       buzz('pick');
       drawRules();
     },
-    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress, true) : go(gate)),
-    address: () => (wordsChecked() ? addressSheet(w.address, aloneWith(), wallet!.depositAccount.address, true) : go(gate)),
+    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress, true) : go(words(true))),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     manage: () => go(manage),
-    other: (i) => {
+    // The one that is open now is in that list afterwards, so the same press leads back.
+    other: async (i) => {
       const other = others[Number(i)];
-      if (other) otherSheet(other);
+      if (!other) return;
+      await openWallet(other.seed);
+      opened('other');
     },
     wake: async () => {
       const all = await wakeOtherAccounts();
@@ -194,14 +198,6 @@ function plannedSheet(id: string, changed: () => void): void {
   });
 }
 
-/** A text that must be copied without a mistake. `code`: another phone may take it down with its camera, too. Never for a key. */
-function addressSheet(title: string, sub: string, address: string, code = false): void {
-  const words = address.startsWith('0x') && code ? grouped(address) : esc(address);
-  const shown = code ? `<div class="where"><div class="qr" role="img" aria-label="${t().deposit.code}">${renderSVG(address, { border: 4, ecc: 'L' })}</div><p class="long">${words}</p></div>` : `<p class="long card">${words}</p>`;
-  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p>${shown}<div class="foot stick">${pill('copy', t().copy)}</div>`, title);
-  s.on('copy', () => copyText(address));
-}
-
 function unwatchSheet(): void {
   const w = t().settings;
   const s = sheet(`<h2>${w.watchOff}</h2>${facts([['blind', ...w.forgets], ['bell', ...w.silent], ['lock', ...w.stays]])}<div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watchOff);
@@ -230,7 +226,7 @@ function removeSheet(wallet: Wallet): void {
     await removeAccount(wallet);
     // Another account on this phone would otherwise be out of sight: these settings lead to it, and they need an open one.
     const [next] = (await otherAccounts().catch(() => undefined))?.wallets ?? [];
-    if (!next) return restart(home);
+    if (!next) return goHome();
     await openWallet(next.seed);
     opened('other');
   });
@@ -258,14 +254,4 @@ function secondSheet(): void {
   });
 }
 
-function otherSheet(other: Wallet): void {
-  const w = t().settings;
-  const s = sheet(`<h2>${w.openThis}</h2><p class="said">${w.openThisSub}</p><p class="card">${ends(other.payAddress)}</p><div class="foot">${pill('openthis', w.openThis)}</div>`, w.openThis);
-  s.on('openthis', async () => {
-    await openWallet(other.seed);
-    opened('other');
-  });
-}
-
 /** From practice to a real account: the first screen, with a way back. */
-const welcomeAgain: Screen = () => welcome();

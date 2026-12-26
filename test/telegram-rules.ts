@@ -1,6 +1,8 @@
 // What Telegram takes, and what it would send back with "400 Bad Request": then a person gets
 // nothing at all. The stand-ins for Telegram in these tests ask this.
 //   https://core.telegram.org/bots/api#html-style , #sendmessage , #inlinekeyboardbutton
+
+import { readPress } from '../src/bot/presses.js';
 import type { Reply } from '../src/bot/reply.js';
 
 const TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 'ins', 's', 'strike', 'del', 'span', 'tg-spoiler', 'a', 'tg-emoji', 'code', 'pre', 'blockquote', 'tg-time']);
@@ -38,6 +40,8 @@ export function refusedBy({ text, buttons = [] }: Pick<Reply, 'text' | 'buttons'
     if (b.webApp !== undefined && !/^https:\/\/\S+$/.test(b.webApp)) return `no address for a web app: ${b.webApp}`;
     if (b.url !== undefined && !/^(https?|tg):\/\/\S+$/.test(b.url)) return `no address for a button: ${b.url}`;
     if (b.data !== undefined && (!b.data || Buffer.byteLength(b.data) > 64)) return `a button may send 64 bytes: ${b.data}`;
+    // Telegram would take this one. The bot itself would not know what it means.
+    if (b.data !== undefined && !readPress(b.data)) return `the bot does not understand its own button: ${b.data}`;
   }
   return undefined;
 }

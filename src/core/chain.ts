@@ -37,8 +37,12 @@ export interface DepositState {
   approvalCost: bigint;
 }
 
-/** An ERC-20 approval uses about 46,000 gas. 80,000 at one and a half times the price is a safe ceiling. */
-export const APPROVAL_GAS = 120_000n;
+/** An ERC-20 approval uses about 46,000 gas, so that 80,000 is a safe ceiling. */
+const APPROVAL_GAS = 80_000n;
+/** What the approval costs at this price of gas, with half of it on top: the price may rise until it is made. */
+export const approvalCost = (gasPrice: bigint): bigint => (APPROVAL_GAS * gasPrice * 3n) / 2n;
+/** And the price of gas that went into it. */
+export const gasPriceIn = (cost: bigint): bigint => (cost * 2n) / (APPROVAL_GAS * 3n);
 
 export async function depositState(owner: Hex, token: Hex): Promise<DepositState> {
   const client = anyNode();
@@ -48,7 +52,7 @@ export async function depositState(owner: Hex, token: Hex): Promise<DepositState
     readContract(client, { address: token, abi: erc20Abi, functionName: 'allowance', args: [owner, PERMIT2] }),
     getGasPrice(client),
   ]);
-  return { tokenBalance, gasBalance, allowance, approvalCost: APPROVAL_GAS * gasPrice };
+  return { tokenBalance, gasBalance, allowance, approvalCost: approvalCost(gasPrice) };
 }
 
 /** So many addresses fit into one question with every node above (tried with 1,000). */

@@ -49,8 +49,10 @@ export const contractsIn = (e: unknown): string | undefined => (e instanceof Tro
 /** Every request is good for a certain time only. For a trade, that is as long as its price holds. */
 const ranOut = (e: unknown): e is Trouble => e instanceof Trouble && e.problem.code === 'failed' && /slippage|expired|deadline/i.test(e.problem.reason);
 const stepOf = ({ problem: p }: Trouble) => (p.code === 'failed' ? p.step : undefined);
-/** A trade whose price no longer held when AnomaPay got to it. A new price is then all it needs. */
-export const priceGone = (e: unknown): boolean => ranOut(e) && !['add', 'send'].includes(stepOf(e) ?? '');
+/** AnomaPay does not take a trade whose price would run out before it has proved it. Its name for that stands in the answer. */
+const tooShort = (e: unknown): boolean => e instanceof ApiError && /QUOTE_EXPIRED/i.test(JSON.stringify(e.body ?? ''));
+/** A trade whose price no longer held when AnomaPay got to it, or would not have held for long enough. A new price is then all it needs. */
+export const priceGone = (e: unknown): boolean => tooShort(e) || (ranOut(e) && !['add', 'send'].includes(stepOf(e) ?? ''));
 
 /** An error of this kind anywhere in the row of errors that led to this one. */
 const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) => x instanceof kind) !== null;
@@ -77,6 +79,7 @@ export function explain(e: unknown, lang: Lang): string {
   if (e instanceof FeeUnsettled) return t.feeMoves;
   if (e instanceof TooManyPieces) return t.manyPieces('');
   if (e instanceof ApprovalFailed) return t.approvalFailed;
+  if (tooShort(e)) return t.failedPrice;
   if (e instanceof ApiError) return e.regionBlocked ? t.region : e.status === 429 ? t.crowded : t.server(e.status);
   if (e instanceof OddSettings) return t.odd;
   if (e instanceof NoAnswer) return t.slow;
@@ -89,17 +92,17 @@ export function explain(e: unknown, lang: Lang): string {
 }
 
 /** What is tied up in another step, or gone with it, is not where it was. And nobody knows it of what may have been handed over. */
-const unsettling = (e: unknown): boolean => e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo');
+const unsettling = (e: unknown): boolean => e instanceof PendingError || isTrouble(e, 'busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent');
 
 /**
  * The same for somebody who may fear for their money. What has become of it comes first, unless the
  * explanation says so itself: nothing, both after a step that failed and after a `look` that did.
  */
 export function reassure(e: unknown, lang: Lang, after: 'step' | 'look', practice: boolean): string {
-  const { said, ...w } = PHONE[lang].failed.money;
+  const { there, money } = PHONE[lang].failed;
   const why = explain(e, lang);
   // Pretend money needs no such word.
-  return practice || said.test(why) || unsettling(e) ? why : `${w[after]} ${why}`;
+  return practice || unsettling(e) || [money.sent, ...there].some((x) => why.includes(x)) ? why : `${money[after]} ${why}`;
 }
 
 /** The same in two parts, for the screen that tells of a failed step: what has become of the money, as far as there is something to say, and why it failed. */
@@ -108,7 +111,7 @@ export function aftermath(e: unknown, lang: Lang, practice: boolean): { money: s
   const why = explain(e, lang);
   if (practice || unsettling(e)) return { money: '', why };
   const sentences = why.replace(/\.\s+/g, '.\n').split('\n');
-  const own = sentences.find((s) => there.test(s));
+  const own = sentences.find((s) => there.some((x) => s.includes(x)));
   return { money: own ?? safe, why: sentences.filter((s) => s !== own).join(' ') };
 }
 

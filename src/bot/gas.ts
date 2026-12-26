@@ -7,7 +7,7 @@
 // rest on what the bot remembers of a person, who may have all of it erased: the chain itself says
 // whether an address holds a deposit and has never sent anything, and that is true only once.
 import type { Hex, PrivateKeyAccount } from 'viem';
-import { APPROVAL_GAS, type DepositState, bnbOf, depositState, mined, sendGas, sentBy } from '../core/chain.js';
+import { type DepositState, bnbOf, depositState, gasPriceIn, mined, sendGas, sentBy } from '../core/chain.js';
 import { Limiter } from './limiter.js';
 
 /** The most for one address: 25 times what it costs these days. A node that names a wild price must not empty the helper. */
@@ -85,7 +85,7 @@ export class GasHelper {
       return false;
     }
     if (!this.people.take(userId)) return false;
-    const hash = await this.ways.send(to, gift, s.approvalCost / APPROVAL_GAS);
+    const hash = await this.ways.send(to, gift, gasPriceIn(s.approvalCost));
     this.day.given += gift;
     void this.ways.purse().then((left) => {
       if (left < gift * 11n) this.report('The gas helper has BNB for no more than ten people', 'Send its address a little more.');

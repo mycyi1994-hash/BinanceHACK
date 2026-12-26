@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
-import { CrowdReader, type Mark, crowdOf } from '../src/core/crowd.js';
+import { CrowdReader, type Mark } from '../src/core/crowd.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { foundIn } from '../src/core/outside.js';
 import { NoAnswer, inTime } from '../src/core/patience.js';
@@ -51,7 +51,7 @@ describe('a server that never answers', () => {
     const reader = new CrowdReader(chain, { fetchFn: half, nodes: [{ url: 'http://deaf', most: 50 }, { url: 'http://good', most: 50 }], now: () => 0 });
     const marks = await ends(reader.read(), 30_000);
     expect(marks).toBeInstanceOf(Array);
-    expect(crowdOf(marks as Mark[]).total).toBe(16);
+    expect((marks as Mark[]).at(-1)!.total).toBe(16);
     expect(await ends(foundIn(`0x${'1'.repeat(64)}`, [], silent().fetchFn), 60_000)).toBeInstanceOf(Error);
   });
 

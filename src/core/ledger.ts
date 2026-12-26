@@ -22,7 +22,7 @@ function guessedCost(old: Position | undefined, amount: number, grew: boolean, p
  * sent have no cost of their own: they count with what they were worth when they came. Where even
  * that is not known, for a part of them or for all, the cost is 0, and then nothing is said about gain or loss.
  */
-export function holdingsOf(prev: Position[], seen: Record<string, number>, steps: Step[], priceOf: (symbol: string) => number | undefined): Position[] {
+export function holdingsOf(prev: readonly Position[], seen: Record<string, number>, steps: readonly Step[], priceOf: (symbol: string) => number | undefined): Position[] {
   const replayed = new Map(costsOf(steps).map((p) => [p.symbol, p]));
   return Object.entries(seen).flatMap(([symbol, amount]): Position[] => {
     if (symbol === CASH_SYMBOL || !(amount > 0)) return [];

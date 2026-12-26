@@ -1,29 +1,28 @@
 // Sending money out: to whom, how much, one last look. An ordinary address can be seen by
 // everybody; an AnomaPay account cannot. The screen says which it is before anything else.
-import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf } from '../../../src/core/config';
+import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf, toUnits, tokenCalled } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
-import { dollars, shortAddress } from '../../../src/core/format';
+import { dollars, plain, shortAddress } from '../../../src/core/format';
 import { type Destination, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
-import { Amount, type Entry, attachEntry, entryHtml, laterOf, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, notYet, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
+import { type Look, countFor, lastLook } from '../balance-now';
 import { mine as discreetly } from '../discreet';
-import { start } from '../job';
+import { type What, openLike, start } from '../job';
 import { log } from '../log';
-import { type Page, type Screen, RETHINK_MS, back, go, needsArrow, restart, sheet, show, turnInto } from '../nav';
+import { type Page, type Screen, RETHINK_MS, back, go, needsArrow, sheet, show, turnInto } from '../nav';
 import { inPublic, paidBefore } from '../notes';
 import type { Balances, Priced, Wanted } from '../purse';
-import { type Look, countFor, lastLook, otherAccounts, purseFor } from '../session';
+import { otherAccounts, purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { raw } from '../trouble';
-import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, kv, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
-import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weekLater } from './answers';
-import { deposit } from './deposit';
+import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, label, leg, owned, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, staysBehind, weeksLater } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
-import { home } from './home';
 import { withLook } from './looking';
 import { logSheet } from './message';
-import { outcome } from './progress';
+import { deposit, goHome, outcome } from './ways';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
@@ -64,8 +63,8 @@ export function send(first = CASH_SYMBOL): Screen {
         // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
         mine?.length ? `<div class="stack">${group(mine.map(own))}</div>` : '',
         known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), dotted(dateOf(x.step.at), discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))))))}` : '',
-        // Whoever has sent money from here has read this. It lies on no card, because nothing in it can be pressed.
-        known.length ? '' : `<h2 class="part">${w.kinds}</h2><div class="told-only">${facts([['lock', w.hidden, w.hiddenSub], ['eye', w.open, w.openSub]])}</div>`,
+        // Whoever has sent money from here has read this.
+        known.length ? '' : `<p class="said below">${w.kinds}</p>`,
       ].join('');
     };
     /** `finished`: the person has gone on from the field, so what stands there is meant to be a whole address. */
@@ -154,7 +153,7 @@ function howMuch(to: To, symbol: string): Screen {
     if (typed?.token.symbol !== symbol) typed = new Amount(h.token);
     const c = coin(symbol, h.token);
     const many = holdings.length > 1;
-    const entry: Entry = { amount: typed, have: h.units, later: laterOf(bal, symbol, h.units), quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
+    const entry: Entry = { amount: typed, have: h.units, later: notYet(bal, symbol, h.units), quick: symbol === CASH_SYMBOL ? sumsOf(h.token, h.units) : sharesOf(h.units, h.token, h.price), about: (n) => (n > 0 && h.price && symbol !== CASH_SYMBOL ? `≈ ${dollars(n * h.price)}` : '') };
     const page = show(
       `${top()}${entryHtml(entry, {
         title: w.gets,
@@ -182,6 +181,12 @@ function howMuch(to: To, symbol: string): Screen {
   return draw;
 }
 
+/** The last look at a payment that is just like an open one. */
+export function sendAgain({ sent, to }: Extract<What, { kind: 'send' }>): Screen {
+  const token = tokenCalled(lastLook()?.chain ?? chainOf(SNAPSHOT), sent.symbol)!;
+  return check(to, token, toUnits(plain(sent.amount), token.decimals), sent.amount, false);
+}
+
 /** The last look. Sending cannot be undone, so the whole address stands there. */
 const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice: boolean): Screen => () => {
   const w = t().out;
@@ -200,7 +205,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     return last ? w.met(dateOf(last.step.at)) : to.kind === 'wallet' ? w.unmet : w.unmetHidden;
   };
   const page = show(`${titled(needsArrow(), w.review(label(c)), practice)}
-    <div class="stack near"><div class="pair fixed">${side({ name: w.gets, figure: '<div id="gets" class="figure num"></div>', token: tokenOf(wrapped ? { ...c, short: symbol } : c) })}</div>
+    <div class="stack near"><div class="pair fixed">${side({ name: w.gets, right: '<span id="withfee" class="num"></span>', figure: '<div id="gets" class="figure num"></div>', token: tokenOf(wrapped ? { ...c, short: symbol } : c) })}</div>
       <div class="card whom"><p class="said">${dotted(w.to, to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account)}</p>
         <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
         <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
@@ -214,13 +219,13 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   let found: Foresight | undefined;
   let most = 0n;
   const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, practice, r.sendLess, {
-    ...(practice && { wait: () => weekLater(check(to, token, wanted, shown, practice)) }),
+    ...(practice && { wait: ({ weeks }) => weeksLater(weeks!, check(to, token, wanted, shown, practice)) }),
     less: () => turnInto(check(to, token, most, numberOf(most, token), practice)),
   });
   const ahead = () => {
     if (to.kind !== 'wallet') return;
     const known = ready && counted;
-    found = known && foretell(ready!.bal.past, { kind: 'out', paid: { symbol, amount: numberOf(ready!.p.amount, token) } }, practice, counted!.marks);
+    found = known && foretell(ready!.bal.past, { kind: 'out', paid: { symbol, amount: numberOf(ready!.p.amount, token) }, pieces: ready!.p.pieces }, practice, counted!.marks);
     page.fill('tell', found ? found.html : known || page.has('warn')?.querySelector('.bad') ? '' : foretelling(practice));
     buttons.instead(found?.better === 'less' && !most ? undefined : found);
   };
@@ -235,39 +240,44 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     ahead();
     // "Everything" is only known once the fee is.
     much(wanted === 'all' ? undefined : shown);
-    page.fill('rows', group([kv(w.left, wait(5)), kv(r.total, wait(5))]));
+    page.fill('withfee', '');
+    page.fill('rows', `<p class="said below">${wait(13)}</p>`);
     try {
       const bal = await money.balances();
-      const p = await money.prepareSend(token, wanted, to, bal);
+      const what: What = { kind: 'send', sent: { symbol, amount: shown }, to };
+      const twin = practice ? undefined : openLike(what);
+      const p = await money.prepareSend(token, wanted, to, bal, twin?.used);
       if (!page.live) return;
       const [amount, fee] = [numberOf(p.amount, token), numberOf(p.fee, token)];
       much(amount);
-      page.fill('rows', group([kv(w.left, small(fee, symbol)), kv(r.total, leg(amount + fee, symbol))]));
-      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
+      page.fill('withfee', r.withFee(figure(amount + fee, symbol)));
+      page.fill('rows', `<p class="said below">${r.fee(small(fee, symbol), share(fee / amount))}${practice ? '' : ` ${r.takes}`}</p>`);
+      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice, p.shared && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);
       most = nearly < p.amount ? nearly : 0n;
       ahead();
-      buttons.yes(r.okSend, 'go', () => begin(p, bal));
+      buttons.yes(r.okSend, 'go', () => begin(p, bal, p.shared && twin));
     } catch (e) {
       log(`failed: ${raw(e)}`);
       if (!page.live) return;
       buzz('error');
+      page.fill('withfee', '');
       page.fill('rows', '');
       page.fill('warn', failure(e));
       ahead();
       onceMore(buttons, e, load);
     }
   };
-  const begin = (p: Priced, bal: Balances) => {
+  const begin = (p: Priced, bal: Balances, twin?: ReturnType<typeof openLike>) => {
     start(
       {
         what: { kind: 'send', sent: { symbol, amount: numberOf(p.amount, token) }, to },
-        practice, fee: numberOf(p.fee, token), found: found?.found, account: practice ? undefined : state.wallet!.payAddress, again: check(to, token, wanted, shown, practice),
+        practice, fee: numberOf(p.fee, token), found: found?.found, explain: found?.explain, account: practice ? undefined : state.wallet!.payAddress, again: check(to, token, wanted, shown, practice), repeats: twin?.id,
       },
-      (step, options) => money.sendOut(token, p.amount, to, bal.unspent, step, { ...options, shownFee: p.fee }),
+      (step, options) => money.sendOut(token, p.amount, to, p.shared ?? bal.unspent, step, { ...options, shownFee: p.fee, again: twin?.used }),
     );
-    restart(home, outcome, 'forward');
+    goHome(outcome, 'forward');
   };
   page.acts({ log: logSheet, explain: () => found?.explain(), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
   void load();

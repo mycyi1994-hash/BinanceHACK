@@ -3,8 +3,8 @@
 // All of it comes from public nodes, which answer the same to everybody.
 import { type ChainSettings, type Leg, numberOf } from './config.js';
 import { inOnePiece } from './format.js';
-import { ADDRESS_NODES, Busy, type Fetch, PAST_NODE, type Question, askNode } from './nodes.js';
-import { type Ask, type Past, type State, pastOf, readState, stateAt } from './past.js';
+import { ADDRESS_NODES, Busy, type Fetch, PAST_NODE, type NodeCall, askNode } from './nodes.js';
+import { type Ask, type Past, type State, pastAt, readState, stateAt } from './past.js';
 import { inTime, pause } from './patience.js';
 
 // ---------- what somebody has put into the field ----------
@@ -56,7 +56,7 @@ async function patiently(ask: () => Promise<unknown[]>): Promise<unknown[]> {
 
 /** What lies there now. */
 async function present(me: string, chain: ChainSettings, ask: Ask): Promise<{ found: Found; now: State }> {
-  const about = (method: string): Question => ({ method, params: [me, 'latest'] });
+  const about = (method: string): NodeCall => ({ method, params: [me, 'latest'] });
   const [state, count, code] = await ask([stateAt(me, chain.tokens, 'latest'), about('eth_getTransactionCount'), about('eth_getCode')]);
   const now = readState(state, chain.tokens);
   const holds = [...now.units].filter(([, n]) => n > 0n).map(([t, n]) => ({ symbol: t.symbol, amount: numberOf(n, t) }));
@@ -86,7 +86,7 @@ export async function lookUp(address: string, chain: ChainSettings, { past = tru
       // Where nothing lies and nothing was ever sent, there is nothing to read about either.
       if (url !== PAST_NODE || sent === undefined || (!sent && !holds.length)) return found;
       first?.(found);
-      const all = await inTime(LONGEST, (signal) => pastOf(me, chain, now, sent, async (questions) => (signal.throwIfAborted(), ask(questions)))).catch(() => undefined);
+      const all = await inTime(LONGEST, (signal) => pastAt(me, chain, now, sent, async (questions) => (signal.throwIfAborted(), ask(questions)))).catch(() => undefined);
       return all ? { ...found, past: all } : found;
     } catch (e) {
       trouble = e;

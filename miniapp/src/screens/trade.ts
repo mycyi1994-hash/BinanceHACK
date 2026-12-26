@@ -3,16 +3,16 @@ import { type Coin, coinLabel, coinOf, shelfOf } from '../../../src/core/coins';
 import { CASH_SYMBOL, cashToken, numberOf, tradableTokens } from '../../../src/core/config';
 import { held, percent, price } from '../../../src/core/format';
 import { lastTrade } from '../../../src/core/trail';
-import { Amount, type Entry, attachEntry, entryHtml, laterOf, sharesOf, sumsOf, wantedOf } from '../amount';
+import { Amount, type Entry, attachEntry, entryHtml, notYet, sharesOf, sumsOf, wantedOf } from '../amount';
+import { type Look, countFor, marketOf } from '../balance-now';
 import { isTraded } from '../holdings';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
-import { type Look, countFor, marketOf } from '../session';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
 import { choice, coin, disc, esc, figure, group, icon, label, pill, sentences, side as sideOf, sign, token as tokenOf, topRow, wait, wheel } from '../ui';
-import { deposit } from './deposit';
 import { withLook } from './looking';
 import { review } from './review';
+import { deposit } from './ways';
 
 type Side = 'buy' | 'sell';
 
@@ -83,7 +83,7 @@ export function trade(first: Side, wanted?: string): Screen {
     const entry: Entry = {
       amount: typed,
       have,
-      later: laterOf(bal, giving.symbol, have),
+      later: notYet(bal, giving.symbol, have),
       quick: buying ? sumsOf(giving) : sharesOf(have, giving, costs),
       about: (n) => {
         if (n <= 0) return '<span class="none">0</span>';

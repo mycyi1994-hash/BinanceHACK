@@ -1,5 +1,6 @@
 // The bot server's memory: everything in one file, encrypted with DATA_KEY. A file is enough for one
-// server; the same interface can sit on a database later.
+// server. For a database it would take more than another class: see at the top of records.ts what the
+// bot relies on.
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';

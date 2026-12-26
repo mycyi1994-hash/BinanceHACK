@@ -6,17 +6,19 @@
 // spent in a private trade.
 import {
   type AppResource,
+  type Digest,
+  AuthorityVerifyingKey,
   LEGACY_TRANSFER_LOGIC_REF,
+  NullifierKey,
   attachNullifiers,
   calculateLabelRef,
   calculateValueRefFromAuth,
   decodePayAddress,
   deserializeResourcesPayload,
 } from '@anomaorg/anoma-app-sdk';
-import { type Digest, AuthorityVerifyingKey, NullifierKey } from '@anomaorg/arm-bindings';
 import { type Hex, bytesToHex, hexToBytes, keccak256, stringToHex } from 'viem';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from './anomapay.js';
-import { type ChainSettings, SNAPSHOT, numberOf, tokenAt } from './config.js';
+import { type ChainSettings, type Leg, numberOf, tokenAt } from './config.js';
 import { base64 } from './format.js';
 import { type Moment, type OwnRecord, historyOf, momentOf } from './history.js';
 import { pause } from './patience.js';
@@ -34,8 +36,12 @@ export interface ReadKeys {
 const bare = (hex: string) => hex.toLowerCase().replace(/^0x/, '');
 
 type Found = Awaited<ReturnType<typeof deserializeResourcesPayload>>[number];
-/** What stands in a record, and the mark that the chain will carry once it is used up (without 0x, like the official app asks for it). */
-type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { tag: string };
+/**
+ * What stands in a record, and its two marks, both without 0x: `made` is on the chain since it was
+ * made, and `tag` will be once it is used up. The official app asks for the second one. `is`: what the
+ * chain says of the first, and `asked`: how many times nobody could tell, see `inventedOf`.
+ */
+type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { made: string; tag: string; is?: 'real' | 'invented'; asked?: number };
 /**
  * The records of one account that have been opened, by the way they stand on the chain. `null`: not
  * the account's money. A number: it did not open, so many times. What is in a record never changes,
@@ -43,7 +49,7 @@ type Content = Pick<Found, 'encoded' | 'forwarder' | 'erc20TokenAddress'> & { ta
  * again keeps this in between.
  */
 export type Opened = Map<Hex, Content | null | number>;
-/** So often a record is tried that does not open. It should take more than a bad moment to lose sight of money, but nobody is to keep a phone busy for good with what never opens. */
+/** So often a record is tried that does not open, and so often somebody is asked whether one is real. It should take more than a bad moment to lose sight of money, but nobody is to keep a phone busy for good with what never opens. */
 const TRIES = 3;
 
 /** For so long records are opened without a break (milliseconds). Then a finger on the screen, or the next person in the chat, has its turn. */
@@ -68,7 +74,7 @@ async function open(records: IndexedRecord[], keys: ReadKeys, opened: Opened): P
     }
     const [r] = attachNullifiers(await deserializeResourcesPayload(secret, [record]), nullifierKey);
     // Only plain values are kept: everything else keeps a place in the toolkit's memory.
-    opened.set(record.payload, !r ? tried(record) + 1 : own(r) ? { encoded: r.encoded, forwarder: r.forwarder, erc20TokenAddress: r.erc20TokenAddress, tag: r.nullifierHex } : null);
+    opened.set(record.payload, !r ? tried(record) + 1 : own(r) ? { encoded: r.encoded, forwarder: r.forwarder, erc20TokenAddress: r.erc20TokenAddress, made: bare(r.resource.commitment().toHex()), tag: r.nullifierHex } : null);
   }
 }
 
@@ -76,7 +82,9 @@ async function open(records: IndexedRecord[], keys: ReadKeys, opened: Opened): P
  * Tells the account's money from records that only look like it. Whoever knows an account's
  * address can write something onto the chain that opens with its key and reads "1,000,000 USDT".
  * It is money only if it belongs to this very account, if it stands for the coin and the contract
- * that it names, and if both that contract and the program that made it are AnomaPay's (`genuine`).
+ * that it names, if both that contract and the program that made it are AnomaPay's (`genuine`), and
+ * if AnomaPay's main contract has made it just so (`inventedOf`): all the rest is what the record
+ * says of itself.
  */
 function ownRecord(payAddress: string): (r: Found) => boolean {
   const text = (d: Digest) => base64(d.toBytes());
@@ -85,11 +93,17 @@ function ownRecord(payAddress: string): (r: Found) => boolean {
   return ({ encoded, forwarder, erc20TokenAddress }) => !encoded.isEphemeral && encoded.valueRef === owner && encoded.labelRef === text(calculateLabelRef(forwarder as Hex, erc20TokenAddress as Hex));
 }
 
+/**
+ * Every program that AnomaPay has made money with on BNB Chain, and every contract that has held it. Should it move on to new
+ * ones, what was made with these must not vanish from sight. So a new one is added here (a test asks for it), and none is ever taken out.
+ */
+export const EVER = {
+  programs: [LEGACY_TRANSFER_LOGIC_REF, '0xbcab4a348e091a47923a602d09d79077ff8a31f227355c9acdf628b6900db9f3'],
+  contracts: ['0x4902fdf89caa9f5957892367fe6ef2fa65daa607'],
+};
 function genuine(chain: ChainSettings): (r: Content) => boolean {
-  // Should AnomaPay move to a new program or contract one day, money made with today's must not vanish from sight.
-  const versions = [chain, ...SNAPSHOT.configurations.filter((c) => c.chainId === chain.chainId)];
-  const programs = new Set([...versions.map((c) => c.transferLogicVerifyingKey), LEGACY_TRANSFER_LOGIC_REF].map((hex) => base64(hexToBytes(`0x${bare(hex)}`))));
-  const contracts = new Set(versions.map((c) => c.forwarderAddress.toLowerCase()));
+  const programs = new Set([chain.transferLogicVerifyingKey, ...EVER.programs].map((hex) => base64(hexToBytes(`0x${bare(hex)}`))));
+  const contracts = new Set([chain.forwarderAddress, ...EVER.contracts].map((address) => address.toLowerCase()));
   return (r) => contracts.has(r.forwarder.toLowerCase()) && programs.has(r.encoded.logicRef);
 }
 
@@ -118,6 +132,33 @@ async function recordsOf(indexer: AnomaPayIndexer, keys: ReadKeys): Promise<Inde
  */
 export const recordId = (r: { nonce: string; randSeed: string }) => keccak256(stringToHex(`${r.nonce}:${r.randSeed}`)).slice(2, 26);
 
+/** The marks of all records that AnomaPay's contract has made in a transaction (without 0x). Nothing where nobody can say. */
+export type MarksOf = (transaction: string) => Promise<ReadonlySet<string> | undefined>;
+
+/**
+ * Those of them that AnomaPay's contract has never made. Since December 2026 anybody may hand it a
+ * transaction with a program of their own, and what they write into it for this account may read like
+ * anything. But its mark is worked out from all that is in it, and the contract writes down the marks
+ * of what it has really made. What has been used up once was real: nobody else can use it up.
+ * Where nobody can say, a record is taken for what it reads like, as the official app does. `open`:
+ * for some of them that may still be found out.
+ */
+async function inventedOf<T extends { content: Content; transactionHash: string }>(unspent: T[], marksOf: MarksOf): Promise<{ invented: Set<T>; open: boolean }> {
+  const unknown = () => unspent.filter(({ content: { is, asked = 0 }, transactionHash }) => !is && asked < TRIES && transactionHash);
+  const rest = unknown();
+  await Promise.all(
+    [...new Set(rest.map((r) => r.transactionHash))].map(async (hash) => {
+      const marks = await marksOf(hash).catch(() => undefined);
+      for (const { content, transactionHash } of rest) {
+        if (transactionHash !== hash) continue;
+        if (marks) content.is = marks.has(content.made) ? 'real' : 'invented';
+        else content.asked = (content.asked ?? 0) + 1;
+      }
+    }),
+  );
+  return { invented: new Set(unspent.filter((r) => r.content.is === 'invented')), open: unknown().length > 0 };
+}
+
 /** What one request uses up and what it makes, by the names of the records. */
 export interface Handed {
   used: string[];
@@ -133,6 +174,9 @@ export interface Trace {
 /** What an account holds on one network now, and everything it did to get there (oldest first). */
 export interface Account {
   unspent: AppResource[];
+  /** Records that read like money for this account, but that AnomaPay's contract has never made. `unproven`: there may be more, for somebody has still to say. */
+  invented: Leg[];
+  unproven: boolean;
   steps: Step[];
   /** Every record that is or ever was the account's. */
   records: Array<Trace & Pick<AppResource, 'nonce' | 'randSeed'>>;
@@ -149,17 +193,21 @@ interface Reading {
   opened?: Opened;
   /** Asks last of all how far the indexer is, so that this counts for everything it said before. Otherwise it is asked along the way, which is quicker. */
   strict?: boolean;
+  /** Asks the chain what a transaction has made. Without it a record is believed. */
+  marksOf?: MarksOf;
+  /** The time, where this device's clock may be wrong. */
+  now?: () => number;
 }
 
 /** Opens the account's records and works out which are unspent. The settings may still be on their way: the records lie with another server, which is asked meanwhile. */
-export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, network: ChainSettings | Promise<ChainSettings>, { handed = [], opened = new Map(), strict }: Reading = {}): Promise<Account> {
+export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, network: ChainSettings | Promise<ChainSettings>, { handed = [], opened = new Map(), strict, marksOf, now }: Reading = {}): Promise<Account> {
   const [chain, all] = await Promise.all([network, recordsOf(indexer, keys)]);
   const listed = all.filter((r) => r.chainId === chain.chainId);
   await open(listed, keys, opened);
   const real = genuine(chain);
   const found = listed.flatMap(({ payload, ...at }) => {
     const content = opened.get(payload);
-    return content && typeof content === 'object' && real(content) ? [{ ...content, ...at }] : [];
+    return content && typeof content === 'object' && real(content) ? [{ ...content, ...at, content }] : [];
   });
   // The same record listed twice is still there only once.
   const mine = [...new Map(found.map((r) => [r.tag, r])).values()];
@@ -171,7 +219,7 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
   // Until it has caught up it lists nothing. So an empty list may be from just before that and this word from just after, and an
   // account with money in it would be called empty. Without an answer to that, it has not said how far it is.
   const more = !strict && here?.synced && !all.length ? await recordsOf(indexer, keys).catch(() => undefined) : [];
-  if (more?.length) return loadAccount(indexer, keys, chain, { handed, opened });
+  if (more?.length) return loadAccount(indexer, keys, chain, { handed, opened, marksOf, now });
   const spent = new Map(marks.map((n) => [bare(n.tag), n]));
   // A transaction happens as a whole or not at all. So where something is listed that a request has
   // made, what it used up is gone, even if the indexer does not say so (yet).
@@ -181,6 +229,14 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
     const [there] = those(made);
     if (there) for (const { tag } of those(used)) spent.set(tag, { tag, transaction_hash: there.transactionHash, timestamp: there.transactionTimestamp });
   }
+  // What this device has asked for itself needs no proof.
+  const own = new Set(those(handed.flatMap((h) => h.made)));
+  const left = mine.filter((r) => !spent.has(r.tag));
+  const { invented, open: unproven } = marksOf ? await inventedOf(left.filter((r) => !own.has(r)), marksOf) : { invented: new Set<(typeof mine)[number]>(), open: false };
+  const legOf = (r: (typeof mine)[number]): Leg => {
+    const token = tokenAt(chain, r.erc20TokenAddress);
+    return { symbol: token.symbol, amount: numberOf(BigInt(r.encoded.quantity), token) };
+  };
   const past: OwnRecord[] = [];
   const traces: Account['records'] = [];
   for (const r of mine) {
@@ -188,14 +244,15 @@ export async function loadAccount(indexer: AnomaPayIndexer, keys: ReadKeys, netw
     const made = r.transactionHash ? momentOf(r.transactionHash, r.transactionTimestamp) : undefined;
     const used = gone?.transaction_hash ? momentOf(gone.transaction_hash, gone.timestamp) : undefined;
     traces.push({ nonce: r.encoded.nonce, randSeed: r.encoded.randSeed, made, spent: used });
-    const token = tokenAt(chain, r.erc20TokenAddress);
-    if (made) past.push({ symbol: token.symbol, amount: numberOf(BigInt(r.encoded.quantity), token), made, spent: used });
+    if (made && !invented.has(r)) past.push({ ...legOf(r), made, spent: used });
   }
   return {
-    unspent: mine
-      .filter((r) => !spent.has(r.tag))
+    invented: [...invented].map(legOf),
+    unproven,
+    unspent: left
+      .filter((r) => !invented.has(r))
       .map((r) => ({ ...r.encoded, chainId: r.chainId, network: chain.chain, erc20TokenAddress: r.erc20TokenAddress, forwarder: r.forwarder })),
-    steps: historyOf(past),
+    steps: historyOf(past, now?.()),
     records: traces,
     listed: all.length,
     synced: more && here?.synced,
@@ -222,14 +279,15 @@ export function halfWritten(records: Trace[], at: number): boolean {
  * transaction: the indexer finds an account's new records and learns of spent ones in separate
  * steps, so a reading taken in between could show money missing that is only in transit, or money
  * that is long gone. Null unless the indexer says it has caught up for this account, when new
- * records turned up while we were reading, and as long as the newest step is only half there. The
- * caller simply reads again a little later. `at`: now. `opened`: see Reading.
+ * records turned up while we were reading, as long as the newest step is only half there, and until
+ * somebody has said whether what came in is real, or has been asked in vain often enough. The
+ * caller simply reads again a little later. `at`: now. `how`: see Reading.
  */
-export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, at: number, opened?: Opened): Promise<Account | null> {
-  const account = await loadAccount(indexer, keys, chain, { opened, strict: true });
+export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chain: ChainSettings, at: number, how: Pick<Reading, 'opened' | 'marksOf'> = {}): Promise<Account | null> {
+  const account = await loadAccount(indexer, keys, chain, { ...how, strict: true });
   const again = await indexer.records(keys.discoveryPrivateKey);
   // Not knowing whether the indexer has caught up counts as "not caught up".
-  return account.synced && again.length === account.listed && !halfWritten(account.records, at) ? account : null;
+  return account.synced && again.length === account.listed && !account.unproven && !halfWritten(account.records, at) ? account : null;
 }
 
 /** How much of an account a reading has shown: the records made for it, and how many of those are used up. */
@@ -237,7 +295,7 @@ export interface Extent {
   made: number;
   used: number;
   /** The indexer is showing less than this: how much, and since when that and nothing else. */
-  less?: [made: number, used: number];
+  less?: readonly [made: number, used: number];
   lessSince?: number;
 }
 
@@ -254,8 +312,9 @@ const DAY_MS = 86_400_000;
  * many `days` is taken for the truth. One that changes meanwhile is that of a server which is only
  * just coming back, and no chain forgets all that an account has ever done.
  */
-export function weigh({ records, unspent }: Pick<Account, 'records' | 'unspent'>, before: Extent | undefined, at: number, lacks = false, days = 1): { extent: Extent; whole: boolean } {
-  const extent = { made: records.length, used: records.length - unspent.length };
+export function weigh({ records, unspent, invented }: Pick<Account, 'records' | 'unspent' | 'invented'>, before: Extent | undefined, at: number, lacks = false, days = 1): { extent: Extent; whole: boolean } {
+  // What was invented is listed, too, and nobody has used it up.
+  const extent = { made: records.length, used: records.length - unspent.length - invented.length };
   const { made, used, less, lessSince = at }: Extent = before ?? { made: 0, used: 0 };
   if (!lacks && extent.made >= made && extent.used >= used) return { extent, whole: true };
   const since = less?.[0] === extent.made && less[1] === extent.used ? lessSince : at;

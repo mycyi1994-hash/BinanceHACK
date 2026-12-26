@@ -158,10 +158,10 @@ describe('the practice account in a browser', () => {
         await w.sendOut(tokenCalled(await w.chain(), CASH_SYMBOL)!, toUnits('20', 18), open, [], step, { shownFee: 0n });
         const { past } = await w.balances();
         const minutesAgo = [p.at, ...past.map((s) => s.at)].map((at) => Math.abs(Math.round((real() - at) / 60_000)));
-        // The pretend money has come in just now. A week goes by for everything at once, when it is asked for.
+        // The pretend money has come in just now. Weeks go by for everything at once, when it is asked for.
         expect(minutesAgo, `${hours} hours`).toEqual([0, 0, 0, 0]);
-        await new BrowserBooks().week();
-        expect((await w.balances()).past.map((s) => Math.round((real() - s.at) / 60_000)), `${hours} hours`).toEqual([10_080, 10_080, 10_080]);
+        await new BrowserBooks().skip(3);
+        expect((await w.balances()).past.map((s) => Math.round((real() - s.at) / 60_000)), `${hours} hours`).toEqual([30_240, 30_240, 30_240]);
         await new BrowserBooks().top();
         expect(Math.abs((await w.balances()).past.at(-1)!.at - real()), `${hours} hours`).toBeLessThan(10_000);
       }
@@ -175,7 +175,7 @@ describe('the practice account in a browser', () => {
     const w = purse();
     await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18)), step);
     const have = Number((await w.balances()).bySymbol.get('PEPE')) / 1e18;
-    const order = { id: 'o', side: 'sell' as const, symbol: 'PEPE', sellAmount: have.toFixed(2), expected: '9.9', status: 'pending', left: 60_000 };
+    const order = { id: 'o', side: 'sell' as const, symbol: 'PEPE', sellAmount: have.toFixed(2), expected: '9.9', status: 'pending' as const, left: 60_000 };
     // Everything means that nothing is left over: the fee is taken out of it.
     const all = await prepareOrder(w, order);
     expect(all.sellAmount + all.fee).toBe((await w.balances()).bySymbol.get('PEPE'));

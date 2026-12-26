@@ -43,6 +43,8 @@ describe('the server behind the phone screens', () => {
   /** What the gas helper says. */
   let gasThere = true;
   const trouble: string[] = [];
+  /** Whether Telegram takes what the bot writes. */
+  let reaches = true;
   const options: ServerOptions = {
     engine,
     store,
@@ -50,7 +52,7 @@ describe('the server behind the phone screens', () => {
     mode: 'live',
     staticDir: fileURLToPath(new URL('../miniapp', import.meta.url)),
     tell: (userId, replies) => void (replies.length && sent.push({ userId, replies })),
-    say: (userId, reply) => void sent.push({ userId, replies: [reply] }),
+    say: async (userId, reply) => reaches && !!sent.push({ userId, replies: [reply] }),
     botName: () => 'AnomaEASYbot',
     onChanged: (userId) => void changed.push(userId),
     onTrouble: (what) => void trouble.push(what),
@@ -129,6 +131,10 @@ describe('the server behind the phone screens', () => {
     expect((await page('me'))[1]).toMatchObject({ bot: 'AnomaEASYbot', hasAccount: false });
     const mine = account().body;
     expect(await page('account', mine)).toEqual([401, { error: 'no-code' }]);
+    // Digits that never came would mean to the person that somebody else has sent them this page. So the page hears it.
+    reaches = false;
+    expect(await page('code', {})).toEqual([503, { error: 'not-told' }]);
+    reaches = true;
     expect(await page('code', {})).toEqual([200, { ok: true }]);
     const first = digits();
     expect(await page('account', { ...mine, code: not(first) })).toEqual([401, { error: 'wrong-code' }]);
@@ -146,7 +152,7 @@ describe('the server behind the phone screens', () => {
     for (const error of ['wrong-code', 'wrong-code', 'no-code', 'no-code']) expect(await page('account', { ...other, replace: true, code: not(second) })).toEqual([401, { error }]);
     expect(await page('account', { ...other, replace: true, code: second })).toEqual([401, { error: 'no-code' }]);
     // Five in an hour. And inside Telegram, where no link of somebody else's can sign in, there are none.
-    for (const status of [200, 200, 200, 429]) expect((await page('code', {}))[0]).toBe(status);
+    for (const status of [200, 200, 429]) expect((await page('code', {}))[0]).toBe(status);
     expect(await call(HIM, 'code', {})).toEqual({ status: 409, body: { error: 'not-needed' } });
     // A sign-in of yesterday is refused, with the way back to the chat, where a new one is to be had.
     expect((await page('me', undefined, Date.now() - 25 * 3600_000))[1]).toEqual({ error: 'expired', bot: 'AnomaEASYbot' });
@@ -616,7 +622,7 @@ describe('the server behind the phone screens', () => {
     // A coin that this bot has not heard of yet is a coin all the same: the phone's version may be a newer one.
     await call(7, 'sync', { ...trade, id: 'newer', state: 'going', got: { symbol: 'MOONER', amount: 12 } });
     expect(store.user(7).going!.at(-1)).toMatchObject({ id: 'newer', paid: { symbol: 'USDT', amount: 5 }, got: { symbol: 'MOONER', amount: 12 } });
-    store.update(7, (u) => u.going!.pop());
+    store.update(7, (u) => (u.going = u.going!.slice(0, -1)));
     // The phone holds another account by now than the one that is looked after here. Nothing of it belongs into this one's book.
     for (const of of ['', tailOf(account().body.payAddress), undefined]) expect(await call(7, 'sync', { ...trade, id: 'other', state: 'going', of }), of).toEqual({ status: 409, body: { error: 'other-account' } });
     expect(store.user(7).going!.slice(before)).toHaveLength(2);
@@ -686,16 +692,16 @@ describe('the server behind the phone screens', () => {
   it('puts an account behind a chat or takes it away only for whoever has just opened Telegram, and says so there', async () => {
     const [first, second] = [account().body, account().body];
     const hourOld = as(77, 'en', Date.now() - 2 * 3600_000);
-    const expired = { status: 401, body: { error: 'expired' } };
+    const old = { status: 401, body: { error: 'not-fresh' } };
     const chat = () => sent.filter((s) => s.userId === 77).map((s) => textOf(s.replies[0].text).split('\n')[0]);
     // Somebody has copied the start data. They cannot bring an account of theirs, not even as the first one.
-    expect(await call(77, 'account', second, hourOld)).toEqual(expired);
+    expect(await call(77, 'account', second, hourOld)).toEqual(old);
     expect([store.user(77).account, chat()]).toEqual([undefined, []]);
     await call(77, 'account', first);
-    expect(await call(77, 'account', { ...second, replace: true }, hourOld)).toEqual(expired);
+    expect(await call(77, 'account', { ...second, replace: true }, hourOld)).toEqual(old);
     // Nor in two steps, by taking the present one away first.
-    expect(await call(77, 'unwatch', {}, hourOld)).toEqual(expired);
-    expect(await call(77, 'account', second, hourOld)).toEqual(expired);
+    expect(await call(77, 'unwatch', {}, hourOld)).toEqual(old);
+    expect(await call(77, 'account', second, hourOld)).toEqual(old);
     // Nor by hanging their own keys or deposit address on the address of the owner.
     expect((await call(77, 'account', { ...second, payAddress: first.payAddress }, hourOld)).status).toBe(400);
     expect(store.user(77).account).toMatchObject({ payAddress: first.payAddress, depositAddress: first.depositAddress });

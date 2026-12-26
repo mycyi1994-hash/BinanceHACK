@@ -1,6 +1,6 @@
 // What the phone remembers of its own steps beyond what the account's records can tell.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dropNotes, inPublic, movedIn, noteFor, noteOf, paidBefore, writeNote } from '../miniapp/src/notes.js';
+import { dropNotes, inPublic, movedIn, noteFor, noteOf, paidBefore, spentToday, writeNote } from '../miniapp/src/notes.js';
 import type { Step } from '../src/core/trail.js';
 
 const usdt = (amount: number) => ({ symbol: 'USDT', amount });
@@ -34,6 +34,21 @@ describe('the notes of this phone', () => {
     writeNote('bb', { kind: 'trade', at });
     expect(noteOf('0xbb')).toBeDefined();
     expect(inPublic([other])).toEqual([other]);
+  });
+
+  it('tell what was spent since midnight as the bot counts it: buys only, and without the fee', () => {
+    vi.useFakeTimers({ now: at });
+    try {
+      const [midnight, pepe] = [new Date(at).setHours(0, 0, 0, 0), { symbol: 'PEPE', amount: 1 }];
+      const step = (kind: Step['kind'], when: number, paid: Step['paid'], hash = '0x77'): Step => ({ kind, at: when, hash, paid, got: pepe });
+      writeNote('0x01', { kind: 'trade', at, paid: 100 });
+      writeNote('0x02', { kind: 'trade', at, paid: 100 });
+      // Two buys of 100, each with a few cents of a fee. With those counted, a third one would go over a limit of 300 a day.
+      expect(spentToday([step('trade', midnight, usdt(100.05), '0x01'), step('trade', at, usdt(100.05), '0x02')])).toBe(200);
+      expect(spentToday([step('trade', midnight - 1, usdt(100)), step('out', at, usdt(50)), step('trade', at, { symbol: 'PEPE', amount: 7 })])).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('know where money was sent from here: the latest first, each place once, and only where money can be sent again', () => {

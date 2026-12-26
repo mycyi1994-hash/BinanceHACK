@@ -3,14 +3,16 @@
 // and the chain is read with the view-only keys. Their words come in any order, twice, late or not
 // at all. So each step has one entry, a word only moves that entry on, and whatever follows from a
 // step (today's spending, the number of trades, the order's own state) is booked in one place.
+import { addedUp } from '../core/company.js';
 import { type Leg, CASH_SYMBOL, isNameless } from '../core/config.js';
-import { type Step, addedUp, missingIn, recent, remember } from '../core/trail.js';
+import { type OrderStatus, SAID, type Stand, isOnItsWay } from '../core/stages.js';
+import { type Step, missingIn, recent, remember } from '../core/trail.js';
 import type { Desk } from './desk.js';
-import type { Going, Order, Stand, UserRecord } from './records.js';
+import type { Going, UserData, UserRecord } from './records.js';
 
 /** What the phone says of a step. */
-export interface Word extends Omit<Going, 'state' | 'since' | 'unasked' | 'missed'> {
-  state: 'handed' | 'going' | 'unknown' | 'done' | 'failed';
+export interface PhoneWord extends Omit<Going, 'state' | 'since' | 'unasked' | 'missed'> {
+  state: (typeof SAID)[number];
 }
 
 /** The clocks of the chain, of this server and of the phone may differ by this much. */
@@ -29,7 +31,7 @@ function newest(all: Going[]): Going[] {
   return all.filter((g) => !over.has(g));
 }
 /** From which states a word of the phone still moves a step on. */
-const MOVES: Record<Word['state'], Stand[]> = {
+const MOVES: Record<PhoneWord['state'], Stand[]> = {
   handed: [],
   going: ['handed', 'lost'],
   unknown: ['handed', 'going'],
@@ -37,7 +39,7 @@ const MOVES: Record<Word['state'], Stand[]> = {
   failed: ['handed', 'going', 'unknown'],
 };
 /** What it means for the order it belongs to. */
-const ORDER: Record<Stand, Order['status']> = { handed: 'handed', going: 'sent', unknown: 'unknown', lost: 'failed', failed: 'failed', done: 'filled', seen: 'filled' };
+const ORDER: Record<Stand, OrderStatus> = { handed: 'handed', going: 'sent', unknown: 'unknown', lost: 'failed', failed: 'failed', done: 'filled', seen: 'filled' };
 
 /** What leaves the account in all, as the chain shows it: the fee is in it. */
 const leaving = ({ paid, leaves }: Pick<Going, 'paid' | 'leaves'>): Leg | undefined => paid && { symbol: paid.symbol, amount: leaves ?? paid.amount };
@@ -55,6 +57,7 @@ const stepOf = (g: Going, shown?: Step): Step => ({
   paid: g.paid,
   got: shown?.got && !(g.got && isNameless(shown.got.symbol)) ? shown.got : g.got,
   hash: g.hash,
+  ...(shown?.pieces && { pieces: shown.pieces }),
   ...(g.unasked && g.paid ? { withFee: true } : {}),
   ...(g.open !== undefined ? { open: g.open } : !g.paid && !g.unasked ? { open: true } : {}),
 });
@@ -85,7 +88,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
   const spent = (s?: Stand) => (s === undefined || s === 'lost' || s === 'failed' ? 0 : 1);
 
   /** Moves an entry on. The only place where anything is booked, so nothing is booked twice. */
-  function turn(x: UserRecord, g: Going, to: Stand, from: Stand | undefined): void {
+  function turn(x: UserData, g: Going, to: Stand, from: Stand | undefined): void {
     if (g.paid && g.got) {
       if (g.paid.symbol === CASH_SYMBOL) countBuy(x, (spent(to) - spent(from)) * g.paid.amount, g.at);
       if (over(to) !== over(from)) store.count('trades', over(to) ? 1 : -1);
@@ -101,7 +104,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
   }
 
   /** The chain has shown this step, and it was `g`. That is the last word on it. Returns the step as it is kept. */
-  function settle(x: UserRecord, g: Going, s: Step): Step {
+  function settle(x: UserData, g: Going, s: Step): Step {
     g.hash = s.hash;
     turn(x, g, 'seen', x.going?.includes(g) ? g.state : undefined);
     const step = stepOf(g, s);
@@ -116,7 +119,7 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
   }
 
   /** What the chain has shown was not `holder`, as it seemed, but `g`. */
-  function rebook(x: UserRecord, holder: Going, to: Stand, g: Going, s: Step): void {
+  function rebook(x: UserData, holder: Going, to: Stand, g: Going, s: Step): void {
     if (holder.unasked) {
       // It was `g` all the time, and nobody had said so.
       turn(x, holder, 'failed', 'seen');
@@ -135,21 +138,25 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
    * heard of yet, and nothing when there is nothing new in it: it was said before, or the chain has
    * shown the step by now.
    */
-  function hear(u: UserRecord, { state, ...said }: Word): Stand | 'new' | undefined {
+  function hear(u: UserRecord, { state, ...said }: PhoneWord): Stand | 'new' | undefined {
     const old = u.going?.find((g) => g.id === said.id);
     if (old?.state === 'seen' && state === 'failed') return mistaken(u, old);
     if (old && !MOVES[state].includes(old.state)) return undefined;
-    const known = Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)) as Omit<Word, 'state'>;
+    const known = Object.fromEntries(Object.entries(said).filter(([, v]) => v !== undefined)) as Omit<PhoneWord, 'state'>;
     const from = old?.state;
-    const g: Going = Object.assign(old ?? { since: 0, state }, known, old && { at: old.at });
-    const step = g.hash ? u.trail?.find((s) => s.hash === g.hash) : undefined;
+    /** Adds what was said. When it began was said before. */
+    const told = <G extends object>(g: G) => Object.assign(g, known, old && { at: old.at });
+    const now: Going = told({ since: 0, state, ...old });
+    const step = now.hash ? u.trail?.find((s) => s.hash === now.hash) : undefined;
     // The chain was faster. Then nobody knew whose step it was, or it was taken for another one that
     // is the same in everything. What is only being handed over, or came to nothing, is not there.
-    const early = (y: Going) => y.unasked && !old && state !== 'handed' && state !== 'failed' && fits(stepOf(y), g);
-    const holder = u.going?.find((y) => y !== g && (step ? y.hash === g.hash : early(y)));
+    const early = (y: Going) => y.unasked && !old && state !== 'handed' && state !== 'failed' && fits(stepOf(y), now);
+    const holder = u.going?.find((y) => y !== old && (step ? y.hash === now.hash : early(y)));
     // It was there before the bot began to look after this account.
     if (step && !holder) return undefined;
     store.update(u.id, (x) => {
+      const kept = old && x.going?.find((y) => y === old);
+      const g = kept ? told(kept) : now;
       if (holder) rebook(x, holder, 'unknown', g, shownOf(x, holder) ?? stepOf(holder));
       else turn(x, g, state, from);
     });
@@ -239,13 +246,13 @@ export function underWay({ chain, clock, countBuy, store }: Desk) {
     const news = late.filter(({ g, from }) => from !== 'done' && !g.missed);
     store.update(u.id, (x) => {
       for (const { g, from } of late) turn(x, g, 'lost', from);
-      for (const { g } of news) g.missed = true;
+      x.going?.forEach((y) => news.some(({ g }) => g === y) && (y.missed = true));
     });
     return news;
   }
 
   /** The phone is moving money in from the ordinary address, or was a moment ago. Until that stands on the chain, the money still lies there. */
-  const movingIn = (u: UserRecord): boolean => (u.going ?? []).some((g) => !g.paid && (['handed', 'going', 'unknown'].includes(g.state) || clock() - g.since < CLOCKS_MS));
+  const movingIn = (u: UserRecord): boolean => (u.going ?? []).some((g) => !g.paid && (isOnItsWay(g.state) || clock() - g.since < CLOCKS_MS));
 
   return { hear, drop, announced, halfShown, see, giveUp, movingIn };
 }

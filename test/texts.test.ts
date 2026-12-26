@@ -124,7 +124,7 @@ describe('what a failure says about the money', () => {
     ...[400, 404, 429, 451, 500, 503].map((status): [string, unknown] => [`AnomaPay: ${status}`, new ApiError('/x', status, 'no')]),
   ];
   /** Of these nobody can say what has become of the money. */
-  const unknown = ['busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo'];
+  const unknown = ['busy', 'tied', 'overtaken', 'lateMaybe', 'oneOfTwo', 'thisOneNot', 'theFirstWent'];
   /** Whatever is said here about what has become of the money. */
   const about = { en: [/nothing was sent/gi, /your money is /gi, /nothing about your money/gi], ko: [/보내지 않았/g, /돈은 (그대로|아직|입금)/g, /돈에는 아무 일도/g] };
 
@@ -165,6 +165,15 @@ describe('what a failure says about the money', () => {
     const late = new Trouble({ code: 'failed', reason: 'Deadline expired', step: 'add' });
     expect(aftermath(late, lang, false).money).toBe({ en: 'Your money is still at your deposit address.', ko: '돈은 입금 주소에 그대로 있습니다.' }[lang]);
     expect(aftermath(new PendingError('x'), lang, false)).toEqual({ money: '', why: explain(new PendingError('x'), lang) });
+  });
+
+  it('a price that AnomaPay finds too short for its work is a price that is gone, and nothing is wrong with its server', () => {
+    for (const body of [{ error: 'SWAP_QUOTE_EXPIRED' }, { code: 'SWAP_QUOTE_EXPIRED', message: 'x' }, { errors: { detail: 'swap_quote_expired' } }]) {
+      const e = new ApiError('/transactions/bsc', 422, body);
+      expect(priceGone(e), JSON.stringify(body)).toBe(true);
+      expect(explain(e, 'en')).toBe(PHONE.en.trouble.failedPrice);
+    }
+    for (const body of [null, undefined, { error: 'refused' }]) expect(priceGone(new ApiError('/transactions/bsc', 422, body)), JSON.stringify(body)).toBe(false);
   });
 
   it('a new price helps only where the price was what it failed on', () => {

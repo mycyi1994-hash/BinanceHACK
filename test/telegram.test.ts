@@ -1,14 +1,15 @@
+import type { Message } from 'grammy/types';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { Message } from 'grammy/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Limiter } from '../src/bot/limiter.js';
 import { Operator } from '../src/bot/operator.js';
+import { setProfile } from '../src/bot/profile.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { createBot, setProfile } from '../src/bot/telegram.js';
+import { createBot } from '../src/bot/telegram.js';
 import { WORDS } from '../src/bot/texts.js';
 import { newSeed } from '../src/core/account.js';
 import { seedToWords } from '../src/core/backup.js';

@@ -3,7 +3,7 @@ import { type AppResource, type UserKeyring, TransferBuilder, getUserPublicKeysF
 import { type EncodedResource, NullifierKey, ResourceWithLabel } from '@anomaorg/arm-bindings';
 import { type Hex, hexToBytes } from 'viem';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { sealed } from '../scripts/walk/seal.js';
+import { sealed, slipOf } from '../scripts/walk/seal.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
@@ -13,6 +13,7 @@ import { type AnomaPayIndexer, type IndexedRecord, ApiError } from '../src/core/
 import { type Extent, type Opened, balancesOf, halfWritten, loadAccount, loadSettled, recordId, weigh } from '../src/core/balance.js';
 import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
 import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
+import { madeIn, marksIn } from '../src/core/outside.js';
 import { pause } from '../src/core/patience.js';
 import { MadeUpPrices } from '../src/core/prices.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -24,6 +25,8 @@ const record = (symbol: string, amount: number, made: number, spent?: number): O
 
 interface Made extends IndexedRecord {
   encoded: EncodedResource;
+  /** What AnomaPay's contract writes down when it is made. */
+  mark: string;
   /** What stands on the chain once it is used up, in the form in which the official app asks for it. */
   tag: string;
 }
@@ -39,7 +42,7 @@ async function minting(keyring: UserKeyring) {
     const resource = client.createTransferResource({ forwarderAddress: forwarder, quantity: toUnits(amount, token.decimals), receiverPublicKeys: o.to ?? mine, token: o.token ?? address });
     const encoded = { ...resource.encode(), ...(o.program && { logicRef: o.program }) };
     const payload = sealed(encoded, { forwarder: o.claims ?? forwarder, token: address }, mine.encryptionPublicKey);
-    return { payload, transactionHash: tx(n).hash.slice(2), transactionTimestamp: (o.when ?? at(n)) / 1000, chainId: 56, encoded, tag: resource.nullifier(key).toHex() };
+    return { payload, transactionHash: tx(n).hash.slice(2), transactionTimestamp: (o.when ?? at(n)) / 1000, chainId: 56, encoded, mark: resource.commitment().toHex(), tag: resource.nullifier(key).toHex() };
   };
 }
 
@@ -68,6 +71,11 @@ describe('the past of an account, from its own records', () => {
     expect(historyOf([record('USDT', 0.1, 1, 3), record('USDT', 0.2, 2, 3), record('USDT', 0.30000000000000004, 3)]).map((s) => s.kind)).toEqual(['in', 'in']);
     const [step] = historyOf([record('USDT', 5, 7), { symbol: 'PEPE', amount: 9, made: tx(1), spent: { hash: tx(7).hash, at: 0 } }]).slice(-1);
     expect(step).toMatchObject({ kind: 'trade', at: at(7) });
+  });
+
+  it('says how many records a step has used up, where that is more than one', () => {
+    const steps = historyOf([record('USDT', 10, 1, 4), record('USDT', 10, 2, 4), record('USDT', 10, 3, 4), record('PEPE', 5e6, 4, 5), record('USDT', 4, 4, 5), record('USDT', 20, 5, 6)]);
+    expect(steps.map((s) => [s.kind, s.pieces])).toEqual([['in', undefined], ['in', undefined], ['in', undefined], ['trade', 3], ['trade', 2], ['out', undefined]]);
   });
 
   it('counts a step of which nobody says when it was as one of just now: money from long ago would be called well hidden', () => {
@@ -260,6 +268,96 @@ describe('reading an account with its view-only keys', () => {
   });
 });
 
+describe('money that somebody has only invented', () => {
+  beforeAll(initSdkNode);
+
+  /** An account with one real record and one that reads just as well, but that AnomaPay's contract has never made. */
+  async function setup() {
+    const keyring = keyringFromSeed(newSeed());
+    const make = await minting(keyring);
+    const keys = { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) };
+    const [real, invented] = [make('USDT', '10', 1), make('USDT', '500', 2)];
+    const spent: Array<{ tag: string; transaction_hash: string; timestamp: number }> = [];
+    const indexer = serving({ records: async () => [real, invented], spent: async () => spent });
+    const asked: string[] = [];
+    const chainSays = new Map([[real.transactionHash, [real.mark]], [invented.transactionHash, ['f'.repeat(64)]]]);
+    const marksOf = async (hash: string) => (asked.push(hash), chainSays.has(hash) ? new Set(chainSays.get(hash)) : undefined);
+    const opened: Opened = new Map();
+    const has = (a: { unspent: AppResource[] }) => balancesOf(a.unspent, chain).get('USDT');
+    return { keys, real, invented, spent, indexer, asked, chainSays, marksOf, opened, has };
+  }
+  const USDT = (n: number) => toUnits(String(n), 18);
+
+  it('is no money and no step, and is named: everything that a record says of itself its maker can choose, but not the mark that the contract writes down', async () => {
+    const { keys, real, invented, indexer, asked, marksOf, opened, has } = await setup();
+    for (const time of ['first', 'second']) {
+      const account = await loadAccount(indexer, keys, chain, { opened, marksOf });
+      expect([has(account), account.steps.length, account.invented, account.unproven], time).toEqual([USDT(10), 1, [{ symbol: 'USDT', amount: 500 }], false]);
+      // Nobody has used it up, so nothing seems to be missing in the next reading.
+      expect(weigh(account, undefined, 0).extent, time).toEqual({ made: 2, used: 0 });
+    }
+    // What the chain has said once holds.
+    expect(asked.sort()).toEqual([real.transactionHash, invented.transactionHash].sort());
+    // Without anybody to ask, a record is believed, as in the official app.
+    expect(has(await loadAccount(indexer, keys, chain))).toBe(USDT(510));
+  });
+
+  it('is waited for by the bot, but not for ever: three readings in which nobody could say are enough', async () => {
+    const { keys, indexer, asked, chainSays, marksOf, opened, has } = await setup();
+    chainSays.clear();
+    const read = () => loadSettled(indexer, keys, chain, at(500), { opened, marksOf });
+    expect([await read(), await read()]).toEqual([null, null]);
+    expect(has((await read())!)).toBe(USDT(510));
+    expect([asked.length, has((await read())!), asked.length]).toEqual([6, USDT(510), 6]);
+  });
+
+  it('is found out as soon as somebody can say, also when nobody could at first', async () => {
+    const { keys, real, invented, indexer, chainSays, marksOf, opened, has } = await setup();
+    chainSays.clear();
+    expect(await loadSettled(indexer, keys, chain, at(500), { opened, marksOf })).toBeNull();
+    chainSays.set(real.transactionHash, [real.mark]).set(invented.transactionHash, []);
+    expect(has((await loadSettled(indexer, keys, chain, at(500), { opened, marksOf }))!)).toBe(USDT(10));
+  });
+
+  it('is asked about only where there is a doubt: not of what is used up, for nobody else could have done that, nor of what this phone has asked for itself', async () => {
+    const { keys, real, invented, spent, indexer, asked, marksOf } = await setup();
+    spent.push({ tag: real.tag, transaction_hash: tx(3).hash, timestamp: at(3) / 1000 });
+    await loadAccount(indexer, keys, chain, { marksOf });
+    expect(asked.splice(0)).toEqual([invented.transactionHash]);
+    await loadAccount(indexer, keys, chain, { marksOf, handed: [{ used: [], made: [recordId(invented.encoded)] }] });
+    expect(asked).toEqual([]);
+  });
+
+  it('is told apart by the marks in the receipt of the transaction, and only by those of AnomaPay’s own contract', () => {
+    const [contract, a, b] = [chain.protocolAdapterAddress, 'a'.repeat(64), 'b'.repeat(64)];
+    const slip = slipOf(contract, [a, b]);
+    expect(marksIn(slip, contract)).toEqual(new Set([a, b]));
+    expect(marksIn({ logs: [...slipOf(contract, [a]).logs, ...slipOf(contract, [b]).logs] }, contract.toLowerCase())).toEqual(new Set([a, b]));
+    expect(marksIn(slipOf(contract, []), contract)).toEqual(new Set());
+    // Anybody can have a contract of their own write down whatever they like.
+    expect(marksIn(slipOf(`0x${'9'.repeat(40)}`, [a]), contract)).toBeUndefined();
+    const [log] = slip.logs;
+    for (const none of [undefined, null, {}, 'success', { status: 'success' }, { logs: 5 }, { logs: [null, {}, { ...log, topics: [] }, { ...log, topics: ['0x00'] }, { ...log, data: undefined }] }]) expect(marksIn(none, contract), JSON.stringify(none)).toBeUndefined();
+    // What is cut off says nothing.
+    expect(marksIn({ logs: [{ ...log, data: log!.data.slice(0, -400) }] }, contract)).toBeUndefined();
+  });
+
+  it('is looked up at one node after the other, and nobody can say when none of them has it', async () => {
+    const [contract, mark] = [chain.protocolAdapterAddress, 'a'.repeat(64)];
+    const nodes: string[] = [];
+    const answers = (first: unknown, second: unknown): typeof fetch => async (url, init) => {
+      nodes.push(new URL(String(url)).hostname);
+      expect(JSON.parse(String(init!.body))).toMatchObject([{ method: 'eth_getTransactionReceipt', params: ['0xab'] }]);
+      return new Response(JSON.stringify([{ id: 0, result: nodes.length % 2 ? first : second }]));
+    };
+    expect(await madeIn('0xab', contract, answers(slipOf(contract, [mark]), null))).toEqual(new Set([mark]));
+    expect(nodes.splice(0)).toHaveLength(1);
+    expect(await madeIn('0xab', contract, answers(null, slipOf(contract, [mark])))).toEqual(new Set([mark]));
+    expect(new Set(nodes.splice(0)).size).toBe(2);
+    expect(await madeIn('0xab', contract, answers(null, { logs: [] }))).toBeUndefined();
+  });
+});
+
 describe('an account that is read again and again', () => {
   beforeAll(initSdkNode);
   afterEach(() => void vi.restoreAllMocks());
@@ -290,7 +388,7 @@ describe('an account that is read again and again', () => {
     server.listed = [...server.listed, make('USDT', '5', 3)];
     expect([(await read()).has, opens()]).toEqual([USDT(35), 1]);
     // Kept are plain values. An object of the toolkit's would hold on to a place in its memory.
-    for (const kept of opened.values()) expect(Object.keys(kept!).sort()).toEqual(['encoded', 'erc20TokenAddress', 'forwarder', 'tag']);
+    for (const kept of opened.values()) expect(Object.keys(kept!).sort()).toEqual(['encoded', 'erc20TokenAddress', 'forwarder', 'made', 'tag']);
     // Whoever keeps nothing gets the same.
     server.listed = server.listed.slice(1);
     expect([(await read()).has, opens()]).toEqual([USDT(25), 0]);
@@ -322,6 +420,9 @@ describe('an account that is read again and again', () => {
     expect([(await read()).has, opens()]).toEqual([0n, 1]);
     // AnomaPay has moved to a new contract, and says so only now.
     expect([(await read({ ...chain, forwarderAddress: next })).has, opens()]).toEqual([USDT(10), 0]);
+    // What still lies in the one that it has left does not vanish with that.
+    server.listed.push(make('USDT', '5', 2));
+    expect((await read({ ...chain, forwarderAddress: next })).has).toBe(USDT(15));
   });
 
   it('gives way in between when there is much to open', async () => {
@@ -668,7 +769,7 @@ describe('two records from one transaction', () => {
 
 describe('a reading that shows less than one before it', () => {
   const HOUR = 3_600_000;
-  const shown = (made: number, used: number) => ({ records: Array(made).fill({}), unspent: Array(made - used).fill({}) }) as Parameters<typeof weigh>[0];
+  const shown = (made: number, used: number) => ({ records: Array(made).fill({}), unspent: Array(made - used).fill({}), invented: [] }) as Parameters<typeof weigh>[0];
   /** Goes through these readings, hour by hour. */
   const through = (readings: Array<[made: number, used: number, hours?: number]>) => {
     let kept: Extent | undefined;

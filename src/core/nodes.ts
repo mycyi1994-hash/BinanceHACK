@@ -11,7 +11,10 @@ export const PAST_NODE = 'https://bnb-mainnet.g.alchemy.com/public';
 /** Asked about trades, how many of them there are, and how much lies in AnomaPay in all. They keep old transactions too and take questions from a web page. */
 export const RECORD_NODES = ['https://bsc.rpc.sentio.xyz', 'https://bsc.api.pocket.network'] as const;
 
-export interface Question {
+/** So many blocks come in about a day: one every 0.45 seconds. */
+export const A_DAY = 192_000;
+
+export interface NodeCall {
   method: string;
   params: unknown[];
 }
@@ -21,7 +24,7 @@ export type Fetch = typeof fetch;
 export class Busy extends Error {}
 
 /** Several questions to one node in one go, answered in the order they were asked in. One answer that is missing makes all of them worthless. */
-export async function askNode(url: string, questions: Question[], fetchFn: Fetch): Promise<unknown[]> {
+export async function askNode(url: string, questions: NodeCall[], fetchFn: Fetch): Promise<unknown[]> {
   type Answer = { id?: number | null; result?: unknown; error?: { code?: number; message?: string } };
   const answers = await inTime(8_000, async (signal) => {
     const body = JSON.stringify(questions.map((q, id) => ({ jsonrpc: '2.0', id, ...q })));
