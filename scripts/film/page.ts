@@ -356,7 +356,7 @@ const film = {
       slider.style.setProperty('--at', String(now));
     });
     const h = hiding('en', step, START_SIZE);
-    el('waited').textContent = h.waited;
+    el('waited').innerHTML = h.waited;
     el('verdict').innerHTML = h.say;
     el('crowd').innerHTML = h.crowd;
   },

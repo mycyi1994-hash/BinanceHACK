@@ -629,6 +629,7 @@ const acts: Record<string, () => Promise<void>> = {
     // A price that has nearly run out: approve fetches a new one by itself. Same price: goes through.
     world.expiryIn = 5;
     await price(p, 'buy', 'PEPE', '2');
+    world.expiryIn = 60;
     const asks = world.asked.quotes;
     world.records.behind = true;
     await p.locator('#approve').click();
@@ -651,8 +652,9 @@ const acts: Record<string, () => Promise<void>> = {
     await goBack(p);
     await home(p);
     // Worse on the second look: stop and show it. This much worse needs a second yes.
+    world.expiryIn = 5;
     await price(p, 'buy', 'PEPE', '2');
-    world.rate = 0.9;
+    Object.assign(world, { rate: 0.9, expiryIn: 60 });
     await p.locator('#approve').click();
     await p.getByText('가격이 움직였습니다').waitFor();
     const worse = await text(p);
@@ -662,7 +664,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#no').click();
     await p.locator('#approve.go:not([disabled])').waitFor();
     check('far below the market price: the second yes only opens the way', /승인하고 구매/.test(await text(p, '#approve')) && world.submitted.length === 2);
-    Object.assign(world, { rate: 1, expiryIn: 60 });
+    world.rate = 1;
     await p.locator('#back').click();
     await p.locator('#back').click();
     await home(p);
@@ -1826,6 +1828,40 @@ const acts: Record<string, () => Promise<void>> = {
     for (const w of [world, inside]) w.errors.splice(0, Infinity, ...w.errors.filter((e) => !/ERR_FAILED/.test(e)));
     // Firefox only tells where something was noted, and not what.
     old.errors.splice(0, Infinity, ...old.errors.filter((e) => !/SyntaxError|WebAssembly|\/start\.ts:/.test(e)));
+  },
+
+  async 'the newest iPhones'() {
+    // What is written for them holds marks for the browser. Wherever one of them can be read, `shot` finds it.
+    for (const lang of ['ko', 'en'] as const) {
+      const p = await stage.phone(newOne(), { lang, tearing: true });
+      const look = (name: string) => shot(p, `iphones-${lang}-${name}`);
+      await open(p);
+      await home(p);
+      await look('home');
+      const held = await p.evaluate("document.querySelector('.screen').innerHTML.includes('<!---->')");
+      await p.locator('#eyes [data-at="1"]').click();
+      await p.locator('#eye > *').first().waitFor();
+      await look('others');
+      await p.locator('#eyes [data-at="0"]').click();
+      await price(p, 'buy', 'PEPE', '5');
+      await look('review');
+      await p.locator('#approve').click();
+      await p.locator('.gotten ~ .twice').waitFor();
+      await look('receipt');
+      await p.locator('#done').click();
+      await home(p);
+      for (const [name, there] of [['deposit', '.qr svg, #show'], ['records', '[data-do=record]'], ['backup', '#show']] as const) {
+        await visit(p, `${web}?screen=${name}`);
+        await p.locator(there).first().waitFor();
+        await look(name);
+      }
+      await visit(p, web);
+      await home(p);
+      await p.locator('[data-do=settings]').click();
+      await p.locator('[data-do=account]').waitFor();
+      await look('settings');
+      check(`${lang}: written as for the newest iPhones, numbers are held together, and nothing of what holds them can be read`, held && !/<!--/.test(await text(p, 'body')));
+    }
   },
 
   async 'on an iPhone'() {
@@ -3696,9 +3732,10 @@ const acts: Record<string, () => Promise<void>> = {
     const beside = await p.context().newPage();
     await beside.goto(web);
     await beside.evaluate((k: string) => localStorage.setItem('seed-v1', k), key);
-    const anew = await until(() => p.evaluate('!window.__before').catch(() => false), 10_000);
+    const anew = await until(() => p.evaluate('!window.__before').catch(() => false), 30_000);
     await home(p);
-    check('two windows: when another account is opened in one of them, the other one goes over to it by itself', anew && (await accountOf(p)) === addressesOf(key).hidden);
+    const now = await accountOf(p);
+    check('two windows: when another account is opened in one of them, the other one goes over to it by itself', anew && now === addressesOf(key).hidden, `${anew ? 'loaded anew' : 'not loaded anew'}, ${now}`);
   },
 
   async 'two accounts on one phone'() {

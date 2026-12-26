@@ -183,7 +183,9 @@ export class HiddenRecords {
     this.unmarked.push(done);
     this.unlisted.push(done);
     for (const r of usedBy(request.body)) this.used.add(nameOf(r.resource));
-    return request.body.resources.reduce((sum: bigint, r: any) => (r.consumed?.witnessData?.TokenTransferEphemeralWrap ? sum + BigInt(r.consumed.resource.quantity) : sum), 0n);
+    // A trade takes something in as well, but from the contract that has traded. Only a deposit begins with it.
+    const [{ consumed }] = request.body.resources;
+    return consumed?.witnessData?.TokenTransferEphemeralWrap ? BigInt(consumed.resource.quantity) : 0n;
   }
 
   /** The reading server has found what a finished request has made, and for whom. */

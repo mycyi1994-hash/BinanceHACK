@@ -394,7 +394,7 @@ export class Chat {
     if (this.over) return;
     const w = SITE[this.lang].chat;
     const { kind } = this.prices;
-    this.at.prices.textContent = w.prices[kind];
+    this.at.prices.innerHTML = bound(w.prices[kind]);
     if (kind !== 'made' || this.warned) return;
     this.warned = true;
     this.aside(w.madeUp);

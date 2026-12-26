@@ -130,11 +130,16 @@
     range.setEnd(...at(to, true));
     return range;
   };
+  /** What is meant for the browser, or came out of the program where something was missing, and is no word for a person. */
+  const RAW = /<!--|&(?:#?\w+);|\bundefined\b|\bNaN\b|\[object/;
+  for (const el of top.querySelectorAll('[aria-label], [aria-valuetext], [placeholder], [title], [alt]'))
+    for (const a of ['aria-label', 'aria-valuetext', 'placeholder', 'title', 'alt']) if (RAW.test(el.getAttribute(a) ?? '')) found.add(`raw: ${a} of ${name(el)} says “${el.getAttribute(a).slice(0, 40)}”`);
   const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode, el = node.parentElement;
     if (!node.textContent.trim() || !el || !seen(el) || el.closest('script, style, noscript, option')) continue;
     const s = getComputedStyle(el), size = parseFloat(s.fontSize);
+    if (RAW.test(node.data) && !el.closest('pre, code')) found.add(`raw: ${name(el)} says “${RAW.exec(node.data)[0]}”`);
     // For the ear alone. What the eye sees in its place is painted, see `.dotted`, and is looked at below.
     if (el.matches('.dotted > i > i')) continue;
     const range = document.createRange();

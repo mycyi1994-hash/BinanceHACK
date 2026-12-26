@@ -1078,6 +1078,21 @@ const acts: Record<string, () => Promise<void>> = {
     check('up to twice as large from 320 to 1440 pixels, and three times on a phone: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
   },
 
+  async 'the newest iPhones'() {
+    // What is written for them holds marks for the browser. Wherever one of them can be read, `shot` finds it.
+    for (const lang of ['ko', 'en'] as const) {
+      const { p } = await visitor({ lang, tearing: true, width: 390, height: 844 });
+      await arrive(p);
+      await until(async () => /1,840/.test(await text(p, '#counted')));
+      await p.locator('#wait').scrollIntoViewIfNeeded();
+      for (const key of ['Home', 'ArrowRight', 'ArrowRight', 'End']) await p.locator('#wait').press(key);
+      await type(p, lang === 'ko' ? '페페 10달러 사줘' : 'buy $10 pepe');
+      await until(async () => /PEPE/.test(await last(p)));
+      check(`${lang}: written as for the newest iPhones, numbers are held together, and nothing of what holds them can be read`, (await p.evaluate("document.querySelector('#counted').innerHTML.includes('<!---->')")) && !/<!--/.test(await text(p, 'body')) && !/[<&]/.test(await p.locator('#wait').getAttribute('aria-valuetext')), await text(p, '#counted'));
+      await down(p, `iphones-${lang}`);
+    }
+  },
+
   async 'from top to bottom'() {
     await Promise.all(
       ([['en', false, 1440, 900], ['ko', true, 1440, 900], ['ko', false, 390, 844], ['en', true, 320, 568]] as const).map(async ([lang, dark, width, height]) => {

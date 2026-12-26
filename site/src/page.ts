@@ -199,7 +199,7 @@ function crowd(others: number): string {
   return `<svg viewBox="-100 -100 200 200" aria-hidden="true"><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">${RIM}</linearGradient><g class="rings">${rings}</g><g class="all" stroke="url(#rim)" stroke-width="${(step * 0.075).toFixed(2)}">${coins.join('')}</g></svg>`;
 }
 
-/** Everything in that section that changes when the slider or the amount moves. `counted`: nothing as long as no node has answered. */
+/** Everything in that section that changes when the slider or the amount moves, as HTML. `counted`: nothing as long as no node has answered. */
 export function hiding(lang: Lang, wait: number, size: number, counted?: Mark[]): { level: Level; say: string; dots: string; crowd: string; counted: string; waited: string } {
   const w = SITE[lang].hide;
   const marks = counted ?? countedThen(Date.now());
@@ -247,7 +247,7 @@ const hide = (lang: Lang): string => {
       <p class="lead">${w.sub}</p>
       <div class="panel">
         <label for="wait" class="place"><span>${w.put} <b id="waited">${h.waited}</b> ${w.later}</span><span class="room" aria-hidden="true">${unseen(w.waits.map((x) => `${w.put} <b>${x}</b> ${w.later}`), 'span')}</span></label>
-        <input type="range" id="wait" min="0" max="${STOPS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${h.waited}">
+        <input type="range" id="wait" min="0" max="${STOPS.length - 1}" step="1" value="${START_WAIT}" aria-label="${w.wait}" aria-valuetext="${w.waits[START_WAIT]}">
         <div class="ends small sub" aria-hidden="true"><span>${w.waits[0]}</span><span>${w.waits.at(-1)}</span></div>
         <div class="line-of"><span class="sub" aria-hidden="true">${w.amount}</span><div class="seg three" id="size" role="group" aria-label="${w.amount}" data-at="${START_SIZE}">${w.amounts.map((l, i) => `<button type="button" data-at="${i}" aria-pressed="${i === START_SIZE}">${l}</button>`).join('')}</div></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, room.verdict)}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>

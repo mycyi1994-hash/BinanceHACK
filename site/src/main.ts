@@ -2,8 +2,11 @@ import './style.css';
 import { bound, icon, layOnTop, mayTurn, tears } from '../../miniapp/src/marks';
 import { LANG_KEY, SEED_KEY, memory } from '../../miniapp/src/memory';
 import { pressAsElsewhere } from '../../miniapp/src/touch';
+import { coinOf, quantity } from '../../src/core/coins';
+import type { Leg } from '../../src/core/config';
 import { CrowdReader, type Mark } from '../../src/core/crowd';
 import { pad } from '../../src/core/format';
+import { textOf } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import type { Step } from '../../src/core/trail';
 import { Chat, live, still } from './chat';
@@ -11,8 +14,6 @@ import { uncoverAll } from './message';
 import { type Bot, START_SIZE, START_WAIT, chain, countedThen, exampleSlip, fallText, fewOthers, film, hiding, page, rooms, slip } from './page';
 import { Stranger } from './stranger';
 import { SITE } from './texts';
-import { coinOf, quantity } from '../../src/core/coins';
-import type { Leg } from '../../src/core/config';
 
 const root = document.documentElement;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -224,20 +225,20 @@ function take(): void {
 
 function measure(): void {
   const h = hiding(lang, wait, size, marks);
-  el('waited').textContent = h.waited;
-  el('wait').setAttribute('aria-valuetext', h.waited);
+  el('waited').innerHTML = h.waited;
+  el('wait').setAttribute('aria-valuetext', textOf(h.waited));
   el('wait').style.setProperty('--at', String(wait / 6));
   el('verdict').innerHTML = h.say;
   el('meter').dataset.level = h.level;
   deal(h.crowd);
-  el('dots').textContent = h.dots;
-  el('counted').textContent = h.counted;
+  el('dots').innerHTML = h.dots;
+  el('counted').innerHTML = h.counted;
 }
 
 /** The page is drawn with the numbers of an earlier day. With those of today its texts are others, and a little longer or shorter. */
 function makeRoom(): void {
   for (const [id, texts] of Object.entries(rooms(lang, marks))) el(`${id}-room`).innerHTML = texts;
-  el('few').textContent = fewOthers(lang, marks);
+  el('few').innerHTML = fewOthers(lang, marks);
 }
 
 // ---------- drawing the page ----------
