@@ -22,7 +22,7 @@ import { SNAPSHOT, tradableTokens } from '../src/core/config.js';
 import { shortAddress, tailOf } from '../src/core/format.js';
 import { heard, heardAt, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
-import { check, measure, pause, perform, shot, text, until } from './walk/report.js';
+import { WIDEST, check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
 import { type Look, type World, COARSE, chain, cutOff, goThrough, inPages, newWorld, openStage } from './walk/stage.js';
 import { inChromium, inWebkit } from './walk/windows.js';
@@ -2770,6 +2770,9 @@ const acts: Record<string, () => Promise<void>> = {
   async 'larger text: every screen again'() {
     // A third larger, twice as large, and as large as an iPhone can make it.
     await Promise.all([everyScreen('large', { text: 1.35 }), everyScreen('huge', { lang: 'en', text: 2 }), everyScreen('largest', { text: 3.1 })]);
+    // The same on narrower phones. Whoever needs large letters often makes everything larger, and then a small iPhone is 320 pixels wide.
+    const narrow = { width: 320, height: 568 };
+    await Promise.all([everyScreen('large-360', { lang: 'en', text: 1.35, width: 360, height: 740 }), everyScreen('large-320', { ...narrow, text: 1.35 }), everyScreen('largest-320', { ...narrow, lang: 'en', text: 3.1 })]);
 
     // On an ordinary phone, with letters twice as large, what one does next is still in the window.
     const seen: string[] = [];
@@ -4274,7 +4277,10 @@ const acts: Record<string, () => Promise<void>> = {
 /** One whole life of an account on a phone that is set up like this, with every screen of it measured on the way. */
 async function everyScreen(as: string, look: Look, world = newOne()): Promise<any> {
   const p = await stage.phone(world, look);
-  const see = (name: string) => shot(p, `${as}-${name}`);
+  const see = async (name: string) => {
+    await p.evaluate(WIDEST);
+    await shot(p, `${as}-${name}`);
+  };
   const press = (what: string) =>
     p.locator(what).first().click().catch(async (e: Error) => {
       throw new Error(`${e.message} ${as}: ${(await text(p)).slice(0, 300)}`);

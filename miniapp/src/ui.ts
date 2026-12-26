@@ -207,7 +207,7 @@ const FEWEST = 9;
 /**
  * People make the text of their phone larger, up to three times. What stands next to each other then has to stand
  * below each other, and the style sheet asks `data-text` whether it is time for that: `big` where fewer than 18 or so
- * letters fit on a line, `huge` below 13.
+ * letters fit on a line, `huge` below 14.
  * A letter is measured for it, because in the web views of Android the phone's setting enlarges the letters and
  * nothing else: a length in em or rem stays as it was, so no query in the style sheet would ever notice.
  */
@@ -220,7 +220,7 @@ function sizeText(letter: HTMLElement): void {
   const root = document.documentElement;
   root.style.fontSize = high < height ? `${(width * high) / height}px` : '';
   if (onALine > 18.5) delete root.dataset.text;
-  else root.dataset.text = onALine > 13 ? 'big' : 'huge';
+  else root.dataset.text = onALine > 14 ? 'big' : 'huge';
   root.style.setProperty('--em', `${high}px`);
   root.style.setProperty('--zoom', String(height / width));
 }

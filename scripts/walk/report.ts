@@ -100,6 +100,15 @@ async function look(p: any, down: boolean): Promise<string[]> {
   await p.evaluate(scroll(String(first)));
   return [...found];
 }
+/**
+ * Puts wide letters into every address that stands on the screen. Each run has other addresses, and one in a thousand
+ * is as wide as these: so whether they fit would be found out by whoever has such a one.
+ */
+export const WIDEST = `for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); w.nextNode(); ) {
+  const said = w.currentNode.data.replace(/0x[0-9a-fA-F]{4}(…\\u2060?)[0-9a-fA-F]{4}/g, '0xDA4D$1DA4D').replace(/(?<![\\w-])[\\w-]{4}(…\\u2060?)[\\w-]{4}(?![\\w-])/g, 'QmG4$1QmG4');
+  if (said !== w.currentNode.data) w.currentNode.data = said;
+}`;
+
 let looked = 0;
 const faults: string[] = [];
 /** Measures the screen that is open, and with `--shots` keeps a picture of it. */

@@ -14,7 +14,7 @@ import { findToken } from '../src/core/config.js';
 import { PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
-import { check, drawn, measure, pause, perform, shot, text, until } from './walk/report.js';
+import { WIDEST, check, drawn, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { COARSE, type Known, type Look, ROOT, type World, chain, newWorld, openBrowser, poolOf } from './walk/stage.js';
 import { inChromium, inFirefox, inWebkit } from './walk/windows.js';
 
@@ -1079,22 +1079,37 @@ const acts: Record<string, () => Promise<void>> = {
   async 'larger text'() {
     // As "large" and "very large" in the settings of a browser, and twice as large, which WCAG 2 demands to stay whole. On an iPhone letters can be set to three times their size.
     const bad: string[] = [];
+    const low = async (p: any, width: number, larger: number, lang: string) => {
+      const bar = await p.locator('.bar-top').evaluate((e: Element) => e.getBoundingClientRect().height);
+      if (bar > 60) bad.push(`${lang} ×${larger} ${width}: the bar at the top is ${Math.round(bar)} px high`);
+    };
     await Promise.all(
       (['en', 'ko'] as const).flatMap((lang) =>
         [1.25, 1.5, 2, 3.1].map(async (larger) => {
-          const { p } = await visitor({ lang, calm: true, text: larger });
+          const { p } = await visitor({ lang, calm: true, text: larger }, { known: KNOWN });
           for (const [width, height] of larger > 3 ? [[320, 568], [390, 844], [430, 932]] : [[320, 568], [390, 844], [768, 1024], [1024, 768], [1440, 900]]) {
             await p.setViewportSize({ width, height });
             await arrive(p);
             await shot(p, `larger-${lang}-${larger}-${width}`, false);
             bad.push(...(await measure(p, false)).map((x) => `${lang} ×${larger} ${width}: ${x}`));
-            const bar = await p.locator('.bar-top').evaluate((e: Element) => e.getBoundingClientRect().height);
-            if (bar > 60) bad.push(`${lang} ×${larger} ${width}: the bar at the top is ${Math.round(bar)} px high`);
+            await low(p, width, larger, lang);
+          }
+          // On a phone, what is found out about an address of wide letters.
+          for (const width of [320, 360, 390]) {
+            await p.setViewportSize({ width, height: 844 });
+            await arrive(p);
+            await p.locator('#address').fill(SOMEBODY);
+            await p.locator('#address').press('Enter');
+            await until(async () => /1,284/.test(await text(p, '#whose')));
+            await p.evaluate(WIDEST);
+            await shot(p, `larger-found-${lang}-${larger}-${width}`, false);
+            bad.push(...(await measure(p, false)).map((x) => `${lang} ×${larger} ${width}, looked up: ${x}`));
+            await low(p, width, larger, lang);
           }
         }),
       ),
     );
-    check('up to twice as large from 320 to 1440 pixels, and three times on a phone: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
+    check('up to twice as large from 320 to 1440 pixels, and three times on a phone, also with what was found: nothing sticks out, is torn, lies on something else or is too small', bad.length === 0, bad.join(' ; '));
   },
 
   async 'the newest iPhones'() {

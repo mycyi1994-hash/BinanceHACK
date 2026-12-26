@@ -57,7 +57,7 @@ export function bothWays({ practice, at, ...seen }: Seen & { practice: boolean; 
   const when = momentOf(at);
   return twice([
     { head: [cap, when], rows: [...rows, [p.sentBy, 'AnomaPay']], who: bar(9), name: payment ? r.herePaid : r.here },
-    { head: [r.asOrdinary, when], rows: [...rows, [p.sentFrom, address]], who: open(address), name: r.ordinary },
+    { head: [r.asOrdinary, when], rows: [...rows, [p.sentFrom, open(address)]], who: open(address), name: r.ordinary },
   ], whoseLine(seen));
 }
 

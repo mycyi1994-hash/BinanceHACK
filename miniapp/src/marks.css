@@ -198,7 +198,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { position: absolute; opacity: 0; visibility: hidden; }
 .twice .naked .apart > :first-child { color: var(--on-naked); font-weight: 700; }
 .twice .naked .apart .open { padding: .1em .45em; background: var(--on-naked); color: var(--naked); }
-@media (max-width: 340px) { .twice .apart { font-size: .8824rem; } }
+/* From 360 on there is room for the longest name beside the widest address. */
+@media (max-width: 359px) { .twice .apart { font-size: .8824rem; } .twice .naked .apart .open { padding-inline: .3em; } }
 :root[data-text] .twice .apart { font-size: .8824rem; }
 :root[data-text] .twice .naked .apart .open { flex: none; padding-inline: .3em; }
 /* Where the name and an address of wide letters have no room next to each other, it is the name that takes two lines. */
@@ -207,8 +208,10 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 /* The page behind is drawn a little smaller, so its last line has to be a little higher than what shows of it. */
 :root[data-text='huge'] .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; min-height: calc(var(--peek) / .956 - 2px); font-size: 1rem; }
 /* What stands there has one line for its name and one for its value. The longest name still fits on it with the largest text. */
-:root[data-text='huge'] :is(.twice, .purse .back) .apart > :first-child { font-size: min(1em, 10vw / var(--zoom, 1)); }
-:root[data-text='huge'] .twice .naked .apart .open { font-size: .86em; }
+:root[data-text='huge'] :is(.twice, .purse .back) .apart > :first-child { font-size: min(1em, 9.6vw / var(--zoom, 1)); }
+:root[data-text='huge'] .twice .naked .apart .open { font-size: min(.86em, 8.6vw / var(--zoom, 1)); }
+/* An address cannot be parted, and one of wide letters is nine times as long as its letters are high. So with the largest text it is as large as its page is wide. */
+:root[data-text='huge'] .paper :is(.open, .closing) { font-size: min(1em, 8.5vw / var(--zoom, 1)); }
 /* The one that comes to the front is drawn out from below, and laid on top. */
 .twice.swapped[data-at='1'] > :last-child, .twice.swapped[data-at='0'] > :first-child { animation: drawout var(--t-glass) var(--quick) both; }
 @keyframes drawout { from { z-index: -1; transform: translateY(var(--peek)) scale(.956); } 40% { z-index: -1; transform: translateY(70%) scale(.985); } 41% { z-index: 2; } to { z-index: 2; transform: none; } }

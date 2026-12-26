@@ -790,6 +790,8 @@ describe('looking after the bot', () => {
     for (const [cutOff, people] of [[false, 37], [true, 37], [false, 0]] as const) await op.greet(cutOff, people, 12);
     expect(told).toEqual([expect.stringMatching(/^✅ The bot is running\. It knows 37 people, 12 of them with an account\./), expect.stringMatching(/^⚠️ .*cut off.* 37 people/), expect.stringMatching(/^⚠️ .*knows nobody.*volume is missing/)]);
     expect(quiet.mock.calls.flat()).toEqual(told.splice(0));
+    for (const accounts of [1, 0]) await op.greet(false, 1, accounts);
+    expect(told.splice(0)).toEqual(['who has an account.', 'who has no account yet.'].map((who) => expect.stringContaining(`It knows one person, ${who}`)));
     expect(log.mock.calls).toEqual([]);
     const lost = Object.assign(new Error("Network request for 'sendMessage' failed!"), { error: { code: 'ECONNRESET', message: 'https://api.telegram.org/bot123:SECRET/sendMessage' } });
     await new Operator(77, () => Promise.reject(lost)).greet(false, 1, 0);

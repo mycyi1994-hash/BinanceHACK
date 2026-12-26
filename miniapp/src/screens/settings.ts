@@ -56,7 +56,7 @@ export function settings(): void {
     ])}</div>
     ${me ? '<div id="rules"></div>' : ''}
     ${wallet ? `<h2 class="part">${w.accountHead}</h2>${group([
-      row('account', w.account, { sub: w.accountSub, value: shortAddress(wallet.payAddress) }),
+      row('account', w.account, { sub: w.accountSub, value: `<span class="addr">${shortAddress(wallet.payAddress)}</span>` }),
       withBot && real && me ? onOff('watch', w.watch, botWatches(), w.watchSub) : '',
       row('manage', w.manage, { sub: w.manageSub }),
     ])}<div id="others"></div>` : ''}

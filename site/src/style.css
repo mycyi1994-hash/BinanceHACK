@@ -684,7 +684,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 }
 /* Text so large that a line on a phone holds a dozen letters: what stood side by side stands below each
    other, and no heading is larger than its longest word allows. */
-@container page (width <= 16em) {
+@container page (width <= 16.5em) {
   .bar-top { font-size: min(9px + .353rem, 4.9vw); }
   .lang { padding: 0 4px; }
   .seg button { padding-inline: 10px; font-size: min(.8824rem, 6.9vw); }
@@ -701,6 +701,10 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .slips .paper .kv small, .sametrade .kv small { display: block; margin: 0; }
   .answer .paper .kv { flex-direction: column; gap: 2px; align-items: stretch; }
   .answer .paper .kv > :last-child { text-align: left; }
+  /* An address, a sum, a number and its coin: each of them stands on one line. */
+  .whose h3 { font-size: min(1.4118rem, 10.4vw); }
+  .answer .open { font-size: min(1em, 8.9vw); }
+  .answer .open.sum { font-size: min(1.4118rem, 8.9vw); }
   .pieces h3 { flex-direction: column; }
   .asked summary, .else { gap: 12px; font-size: min(1.1176rem, 9vw); }
   .fine p + p { white-space: normal; }
@@ -724,10 +728,16 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   #others::-webkit-slider-runnable-track { border: 1px solid; }
   #others::-moz-range-track { border: 1px solid; }
 }
+/* Down the page the bar also holds the way to the app. Where there is no room for all of it, the sign alone stands for the name. */
+@container page (width <= 17.7em) { .past .name b { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* The name and the widest address, just beside each other. */
+@container page (17.7em < width <= 20em) { .twice .apart { font-size: .8235rem; } .twice .naked .apart .open { padding-inline: .3em; } }
 /* Letters so large that the name and the address do not fit beside each other any more. */
-@container page (width <= 16em) {
+@container page (width <= 17.7em) {
   .twice, .m .twice { --peek: 5rem; }
   .twice .kv { flex-wrap: wrap; }
   .twice .kv > :last-child { margin-left: auto; white-space: nowrap; }
   .twice .apart { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; align-content: center; gap: 2px; }
+  .twice .apart > :first-child { font-size: min(1em, 9vw); }
+  .twice .naked .apart .open { font-size: min(1em, 7.6vw); }
 }
