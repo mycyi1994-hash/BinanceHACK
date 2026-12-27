@@ -146,7 +146,7 @@ describe('a coin that the bot has not heard of yet', () => {
     await look();
     const only = await say('sell');
     expect(only.text).toContain('What you have cannot be sold through me right now');
-    expect(buttons(only)[0]).toMatchObject({ text: 'Open my wallet', webApp: 'https://example.test/' });
+    expect(buttons(only)[0]).toMatchObject({ text: 'Open the app', webApp: 'https://example.test/' });
     for (const data of [`sell:c:${ADDRESS}`, `sell:f:${ADDRESS}:100:r`, `alert:c:${ADDRESS}`]) expect((await press(data)).text, data).toBe('That button no longer works.');
   });
 
@@ -327,7 +327,7 @@ describe('practice with a coin that cannot be traded at the moment', () => {
     // Where there is no wallet to open, there is still something to buy.
     const all = store.user(7).practice!.positions.length;
     const [none] = await engine.onText(7, 'sell');
-    expect([all, none.text, labels(none)]).toEqual([1, expect.stringContaining('What you have cannot be sold through me right now'), ['Open my wallet', '← Menu']]);
+    expect([all, none.text, labels(none)]).toEqual([1, expect.stringContaining('What you have cannot be sold through me right now'), ['Open the app', '← Menu']]);
     const bare = setup({ mode: 'practice', appUrl: undefined });
     bare.engine.see(7, 'en');
     await bare.engine.onButton(7, 'practice:on');

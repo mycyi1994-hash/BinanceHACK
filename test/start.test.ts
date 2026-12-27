@@ -95,7 +95,7 @@ const ALONE = ahead("const go = fetch; globalThis.fetch = (to, how) => (new URL(
 const LISTED = ahead(`import { appendFileSync, readFileSync } from 'node:fs'; const ask = fetch; const say = (x) => Promise.resolve(new Response(x));
   globalThis.fetch = (to, how) => (/heliax|127\\.0\\.0\\.1/.test(String(to)) || appendFileSync('public', JSON.stringify([String(to), how?.body ?? '']) + '\\n'), String(to).endsWith('/tags') ? say(readFileSync('listed')) : String(to).endsWith('/sync-status') ? say('[{"chain_id":56,"synced":true}]') : String(to).endsWith('/nullifying-transactions') ? say('[]') : String(to).includes('/transactions/receipt/') ? say(readFileSync('slip')) : ask(to, how))`);
 /** What the bot does every half minute comes ten times a second. */
-const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 ? 100 : ms, ...more)');
+const QUICK = ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 30_000 || ms === 15_000 ? 100 : ms, ...more)');
 
 /** Starts the bot with these settings and nothing of this machine's own. */
 function start({ NODE_OPTIONS = '', ...settings }: Record<string, string>) {

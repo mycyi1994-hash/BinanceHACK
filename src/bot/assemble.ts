@@ -21,6 +21,8 @@ import { createUnderstand } from './understand.js';
 import { Watcher } from './watcher.js';
 
 const HALF_A_MINUTE = 30_000;
+/** Somebody may be looking at their phone and waiting for their money. It asks the bot, and not a node. */
+const QUARTER_MINUTE = 15_000;
 const TEN_MINUTES = 10 * 60_000;
 const HOUR = 3600_000;
 
@@ -60,6 +62,8 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
     },
   });
   const helper = aiOrders ? createUnderstand(chain, trouble('Claude, the helper for sentences, does not answer')) : undefined;
+  /** Whether AnomaPay's list of coins could be read the last time. */
+  const list = { read: false };
   const engine = new Engine({
     store,
     sealer,
@@ -71,6 +75,7 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
     understand: helper?.read,
     crowd,
     lookUp: foundIn,
+    hearsOfCoins: () => list.read,
     onTrouble: (what, why) => operator.report(what, why),
   });
   const { bot, announce, idle, moved } = createBot(token, engine, store, {
@@ -102,7 +107,7 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
     return said;
   });
 
-  byTheClock({ chain, crowd, engine, operator, post, prices, pulse, store, watcher });
+  byTheClock({ list, chain, crowd, engine, operator, post, prices, pulse, store, watcher });
 
   const gas = watcher && gasFunder && new GasHelper(overNodes(gasFunder, cashToken(chain).address as Hex), (what, why) => operator.report(what, why));
   /** Answers the phone screens. */
@@ -118,6 +123,8 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
     onHere: (userId) => watcher?.here(userId),
     onTrouble: (what, e) => operator.report(what, e),
     onChanged: (userId) => watcher?.soon(userId),
+    arrived: (userId, proof) => watcher?.lyingAt(userId, proof),
+    addressesFor: (userId, proof) => watcher?.addressesFor(userId, proof),
     payGas: gas && ((userId, address) => gas.pay(userId, address)),
     health: () => pulse.health(),
   });
@@ -125,9 +132,9 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
   return { chain, engine, bot, post, pulse, operator, trouble, helper, idle, moved, answer };
 }
 
-type Parts = { chain: LiveChain; crowd: CrowdReader; engine: Engine; operator: Operator; post: Post; prices: DexScreenerPrices; pulse: Pulse; store: Store; watcher?: Watcher };
+type Parts = { list: { read: boolean }; chain: LiveChain; crowd: CrowdReader; engine: Engine; operator: Operator; post: Post; prices: DexScreenerPrices; pulse: Pulse; store: Store; watcher?: Watcher };
 
-function byTheClock({ chain, crowd, engine, operator, post, prices, pulse, store, watcher }: Parts): void {
+function byTheClock({ list, chain, crowd, engine, operator, post, prices, pulse, store, watcher }: Parts): void {
   // The bot speaks first when a stop or profit line or a price alert was reached, or a scheduled
   // buy is due. It never trades.
   pulse.every(HALF_A_MINUTE, 'Prices and schedules could not be checked', async () => {
@@ -168,17 +175,29 @@ function byTheClock({ chain, crowd, engine, operator, post, prices, pulse, store
       operator.lasting('AnomaPay’s reading server does not show all of an account', short ? 'It shows less than it did before, or what a trade brought and not what was paid for it. The chat goes on showing what was read last. If it stays that way for a day, the smaller picture is taken for the truth.' : undefined, 'AnomaPay’s reading server shows all of every account again');
     });
     // A round of its own: nodes that are slow to answer do not keep anybody's hidden account waiting.
-    pulse.every(HALF_A_MINUTE, 'Deposit addresses could not be read', async () => {
+    pulse.every(QUARTER_MINUTE, 'Deposit addresses could not be read', async () => {
       if (await eyes.lookAtDeposits()) pulse.answered(NODES);
     });
-    const renew = renewal(chain, () => new AnomaPayBackend().settings(), (what, why) => operator.report(what, why), {
+    const settings = async () => {
+      try {
+        const now = await new AnomaPayBackend().settings();
+        list.read = true;
+        return now;
+      } catch (e) {
+        list.read = false;
+        throw e;
+      }
+    };
+    const renew = renewal(chain, settings, (what, why) => operator.report(what, why), {
       keep: (now) => store.keepSettings({ at: Date.now(), chain: { ...now } }),
       over: (what) => operator.over(what, 'AnomaPay’s settings are in order again'),
     });
     void renew();
     pulse.every(6 * HOUR, 'AnomaPay’s settings could not be renewed', renew);
     pulse.every(HOUR, 'AnomaPay’s contracts could not be looked at', watchContracts(() => behind(chain), operator));
-    // While it has BNB Chain switched off, nobody can trade. The chat must not go on saying so for hours after it is back.
-    pulse.every(TEN_MINUTES, 'AnomaPay’s settings could not be renewed', async () => void (chain.enabled || (await renew())));
+    // While it has BNB Chain switched off, nobody can trade. The chat must not go on saying so for hours after it is back. And whoever waits for a new coin
+    // wants to hear of it soon. While the list cannot be read, nobody is offered to wait for one, so one line that broke must not decide that for hours.
+    const isUrgent = () => !chain.enabled || !list.read || store.users().some((u) => u.wanted?.length);
+    pulse.every(TEN_MINUTES, 'AnomaPay’s settings could not be renewed', async () => void (isUrgent() && (await renew())));
   }
 }

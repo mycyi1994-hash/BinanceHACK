@@ -1,9 +1,10 @@
 // What there is to say about the price of a trade before somebody approves it: how it stands next to the
-// market's, what gets lost on the way, and what else speaks against it. The last look shows it.
+// market's, what gets lost on the way, and what else speaks against it. The last look shows it. And what
+// any step costs, how long it takes and what it brings at the least.
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { type Prepared, gapOf } from '../live';
 import { t } from '../state';
-import { esc, figure, remark, share, small } from '../ui';
+import { dotted, esc, figure, group, kv, remark, share, small, wait } from '../ui';
 import { HIGH_FEE, handedEarly, openBefore, staysBehind } from './answers';
 
 interface Deal {
@@ -44,8 +45,28 @@ export function against(deal: Deal): string {
   return `<span class="num${g >= MUCH_WORSE ? ' down' : g >= WORSE ? ' mid' : ''}">${Math.abs(g) < SAME ? w.asMarket : w.vs(`${g > 0 ? '−' : '+'}${share(Math.abs(g))}`)}</span>`;
 }
 
-/** What AnomaPay takes, and how much of the whole that is. It may take nothing one day. `named`: see `small`. */
-export const feeWords = (fee: number, given: number, symbol: string, named?: string): string => (fee > 0 ? t().review.fee(small(fee, symbol, named), share(fee / given)) : t().review.noFee);
+/** What a step costs and how long it takes. Numbers are what one looks for here, so they stand in rows, each where it is found at a glance. */
+interface SmallPrint {
+  /** What AnomaPay takes. It may take nothing one day. Missing as long as nobody knows it. */
+  fee: number | undefined;
+  given: number;
+  symbol: string;
+  /** Where the coin is called something else than usual, see `small`. */
+  named?: string;
+  /** What the network takes on top of it, in words. */
+  network?: string;
+  /** With pretend money nobody has to wait. */
+  practice?: boolean;
+  /** What a sale has brought, before the fee. */
+  first?: string;
+  /** What comes back at the least, behind the time. */
+  last?: string;
+}
+export function smallPrint({ fee, given, symbol, named, network, practice, first = '', last = '' }: SmallPrint): string {
+  const w = t().review;
+  const takes = fee === undefined ? wait(8) : fee > 0 ? dotted(small(fee, symbol, named), share(fee / given)) : w.noFee;
+  return group([first, kv(w.fee, takes), network ? kv(w.network, network) : '', practice ? '' : kv(w.takes, w.aMinute), last], 'print');
+}
 /** The sum with the fee in it, where there is one. */
 export const withFee = (fee: number, given: number, symbol: string): string => (fee > 0 ? t().review.withFee(figure(given + fee, symbol)) : '');
 

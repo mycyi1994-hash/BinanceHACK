@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url';
 import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, multicall3Abi, parseAbi } from 'viem';
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
+import { type Lying, addressesOf } from '../../src/bot/records.js';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { phoneServer, webServer } from '../../src/bot/server.js';
 import { Sealer, Store } from '../../src/bot/store.js';
 import { haveOf } from '../../src/bot/under-way.js';
-import type { ViewKeys } from '../../src/core/account.js';
+import { type ViewKeys, proofOf } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
 import { SNAPSHOT, numberOf, tokenCalled } from '../../src/core/config.js';
 import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
@@ -380,7 +381,21 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   /** The bot's gas helper, as far as the phone sees it: who has asked it to pay, and what it does then (nothing, unless an act says so). */
   const gas = { asked: [] as number[], pays: new Map<number, () => void>() };
   const payGas = async (id: number): Promise<boolean> => (gas.asked.push(id), gas.pays.get(id)?.(), gas.pays.has(id));
+  /**
+   * What the bot has seen at the deposit addresses of these people, worked out of all that it knows of. Of everybody else it says nothing, and their
+   * phones look for themselves.
+   */
+  const botSees = new Map<number, (known: string[]) => Omit<Lying, 'known'>>();
+  const addressesFor = (id: number, proof: string): string[] | undefined => {
+    const { account } = store.user(id);
+    return account && proof === proofOf(JSON.parse(sealer.open(account.sealedViewKeys)) as ViewKeys) ? addressesOf(account) : undefined;
+  };
+  const arrived = (id: number, proof: string): Lying | undefined => {
+    const [known, sees] = [addressesFor(id, proof), botSees.get(id)];
+    return known && sees && { known, ...sees(known) };
+  };
   const apiServer = webServer(phoneServer({
+    arrived, addressesFor,
     engine, store, botToken: TOKEN, mode: 'live', staticDir: `${ROOT}/miniapp/dist`,
     tell: post, say: async (id, reply) => (post(id, [reply]), true), botName: () => 'AnomaEASYbot', onChanged: () => undefined, payGas: o.helper === false ? undefined : payGas,
   }));
@@ -394,7 +409,7 @@ export async function openStage(ports: { web: number; api: number }, o: { now?: 
   };
   return {
     web: `http://localhost:${ports.web}/`,
-    engine, store, sent, lookedUp, gas, news,
+    engine, store, sent, lookedUp, gas, botSees, news,
     /** Nobody has ever talked to this bot. For an act that is walked a second time, when no other is on. */
     anew(): void {
       for (const { id } of store.users()) store.remove(id);

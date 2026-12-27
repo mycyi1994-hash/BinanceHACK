@@ -5,7 +5,7 @@
 // covered by offline tests.
 import { type AppResource, type Parameters, type UserKeyring, getConsumedResources, getCreatedResources, getOwnedCreatedResources, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
 import type { Hex, PrivateKeyAccount } from 'viem';
-import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
+import { depositAccountFromSeed, keyringFromSeed, payAddressOf, proofOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
 import { type Extent, type MarksOf, type Opened, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
 import { type DepositState, approvePermit2, balancesAt, depositState, isUsed } from '../../src/core/chain';
@@ -111,6 +111,11 @@ export class Wallet implements Purse {
     const [there] = addressesIn(memory.read(this.addresses));
     while (this.deposits.length < Math.max(there, many)) this.deposits.push(depositAccountFromSeed(this.seed, this.deposits.length));
   }
+  /** Notes in the browser how many there are, which one is in use, and what is known of each. What another window has noted since stays, unless it is said here. */
+  private keep({ inUse = addressesIn(memory.read(this.addresses))[1], allowed = this.permissions() } = {}): boolean {
+    this.grow();
+    return memory.write(this.addresses, [this.deposits.length, inUse, allowed]);
+  }
   /**
    * Takes this deposit address into use. What is sent to the others is not lost: they stay here, and with the same 24
    * words they come in the same order on any other phone.
@@ -118,33 +123,79 @@ export class Wallet implements Purse {
   useAddress(no: number): void {
     if (no >= MOST_ADDRESSES) throw new Trouble({ code: 'manyAddresses' });
     this.grow(no + 1);
-    if (!memory.write(this.addresses, [this.deposits.length, no])) throw new Trouble({ code: 'noStorage' });
+    if (!this.keep({ inUse: no })) throw new Trouble({ code: 'noStorage' });
     this.inUse = no;
   }
-  /** From this number on the first one that was never used. Another phone with the same 24 words may have made some. */
-  private async unused(from: number, token: TokenInfo): Promise<number> {
+  /** Of each address: whether AnomaPay was given the permission to take money from there, for which it needs a fee in BNB once. Nothing: this phone does not know. */
+  private permissions(): Array<boolean | null> {
+    const [, , list] = (memory.read(this.addresses) ?? []) as unknown[];
+    return Array.isArray(list) ? list.map((x) => (typeof x === 'boolean' ? x : null)) : [];
+  }
+  allowed(no: number): boolean | undefined {
+    return this.permissions()[no] ?? undefined;
+  }
+  noteAllowed(no: number, yes: boolean): void {
+    // As long as nobody knows how many addresses there are, nothing may stand here: it would say that they were looked for.
+    if (!this.knowsAddresses || this.allowed(no) === yes) return;
+    const list = this.permissions();
+    list[no] = yes;
+    // What was not known stands there as nothing: a list with holes comes back as such.
+    this.keep({ allowed: Array.from(list, (x) => x ?? null) });
+  }
+  /**
+   * From this number on the first one that was never used. Another phone with the same 24 words may have made some. `known`: all that a bot
+   * looks after. Then no public node has to hear of the address before it is even in use.
+   */
+  private async unused(from: number, token: TokenInfo, known?: readonly string[]): Promise<number> {
+    const isTaken = (address: Hex) => (known ? known.some((x) => x.toLowerCase() === address.toLowerCase()) : isUsed(address, token.address as Hex));
     let no = from;
-    while (no < MOST_ADDRESSES && (await isUsed(depositAccountFromSeed(this.seed, no).address, token.address as Hex))) no++;
+    while (no < MOST_ADDRESSES && (await isTaken(depositAccountFromSeed(this.seed, no).address))) no++;
     return no;
   }
-  /** Takes the next new one into use: nothing that ever happened here can be found through it. */
-  async newAddress(token: TokenInfo): Promise<void> {
+  /**
+   * Takes the next new one into use: nothing that ever happened here can be found through it. None is ever left out, or whoever looks for them with
+   * the 24 words alone would stop at the gap, and not see what lies behind it.
+   */
+  async newAddress(token: TokenInfo, known?: readonly string[]): Promise<void> {
+    // Where nobody has looked yet for those of another phone, one of them would be taken for new, and the rest never be found.
+    if (!this.knowsAddresses) await this.lookForOthers(token, known);
     this.grow();
-    this.useAddress(await this.unused(this.deposits.length, token));
+    const no = await this.unused(this.deposits.length, token, known);
+    this.useAddress(no);
+    this.noteAllowed(no, false);
   }
+  /** False for an account that came in by its 24 words, until they were looked for. */
+  get knowsAddresses(): boolean {
+    return this.lookedForOthers || memory.read(this.addresses) !== null;
+  }
+  /** Where the browser keeps nothing, this window at least does not ask again. */
+  private lookedForOthers = false;
   /**
    * With an account that came in by its 24 words nobody knows yet how many there are. They are looked for once, and the
    * latest is in use then, as it was on the other phone. True: it is another one than was taken for it so far. Without an
-   * answer it is asked again the next time: nothing else waits for it.
+   * answer it is asked again the next time: nothing else waits for it. `known`: what a bot looks after. More than one it can only have from
+   * that other phone. If it is only the one that this phone has just told it of, a public node has to be asked, this once.
    */
-  async findAddresses(token: TokenInfo): Promise<boolean> {
-    const known = () => memory.read(this.addresses) !== null;
-    if (known()) return false;
-    const next = await this.unused(1, token).catch((e: unknown) => void log(`other deposit addresses not looked for: ${String(e)}`));
+  async findAddresses(token: TokenInfo, known?: readonly string[]): Promise<boolean> {
+    if (this.knowsAddresses) return false;
+    return this.lookForOthers(token, known).catch((e: unknown) => (log(`other deposit addresses not looked for: ${String(e)}`), false));
+  }
+  private async lookForOthers(token: TokenInfo, known?: readonly string[]): Promise<boolean> {
+    const next = await this.unused(1, token, known && known.length > 1 ? known : undefined);
     // In the meantime somebody may have chosen one here.
-    if (next === undefined || known()) return false;
+    if (this.knowsAddresses) return false;
+    this.lookedForOthers = true;
     this.useAddress(next - 1);
     return next > 1;
+  }
+  /** A bot looks after addresses that this phone does not know: another one with the same 24 words has made them. From now on it knows them, too. The one in use stays the same. */
+  learnOf(known: readonly string[]): void {
+    const others = known.filter((x) => !this.owns(x)).map((x) => x.toLowerCase());
+    if (!others.length || !this.knowsAddresses) return;
+    const last = Array.from({ length: MOST_ADDRESSES }, (_, no) => depositAccountFromSeed(this.seed, no).address.toLowerCase()).findLastIndex((x) => others.includes(x));
+    if (last < 0) return;
+    this.grow(last + 1);
+    this.keep();
   }
 
   /** How much of it this phone has read so far. Nothing, if it never has. */
@@ -154,10 +205,14 @@ export class Wallet implements Purse {
   /** Its key was made a moment ago, so nothing can have happened in it yet. */
   isNew(): this {
     memory.write(this.seen, { made: 0, used: 0 } satisfies Extent);
-    memory.write(this.addresses, [1, 0]);
+    memory.write(this.addresses, [1, 0, [false]]);
     return this;
   }
 
+  /** Shows the bot that this phone holds the account, see `proofOf`. */
+  get proof(): Hex {
+    return proofOf(viewKeysOf(this.keyring));
+  }
   /** What the bot server may know: the addresses and the view-only keys. */
   forServer() {
     const older = this.depositAddresses.filter((_, no) => no !== this.inUse);
@@ -258,10 +313,14 @@ export class Wallet implements Purse {
   }
   /**
    * Where money is waiting, more of it than dust: at the address in use, or else at one from before, which an exchange may
-   * still have saved. With more than one they are asked about together.
+   * still have saved. With more than one they are asked about together. `only`: at this one, for it is known that it lies there.
    */
-  async moneyAt(token: TokenInfo, isDust: (units: bigint) => boolean): Promise<{ no: number; units: bigint } | undefined> {
+  async moneyAt(token: TokenInfo, isDust: (units: bigint) => boolean, only?: number): Promise<{ no: number; units: bigint } | undefined> {
     const all = this.depositAddresses;
+    if (only !== undefined) {
+      const { tokenBalance: units } = await this.waiting(token, only);
+      return isDust(units) ? undefined : { no: only, units };
+    }
     const lying = all.length === 1 ? [(await this.waiting(token)).tokenBalance] : (await balancesAt(all, token.address as Hex)).balances;
     const no = [this.inUse, ...all.keys()].find((x) => !isDust(lying[x] ?? 0n));
     return no === undefined ? undefined : { no, units: lying[no]! };
@@ -386,6 +445,7 @@ export class Wallet implements Purse {
       const seen = await this.approvalSeen(chain, approval);
       log(`approval ${seen ? 'seen by AnomaPay' : 'not confirmed by AnomaPay, going on'} after ${Math.round(ago(asked) / 1000)} s`);
     }
+    this.noteAllowed(no, true);
     step('signing');
     await sureOfTime();
     const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from, now: now() });

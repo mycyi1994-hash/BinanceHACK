@@ -360,14 +360,14 @@ const acts: Record<string, () => Promise<void>> = {
     });
     check('another language in the moment of a trade: it still gets its slip', await until(async () => /Got 0\.00\d+ BNB/.test(await text(p, '#slips > :last-child .paper:not(.naked)'))), await text(p, '#slips > :last-child .paper:not(.naked)'));
     check('and the bot greets once, after it', (await until(async () => (await p.locator('#log .keys').count()) === 1)) && (await p.locator('#log .m').count()) === 2, await text(p, '#log'));
-    check('and no trade has two slips', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
+    check('and no trade has two slips', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+\sBNB/g)?.length === 1, await text(p, '#slips'));
     // More pretend money comes in, and others once more: what was traded before keeps the one slip it has.
     await type(p, 'deposit');
     await press(p.locator('#log .keys button', { hasText: '100' }).last());
     await type(p, 'buy $5 FLOKI');
     await press(p.locator('#log .keys button', { hasText: JOIN }).last());
     await until(async () => JOINED.test(await last(p)));
-    check('others that come after a trade print nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
+    check('others that come after a trade print nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+\sBNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
     await p.locator('#again').click();
     // Under the headline about that slip there is one again, and it says that it is an example.
     const back = async () => (await p.locator('#slips > .twice').count()) === 1 && /18:42:07 ?Example/.test(await text(p, '#slips')) && /742,500 PEPE/.test(await text(p, '#slips')) && (await text(p, '#outnote')) === '';
@@ -781,7 +781,7 @@ const acts: Record<string, () => Promise<void>> = {
     await type(q, '도움말');
     const quiet = await until(async () => (await guide(q)) === '');
     await type(q, '페페 10달러 사');
-    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => /^봇이 말립니다\. “다른 10명이 넣은 뒤로 건너뛰기”를 누르세요$/.test(await guide(q)))), await guide(q));
+    check('whoever goes another way is left alone, until there is something to decide', quiet && (await until(async () => /^봇이 말립니다\. “다른 10명도 이만큼 넣게 하기”를 누르세요$/.test(await guide(q)))), await guide(q));
     const row = q.locator('#chips');
     const more = await row.getAttribute('class');
     await row.evaluate((e: Element) => e.scrollTo({ left: 9_999, behavior: 'instant' }));

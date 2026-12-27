@@ -9,7 +9,7 @@ import type { Desk } from './desk.js';
 import type { Done } from './done.js';
 import { type Ordering, sameAgain } from './ordering.js';
 import { below, press } from './presses.js';
-import type { Account, Order } from './records.js';
+import { type Account, MOST_OLDER, type Order, addressesOf } from './records.js';
 import type { Button, Reply } from './reply.js';
 import { type UnderWay, type PhoneWord, pastOf } from './under-way.js';
 
@@ -42,10 +42,12 @@ export function phoneNews(desk: Desk, { overLimit }: Ordering, { done }: Done, w
     const { account: old, hadAccount } = store.meet(userId);
     const kept: Account = { ...addresses, sealedViewKeys: sealer.seal(JSON.stringify(viewKeys)), createdAt: clock() };
     if (old?.payAddress === kept.payAddress) {
-      // Whoever has the keys knows best which deposit address belongs to them.
+      // Whoever has the keys knows best which deposit address is in use. But a phone that has the account from its 24 words may not know all of
+      // them, and money may still be sent to each.
+      const others = [...new Set([...(kept.older ?? []), ...addressesOf(old)])].filter((a) => a !== kept.depositAddress).slice(0, MOST_OLDER);
       store.update(userId, (x) => {
         if (old.depositAddress !== kept.depositAddress) x.waitingTold = undefined;
-        x.account = { ...kept, createdAt: old.createdAt };
+        x.account = { ...kept, older: others.length ? others : undefined, createdAt: old.createdAt };
       });
       return { known: true };
     }

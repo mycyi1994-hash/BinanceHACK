@@ -2,12 +2,13 @@
 // and of the chain, the watcher with view-only keys, and the optional sentence helper.
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Engine, type Reply } from '../src/bot/engine.js';
+import { phoneApi } from '../src/bot/phone-api.js';
 import type { Going } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { createUnderstand, intentFromAnswer } from '../src/bot/understand.js';
 import { Watcher } from '../src/bot/watcher.js';
-import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
+import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, proofOf, viewKeysOf } from '../src/core/account.js';
 import { type AnomaPayIndexer, ApiError } from '../src/core/anomapay.js';
 import { SNAPSHOT, chainOf, exactUnits, findToken, toUnits } from '../src/core/config.js';
 import { holdingsOf } from '../src/core/ledger.js';
@@ -279,7 +280,7 @@ describe('the conversation in live mode', () => {
     const told = phone.send(id, { brings: got });
     expect(text(told)).toContain('is on its way');
     expect(text(told)).toContain('about a minute');
-    expect(text(told)).toContain('You can close the wallet');
+    expect(text(told)).toContain('You can close the app');
     expect(told[0].replaces).toBe(id);
     expect(store.order(id)).toMatchObject({ status: 'sent' });
     expect(store.awaits(7)).toBe(true);
@@ -497,7 +498,7 @@ describe('the conversation in live mode', () => {
     // A real order cannot be approved in the chat, whatever is pressed there: only the phone can pay.
     const paid = orderIn(await engine.onText(7, 'buy 10 pepe'));
     const [status, book] = [store.order(paid)!.status, structuredClone(store.user(7).practice)];
-    expect(await engine.approvePractice(7, paid)).toMatchObject({ ok: false, reply: { text: expect.stringContaining('approved in your wallet') } });
+    expect(await engine.approvePractice(7, paid)).toMatchObject({ ok: false, reply: { text: expect.stringContaining('approved in the app') } });
     expect([store.order(paid)!.status, store.user(7).practice]).toEqual([status, book]);
   });
 
@@ -651,8 +652,8 @@ describe('the conversation in live mode', () => {
     expect(await asked(6 * DAY)).toEqual([]);
     const [once, ...more] = await asked(1);
     expect(more).toEqual([]);
-    expect(once!.text).toMatch(/^🔑 <b>Please open your wallet once<\/b>\n\nYou are waiting to be better hidden, and your wallet has not been opened for more than six days\./);
-    expect(once!.buttons![0]).toEqual([{ text: 'Open my wallet', webApp: 'https://example.test/', style: 'primary' }]);
+    expect(once!.text).toMatch(/^🔑 <b>Please open the app once<\/b>\n\nYou are waiting to be better hidden, and the app has not been opened for more than six days\./);
+    expect(once!.buttons![0]).toEqual([{ text: 'Open the app', webApp: 'https://example.test/', style: 'primary' }]);
     // Once, until they have been there.
     expect(await asked(9 * DAY)).toEqual([]);
     engine.visited(7);
@@ -697,6 +698,39 @@ describe('the conversation in live mode', () => {
     expect(store.user(7).putOff).toBeUndefined();
   });
 
+  it('that somebody waits to be better hidden stands among their alerts, and can be ended there and on the phone', async () => {
+    const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
+    const { store, engine, open, tick, at } = liveEngine({ crowd: others });
+    const told: string[] = [];
+    const api = phoneApi({ engine, store, mode: 'live', tell: (_, replies) => void told.push(...replies.map((r) => r.text)) });
+    const ask = async (body: Record<string, unknown>) => ((await api['POST /api/wait']!({ userId: 7, body, id: '', languageTag: 'en', zone: '', signedAgo: 0 }))[1] as { waiting: boolean; waitingFor?: object });
+    await open(['USDT', 100]);
+    tick(4 * 60_000);
+    const alerts = async () => (await engine.onText(7, 'alerts'))[0]!;
+    expect((await alerts()).text).toContain('None yet.');
+    // Asked for on the phone, without an amount: the first one that is not hidden yet.
+    expect(await ask({})).toMatchObject({ waiting: true, waitingFor: { sum: 1 } });
+    expect(told).toEqual([expect.stringContaining('I will tell you when you are better hidden')]);
+    // A trade that was put together there is worth so much, and that is what they wait for.
+    expect(await ask({ sum: 12.5 })).toMatchObject({ waitingFor: { sum: 12.5 } });
+    expect(told.at(-1)).toContain('put in 12.50 USDT or more');
+    for (const sum of ['5', -5, 0, Number.NaN]) expect(await ask({ sum }), String(sum)).toMatchObject({ waitingFor: { sum: 1 } });
+    const list = await alerts();
+    expect(list.text).toContain('<b>Once you are better hidden</b>\nA trade of 1 USDT\n\nTap one below to delete it.');
+    expect(list.buttons!.flat()[0]).toEqual({ text: '✕ Better hidden', data: 'unwait' });
+    expect(text(await engine.onButton(7, 'unwait'))).toBe('All right. I am not waiting any more.');
+    expect((await alerts()).text).toContain('None yet.');
+    // An order that was put off for it is named with it, and goes with it.
+    const card = await engine.onText(7, 'buy 30 pepe');
+    await engine.onButton(7, `wait:${orderIn(card)}`);
+    expect((await alerts()).text).toContain('A trade of 30 USDT\nThe order you put off: PEPE, buy for 30 USDT');
+    engine.setLang(7, 'ko');
+    expect((await alerts()).text).toContain('<b>더 잘 숨을 때 알림</b>\n30 USDT 거래\n미뤄 둔 주문: PEPE, 30 USDT로 구매');
+    told.length = 0;
+    expect(await ask({ stop: true })).toMatchObject({ waiting: false, waitingFor: undefined });
+    expect([store.user(7).putOff, store.user(7).waitSum, told]).toEqual([undefined, undefined, []]);
+  });
+
   it('of a sale that was put off it keeps what share it was, and it brings back nothing that is not traded any more', async () => {
     const others = counter(() => at(), Date.UTC(2026, 11, 22, 3), 4);
     const { store, engine, open, tick, at } = liveEngine({ crowd: others, random: () => 0 });
@@ -725,7 +759,7 @@ describe('the conversation in live mode', () => {
     tick(4 * 60_000);
     const soon = await engine.onText(7, 'buy 30 pepe');
     expect(text(soon)).toMatch(/👁️ <b>Easy to link to you\.<\/b> Only if your money came from an ordinary address\. The money went in only 4 minutes ago\.$/);
-    expect(soon[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Tell me when I am better hidden', 'Cancel']);
+    expect(soon[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in the app', 'Tell me when I am better hidden', 'Cancel']);
     // Waiting takes the place of the order.
     const wait = await engine.onButton(7, soon[0].buttons![1][0].data!);
     expect([text(wait), wait[0].edit]).toEqual([expect.stringContaining('I will tell you'), true]);
@@ -733,7 +767,7 @@ describe('the conversation in live mode', () => {
     expect(store.user(7).waitForCrowd).toBe(true);
     // Who has asked for that already is not offered it again.
     const now = await engine.onText(7, 'buy 30 pepe');
-    expect(now[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Cancel']);
+    expect(now[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in the app', 'Cancel']);
     phone.send(orderIn(now), { brings: 3_123_456 });
 
     // Many hours and many others later it is hidden.
@@ -744,7 +778,7 @@ describe('the conversation in live mode', () => {
     // Not for a sale of all of it: that number stands in the record of a purchase that is easy to tie to the deposit.
     const all = await engine.onText(7, 'sell all my pepe');
     expect(text(all)).toMatch(/👁️ <b>Easy to link to you\.<\/b> Only if your money came from an ordinary address\. Exactly as much as you bought\.$/);
-    expect(all[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in my wallet', 'Sell nearly all instead', 'Cancel']);
+    expect(all[0].buttons!.flat().map((b) => b.text)).toEqual(['Approve in the app', 'Sell nearly all instead', 'Cancel']);
     const [most] = await engine.onButton(7, all[0].buttons![1][0].data!);
     expect(most.text).toContain('Sell 96% of your Pepe (PEPE)</b>\n\n🐸 3,000,000 PEPE (rounded)\n');
     expect(most.text).toMatch(/👁️ <b>It can be narrowed down to a few people\.<\/b> .*About as much as you bought\.$/);
@@ -1000,14 +1034,14 @@ describe('steps that nobody has announced', () => {
     played.trade(['USDT', 10], ['PEPE', 1_063_000], 0.05);
     tick(121_000);
     const [bought] = await look();
-    expect(text([bought])).toContain('A purchase was made while I was off. Was that you?</b>\n10.05 USDT → 1,063,000 PEPE (fee included)\n\nI was not running at that time, so your wallet could not tell me about it.');
+    expect(text([bought])).toContain('A purchase was made while I was off. Was that you?</b>\n10.05 USDT → 1,063,000 PEPE (fee included)\n\nI was not running at that time, so the app could not tell me about it.');
     played.trade(['PEPE', 1_063_000], ['FLOKI', 5_000]);
     tick(121_000);
     expect(text(await look())).toContain('Coins were swapped while I was off. Was that you?</b>');
     played.pay('USDT', 40);
     tick(121_000);
     const [sent] = await look();
-    expect(text([sent])).toMatch(/^❓ <b>Money was sent while I was off\. Was that you\?<\/b>\n\n40 USDT left your hidden account, and your wallet could not tell me about it\./);
+    expect(text([sent])).toMatch(/^❓ <b>Money was sent while I was off\. Was that you\?<\/b>\n\n40 USDT left your hidden account, and the app could not tell me about it\./);
     // Whoever it was not still reads what to do, and can say so.
     expect(sent.text).toContain('If not, somebody else knows your 24 words.');
     for (const r of [bought, sent]) expect([r.quiet, r.buttons!.flat().length > 1]).toEqual([false, true]);
@@ -1166,9 +1200,67 @@ describe('the watcher: view-only keys in, notices out', () => {
     expect(told()).toEqual(['25']);
     // The addresses have changed while they were being read. What was found belongs to the old ones.
     lies[account.depositAddress] = '30';
-    node.lies = (owner) => (owner === other.depositAddress && engine.onAccount(7, account), toUnits(lies[owner] ?? '0', 18));
+    const third = `0x${'3'.repeat(40)}`;
+    node.lies = (owner) => (owner === other.depositAddress && engine.onAccount(7, { ...account, depositAddress: third }), toUnits(lies[owner] ?? '0', 18));
     await watcher.lookAtDeposits();
-    expect([told(), store.user(7).account?.older]).toEqual([[], undefined]);
+    expect([told(), store.user(7).account!.depositAddress]).toEqual([[], third]);
+    await watcher.lookAtDeposits();
+    expect(told()).toEqual(['35']);
+  });
+
+  it('tells the phone what it has seen at the own addresses, so that the phone need not ask a node', async () => {
+    const { store, engine, account, watcher, node, wait } = setup();
+    const older = [`0x${'1'.repeat(40)}`];
+    engine.onAccount(7, { ...account, older });
+    const other = accountFor().account;
+    engine.onAccount(9, other);
+    const [mine, theirs] = [proofOf(account.viewKeys), proofOf(other.viewKeys)];
+    const both = [account.depositAddress, ...older];
+    // Which addresses are theirs is said to the phone that holds the account, and to nobody who has only their sign-in.
+    expect([watcher.lyingAt(7, theirs), watcher.lyingAt(7, ''), watcher.lyingAt(9, mine), watcher.lyingAt(8, mine)]).toEqual([undefined, undefined, undefined, undefined]);
+    // Nobody has looked yet.
+    expect(watcher.lyingAt(7, mine)).toEqual({ known: both, seen: [], holding: [] });
+    const lies: Record<string, string> = { [older[0]!]: '0.009', [other.depositAddress]: '3' };
+    node.lies = (owner) => toUnits(lies[owner] ?? '0', 18);
+    await watcher.lookAtDeposits();
+    // Crumbs are not worth a word, and what is somebody else's is nobody's business.
+    expect(watcher.lyingAt(7, mine)).toEqual({ known: both, seen: both, holding: [], ago: 0 });
+    expect(watcher.lyingAt(9, theirs)).toEqual({ known: [other.depositAddress], seen: [other.depositAddress], holding: [other.depositAddress], ago: 0 });
+    // Whoever has blocked the bot is not looked after, and their phone must not wait for it. The addresses are still theirs.
+    store.update(9, (u) => (u.blocked = true));
+    expect([watcher.lyingAt(9, theirs), watcher.addressesFor(9, theirs), watcher.addressesFor(9, mine)]).toEqual([undefined, [other.depositAddress], undefined]);
+    store.update(9, (u) => (u.blocked = undefined));
+    // A bot that stands still is found out by this.
+    wait(70_000);
+    expect(watcher.lyingAt(7, mine)!.ago).toBe(70_000);
+    lies[older[0]!] = '0.01';
+    await watcher.lookAtDeposits();
+    expect(watcher.lyingAt(7, mine)).toEqual({ known: both, seen: both, holding: older, ago: 0 });
+    // One address more since then: it was not looked at yet. And taken out, the bot knows none.
+    engine.onAccount(7, { ...account, older: [...older, `0x${'2'.repeat(40)}`] });
+    expect(watcher.lyingAt(7, mine)).toMatchObject({ known: [...both, `0x${'2'.repeat(40)}`], seen: both });
+    store.update(7, (u) => (u.account = undefined));
+    expect(watcher.lyingAt(7, mine)).toBeUndefined();
+    await watcher.lookAtDeposits();
+    engine.onAccount(7, account);
+    expect(watcher.lyingAt(7, mine)).toEqual({ known: [account.depositAddress], seen: [], holding: [] });
+  });
+
+  it('goes on looking after an address from before when a phone that knows only one of them gives it the account again', () => {
+    const { store, engine, account } = setup();
+    const [first, second, third] = [account.depositAddress, `0x${'2'.repeat(40)}`, `0x${'3'.repeat(40)}`];
+    engine.onAccount(7, { ...account, depositAddress: second, older: [first] });
+    // Another phone has the account from its 24 words, and so far only the first address.
+    engine.onAccount(7, account);
+    expect([store.user(7).account!.depositAddress, store.user(7).account!.older]).toEqual([first, [second]]);
+    engine.onAccount(7, { ...account, depositAddress: third, older: [first, second] });
+    expect([store.user(7).account!.depositAddress, store.user(7).account!.older]).toEqual([third, [first, second]]);
+    // Not without an end.
+    for (let i = 10; i < 40; i++) engine.onAccount(7, { ...account, depositAddress: `0x${String(i).repeat(20)}` });
+    expect([store.user(7).account!.older!.length, new Set(store.user(7).account!.older).size]).toEqual([20, 20]);
+    // Another account has nothing of it.
+    engine.onAccount(7, accountFor().account, { swap: true });
+    expect(store.user(7).account!.older).toBeUndefined();
   });
 
   it('takes 404 for a key that is not known, too, and no trouble for one', async () => {

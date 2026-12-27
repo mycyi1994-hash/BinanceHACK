@@ -15,7 +15,7 @@ import { Wallet } from '../miniapp/src/wallet.js';
 import { type Judgement, fromWire, judge, outOfTime } from '../scripts/walk/judge.js';
 import { sealed, slipOf } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { depositAccountFromSeed, newSeed, toChainConfig, viewKeysOf } from '../src/core/account.js';
+import { depositAccountFromSeed, newSeed, proofOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { NOT_KNOWN, ApiError, PendingError } from '../src/core/anomapay.js';
 import { recordId } from '../src/core/balance.js';
 import { PERMIT2 } from '../src/core/chain.js';
@@ -546,6 +546,10 @@ describe('the phone wallet against stand-in servers', () => {
       one.useAddress(0);
       expect(known(new Wallet(seed))).toEqual([4, 0]);
       expect(own.slice(0, 4).every((x) => one.owns(x))).toBe(true);
+      // And what a window notes about one of them does not take back what another has done since.
+      two.useAddress(4);
+      one.noteAllowed(0, true);
+      expect([known(new Wallet(seed)), new Wallet(seed).allowed(0)]).toEqual([[5, 4], true]);
     });
 
     it('gives out a new one that was never used, whoever may have made some before with the same words', async () => {
@@ -591,6 +595,109 @@ describe('the phone wallet against stand-in servers', () => {
       expect(world.askedAbout.length).toBeGreaterThan(0);
       world.askedAbout.length = 0;
       expect([await other.findAddresses(usdt), await new Wallet(newSeed()).isNew().findAddresses(usdt), world.askedAbout]).toEqual([false, false, []]);
+    });
+
+    it('asks no node about a new one, nor about those of another phone, where a bot can tell which there are', async () => {
+      const wallet = new Wallet(seed).isNew();
+      await wallet.newAddress(usdt, [own[0]!]);
+      // Another phone with the same words has made one more, and its bot looks after it.
+      await wallet.newAddress(usdt, [own[0]!, own[1]!.toUpperCase().replace('0X', '0x'), own[2]!]);
+      expect([known(wallet), world.askedAbout]).toEqual([[4, 3], []]);
+      const restored = new Wallet(newSeed());
+      const theirs = [0, 1, 2].map((no) => depositAccountFromSeed(restored.seed, no).address);
+      expect(restored.knowsAddresses).toBe(false);
+      expect(await restored.findAddresses(usdt, theirs)).toBe(true);
+      expect([known(restored), restored.knowsAddresses, world.askedAbout]).toEqual([[3, 2], true, []]);
+      // If it knows only the one that this phone has just told it of, it cannot know of others, and a node is asked.
+      const alone = new Wallet(newSeed());
+      const next = [1, 2, 3].map((no) => depositAccountFromSeed(alone.seed, no).address.toLowerCase());
+      expect(await alone.findAddresses(usdt, [alone.depositAccount.address])).toBe(false);
+      expect([...new Set(world.askedAbout)]).toEqual([next[0]]);
+      world.askedAbout.length = 0;
+      await alone.newAddress(usdt, [alone.depositAccount.address]);
+      expect([alone.depositAccount.address.toLowerCase(), alone.allowed(1), world.askedAbout]).toEqual([next[0], false, []]);
+      // The next is that very one. If it were left out, a third phone that has nothing but the 24 words would stop at the gap, and not see what lies behind it.
+      world.places[next[0]!] = { token: 5n };
+      kept.clear();
+      const third = new Wallet(alone.seed);
+      expect([await third.findAddresses(usdt), known(third)]).toEqual([true, [2, 1]]);
+    });
+
+    it('looks for those of another phone before it makes a new one, or one of them would be taken for new', async () => {
+      Object.assign(world.places, { [own[1]!]: { sent: 1 }, [own[2]!]: { token: 5n } });
+      const wallet = new Wallet(seed);
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+      await expect(wallet.newAddress(usdt, [own[0]!])).rejects.toThrow();
+      expect([known(wallet), wallet.knowsAddresses]).toEqual([[1, 0], false]);
+      vi.stubGlobal('fetch', standIn);
+      await wallet.newAddress(usdt, [own[0]!]);
+      expect([known(wallet), wallet.depositAddresses.map((x) => x.toLowerCase())]).toEqual([[4, 3], own.slice(0, 4)]);
+    });
+
+    it('learns of those that another phone has made from a bot that looks after them', () => {
+      const wallet = new Wallet(seed).isNew();
+      wallet.learnOf([own[0]!, `0x${'9'.repeat(40)}`]);
+      expect(known(wallet)).toEqual([1, 0]);
+      wallet.learnOf([own[2]!, own[1]!, own[0]!]);
+      // The one in use stays the same, and it is known the next time as well.
+      expect([known(wallet), known(new Wallet(seed)), wallet.owns(own[2]!)]).toEqual([[3, 0], [3, 0], true]);
+      // Where they were not looked for yet, that comes first: there may be more of them than this bot knows of.
+      const restored = new Wallet(newSeed());
+      restored.learnOf([depositAccountFromSeed(restored.seed, 1).address]);
+      expect([known(restored), restored.knowsAddresses]).toEqual([[1, 0], false]);
+    });
+
+    it('asks a node only once in a window where the browser keeps nothing', async () => {
+      vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => undefined });
+      const wallet = new Wallet(seed);
+      expect(await wallet.findAddresses(usdt)).toBe(false);
+      const asked = world.askedAbout.length;
+      expect([asked > 0, await wallet.findAddresses(usdt), world.askedAbout.length === asked]).toEqual([true, false, true]);
+    });
+
+    it('shows a bot that it holds the account, and names no key', () => {
+      const wallet = new Wallet(seed);
+      const keys = viewKeysOf(wallet.keyring);
+      expect(wallet.proof).toBe(proofOf(keys));
+      for (const key of Object.values(keys)) expect(wallet.proof).not.toContain(String(key).replace(/^0x/, ''));
+      expect(new Wallet(newSeed()).proof).not.toBe(wallet.proof);
+    });
+
+    it('remembers of each whether its one fee was paid, for that is asked of a node only where it is not known', async () => {
+      const made = new Wallet(newSeed()).isNew();
+      expect([made.allowed(0), made.allowed(1)]).toEqual([false, undefined]);
+      await made.newAddress(usdt, []);
+      made.noteAllowed(0, true);
+      made.useAddress(0);
+      const again = new Wallet(made.seed);
+      expect([again.allowed(0), again.allowed(1), known(again)]).toEqual([true, false, [2, 0]]);
+      // One that came in by its words knows nothing of it, also after they were found.
+      const restored = new Wallet(newSeed());
+      restored.noteAllowed(0, true);
+      expect([restored.allowed(0), restored.knowsAddresses]).toEqual([undefined, false]);
+      restored.useAddress(2);
+      restored.noteAllowed(2, true);
+      expect([0, 1, 2].map((no) => new Wallet(restored.seed).allowed(no))).toEqual([undefined, undefined, true]);
+      // Whatever else stands there counts for nothing.
+      const name = [...kept.keys()].find((k) => k.startsWith('addresses-v1-') && kept.get(k)!.startsWith('[3,2'))!;
+      for (const odd of ['[3,2]', '[3,2,true]', '[3,2,["x",1,{}]]']) {
+        kept.set(name, odd);
+        expect([0, 1, 2].map((no) => new Wallet(restored.seed).allowed(no)), odd).toEqual([undefined, undefined, undefined]);
+      }
+      // A deposit has paid it, whether just now or before.
+      const pays = new Wallet(seed).isNew();
+      world.places[own[0]!] = { token: toUnits('3', 18), gas: 0n, allowance: maxUint256 };
+      await pays.deposit(usdt, toUnits('3', 18), step);
+      expect(pays.allowed(0)).toBe(true);
+    });
+
+    it('looks at the one alone at which money is known to lie', async () => {
+      const wallet = new Wallet(seed);
+      wallet.useAddress(2);
+      world.places[own[1]!] = { token: toUnits('4', 18), gas: 0n, allowance: 0n };
+      expect(await wallet.moneyAt(usdt, isDust, 1)).toEqual({ no: 1, units: toUnits('4', 18) });
+      expect(await wallet.moneyAt(usdt, isDust, 0)).toBeUndefined();
+      expect(new Set(world.askedAbout)).toEqual(new Set([own[1], own[0]]));
     });
 
     it('sees money at any of them, at the one in use first, and moves it in from there', async () => {

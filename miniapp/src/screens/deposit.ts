@@ -8,7 +8,7 @@ import { shortAddress, tailOf } from '../../../src/core/format';
 import { FEW, SCALE } from '../../../src/core/hiding';
 import { pause } from '../../../src/core/patience';
 import { SHARED, cap } from '../../../src/core/shared-words';
-import { expectMoney, isDust } from '../arrivals';
+import { botSays, expectMoney, hasLooked, isDust, knownToBot } from '../arrivals';
 import { countedFor, lastLook } from '../balance-now';
 import { ask } from '../bot';
 import { ago, now } from '../clock';
@@ -21,12 +21,13 @@ import { turnedAway } from '../session';
 import { state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, raw } from '../trouble';
-import { bound, coin, disc, facts, group, grouped, icon, kv, note, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
+import { coin, disc, facts, group, grouped, icon, kv, note, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
 import type { Wallet } from '../wallet';
 import { addressList, addressSheet } from './address';
 import { failure, topUp } from './answers';
 import { words } from './backup';
 import { logSheet, message } from './message';
+import { smallPrint } from './price-words';
 import { goHome, hasReal, openAccount, openWords, outcome, startForReal, toPractice } from './ways';
 
 /** What the bot pays is there within seconds. After so long it is better to say how else it can go on. */
@@ -35,15 +36,15 @@ const BOT_PAYS_MS = 45_000;
 export async function deposit(): Promise<void> {
   if (state.practice) return pretend();
   if (underWay() && job()?.what.kind === 'add') return turnInto(outcome);
-  // The key can get lost, see `words`. So nobody gets an address to send money to before there is another way back.
-  if (!wordsChecked()) return words(true)();
   // The balance was read a moment ago. That says nothing about AnomaPay's door as long as only its other server has answered.
   const chain = state.wallet?.settings.heard ? lastLook()?.chain : undefined;
-  if (chain) return (chain.enabled ? where() : blocked(t().deposit.pausedSub))();
+  if (chain) return (chain.enabled ? address() : blocked(t().deposit.pausedSub))();
   const page = show(`${topRow({ back: needsArrow() })}<h1>${t().deposit.head}</h1><div class="waiting">${wait(14)}</div>`);
   const away = await turnedAway();
-  if (page.live) (away ? blocked(t().deposit.blockedSub) : where())();
+  if (page.live) (away ? blocked(t().deposit.blockedSub) : address())();
 }
+/** The key can get lost, see `words`. So nobody gets an address to send money to before there is another way back. */
+const address = (anyway = false): Screen => (wordsChecked() ? where(undefined, anyway) : words(true));
 
 function pretend(): void {
   const w = t().deposit;
@@ -61,14 +62,7 @@ function pretend(): void {
 /** Nothing can be moved in from here right now, or nothing at all. */
 const blocked = (why: string): Screen => () => {
   const w = t().deposit;
-  message({
-    head: w.blocked, sub: why, mark: ['alert', 'warn'],
-    ways: [{ id: 'anyway', text: w.showAnyway, kind: 'bare', go: () => turnInto(where(undefined, true)) }],
-    open: (page) => {
-      page.root.querySelector('.foot')!.insertAdjacentHTML('afterbegin', bound(pill('try', t().welcome.tryIt)));
-      page.on('try', () => toPractice(page));
-    },
-  })();
+  message({ head: w.blocked, sub: why, mark: ['alert', 'warn'], ways: [{ id: 'try', text: t().welcome.tryIt, go: toPractice }, { id: 'anyway', text: w.showAnyway, go: () => turnInto(address(true)) }] })();
 };
 
 const line = (act: string, title: string) => `<button class="row" data-do="${act}"><span><b>${title}</b></span>${icon('chev', 18)}</button>`;
@@ -95,7 +89,7 @@ function addressesSheet(wallet: Wallet, changed: (said: string) => unknown): voi
     changed(said);
   };
   s.acts({ use: (no) => use(() => wallet.useAddress(Number(no)), w.oldInUse) });
-  s.on('new', () => use(async () => wallet.newAddress(cashToken(await wallet.chain())), w.newInUse));
+  s.on('new', () => use(async () => wallet.newAddress(cashToken(await wallet.chain()), await knownToBot(wallet)), w.newInUse));
 }
 
 /** The bot can pay the first fee, if the person wants that. */
@@ -183,7 +177,7 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
   const moveOnBot = async (token: TokenInfo, units: bigint): Promise<void> => {
     paying = true;
     try {
-      const paid = await ask<{ ok?: boolean }>('/api/gas', { address }).then((x) => x.ok === true, (e) => (log(`bot: ${raw(e)}`), false));
+      const paid = await ask<{ ok?: boolean }>('/api/gas', { address, proof: wallet.proof }).then((x) => x.ok === true, (e) => (log(`bot: ${raw(e)}`), false));
       for (const from = now(); paid && page.live && ago(from) < BOT_PAYS_MS; await pause(1500)) {
         const s = await wallet.waiting(token, at).catch(() => undefined);
         if (s && s.gasBalance >= s.approvalCost) return page.live ? moveIn(token, units, true, at) : undefined;
@@ -195,10 +189,10 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     if (page.live) await again();
   };
   /** How much it is stands in the head. This is who sees it, and what it costs and how long it takes. */
-  const lastWord = (sum: string, byBot: boolean): string => {
+  const lastWord = (sum: string, byBot: boolean, byOwn: boolean): string => {
     const p = t().paper;
     const rows: Array<[string, string]> = [[p.from, open(shortAddress(address))], [p.to, 'AnomaPay'], [p.amount, sum], ...(byBot ? [[w.gasBy, open('AnomaEASY')] as [string, string]] : [])];
-    return `<h2 class="part">${p.seen}</h2>${paperToBe(rows)}<p class="said below">${w.moveNote}</p>${byBot ? `<p class="said below">${w.gasNote}</p>` : ''}<p class="said below">${w.terms}</p>`;
+    return `<h2 class="part">${p.seen}</h2>${paperToBe(rows)}<p class="said below">${w.moveNote}</p>${byBot ? `<p class="said below">${w.gasNote}</p>` : ''}<div class="after">${smallPrint({ fee: 0, given: 0, symbol: CASH_SYMBOL, network: byBot ? w.botPays : byOwn ? w.aCent : '' })}</div>`;
   };
 
   /** What the last look that got through has shown: how much is there, and what was said about it. */
@@ -207,7 +201,7 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     if (arrived && arrived !== seen.arrived) buzz('success');
     seen = { arrived, html };
     const of = tailOf(wallet.payAddress);
-    const first = !(given ?? movedIn(of, address));
+    const first = !(given ?? wallet.allowed(at) ?? movedIn(of, address));
     // As long as nothing has come in, there is nothing that a new address would keep apart.
     const used = wallet.depositAddresses.length > 1 || (wallet.extent?.made ?? 0) > 0 || !!given || movedIn(of);
     // In this order they are read out, too.
@@ -224,20 +218,46 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     page.fill('foot', move ? `${pill('move', w.approve, 'go')}${move === onBot ? pill('own', w.gasOwn, 'bare') : ''}` : contracts ? pill('later', t().review.stop.add) + pill('agree', t().review.sure, 'bare') : '');
   };
   let onBot: typeof move;
-  let lookedElsewhere = -Infinity;
+  // With all of them in one question a public node learns that they belong together. Where the bot can tell, that is put off.
+  let lookedElsewhere = botWatches() ? now() : -Infinity;
   const look = async (): Promise<number> => {
     if (paying) return 1000;
     try {
       const chain = await wallet.chain();
       const token = cashToken(chain);
       const sumOf = (units: bigint) => fromUnits(units, token.decimals, 2);
-      if (!found && (await wallet.findAddresses(token)) && page.live) {
+      if (!found && !wallet.knowsAddresses && (await wallet.findAddresses(token, await knownToBot(wallet))) && page.live) {
         if (botWatches()) void linkQuietly();
         return turnInto(where(undefined, anyway)), 1000;
       }
+      // The bot looks at these addresses together with everybody's. As long as nothing lies there, no public node has to hear of them from this phone. But the bot
+      // does not know whether this one was ever used. Where the phone cannot know it either, after the account was restored, a node is asked that once.
+      const forgotten = (given ?? wallet.allowed(at)) === undefined && !movedIn(tailOf(wallet.payAddress), address) && (wallet.extent?.made ?? 0) > 0;
+      const bot = found || seen.arrived || contracts || forgotten ? undefined : await botSays(wallet);
+      if (bot && bot.says !== 'look') {
+        // Whether something has come nobody knows yet, so what stands there stays.
+        if (!page.live || bot.says === 'slow') return 1000;
+        page.fill('looking', `<i></i>${w.nothing}`);
+        draw(seen);
+        return 5000;
+      }
+      // The bot says at which of them it lies. If that is one from before, it is looked at, and no other.
+      if (bot?.no !== undefined && bot.no !== at) {
+        const lies = await wallet.moneyAt(token, (units) => isDust(units, token), bot.no);
+        hasLooked();
+        if (!page.live) return 1000;
+        if (lies) return turnInto(where({ no: lies.no, arrived: sumOf(lies.units) }, anyway), 'none'), 1000;
+        // It was moved in a moment ago, and the bot has not looked again since.
+        page.fill('looking', `<i></i>${w.nothing}`);
+        draw(seen);
+        return 5000;
+      }
       const s = await wallet.waiting(token, at);
+      if (bot) hasLooked();
       const there = !isDust(s.tokenBalance, token);
-      if (!there && wallet.depositAddresses.length > 1 && now() - lookedElsewhere > OTHERS_MS) {
+      // All that lay at an older one is moved in. If there is more at another, the bot says so.
+      if (!there && found && botWatches() && page.live) return turnInto(where(undefined, anyway), 'none'), 1000;
+      if (!there && bot?.no === undefined && wallet.depositAddresses.length > 1 && now() - lookedElsewhere > OTHERS_MS) {
         lookedElsewhere = now();
         const other = await wallet.moneyAt(token, (units) => isDust(units, token));
         // An exchange may still have an address from before. And once all of that is moved in, this is again about the one in use.
@@ -251,9 +271,10 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
       const byBot = short && fee === 'bot';
       const html = !there ? '' : no ? failure(no) : short && !byBot
         ? note('wait', fee === 'refused' ? w.gasNot : w.gasHead, { sub: w.gas(atLeast(s.approvalCost * 2n, 18, 6)), kind: 'warn' })
-        : lastWord(`${arrived} ${CASH_SYMBOL}`, byBot);
+        : lastWord(`${arrived} ${CASH_SYMBOL}`, byBot, permission && !byBot);
       contracts = contractsIn(no);
       given = s.allowance > 0n;
+      wallet.noteAllowed(at, given);
       needed = !there || (short && !byBot && !no);
       page.fill('looking', needed ? `<i></i>${there ? w.awaited : w.nothing}` : '');
       onBot = byBot ? () => moveOnBot(token, s.tokenBalance) : undefined;

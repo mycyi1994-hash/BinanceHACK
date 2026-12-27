@@ -22,6 +22,7 @@ const ABOUT: Record<Topic, string> = {
   what: 'what the bot or AnomaPay is, who made them, whether it is official, how it differs from others',
   instead: 'why this bot and not AnomaPay\'s own app or bot, or whether their account from there works here',
   private: 'who can see their trades, or find out that it was them',
+  others: 'what other people buy or hold, or whether they can copy somebody\'s trades',
   wait: 'why or how long to wait after a deposit, what "hard to link" or "narrowed down to a few people" means, how other users are counted',
   connect: 'how money gets in: whether to connect a wallet, from which wallet or exchange, by card or by bank',
   safe: 'whether their money is safe, who holds the key, scams, hacks',

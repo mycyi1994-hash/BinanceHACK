@@ -243,7 +243,7 @@ describe('what is never made into an order', () => {
     const [low, ...none] = await news();
     expect(none).toEqual([]);
     // What the bot says by itself covers what somebody wants to buy.
-    expect(low.reply.text).toMatch(/^🧪 <i>Practice<\/i>\n\n🔔 <b>PEPE reached [\d.]+ USDT<\/b>\n\nNow [\d.]+ USDT, −21% since you asked\.\n\n<tg-spoiler>Buy for 10 USDT\?<\/tg-spoiler> Nothing is bought until you approve\.$/);
+    expect(low.reply.text).toMatch(/^🧪 <i>Practice<\/i>\n\n🔔 <b>PEPE reached [\d.]+ USDT<\/b>\n\nNow [\d.]+ USDT, −21% since you asked\.\n\n<tg-spoiler>Buy for 10 USDT\?<\/tg-spoiler> Nothing is traded until you approve\.$/);
     expect(low.reply.buttons).toEqual([[{ text: 'Buy now', data: 'buy:a:PEPE:10:p', style: 'success' }], [{ text: 'Not now', data: 'drop' }]]);
     low.told();
     expect(await news()).toEqual([]);
@@ -252,7 +252,7 @@ describe('what is never made into an order', () => {
     expect(waiting(store)).toEqual(['buy PEPE 10']);
     prices.set('PEPE', px * 1.31);
     const [high] = await news();
-    expect(high.reply.text).toContain('<tg-spoiler>Sell half of it?</tg-spoiler> Nothing is sold until you approve.');
+    expect(high.reply.text).toContain('<tg-spoiler>Sell half of it?</tg-spoiler> Nothing is traded until you approve.');
     expect(high.reply.buttons![0]).toEqual([{ text: 'Sell', data: 'sell:f:PEPE:50:p', style: 'success' }]);
     high.told();
     // How much of it was left open, so that is asked now.

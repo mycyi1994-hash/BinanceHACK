@@ -69,6 +69,8 @@ const TABLE: Array<[string, Press, (string | undefined)?]> = [
   ['plan:skip:k3x9', { kind: 'skipPlan', id: 'k3x9' }, press.skipPlan('k3x9')],
   ['plan:del:k3x9', { kind: 'dropPlan', id: 'k3x9' }, press.dropPlan('k3x9')],
   ['plan:del:k3x9:x', { kind: 'stopPlan', id: 'k3x9' }, press.stopPlan('k3x9')],
+  ['want', { kind: 'want' }, press.want()],
+  ['want:WIF', { kind: 'want', word: 'WIF' }, press.want('WIF')],
   ['wait', { kind: 'wait' }, press.wait()],
   ['wait:k3x9', { kind: 'wait', order: 'k3x9' }, press.wait('k3x9')],
   ['wait:on', { kind: 'waitOn' }, press.waitOn],
@@ -97,7 +99,7 @@ describe('what a button sends back', () => {
     }
     // Every button that there is stands in the table.
     const all = Object.values(press).filter((x) => typeof x !== 'string').length + new Set(Object.values(press).filter((x) => typeof x === 'string')).size;
-    expect(all).toBe(45);
+    expect(all).toBe(46);
     expect(new Set(TABLE.map(([, means]) => means.kind)).size).toBe(all);
   });
 

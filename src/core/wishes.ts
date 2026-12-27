@@ -4,6 +4,7 @@ import type { Shelf } from './coins.js';
 import { type TokenInfo, CASH_SYMBOL } from './config.js';
 import { type Topic, isAsking } from './questions.js';
 import type { Kind, Said } from './said.js';
+import type { Part } from './sentence.js';
 import type { Later, PlanTime } from './schedule.js';
 
 /** What can be ordered in one sentence. */
@@ -46,7 +47,7 @@ export interface Question {
 }
 
 export type Screen = 'balance' | 'eye' | 'deposit' | 'withdraw' | 'rules' | 'alerts' | 'plans' | 'tokens' | 'help' | 'questions' | 'menu' | 'practice' | 'leave' | 'language' | 'forget' | 'thanks' | 'yes' | 'no';
-export type Reason = 'no-token' | 'no-amount' | 'not-tradable' | 'cash-token' | 'one-at-a-time' | 'only-usdt' | 'time' | 'alone' | 'word' | 'address' | 'link' | 'unclear';
+export type Reason = 'no-token' | 'no-amount' | 'not-tradable' | 'cash-token' | 'one-at-a-time' | 'one-step' | 'only-usdt' | 'time' | 'alone' | 'word' | 'address' | 'link' | 'unclear';
 
 export type Intent =
   | Wish
@@ -57,12 +58,15 @@ export type Intent =
   /** All but `odd` was understood. */
   | { kind: 'unsure'; guess: Wish; odd: string[] }
   | { kind: 'cancel'; token?: TokenInfo }
+  /** To hear of a coin once AnomaPay trades it. No word: whichever comes next. */
+  | { kind: 'want'; word?: string }
   | { kind: Screen }
   /** A question about the bot itself. */
   | { kind: 'about'; topic: Topic }
   /** A question about a coin that asks for more than the bot can know. */
   | { kind: 'coin'; token: TokenInfo }
-  | { kind: 'unknown'; reason: Reason; word?: string };
+  /** `contract`: the whole address of the coin that nobody knows here. `word` holds no more than its ends. */
+  | { kind: 'unknown'; reason: Reason; word?: string; contract?: string };
 
 /** Nobody means an amount as long as this, and a button could not carry it. */
 const LONGEST = 16;
@@ -201,11 +205,63 @@ export function alert(s: Said, known?: Question): Intent {
   return 'missing' in line ? line.missing : { kind: 'alert', ...line.found };
 }
 
+/** A number, or a share that has a name: "10", "half", "all". */
+const isSum = (p: Part | undefined): boolean => !!p && ['cash', 'number', 'percent', 'part', 'all', 'count'].includes(p.is);
+/** Where the numbers stand that are waited for. Each belongs to a word such as "if", "above" or "at": in Korean it is the last one before that word, in English the first one behind it. */
+function levelsIn(s: Said): Set<number> {
+  const found = new Set<number>();
+  s.parts.forEach((p, i) => {
+    if (!['if', 'up', 'down', 'above', 'below', 'hit', 'at'].includes(p.is)) return;
+    const step = s.korean(i) ? -1 : 1;
+    let at = i + step;
+    while (s.parts[at] && !['cash', 'number', 'percent'].includes(s.parts[at]!.is)) at += step;
+    if (s.parts[at]) found.add(at);
+  });
+  return found;
+}
+/** What stands between two numbers that are named side by side: "800 or 700", "1000달러나 1100달러", "2배, 3배". */
+const NUMBERS = /([$+-]*)\d[\d.]*\s?(%|퍼센트|프로|x(?![a-z])|배|\$|달러|불|usdt?(?![a-z])|dollars?|bucks?)?/gi;
+function namesSeveral(raw: string): boolean {
+  const all = [...raw.replace(/(\d),(?=\d{3})/g, '$1').matchAll(NUMBERS)];
+  const text = raw.replace(/(\d),(?=\d{3})/g, '$1');
+  return all.some((a, i) => {
+    const b = all[i + 1];
+    if (!b) return false;
+    const between = text.slice(a.index + a[0].length, b.index);
+    // Of a list only when both are of one kind: "at 800, 10 dollars" is a price and an amount.
+    const kind = ([, sign = '', unit = '']: RegExpMatchArray) => (/%|퍼센트|프로|x|배/i.test(unit) ? 'share' : sign.includes('$') || unit ? 'cash' : '');
+    return /^\s*(?:에)?\s*(?:or|이?나|또는|혹은|아니면)(?: at)? *$/i.test(between) || (/^\s*(?:에)?\s*(?:,|\/|and|이랑|랑|하고) *$/i.test(between) && kind(a) === kind(b) && kind(a) !== '');
+  });
+}
+const THE_REST = /\b(?:the |my )?(?:rest|remaining|remainder|other half)\b|나머지|남은 ?(?:것|거|절반)/i;
+const KEPT = /\b(?:keep|hold|leave|hodl|let)\b.*\b(?:rest|remaining|remainder|other half)\b|(?:나머지|남은)\S* ?(?:\S+ )?(?:놔|두|둘|둬|남|보유|들고|가지고|그대로|유지|홀드|존버)/i;
+/**
+ * "Sell half at 2x and the rest at 5x", "at 0.00002 or 0.00003", "if it falls 10% or rises 50%", "sell half now and the rest at 2x": more than one
+ * step. Each can be set, but one after the other, and none may be dropped without a word.
+ */
+export function severalSteps(s: Said): boolean {
+  const levels = levelsIn(s);
+  const free = s.parts.some((p, i) => isSum(p) && !levels.has(i));
+  return levels.size > 1 || namesSeveral(s.raw) || (free && THE_REST.test(s.raw) && !KEPT.test(s.raw)) || (free && s.every('sell').length > 1 && !/싶/.test(s.raw));
+}
+/**
+ * "Buy 10 PEPE and tell me when it doubles", "페페 10달러 사고 2배 되면 알려줘": two wishes, for what is waited for belongs to the one to be told. In Korean
+ * it stands before its verb, in English behind it. "Remind me to buy 10 BNB at 800" is one, and so is "I want to buy PEPE, tell me when it is at 5".
+ */
+export function toldApart(s: Said): boolean {
+  const [trade, told, waits] = [s.parts.findIndex((p) => p.is === 'buy' || p.is === 'sell' || p.is === 'swap'), s.parts.findIndex((p) => p.is === 'alert'), s.condition ?? -1];
+  const levels = levelsIn(s);
+  const wishes = /\b(?:want|wanna|like|need|plan(?:ning)?) (?:to )?|싶/i.test(s.raw);
+  return told > trade && s.parts.some((p, i) => isSum(p) && !levels.has(i)) && !wishes && (s.korean(waits) ? trade < waits : told < waits);
+}
+
 /** What a sentence with a condition wants done once that is so: for how much, or how much of it. `used`: where the number of the condition stands. Where the rest is not plain, it is left open. */
 export function laterIn(s: Said, side: Later['side'], used?: number): Later {
   const [rest, more] = s.parts.filter((p, i) => i !== used && ['cash', 'number', 'percent', 'part', 'all', 'count', 'except'].includes(p.is));
   if (!rest || more || ('sign' in rest && rest.sign)) return { side };
   const n = 'n' in rest ? Number(rest.n) : NaN;
+  // "Buy 0.01 BNB at 800", "buy 1 Tesla share at 400": so many of the coin, and no amount of money.
+  if (side === 'buy' && rest.is === 'number' && (n < 1 || /\bshares?\b|\d ?주(?![가-힣])/i.test(s.raw))) return { side };
   if (side === 'buy') return (rest.is === 'cash' || rest.is === 'number') && n > 0 && rest.n.length <= LONGEST ? { side, amount: n } : { side };
   const share = rest.is === 'all' ? 100 : rest.is === 'part' ? n * 100 : rest.is === 'percent' ? n : 0;
   return share >= 100 * LEAST_SHARE && share <= 100 ? { side, share } : { side };

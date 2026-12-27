@@ -16,10 +16,12 @@ import { company } from '../src/core/company.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits, tokenCalled, tradableTokens } from '../src/core/config.js';
 import { CrowdReader } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
+import { DexScreenerPrices } from '../src/core/market.js';
 import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
 import { lookUp } from '../src/core/onlooker.js';
 import { CHECKED_WITH, behind, marksIn } from '../src/core/outside.js';
 import { NoAnswer, pause } from '../src/core/patience.js';
+import { PRACTICE_FEE } from '../src/core/practice.js';
 import { WRAPPED_SYMBOL } from '../src/core/transfer.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
@@ -180,8 +182,15 @@ while (above - below > 1) {
 }
 const rose = total - (await counter(below));
 const logs = await askOne<Array<{ transactionHash: string }>>('eth_getLogs', { address: chain.protocolAdapterAddress, fromBlock: hex(above), toBlock: hex(above) });
-const made = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map(async (hash) => marksIn(await askOne('eth_getTransactionReceipt', hash), chain.protocolAdapterAddress)));
+const newest = await Promise.all([...new Set(logs.map((l) => l.transactionHash))].map((hash) => askOne<Parameters<typeof marksIn>[0] & { gasUsed: Hex; effectiveGasPrice: Hex }>('eth_getTransactionReceipt', hash)));
+const made = newest.map((receipt) => marksIn(receipt, chain.protocolAdapterAddress));
 check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
+
+// AnomaPay names its own fee only to an account, and only where it is on offer. Practice counts on about twice
+// what the network takes. So this cannot say that practice is right, but it does say when it can no longer be.
+const bnb = (await new DexScreenerPrices(chain).prices([WRAPPED_SYMBOL]))[WRAPPED_SYMBOL] ?? 0;
+const cost = Math.max(...newest.map((r) => (Number(r.gasUsed) * Number(r.effectiveGasPrice)) / 1e18)) * bnb;
+check('the fee that practice takes is still of the size of what such a transaction costs on the chain', cost > 0 && PRACTICE_FEE > cost && PRACTICE_FEE < cost * 5, `practice ${PRACTICE_FEE}, the newest one ${cost.toFixed(4)} dollars`);
 
 // ---------- how much lies in AnomaPay, and how often others put some in ----------
 

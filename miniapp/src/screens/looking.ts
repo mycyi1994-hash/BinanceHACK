@@ -1,13 +1,15 @@
 // For screens that need the balance: a placeholder until it is there, the reason when it cannot be
 // read, and the screen drawn anew when something comes in or goes out while it is open.
+import { ApiError } from '../../../src/core/anomapay';
 import { type Look, lastLook, look } from '../balance-now';
 import { whenBack } from '../line';
 import { log } from '../log';
-import { type Page, anew, repeat, show } from '../nav';
+import { type Page, anew, repeat, show, turnInto } from '../nav';
 import { isUnsettled } from '../purse';
 import { state, t } from '../state';
 import { raw, reassure } from '../trouble';
 import { note, pill, wait } from '../ui';
+import { notHere } from './message';
 
 /** What a screen drawn from it shows: the past, what can be used now, and whether there may be more in a moment. */
 const same = (a: Look, b: Look) =>
@@ -25,6 +27,11 @@ function keepUp(page: Page, shown: Look, draw: (l: Look) => Page): void {
     return isUnsettled(l.bal) ? 4_000 : 30_000;
   });
 }
+
+/** AnomaPay turns this place away: to try again would lead back here. */
+const isAway = (e: unknown): boolean => e instanceof ApiError && e.regionBlocked;
+/** For a screen that asks for something before it needs the balance. Who cannot go on from it hears so before they type anything, and the balance is there sooner. */
+export const lookAhead = (page: Page): void => void look(60_000).catch((e: unknown) => page.live && isAway(e) && turnInto(notHere));
 
 /**
  * `top`: what stands above the balance and needs none of it. `draw` draws the whole screen and
@@ -49,6 +56,8 @@ export function withLook(top: () => string, draw: (l: Look) => Page, { attached,
       if (page.live) keepUp(draw(l), l, draw);
     } catch (e) {
       log(`failed: ${raw(e)}`);
+      if (!page.live) return;
+      if (isAway(e)) return turnInto(notHere);
       failed = true;
       say(`<div class="notices">${note('alert', noData, { sub: reassure(e, state.lang, 'look', !!state.practice), kind: 'bad' })}</div>${pill('again', t().retry, 'soft')}`, false);
     }

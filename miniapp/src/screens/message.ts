@@ -2,12 +2,12 @@
 // failed, a phone without the key. And the log, for when something has to be looked into.
 import { botName } from '../bot';
 import { diagnostics } from '../log';
-import { type Page, copyText, needsArrow, redraw, sheet, show } from '../nav';
+import { type Page, type Screen, copyText, needsArrow, redraw, sheet, show } from '../nav';
 import { state, t } from '../state';
 import { closeApp, inTelegram } from '../telegram';
 import { explain } from '../trouble';
 import { type PillKind, esc, pill, sentences, sign, topRow } from '../ui';
-import { goHome } from './ways';
+import { goHome, toPractice } from './ways';
 
 export interface Way {
   id: string;
@@ -15,6 +15,8 @@ export interface Way {
   kind?: PillKind;
   go: () => unknown;
 }
+/** `from`: the screen that it stands on. */
+type WayOn = Omit<Way, 'go'> & { go: (from: Page) => unknown };
 
 interface Message {
   head: string;
@@ -28,7 +30,7 @@ interface Message {
   /** A small way to the error log, for whoever is to look into it. */
   log?: boolean;
   /** What the person can do now, the most likely first. */
-  ways: Way[];
+  ways: WayOn[];
   /** Called with the drawn screen, for one that changes while it is open. */
   open?: (page: Page) => void;
 }
@@ -37,7 +39,7 @@ export const message = (m: Message) => (): void => {
   const page = show(`${topRow({ back: needsArrow() })}<div class="word">${sign(...m.mark)}
     <h1>${m.head}</h1>${m.lead ? `<p class="lead num">${m.lead}</p>` : ''}<p class="sub">${sentences(m.sub)}</p>${m.more ?? ''}${m.log ? `<button data-do="log" class="link">${t().failed.log}</button>` : ''}</div>
     <div class="foot">${m.ways.map((x, i) => pill(x.id, x.text, x.kind ?? (i === 0 ? 'main' : 'bare'))).join('')}</div>`, 'saying');
-  for (const x of m.ways) page.on(x.id, x.go);
+  for (const x of m.ways) page.on(x.id, () => x.go(page));
   if (m.log) page.acts({ log: logSheet });
   m.open?.(page);
 };
@@ -45,6 +47,9 @@ export const message = (m: Message) => (): void => {
 /** Something went wrong before there was anything to show: why, and once more. `out`: the other way on. */
 export const broken = (e: unknown, out: Way): (() => void) =>
   message({ head: t().crash, sub: explain(e, state.lang), mark: ['alert', 'warn'], ways: [{ id: 'again', text: t().retry, go: redraw }, out], log: true });
+
+/** AnomaPay turns this place away. All of it can be tried with pretend money. */
+export const notHere: Screen = () => message({ head: t().home.blocked, sub: t().home.blockedSub, mark: ['alert', 'warn'], ways: [{ id: 'try', text: t().welcome.tryIt, go: toPractice }] })();
 
 /** Out of something that began in the chat: back there. From a browser that takes the name of the bot, and without a bot there is no chat behind the page. */
 export const toChat = (): Way => (inTelegram || botName() ? { id: 'chat', text: t().receipt.toChat, go: () => closeApp(botName()) } : toAccount());

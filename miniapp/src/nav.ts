@@ -6,7 +6,7 @@ import { log } from './log';
 import { state, t } from './state';
 import { askBeforeClosing, buzz, inTelegram, lookWith, showBack } from './telegram';
 import { explain, raw } from './trouble';
-import { type PillKind, bound, esc, fit, icon } from './ui';
+import { type PillKind, bound, esc, fit, grow, icon } from './ui';
 
 export type Screen = () => void | Promise<void>;
 type Acts = Record<string, (value: string, button: HTMLElement) => unknown>;
@@ -557,7 +557,9 @@ export async function copyText(text: string, said = t().copied): Promise<void> {
     await navigator.clipboard.writeText(text);
     toast(`${icon('check', 18, true)} ${said}`);
   } catch {
-    const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copy);
-    s.el<HTMLTextAreaElement>('byhand').select();
+    const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copyByHand);
+    const field = s.el<HTMLTextAreaElement>('byhand');
+    grow(field);
+    field.select();
   }
 }

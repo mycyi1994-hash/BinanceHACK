@@ -8,7 +8,7 @@ import type { Question, Wish } from '../core/wishes.js';
 import type { Desk } from './desk.js';
 import { inPercent, press } from './presses.js';
 import type { UserRecord } from './records.js';
-import { type Reply, rowsOf, yesOrNo } from './reply.js';
+import { type Button, type Reply, rowsOf, yesOrNo } from './reply.js';
 import { coinsFor, partOf } from './texts.js';
 
 /** First page of the coin list, and the first row of coins on the web page. */
@@ -20,11 +20,12 @@ const TOLD_FROM = 0.001;
 export function choosing(desk: Desk) {
   const { bookTag, chain, coin, isApart, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
 
-  function list(u: UserRecord): Reply {
+  /** `offer`: the button to hear of new coins. */
+  function list(u: UserRecord, offer: Button[] = []): Reply {
     const { b, list } = words(u);
     // No line may end between a coin's picture and its name.
     const shelf = (s: Shelf) => shelfOf(chain, s, lang(u)).map((c) => `${c.emoji}\u00a0${esc(coinLabel(c)).replaceAll(' ', '\u00a0')}`).join('  ');
-    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: ready(u) ? [[{ text: b.buy, data: press.buy() }, { text: b.menu, data: press.menu }]] : [toMenu(u)] };
+    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: [...(offer.length ? [offer] : []), ready(u) ? [{ text: b.buy, data: press.buy() }, { text: b.menu, data: press.menu }] : toMenu(u)] };
   }
 
   /** What is already known of the wish, such as "for 10 USDT", goes into every button and is not asked again. */

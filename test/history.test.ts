@@ -170,6 +170,12 @@ describe('reading an account with its view-only keys', () => {
     });
 
     const account = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain);
+    // They go back to Anoma's toolkit the way they are, with the chain and the contract they belong to.
+    const where = { chainId: 56, network: 'bsc', forwarder: '0x4902fdf89caa9f5957892367fe6ef2fa65daa607' };
+    expect(account.unspent).toEqual([
+      expect.objectContaining({ ...where, erc20TokenAddress: '0x55d398326f99059ff775485246999027b3197955' }),
+      expect.objectContaining({ ...where, erc20TokenAddress: '0x25d887ce7a35172c62febfd67a1856f20faebb00' }),
+    ]);
     const { unspent, steps } = account;
     expect(weigh(account, undefined, 0)).toMatchObject({ extent: { made: 3, used: 1 }, whole: true });
     // What does not open, and what lies on another network, is not asked about.

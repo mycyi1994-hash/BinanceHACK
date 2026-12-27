@@ -59,16 +59,17 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
     const found = known;
     // What can be done now comes before what takes its time.
     const other = found && (['less', 'wait'] as const).find((way) => found.better[way] && better[way]);
-    // As it is, anybody could tell. Then the better way is no footnote: it is black, as the next step is everywhere.
-    const kind = found?.found?.level === 'easy' ? 'main' : 'soft';
     const text = !other ? no.text : other === 'wait' ? (practice ? b.joins() : b.waitCrowd) : typeof found.better.less === 'number' ? b.smaller(found.better.less) : less();
-    if (doubtful || `${text} ${kind}` === drawn) return;
-    drawn = `${text} ${kind}`;
-    if (other) small(text, kind, () => better[other]!(found));
+    if (doubtful || text === drawn) return;
+    drawn = text;
+    // One strong button at a time: it is the red or amber words above that say what is better, and the way out stands at the top.
+    if (other) small(text, 'soft', () => better[other]!(found));
     else small(text, 'bare', no.act);
   };
+  const foot = page.root.querySelector('.foot')!;
   const yes: Answers['yes'] = (text, kind, act) => {
     doubtful = false;
+    foot.classList.remove('whole');
     failed = undefined;
     large(text, kind, act);
     below();
@@ -81,6 +82,8 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
     },
     doubt: (goOn) => {
       doubtful = true;
+      // Neither of the two answers may wait below the window.
+      foot.classList.add('whole');
       failed = undefined;
       drawn = '';
       large(no.stop, 'main', no.act);
@@ -103,6 +106,9 @@ export function onceMore({ retry, doubt }: Answers, e: unknown, load: () => Prom
     return load();
   });
 }
+
+/** What stands at the top once the bot has been asked to say when somebody is better hidden. `instead`: what was not done because of it. */
+export const willTell = (instead = ''): string => `${icon('check', 18, true)} <span>${instead ? `${instead} ${t().review.willTell}.` : t().review.willTell}</span>`;
 
 /** More pretend money. */
 export async function topUp(): Promise<void> {

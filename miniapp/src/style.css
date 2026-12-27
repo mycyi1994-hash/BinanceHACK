@@ -52,7 +52,7 @@ h1 + .sub { margin-top: 8px; }
 .titled { display: flex; align-items: flex-start; gap: 12px; }
 .titled h1 { flex: 1; min-width: 0; }
 .titled.top { gap: 4px; margin: 0 0 0 -10px; }
-.titled.top h1 { margin-top: 5px; }
+.titled.top h1 { --h: calc(28px + .8 * var(--more)); margin-top: 6px; }
 .titled.top .kindof { margin-top: 7px; margin-left: 8px; }
 .kindof { flex: none; margin-top: 2px; padding: 6px 14px; border-radius: var(--r-full); background: var(--ink); color: var(--bg); font-size: .8235rem; line-height: var(--one); font-weight: 700; }
 .kindof.pretend { background: none; color: var(--ink); box-shadow: inset 0 0 0 2px var(--panel-2); }
@@ -64,6 +64,8 @@ h2.part, .head { margin: 32px 4px 8px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; }
 .head > :last-child:not(h2) { flex: none; }
 .link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; margin: -8px 0; color: var(--grey); font-weight: 700; font-size: .8824rem; }
+/* Its arrow ends where the words do that stand at this place in the other heads. */
+.head > .link { margin-right: -10px; }
 .link:active { opacity: var(--pressed); }
 /* Where there is no room for all of it on one line it breaks between two parts, never inside one of them. The dot is
    painted on the space between them: at the end of a line the browser takes the space away, and the dot goes with it. */
@@ -97,6 +99,12 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 .group > :focus-visible { outline-offset: -3px; border-radius: var(--r-card); }
 .group .kv { font-size: .9412rem; gap: 12px; }
 .kv small { display: block; font-size: .8235rem; font-weight: 500; color: var(--grey); }
+/* Small print in rows: as close as the lines of the black glass above it, and without rules between them. */
+.group.print { padding-block: 9px; }
+.group.print > * + *::before { display: none; }
+.group.print .kv { padding-block: 5px; font-size: .8824rem; line-height: var(--read); }
+/* Where a fee and its share do not both fit next to their name, the share goes below the fee, and the name stays in one piece. */
+:root:not([data-text]) .group.print .kv > :first-child { flex: none; }
 /* What the three bars mean, where all three of them stand below each other. */
 .kv .meter { display: inline-grid; width: 34px; gap: 2px; margin: 0 12px 0 0; vertical-align: middle; }
 .kv .meter i { height: 6px; }
@@ -116,6 +124,9 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 /* Two covered lines, one below the other, are two. */
 .coin .r .bar { height: calc(1.04em * var(--zoom, 1)); vertical-align: -.14em; }
 .coin.title { padding: 0 48px 14px 0; }
+/* It leads to more about it, in a list of rows that all do. */
+.coin.opens { padding-right: 42px; }
+.coin.opens > svg { position: absolute; right: 16px; top: calc(50% - .5 * var(--i) * var(--sign) / 17); color: var(--faint); }
 .row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding-block: 10px; }
 .row > :first-child { min-width: 0; flex: 1; }
 /* A sign in front of it: the text stands next to that. */
@@ -182,6 +193,7 @@ h1 + #hint { margin-top: 8px; }
 .ribbon span { flex: 1; }
 .ribbon button { min-height: 44px; padding: 0 12px; border-radius: var(--r-press); }
 .ribbon button:first-of-type { background: var(--card); }
+:root[data-theme='dark'] .ribbon button:first-of-type { background: var(--panel-2); }
 .ribbon button:active { opacity: var(--pressed); }
 .looking { display: flex; justify-content: center; align-items: flex-start; gap: 8px; }
 .looking:not(:empty) { margin: 12px 4px 0; }
@@ -202,8 +214,8 @@ h1 + #hint { margin-top: 8px; }
 .word > #why { min-height: 2lh; }
 .word > .link:disabled { visibility: hidden; }
 /* A short text in the middle: lines of about one length, and two sentences below each other rather than one broken in the middle. */
-.saying .word .sub, .empty .sub, .nothing .sub, .said.center { text-wrap: balance; }
-.one { display: inline-block; }
+:is(.saying .word, .empty, .nothing) .sub, .said.center { text-wrap: balance; }
+:is(.saying .word, .empty, .nothing, .center, h1, h2) .one { display: inline-block; }
 .saying .foot { margin-top: 0; }
 .saying .note { text-align: left; margin-block: 16px; }
 
@@ -281,6 +293,7 @@ h1 + #hint { margin-top: 8px; }
 @media (max-width: 380px) { .purse .back .apart { font-size: .8824rem; } .purse .back .naked .apart .open { padding-inline: .3em; } }
 @media (max-width: 340px) { .purse .back .apart { font-size: .8235rem; } }
 .purse.turned { position: relative; z-index: 1; margin-bottom: calc(2.765rem * var(--zoom, 1)); }
+:root[data-text='big'] .purse .back .apart { font-size: .8824rem; }
 :root[data-text='huge'] .purse.turned { margin-bottom: calc(4rem * var(--zoom, 1)); }
 :root[data-text='huge'] .purse .back .balance { padding-block: 7px 9px; }
 /* Seen with the eyes of others the whole page is as black as the glass. As an ordinary bot leaves it, all of it is red. */
@@ -298,10 +311,15 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 
 /* How well a trade would be hidden now: what it is, how far that is from good, and what is still missing. */
 #hidden:not(:empty) { margin-top: 12px; }
+.notices:not(:empty) + #hidden:not(:empty) { margin-top: 8px; }
 .stand { position: relative; display: block; width: 100%; padding: 14px 44px 14px 16px; }
 /* Where nothing was counted yet it only asks. */
-.stand.unasked { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; margin-top: 0; padding-right: 16px; }
+.stand.unasked { display: flex; align-items: center; gap: 12px; min-height: 56px; margin-top: 0; padding-right: 16px; }
 .stand.unasked > svg { position: static; flex: none; }
+.stand.unasked > svg:first-child { color: inherit; }
+.stand.unasked > b { flex: 1; min-width: 0; }
+/* Below the notices of the home screen its sign takes the place of a coin, too. */
+#hidden > .stand.unasked > svg:first-child { margin-inline: calc((var(--coin, 44px) - var(--i) * var(--sign) / 17) / 2); }
 .stand .name, .stand small { color: var(--grey); font-size: .8235rem; line-height: var(--read); }
 /* Half way down the two lines that it belongs to, as in every other row. */
 .stand > svg { position: absolute; right: 16px; top: calc(14px + .7 * (.8235rem + .9412rem) - 12 * var(--sign) / 17); color: var(--faint); }
@@ -327,6 +345,7 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 .empty .pill + .pill { margin-top: 4px; }
 .empty:has(.bare) { padding-bottom: 8px; }
 .nothing { display: grid; justify-items: center; gap: 4px; padding: 28px 12px; text-align: center; }
+.nothing b { display: grid; justify-items: center; gap: 8px; }
 .nothing .pill { width: auto; min-height: 48px; margin-top: 12px; padding-inline: 24px; }
 
 /* As wide as each other, unless one of them needs more. */
@@ -380,7 +399,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .amount .twin > * { grid-area: 1 / 1; }
 .amount .twin > span { visibility: hidden; white-space: pre; }
 .amount input { width: 0; min-width: 100%; min-height: 44px; border: 0; padding: 0; background: none; outline: none; font: inherit; letter-spacing: inherit; text-align: left; caret-color: var(--ink); }
-.amount input::placeholder { color: var(--faint); opacity: 1; }
+.amount input::placeholder { color: var(--faint); font-weight: 500; opacity: 1; }
 /* What is chosen stands at the top. What it is chosen with stays together under the thumb. */
 .entering .pair { flex: 1 1 auto; max-height: 336px; grid-auto-rows: 1fr; margin-bottom: 12px; }
 /* What it is stands at the top of its box and how much at the foot, as on the card with the balance. The higher the box, the larger the number. */
@@ -406,13 +425,13 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .making .kv { align-items: center; }
 /* Where the receipt has two pages, the last line is as high, and its bar as wide, as the one that it turns into. See `.twice .apart`. */
 :root:not([data-text]) .making.two .paper { padding-bottom: 0; }
-:root:not([data-text]) .making.two .kv:last-child { min-height: calc(2.765rem - 2px); padding: 0 0 5px; }
+:root:not([data-text]) .making.two .kv:last-child { min-height: calc(2.765rem / .956 - 2px); padding: 2px 0 0; }
 .closing { display: inline-grid; align-items: center; }
 :root:not([data-text]) .closing { min-width: var(--w); }
 @media (max-width: 340px) { .making.two .closing { font-size: .8824rem; } }
 .closing > * { grid-area: 1 / 1; }
-.yours { justify-self: end; padding: 0 .45em; border-radius: var(--r-word); background: var(--mine); color: var(--on-mine); line-height: var(--one); white-space: nowrap; }
-.closing .bar { width: 100% !important; clip-path: inset(-2px calc(100% - 100% * var(--full, 0)) -2px -2px); }
+.yours { padding: 0 .45em; text-align: right; border-radius: var(--r-word); background: var(--mine); color: var(--on-mine); line-height: var(--one); white-space: nowrap; }
+.closing .bar { width: 100% !important; height: calc(1.25em * var(--zoom, 1)); clip-path: inset(-2px calc(100% - 100% * var(--full, 0)) -2px -2px); }
 .making + .group { margin-top: 12px; }
 /* Grown out of the wait: the last of the glass falls shut, the sign that it is there comes, and the other page looks out from behind. */
 .grown .gotten .with { animation: none; } .grown .tick { animation: pop var(--t-travel) .08s var(--springs) both; }
@@ -441,6 +460,8 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .gotten .with { position: relative; margin-bottom: 20px; animation: pop var(--t-travel) var(--springs) both; }
 .gotten .disc { --s: 96px; }
 .gotten .with > .tick { position: absolute; right: -4px; bottom: -4px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--mine); color: var(--on-mine); box-shadow: 0 0 0 3px var(--bg); }
+/* The rim of black glass takes two pixels, and its text stands in line with that of the cards above and below it. */
+.paper { padding-inline: 14px; }
 /* Two versions of the same, one in the place of the other: as high as the higher one, so that nothing moves when they change places. */
 .faces { display: grid; }
 .faces > * { grid-area: 1 / 1; min-width: 0; }
@@ -449,7 +470,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 /* ---------- how well hidden ---------- */
 /* A place for each thing others did in between, and then one's own. All of them full: nobody finds it by the time. */
 .places { display: grid; grid-template-columns: repeat(11, 16px); justify-content: space-between; margin: 16px 2px 12px; }
-.places i { height: 16px; border-radius: 50%; background: var(--panel); }
+.places i { height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 30%, transparent); }
 .places .on, .legend i.on { background: var(--ink); }
 .places .me, .legend i.me { background: var(--mine); box-shadow: 0 0 0 2px var(--on-mine); }
 .legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .7647rem; line-height: var(--read); font-weight: 700; color: var(--ink); }
@@ -473,7 +494,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .rule > .said { flex-basis: 100%; }
 .rule .link, .link.lined { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 /* As the last thing on a screen it keeps clear of the buttons at the lower edge. */
-.said.below + .link.lined { margin: 0 4px 8px; }
+:is(.said.below, .group.print) + .link.lined { margin: 0 4px 8px; }
 /* The last line of a box in a colour of its own. */
 .note .link.lined { display: flex; margin-bottom: -12px; }
 /* What leads a stranger from one line to another. */
@@ -492,7 +513,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .line.way li.end { padding-bottom: 0; }
 .line.way li.end::before { background: var(--naked); box-shadow: none; }
 /* A step before it is made, on one piece of glass: what everybody will read of it, what nobody will, and how easily somebody could still tell who it was. */
-.glance { --grey: var(--on-glass-soft); --ink: var(--on-glass); --down: var(--on-glass-down); --mid: var(--on-glass-mid); --up: var(--on-glass-up); --panel: var(--on-glass-line); padding: 12px 16px; }
+.glance { --grey: var(--on-glass-soft); --ink: var(--on-glass); --down: var(--on-glass-down); --mid: var(--on-glass-mid); --up: var(--on-glass-up); --panel: var(--on-glass-line); padding-block: 12px; }
 .glance .both { display: flex; justify-content: space-between; gap: 16px; }
 .glance .both > :last-child { flex: none; text-align: right; }
 .glance :is(h2, .both small) { display: block; font-size: .7647rem; line-height: var(--read); font-weight: 700; letter-spacing: inherit; color: var(--grey); }
@@ -573,6 +594,8 @@ button.short:active::after { background: color-mix(in srgb, var(--white) 10%, tr
 .field { display: block; width: 100%; padding: 14px 16px; border: 0; border-radius: var(--r-press); background: var(--card); font-size: max(16px, 1rem); line-height: var(--read); resize: none; outline: none; }
 .field:focus { box-shadow: inset 0 0 0 2px var(--ink); }
 .field::placeholder { color: var(--faint); opacity: 1; }
+/* All of what is to be copied can be read, unless it is a whole history. */
+.sheet .field { max-height: 46dvh; }
 /* A field with its button inside. */
 .ask { position: relative; margin-top: 20px; }
 .ask .field { padding-bottom: 60px; }
@@ -657,12 +680,20 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 .sheet .foot { margin-top: 20px; padding: 0; }
 /* On a low phone, what a sheet is there for stays in sight, too. Where something is to be read first, the button comes after it. */
 .sheet .foot.stick { bottom: calc(-18px - var(--bottom)); margin-block: 0 calc(-18px - var(--bottom)); padding: 20px var(--side) calc(18px + var(--bottom)); background: linear-gradient(transparent, var(--ground) 20px); }
+/* Its fade would lie over the lower edge of these two links and of the ring around them, and a finger there would press the button. */
+.sheet .rule + .foot.stick { margin-top: 12px; }
+/* Nor may the ring end below the button, for whoever comes there by keyboard. In a low window and in the largest letters it does not lie over anything. */
+@media (min-height: 421px) { :root:not([data-text='huge']) .sheet .inner:has(.foot.stick) { scroll-padding-bottom: 168px; } }
+/* What has been pressed there already stands in the same place. */
+.foot > .notices { margin-top: 0; }
 .sheet .big { margin-bottom: 16px; font-size: calc(38px + .7 * var(--more)); line-height: var(--title); font-weight: 900; letter-spacing: -.02em; }
 .sheet .big > span { display: block; font-size: calc(1em * var(--fit, 1)); white-space: nowrap; }
 .sheet .big small { display: block; margin-top: 4px; font-size: .8824rem; line-height: var(--read); font-weight: 700; letter-spacing: -.012em; }
 /* At the upper edge: below, it would lie on the buttons, and look like one of them. */
 #toast { position: fixed; left: calc(50% + var(--shift)); top: calc(var(--top) + var(--inset) + 8px); z-index: 20; display: flex; align-items: center; gap: 8px; width: max-content; max-width: min(calc(100% - 32px), 390px); min-height: 44px; padding: 10px 18px; border-radius: var(--r-carry); background: var(--ink); color: var(--bg); box-shadow: var(--hangs); font-weight: 700; font-size: .8824rem; line-height: var(--read); transform: translate(-50%, -24px); opacity: 0; pointer-events: none; transition: transform var(--t-change) var(--quick), opacity var(--t-change); }
-#toast > .i:first-child { box-sizing: border-box; width: 22px; height: 22px; margin-left: -6px; padding: 4px; border-radius: 50%; background: var(--mine); color: var(--on-mine); }
+/* Done: also where it is said in the place of what was pressed. */
+:is(#toast, .nothing b) > .i:first-child { box-sizing: border-box; flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--mine); color: var(--on-mine); }
+#toast > .i:first-child { margin-left: -6px; }
 #toast.up { transform: translate(-50%, 0); opacity: 1; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes unfade { to { opacity: 0; } }
@@ -709,7 +740,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   .foot.stick:has(> .said) { position: static; }
 }
 /* A title of a few words stays on one line. */
-@media (max-width: 380px) { h1 { --h: calc(28px + .8 * var(--more)); } }
+@media (max-width: 380px) { h1 { --h: calc(28px + .8 * var(--more)); } .titled.top h1 { --h: calc(25px + .8 * var(--more)); margin-top: 8px; } .glance .both { gap: 4px; } }
 @media (max-width: 350px) {
   :root { --side: 16px; }
   h1 { --h: calc(26px + .8 * var(--more)); }
@@ -726,18 +757,30 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   .group > * + *::before { inset: 0 12px auto var(--in, 12px); }
   .row:has(> svg:first-child) { --in: 48px; }
   .coin { --in: 58px; gap: 8px; }
+  .coin.opens { padding-right: 36px; }
+  .coin.opens > svg { right: 12px; }
   .coin b { font-size: .8824rem; }
   .coin > .disc { --s: 36px; }
   /* What belongs to a row stands below its words here, too. */
   .row.look { --under: 36px; gap: 8px; }
   .row.look.told { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px; }
-  #notices > .note { --coin: 36px; gap: 8px; padding-inline: 12px; }
+  #notices > .note, #hidden > .stand.unasked { --coin: 36px; gap: 8px; padding-inline: 12px; }
   .words { padding: 12px 12px 12px 8px; }
   .words li { gap: 2px; }
   .purse .back .paper { padding-inline: 12px; font-size: .7647rem; }
   .chips .chip { padding: 0 8px; }
   .picks .chip { padding: 0 6px; }
-  .glance .both > :last-child { flex: 0 99 auto; }
+  .glance .both > :last-child { flex: 0 99 auto; min-width: 0; }
+  .paper { padding-inline: 10px; }
+  .card { padding-inline: 12px; }
+  /* Its bars reach below its arrow, to where the words of the other cards end. */
+  .stand { padding-right: 40px; }
+  .stand.unasked { padding-right: 12px; }
+  .stand:not(.unasked) > svg { right: 12px; }
+  .leg { padding-inline: 12px 8px; }
+  .group.print .kv { font-size: .8235rem; }
+  :is(.whom, .where) .addr { font-size: .8824rem; }
+  .pair.fixed .flip { --disc: 24px; }
   .titled { gap: 8px; }
   .titled.top h1 { --h: calc(20px + .8 * var(--more)); margin-top: 9px; }
   .kindof { padding: 5px 11px; }
@@ -766,14 +809,17 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text] .dotted:not(.coin > :nth-child(2) *) > i { display: none; }
 :root[data-text] :is(.kv, .head, .rule, .shelf, .titled, .ribbon, .whom #whole, .glance .both, .leg > .label) { flex-wrap: wrap; row-gap: 2px; }
 /* A label and its value, side by side as long as both fit. */
-:root[data-text] :is(.kv > *, .kv > :first-child, .kv > :last-child, .glance .both > :last-child) { flex: 0 1 auto; text-align: left; }
-:root[data-text] .kv > :last-child:has(small) { text-align: right; }
+:root[data-text] .kv > *, :root[data-text] .glance .both > :last-child { flex: 0 1 auto; text-align: left; }
+:root[data-text='big'] .kv > :last-child:has(small, .dotted) { text-align: right; }
+/* In the largest letters each value stands below its name, one like the other. The picture on the first screen stays small. */
+:root[data-text='huge'] :is(.group, .paper:not(.hero *)) .kv { flex-direction: column; align-items: flex-start; gap: 2px; }
 :root[data-text] .row:has(> .value) { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-right: 52px; }
 :root[data-text] .row:has(> .value) > :first-child { flex: 0 1 auto; }
 /* Words that say what a press does have no arrow behind them. */
 :root[data-text] .row:has(> .value.do) { padding-right: 16px; }
 :root[data-text] .row > .value { max-width: 100%; text-align: left; }
 :root[data-text] .row:has(> .value) > svg { position: absolute; right: 16px; top: calc(50% - .5 * var(--i) * var(--sign) / 17); }
+:root[data-text] .coin.opens { padding-right: 52px; }
 :root[data-text] .head > .link { margin-left: -4px; }
 /* The switch goes below its name where that would be torn apart beside it. */
 :root[data-text] .row:has(> .seg) { flex-wrap: wrap; }
@@ -819,6 +865,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 
 :root[data-text='huge'] { --side: 16px; }
 :root[data-text='huge'] .pill { padding-inline: 8px; }
+:root[data-text='huge'] .nothing .pill { padding-inline: 20px; }
 /* The little wheel stands above words that need the whole width. */
 :root[data-text='huge'] .pill:is([data-busy], [aria-busy='true']) { flex-wrap: wrap; }
 :root[data-text='huge'] .foot.stick { position: static; }
@@ -849,12 +896,14 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] .leg > .label { display: contents; }
 :root[data-text='huge'] .leg > .label > * { order: 2; flex: 0 0 100%; margin: 0; padding-left: 0; }
 :root[data-text='huge'] .leg > .label > :first-child { order: 0; flex: 0 1 auto; }
+:root[data-text='huge'] .link.have { justify-content: flex-end; }
 :root[data-text='huge'] .leg > .figure { order: 1; flex: 0 0 100%; }
 :root[data-text='huge'] .leg > .worth { order: 3; flex: 0 0 100%; }
 :root[data-text='huge'] .pair { gap: 0; }
 :root[data-text='huge'] .entering .pair { flex: none; grid-auto-rows: auto; max-height: none; }
 :root[data-text='huge'] .pair .flip { order: 1; position: relative; inset: auto; justify-self: center; margin: -6px 0; }
 :root[data-text='huge'] .pair > .leg:nth-child(2) { order: 2; }
+:root[data-text='huge'] .stand.unasked > svg:first-child { display: none; }
 /* The sign gets a line of its own, and the text the whole width. */
 :root[data-text='huge'] :is(.note, .row.fact) { flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] :is(.note, .row.fact) > span:not(.disc) { order: 1; flex: 1 0 100%; }

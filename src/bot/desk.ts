@@ -36,6 +36,8 @@ export interface EngineOptions {
   now?: () => number;
   /** Between 0 and 1, like Math.random. */
   random?: () => number;
+  /** Whether AnomaPay's list of coins can be read from here, so that the bot hears of a new one. */
+  hearsOfCoins?: () => boolean;
   /** Hears of what goes wrong here and concerns whoever runs the bot. */
   onTrouble?: (what: string, why?: unknown) => void;
 }
@@ -68,6 +70,13 @@ export function openDesk(o: EngineOptions) {
     const off = !tokenOf(symbol) && chain.tokens.find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
     return { text: off ? words(u).notTradable(coin(u, off.symbol).short) : words(u).oldButton, buttons: [toMenu(u)] };
   };
+  /** What to press below news of a coin. */
+  function tradeButtons(u: UserRecord, symbol: string): Button[][] {
+    const { b } = words(u);
+    if (!tokenOf(symbol)) return [toMenu(u)];
+    const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === symbol));
+    return [[{ text: b.buy, data: press.buy(symbol) }, ...(held ? [{ text: b.sell, data: press.sell(symbol) }] : [])]];
+  }
   const screen = (what?: Parameters<typeof linkTo>[0]): string | undefined => (appUrl ? `${appUrl}/${linkTo(what)}` : undefined);
 
   /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
@@ -162,7 +171,7 @@ export function openDesk(o: EngineOptions) {
   /** The real account is watched even while the person is practising. */
   const books = (u: UserRecord): boolean[] => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
 
-  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, isApart, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, tradeButtons, screen, hasAccount, isApart, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

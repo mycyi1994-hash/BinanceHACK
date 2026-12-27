@@ -13,7 +13,8 @@ interface TelegramUser {
   language_code?: string;
 }
 
-type SignInCheck = { ok: true; user: TelegramUser; authDate: number } | { ok: false; reason: 'malformed' | 'bad-signature' | 'expired' | 'no-user' };
+/** One that has run out was made by Telegram all the same, so it is known whose it is. */
+type SignInCheck = { ok: true; user: TelegramUser; authDate: number } | { ok: false; reason: 'expired'; userId: number } | { ok: false; reason: 'malformed' | 'bad-signature' | 'no-user' };
 
 const keyOfApp = (botToken: string): Buffer => createHmac('sha256', 'WebAppData').update(botToken).digest();
 const keyOfPage = (botToken: string): Buffer => createHash('sha256').update(botToken).digest();
@@ -32,10 +33,10 @@ function check(signIn: string, key: Buffer, userIn: (params: URLSearchParams) =>
   if (!hash || !/^[0-9a-f]{64}$/.test(hash)) return { ok: false, reason: 'malformed' };
   if (!timingSafeEqual(signatureOf(params, key), Buffer.from(hash, 'hex'))) return { ok: false, reason: 'bad-signature' };
   const authDate = Number(params.get('auth_date'));
-  if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > GOOD_FOR_S) return { ok: false, reason: 'expired' };
   try {
     const user = userIn(params) as TelegramUser | null;
     if (!user || !Number.isSafeInteger(user.id) || user.id <= 0) return { ok: false, reason: 'no-user' };
+    if (!Number.isFinite(authDate) || Date.now() / 1000 - authDate > GOOD_FOR_S) return { ok: false, reason: 'expired', userId: user.id };
     return { ok: true, user, authDate };
   } catch {
     return { ok: false, reason: 'no-user' };

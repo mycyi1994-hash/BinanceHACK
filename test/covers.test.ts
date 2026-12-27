@@ -6,6 +6,7 @@ import type { Reply } from '../src/bot/engine.js';
 import { Post } from '../src/bot/post.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Store } from '../src/bot/store.js';
+import { WORDS } from '../src/bot/texts.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { isCovered, textOf } from '../src/core/html.js';
@@ -173,6 +174,13 @@ describe('what the bot says by itself', () => {
     expect(covered).toBeGreaterThan(30);
   });
 
+  it('says no more in the open when a price is there at which something was to be sold than when it was to be bought', () => {
+    for (const lang of ['en', 'ko'] as const) {
+      const [buy, sell] = (['buy', 'sell'] as const).map((side) => bare(WORDS[lang].laterDue(coinOf('PEPE', lang), 0.00002, 0.000021, 12, side === 'buy' ? { side, amount: 10 } : { side, share: 50 })));
+      expect(sell).toBe(buy);
+    }
+  });
+
   it('is open where it says nothing about what somebody has: an alert that they have set', async () => {
     const { engine, prices, round, news } = await chatOf();
     await engine.onText(7, 'alert pepe above 0.00002');
@@ -254,7 +262,7 @@ describe('a moment in the chat', () => {
     const w = await chatOf('en');
     const text = await plan(w);
     expect(text).toContain(`First time: <tg-time unix="${NINE}" format="Dt">Dec 22, 09:00 UTC</tg-time>, or up to an hour later.`);
-    expect(text).toContain('I count in UTC until you have opened the wallet once. After that I count in your own time.');
+    expect(text).toContain('I count in UTC until you have opened the app once. After that I count in your own time.');
     // Without a wallet to open there is nothing to promise.
     const alone = await chatOf('en', { appUrl: undefined, mode: 'practice' });
     await alone.engine.onText(7, 'practice');

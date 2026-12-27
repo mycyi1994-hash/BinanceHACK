@@ -248,10 +248,12 @@ export interface Verdict extends Trail {
   joined?: boolean;
   /** Money came in before the count of the others begins. There may have been more of them. */
   partly?: boolean;
+  /** It is their number that decides, and nobody could count them. So it may be better or worse than `level` says. */
+  uncounted?: true;
 }
 
-/** As much of a verdict as is worth keeping: how easily, whether that depends on what was at the other end of the money, how long that had been in, and whether the others were pretended. */
-export type Found = Pick<Verdict, 'level' | 'unsure' | 'since' | 'joined'>;
+/** As much of a verdict as is worth keeping: how easily, whether that depends on what was at the other end of the money, how long that had been in, and whether the others were pretended, or could not be counted. */
+export type Found = Pick<Verdict, 'level' | 'unsure' | 'since' | 'joined' | 'uncounted'>;
 
 export interface Circumstances {
   /** How much money lay in AnomaPay at certain moments. */
@@ -322,11 +324,12 @@ export function placesOf(trail: readonly Step[], now: number, around: Omit<Circu
     return v?.way.length ? [{ amount, level: v.level, others: v.others, waits: waitingHelps(v), ...(v.way[0]!.tie.clue === 'size' && { asPut: true as const }) }] : [];
   });
 }
-/** Up to which sum a purchase would be hidden well right now, and up to which at least among a few people. 0: not even the smallest. `all`: nothing beyond that was asked about. */
+/** Up to which sum a purchase would be hidden well right now, and up to which at least among a few people. 0: not even the smallest. `all`: nothing beyond that was asked about. `uncounted`: nobody could count the others, so nobody can say. */
 export interface Reach {
   hard: number;
   possible: number;
   all: boolean;
+  uncounted?: true;
 }
 export function reachOf(places: readonly Place[]): Reach {
   const upTo = (level: Level) => {
@@ -334,7 +337,7 @@ export function reachOf(places: readonly Place[]): Reach {
     return (first < 0 ? places.at(-1) : places[first - 1])?.amount ?? 0;
   };
   const possible = upTo('possible');
-  return { hard: upTo('hard'), possible, all: possible === places.at(-1)?.amount };
+  return { hard: upTo('hard'), possible, all: possible === places.at(-1)?.amount, uncounted: places.some((p) => p.level === 'possible' && p.others === undefined) || undefined };
 }
 /** The largest sum that is hidden as well as any, and the next one above it, which is not. */
 export function edgeOf(places: readonly Place[]): [at?: Place, next?: Place] {
@@ -397,6 +400,7 @@ function judgeOf(trail: readonly Step[], now: number, { marks, practice, guests 
       within,
       since,
       waited,
+      uncounted: found.level === 'possible' && found.way.some(({ tie }) => tie.clue === 'few' && tie.others === undefined) ? true : undefined,
       others: put && worth && others(put.at, asked.at, worth, wayOf(asked)),
       ...(put && joined(put.at, asked.at, worth) > 0 && { joined: true }),
       ...(put && marks?.[0] && put.at < marks[0].at && { partly: true }),

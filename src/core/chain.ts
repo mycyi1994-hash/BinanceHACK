@@ -20,6 +20,8 @@ const node = (url: string) => http(url, { timeout: 5_000, retryCount: 0 });
 const over = (transport: Transport, account?: PrivateKeyAccount) => createClient({ account, chain: bsc, transport });
 /** Any of the nodes, one after the other. */
 const anyNode = (account?: PrivateKeyAccount) => over(fallback(ADDRESS_NODES.map(node), { retryCount: 0 }), account);
+/** The same, but the one that comes first otherwise comes last. It has heard of the addresses in use, and need not hear which one will be the next. */
+const anotherNode = () => over(fallback([...ADDRESS_NODES.slice(1), ...ADDRESS_NODES.slice(0, 1)].map(node), { retryCount: 0 }));
 
 /** How much BNB (wei) an address holds. */
 export const bnbOf = (address: Hex): Promise<bigint> => getBalance(anyNode(), { address });
@@ -93,9 +95,9 @@ export async function balancesAt(owners: Hex[], token: Hex, isNews: (at: number)
   throw trouble;
 }
 
-/** Whether this address has ever been used, as far as that still shows: in what lies there, or in what it has sent. */
+/** Whether this address has ever been used, as far as that still shows: in what lies there, or in what it has sent. Asked of one that this phone does not use yet. */
 export async function isUsed(address: Hex, token: Hex): Promise<boolean> {
-  const client = anyNode();
+  const client = anotherNode();
   const [sent, bnb, units] = await Promise.all([
     getTransactionCount(client, { address }),
     getBalance(client, { address }),

@@ -1,29 +1,39 @@
 // Prices that somebody waits for: an alert, and an order that is asked for once a price is there.
+import { coinLabel } from '../core/coins.js';
 import type { TokenInfo } from '../core/config.js';
 import type { Later, PriceAlert } from '../core/schedule.js';
 import type { Line, Wish } from '../core/wishes.js';
 import type { Desk } from './desk.js';
+import type { eyeView } from './eye.js';
 import { press } from './presses.js';
 import { type UserRecord, newShortId } from './records.js';
 import { type Button, type Reply, rowsThatFit, yesOrNo } from './reply.js';
+import type { wantedOf } from './wanted.js';
 
 const MAX_ALERTS = 20;
 /** A price this many times above or below the one of now is more likely a slip than a wish. */
 const FAR = 20;
 
-export function alertsOf(desk: Desk) {
-  const { bookTag, books, coin, laterButtons, money, noPrice, practising, priceOf, ready, store, tokenOf, toMenu, words } = desk;
+/** `wanted`, `look`: the coins that somebody waits for, and the moment when they are better hidden, stand in the same list. */
+export function alertsOf(desk: Desk, wanted: Pick<ReturnType<typeof wantedOf>, 'list' | 'offer'>, look: Pick<ReturnType<typeof eyeView>, 'waitsFor'>) {
+  const { bookTag, books, coin, laterButtons, money, noPrice, practising, priceOf, ready, store, tokenOf, toMenu, tradeButtons, words } = desk;
 
   function alerts(u: UserRecord): Reply {
     const w = words(u);
     const list = u.alerts ?? [];
+    const waits = wanted.list(u);
+    const hidden = look.waitsFor(u);
     // What the bot says of itself about coins somebody has bought.
     const { stopLossPct: fall, takeProfitPct: rise } = ready(u) ? u.rules : { stopLossPct: null, takeProfitPct: null };
     return {
-      text: w.alerts(list.map((a) => `${w.alertLine(coin(u, a.symbol), a.when, a.price)}${a.then ? ` → ${w.later(a.then)}` : ''}${a.practice ? ' 🧪' : ''}`), fall, rise),
+      text: w.alerts(list.map((a) => `${w.alertLine(coin(u, a.symbol), a.when, a.price)}${a.then ? ` → ${w.later(a.then)}` : ''}${a.practice ? ' 🧪' : ''}`), fall, rise, waits.map((x) => x.name), hidden && { sum: hidden.sum, putOff: hidden.order && `${coinLabel(coin(u, hidden.order.symbol))}, ${w.later(hidden.order)}` }),
       buttons: [
-        ...rowsThatFit(list.map((a) => ({ text: `✕ ${w.alertShort(coin(u, a.symbol), a.when, a.price)}`, data: press.dropAlert(a.id) }))),
-        [{ text: w.b.newAlert, data: press.pick('alert') }],
+        ...rowsThatFit([
+          ...list.map((a) => ({ text: `✕ ${w.alertShort(coin(u, a.symbol), a.when, a.price)}`, data: press.dropAlert(a.id) })),
+          ...waits.map((x) => ({ text: `✕ ${x.name}`, data: press.dropAlert(x.id) })),
+          ...(hidden ? [{ text: `✕ ${w.b.hidden}`, data: press.stopWaiting }] : []),
+        ]),
+        ...rowsThatFit([{ text: w.b.newAlert, data: press.pick('alert') }, ...wanted.offer(u)]),
         ...(fall === null && rise === null ? [] : [[{ text: w.b.lines, data: press.rules }]]),
         toMenu(u),
       ],
@@ -105,13 +115,6 @@ export function alertsOf(desk: Desk) {
     return setAlert(u, { ...ask, ...(when && { when }) }, { then: { side, ...(amount !== undefined && { amount }), ...(share !== undefined && { share }) } });
   }
 
-  function tradeButtons(u: UserRecord, symbol: string): Button[][] {
-    const { b } = words(u);
-    if (!tokenOf(symbol)) return [toMenu(u)];
-    const held = [u, u.practice].some((m) => m?.positions.some((p) => p.symbol === symbol));
-    return [[{ text: b.buy, data: press.buy(symbol) }, ...(held ? [{ text: b.sell, data: press.sell(symbol) }] : [])]];
-  }
-
   function priceReached(u: UserRecord, alert: PriceAlert, now: number): Reply {
     const w = words(u);
     const [c, change, practice] = [coin(u, alert.symbol), (now / alert.from - 1) * 100, alert.practice === true];
@@ -120,11 +123,12 @@ export function alertsOf(desk: Desk) {
     return { text: bookTag(u, practice) + w.laterDue(c, alert.price, now, change, alert.then), buttons: [laterButtons(u, alert.symbol, alert.then, practice), [{ text: w.b.notNow, data: press.drop }]] };
   }
 
-  /** A price alert or a scheduled buy that is no longer wanted. */
+  /** A price alert, a scheduled buy or a coin that is no longer wanted. */
   function drop(u: UserRecord, id: string): void {
     store.update(u.id, (x) => {
       x.alerts = x.alerts?.filter((a) => a.id !== id);
       x.plans = x.plans?.filter((p) => p.id !== id);
+      x.wanted = x.wanted?.filter((c) => c.id !== id);
     });
   }
 

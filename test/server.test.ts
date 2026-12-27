@@ -8,10 +8,11 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'v
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { fileServer } from '../src/bot/files.js';
 import { Limiter } from '../src/bot/limiter.js';
+import { addressesOf } from '../src/bot/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { type ServerOptions, phoneServer, webServer } from '../src/bot/server.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
+import { type ViewKeys, depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, proofOf, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
 import { tailOf } from '../src/core/format.js';
@@ -58,6 +59,10 @@ describe('the server behind the phone screens', () => {
     onHere: (userId) => void here.push(userId),
     onTrouble: (what) => void trouble.push(what),
     payGas: async (userId, address) => (gasAsked.push([userId, address]), gasThere),
+    addressesFor: (userId, proof) => {
+      const { account: a } = store.user(userId);
+      return a && proof === proofOf(JSON.parse(sealer.open(a.sealedViewKeys)) as ViewKeys) ? addressesOf(a) : undefined;
+    },
     limiter: new Limiter(MOST, 3_600_000),
   };
   const server = webServer(phoneServer(options));
@@ -88,6 +93,39 @@ describe('the server behind the phone screens', () => {
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   });
   afterAll(() => void server.close());
+
+  it('cuts off whoever asks again and again without a sign-in of Telegram, and nobody else', async () => {
+    let clock = 0;
+    const own = webServer(phoneServer({ ...options, unsigned: new Limiter(20, 1000, () => clock), limiter: new Limiter(5, 1000, () => clock) }));
+    await new Promise<void>((ok) => own.listen(0, ok));
+    onTestFinished(() => void own.close());
+    const me = `http://127.0.0.1:${(own.address() as AddressInfo).port}/api/me`;
+    const ask = (headers: Record<string, string>) => fetch(me, { headers }).then(async (r) => (r.ok ? 'let in' : ((await r.json()) as { error: string }).error), () => 'cut off');
+    const forged = { 'x-telegram-init-data': signInitData({ id: 7 }, 'other:TOKEN') };
+    const all = await Promise.all(Array.from({ length: 120 }, () => ask(forged)));
+    expect([all.filter((x) => x === 'bad-signature').length, all.filter((x) => x === 'cut off').length]).toEqual([20, 100]);
+    // In the same moment, from the same address: a phone with its sign-in, and one whose sign-in has run out and that has to hear so.
+    const old = as(8, 'en', Date.now() - 40 * 86_400_000);
+    expect(await Promise.all([ask(forged), ask(as(7)), ask(old)])).toEqual(['cut off', 'let in', 'expired']);
+    // That one is somebody's, so it counts for them, and not without an end.
+    for (let i = 0; i < 4; i++) expect(await ask(old)).toBe('expired');
+    expect([await ask(old), await ask(as(7))]).toEqual(['too-many-requests', 'let in']);
+    // Nor does it use up what they may ask with the one that is good.
+    expect(await ask(as(8))).toBe('let in');
+    // A moment later it is heard again: this is no list of anybody.
+    clock += 1000;
+    expect([await ask(forged), await ask(old)]).toEqual(['bad-signature', 'expired']);
+  });
+
+  it('says to each phone what lies at its own deposit addresses, and nothing where nobody has looked', async () => {
+    const said = { known: ['a'], seen: ['a'], holding: [], ago: 5 };
+    const own = webServer(phoneServer({ ...options, arrived: (userId, proof) => (userId === 7 && proof === 'right' ? said : undefined) }));
+    await new Promise<void>((ok) => own.listen(0, ok));
+    onTestFinished(() => void own.close());
+    const ask = async (userId: number, body: object) => (await fetch(`http://127.0.0.1:${(own.address() as AddressInfo).port}/api/arrived`, { method: 'POST', headers: as(userId), body: JSON.stringify(body) })).json();
+    expect([await ask(7, { proof: 'right' }), await ask(7, { proof: 'wrong' }), await ask(7, {}), await ask(8, { proof: 'right' })]).toEqual([said, {}, {}, {}]);
+    expect((await call(78, 'arrived', {})).body).toEqual({});
+  });
 
   it('refuses callers that Telegram did not sign', async () => {
     const no = async (headers = {}) => {
@@ -816,19 +854,22 @@ describe('the server behind the phone screens', () => {
 
   it('pays the network fee only of the asking person\'s own deposit address, and says whether it can at all', async () => {
     const { body } = account();
+    const proof = proofOf(body.viewKeys);
     expect((await call(91, 'account', body)).status).toBe(200);
     // Opening an account and looking at it costs nobody anything.
     expect((await call(91, 'me')).body).toMatchObject({ hasAccount: true, paysGas: true });
+    // Whoever has only their sign-in could find out by this whose address it is.
+    for (const other of [{}, { proof: 'x' }, { proof: proofOf(account().body.viewKeys) }]) expect((await call(91, 'gas', { address: body.depositAddress, ...other })).body).toEqual({ ok: false });
     expect(gasAsked).toEqual([]);
-    expect((await call(91, 'gas', { depositAddress: `0x${'1'.repeat(40)}` })).body).toEqual({ ok: true });
+    expect((await call(91, 'gas', { address: body.depositAddress, proof })).body).toEqual({ ok: true });
     expect(gasAsked).toEqual([[91, body.depositAddress]]);
     // Or of one that was in use before, if it says so. Never of anybody else's.
     const older = [`0x${'1'.repeat(40)}`];
     await call(91, 'account', { ...body, older });
-    expect([(await call(91, 'gas', { address: older[0] })).body, (await call(91, 'gas', { address: `0x${'2'.repeat(40)}` })).body, (await call(91, 'gas', { address: 5 })).body]).toEqual([{ ok: true }, { ok: false }, { ok: false }]);
+    expect([(await call(91, 'gas', { address: older[0], proof })).body, (await call(91, 'gas', { address: `0x${'2'.repeat(40)}`, proof })).body, (await call(91, 'gas', { address: 5, proof })).body]).toEqual([{ ok: true }, { ok: false }, { ok: false }]);
     expect(gasAsked.splice(1)).toEqual([[91, older[0]]]);
     gasThere = false;
-    expect((await call(91, 'gas', {})).body).toEqual({ ok: false });
+    expect((await call(91, 'gas', { address: body.depositAddress, proof })).body).toEqual({ ok: false });
     gasThere = true;
     // Without an account there is nothing to pay for, and without a sign-in nobody to pay for.
     expect((await call(92, 'gas', {})).body).toEqual({ ok: false });
@@ -839,7 +880,7 @@ describe('the server behind the phone screens', () => {
     await new Promise<void>((ok) => plain.listen(0, ok));
     const at = `http://127.0.0.1:${(plain.address() as AddressInfo).port}/api`;
     expect(await (await fetch(`${at}/me`, { headers: as(91) })).json()).toMatchObject({ paysGas: false });
-    expect(await (await fetch(`${at}/gas`, { method: 'POST', headers: as(91), body: '{}' })).json()).toEqual({ ok: false });
+    expect(await (await fetch(`${at}/gas`, { method: 'POST', headers: as(91), body: JSON.stringify({ address: body.depositAddress, proof }) })).json()).toEqual({ ok: false });
     plain.close();
   });
 

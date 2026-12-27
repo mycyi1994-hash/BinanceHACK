@@ -51,7 +51,9 @@ afterEach(() => vi.useRealTimers());
 const LOOKS: Record<string, object[]> = {
   'GET /api/me': [{}],
   'GET /api/crowd': [{}],
-  'POST /api/wait': [{}, { order: 'x' }],
+  'POST /api/arrived': [{}, { proof: 'x' }],
+  'POST /api/want': [{}, { word: 'no coin' }, { word: 'a:b' }],
+  'POST /api/wait': [{}, { order: 'x' }, { stop: true }],
   'POST /api/record': [{}],
   'POST /api/unwatch': [{}],
   'POST /api/apart': [{}],
@@ -92,6 +94,7 @@ describe('a phone', () => {
     ['opens an account', 'POST /api/account', newAccount],
     ['starts to practise', 'POST /api/practice', () => ({ do: 'on' })],
     ['asks for more pretend money', 'POST /api/practice', () => ({ do: 'top' })],
+    ['waits for a coin', 'POST /api/want', () => ({ word: 'WIF' })],
   ])('makes its person known when it %s, with the language of their Telegram and their time zone', async (_, route, body) => {
     const { ask, store } = setup();
     const sent = body();

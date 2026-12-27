@@ -430,7 +430,7 @@ describe('telegram wiring', () => {
       u.syncedAt = 1;
     });
     await hear(text('buy 50 tesla'));
-    expect(buttons()[0]).toMatchObject({ text: 'Approve in my wallet', style: 'success' });
+    expect(buttons()[0]).toMatchObject({ text: 'Approve in the app', style: 'success' });
     expect(buttons()[0].web_app.url).toMatch(/^https:\/\/example\.test\/\?order=[A-Za-z0-9_-]+$/);
     await hear(text('deposit'));
     expect(buttons()[0]).toEqual({ text: 'Open the deposit screen', web_app: { url: 'https://example.test/?screen=deposit' }, style: 'primary' });
@@ -445,7 +445,7 @@ describe('telegram wiring', () => {
       expect(buttons().find((b) => b.login_url)).toMatchObject({ text: 'Open a real account', login_url: { url: 'https://example.test/?screen=create' } });
       await hear(tap('practice:on', 100));
       await hear(text('buy 10 pepe'));
-      expect(buttons()[0]).toEqual({ text: 'Approve in my wallet', login_url: { url: expect.stringMatching(/^https:\/\/example\.test\/\?order=/) }, style: 'success' });
+      expect(buttons()[0]).toEqual({ text: 'Approve in the app', login_url: { url: expect.stringMatching(/^https:\/\/example\.test\/\?order=/) }, style: 'success' });
       await hear(text('/start', { lang: 'ko' }));
       await setProfile(bot);
       // The button next to the message box shows the commands. One that opens a page is a Mini App, too.
@@ -585,9 +585,9 @@ describe('telegram wiring', () => {
     await hear(text('/start', { lang: 'ko' }));
     await hear(text('/start', { lang: 'ko' }));
     expect(named()).toHaveLength(1);
-    expect(named()[0].payload).toMatchObject({ chat_id: 5, menu_button: { type: 'web_app', text: '지갑', web_app: { url: 'https://example.test/' } } });
+    expect(named()[0].payload).toMatchObject({ chat_id: 5, menu_button: { type: 'web_app', text: '앱', web_app: { url: 'https://example.test/' } } });
     await hear(tap('lang:en'));
-    expect(named().at(-1)!.payload.menu_button.text).toBe('Wallet');
+    expect(named().at(-1)!.payload.menu_button.text).toBe('App');
     expect(store.user(5).buttonLang).toBe('en');
     expect(here).toEqual([5, 5, 5]);
     const english = setup({ appUrl: 'https://example.test' });
@@ -610,7 +610,7 @@ describe('telegram wiring', () => {
     it('is made anew for everybody, also for those who write nothing, once', async () => {
       const w = setup({ appUrl: NEW, store: await before() });
       await w.moved();
-      const all = [[5, '지갑', `${NEW}/`], [6, '지갑', `${NEW}/`], [7, 'Wallet', `${NEW}/`]];
+      const all = [[5, '앱', `${NEW}/`], [6, '앱', `${NEW}/`], [7, 'App', `${NEW}/`]];
       expect(buttonsOf(w)).toEqual(all);
       await w.moved();
       await w.hear(text('/start', { lang: 'ko' }));
@@ -620,7 +620,7 @@ describe('telegram wiring', () => {
     it('is made anew with the next word of somebody, too', async () => {
       const w = setup({ appUrl: NEW, store: await before() });
       await w.hear(text('/start', { lang: 'ko' }));
-      expect(buttonsOf(w)).toEqual([[5, '지갑', `${NEW}/`]]);
+      expect(buttonsOf(w)).toEqual([[5, '앱', `${NEW}/`]]);
     });
 
     it('is not held up by a chat that is closed, and waits for those who have blocked the bot', async () => {

@@ -28,12 +28,12 @@ import { purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { Trouble, explain, raw, reassure } from '../trouble';
-import { coin, figure, fit, glance, group, icon, kv, label, outcomeOf, pill, remark, share, side as sideOf, titled, token as tokenOf, wait } from '../ui';
-import { answers, failure, onceMore, othersJoin } from './answers';
+import { coin, figure, fit, glance, icon, kv, label, outcomeOf, owned, pill, remark, side as sideOf, titled, token as tokenOf, wait } from '../ui';
+import { answers, failure, onceMore, othersJoin, willTell } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { logSheet, toChat } from './message';
 import { closedBy, over as whenOver } from './order-over';
-import { against, feeWords, isBad, warnings, withFee } from './price-words';
+import { against, isBad, smallPrint, warnings, withFee } from './price-words';
 import { goHome, outcome } from './ways';
 
 /** Which of the person's own limits this buy would go over, as far as this account knows: by its trades of today, without their fees, as the bot counts them. */
@@ -124,7 +124,7 @@ export const review = (ask: Ask): Screen => () => {
         await othersJoin(join!, ask.order ? ask.again : review(ask));
         return;
       }
-      await askToBeTold(order?.id);
+      await askToBeTold({ order: order?.id, sum: p && (side === 'buy' ? p.given : p.received) });
       // Whoever has said yes meanwhile is on their way, and is not called back from there.
       if (!page.live) return;
       buzz('success');
@@ -133,7 +133,7 @@ export const review = (ask: Ask): Screen => () => {
         return;
       }
       goHome();
-      toast(w.willTell);
+      toast(willTell(w.notDone[side]), true);
     },
     less: ({ better: { less } }) => {
       const units = typeof less === 'number' ? toUnits(String(less), p!.sell.decimals) : most();
@@ -153,8 +153,12 @@ export const review = (ask: Ask): Screen => () => {
     for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
     page.fill('deal', pair());
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    const fee = p ? feeWords(p.feeGiven, p.given, give) : wait(13);
-    page.fill('rows', none ? '' : `${cost() ? group([kv(t().coin.result, outcomeOf(p!.received, cost()!))]) : ''}<p class="said below">${fee} ${practice ? w.forReal : `${w.takes} ${w.recheck(share(SLIP))}`}</p>`);
+    const rows = () => smallPrint({
+      fee: p?.feeGiven, given: p?.given ?? 0, symbol: give, practice,
+      first: cost() ? kv(t().coin.result, outcomeOf(p!.received, cost()!)) : '',
+      last: practice ? '' : kv(w.least, p ? owned(p.received * (1 - SLIP), get) : wait(8)),
+    });
+    page.fill('rows', none ? '' : `${rows()}<p class="said below">${practice ? w.forReal : w.recheck}</p>`);
     page.hide('paper', none);
     page.fill('warn', [said, ...warnings(deal())].join(''));
     ahead();

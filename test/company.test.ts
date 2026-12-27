@@ -251,3 +251,21 @@ describe('how long it takes', () => {
     expect(FORESEEN * DAY).toBeLessThanOrEqual(T0 - marksOf([])[0]!.at + DAY);
   });
 });
+
+describe('somebody who has traded a thousand times', () => {
+  it('waits no longer than anybody else to hear how well they are hidden', () => {
+    const now = Date.UTC(2026, 11, 22, 3);
+    const past = Array.from({ length: 1000 }, (_, i): Step => {
+      const step = { at: now - (1000 - i) * 7 * 3600_000, hash: `0x${i}` };
+      const [paid, got] = [{ symbol: 'USDT', amount: 5 + (i % 7) }, { symbol: i % 2 ? 'PEPE' : 'WBNB', amount: 1000 + i }];
+      return i % 5 ? { kind: 'trade', withFee: true, paid, got, ...step } : { kind: 'in', got: { symbol: 'USDT', amount: 20 + i }, ...step };
+    });
+    const marks = looksAt(now, past.slice(-200).map((s) => s.at!)).map((at, i): Mark => ({ at, total: 11_000 + i, there: { USDT: 2000 + i, PEPE: 1e9, WBNB: 3 } }));
+    // It takes about ten milliseconds, and the app reckons with it at every press of a digit. A thousand of them would be felt; the machines that run this may be slow, but not so slow.
+    const began = performance.now();
+    const verdict = assess(past, now, { marks, plan: { kind: 'trade', paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: 1e6 } } });
+    const sums = placesOf(past, now, { marks }, 500);
+    expect(performance.now() - began).toBeLessThan(1000);
+    expect([verdict?.level, sums.length]).toEqual([expect.stringMatching(/easy|possible|hard/), 7]);
+  });
+});

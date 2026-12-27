@@ -21,8 +21,9 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.subset import Options, Subsetter
-from fontTools.ttLib import TTFont
+from fontTools.ttLib import TTFont, newTable
 from fontTools.varLib.instancer import instantiateVariableFont
+from fontTools.varLib.models import piecewiseLinearMap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SOURCES = ['miniapp/src/texts.ts', 'miniapp/src/ui.ts', 'miniapp/src/screens', 'src/bot/texts.ts', 'src/core/shared-words.ts', 'src/core/coins.ts', 'src/core/format.ts', 'site', 'scripts/film/lines.json']
@@ -68,6 +69,22 @@ def same_height(font: TTFont) -> None:
     head.ascent, head.descent, head.lineGap = above, -below, 0
     os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = above, -below, 0
     os2.usWinAscent, os2.usWinDescent = 1050, 300
+
+
+def as_dark(font: TTFont) -> None:
+    """In running text the letters of Nata Sans looked paler than the Korean ones around them: at weight 500 they put 6 % less
+    ink on the same area than the Latin letters that Wanted Sans has of its own, which its makers have drawn to go with that
+    Korean. So what is asked for as 500 is drawn as 540, and so on; from 700 up the two are alike, and nothing changes."""
+    low, high = WEIGHTS
+    drawn = {500: 540, 600: 635, 700: 700}
+    place = lambda weight: (weight - low) / (high - low)
+    # The font may bend its own scale already. Then ours comes first.
+    own_bends = font['avar'].segments['wght'] if 'avar' in font else {-1.0: -1.0, 0.0: 0.0, 1.0: 1.0}
+    bends = {-1.0: -1.0, 1.0: 1.0, **{place(asked): piecewiseLinearMap(place(is_drawn), own_bends) for asked, is_drawn in drawn.items()}}
+    # Every scale has to go through nothing at its beginning.
+    bends[0.0] = 0.0
+    font['avar'] = newTable('avar')
+    font['avar'].segments = {'wght': dict(sorted(bends.items()))}
 
 
 # ---------- one sign for each coin ----------
@@ -171,6 +188,7 @@ def main() -> None:
     rest = {c for c in letters - latin if ord(c) in wanted.getBestCmap()}
     nata = cut(nata, latin)
     same_height(nata)
+    as_dark(nata)
     write(nata, 'nata-sans.woff2')
     write(cut(wanted, rest), 'wanted-sans.woff2')
     # Arrows and the like, and the word on the button that turns an English screen into a Korean one.

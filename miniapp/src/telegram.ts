@@ -1,5 +1,6 @@
 // The parts of Telegram's mini app interface this app uses, each with an answer for an ordinary
 // browser, where none of it exists. https://core.telegram.org/bots/webapps
+import { HOME_PAGE, passOn } from '../../src/core/places';
 import { byTelegram, login } from './opened';
 
 type Callback<T> = (error: string | null, value?: T, canRestore?: boolean) => void;
@@ -16,6 +17,8 @@ export interface TelegramStorage {
 
 interface TelegramWebApp {
   initData: string;
+  /** For addresses at t.me. */
+  openTelegramLink?(url: string): void;
   initDataUnsafe?: { user?: { id?: number; first_name?: string; username?: string; language_code?: string } };
   colorScheme?: 'light' | 'dark';
   platform?: string;
@@ -141,6 +144,21 @@ export const languageTag = () => tg?.initDataUnsafe?.user?.language_code ?? navi
 export function openLink(url: string): void {
   if (inTelegram) tg!.openLink(url);
   else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/** Hands the address of the web page to whatever this phone has for telling others. False: it has nothing, or did not open it. */
+export async function shareWith(text: string): Promise<boolean> {
+  if (inTelegram && tg!.openTelegramLink) {
+    tg!.openTelegramLink(passOn(text));
+    return true;
+  }
+  try {
+    await navigator.share({ text, url: HOME_PAGE });
+    return true;
+  } catch (e) {
+    // Closed again without a choice: that is no fault.
+    return (e as Error | undefined)?.name === 'AbortError';
+  }
 }
 
 /** Telegram on a phone has a window that reads QR codes. Elsewhere a press would do nothing at all. */

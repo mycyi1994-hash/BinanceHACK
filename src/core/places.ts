@@ -7,3 +7,5 @@ export const recordOf = (hash: string) => `https://bscscan.com/tx/${hash}`;
 export const addressPage = (address: string) => `https://bscscan.com/address/${address}`;
 /** The web page. The phone app lies next to it, in app/. */
 export const HOME_PAGE = 'https://mycyi1994-hash.github.io/BinanceHACK/';
+/** Telegram's own window for telling others of the web page. To whom is chosen there. */
+export const passOn = (text: string): string => `https://t.me/share/url?url=${encodeURIComponent(HOME_PAGE)}&text=${encodeURIComponent(text)}`;

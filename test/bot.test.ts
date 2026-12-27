@@ -144,7 +144,9 @@ describe('telegram mini app sign-in data', () => {
     expect(verifyLogin('id=42', token)).toEqual({ ok: false, reason: 'malformed' });
     const old = at - 24 * 3600;
     expect(verifyLogin(signLogin({ id: 42 }, token, old + 60), token)).toMatchObject({ ok: true });
-    expect(verifyLogin(signLogin({ id: 42 }, token, old - 60), token)).toEqual({ ok: false, reason: 'expired' });
+    // It has run out, but it is theirs: only so many of these are answered, too.
+    expect(verifyLogin(signLogin({ id: 42 }, token, old - 60), token)).toEqual({ ok: false, reason: 'expired', userId: 42 });
+    expect(verifyLogin(signLogin({ id: 0 }, token, old - 60), token)).toEqual({ ok: false, reason: 'no-user' });
     for (const id of [0, -100, 1.5, NaN]) expect(verifyLogin(signLogin({ id }, token), token), String(id)).toEqual({ ok: false, reason: 'no-user' });
     expect(verifyInitData(login, token)).toEqual({ ok: false, reason: 'bad-signature' });
     expect(verifyLogin(signInitData({ id: 42 }, token), token)).toEqual({ ok: false, reason: 'bad-signature' });
@@ -204,7 +206,7 @@ describe('trying it with pretend money', () => {
     // As with AnomaPay the fee comes on top: 25 USDT are turned into coins, a little more is paid.
     const coins = 25 / MADE_UP_PRICES.PEPE;
     expect(said(r)).toContain('Your purchase is done');
-    expect(said(r)).toMatch(/<\/b>\n25 USDT → [\d,]+ PEPE\nAnomaPay fee: 0\.03 USDT\nLeft to spend: 74\.97 USDT\n/);
+    expect(said(r)).toMatch(/<\/b>\n25 USDT → [\d,]+ PEPE\nAnomaPay’s fee: 0\.03 USDT\nLeft to spend: 74\.97 USDT\n/);
     // Nothing of it stands in the public record, so there is nothing to open there either.
     expect(said(r)).not.toContain('BscScan');
     // The same trade as everyone else would see it: all of it, and a bar for the name.
@@ -757,9 +759,9 @@ describe('the stranger’s view', () => {
       const broken = setup({ crowd });
       await broken.practising();
       broken.tick(3 * 86_400_000);
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>Up to 100 USDT, a trade now could be narrowed down to a few people.</b>\nHow many other users have put in this much since then is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A trade now might be linked to you.</b>\nHow often others have put in this much since the money went in is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
       await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nHow many other users put in this much in between is not known right now.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger might be able to link your last trade to you.</b>\nHow often others put in this much in between is not known right now.');
     }
   });
 

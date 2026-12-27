@@ -118,7 +118,8 @@
       return b;
     };
     let part = node;
-    while (runsOn(part.parentElement)) part = part.parentElement;
+    // A sentence can have a part of the line to itself, and what stands before the text in there it goes on with.
+    for (; runsOn(part.parentElement); part = part.parentElement) if (before(part) && runsOn(before(part))) return false;
     const box = part.parentElement, inBox = before(part), beside = before(box);
     return !(inBox && (runsOn(inBox) || inRow(box))) && !(beside?.nodeType === Node.TEXT_NODE && inRow(box.parentElement));
   };

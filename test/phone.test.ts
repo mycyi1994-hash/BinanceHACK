@@ -787,15 +787,20 @@ describe('the balance on the screen', () => {
   function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0, payAddress = 'a-hidden-account') {
     const wallet = {
       payAddress,
+      proof: 'shows that it holds the account',
+      learnOf: vi.fn((_known: readonly string[]) => undefined),
+      forServer: () => ({ payAddress, depositAddress: wallet.depositAddresses[0]!, viewKeys: {} }),
       depositAddresses: [`0x${'d'.repeat(40)}`],
-      findAddresses: async () => false,
-      moneyAt: async (_: unknown, isDust: (units: bigint) => boolean) => {
-        const { tokenBalance: units } = await wallet.waiting();
-        return isDust(units) ? undefined : { no: 0, units };
+      depositNo: 0,
+      knowsAddresses: true,
+      findAddresses: vi.fn(async (_token: unknown, _known?: readonly string[]) => false),
+      moneyAt: async (_: unknown, isDust: (units: bigint) => boolean, only?: number) => {
+        const { tokenBalance: units } = await wallet.waiting(only);
+        return isDust(units) ? undefined : { no: only ?? 0, units };
       },
       chain: vi.fn(async () => chain),
       balances: vi.fn(async (): Promise<Balances> => ({ ...empty, ...holds(...([['USDT', cash], ['PEPE', pepe]] as const).flatMap(([symbol, n]): Array<[string, bigint]> => (n ? [[symbol, toUnits(String(n), 18)]] : []))) })),
-      waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
+      waiting: vi.fn(async (_no?: number) => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
     };
     app.state.wallet = wallet as unknown as Wallet;
     return wallet;
@@ -968,6 +973,172 @@ describe('the balance on the screen', () => {
     const poor = played(app, 0, 0, 'another-account');
     await app.lookForMoney(await app.look());
     expect(poor.waiting).toHaveBeenCalledTimes(1);
+  });
+
+  it('is asked of the bot first, which looks at everybody\'s addresses at once, and of a node only when that is not enough', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const wallet = played(app, 10);
+    const [mine] = wallet.depositAddresses as [string];
+    const all = { known: [mine], seen: [mine], holding: [] as string[], ago: 20_000 };
+    let word: unknown = all;
+    const asked: Array<{ path: string; body: unknown }> = [];
+    bot.answer = ({ path, body }) => (asked.push({ path, body }), [200, word]);
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    const says = async (other: unknown = all) => ((word = other), app.botSays(app.state.wallet!));
+    // It shows that it holds the account, and names no address.
+    expect([await says(), asked]).toEqual([{ says: 'nothing' }, [{ path: '/api/arrived', body: { proof: wallet.proof } }]]);
+    expect(JSON.stringify(asked)).not.toContain(mine);
+    // On the home screen too: no node hears of the address.
+    app.expectMoney(wallet.payAddress);
+    await app.lookForMoney(await app.look());
+    expect([wallet.waiting.mock.calls.length, app.arrived()]).toEqual([0, 0n]);
+    // Something has come: the phone looks for itself, and only there.
+    expect(await says({ ...all, holding: [mine] })).toEqual({ says: 'look', no: 0 });
+    // A look that is old, an answer that makes no sense, and a bot that knows of none.
+    for (const other of [{ ...all, ago: 90_000 }, { ...all, ago: undefined }, { ...all, holding: undefined }, { ...all, seen: 'all' }, { ...all, known: [1] }, {}]) expect(await says(other), JSON.stringify(other)).toEqual({ says: 'look' });
+    // And once in ten minutes in any case: the bot may be wrong. The screen asks every few seconds, and that does not put it off. Until a node has answered, it is not believed again.
+    for (let i = 0; i < 118; i++, await vi.advanceTimersByTimeAsync(5000)) expect(await says(), `after ${i * 5} s`).toEqual({ says: 'nothing' });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect([await says(), await says()]).toEqual([{ says: 'look', no: 0 }, { says: 'look', no: 0 }]);
+    app.hasLooked();
+    expect(await says()).toEqual({ says: 'nothing' });
+    // A look from the home screen is one as well.
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 1000);
+    expect(await says()).toEqual({ says: 'look', no: 0 });
+    await app.lookForMoney(await app.look());
+    expect([wallet.waiting.mock.calls, await says()]).toEqual([[[0]], { says: 'nothing' }]);
+    // A bot that does not watch this account is not asked.
+    asked.length = 0;
+    app.state.me = null;
+    expect([await says(), await app.knownToBot(app.state.wallet!), asked]).toEqual([{ says: 'look' }, undefined, []]);
+  });
+
+  it('is asked of a bot that hears first which addresses there are, once, and that says which another phone has made', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const wallet = played(app);
+    const [mine, next] = [wallet.depositAddresses[0]!, `0x${'e'.repeat(40)}`];
+    const asked: string[] = [];
+    let known = [mine];
+    bot.answer = ({ path }) => (asked.push(path), [200, path === '/api/arrived' ? { known, seen: known, holding: [], ago: 1000 } : {}]);
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    // It knows them all.
+    await app.botSays(app.state.wallet!);
+    expect(asked).toEqual(['/api/arrived']);
+    // One that was made here without its hearing of it: it is told, and not at each question.
+    wallet.depositAddresses.push(next);
+    for (let i = 0; i < 3; i++) await app.botSays(app.state.wallet!);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(asked.filter((x) => x !== '/api/arrived')).toEqual(['/api/account']);
+    // What it knows and this phone does not is handed to the account.
+    known = [mine, next, 'one more'];
+    await app.botSays(app.state.wallet!);
+    expect(wallet.learnOf.mock.lastCall).toEqual([known]);
+  });
+
+  it('is waited for anew after the bot was started again', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const wallet = played(app);
+    const all = wallet.depositAddresses;
+    let seen: string[] = [];
+    bot.answer = () => [200, { known: all, seen, holding: [], ago: 1000 }];
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    const says = () => app.botSays(app.state.wallet!);
+    expect(await says()).toEqual({ says: 'soon' });
+    seen = all;
+    expect(await says()).toEqual({ says: 'nothing' });
+    // An hour later it has just begun, and has seen nobody's yet. It takes another moment.
+    app.hasLooked();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    seen = [];
+    expect(await says()).toEqual({ says: 'soon' });
+    await vi.advanceTimersByTimeAsync(46_000);
+    expect(await says()).toEqual({ says: 'look' });
+  });
+
+  it('is waited for a while where the bot has not come to an address yet that was made a moment ago', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const wallet = played(app);
+    const [mine, next] = [wallet.depositAddresses[0]!, `0x${'e'.repeat(40)}`];
+    let word: object = { known: [mine], seen: [], holding: [] };
+    bot.answer = () => [200, word];
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    // Nobody has looked yet. The home screen asks no node, and tries again soon.
+    await app.lookForMoney(await app.look());
+    expect([await app.botSays(app.state.wallet!), wallet.waiting.mock.calls.length]).toEqual([{ says: 'soon' }, 0]);
+    word = { known: [mine], seen: [mine], holding: [mine], ago: 1000 };
+    wallet.waiting.mockResolvedValue({ tokenBalance: toUnits('25', 18), gasBalance: 0n, allowance: 0n, approvalCost: 0n });
+    await vi.advanceTimersByTimeAsync(16_000);
+    await app.lookForMoney(await app.look());
+    expect([wallet.waiting.mock.calls, app.arrived()]).toEqual([[[0]], toUnits('25', 18)]);
+    // What the phone has seen itself stays, whatever an older look of the bot's says.
+    word = { known: [mine], seen: [mine], holding: [], ago: 80_000 };
+    await vi.advanceTimersByTimeAsync(61_000);
+    await app.lookForMoney(await app.look());
+    // It looks again where it lies, and nowhere else.
+    expect([app.arrived(), wallet.waiting.mock.calls]).toEqual([toUnits('25', 18), [[0], [0]]]);
+    // One address more: the bot has all but this one. After three quarters of a minute the phone stops waiting.
+    wallet.depositAddresses.push(next);
+    expect(await app.botSays(app.state.wallet!)).toEqual({ says: 'soon' });
+    await vi.advanceTimersByTimeAsync(44_000);
+    expect(await app.botSays(app.state.wallet!)).toEqual({ says: 'soon' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await app.botSays(app.state.wallet!)).toEqual({ says: 'look' });
+  });
+
+  it('is asked of the bot again where an answer has not come, and of a node only when none has come for a while', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000 });
+    const app = await open();
+    const wallet = played(app);
+    const all = { known: wallet.depositAddresses, seen: wallet.depositAddresses, holding: [], ago: 1000 };
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    /** One look after the other, five seconds apart: in each the bot answers, says something odd, or says nothing. */
+    const says = async (...how: Array<'yes' | 'odd' | 'down' | 'page'>) => {
+      const heard: string[] = [];
+      for (const x of how) {
+        // A page of somebody else in front of the bot is no answer of its.
+        bot.answer = () => (x === 'down' ? 'down' : [200, x === 'yes' ? all : x === 'page' ? 'yes' : {}]);
+        heard.push((await app.botSays(app.state.wallet!)).says);
+        await vi.advanceTimersByTimeAsync(5000);
+      }
+      return heard.join();
+    };
+    expect(await says('down', 'down', 'yes', 'down', 'page', 'down', 'down', 'down')).toBe('slow,slow,nothing,slow,slow,slow,look,look');
+    // An answer that tells nothing is one all the same: there is nothing to wait for.
+    expect(await says('yes', 'down', 'down', 'odd', 'down', 'down', 'down', 'down')).toBe('nothing,slow,slow,look,slow,slow,slow,look');
+    // The home screen asks no node either, and tries again soon.
+    expect(await says('yes')).toBe('nothing');
+    bot.answer = () => 'down';
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(16_000);
+    await app.lookForMoney(await app.look());
+    expect(wallet.waiting).toHaveBeenCalledTimes(1);
+    // Nor does one hear of a new address because of that.
+    let left = 1;
+    bot.answer = () => (left-- > 0 ? 'down' : [200, all]);
+    expect(await app.knownToBot(app.state.wallet!)).toEqual(wallet.depositAddresses);
+    left = 2;
+    expect(await app.knownToBot(app.state.wallet!)).toBeUndefined();
+  });
+
+  it('is looked for at all addresses that the bot knows of, where the account came in by its 24 words', async () => {
+    const app = await open();
+    const wallet = played(app);
+    wallet.knowsAddresses = false;
+    bot.answer = () => [200, { known: ['a', 'b'], seen: [], holding: [] }];
+    app.state.me = me({ hasAccount: true, payAddress: wallet.payAddress }) as never;
+    app.state.kept = 'secure';
+    await app.lookForMoney(await app.look());
+    expect(wallet.findAddresses.mock.calls.map(([, known]) => known)).toEqual([['a', 'b']]);
   });
 
   it('is not asked for at the deposit address while the person practises', async () => {

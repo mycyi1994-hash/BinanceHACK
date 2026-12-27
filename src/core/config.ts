@@ -87,6 +87,7 @@ const MOST_COINS = 500;
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
 /** What a coin may be called. The name ends up on buttons and in messages, so it is one short word. Telegram counts in bytes what a button sends back. */
 export const isCoinName = (symbol: unknown): symbol is string => typeof symbol === 'string' && /^[^\s\p{C}:<>&]{1,16}$/u.test(symbol) && new TextEncoder().encode(symbol).length <= 24;
+export const isContract = (word: string): boolean => ADDRESS.test(word);
 /** Two coins with names like "PEPE" and "$pepe" are one name to a person. */
 const nameOf = (symbol: string) => symbol.toLowerCase().replace(/^\$/, '');
 
@@ -195,6 +196,8 @@ export function tradableTokens(chain: ChainSettings): TokenInfo[] {
   return chain.tokens.filter((t) => t.swapProviders.length > 0);
 }
 
+/** Less cash than this at a deposit address is not worth a word: moving it would cost more. */
+export const DUST = 0.01;
 export function cashToken(chain: Pick<ChainSettings, 'chain' | 'tokens'>): TokenInfo {
   const t = chain.tokens.find((x) => x.symbol === CASH_SYMBOL);
   if (!t) throw new Error(`${CASH_SYMBOL} is not listed on ${chain.chain}`);
@@ -217,19 +220,76 @@ const ALIASES: Record<string, string> = {
   tsla: 'TSLAB', nvda: 'NVDAB', aapl: 'AAPLB', spcx: 'SPCXB', crcl: 'CRCLB', mu: 'MUB', gme: 'GMEB', sndk: 'SNDKB', qqq: 'QQQB', spy: 'SPYB', mstr: 'MSTRB', bnc: 'BNCB', cea: 'BNCB', cea인더스트리: 'BNCB',
 };
 
+/**
+ * What people call coins and stocks that AnomaPay does not have yet, behind the tickers under which they would stand on its list. Once one
+ * is there, all of these mean it. Until then the first ticker is what it is called here.
+ */
+const NOT_YET = new Map(
+  (
+    [
+      ['BTC BTCB', 'bitcoin 비트코인 비트'], ['DOGE', 'dogecoin 도지코인 도지'], ['SHIB', 'shiba shibainu 시바이누 시바'], ['SOL', 'solana 솔라나'], ['XRP', 'ripple 리플'], ['ADA', 'cardano 에이다'], ['TRX', 'tron 트론'], ['TON', 'toncoin 톤코인'],
+      ['SUI', '수이'], ['AVAX', 'avalanche 아발란체'], ['DOT', 'polkadot 폴카닷'], ['LTC', 'litecoin 라이트코인'], ['BCH', 'bitcoincash 비트코인캐시'], ['XLM', 'stellar 스텔라루멘 스텔라'], ['ETC', 'ethereumclassic 이더리움클래식'], ['APT', 'aptos 앱토스'],
+      ['ARB', 'arbitrum 아비트럼'], ['ATOM', 'cosmos 코스모스'], ['HYPE', 'hyperliquid 하이퍼리퀴드'], ['WLD', 'worldcoin 월드코인'], ['CAKE', 'pancakeswap 팬케이크스왑'], ['WIF $WIF', 'dogwifhat 위프 도그위프햇'], ['BONK', '봉크'], ['PENGU', '펭구'],
+      ['TRUMP', '트럼프코인 트럼프'], ['POPCAT', '팝캣'], ['ASTER', '아스터'], ['AMZNB AMZN', 'amazon 아마존'], ['GOOGLB GOOGL', 'google goog alphabet 구글 알파벳'], ['MSFTB MSFT', 'microsoft 마이크로소프트'], ['METAB META', 'facebook 메타 페이스북'],
+      ['NFLXB NFLX', 'netflix 넷플릭스'], ['COINB', 'coinbase 코인베이스'], ['PLTRB PLTR', 'palantir 팔란티어'], ['AMDB AMD', '에이엠디'], ['HOODB HOOD', 'robinhood 로빈후드'], ['INTCB INTC', 'intel 인텔'],
+    ] as Array<[string, string]>
+  ).flatMap(([tickers, names]) => [...tickers.replaceAll('$', '').toLowerCase().split(' '), ...names.split(' ')].map((name): [string, string[]] => [name, tickers.split(' ')])),
+);
+
+/** Whether this is a coin that people know, although AnomaPay does not have it. */
+export const isKnownElsewhere = (name: string): boolean => NOT_YET.has(name.toLowerCase());
+/**
+ * By what a coin that somebody names could be recognised once AnomaPay has it: its contract, its ticker or its name. Nothing for a name in Korean
+ * letters that is not written down above: on AnomaPay's list there is none.
+ */
+export function comingAs(typed: string): string | undefined {
+  const word = typed.trim().replace(/^\$/, '');
+  if (ADDRESS.test(word)) return word.toLowerCase();
+  const known = NOT_YET.get(word.toLowerCase())?.[0];
+  if (known) return known;
+  if (!isCoinName(word) || !/\p{L}/u.test(word) || /[\p{Script=Hangul}…]/u.test(word)) return undefined;
+  return /^[a-z\d]{1,6}$/i.test(word) ? word.toUpperCase() : word;
+}
+
+/** "Bitcoin cash", "이더리움 클래식이": a name of two words becomes the one that stands in the list above, or its first word alone would be another coin. */
+export function namesInOneWord(chain: ChainSettings, text: string): string {
+  const words = text.split(' ');
+  // "Baby Doge Coin" is on the list, and no Dogecoin.
+  const listed = chain.tokens.map((t) => t.name.toLowerCase()).filter((name) => name.includes(' ') && text.toLowerCase().includes(name));
+  for (let i = 0; i + 1 < words.length; i++) {
+    const [first, second] = [words[i]!.toLowerCase().replace(/^[$]/, ''), words[i + 1]!.toLowerCase()];
+    const isOne = [...NOT_YET.keys()].some((name) => {
+      const rest = first && name.startsWith(first) ? name.slice(first.length) : '';
+      return rest.length > 1 && second.startsWith(rest) && !listed.some((x) => x.includes(`${first} ${rest}`)) && /^(?:이|가|은|는|도|을|를)?[^a-z\d가-힣]*$/.test(second.slice(rest.length));
+    });
+    if (isOne) words.splice(i, 2, words[i]! + words[i + 1]!);
+  }
+  return words.join(' ');
+}
+
+const bySymbol = (chain: ChainSettings, symbol: string): TokenInfo | undefined => chain.tokens.find((t) => t.symbol.toLowerCase() === symbol.toLowerCase());
 /** Finds a listed token by symbol, name, common nickname or contract address. Never guesses. */
 export function findToken(chain: ChainSettings, query: string): TokenInfo | undefined {
   const q = query.trim().toLowerCase();
   if (!q) return undefined;
-  const bySymbol = (s: string) => chain.tokens.find((t) => t.symbol.toLowerCase() === s.toLowerCase());
   return (
-    bySymbol(q) ??
-    bySymbol(`$${q}`) ??
-    bySymbol((Object.hasOwn(ALIASES, q) && ALIASES[q]) || '') ??
+    bySymbol(chain, q) ??
+    bySymbol(chain, `$${q}`) ??
+    bySymbol(chain, (Object.hasOwn(ALIASES, q) && ALIASES[q]) || '') ??
     chain.tokens.find((t) => t.address.toLowerCase() === q) ??
     chain.tokens.find((t) => t.name.toLowerCase() === q)
   );
 }
+/**
+ * The same for one that has come to the list since this version was made: by the names above, or a stock by its ordinary ticker, behind which a B
+ * stands there. "Now", "all" and "cost" could be such tickers, so in a sentence the other meanings of a word go first.
+ */
+export function findNewToken(chain: ChainSettings, query: string): TokenInfo | undefined {
+  const q = query.trim().toLowerCase();
+  return chain.tokens.find((t) => t.kind === 'bstock' && t.symbol.toLowerCase() === `${q}b`) ?? (NOT_YET.get(q) ?? []).map((symbol) => bySymbol(chain, symbol)).find(Boolean);
+}
+/** Where a name stands alone, and can be nothing else. */
+export const tokenNamed = (chain: ChainSettings, name: string): TokenInfo | undefined => findToken(chain, name) ?? findNewToken(chain, name);
 
 /** Turns "12.5" into the token's smallest unit without floating point. */
 export function toUnits(amount: string, decimals: number): bigint {

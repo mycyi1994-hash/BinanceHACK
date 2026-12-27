@@ -1,7 +1,7 @@
 // What the chain shows of an account, read with its view-only keys, and what the bot makes of it.
 // Every step of the account comes from its own records, one transaction each, so nothing has to be
 // guessed from how a balance changed.
-import { CASH_SYMBOL, isNameless } from '../core/config.js';
+import { CASH_SYMBOL, DUST, isNameless } from '../core/config.js';
 import { costOfSold } from '../core/history.js';
 import { holdingsOf } from '../core/ledger.js';
 import type { Stand } from '../core/stages.js';
@@ -131,7 +131,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Done, way: Under
       void store.update(userId, (x) => {
         if (x.account?.depositAddress === address) x.waitingTold = there;
       });
-    if (waiting < 0.01) {
+    if (waiting < DUST) {
       told();
       return [];
     }

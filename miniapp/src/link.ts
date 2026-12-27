@@ -45,11 +45,16 @@ export async function askBot(): Promise<void> {
 
 export const setRule = (rule: keyof Rules, value: number | null): Promise<void> => learn('/api/settings', { rules: { [rule]: value } });
 export const setCovered = (covered: boolean): Promise<void> => learn('/api/settings', { covered });
-/** A scheduled buy or a price alert is no longer wanted. */
+/** To hear in the chat of a coin once AnomaPay trades it. `word`: its name or its contract. */
+export const wantCoin = (word: string): Promise<void> => learn('/api/want', { word });
+export const tellsOfCoins = (): boolean => withBot && state.me?.hearsOfCoins === true;
+export const isWanted = (word: string): boolean => !!state.me?.wanted?.some((x) => x.word.toLowerCase() === word.toLowerCase());
+/** A scheduled buy, a price alert or the wait for a coin is over. */
 export const dropPlanned = (id: string): Promise<void> => learn('/api/planned', { drop: id });
 
-/** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. */
-export const askToBeTold = (order?: string): Promise<void> => learn('/api/wait', { order });
+/** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. `sum`: what the trade is worth that is held back. */
+export const askToBeTold = (o: { order?: string; sum?: number } = {}): Promise<void> => learn('/api/wait', o);
+export const stopWaiting = (): Promise<void> => learn('/api/wait', { stop: true });
 
 
 // ---------- the 24 words ----------

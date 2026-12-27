@@ -125,8 +125,8 @@ const en = {
     /** Over the chart: how well trades of some sums would be hidden by whoever put money in four weeks ago. */
     today: 'On BNB Chain right now', then: 'On BNB Chain in December 2026', times: (n: number) => (n ? timesEn(n) : 'never'),
     /** `cash`: all that lies there. */
-    counted: (cash: string) => `So often others have put in as much in the last 4 weeks. Read from BNB Chain just now: AnomaPay holds ${cash} USDT. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
-    older: (cash: string) => `So often others had put in as much in the 4 weeks up to December 26, 2026. AnomaPay held ${cash} USDT then. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
+    counted: (cash: string) => `How often others have put in as much in the last 4 weeks. Read from BNB Chain just now: AnomaPay holds ${cash} USDT. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
+    older: (cash: string) => `How often others had put in as much in the 4 weeks up to December 26, 2026. AnomaPay held ${cash} USDT then. Small trades are hidden sooner, and everyone who puts money in hides all the others, too.`,
     rule: 'The bot goes by the same rule. All money in AnomaPay lies at one address, so everyone can see how much comes in. It is a rule of thumb and can be wrong: it may be the same person twice.',
   },
 
@@ -262,7 +262,7 @@ const ko: SiteWords = {
   hero: {
     one: '거래는 보여도,', two: ['', '누군지', '는 안 보입니다.'],
     what: (n) => `BNB Chain의 밈코인, 주식 토큰, 코인 ${n}가지를 사고파는 텔레그램 봇입니다.`, all: '전부 보기',
-    sub: '지갑 주소는 <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a>가 거래에서 지워 줍니다. 그래도 들킬 거래라면, 승인하기 전에 봇이 말해 줍니다.',
+    sub: '지갑 주소는 <a href="https://anomapay.app/" rel="noopener" target="_blank">AnomaPay</a>가 거래에서 지워 줍니다. 그래도 누군지 짐작할 수 있는 거래라면, 승인하기 전에 봇이 말해 줍니다.',
     telegram: '텔레그램에서 열기', app: '앱 열기', film: '영상', length: '2분 19초',
     bar: { telegram: '<span class="more">텔레그램에서 </span>열기', app: '앱 열기', back: '써 보기' },
     soon: '텔레그램 봇은 아직 열지 않았습니다.<br>이 페이지 채팅창에서 진짜 봇 코드가 돌고 있습니다.',
@@ -346,7 +346,7 @@ const ko: SiteWords = {
 
   hide: {
     head: '얼마나 잘 숨었는지도<br>봇이 말해 줍니다',
-    sub: '지갑 주소는 AnomaPay가 지웁니다. 시각과 금액은 남습니다. 그것으로 들킬 거래라면, 승인하기 전에 봇이 말해 줍니다. 내가 넣은 뒤로 다른 열 명이 그만큼 넣으면 잘 숨습니다.',
+    sub: '지갑 주소는 AnomaPay가 지웁니다. 시각과 금액은 남습니다. 그것만으로 누군지 짐작할 수 있는 거래라면, 승인하기 전에 봇이 말해 줍니다. 내가 넣은 뒤로 다른 열 명이 그만큼 넣으면 잘 숨습니다.',
     since: (n) => (n ? `내가 돈을 넣은 뒤로 <b>다른 ${n}명이</b> 이번에 거래하는 만큼 넣었습니다.` : '내가 돈을 넣은 뒤로 이번에 거래하는 만큼 넣은 사람이 <b>아무도 없습니다.</b>'),
     slider: '그만큼 넣은 다른 사람 수', ends: ['아무도 없음', '20명'],
     ask: '누가 했는지 남이 알 수 있을까요?',
@@ -369,14 +369,14 @@ const ko: SiteWords = {
       ['채팅에서 주문하고 앱에서 승인합니다', '“페페 10달러 사”라고 보냅니다. 드는 돈과 남에게 보일 것이 앱에 나옵니다. 돈은 “승인”을 눌러야 움직입니다.'],
       ['남이 보는 것을 확인합니다', '1분쯤 뒤 거래가 끝납니다. 스위치를 누르면 내 계좌가 남에게 보이는 모습 그대로 나옵니다.'],
     ],
-    care: '새로 만든 것이고 보안 감사를 받지 않았습니다. 아주 적은 돈으로 시작하세요.',
+    care: '보안 감사를 받지 않은 새 앱입니다. 아주 적은 돈으로 시작하세요.',
     alt: ['계좌 만들기 버튼이 있는 앱의 첫 화면', 'QR 코드와 글자로 나온 입금 주소. 그 아래에 복사 버튼', '승인 화면. 남에게 보일 것, 수수료, 돈을 움직이는 버튼', '검은 유리로 가려진, 남에게 보이는 내 계좌. 그 뒤로 보통 봇이었다면 보였을 주소가 빨갛게 나와 있음'],
   },
 
   who: {
     head: '봇은 볼 수만 있습니다.<br>돈은 내 폰만 움직입니다.',
     sub: '봇 서버에는 보기 전용 열쇠가 있습니다. 그래서 잔고를 보고 제때 알려 줄 수 있습니다. 돈을 움직이는 열쇠는 내 폰에서 만들어지고 밖으로 나가지 않습니다.',
-    cols: ['가진 것', '거래 내용', '내가 누구인지', '돈을 쓸 수 있나'],
+    cols: ['가진 것', '거래 내용', '내가 누구인지', '돈을 쓸 수\u00a0있나'],
     sees: '무엇을 보나',
     rows: [
       ['나', '전부 봅니다.', '전부', '전부', '나만 압니다', '예, 승인하면'],

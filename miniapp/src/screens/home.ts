@@ -26,7 +26,7 @@ import { buzz, lookWith, openLink, withBot } from '../telegram';
 import { explain, raw, reassure } from '../trouble';
 import { change, coin, coinRow, dayOf, disc, dotted, esc, fit, group, icon, kv, label, leg, note, owned, pill, roll, segments, sentences, signed, timeOf, wait } from '../ui';
 import { announcer } from './announcer';
-import { othersJoin, topUp } from './answers';
+import { othersJoin, topUp, willTell } from './answers';
 import { words } from './backup';
 import { type Findings, answerSheet, cameInAt, countOthers, explainNow, eyePanel, giveaway, isFresh, lookUpLastTrade, openPanel, standingNow, sumToJoin, versus } from './eye';
 import { lightOf } from './progress';
@@ -389,19 +389,20 @@ export function home(): void {
     return l && isUnsettled(l.bal) ? 5000 : 15_000;
   };
 
-  /** What somebody can do who is not hidden well yet: be told when they are, or have others come where they do so at a press. */
-  const waits = (l: Look): { text: string; act: () => unknown } | undefined => {
+  /** What somebody can do who is not hidden well yet: be told when they are, or have others come where they do so at a press. Without `act` they have done it already. */
+  const waits = (l: Look): { text: string; act?: () => unknown } | undefined => {
     const { b } = SHARED[state.lang];
     const sum = sumToJoin(l, found.marks ?? undefined);
     if (sum === undefined) return undefined;
     if (practice) return { text: b.joins(sum), act: () => othersJoin(sum, home) };
-    if (!withBot || !botWatches() || state.me?.waiting) return undefined;
+    if (!withBot || !botWatches()) return undefined;
+    if (state.me?.waiting) return { text: t().eye.waits };
     return {
       text: b.waitCrowd,
       act: async () => {
         await askToBeTold();
         buzz('success');
-        toast(t().review.willTell);
+        toast(willTell());
       },
     };
   };

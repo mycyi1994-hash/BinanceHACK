@@ -173,8 +173,11 @@ the same limits and the same approval on the phone apply after that.
 there, because you have the file and its key. So tell your friends that you could see their trades.
 
 **Where.** The phone has to be in a country AnomaPay serves, because it is the phone that talks to AnomaPay. The
-server asks it for one thing only: the list of coins, every six hours. From a country that AnomaPay does not serve it
-gets no answer, tells you so, and goes on with the list it was built with. Orders do not depend on it.
+server asks it for little: the list of coins, every six hours, and every ten minutes while somebody waits for a coin that
+is not on it, while the list could not be read, or while AnomaPay has BNB Chain switched off. And for each transaction
+that has brought somebody money, whether it was a real one. From a country that AnomaPay does not serve it gets no
+answer, tells you so, goes on with the list it was built with, and offers nobody to wait for a coin. Orders do not depend
+on it.
 
 **When something is down.** The bot sits out an outage of Telegram, of AnomaPay or of the price list, and goes on by
 itself. What happened to somebody's money in the meantime is kept until it has reached their chat, and says when it was.

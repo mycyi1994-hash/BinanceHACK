@@ -1,0 +1,24 @@
+# For a hole that must not be read by everybody. It asks for no details, so that nobody writes them here by habit.
+name: I found a hole
+description: For weak spots. This page is public, so say only that you have found something.
+title: I found a hole
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can read this. **Please do not say here what it is, where it is, or how you found it.**
+        You will be told where to write. If this repository has a button **Report a vulnerability** under **Security**, use that instead: only the maintainer reads it.
+  - type: dropdown
+    id: about
+    attributes:
+      label: Is anybody's money in danger right now?
+      options: [I do not think so, It may be, "Yes"]
+    validations:
+      required: true
+  - type: checkboxes
+    id: silent
+    attributes:
+      label: Before you send it
+      options:
+        - label: There is nothing in here that helps somebody to use it
+          required: true

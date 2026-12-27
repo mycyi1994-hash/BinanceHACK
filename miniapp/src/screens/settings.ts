@@ -1,19 +1,19 @@
 // Everything that is set once and then left alone.
 import { depositKeyFromSeed } from '../../../src/core/account';
-import { CASH_SYMBOL } from '../../../src/core/config';
+import { CASH_SYMBOL, isContract } from '../../../src/core/config';
 import { held, price, shortAddress } from '../../../src/core/format';
 import { HOME_PAGE, SOURCE } from '../../../src/core/places';
 import { RULE_CHOICES, type Rules } from '../../../src/core/rules';
 import { SHARED, cap } from '../../../src/core/shared-words';
 import { lastLook } from '../balance-now';
 import { mine } from '../discreet';
-import { botWatches, dropPlanned, otherWatched, setCovered, setRule, unlinkBot, wordsChecked } from '../link';
-import { go, needsArrow, redraw, sheet, show, toast } from '../nav';
+import { botWatches, dropPlanned, otherWatched, setCovered, setRule, stopWaiting, unlinkBot, wordsChecked } from '../link';
+import { copyText, go, needsArrow, redraw, sheet, show, toast } from '../nav';
 import { canLock, lastOpen, lockedBeside, openWallet, otherAccounts, removeAccount, secondAccount, setLang, unlockAccount, unlockForGood, wakeOtherAccounts } from '../session';
 import { state, t } from '../state';
-import { buzz, openLink, withBot } from '../telegram';
+import { buzz, openLink, shareWith, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { coin, coinRow, dateOf, dotted, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
+import { coin, coinRow, dateOf, disc, dotted, esc, facts, flat, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { addressList, addressSheet, keySheet } from './address';
 import { restore, words } from './backup';
@@ -27,7 +27,7 @@ import { opened } from './welcome';
 const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
   `<button class="row${o.alarm ? ' alarm' : ''}" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num${o.due ? ' due' : ''}">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
 /** Something that opens outside of the app. */
-const outside = (act: string, title: string) => `<button class="row" data-do="${act}"><span><b>${title}</b></span>${icon('out', 18)}</button>`;
+const outside = (act: string, title: string, sub = '') => `<button class="row" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('out', 18)}</button>`;
 /** Something that is on or off. */
 const onOff = (act: string, title: string, on: boolean, sub = '') =>
   `<button class="row" role="switch" aria-checked="${on}" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"></span></button>`;
@@ -67,6 +67,7 @@ export function settings(): void {
     ])}<div id="others"></div>` : ''}
     <h2 class="part">${w.aboutHead}</h2>${group([
       outside('page', w.page),
+      outside('share', w.share, w.shareSub),
       row('log', w.log, { sub: w.logWhen }),
       outside('source', w.source),
       outside('licences', w.licences),
@@ -128,6 +129,7 @@ export function settings(): void {
     },
     rule: (rule) => ruleSheet(rule as keyof Rules, drawRules),
     planned: (id) => plannedSheet(id, drawRules),
+    waiting: () => waitingSheet(drawRules),
     cover: async () => {
       await setCovered(!state.me!.covered);
       buzz('pick');
@@ -149,6 +151,10 @@ export function settings(): void {
       if (!all) throw new Trouble({ code: 'notWoken' });
     },
     reread: redraw,
+    share: async () => {
+      const said = SHARED[state.lang].tellOthers;
+      if (!(await shareWith(said))) await copyText(`${said} ${HOME_PAGE}`, w.shareCopied);
+    },
     log: logSheet,
     source: () => openLink(SOURCE),
     // The build writes this list, see scripts/licences.ts.
@@ -190,18 +196,53 @@ function ruleSheet(rule: keyof Rules, changed: () => void): void {
   });
 }
 
-/** What was asked for in the chat and is still ahead: scheduled buys and price alerts. */
+/** What was asked of the bot and is still ahead: scheduled buys, price alerts, coins that somebody waits for, and the moment when they are better hidden. */
 function plannedRows(): string[] {
   const w = t().settings;
-  const { plans = [], alerts = [] } = state.me ?? {};
+  const { plans = [], alerts = [], wanted = [], waitingFor } = state.me ?? {};
+  const one = (act: string, picture: string, name: string, sub: string) => `<button class="coin opens" ${act}>${picture}<span><b>${name}</b><span class="sub">${sub}</span></span>${icon('chev', 18)}</button>`;
   return [
-    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, sub: dotted(SHARED[state.lang].when(p), p.practice ? t().review.kinds.practice : ''), figure: leg(p.amount, CASH_SYMBOL) })),
-    ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, sub: dotted(a.then ? cap(SHARED[state.lang].later(a.then)) : w.alertWhen[a.when], a.practice ? t().review.kinds.practice : ''), figure: `${price(a.price)} ${CASH_SYMBOL}` })),
+    ...plans.map((p) => coinRow(coin(p.symbol), { act: 'planned', with: p.id, opens: true, sub: dotted(SHARED[state.lang].when(p), p.practice ? t().review.kinds.practice : ''), figure: leg(p.amount, CASH_SYMBOL) })),
+    ...alerts.map((a) => coinRow(coin(a.symbol), { act: 'planned', with: a.id, opens: true, sub: dotted(a.then ? cap(SHARED[state.lang].later(a.then)) : w.alertWhen[a.when], a.practice ? t().review.kinds.practice : ''), figure: `${price(a.price)} ${CASH_SYMBOL}` })),
+    ...wanted.map((x) => one(`data-do="planned" data-with="${esc(x.id)}"`, x.word ? disc(coin(x.word)) : flat('bell'), wantedName(x.word), w.wantedSub)),
+    ...(waitingFor ? [one('data-do="waiting"', flat('blind'), w.hiddenOf(leg(waitingFor.sum, CASH_SYMBOL)), w.hiddenSub)] : []),
   ];
+}
+
+/** What somebody waits for: a coin by its name or its contract, or whichever comes next. */
+const wantedName = (word: string): string => esc(!word ? t().settings.anyNew : isContract(word) ? shortAddress(word) : word);
+
+/** One of those, and the end of it. Where its title takes two lines, the first one ends behind what it is, and not within. */
+function dropSheet(title: string, inside: string, text: string, drop: () => Promise<void>, changed: () => void): void {
+  const s = sheet(`<h2>${title.replace(/^(.+?:) (.+)$/, '<span class="one">$1</span> <span class="one">$2</span>')}</h2>${inside}<div class="foot">${pill('drop', text, 'soft')}</div>`, title);
+  s.on('drop', async () => {
+    await drop();
+    buzz('pick');
+    s.close();
+    changed();
+  });
+}
+const said = (text: string) => `<p class="said">${sentences(text)}</p>`;
+
+function wantedSheet(id: string, word: string, changed: () => void): void {
+  const w = t().settings;
+  dropSheet(word ? w.wantedOf(wantedName(word)) : w.anyNewHead, said(word ? w.wantedText : w.anyNewText), w.dropAlert, () => dropPlanned(id), changed);
+}
+
+/** They hold back a trade until they are better hidden. It can be an order from the chat, and that one goes with it. */
+function waitingSheet(changed: () => void): void {
+  const w = t().settings;
+  const waits = state.me?.waitingFor;
+  if (!waits) return changed();
+  const { sum, order } = waits;
+  const comes = order ? group([kv(w.comesBack, dotted(label(coin(order.symbol)), SHARED[state.lang].later(order)))]) : '';
+  dropSheet(w.hiddenHead, said(w.hiddenText(leg(sum, CASH_SYMBOL))) + comes, w.dropAlert, stopWaiting, changed);
 }
 
 function plannedSheet(id: string, changed: () => void): void {
   const w = t().settings;
+  const wanted = state.me?.wanted?.find((x) => x.id === id);
+  if (wanted) return wantedSheet(id, wanted.word, changed);
   const plan = state.me?.plans?.find((p) => p.id === id);
   const alert = state.me?.alerts?.find((a) => a.id === id);
   const what = plan ?? alert;
@@ -211,13 +252,7 @@ function plannedSheet(id: string, changed: () => void): void {
   const rows = plan
     ? [kv(w.amount, leg(plan.amount, CASH_SYMBOL)), kv(w.when, cap(SHARED[state.lang].when(plan))), kv(w.next, w.within(momentOf(plan.nextAt)))]
     : [kv(w.reached, w.orMore[alert!.when](`${price(alert!.price)} ${CASH_SYMBOL}`)), ...(alert!.then ? [kv(w.asks, cap(SHARED[state.lang].later(alert!.then)))] : [])];
-  const s = sheet(`<h2>${title}</h2><p class="said">${sentences(plan ? w.planText : alert!.then ? w.thenText : w.alertText)}</p>${group(rows)}<div class="foot">${pill('drop', plan ? w.dropPlan : w.dropAlert, 'soft')}</div>`, title);
-  s.on('drop', async () => {
-    await dropPlanned(id);
-    buzz('pick');
-    s.close();
-    changed();
-  });
+  dropSheet(title, said(plan ? w.planText : alert!.then ? w.thenText : w.alertText) + group(rows), plan ? w.dropPlan : w.dropAlert, () => dropPlanned(id), changed);
 }
 
 function unwatchSheet(): void {

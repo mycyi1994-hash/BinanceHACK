@@ -64,13 +64,22 @@ const inOneGo = (): Plugin => ({
   },
 });
 
+/**
+ * What others have made lies in a file of its own: it changes only when a version of it does, and so whoever has been here before
+ * does not fetch it again with every new version of the app. The two come at the same time, and both are there before the app
+ * begins. No part is fetched later: once a new version is up, it would not be found any more, in the middle of somebody's trade.
+ * What the small first program needs, start.ts, stays out of it, or that one would have to wait for all of it.
+ */
+const toolsApart = (id: string): string | undefined =>
+  id.includes('vite/preload-helper') ? 'loading' : id.includes('/node_modules/') && !id.endsWith('?url') ? 'tools' : undefined;
+
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   // Relative paths, so the same build works at the bot server's root and under a sub-path on a static host.
   base: './',
   plugins: [lockDown(), preview(), inOneGo(), licences()],
   // No file is written into another, however small: letters may come only from the app's own address, see `font-src`.
-  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', assetsInlineLimit: 0, chunkSizeWarningLimit: 700, rollupOptions: { output: { manualChunks: toolsApart } } },
   // The toolkit finds its WebAssembly file relative to its own module; pre-bundling would move it.
   // Its one old-style (CommonJS) dependency still has to be pre-bundled, or the dev server cannot load it.
   optimizeDeps: { exclude: ['@anomaorg/arm-bindings', '@anomaorg/anoma-app-sdk'], include: ['@anomaorg/anoma-app-sdk > crc-32'] },

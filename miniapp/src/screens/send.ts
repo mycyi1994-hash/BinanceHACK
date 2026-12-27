@@ -20,9 +20,9 @@ import { Trouble, explain, raw } from '../trouble';
 import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, owned, pill, remark, sentences, share, side, sign, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, othersJoin, staysBehind } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
-import { withLook } from './looking';
+import { lookAhead, withLook } from './looking';
 import { logSheet, message, toAccount } from './message';
-import { feeWords, withFee } from './price-words';
+import { smallPrint, withFee } from './price-words';
 import { type Payment, deposit, goHome, outcome } from './ways';
 
 /** `mine`: another account on this phone. */
@@ -56,6 +56,7 @@ export function send(first = CASH_SYMBOL): Screen {
       <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>${canScan() ? `<button id="scan" class="chip">${icon('scan', 18)}${w.scan}</button>` : ''}<button id="paste" class="chip"></button></div>
       <div id="kind" aria-live="polite"></div><div id="places"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
+    lookAhead(page);
     const field = page.el<HTMLTextAreaElement>('to');
     let to: To | null = null;
     const place = (address: string, title: string, sub: string) =>
@@ -223,7 +224,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
         ${warned(w.final, met())}${wrapping && !wrapped && !to.mine ? warned(...w.noExchange) : ''}</div></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div id="paper" class="after">${to.kind === 'wallet' ? glance(paper.openSent, paper.sender, 5.4) : glance(paper.openHidden, paper.whoWhom, 8)}</div>
-    <div id="rows" class="after" aria-live="polite"></div>
+    <div id="rows" class="after"></div>
     <div class="foot stick">${pill('go', r.okSend, 'go', true)}${pill('no', r.no, 'bare')}</div>`);
   let ready: { p: Priced; bal: Balances } | undefined;
   let counted: { marks?: Mark[] } | undefined;
@@ -257,7 +258,9 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     // "Everything" is only known once the fee is.
     much(wanted === 'all' ? undefined : shown);
     page.fill('withfee', '');
-    page.fill('rows', `<p class="said below">${wait(13)}</p>`);
+    // Read out once the fee is there, not while it is on its way.
+    page.el('rows').ariaLive = 'off';
+    page.fill('rows', smallPrint({ fee: undefined, given: 0, symbol, practice }));
     try {
       const bal = await money.balances();
       if (!page.live) return;
@@ -271,7 +274,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       const [amount, fee] = [numberOf(p.amount, token), numberOf(p.fee, token)];
       much(amount);
       page.fill('withfee', withFee(fee, amount, symbol));
-      page.fill('rows', `<p class="said below">${feeWords(fee, amount, symbol, named)}${practice ? '' : ` ${r.takes}`}</p>${otherKind}`);
+      page.el('rows').ariaLive = 'polite';
+      page.fill('rows', smallPrint({ fee, given: amount, symbol, named, practice }) + otherKind);
       page.fill('warn', [asWrapped, ...openBefore(practice, twin && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);

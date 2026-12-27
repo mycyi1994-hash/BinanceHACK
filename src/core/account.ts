@@ -15,7 +15,7 @@ import {
 } from '@anomaorg/anoma-app-sdk';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha2';
-import { bytesToHex, hexToBytes, type Hex } from 'viem';
+import { bytesToHex, hexToBytes, toBytes, type Hex } from 'viem';
 import { type PrivateKeyAccount, privateKeyToAccount } from 'viem/accounts';
 import type { ChainSettings } from './config.js';
 
@@ -80,6 +80,12 @@ export function viewKeysOf(keyring: UserKeyring): ViewKeys {
     discoveryPublicKey: bytesToHex(keyring.discoveryKeyPair.publicKey),
   };
 }
+
+/**
+ * Shows the bot that whoever asks holds the account, and not only a sign-in that may be somebody else's: nobody but the
+ * phone and the bot knows these keys. Nothing can be found out about them from it.
+ */
+export const proofOf = (keys: ViewKeys): Hex => bytesToHex(sha256(toBytes(['AnomaEASY arrived/v1', keys.discoveryPrivateKey, keys.encryptionPrivateKey, keys.nullifierKey].join(' '))));
 
 /** Whether these view-only keys are the ones of this account. Its address holds the public half of each of them. */
 export function viewKeysFit(payAddress: string, keys: ViewKeys): boolean {

@@ -124,9 +124,9 @@ export const share = (part: number): string => (part > 0 && part < 0.001 ? '&lt;
 export const signsOf = (text: string): number => [...text].reduce((n, c) => n + (c > '\u1100' ? 1.5 : 1), 0);
 /** A figure at the right of a row: at the largest letters a long one is a little smaller, so that it stays in its row. */
 export const firm = (figure: string) => `<b style="--signs:${signsOf(textOf(figure))}">${figure}</b>`;
-/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `said`: what whoever listens hears of it instead. */
-export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; said?: string }) =>
-  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num">${firm(o.figure)}${o.below ? `<span class="sub">${o.below}</span>` : ''}</span></${o.act ? 'button' : 'div'}>`;
+/** A coin in a list: its face and its name with a small line below it, and on the right what the list is about. Without `act` it is only there to be read. `opens`: with an arrow, in a list where every row has one. `said`: what whoever listens hears of it instead. */
+export const coinRow = (c: Coin, o: { act?: string; with?: string; sub: string; figure: string; below?: string; opens?: boolean; said?: string }) =>
+  `<${o.act ? `button data-do="${o.act}" data-with="${esc(o.with ?? '')}"${o.said ? ` aria-label="${esc(o.said)}"` : ''}` : 'div'} class="coin${o.opens ? ' opens' : ''}">${disc(c)}<span><b>${label(c)}</b><span class="sub num">${o.sub}</span></span><span class="r num">${firm(o.figure)}${o.below ? `<span class="sub">${o.below}</span>` : ''}</span>${o.opens ? icon('chev', 18) : ''}</${o.act ? 'button' : 'div'}>`;
 
 /** A coin to choose in a list. The check stands behind the name of the one that is chosen already, so that the figures on the right stay in one column. */
 export const choice = (c: Coin, on: boolean, sub: string, right = '') =>

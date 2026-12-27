@@ -3,7 +3,7 @@
 // What was said before the yes about how well it is hidden stands there again.
 import type { Mark } from '../../../src/core/crowd';
 import { shortAddress } from '../../../src/core/format';
-import { SHARED } from '../../../src/core/shared-words';
+import { SHARED, saidOf } from '../../../src/core/shared-words';
 import type { Step } from '../../../src/core/trail';
 import { countFor } from '../balance-now';
 import { now } from '../clock';
@@ -16,6 +16,7 @@ import { state, t } from '../state';
 import { feeOf, givenOf, sentLeg } from '../step-words';
 import { buzz, withBot } from '../telegram';
 import { coin, disc, dotted, figure, group, icon, keepLine, leg, outcomeOf, pill, topRow } from '../ui';
+import { willTell } from './answers';
 import { explainAfter, standingAfter } from './eye';
 import { toChat } from './message';
 import { card, goHome } from './ways';
@@ -53,7 +54,7 @@ function textUnder({ what: w, practice }: Job): string {
 function verdict({ found, practice }: Job): string {
   if (!found) return '';
   const say = SHARED[state.lang].eye;
-  const { level } = found, answer = say.level[level];
+  const { level } = found, answer = say.level[saidOf(found)];
   const said = [practice ? say.supposed(answer, found) : answer, say.provided(found)].filter(Boolean).join(' ');
   return `<button class="row" data-do="why"><span><b>${t().eye.could}</b><span id="found" class="faces"><small class="found" data-level="${level}">${said}</small><small class="found" data-level="easy">${t().receipt.ordinaryNote}</small></span></span>${icon('chev', 18)}</button>`;
 }
@@ -92,7 +93,7 @@ export const receipt = (j: Job): Screen => () => {
     if (!page.live) return;
     buzz('success');
     goHome();
-    toast(t().review.willTell);
+    toast(willTell());
   });
   /** How many others there are, if that is known without asking anybody for it. */
   let marks: Mark[] | undefined;

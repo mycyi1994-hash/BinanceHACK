@@ -2,7 +2,7 @@
 import type { Lang } from '../../src/core/lang';
 import type { Book } from '../../src/core/practice';
 import type { Rules } from '../../src/core/rules';
-import type { Plan, PriceAlert } from '../../src/core/schedule';
+import type { Later, Plan, PriceAlert } from '../../src/core/schedule';
 import type { Kept } from './keys';
 import type { PracticeWallet } from './practice';
 import type { Purse } from './purse';
@@ -24,9 +24,15 @@ export interface Me {
   covered: boolean;
   /** The bot is going to say when it is a better moment to trade. */
   waiting: boolean;
+  /** For how much, and the order from the chat that is to come back then. */
+  waitingFor?: { sum: number; order?: Later & { symbol: string } };
   /** What was asked for in the chat: buys that the bot proposes when their time comes, and prices at which it writes. */
   plans?: Array<Omit<Plan, 'late' | 'askedAt' | 'order'>>;
   alerts?: Array<Pick<PriceAlert, 'id' | 'symbol' | 'when' | 'price' | 'then' | 'practice'>>;
+  /** Coins that AnomaPay does not trade, by name or contract, and that the bot will tell of once it does. No word: whichever comes next. */
+  wanted?: Array<{ id: string; word: string }>;
+  /** Whether the bot hears of a new coin at all. */
+  hearsOfCoins?: boolean;
   /** The bot can pay the one network fee of a deposit address, if the person wants that. */
   paysGas: boolean;
   /** Coins that AnomaPay has put on its list, or taken off it, since this version was made. See `withCoins`. */

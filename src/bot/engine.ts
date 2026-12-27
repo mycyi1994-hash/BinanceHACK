@@ -7,10 +7,11 @@
 // - Pretend money and real money never mix. Each person has one book for each, every order says
 //   which one it belongs to, and every message about pretend money says so.
 import { listed, secretIn } from '../core/backup.js';
-import { type TokenInfo, changedCoins } from '../core/config.js';
+import { type TokenInfo, changedCoins, comingAs } from '../core/config.js';
 import type { Mark } from '../core/crowd.js';
 import { isLost, parseIntent } from '../core/intent.js';
 import { type Lang, langOf } from '../core/lang.js';
+import type { Topic } from '../core/questions.js';
 import { type Rules, isRule, ruleIn } from '../core/rules.js';
 import { isZone, nextDue } from '../core/schedule.js';
 import type { Step } from '../core/trail.js';
@@ -33,6 +34,7 @@ import type { UserRecord } from './records.js';
 import type { Button, Reply, Word } from './reply.js';
 import { rounds } from './rounds.js';
 import { underWay } from './under-way.js';
+import { wantedOf } from './wanted.js';
 
 export type { EngineOptions } from './desk.js';
 export type { Button, Reply } from './reply.js';
@@ -75,6 +77,7 @@ export class Engine {
   private readonly pretend: Pretend;
   private readonly look: ReturnType<typeof eyeView>;
   private readonly alerts: ReturnType<typeof alertsOf>;
+  private readonly wanted: ReturnType<typeof wantedOf>;
   private readonly plans: ReturnType<typeof plansOf>;
   private readonly rounds: ReturnType<typeof rounds>;
   private readonly phone: ReturnType<typeof phoneNews>;
@@ -104,9 +107,10 @@ export class Engine {
     const told = tradeDone(this.desk, this.look);
     this.orders = ordering(this.desk, this.look, told);
     this.pretend = pretend(this.desk);
-    this.alerts = alertsOf(this.desk);
+    this.wanted = wantedOf(this.desk);
+    this.alerts = alertsOf(this.desk, this.wanted, this.look);
     this.plans = plansOf(this.desk, this.orders);
-    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, askToVisit: this.menus.askToVisit, betterMoment: this.look.betterMoment });
+    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, askToVisit: this.menus.askToVisit, betterMoment: this.look.betterMoment, wantedNews: this.wanted.news });
     const way = underWay(this.desk);
     this.phone = phoneNews(this.desk, this.orders, told, way);
     this.chain = chainNews(this.desk, told, way);
@@ -273,7 +277,7 @@ export class Engine {
       case 'about': {
         // Asked in between: what the bot itself has asked is still open afterwards.
         const { question: asks, yes, no, rule } = this.open(u);
-        return [{ ...this.menus.answer(u, intent.topic), asks, yes, no, rule }];
+        return [{ ...(await this.answerTo(u, intent.topic)), asks, yes, no, rule }];
       }
       case 'yes': {
         const { question, yes, buttons } = this.open(u);
@@ -285,7 +289,7 @@ export class Engine {
         return no ? [await this.press(u, no)] : this.orders.cancelOpen(u);
       }
       case 'tokens':
-        return [this.choose.list(u)];
+        return [this.choose.list(u, this.wanted.offer(u))];
       case 'practice':
         return [this.menus.startPractice(u)];
       case 'forget':
@@ -301,6 +305,8 @@ export class Engine {
         return [await this.alerts.setAlert(u, intent)];
       case 'alerts':
         return [this.alerts.alerts(u)];
+      case 'want':
+        return [this.wanted.want(u, intent.word)];
       default:
     }
     if (!this.desk.ready(u)) return [this.menus.welcome(u, w.noAccount)];
@@ -336,9 +342,11 @@ export class Engine {
       case 'plans':
         return [this.plans.plans(u)];
       case 'unknown':
-        return [this.menus.unknown(u, intent.reason, intent.word)];
+        return [this.menus.unknown(u, intent.reason, intent.word, this.wanted.offerFor(u, intent))];
     }
   }
+
+  private answerTo = async (u: UserRecord, topic: Topic): Promise<Reply> => (topic === 'others' ? this.menus.others(u) : this.menus.answer(u, topic));
 
   /** Asks for whatever is still missing of a wish. When nothing is, the wish is carried out: an order is shown, a scheduled buy is set. */
   private async next(u: UserRecord, wish: Question, practice = this.desk.practising(u)): Promise<Reply> {
@@ -390,9 +398,9 @@ export class Engine {
       case 'help':
         return this.menus.help(u);
       case 'questions':
-        return p.topic ? this.menus.answer(u, p.topic) : this.menus.questions(u);
+        return p.topic ? this.answerTo(u, p.topic) : this.menus.questions(u);
       case 'tokens':
-        return this.choose.list(u);
+        return this.choose.list(u, this.wanted.offer(u));
       case 'forget':
         return p.sure ? this.menus.forget(u) : this.menus.askForget(u);
       case 'claude':
@@ -413,6 +421,8 @@ export class Engine {
       case 'dropAlert':
         this.alerts.drop(u, p.id);
         return this.alerts.alerts(u);
+      case 'want':
+        return this.wanted.want(u, p.word);
       case 'pick':
         return p.purpose === 'alert' ? this.choose.pickCoin(u, p) : undefined;
       default:
@@ -514,19 +524,30 @@ export class Engine {
     return ask.plan ? this.plans.offerPlan(u, ask.plan) : ask.less ? this.orders.orderLess(u, ask.less, ask.amount) : this.orders.offerTrade(u, ask);
   }
 
-  /** "Tell me when I am better hidden." An order that was about to be approved is put off until then. */
-  waitForCrowd(userId: number, orderId?: string): Reply {
+  /** "Tell me when I am better hidden." An order that was about to be approved is put off until then. `sum`: of a trade that the phone has put together, so much is held back. */
+  waitForCrowd(userId: number, orderId?: string, sum?: number): Reply {
     const u = this.desk.store.user(userId);
     const order = orderId ? this.desk.store.order(orderId) : undefined;
     // What was put off is what can still be cancelled. One that is on its way is not.
     const off = order && !order.practice && this.orders.cancel(u, order.id) && order.status === 'cancelled' ? { ...laterOf(u, order), symbol: order.symbol } : undefined;
     // As much as it is worth, whether it is bought or sold.
-    return this.look.waitForCrowd(u, off && Number(order!.side === 'buy' ? order!.sellAmount : order!.expected), off);
+    return this.look.waitForCrowd(u, off ? Number(order!.side === 'buy' ? order!.sellAmount : order!.expected) : sum, off);
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
   stayApart = (userId: number): void => this.menus.stayApart(this.desk.store.user(userId));
   dropPlanned = (userId: number, id: string): void => this.alerts.drop(this.desk.store.user(userId), id);
+  /** The wait to be better hidden: for how much, and the end of it. */
+  waitsFor = (u: UserRecord) => this.look.waitsFor(u);
+  stopWaiting = (userId: number): void => void this.look.stopWaiting(this.desk.store.user(userId));
+  /** Whether it can tell of new coins at the moment. */
+  hearsOfCoins = (): boolean => this.wanted.hears();
+  /** To hear of this coin once AnomaPay trades it. Says in words why not, if it is not so. */
+  want(userId: number, typed: string): Reply | undefined {
+    const u = this.desk.store.user(userId);
+    const reply = this.wanted.want(u, typed);
+    return this.wanted.waitsFor(u, comingAs(typed) ?? '') ? undefined : reply;
+  }
   setRule = (userId: number, rule: string, value: number | null): boolean => this.menus.setRule(this.desk.store.user(userId), rule, value);
   setCover = (userId: number, on: boolean): void => this.menus.setCover(this.desk.store.user(userId), on);
   openOrder: Ordering['openOrder'] = (userId, orderId) => this.orders.openOrder(userId, orderId);

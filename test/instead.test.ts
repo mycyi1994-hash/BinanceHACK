@@ -66,7 +66,7 @@ describe('an answer typed in place of a press', () => {
     const w = await chatOf('ko');
     const order = await w.order('페페 10달러 사줘');
     const leads = async (said: string) => buttons((await w.say(said)).at(-1)!).some((b) => b.webApp?.includes(order));
-    for (const said of ['승인', '지갑에서 승인하기', '네']) expect(await leads(said), said).toBe(true);
+    for (const said of ['승인', '앱에서 승인하기', '네']) expect(await leads(said), said).toBe(true);
     expect(w.store.order(order)!.status).toBe('pending');
     w.wait(9 * 60_000);
     expect(await leads('승인')).toBe(true);
@@ -153,8 +153,7 @@ describe('an answer typed in place of a press', () => {
     expect((await en.say('back'))[0].text).toContain('What would you like to sell?');
     // Something that opens the phone's screens cannot be typed, but it can be shown.
     const [menu] = await en.say('menu');
-    const wallet = buttons(menu).find((b) => b.webApp && b.text.includes('wallet'))!;
-    expect(wallet.text).toBe('Open my wallet');
+    expect(buttons(menu).filter((b) => b.webApp).map((b) => b.text)).toContain('Open the app');
     const [answer] = await en.say('what can go wrong');
     expect(buttons(answer).some((b) => b.text === 'Help' || b.text === '← Menu')).toBe(true);
   });
@@ -170,8 +169,8 @@ describe('an answer typed in place of a press', () => {
   it('shows the button that opens the phone, if nothing else is meant by its words', async () => {
     const w = await chatOf('ko');
     await w.say('메뉴');
-    const [reply] = await w.say('내 지갑 열기');
-    expect([reply.text, buttons(reply).map((b) => [b.text, b.webApp !== undefined])]).toEqual(['이 버튼을 눌러 주세요. 글로 쓰면 열리지 않습니다.', [['내 지갑 열기', true]]]);
+    const [reply] = await w.say('앱 열기');
+    expect([reply.text, buttons(reply).map((b) => [b.text, b.webApp !== undefined])]).toEqual(['이 버튼을 눌러 주세요. 글로 쓰면 열리지 않습니다.', [['앱 열기', true]]]);
     // "Deposit" is something that the bot can answer.
     const en = await chatOf();
     const add = buttons((await en.say('menu')).at(-1)!).find((b) => b.webApp?.includes('screen=deposit'))!;
@@ -183,7 +182,7 @@ describe('an answer typed in place of a press', () => {
     const w = await chatOf('ko');
     await w.say('메뉴');
     w.wait(11 * 60_000);
-    expect((await w.say('내 지갑 열기'))[0].text).not.toContain('이 버튼을 눌러');
+    expect((await w.say('앱 열기'))[0].text).not.toContain('이 버튼을 눌러');
   });
 });
 

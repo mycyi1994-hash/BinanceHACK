@@ -13,6 +13,8 @@ export interface ServerOptions extends PhoneApiOptions {
   staticDir: string;
   /** Requests one person may make at once, and how fast they come back. */
   limiter?: Limiter;
+  /** The same for questions that nobody has signed, all of them together. */
+  unsigned?: Limiter;
   /** Told whenever a person's phone asks for something. */
   onHere?: (userId: number) => void;
   /** Told when something went wrong that the phone cannot do anything about. */
@@ -98,16 +100,28 @@ function signIn(headers: IncomingHttpHeaders, botToken: string) {
   return { byLogin, ...(byLogin ? verifyLogin(String(login), botToken) : verifyInitData(String(headers['x-telegram-init-data'] ?? ''), botToken)) };
 }
 
+/**
+ * Questions that nobody signed get an answer so many times a second, all of them together. An honest phone hardly ever
+ * asks one: it has its sign-in, or one that has run out, and those count for its person alone. So nobody is kept out by it
+ * who happens to share an address, or a host's gate, with the one who sends them.
+ */
+const UNSIGNED_A_SECOND = 20;
+
 export function phoneServer(o: ServerOptions): RequestListener {
   const limiter = o.limiter ?? new Limiter(60, 60_000);
+  const unsigned = o.unsigned ?? new Limiter(UNSIGNED_A_SECOND, 1_000);
   const routes = phoneApi(o);
 
   const api: Api = async (req, res, path) => {
     const auth = signIn(req.headers, o.botToken);
+    const whose = auth.ok ? auth.user.id : auth.reason === 'expired' ? auth.userId : undefined;
+    // Above that somebody tries something out. They are cut off without a word, and the next try costs them a new connection.
+    if (whose === undefined && !unsigned.take('all')) return void req.socket.destroy();
+    // One that has run out counts for its person, but not against what they ask with the one that is good.
+    if (whose !== undefined && !limiter.take(auth.ok ? whose : `${whose} before`)) return json(res, 429, { error: 'too-many-requests' });
     // With the way back to the chat, where a new sign-in is to be had.
     if (!auth.ok) return json(res, 401, { error: auth.reason, bot: o.botName?.() });
     const userId = auth.user.id;
-    if (!limiter.take(userId)) return json(res, 429, { error: 'too-many-requests' });
     o.onHere?.(userId);
     const zone = String(req.headers['x-time-zone'] ?? '');
     o.engine.setZone(userId, zone);

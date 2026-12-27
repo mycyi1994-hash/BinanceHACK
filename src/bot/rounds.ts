@@ -10,6 +10,7 @@ import type { plansOf } from './plans.js';
 import { press } from './presses.js';
 import type { UserData, UserRecord } from './records.js';
 import type { Reply, Word } from './reply.js';
+import type { wantedOf } from './wanted.js';
 
 /** A scheduled buy that is later than this waits for its next turn. The bot was off, or had been blocked in the chat. */
 const PLAN_TOO_LATE_MS = 6 * 3600_000;
@@ -27,9 +28,10 @@ interface Asks {
   plan: Pick<ReturnType<typeof plansOf>, 'planDue' | 'planMissed' | 'nextTime'>;
   askToVisit: (u: UserRecord) => Reply;
   betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserData) => void } | undefined;
+  wantedNews: ReturnType<typeof wantedOf>['news'];
 }
 
-export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToVisit, betterMoment }: Asks) {
+export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToVisit, betterMoment, wantedNews }: Asks) {
   const { bookTag, books, clock, coin, hasAccount, isApart, laterButtons, moment, money, o, practising, pricesOf, ready, store, tokenOf, toMenu, unpricedSince, words } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserData) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
@@ -41,8 +43,8 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
    * message that Telegram did not take must not count as said (see Word.told).
    */
   async function tick(): Promise<Word[]> {
-    // An alert is about a price that everybody can see. It stays when practice was left or the account is no longer watched.
-    const people = store.users().filter((u) => !u.blocked && (ready(u) || u.alerts?.length));
+    // An alert is about a price that everybody can see. It stays when practice was left or the account is no longer watched. So does the wait for a coin.
+    const people = store.users().filter((u) => !u.blocked && (ready(u) || u.alerts?.length || u.wanted?.length));
     // One price request for everybody together.
     const wanted = [...new Set(ofEach(people, (u) => [...books(u).flatMap((b) => money(u, b).positions), ...(u.alerts ?? []), ...due(u)].map((x) => x.symbol)))];
     const prices = await pricesOf(wanted);
@@ -91,6 +93,7 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
       else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
       else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
     }
+    for (const { about, reply, told } of wantedNews(u)) say(about, reply, told);
     // They wait because the bot said so. Then it also looks after what waiting can cost them.
     if (u.waitForCrowd && hasAccount(u) && !u.visitAsked && now - (u.visitedAt ?? now) > VISIT_MS) say('visit', askToVisit(u), (x) => (x.visitAsked = true));
     const gaps = gapsOf(watchedFor(u), BLIND_MS);

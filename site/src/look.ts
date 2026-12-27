@@ -69,7 +69,7 @@ export function example(lang: Lang): Seen {
       { label: w.holds, lines: [EXAMPLE_TRADE.got, tesla, '72 USDT'].map((text) => ({ text })) },
       { label: w.result, lines: [{ text: '+4.2%' }], sum: true },
       { label: w.in, lines: [{ text: '100 USDT' }], left: w.into('100 USDT') },
-      { label: w.trades, lines: [{ at: '18:42', text: `${EXAMPLE_TRADE.paid} → ${EXAMPLE_TRADE.got}` }, { at: '09:15', text: `25 USDT → ${tesla}` }] },
+      { label: w.trades, lines: [{ at: '18:42', text: `${EXAMPLE_TRADE.paid} →\u00a0${EXAMPLE_TRADE.got}` }, { at: '09:15', text: `25 USDT →\u00a0${tesla}` }] },
     ],
     notes: [`<p>${w.ordinaryNote}</p><p class="small">${w.copy}</p>`, `<p>${w.hereNote}</p>`],
   };
@@ -94,7 +94,7 @@ export function ownTrades(lang: Lang, own: Own): Seen {
       { label: w.holds, lines: own.holds.filter((l) => l.amount > 0).map((l) => ({ text: some(l, lang) })) },
       { label: w.result, lines: [{ text: own.change }], sum: true },
       { label: w.in, lines: [{ text: `${cash(own.came)} USDT` }], left: w.into(`${cash(own.came)} USDT`) },
-      { label: w.trades, lines: [...own.trades.slice(0, MOST).map((t) => ({ at: t.at, text: `${some(t.paid, lang)} → ${some(t.got, lang)}` })), ...more] },
+      { label: w.trades, lines: [...own.trades.slice(0, MOST).map((t) => ({ at: t.at, text: `${some(t.paid, lang)} →\u00a0${some(t.got, lang)}` })), ...more] },
     ],
   };
 }
@@ -139,7 +139,7 @@ export function whatIsThere(lang: Lang, address: string, found: Found, prices: R
       ...(past || reading
         ? [
             { label: w.in, lines: lines(past?.came, (d) => all(d.got, lang), past?.glance ? w.glance : w.none), left: w.into() },
-            { label: w.did, lines: lines(past?.did, (d) => (d.got.length ? `${all(d.paid, lang)} → ${all(d.got, lang)}` : w.gone(all(d.paid, lang))), past?.didOf ? w.noneOf(past.didOf) : w.none) },
+            { label: w.did, lines: lines(past?.did, (d) => (d.got.length ? `${all(d.paid, lang)} →\u00a0${all(d.got, lang)}` : w.gone(all(d.paid, lang))), past?.didOf ? w.noneOf(past.didOf) : w.none) },
           ]
         : []),
     ],

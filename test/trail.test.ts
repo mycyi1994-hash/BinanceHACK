@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { WORDS } from '../src/bot/texts.js';
 import { addedUp, company } from '../src/core/company.js';
 import type { Mark } from '../src/core/crowd.js';
-import { type Step, type Verdict, assess, betterThan, follow, inTheOpen, isUnsure, missingIn, recent, remember } from '../src/core/trail.js';
+import { SHARED, saidOf } from '../src/core/shared-words.js';
+import { type Step, type Verdict, assess, betterThan, follow, inTheOpen, isUnsure, missingIn, placesOf, reachOf, recent, remember } from '../src/core/trail.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -397,7 +398,20 @@ describe('the words for it', () => {
     expect([6, 12].map((h) => ahead([before(h * 60, 60, true)], five, { marks: marksWith(4) })[0][1])).toEqual(['once', 'twice'].map((times) => `Since the money went in, other users have put in this much only ${times}.`));
     // Whoever has put in less could not have made this trade.
     expect(ahead([before(24 * 60, 60, true)], five, { marks: marksWith(4, 4) })[0][1]).toBe('No other user has put in this much since the money went in.');
-    expect(ahead([before(24 * 60, 60, true)], five)[0]).toEqual(['It can be narrowed down to a few people.', 'Other users since then cannot be counted right now.']);
+    expect(ahead([before(24 * 60, 60, true)], five)).toEqual([
+      // As few or as many as there may be: nobody knows.
+      ['It might be linked to you.', 'How often others have put in this much since the money went in is not known right now.'], ['누군지 남이 알아낼 수도 있습니다.', '돈이 들어간 뒤로 다른 이용자가 이만큼 넣은 일이 몇 번인지 지금은 알 수 없습니다.'],
+    ]);
+    // All that is said of such a step leaves it open, with whatever was done so far, too.
+    const past = [came(4 * DAY, 60), buy(8 * DAY, 5)];
+    const [nobodyKnows, counted] = [assess(past, NOW)!, assess(past, NOW, { marks: marksWith(1) })!];
+    expect([[nobodyKnows.level, saidOf(nobodyKnows)], [counted.level, saidOf(counted)], saidOf({ level: 'hard' })]).toEqual([['possible', 'maybe'], ['possible', 'possible'], 'hard']);
+    for (const lang of ['en', 'ko'] as const)
+      for (const said of [SHARED[lang].eye.head, SHARED[lang].eye.still, SHARED[lang].eye.level, SHARED[lang].eye.done.trade, SHARED[lang].eye.done.payment]) expect(said.maybe).toMatch(/might|Possibly|수도 있습니다/);
+    const reach = reachOf(placesOf(past.slice(0, 1), NOW, {}, 60));
+    expect([reach.uncounted, SHARED.en.eye.upTo(reach), SHARED.ko.eye.upTo(reach)]).toEqual([true, ['A trade now might be linked to you.', ''], ['지금 거래하면 누가 했는지 남이 알아낼 수도 있습니다.', '']]);
+    // Where practice has let others come for the small sums, that much is known.
+    expect(SHARED.en.eye.upTo({ hard: 10, possible: 50, all: true, uncounted: true })).toEqual(['Up to 10 USDT, a trade now would be hard to link to you.', 'Anything larger might be linked to you.']);
     // Well hidden, wherever the money came from: it rests on how many others there are.
     for (const open of [true, undefined])
       expect(ahead([before(6 * 24 * 60, 60, open)], five, { marks: marksWith(4) })).toEqual([

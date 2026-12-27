@@ -110,7 +110,7 @@ const hero = (lang: Lang, bot: Bot): string => {
       ${slogan(`${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}`)}
       <p class="lead what">${w.hero.what(countOf(lang))} <button type="button" popovertarget="shelf">${w.hero.all}${icon('chev', 17)}</button></p>
       <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
-      <p class="lead">${w.hero.sub}</p>
+      <p class="lead">${w.hero.sub.split(/(?<=\.) /).map((sentence) => `<span>${sentence}</span>`).join(' ')}</p>
       <div class="begin"><div class="ways">${ways(lang, bot)}</div>${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}</div>
     </div>
     <div class="slot">
@@ -252,7 +252,7 @@ const steps = (lang: Lang): string => {
 <section class="steps" id="how">
   <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
   <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i]!, w.alt[i]!)}</li>`).join('')}</ol>
-  <div class="wrap"><p class="care">${icon('alert', 24)}<span>${w.care}</span></p></div>
+  <div class="wrap"><p class="care">${icon('alert', 24)}<span>${w.care.split(/(?<=\.) /).map((x) => `<span>${x}</span>`).join(' ')}</span></p></div>
 </section>`;
 };
 

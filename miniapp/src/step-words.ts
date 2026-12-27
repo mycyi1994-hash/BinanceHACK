@@ -18,11 +18,11 @@ export const sentLeg = (w: Payment): string => `${figure(w.sent.amount, w.sent.s
 /** What is given in a step, and so also the coin its fee is paid in. */
 export const givenOf = (w: What): Leg => ('paid' in w ? w.paid : w.kind === 'send' ? w.sent : w.amount);
 
-/** "10 USDT → 0.0114 BNB": what is given, and what comes of it. */
+/** "10 USDT → 0.0114 BNB": what is given, and what comes of it. The arrow never stands alone at the end of a line. */
 export const dealOf = (w: What): string => {
-  if (w.kind === 'send') return `${sentLeg(w)} → ${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}`;
+  if (w.kind === 'send') return `${sentLeg(w)} →\u00a0${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}`;
   const given = leg(givenOf(w).amount, givenOf(w).symbol);
-  return 'paid' in w ? `${given} → ${leg(w.got.amount, w.got.symbol)}` : given;
+  return 'paid' in w ? `${given} →\u00a0${leg(w.got.amount, w.got.symbol)}` : given;
 };
 
 /** "Buying PEPE" */

@@ -1,7 +1,7 @@
 // Takes a typed sentence apart, in English or in Korean. Every word either has a meaning here or
 // ends up as `odd`. intent.ts makes an order only of a sentence without odd words, so a word the bot
 // does not know is never passed over in silence, whatever it was meant to say.
-import { type ChainSettings, type TokenInfo, findToken } from './config.js';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, findNewToken, findToken } from './config.js';
 import { MOST } from './hiding.js';
 import type { Every } from './schedule.js';
 
@@ -113,7 +113,7 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['hit', 'if'], /^(?:되면|되거든|될때|됐을때|되었을때|가면|오면|닿으면|닿았을때|도달하면|도달시|도달했을때|움직이면|변하면|찍으면|찍을때|찍었을때|이면|일때|뜨면)$/],
   [['hit'], /^(?:될|도달|도달할|찍을)$/],
   [['limit'], /^(?:지정가|지정가로)$/],
-  [['if'], /^(?:만약|만약에|만일|때|때에|때마다|경우|경우에)$/],
+  [['if'], /^(?:때|때에|때마다|경우|경우에)$/],
   [['all'], /^(?:전부|전부다|다|전량|모두|모두다|몽땅|싹|싹다|전체|죄다|최대|최대한|최대로)(?:를|을|요)?$/],
   [['except'], /^(?:남기고|남겨|남겨두고|남겨놓고|빼고|제외|제외하고|제외한|놔두고)$/],
   [['foreign'], /^(?:원|원어치|만원|만원어치|천원|유로|엔|위안|파운드)$/],
@@ -121,9 +121,10 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['oddtime'], /^(?:매시간|매시|격주|격일|격월|매년|평일|평일에|주말|주말에|마다|말일|월말|월초|시간|하루|일주일)$/],
   [['memes'], /^(?:밈|밈코인|밈코인을|밈코인도)$/],
   [['stocks'], /^(?:주식|주식을|주식도)$/],
+  // "만약" only announces the "-면" that follows, and what is waited for stands before that one.
   [
     'filler',
-    /^(?:어치(?:만|를|씩)?|씩|치|좀|조금|조금만|약간|살짝|코인|코인을|토큰|종목|etf[를을은는도]|지금|바로|당장|그냥|일단|오늘|제발|빨리|얼른|어서|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|해|해줘|해줘요|해주세요|해줄래|해줄래요|해라|하자|할게|할게요|할래|할래요|합니다|하고|하기|하는|싶어|싶다|싶어요|싶은데|싶은데요|싶습니다|줘|줘요|주세요|줄래|줄래요|주라|주실래요|내|제|내가|제가|나|나는|저|저는|나의|저의|네|넵|예|응|어|음|야|봇|봇아|저기|저기요|혹시|한번|한번만|한|번|만큼|정도|정도만|쯤|더|가진|가진거|가진것|가지고|가지고있는|있는|보유|보유한|보유중인|갖고|거|것|걸|그거|이거|걸로|으로|로|을|를|은|는|이|가|도|만|의|에|에서|주문|주문해|주문해줘|주문할게|넣어줘|거래|거래해줘|시장가|시장가로|현재가|현재가로|현재|안녕|안녕하세요|고마워|감사|감사합니다|고고|돈|불|설정|설정해|설정해줘|맞춰|맞춰줘|걸어|걸어줘|켜|켜줘|가격에|시세로|그리고|나머지|나머지는|남은|산|샀던|모은|들고|들고있는|이제|그럼|그러면|자|아|오|와|님|봇님|수|있나요|있어요|있어|있을까요|있니|있을까|좋겠다|좋겠어|좋겠어요|좋겠습니다|고맙겠습니다|감사하겠습니다|다시|또|다른|다른거|아무|아무거나|뭐|뭐든|돼|돼요|되나요|될까요|받아|받아요|나와|나와요|[\u110f\u1112\u1172\u116e\u110b\u1100]+)$/,
+    /^(?:만약|만약에|만일|어치(?:만|를|씩)?|씩|치|좀|조금|조금만|약간|살짝|코인|코인을|토큰|종목|etf[를을은는도]|지금|바로|당장|그냥|일단|오늘|제발|빨리|얼른|어서|부탁|부탁해|부탁해요|부탁드려요|부탁드립니다|해|해줘|해줘요|해주세요|해줄래|해줄래요|해라|하자|할게|할게요|할래|할래요|합니다|하고|하기|하는|싶어|싶다|싶어요|싶은데|싶은데요|싶습니다|줘|줘요|주세요|줄래|줄래요|주라|주실래요|내|제|내가|제가|나|나는|저|저는|나의|저의|네|넵|예|응|어|음|야|봇|봇아|저기|저기요|혹시|한번|한번만|한|번|만큼|정도|정도만|쯤|더|가진|가진거|가진것|가지고|가지고있는|있는|보유|보유한|보유중인|갖고|거|것|걸|그거|이거|걸로|으로|로|을|를|은|는|이|가|도|만|의|에|에서|주문|주문해|주문해줘|주문할게|넣어줘|거래|거래해줘|시장가|시장가로|현재가|현재가로|현재|안녕|안녕하세요|고마워|감사|감사합니다|고고|돈|불|설정|설정해|설정해줘|맞춰|맞춰줘|걸어|걸어줘|켜|켜줘|가격에|시세로|그리고|나머지|나머지는|남은|산|샀던|모은|들고|들고있는|이제|그럼|그러면|자|아|오|와|님|봇님|수|있나요|있어요|있어|있을까요|있니|있을까|좋겠다|좋겠어|좋겠어요|좋겠습니다|고맙겠습니다|감사하겠습니다|다시|또|다른|다른거|아무|아무거나|뭐|뭐든|돼|돼요|되나요|될까요|받아|받아요|나와|나와요|[\u110f\u1112\u1172\u116e\u110b\u1100]+)$/,
   ],
 ];
 
@@ -358,11 +359,11 @@ const HANGUL = /[가-힣]/;
 
 /** Reads sentences about the coins of one network. */
 export function reader(chain: ChainSettings) {
-  function coinIn(w: string): Part | undefined {
+  function coinIn(w: string, find = findToken): Part | undefined {
     const bare = w.replace(/^[$#](?=\D)/, '');
     const root = bare.replace(PARTICLE, '');
     for (const name of [w, bare, root, root.replace(/(?:코인|토큰|주식)$/u, '')]) {
-      const token = findToken(chain, name);
+      const token = find(chain, name);
       if (token) return { is: 'coin', token };
     }
     return undefined;
@@ -451,7 +452,10 @@ export function reader(chain: ChainSettings) {
       found.push(...(meaning(w) ?? apart(w, tried) ?? [{ is: 'odd' as const, text: w }]).map((p) => ({ p, from: i, to: i })));
       i++;
     }
-    return { parts: withTimes(corrected(found)), broken };
+    // A word that was not understood may be a coin that has come to the list since this version was made. Where another one is named for certain it is taken for none: "how much does PEPE cost".
+    const isCertain = found.some(({ p }) => p.is === 'coin' && p.token.symbol !== CASH_SYMBOL);
+    const all = isCertain ? found : found.map((x) => (x.p.is === 'odd' ? { ...x, p: coinIn(x.p.text, findNewToken) ?? x.p } : x));
+    return { parts: withTimes(corrected(all)), broken };
   };
 }
 

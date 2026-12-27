@@ -43,6 +43,10 @@ describe('a question', () => {
   it.each<[Topic, string[]]>([
     ['what', ['is this a demo?', 'is it live', 'hackathon?', 'who is the team', 'roadmap', 'how does anoma work', '데모야?', '개발자 누구야', 'what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
     ['private', ['zk?', 'is it zero knowledge', 'are my trades public', 'do you log my ip', '영지식이야?', '내 정보 보여?', '내 거래 숨겨졌어?', 'is it really private?', 'can binance see my trades', 'can others see that I bought PEPE?', 'does the tax office know', 'is this traceable', '진짜 익명이야?', '남들이 내 거래 볼 수 있어?', '페페 산 거 남이 볼 수 있어?', '추적당해?', '내 주소 보여?']],
+    ['others', [
+      'what are others buying', 'what do whales buy?', 'what is everyone trading right now', 'copy trade', 'copy trading', 'can I copy a whale', 'follow smart money', 'can others copy my trades?', 'most traded coins', 'top held tokens',
+      '남들은 뭐 사', '남들은 요즘 뭐 사?', '다들 뭘 샀어', '고래는 뭐 사?', '고래 따라 사고 싶어', '남들 따라 살래', '남이 내 거래 따라 할 수 있어?', '카피 트레이딩 돼?', '뭐가 많이 거래돼', '제일 많이 산 코인', '가장 많이 거래된 코인',
+    ]],
     ['connect', ['bsc?', 'connect wallet', 'how do i connect my wallet?', 'metamask', 'can I pay with a card', 'can i send from binance', 'can i buy with my credit card', '지갑 연결해줘', '지갑 연결 어떻게 해', '메타마스크 돼?', '카드로 살 수 있어?', '원화로 살 수 있어?', '업비트에서 보내도 돼?', '바이낸스에서 보내면 돼?', '계좌이체 돼?']],
     ['none', ['do you have a token', '너네 토큰 있어?', 'leverage?', 'buy 10 pepe with leverage', 'short pepe 10', 'long bnb', 'futures', 'any airdrop?', 'referral', '레버리지 돼?', '페페 레버리지로 사줘', '공매도', '선물 거래 돼?', '페페 숏', '에어드랍 있어?', '추천인 코드', '친구 초대', '스테이킹']],
     ['safe', ['what if you run away', '너네 튀면 어떡해', 'is it safe?', 'got scammed', 'can you steal my money', 'Can you spend my money?', 'is this a scam', 'what if your server gets hacked', 'who holds my keys', 'should I use a lot of money', '안전해?', '사기 아니야?', '봇이 내 돈 가져갈 수 있어?', '해킹당하면 어떻게 돼', '열쇠는 어디 있어']],
@@ -56,6 +60,18 @@ describe('a question', () => {
     ['advice', ['what’s hot', 'what is pumping', 'popular coins', '요즘 핫한 코인', '제일 많이 오른 코인 뭐야', '뭐가 제일 잘 나가', '오늘 장 어때', 'how is the market', 'when moon', '100배 갈 코인', 'what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
     ['history', ['my last trade', '마지막 거래', 'history', 'my trades', 'where can I see my trades', 'taxes', '거래내역', '내 거래 보여줘', '세금 신고 어떻게 해']],
   ])('about "%s" is known in many words', (topic, texts) => all(`about ${topic}`, texts));
+
+  it('about others takes no order for one, and no question about who sees what', () => {
+    for (const [text, means] of [
+      ['페페 너무 많이 산 거 같아 절반 팔아줘', 'sure? sell'],
+      ['요즘 사람들이 페페 많이 사는 거 같던데 10달러만 사줘', 'sure? buy PEPE 10'],
+      ['what do others see when I buy PEPE', 'about private'],
+      ['what do people see if I sell half my PEPE', 'about private'],
+      ['can others see what I buy', 'about private'],
+    ] as const) expect(read(text).replace(/ \(.*$/, ''), text).toBe(means);
+    // What somebody has bought most is a matter of their own, and an address is no trade that one could follow.
+    for (const text of ['내가 제일 많이 산 코인 뭐야', 'copy my wallet address', 'copy wallet address', 'copy the trade hash', '제일 많이 산 거 팔아줘', 'sell my most traded coin']) expect(read(text), text).not.toBe('about others');
+  });
 
   it('is known in the words of the buttons, of the answers’ own headings and of the web page', () => {
     for (const lang of ['en', 'ko'] as const) {
@@ -87,7 +103,7 @@ describe('a question', () => {
     all('eye', ['prove it', '증거 있어?', 'am I hidden?', 'how private am I', 'who can see my trades']);
     all('forget', ['계좌 지우고 싶어', '탈퇴하고 싶어', '데이터 지우면 돈은?', 'I want to delete my account', 'stop watching me', 'how do I delete my data?', '계정 삭제', '내 계좌 지워줘']);
     all('rules', ['how much can I spend per day', '하루에 얼마까지 살 수 있어', '한 번에 얼마까지 돼', '한도 있어?', 'max per day 500', 'tp 50% sl 10%', 'sl 5', 'how do I change my limits']);
-    all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어']);
+    all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어', 'new coins', "what's new", 'any new listings', 'newest coins', '새 코인', '신규 코인', '새로 나온 코인', '갓 나온 코인 있어?', '새로 상장된 코인 뭐야']);
     all('help', ['support', 'I need help', 'can you help me', '고객센터', '도와줘요']);
     all('questions', ['questions', 'FAQ', 'I have a question', 'can I ask you something?', 'what can I ask you?', '질문', '질문 있어요', '질문이요!', '뭐 물어봐도 돼?', '물어볼 게 있어요', '궁금한 게 있어요', '자주 묻는 질문']);
     // Where the way to an account of one's own stands.
@@ -117,6 +133,11 @@ describe('a question', () => {
     }
     all('sure? buy PEPE 10 (privately)', ['can you buy 10 pepe privately?', 'could you please buy 10 pepe privately']);
     all('pick buy PEPE', ['can you use my usdt to buy pepe']);
+    // None of these asks what others do.
+    all('buy PEPE 10', ['buy 10 usdt of pepe', '페페 10달러 사줘']);
+    expect(['sell all my pepe', '페페 다 팔아줘'].map((x) => parseIntent(chain, x).kind)).toEqual(['sell', 'sell']);
+    for (const text of ['copy my address', 'follow the price of pepe', 'the people at anoma', '페페 많이 사줘', '남은 페페 다 팔아줘', '남은 돈 얼마야', '가격 따라 사줘', '다른 코인 사고 싶어', '많이 올랐어?', 'what is the most I can buy'])
+      expect(read(text), text).not.toBe('about others');
     all('coin PEPE', ['can you move my usdt to pepe']);
     expect(read('buy 10 pepe with no fee')).toMatch(/^sure\? buy PEPE 10/);
   });
@@ -296,6 +317,22 @@ describe('the answers', () => {
       }
   });
 
+  it('about what others buy hold the sum of it, for that is all there is to see: the largest first, and no cash', async () => {
+    const there = { USDT: 1831, USDC: 1446, PEPE: 25_524_000, WBNB: 0.01, XAUM: 2, TSLAB: 0.5, NVDAB: 1, AAPLB: 0.001, FLOKI: 0, NOBODY: 5 };
+    const { say, press } = await talk({ crowd: { marks: [{ at: 1, total: 5 }, { at: 2, total: 9, there }] } });
+    const text = said(await say('what are others buying?'));
+    const lines = text.split('\n').slice(4);
+    expect(lines[0]).toBe('All that anyone can count is the total. In AnomaPay lie right now:');
+    expect(lines.slice(1, 6).map((l) => /^\S+ (.+?):? /.exec(l)?.[1])).toHaveLength(5);
+    expect(lines.at(-1)).toBe('and 1 more');
+    expect(text).not.toMatch(/USDC|USDT:|FLOKI|NOBODY/);
+    const worth = lines.slice(1, 6).map((l) => Number(/: ([\d,.]+) USDT$/.exec(l)![1].replaceAll(',', '')));
+    expect(worth).toEqual([...worth].sort((a, b) => b - a));
+    expect(said(await press('ask:others'))).toBe(text);
+    // Nobody has counted: then nothing is said about it.
+    expect(said(await (await talk()).say('copy trading'))).toBe('What do others buy?\n\nThe public record does not say who buys what. So you cannot copy anybody here, and nobody can copy you.');
+  });
+
   it('go to the same place typed or pressed, also before there is an account', async () => {
     const { say, press } = await talk({ practice: false });
     for (const [text, topic] of [['fees?', 'cost'], ['can you steal my money', 'safe'], ['what if I lose my phone', 'words']] as const) expect(said(await say(text)), text).toBe(said(await press(`ask:${topic}`)));
@@ -376,8 +413,8 @@ describe('a word that nobody knows', () => {
     expect([said(plain), keys(plain)]).toEqual(['0x1111…1111 is not the address of a coin on AnomaPay’s list, so there is nothing to trade there.', ['tokens', 'menu']]);
     const { say } = await talk({ mode: 'live', appUrl: 'https://bot.example' });
     const reply = await say(STRANGER);
-    expect(said(reply)).toContain('open “Send” in your wallet and paste it');
-    expect(keys(reply)).toEqual(['tokens', 'wd', 'menu']);
+    expect(said(reply)).toContain('open “Send” in the app and paste it');
+    expect(keys(reply)).toEqual(['tokens', `want:0x${'1'.repeat(40)}`, 'wd', 'menu']);
   });
 });
 

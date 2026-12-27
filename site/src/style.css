@@ -125,7 +125,9 @@ h2 + .lead { margin-top: 22px; }
 .out { display: flex; flex-direction: column; padding: 0 44px 0 var(--side); }
 .say-it { container-type: inline-size; padding-top: clamp(12px, 4.2svh, 52px); }
 /* What this is, and in a second paragraph how. */
-.say-it .lead { max-width: 40em; margin: 4px 0 24px; font-size: clamp(1rem, 2.38cqi, 1.1765rem); color: var(--grey); }
+.say-it .lead { max-width: 40em; margin: 4px 0 24px; font-size: clamp(1rem, 2.38cqi, 1.1765rem); color: var(--grey); text-wrap: balance; }
+/* Each sentence begins on a line of its own: one that ends with the first word of the next reads badly in a text of two lines. */
+.say-it .lead > span { display: inline-block; }
 .say-it .what { margin: 20px 0 4px; font-weight: 700; color: var(--ink); text-wrap: balance; }
 .what button { display: inline-flex; align-items: center; margin: -12px -6px -12px 0; padding: 12px 6px 12px 0; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; white-space: nowrap; }
 .begin { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
@@ -357,7 +359,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .place > *, .room > * { grid-area: 1 / 1; min-width: 0; }
 .room { visibility: hidden; }
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.verdict .level { font-size: 2.1176rem; line-height: var(--head); margin: 2px 0 8px; }
+.verdict .level { font-size: 2.1176rem; line-height: var(--head); margin: 2px 0 8px; text-wrap: balance; }
 /* It keeps its place at the foot of the card, whatever the text above it takes. */
 .how-well { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .how-well small { font-size: .8235rem; font-weight: 700; white-space: nowrap; }
@@ -394,6 +396,8 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 /* The last one is black by day as well, and so is what lies around it. */
 .pieces li:last-child picture { background: var(--black); }
 /* What has to be known before the first of them. */
+/* Two sentences, each on lines of its own. */
+.care > span > span { display: inline-block; }
 .care { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding: 14px 20px; border-radius: var(--r-card); background: var(--warn-soft); font-weight: 700; text-wrap: balance; }
 
 /* ---------- who sees and who can do what ---------- */
@@ -409,6 +413,8 @@ th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflo
 tr > :first-child { padding-left: 26px; }
 tbody tr > * { border-top: 1px solid var(--line); }
 thead th { padding-block: 18px 12px; font-size: .8235rem; font-weight: 700; color: var(--grey); }
+/* What this column says is as long as in the others, and its head is short. */
+thead tr > :nth-child(3) { width: 19%; }
 tbody th { font-size: 1.1765rem; font-weight: 900; letter-spacing: -.02em; }
 tr > :first-child small { display: none; }
 td:last-child { font-weight: 700; white-space: nowrap; }
@@ -468,7 +474,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 /* A question, and its answer below it as soon as somebody wants it. */
 .asked { border-top: 1px solid var(--panel-2); }
 .who .asked { border-bottom: 1px solid var(--panel-2); }
-.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
+.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; padding-block: 14px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
 .else + .else { border-top: 0; }
 .asked summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; cursor: pointer; list-style: none; }
 .asked summary::-webkit-details-marker { display: none; }
@@ -492,7 +498,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 .last .paper small { display: none; }
 .fine { display: flex; justify-content: space-between; align-items: end; gap: 20px 48px; padding-top: 18px; border-top: 1px solid var(--panel-2); color: var(--grey); }
 .fine p { max-width: 62em; }
-.fine p + p { display: flex; gap: 20px; white-space: nowrap; }
+.fine p + p { display: flex; gap: 0 20px; white-space: nowrap; }
 .fine a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink); }
 
 /* ---------- lower: a laptop with the bars of its browser ---------- */
@@ -625,7 +631,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   tr > :last-child { padding: 17px 18px 15px 6px; text-align: right; white-space: normal; }
   tr > * { vertical-align: top; }
   thead tr > * { padding-block: 14px 8px !important; }
-  td .mine { margin: -.1em -.4em 0 0; text-wrap: balance; }
+  /* On two lines it is no wider than its longer word: the lime ends where the words do. */
+  td .mine { width: min-content; margin: -.1em -.4em 0 0; }
 }
 @container page (width <= 35.3em) {
   #page > * { --edge: max(20px, var(--camera)); }
@@ -638,6 +645,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .begin { display: contents; }
   .say-it .sametrade { margin-bottom: 18px; }
   .say-it .lead { order: 1; margin: 20px 0 12px; font-size: 1.0588rem; }
+  .say-it .lead > span { display: inline; }
   .say-it .what { order: 0; margin: 12px 0 0; }
   .say-it .note { order: 2; flex: none; }
   /* The part they lead to first is right below. */

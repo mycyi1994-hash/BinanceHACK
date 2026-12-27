@@ -3,7 +3,7 @@
   { "id": "anyone", "say": "Anyone can look that address up, and see all that lies there.", "ko": "그 주소는 누구나 찾아볼 수 있고, 거기 있는 것이 전부 나옵니다." },
   { "id": "copy", "say": "And bots can copy every trade you make.", "ko": "봇이 내 거래를 그대로 따라 살 수도 있습니다." },
   { "id": "glass", "say": "AnomaEASY puts you behind black glass. Everyone sees the trade. Not who made it.", "ko": "AnomaEASY는 그 자리를 검은 유리로 가립니다. 거래는 누구나 봅니다. 누가 했는지는 못 봅니다." },
-  { "id": "what", "say": "A Telegram bot on BNB Chain. AnomaPay takes your address off the trade. Time and amount stay. The bot tells you when those give you away.", "ko": "BNB Chain에서 거래하는 텔레그램 봇입니다. 지갑 주소는 AnomaPay가 지웁니다. 시각과 금액은 남습니다. 그것으로 들킬 때는 봇이 말해 줍니다." },
+  { "id": "what", "say": "A Telegram bot on BNB Chain. AnomaPay takes your address off the trade. Time and amount stay. The bot tells you when those give you away.", "ko": "BNB Chain에서 거래하는 텔레그램 봇입니다. 지갑 주소는 AnomaPay가 지웁니다. 시각과 금액은 남습니다. 그것으로 누군지 짐작할 수 있으면 봇이 말해 줍니다." },
   { "id": "open", "say": "An account takes one tap. The key that moves your money is made on your phone, and it stays there.", "ko": "계좌는 한 번 눌러서 만듭니다. 돈을 움직이는 열쇠는 내 폰에서 만들어지고, 폰을 떠나지 않습니다." },
   { "id": "deposit", "say": "Put in USDT. This step is public, and the app says so.", "ko": "USDT를 넣습니다. 이 단계는 남에게 보이고, 앱도 그렇게 알려 줍니다." },
   { "id": "write", "say": "Then just write what you want. Pepe, Tesla, even gold.", "ko": "이제 원하는 것을 그냥 쓰면 됩니다. 페페, 테슬라, 금까지." },

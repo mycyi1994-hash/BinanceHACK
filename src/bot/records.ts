@@ -30,6 +30,20 @@ export interface Account {
 /** All the ordinary addresses that belong to this account. */
 export const addressesOf = ({ depositAddress, older = [] }: Kept<Account>): string[] => [depositAddress, ...older];
 
+/** So many deposit addresses besides the one in use are looked after for one account. */
+export const MOST_OLDER = 20;
+/** What the bot has seen at a person's deposit addresses. */
+export interface Lying {
+  /** All that the bot looks after. */
+  known: string[];
+  /** Those that the last look has read. One that was made a moment ago is not among them yet. */
+  seen: string[];
+  /** Those at which more than dust lies. */
+  holding: string[];
+  /** How long ago the last look was (milliseconds). Nothing: there was none yet. */
+  ago?: number;
+}
+
 /** An order can be approved for this long: enough to open the phone, wait for the price and read it. The price is looked up anew then. */
 export const ORDER_LIFETIME_MS = 10 * 60_000;
 
@@ -103,6 +117,16 @@ export interface Unsaid {
 }
 
 /** For the real account: cash and holdings as the bot last saw them on the chain. */
+/** A coin that AnomaPay does not trade and that somebody wants to hear of once it does. See wanted.ts. */
+export interface Wanted {
+  /** Short, because it travels in a button. */
+  id: string;
+  /** Its name or its contract. Nothing: whichever coin comes next. */
+  word: string;
+  /** Of those who wait for any: the coins that are no news to them. */
+  known?: readonly string[];
+}
+
 export interface UserData extends MoneyData {
   id: number;
   account?: Account;
@@ -121,6 +145,7 @@ export interface UserData extends MoneyData {
   /** An account was looked after here, and the person ended that. Whichever comes next is not the first one. */
   hadAccount?: boolean;
   alerts?: readonly PriceAlert[];
+  wanted?: readonly Wanted[];
   plans?: readonly Plan[];
   /** The person asked to be told once enough others have put money into AnomaPay after them. A number: there are enough, and from this time on it may be said. */
   waitForCrowd?: true | number;

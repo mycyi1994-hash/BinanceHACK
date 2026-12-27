@@ -59,6 +59,7 @@ export type Press =
   | { kind: 'alertBy'; symbol: string; pct: number }
   | { kind: 'alertAt'; symbol: string; price: number; then?: Later }
   | { kind: 'dropAlert' | 'planNow' | 'skipPlan' | 'dropPlan' | 'stopPlan'; id: string }
+  | { kind: 'want'; word?: string }
   | { kind: 'buy' | 'sell'; symbol?: string }
   | { kind: 'buyFor'; symbol: string; spend: string; practice: boolean }
   | { kind: 'sellShare'; symbol: string; share: number; practice: boolean }
@@ -114,7 +115,10 @@ export const press = {
   alertFor: (symbol: string) => `alert:c:${symbol}`,
   alertBy: (symbol: string, pct: number) => `alert:p:${symbol}:${pct}`,
   alertAt: (symbol: string, price: number, then?: Later) => `alert:x:${symbol}:${short(price)}${then ? `:${wishOf(then)}` : ''}`,
+  /** Out of the list of alerts: a price, or a coin that somebody waits for. */
   dropAlert: (id: string) => `alert:del:${id}`,
+  /** To hear of a coin once AnomaPay trades it. `word`: its name or its contract. Nothing: whichever comes next. */
+  want: (word?: string) => (word ? `want:${word}` : 'want'),
   buy: (symbol?: string) => (symbol ? `buy:c:${symbol}` : 'buy'),
   sell: (symbol?: string) => (symbol ? `sell:c:${symbol}` : 'sell'),
   buyFor: (symbol: string, spend: string | number, practice: boolean) => `buy:a:${symbol}:${spend}:${markOf(practice)}`,
@@ -176,6 +180,8 @@ export function readPress(data: string): Press | undefined {
       if (a === 'p' && Number(c) && Number.isFinite(Number(c))) return { kind: 'alertBy', symbol: b, pct: Number(c) };
       if (a === 'x' && some(c)) return { kind: 'alertAt', symbol: b, price: Number(c), ...(laterOf(d) && { then: laterOf(d) }) };
       return a === 'del' ? { kind: 'dropAlert', id: b } : undefined;
+    case 'want':
+      return { kind: 'want', ...(a && { word: a }) };
     case 'buy':
       if (!a || (a === 'c' && b)) return { kind: 'buy', ...(b && { symbol: b }) };
       return a === 'a' && b && c && some(c) && real !== undefined ? { kind: 'buyFor', symbol: b, spend: c, practice: real } : undefined;

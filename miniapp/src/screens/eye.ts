@@ -8,7 +8,7 @@ import { EXAMPLE_ADDRESS, held, shortAddress } from '../../../src/core/format';
 import { type Clue, FEW, type Level, ROUND_AMOUNTS, SOON } from '../../../src/core/hiding';
 import { foundIn } from '../../../src/core/outside';
 import { toJoin } from '../../../src/core/practice';
-import { SHARED, cap } from '../../../src/core/shared-words';
+import { SHARED, cap, saidOf } from '../../../src/core/shared-words';
 import { type Better, type Circumstances, type Found, type Link, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, lastTrade, nextOf, placesOf, reachOf } from '../../../src/core/trail';
 import { arrived, arrivedAt } from '../arrivals';
 import { type Look, lastLook, sourcesOf } from '../balance-now';
@@ -25,7 +25,7 @@ import { type Balances, isUnsettled } from '../purse';
 import { state, t } from '../state';
 import { withBot } from '../telegram';
 import { raw } from '../trouble';
-import { bar, coin, disc, esc, flat, group, icon, kv, label, leg, open, pill, sentences, wait, whenOf } from '../ui';
+import { bar, coin, disc, esc, flat, group, icon, kv, label, leg, note, open, pill, sentences, wait, whenOf } from '../ui';
 import { about, didOf } from './records';
 
 /** What an ordinary bot would have shown, as long as there is nothing of one's own to show: so much, in so many coins. */
@@ -135,9 +135,10 @@ function wayBack({ asked, about, way }: Verdict): string {
 
 /** The answer itself, and the picture of it. */
 function judged(verdict: Verdict): string {
-  const { level } = verdict;
+  const { level, uncounted } = verdict;
   const crowd = crowdBehind(verdict);
-  return `<p class="level" data-level="${level}">${SHARED[state.lang].eye.level[level]}</p>${crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd, verdict.asked.kind === 'out')}`;
+  // Where nobody could count the others, bars would say more than is known.
+  return `<p class="level" data-level="${level}">${SHARED[state.lang].eye.level[saidOf(verdict)]}</p>${uncounted ? '' : crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd, verdict.asked.kind === 'out')}`;
 }
 
 const FOUR_WEEKS_MS = 28 * 86_400_000;
@@ -183,7 +184,7 @@ function trace(s: PublicStep, ordinary: boolean, clue?: Link): string {
   const said = (x?: Leg) => (x ? inRecord(x) : '?');
   const [paid, got] = [said(s.paid), said(s.got)];
   const own = () => open(shortAddress(addressOf(!!state.practice)));
-  if (s.kind === 'trade') return line(disc(coin(about(s))), `${paid} → ${got}`, whenOf(s.at), [s.withFee ? cap(t().records.withFee) : '', `<span class="who">${p.trader} ${ordinary ? own() : bar(5)}</span>`], clue);
+  if (s.kind === 'trade') return line(disc(coin(about(s))), `${paid} →\u00a0${got}`, whenOf(s.at), [s.withFee ? cap(t().records.withFee) : '', `<span class="who">${p.trader} ${ordinary ? own() : bar(5)}</span>`], clue);
   const came = s.kind === 'in';
   const address = addressIn(s);
   const who = ordinary ? `${came ? p.to : p.from} ${own()}` : address ? `${came ? p.from : p.to} ${open(address)}` : state.practice ? '' : onlyIf(s);
@@ -273,7 +274,7 @@ function answer(v: Verdict, f: Findings, about: Step): string {
   // It may change with the count. As long as that is on its way, nothing is said.
   if (f.marks === undefined) return `<div class="row look told" aria-busy="true">${meter()}<span><b>${wait(8)}</b><small>${wait(6)}</small></span></div>`;
   const clue = v.clues.get(about);
-  return `<button class="row look told" data-do="answer">${meter(v.level)}<span><b data-level="${v.level}">${say.head[v.level]}</b>${clue ? `<small>${cap(say.clue(clue))}</small>` : ''}</span>${icon('chev', 18)}</button>`;
+  return `<button class="row look told" data-do="answer">${meter(v.uncounted ? undefined : v.level)}<span><b data-level="${v.level}">${say.head[saidOf(v)]}</b>${clue ? `<small>${cap(say.clue(clue))}</small>` : ''}</span>${icon('chev', 18)}</button>`;
 }
 
 /** Everything there is to say about the last trade or payment. */
@@ -325,7 +326,7 @@ function standing(a: Account, marks: Mark[] | undefined, later = ''): string {
   const places = placesNow(a, marks);
   if (!places.length) return '';
   // Nobody has counted the others for this person, and only their number could tell. A press does it. Empty columns would look like "not hidden at all".
-  if (!marks && !later && places[0]!.level !== 'easy') return card(`<b>${w.countThem}</b>${icon('chev', 18)}`, ' unasked');
+  if (!marks && !later && places[0]!.level !== 'easy') return card(`${icon('blind')}<b>${w.countThem}</b>${icon('chev', 18)}`, ' unasked');
   const { hard, possible } = reachOf(places);
   const level = hard ? 'hard' : possible ? 'possible' : 'easy';
   const next = nextOf(places);
@@ -336,7 +337,7 @@ function standing(a: Account, marks: Mark[] | undefined, later = ''): string {
 /** `marks`: missing when nobody has counted the others yet. Without an account to look at, it is still being read. Without cash there is nothing to buy with. */
 export function standingNow(l?: Look, marks?: Mark[]): string {
   // Without a bot and with real money nobody has counted, so it will be a question, and nothing is to jump when it comes.
-  if (!l) return (withBot || state.practice ? card(`<span class="name">${wait(7)}</span>${icon('chev', 18)}<b>${wait(9)}</b><span class="sums">${'<span><i></i>&nbsp;</span>'.repeat(5)}</span>`) : card(`<b>${wait(12)}</b>${icon('chev', 18)}`, ' ask')).replace('<button ', '<button disabled ');
+  if (!l) return (withBot || state.practice ? card(`<span class="name">${wait(7)}</span>${icon('chev', 18)}<b>${wait(9)}</b><span class="sums">${'<span><i></i>&nbsp;</span>'.repeat(5)}</span>`) : card(`${icon('blind')}<b>${wait(12)}</b>${icon('chev', 18)}`, ' unasked')).replace('<button ', '<button disabled ');
   const a = accountOf(l.seen);
   return a.cash < 1 ? '' : standing(a, marks);
 }
@@ -350,8 +351,8 @@ function withStep(came: Step): Account {
   return a.past.some((s) => s.hash === came.hash) ? a : { ...a, past: [...a.past, came], cash: a.cash + (came.got?.symbol === CASH_SYMBOL ? came.got.amount : 0) };
 }
 
-/** Everything there is to say about that. `better`: what can be done to be hidden better, while that helps. */
-export function standSheet(a: Account, f: Findings, better?: { text: string; act: () => unknown }): void {
+/** Everything there is to say about that. `better`: what can be done to be hidden better, while that helps, or that it is done already. */
+export function standSheet(a: Account, f: Findings, better?: { text: string; act?: () => unknown }): void {
   const marks = f.marks ?? undefined;
   const places = placesNow(a, marks);
   const v = assess(inPublic(a.past), now(), { ...around(a, marks), plan: { kind: 'trade' } });
@@ -369,14 +370,14 @@ export function standSheet(a: Account, f: Findings, better?: { text: string; act
   const when = days === undefined ? '' : `<b>${(days > FORESEEN ? w.longFor : w.hiddenIn)(`${next} ${CASH_SYMBOL}`, SHARED[state.lang].span(days))}</b> ${w.once}`;
   const page = sheet(
     `<h2>${w.countThem}</h2><p class="level" data-level="${reach.hard ? 'hard' : reach.possible ? 'possible' : 'easy'}">${head}</p>${rest && `<p>${rest}</p>`}${v.others === undefined ? '' : `${chartOf(places, true)}<p class="tiny sub">${[w.columns(FEW), v.joined ? w.pretended : '', v.partly ? say.partly : '', like ? say.asPut(like.amount) : ''].filter(Boolean).join(' ')}</p>`}
-    ${[why, when, onlyTheExchange(v)].filter(Boolean).map((x) => `<p>${x}</p>`).join('')}${inTheEnd()}${better ? `<div class="foot">${pill('better', better.text)}</div>` : ''}`,
+    ${[why, when, onlyTheExchange(v)].filter(Boolean).map((x) => `<p>${x}</p>`).join('')}${inTheEnd()}${!better ? '' : `<div class="foot stick">${better.act ? pill('better', better.text) : `<div class="notices">${note('bell', better.text, { sub: w.waitsSub })}</div>`}</div>`}`,
     w.countThem,
   );
   page.acts({ counted: () => countedSheet(f, inPublic(a.past)), tips: tipsSheet });
-  if (better)
+  if (better?.act)
     page.on('better', () => {
       page.close();
-      return better.act();
+      return better.act!();
     });
 }
 /** The same for the account as it stands on the home screen. */
@@ -412,7 +413,7 @@ export interface Foresight {
 export function foretell(bal: Balances, plan: Pick<Step, 'kind' | 'paid' | 'got' | 'pieces'>, practice: boolean, counted: { marks?: Mark[] } | undefined): Foresight | undefined {
   const [a, marks] = [{ ...accountOf(bal), practice }, counted?.marks];
   const verdict = assess(inPublic(a.past), now(), { ...around(a, marks), plan })!;
-  const { level, way, twin, unsure, since, joined } = verdict;
+  const { level, way, twin, unsure, since, joined, uncounted } = verdict;
   if ((!way.length && !twin) || (!counted && !isCertain(verdict))) return undefined;
   const say = SHARED[state.lang].eye;
   const unreal = practice ? say.unreal(verdict) : '';
@@ -422,11 +423,11 @@ export function foretell(bal: Balances, plan: Pick<Step, 'kind' | 'paid' | 'got'
   const canWait = withBot && botWatches() && !state.me?.waiting;
   const [head, why] = say.short(verdict);
   return {
-    html: `<button class="short" data-do="explain">${way.length ? meter(level) : ''}<span>${unreal && `<small>${unreal}</small>`}<b data-level="${level}">${way.length && !unreal ? say.still[level] : head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
+    html: `<button class="short" data-do="explain">${way.length && !uncounted ? meter(level) : ''}<span>${unreal && `<small>${unreal}</small>`}<b data-level="${level}">${way.length && !unreal ? say.still[saidOf(verdict)] : head}</b>${why && `<small>${why}</small>`}</span>${icon('chev', 18)}</button>`,
     // With pretend money nobody has to wait: others come at a press, as long as that changes something.
     better: { less: better.less, wait: better.wait && (practice ? join !== undefined : canWait) },
     join,
-    found: way.length ? { level, unsure, since, joined } : undefined,
+    found: way.length ? { level, unsure, since, joined, uncounted } : undefined,
     explain: () => {
       const w = t().eye;
       // A number that stands in two records is worth a word, even if it leads to nobody yet.

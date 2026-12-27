@@ -39,9 +39,9 @@ export type Icon = keyof typeof PATHS;
 
 /** Korean words of one syllable that lean on the one before them, as in "할 수", "본 것", "산 뒤에". All others go with the next, unless that is a number: "한 번", "안 됩니다", "더 보기". Before a number only "만 18세" does. */
 const LEANS = /^(?:수(?:는|도|만)?|때(?:는|도|만|마다|까지)?|뒤(?:에|로)?|번(?:에|만|째)?|데|지|중|것\S*)[.,]?$/;
-const together = (a: string, b: string): boolean => LEANS.test(b) || (/24개$/.test(a) && b.startsWith('단어')) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !LEANS.test(a) && (a === '만' || !/^\d/.test(b))) || (/\d$/.test(a) && /^\p{L}/u.test(b));
+const together = (a: string, b: string): boolean => LEANS.test(b) || (/24개$/.test(a) && b.startsWith('단어')) || (/BNB$/.test(a) && b.startsWith('Chain')) || (/^[“‘(]?\p{Script=Hangul}$/u.test(a) && !LEANS.test(a) && (a === '만' || !/^\d/.test(b))) || (/\d$/.test(a) && /^\p{L}/u.test(b));
 /** So wide a group may get, as a multiple of the size of its letters. More would not fit on the line of somebody who has made the text as large as it gets. */
-const WIDEST = 7;
+const WIDEST = 7.2;
 const widthOf = (text: string): number => [...text].reduce((n, c) => n + (/\p{Script=Hangul}/u.test(c) ? 0.87 : /\p{Lu}/u.test(c) ? 0.72 : /[\p{Ll}\d]/u.test(c) ? 0.63 : 0.3), 0);
 /** `goesOn`: the text begins with the rest of a word, as after "<b>승인</b>". */
 function held(text: string, goesOn: boolean): string {

@@ -1,9 +1,9 @@
 // Questions, as people type them into a chat: "fees?", "is this official?", "수수료 얼마야".
 // intent.ts asks here only for sentences that are no order and name no screen, and for those that
-// name a trade without wanting one. No word that stands here changes what an order means.
+// name a trade without wanting one.
 import { listed } from './backup.js';
 
-export const TOPICS = ['what', 'instead', 'private', 'wait', 'connect', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'none', 'advice', 'history'] as const;
+export const TOPICS = ['what', 'instead', 'private', 'others', 'wait', 'connect', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'none', 'advice', 'history'] as const;
 export type Topic = (typeof TOPICS)[number];
 export const isTopic = (x: string | undefined): x is Topic => TOPICS.includes(x as Topic);
 
@@ -16,6 +16,12 @@ const CONNECT: [RegExp, RegExp] = [
 const NONE: [RegExp, RegExp] = [
   /\b(?:leverage\w*|margin|futures|perps?|perpetuals?|shorting|airdrops?|referrals?|refer a friend|invite (?:codes?|links?|friends?)|promo ?codes?|staking|apy|presale|not on offer|(?:have|has|is there|got) (?:a|an|your own|its own) (?:own )?(?:token|coin))\b|^(?:can i |i want to |let'?s )?(?:go )?(?:long|short) (?:on )?(?!time|ago|term|answer|version|story)\$?[a-z]/,
   /레버리지|마진 ?거래|선물(?! ?(?:하|줄|주|받|로))|공매도|숏(?=$| |치|잡|포지션)|롱(?=$| |치|잡|포지션)|에어 ?드[랍롭]|추천인|초대 ?(?:코드|링크)|친구 ?초대|레퍼럴|스테이킹|(?:자체|너네|니네) ?(?:토큰|코인)|안 ?되는 ?(?:것|거|기능)/,
+];
+
+/** What everybody else does, and whether one may do the same: "what are others buying", "고래 따라 사고 싶어". */
+const OTHERS: [RegExp, RegExp] = [
+  /\bcopy ?trad(?:e|es|er|ers|ing)\b|\b(?:copy|copies|copying|mirror|mirroring|follow|following) (?!(?:\w+ ){0,2}(?:address|account|order|hash|link|id)\b|my wallet\b)(?:(?:a|the|an?other|other|some|smart|big|my|someone'?s?|somebody'?s?|people'?s|what) )*(?:trad(?:e|es|er|ers|ing)|whales?|wallets?|people|others|money|influencers?|kols?|me)\b|\bwhat (?:are|do|did|is|have) (?:the )?(?:other(?:s| people| users| traders)?|people|whales?|every(?:one|body)|smart money|most (?:people|users|traders))\b(?!.*\b(?:see|sees|seeing|seen|know|knows|learn|find|tell|think|notice|read|say|view)\b).*\b(?:buy|buying|bought|sell|selling|sold|trad(?:e|es|ed|ing)|hold|holding)\b|\b(?:most|top|highest)[- ](?:traded|held|bought) (?:coins?|tokens?|stocks?)\b/,
+  /(?:^|\s)(?:남|남들|다른 ?(?:사람|이용자)(?:들)?|고래(?:들)?|다들|사람들)(?:은|는|이|가)? ?(?:지금 |요즘 |주로 |보통 )?(?:뭐|뭘|무엇|무슨|어떤|어느)\S* ?(?:\S+ )?(?:사(?:$|[?\s는나요고])|샀|산|거래|보유|갖|가지)|(?:남|남들|고래|지갑|거래|매매|트레이더|사람)\S* (?:\S+ )?따라 ?(?:사|살|하|할|해|거래|매매|투자)|카피 ?(?:트레이딩|트레이드|매매)|(?<!(?:^|\s)(?:내|제|나|저|너무)\S* (?:.* )?)(?:제일|가장|많이) ?(?:많이 )?(?:거래(?:되|돼|된|하)|산|사는|사고 ?있는|보유한|들고 ?있는)\S* ?(?:코인|종목|거|것|토큰|주식|$)/,
 ];
 
 /** What gives a question away, in English and in Korean. The first that fits counts: "I lost my phone, is my money safe?" is about the phone. */
@@ -90,10 +96,11 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
 const NO_ORDER: Array<[Topic | 'deposit', RegExp]> = [
   ...CONNECT.map((sign): [Topic, RegExp] => ['connect', sign]),
   ...NONE.map((sign): [Topic, RegExp] => ['none', sign]),
+  ...OTHERS.map((sign): [Topic, RegExp] => ['others', sign]),
   ['cost', /\bminimum (?:amount|trade|order|buy|purchase)\b|최소 ?(?:금액|주문|거래|얼마|몇)|얼마부터/],
   ['history', /\b(?:my|the) (?:last|recent|past|previous) trades?\b/],
   ['instead', /\banoma\w*\b.*\b(?:own (?:app|bot)|telegram bot)\b/],
-  ['deposit', /\b(?:which|what) (?:network|chain)\b|(?:어느|무슨|어떤) ?(?:네트워크|체인|망)|(?:돈|입금)\S* ?(?:들어왔|왔|됐|되었)(?!으|을)/],
+  ['deposit', /\b(?:which|what) (?:network|chain)\b|(?:어느|무슨|어떤) ?(?:네트워크|체인|망)|(?:돈|입금)\S* ?(?:들어왔|왔|됐|되었)(?!으|을)|들어온 ?(?:거|것|돈)(?! ?(?:사|팔))/],
   // The bot itself calls a trade "hard to link". LINK is a coin, too.
   ['wait', /\b(?:hard|hardly|easy|easily)\b.*\blink(?:ed)?\b(?!.*\b(?:me|my)\b)|\blucky guess\b|\bnarrow\w*\b/],
   ['private', /\blink(?:s|ed|ing)? (?:(?:this|that|it|my) (?:\w+ )?)?(?:to|with) (?:me|my)\b/],

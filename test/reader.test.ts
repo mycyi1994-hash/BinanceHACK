@@ -239,6 +239,31 @@ describe('sentences that are easy to misread', () => {
       ['when link hits 20 buy 10', 'when buy LINK ? 20'],
       ['buy 10 bnb at market if it drops to 800', 'when buy WBNB below 800'],
       ['buy link at 18 for 50', 'when buy LINK ? 18'],
+      // Two of them in one sentence: neither is dropped without a word.
+      ['sell half my pepe at 2x and the rest at 5x', '? one-step'],
+      ['sell half of pepe at 2x, rest at 3x', '? one-step'],
+      ['buy 10 pepe at 0.000008 and 10 at 0.000007', '? one-step'],
+      ['sell pepe at 0.00002 or 0.00003', '? one-step'],
+      ['sell all pepe if it falls 10% or rises 50%', '? one-step'],
+      ['페페 2배 되면 절반 팔고 5배 되면 나머지 팔아줘', '? one-step'],
+      ['페페 2배 되면 절반, 3배 되면 전부 팔아줘', '? one-step'],
+      ['페페 10% 내리면 팔고 50% 오르면 팔아줘', '? one-step'],
+      ['sell pepe if it hits 0.00002 or falls to 0.000005', '? one-step'],
+      ['sell pepe at +50% or -20%', '? one-step'],
+      ['sell pepe at 2x or -50%', '? one-step'],
+      ['sell bnb at $1000 or $1100', '? one-step'],
+      ['sell half my bnb at $1,000 and half at $1,100', '? one-step'],
+      ['buy $10 bnb at 800 or 700', '? one-step'],
+      ['sell half pepe now and the rest at 2x', '? one-step'],
+      ['sell half at 2x and the rest at 5x', '? one-step'],
+      ['비앤비 1000달러나 1100달러에 팔아줘', '? one-step'],
+      ['비앤비 1000 또는 1100에 팔아줘', '? one-step'],
+      ['비앤비 800에 10달러, 700에 20달러 사줘', '? one-step'],
+      ['페페 2배, 3배, 5배에 나눠서 팔아줘', '? one-step'],
+      ['페페 지금 절반 팔고 2배 되면 나머지 팔아줘', '? one-step'],
+      ['페페 절반은 지금 팔고 나머지는 2배 되면 팔아줘', '? one-step'],
+      ['페페 절반 팔고 2배 되면 전부 팔아줘', '? one-step'],
+      ['sell half my pepe and sell all at 2x', '? one-step'],
       ['buy bnb at 800', 'when buy WBNB ? 800'],
       ['limit buy 10 bnb at 800', 'when buy WBNB ? 800'],
       ['비앤비 800달러에 사줘', 'when buy WBNB ? 800'],
@@ -248,6 +273,75 @@ describe('sentences that are easy to misread', () => {
     ]);
     // "로" is what one pays with, not what the coin costs.
     expect(read('페페 10달러로 사줘')).toBe('buy PEPE 10');
+  });
+
+  it('takes one step for one, in however many words it is said, and what is kept for no second one', () => {
+    const later = (text: string) => {
+      const x = parseIntent(chain, text);
+      return x.kind === 'when' ? [x.side, x.token.symbol, x.price ?? `${x.pct}%`, x.when ?? '?', x.amount ?? x.share ?? 'open'].join(' ') : line(x);
+    };
+    for (const [text, means] of [
+      ['if bnb drops down to 800 buy $10', 'buy WBNB 800 below 10'],
+      ['buy $20 of pepe if it dips down 20%', 'buy PEPE 20% below 20'],
+      ['sell half my pepe if it pumps up 100%', 'sell PEPE 100% above 50'],
+      ['sell pepe if and when it doubles', 'sell PEPE 100% above open'],
+      ['sell all my bnb if it goes above 1000 or higher', 'sell WBNB 1000 above 100'],
+      ['when bnb hits 800, buy 10', 'buy WBNB 800 ? 10'],
+      ['buy $1,000 of bnb at 800', 'buy WBNB 800 ? 1000'],
+      ['sell half my pepe at 2x and keep the rest', 'sell PEPE 100% above open'],
+      ['sell half pepe at 2x and let the rest ride', 'sell PEPE 100% above 50'],
+      ['sell the rest of my pepe at 2x', 'sell PEPE 100% above open'],
+      ['페페 1000000 0.00002에 팔아줘', 'sell PEPE 0.00002 ? open'],
+      ['비앤비 0.5 1000 넘으면 팔아줘', 'sell WBNB 1000 above open'],
+      ['비앤비 800 되면, 10달러 사줘', 'buy WBNB 800 ? 10'],
+      ['페페 2배 되면 절반 팔고 나머지는 놔둬', 'sell PEPE 100% above 50'],
+      ['페페 절반 팔고 싶어 2배 되면 팔아줘', 'sell PEPE 100% above 50'],
+      // "만약" only announces what is waited for.
+      ['만약 페페가 10% 오르면 절반 팔아줘', 'sell PEPE 10% above 50'],
+      ['만약에 비앤비가 800까지 떨어지면 10달러 사줘', 'buy WBNB 800 below 10'],
+      ['페페 만약 10% 떨어지면 전부 팔아줘', 'sell PEPE 10% below 100'],
+    ] as const) expect(later(text), text).toBe(means);
+  });
+
+  it('buys now where only the wish to be told waits, and asks for one after the other', () => {
+    table([
+      ['buy $10 pepe and tell me when it doubles', '? one-at-a-time'],
+      ['buy $10 pepe and alert me at 0.00002', '? one-at-a-time'],
+      ['페페 10달러 사고 2배 되면 알려줘', '? one-at-a-time'],
+      ['페페 전부 팔고 다시 0.000005 되면 알려줘', '? one-at-a-time'],
+      ['비앤비 10달러 사고 1000달러 되면 알려줘', '? one-at-a-time'],
+      // These are one wish.
+      ['remind me to buy 10 bnb when it hits 800', 'when buy WBNB ? 800'],
+      ['비앤비 800 되면 10달러 사라고 알려줘', 'when buy WBNB ? 800'],
+      ['i want to buy pepe, tell me when it hits 0.000002', 'when buy PEPE ? 0.000002'],
+      ['i want to buy $10 of pepe, tell me when it hits 0.000002', 'when buy PEPE ? 0.000002'],
+      ['페페 10달러 사고 싶은데 0.000002 되면 알려줘', 'when buy PEPE ? 0.000002'],
+      ['페페 사고 싶은데 0.000002 되면 알려줘', 'when buy PEPE ? 0.000002'],
+      ['buy 10 bnb when it hits 800 and tell me', 'when buy WBNB ? 800'],
+    ]);
+  });
+
+  it('takes so many of a coin for no amount of money, also at a price', () => {
+    const amount = (text: string) => { const x = parseIntent(chain, text); return x.kind === 'when' ? x.amount : line(x); };
+    expect(['buy 0.01 bnb at 800', 'buy 1 tesla share at 400', '비앤비 0.01 800에 사줘', '테슬라 1주 400에 사줘', 'buy 10 bnb at 800', 'buy $0.5 bnb at 800'].map(amount)).toEqual([undefined, undefined, undefined, undefined, 10, 0.5]);
+  });
+
+  it('goes on reading the same words when a stock comes to the list whose ticker is one of them', () => {
+    const [stock] = chain.tokens.filter((t) => t.kind === 'bstock');
+    const more = { ...chain, tokens: [...chain.tokens, ...['COINB', 'NOWB', 'ALLB', 'COSTB', 'BTCB'].map((symbol, i) => ({ ...stock!, symbol, name: `${symbol} stock`, address: `0x${String(i + 1).repeat(40)}` }))] };
+    const words = ['buy $10 of that coin', 'sell half of the coin', 'buy $10 of pepe coin', 'buy $10 pepe now', 'sell all pepe', 'how much does pepe cost', 'buy $10 of pepe', 'sell everything', 'coins'];
+    expect(words.map((x) => line(parseIntent(more, x)))).toEqual(words.map((x) => line(parseIntent(chain, x))));
+    // By their names they are found all the same.
+    expect(['buy $10 of coinbase', '코인베이스 10달러 사줘', 'buy $10 of btc', 'buy $10 of COINB'].map((x) => line(parseIntent(more, x)))).toEqual(['buy COINB 10', 'buy COINB 10', 'buy BTCB 10', 'buy COINB 10']);
+  });
+
+  it('knows a name of two words from the first of them', () => {
+    table([
+      ['이더리움 클래식 10달러 사줘', '? no-token 이더리움클래식'],
+      ['buy $10 of bitcoin cash', '? no-token bitcoincash'],
+      ['buy $10 of Baby Doge Coin', 'buy BABYDOGE 10'],
+      ['이더리움 10달러 사줘', 'buy ETH 10'],
+    ]);
   });
   it('never takes another day or hour for now', () => {
     table([

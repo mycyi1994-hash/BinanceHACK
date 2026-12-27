@@ -10,7 +10,9 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKey
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { isCovered } from '../src/core/html.js';
+import { HOME_PAGE } from '../src/core/places.js';
 import { MADE_UP_PRICES } from '../src/core/prices.js';
+import { SHARED } from '../src/core/shared-words.js';
 import { counter } from './counted.js';
 import { type World, chatOf } from './played-chat.js';
 import { elsewhere, receipt, told } from './told.js';
@@ -136,7 +138,7 @@ describe('the receipt of a sale', () => {
     const bought = await trade('buy 50 pepe');
     expect([labels(bought), presses(bought)]).toEqual([[['What others see'], ['Sell', '← Menu']], ['+eye', '+sell:c:PEPE', '+menu']]);
     w.prices.set('PEPE', MADE_UP_PRICES.PEPE * 1.2);
-    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What others would see of a real trade\n/);
+    expect(said(await trade('sell all pepe'))).toMatch(/Your sale is done<\/b>\n[\d,]+ PEPE → 59\.9\d USDT, \+(19\.9|20)% compared with what you paid\nAnomaPay’s fee: [\d,]+ PEPE\nLeft to spend: 1\d\d(\.\d+)? USDT\n\n👁️ What others would see of a real trade\n/);
   });
 
   it('leaves no gap between what was there, what was given and what is left', async () => {
@@ -174,7 +176,7 @@ describe('the receipt of a sale', () => {
       return said(only(w)).split('</blockquote>')[1].split('\n\n')[0];
     };
     // Ten minutes after the deposit; three days later, with nobody who could count the others; and with many of them.
-    expect([await after('en', 0), await after('en', 3), await after('en', 3, 100)]).toEqual(['\n<b>Even so: easy to link to you.</b>', '\n<b>Even so: it can be narrowed down to a few people.</b>', '']);
+    expect([await after('en', 0), await after('en', 3), await after('en', 3, 100)]).toEqual(['\n<b>Even so: easy to link to you.</b>', '\n<b>Even so: it might be linked to you.</b>', '']);
     // The news of a trade says nothing about another one that was made after it.
     const w = await chatOf();
     const [first, second] = [await w.order('buy 10 pepe'), await w.order('buy 5 pepe')];
@@ -191,7 +193,7 @@ describe('the receipt of a sale', () => {
     const late = said(only(w));
     expect(late).toContain('10 USDT →');
     expect(late).not.toContain('But ');
-    expect([await after('ko', 0), await after('ko', 3)]).toEqual(['\n<b>그래도 누군지 남이 쉽게 알 수 있습니다.</b>', '\n<b>그래도 누군지 남이 몇 사람으로 좁힐 수 있습니다.</b>']);
+    expect([await after('ko', 0), await after('ko', 3)]).toEqual(['\n<b>그래도 누군지 남이 쉽게 알 수 있습니다.</b>', '\n<b>그래도 누군지 남이 알아낼 수도 있습니다.</b>']);
   });
 });
 
@@ -211,8 +213,8 @@ describe('what nobody has told the bot of', () => {
     }
 
     const [alarm] = await w.press('+notme');
-    expect(said(alarm)).toMatch(/somebody else knows your 24 words\. Move your money now\.<\/b>\n\n1\. In the wallet: Settings → Manage accounts → Open another account\.[^]*“My other account on this phone”/);
-    expect(alarm.buttons).toEqual([[{ text: 'Open my wallet', webApp: 'https://example.test/', style: 'primary' }]]);
+    expect(said(alarm)).toMatch(/somebody else knows your 24 words\. Move your money now\.<\/b>\n\n1\. In the app: Settings → Manage accounts → Open another account\.[^]*“My other account on this phone”/);
+    expect(alarm.buttons).toEqual([[{ text: 'Open the app', webApp: 'https://example.test/', style: 'primary' }]]);
     // The question stays where it is.
     expect(alarm.edit).toBeFalsy();
   });
@@ -225,7 +227,7 @@ describe('what nobody has told the bot of', () => {
     await w.read();
     const asked = only(w);
     expect(said(asked)).toMatch(/^⚠️ <b>Did you send this money\?<\/b>\n\n77\.70 USDT left your hidden account/);
-    expect(asked.buttons).toEqual([[{ text: 'Open my wallet', webApp: 'https://example.test/', style: 'primary' }], [{ text: 'It was me', data: '+wasme' }]]);
+    expect(asked.buttons).toEqual([[{ text: 'Open the app', webApp: 'https://example.test/', style: 'primary' }], [{ text: 'It was me', data: '+wasme' }]]);
     expect(asked.quiet).toBe(false);
     const [calm] = await w.press(presses(asked)[1]!);
     expect([said(calm), presses(calm)]).toEqual(['All right. I keep watching.', ['menu']]);
@@ -235,7 +237,7 @@ describe('what nobody has told the bot of', () => {
     const w = await chatOf();
     const [gone] = await w.press('forget:yes');
     // The account is still on the phone. That is the only place left to go.
-    expect([labels(gone), presses(gone)]).toEqual([[['Open my wallet']], ['https://example.test/']]);
+    expect([labels(gone), presses(gone)]).toEqual([[['Open the app']], ['https://example.test/']]);
     expect(said((await w.press('+notme'))[0])).toContain('somebody else knows your 24 words');
     expect(said((await w.press('+wasme'))[0])).toBe('All right. I keep watching.');
   });
@@ -282,7 +284,7 @@ describe('a message that rings, and one that does not', () => {
     ]);
     // Whoever has switched the watching off can still get to the account.
     const [off] = w.engine.stopWatching(7);
-    expect([labels(off), presses(off)]).toEqual([[['Open my wallet']], ['https://example.test/']]);
+    expect([labels(off), presses(off)]).toEqual([[['Open the app']], ['https://example.test/']]);
   });
 
   it('neither does the news that a trade would be better hidden now, nor that this cannot be told', async () => {
@@ -506,7 +508,7 @@ describe('an order that repeats a number', () => {
     const [most] = await w.press('sell:f:PEPE:97:r');
     expect(w.store.order(most.card!)).toMatchObject({ sellAmount: '11000000' });
     expect(said(most)).toContain('as much as you bought');
-    expect(labels(most)).toEqual([['Approve in my wallet'], ['Cancel']]);
+    expect(labels(most)).toEqual([['Approve in the app'], ['Cancel']]);
   });
 
   it('is not offered as "nearly all" where the fee would leave no more than half of it', async () => {
@@ -518,7 +520,7 @@ describe('an order that repeats a number', () => {
     w.news();
     const [all] = await w.say('sell all pepe');
     expect(said(all)).toContain('as much as you bought');
-    expect(labels(all)).toEqual([['Approve in my wallet'], ['Cancel']]);
+    expect(labels(all)).toEqual([['Approve in the app'], ['Cancel']]);
   });
 
   it('is warned of even when it leads to nobody: two records show that they belong together', async () => {
@@ -533,7 +535,7 @@ describe('an order that repeats a number', () => {
     w.news();
     const [all] = await w.say('sell all pepe');
     expect(said(all)).toContain('👁️ <b>Hard to link to you.</b> But this is exactly as much as you bought, so everyone can tell that buyer and seller are the same person.');
-    expect(labels(all)).toEqual([['Approve in my wallet'], ['Sell nearly all instead'], ['Cancel']]);
+    expect(labels(all)).toEqual([['Approve in the app'], ['Sell nearly all instead'], ['Cancel']]);
     const [most] = await w.press(presses(all)[1]!);
     expect(w.store.order(most.card!)).toMatchObject({ side: 'sell', sellAmount: '2500000' });
     expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
@@ -657,7 +659,7 @@ describe('what others see', () => {
     expect(lines[2]).toMatch(/^It came only 1\d minutes after the money went in\. If your [^.]+\. If the money came straight from an exchange[^.]+\. 5 other trades are easy to link to you\.$/);
     // The five newest and the deposit, of seven.
     expect(lines.filter((l) => l.startsWith('• Dec'))).toHaveLength(6);
-    expect(lines).toContain('… and 1 more. The wallet shows them all.');
+    expect(lines).toContain('… and 1 more. The app shows them all.');
     expect(lines.findLast((l) => l.startsWith('• Dec'))).toContain('1,000 USDT came in');
   });
 
@@ -778,15 +780,19 @@ describe('the pages of the chat', () => {
   it('the menu holds what is needed every day, and “More” the rest', async () => {
     const w = await chatOf();
     const [menu] = await w.press('menu');
-    expect(labels(menu)).toEqual([['Buy', 'Sell'], ['Balance', 'What others see'], ['Price alerts', 'Scheduled buys'], ['Deposit', 'Send'], ['Open my wallet', 'More']]);
+    expect(labels(menu)).toEqual([['Buy', 'Sell'], ['Balance', 'What others see'], ['Alerts', 'Scheduled buys'], ['Deposit', 'Send'], ['Open the app', 'More']]);
     const [more] = await w.press('more');
-    expect(presses(more)).toEqual(['rules', 'help', 'lang:ko', 'practice:on', 'forget', 'menu']);
+    const share = presses(more)[4]!;
+    expect(presses(more)).toEqual(['rules', 'help', 'lang:ko', 'practice:on', share, 'forget', 'menu']);
+    // It opens Telegram's own window for passing something on. What stands in there is the same for everybody: no name, no account, no trade.
+    expect([share.startsWith('https://t.me/share/url?url='), new URL(share).searchParams.get('url'), new URL(share).searchParams.get('text')]).toEqual([true, HOME_PAGE, SHARED.en.tellOthers]);
+    expect(SHARED.en.tellOthers + SHARED.ko.tellOthers).not.toMatch(/0x|\bI\b|\bmy\b|내 |제가|방금/i);
     expect(said(more)).toContain('Practice runs on pretend money.');
     // While practising the way back to the real money stands in the menu itself.
     await w.press('practice:on');
     expect(presses((await w.press('menu'))[0]).at(-1)).toBe('practice:off');
     const [practising] = await w.press('more');
-    expect(presses(practising)).toEqual(['rules', 'help', 'lang:ko', 'forget', 'menu']);
+    expect(presses(practising)).toEqual(['rules', 'help', 'lang:ko', share, 'forget', 'menu']);
     expect(said(practising)).not.toContain('pretend money');
     // “Delete my data” only leads to the question. Nothing is gone yet.
     const [ask] = await w.press('forget');
@@ -852,11 +858,11 @@ describe('buttons', () => {
   it('lead to the lines of falling and rising coins only while there are any', async () => {
     const w = await chatOf();
     const page = async () => (await w.press('alerts'))[0];
-    expect([said(await page()).split('\n').at(-1), presses(await page())]).toEqual(['I also tell you when a coin you bought falls 10% or rises 50%.', ['pick:alert', 'rules', 'menu']]);
+    expect([said(await page()).split('\n').at(-1), presses(await page())]).toEqual(['I also tell you when a coin you bought falls 10% or rises 50%.', ['pick:alert', 'want', 'rules', 'menu']]);
     w.engine.setRule(7, 'stopLossPct', null);
-    expect([said(await page()).split('\n').at(-1), presses(await page())]).toEqual(['I also tell you when a coin you bought rises 50%.', ['pick:alert', 'rules', 'menu']]);
+    expect([said(await page()).split('\n').at(-1), presses(await page())]).toEqual(['I also tell you when a coin you bought rises 50%.', ['pick:alert', 'want', 'rules', 'menu']]);
     w.engine.setRule(7, 'takeProfitPct', null);
-    expect([said(await page()).includes('I also tell you'), presses(await page())]).toEqual([false, ['pick:alert', 'menu']]);
+    expect([said(await page()).includes('I also tell you'), presses(await page())]).toEqual([false, ['pick:alert', 'want', 'menu']]);
   });
 
   it('a scheduled buy asks with the kind of money that it was made with, and with pretend money only while the person practises', async () => {

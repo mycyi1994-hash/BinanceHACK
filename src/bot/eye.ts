@@ -6,6 +6,7 @@ import { FEW, ROUND_AMOUNTS, SCALE, SOME } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import { recordOf } from '../core/places.js';
 import { PRACTICE_FEE, toJoin } from '../core/practice.js';
+import { saidOf } from '../core/shared-words.js';
 import { type Circumstances, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, isUnsure, lastTrade, nextOf, placesOf, reachOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { press } from './presses.js';
@@ -75,7 +76,7 @@ export function eyeView(desk: Desk) {
     const now = verdict?.about === 'now' ? places(u, practice) : [];
     // Whoever sent it from an exchange is known to that exchange alone.
     const from = !practice && verdict && verdict.level !== 'hard' && verdict.way.some((l) => l.earlier.kind === 'in') ? e.from : '';
-    const [head, ...why] = now.length ? [...e.upTo(reachOf(now)), e.sofar(now, verdict!), from] : verdict ? [e.done[verdict.about === 'payment' ? 'payment' : 'trade'][verdict.level], e.why(verdict), from, verdict.more ? e.more(verdict.more) : ''] : [];
+    const [head, ...why] = now.length ? [...e.upTo(reachOf(now)), e.sofar(now, verdict!), from] : verdict ? [e.done[verdict.about === 'payment' ? 'payment' : 'trade'][saidOf(verdict)], e.why(verdict), from, verdict.more ? e.more(verdict.more) : ''] : [];
     const answer = head && `<b>${head}</b>\n${why.filter(Boolean).join(' ')}\n${e.estimate}\n\n`;
     const join = practice && now.length ? sumToJoin(u) : undefined;
     const further: Button[] = [...(lastRecord(u) ? [{ text: w.b.search, data: press.search }] : []), ...(phone ? [{ text: w.b.eyeOnPhone, webApp: phone }] : [])];
@@ -170,6 +171,8 @@ export function eyeView(desk: Desk) {
     return { text: waitCrowdSet(sum, days, !!putOff, days === undefined || days * 86_400_000 > VISIT_MS), buttons: [[{ text: b.stopWaiting, data: press.stopWaiting }], toMenu(u)] };
   }
 
+  /** For how much somebody waits to be better hidden, and the order that is to come back then. */
+  const waitsFor = (u: UserRecord) => (u.waitForCrowd ? { sum: u.waitSum ?? SCALE[0], order: u.putOff } : undefined);
   function stopWaiting(u: UserRecord): Reply {
     const { b, notWaiting } = words(u);
     store.update(u.id, (x) => (x.waitForCrowd = x.waitLonger = x.waitSum = x.putOff = undefined));
@@ -220,5 +223,5 @@ export function eyeView(desk: Desk) {
     };
   }
 
-  return { eye, sumToJoin, ahead, allTheSame, search, searched, waitForCrowd, stopWaiting, betterMoment };
+  return { eye, sumToJoin, ahead, allTheSame, search, searched, waitForCrowd, waitsFor, stopWaiting, betterMoment };
 }

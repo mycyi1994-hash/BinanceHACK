@@ -3,7 +3,7 @@
 import { type Hex, decodeFunctionData, encodeFunctionResult, erc20Abi, maxUint256, multicall3Abi, parseTransaction, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApprovalFailed, PERMIT2, approvePermit2, balancesAt, depositState, sendGas } from '../src/core/chain.js';
+import { ApprovalFailed, PERMIT2, approvePermit2, balancesAt, depositState, isUsed, sendGas } from '../src/core/chain.js';
 import { ADDRESS_NODES } from '../src/core/nodes.js';
 
 const USDT = '0x55d398326f99059fF775485246999027B3197955' as const;
@@ -32,6 +32,25 @@ afterEach(() => {
 });
 const busy = () => new Response('slow down', { status: 429, headers: { 'retry-after': '900' } });
 const nodesAsked = () => asked.map((q) => q.node);
+
+describe('whether an address was ever used', () => {
+  it('is asked of another node than what lies at the ones in use, so that none hears which one is the next', async () => {
+    const answers = (sent: number, bnb: bigint, units: bigint) => (_: number, q: Rpc) => toHex({ eth_getTransactionCount: BigInt(sent), eth_getBalance: bnb }[q.method] ?? units, q.method === 'eth_call' ? { size: 32 } : {});
+    for (const [sent, bnb, units, used] of [[0, 0n, 0n, false], [1, 0n, 0n, true], [0, 1n, 0n, true], [0, 0n, 1n, true]] as const) {
+      says = answers(sent, bnb, units);
+      expect(await isUsed(owner(1), USDT), `${sent} ${bnb} ${units}`).toBe(used);
+    }
+    expect([...new Set(nodesAsked())]).toEqual([1]);
+    asked = [];
+    says = (_, q) => toHex(q.method === 'eth_gasPrice' ? 1n : 0n, q.method === 'eth_call' ? { size: 32 } : {});
+    await depositState(owner(2), USDT);
+    expect([...new Set(nodesAsked())]).toEqual([0]);
+    // All the same, one that gives no answer is no reason not to know.
+    asked = [];
+    says = (node, q) => (node === 0 ? answers(1, 0n, 0n)(node, q) : busy());
+    expect([await isUsed(owner(1), USDT), [...new Set(nodesAsked())].sort()]).toEqual([true, [0, 1, 2]]);
+  });
+});
 
 describe('the balances of many addresses', () => {
   /** A node at a certain time on the chain, for which the address number n holds n units. */

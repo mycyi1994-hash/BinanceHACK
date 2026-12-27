@@ -3,16 +3,16 @@
 // That is how the bot can say "money arrived" or "your order went through" on its own. It cannot
 // move money: the only keys it ever holds for an account are view-only.
 import type { Hex } from 'viem';
-import type { ViewKeys } from '../core/account.js';
+import { type ViewKeys, proofOf } from '../core/account.js';
 import type { AnomaPayIndexer } from '../core/anomapay.js';
 import { type MarksOf, type Opened, balancesOf, loadSettled, weigh } from '../core/balance.js';
 import { balancesAt } from '../core/chain.js';
-import { type ChainSettings, cashToken, numberOf, tokenCalled } from '../core/config.js';
+import { type ChainSettings, DUST, cashToken, numberOf, tokenCalled } from '../core/config.js';
 import type { Engine } from './engine.js';
 import { Limiter } from './limiter.js';
 import { reasonOf } from './operator.js';
 import type { Post } from './post.js';
-import { type Account, type Records, addressesOf } from './records.js';
+import { type Account, type Kept, type Lying, type Records, addressesOf } from './records.js';
 import type { Sealer } from './store.js';
 
 interface WatcherOptions {
@@ -119,7 +119,7 @@ export class Watcher {
   private async readHidden(userId: number): Promise<boolean> {
     const account = this.o.store.has(userId) ? this.o.store.user(userId).account : undefined;
     if (!account?.sealedViewKeys) return false;
-    const keys = JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
+    const keys = this.keysOf(account);
     // A key the indexer has not seen yet is handed to it on the first read (see recordsOf).
     // Only a settled reading is taken (see loadSettled): a half-way one could look like money
     // leaving and arriving again. If it is not settled, the next rounds read again.
@@ -179,6 +179,31 @@ export class Watcher {
     if (timers.length) this.planned.set(userId, timers);
   }
 
+  private keysOf = (account: Kept<Account>): ViewKeys => JSON.parse(this.o.sealer.open(account.sealedViewKeys)) as ViewKeys;
+  /**
+   * The deposit addresses of this person, for a phone that holds the account: see `proofOf`. A sign-in alone may be somebody else's, and would learn
+   * which addresses belong to a person of Telegram.
+   */
+  addressesFor(userId: number, proof: string): string[] | undefined {
+    const { account } = this.o.store.user(userId);
+    return account && proof === proofOf(this.keysOf(account)) ? addressesOf(account) : undefined;
+  }
+  /** What was last read at the deposit addresses of each person. */
+  private lying = new Map<number, { at: number; units: Map<string, bigint> }>();
+  /**
+   * For the phone of this person: what the last look at their own deposit addresses has shown. The phone asks for it before it asks a public node: that
+   * one would learn from the question whose addresses they are, and here it sees only one question about everybody's.
+   */
+  lyingAt(userId: number, proof: string): Lying | undefined {
+    const known = this.addressesFor(userId, proof);
+    // Whoever has blocked the bot is not looked after, and waits for it in vain.
+    if (!known || this.o.store.user(userId).blocked) return undefined;
+    const last = this.lying.get(userId);
+    // The account may be another one by now, or have one address more.
+    const seen = known.filter((x) => last?.units.has(x));
+    return { known, seen, holding: seen.filter((x) => numberOf(last!.units.get(x)!, cashToken(this.o.chain)) >= DUST), ...(last && { ago: Math.max(0, this.now() - last.at) }) };
+  }
+
   /**
    * Looks at everybody's ordinary deposit addresses, and tells whoever has cash waiting there. All
    * of them are read in the same moment and as often, whether their person is here or not:
@@ -193,12 +218,14 @@ export class Watcher {
     const found = await this.readDeposits(asked.flatMap((a) => a.addresses) as Hex[], token.address as Hex, isNews).catch((e) => this.note('deposit addresses', asked.length, e));
     if (!found) return false;
     this.seenAt = found.at;
+    const read: typeof this.lying = new Map();
     let from = 0;
     for (const { id, addresses } of asked) {
       const lying = found.balances.slice(from, (from += addresses.length));
       const { account } = this.o.store.user(id);
       // The account may have been replaced or taken out while its addresses were being read.
       if (lying.length < addresses.length || !account || addressesOf(account).join() !== addresses.join()) continue;
+      read.set(id, { at: this.now(), units: new Map(addresses.map((x, i) => [x, lying[i]!])) });
       const there = lying.reduce((sum, x) => sum + x, 0n);
       try {
         this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(there, token)));
@@ -206,6 +233,8 @@ export class Watcher {
         this.o.onTrouble?.('The deposit of one person could not be told', e);
       }
     }
+    // Whoever is not looked after any more is not in it.
+    this.lying = read;
     return true;
   }
 

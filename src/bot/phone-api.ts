@@ -3,7 +3,7 @@
 import { isValidPayAddress } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
 import { type ViewKeys, viewKeysFit } from '../core/account.js';
-import { type Leg, isCoinName } from '../core/config.js';
+import { type Leg, comingAs, isCoinName } from '../core/config.js';
 import { tailOf } from '../core/format.js';
 import { textOf } from '../core/html.js';
 import { isRule } from '../core/rules.js';
@@ -11,7 +11,7 @@ import { SAID } from '../core/stages.js';
 import { Codes } from './codes.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
-import { type Records, type UserRecord, addressesOf } from './records.js';
+import { type Lying, MOST_OLDER, type Records, type UserRecord } from './records.js';
 import type { Reply } from './reply.js';
 
 type Answer = [status: number, data: unknown];
@@ -42,6 +42,10 @@ export interface PhoneApiOptions {
   botName?: () => string | undefined;
   /** Something changed in the hidden account or is about to, so read it from the chain again. */
   onChanged?: (userId: number) => void;
+  /** What the last look at this person's own deposit addresses has shown, see `lyingAt` in watcher.ts. */
+  arrived?: (userId: number, proof: string) => Lying | undefined;
+  /** This person's own deposit addresses, for whoever shows that they hold the account. */
+  addressesFor?: (userId: number, proof: string) => string[] | undefined;
   /** There is a gas helper: pays the one network fee of this deposit address. True: the BNB is on its way, or there already. */
   payGas?: (userId: number, depositAddress: Hex) => Promise<boolean>;
 }
@@ -96,8 +100,6 @@ function wordOf(b: Record<string, unknown>): StepWord | undefined {
   return { state, id, hash, ago: Math.min(amountOf(b.ago) ?? 0, OLDEST_STEP_MS), paid, got, leaves: paid && leaves, open: typeof b.open === 'boolean' ? b.open : undefined };
 }
 
-/** More deposit addresses than the phone ever makes for an account, see MOST_ADDRESSES in wallet.ts. */
-const MOST_OLDER = 20;
 /**
  * The account a phone wants looked after: its addresses and the view-only keys. The signing key is
  * never asked for. Whoever brings an account has to hold its keys, so nobody can report somebody
@@ -117,7 +119,7 @@ function accountOf(b: Record<string, unknown>): { payAddress: string; depositAdd
   return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, ...(older.length && { older }), viewKeys } : undefined;
 }
 
-export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, payGas }: PhoneApiOptions): Record<string, (q: PhoneRequest) => Answer | Promise<Answer>> {
+export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, arrived, addressesFor, payGas }: PhoneApiOptions): Record<string, (q: PhoneRequest) => Answer | Promise<Answer>> {
   const codes = new Codes();
   store.whenLeaving((userId) => codes.drop(userId));
   const refused = (reply: Reply): Answer => [409, { error: 'refused', text: textOf(reply.why ?? reply.text) }];
@@ -138,8 +140,11 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     rules: u.rules,
     covered: !u.openly,
     waiting: !!u.waitForCrowd,
+    waitingFor: engine.waitsFor(u),
     plans: (u.plans ?? []).map(({ late: _, askedAt: __, order: ___, ...plan }) => plan),
     alerts: (u.alerts ?? []).map(({ id, symbol, when, price, then, practice }) => ({ id, symbol, when, price, then, practice })),
+    wanted: (u.wanted ?? []).map(({ id, word }) => ({ id, word })),
+    hearsOfCoins: engine.hearsOfCoins(),
     paysGas: !!payGas,
     coins: engine.coins(),
     practice: u.practice ? { cash: u.practice.cash, positions: u.practice.positions, trail: u.practice.trail ?? [], guests: u.practice.guests ?? [] } : null,
@@ -193,12 +198,19 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
 
     'GET /api/crowd': () => [200, { marks: engine.marks() }],
 
-    // "Tell me when it is a better moment", pressed on the phone. `order`: the one that was open there.
+    // Whether money has come to one of the own deposit addresses. Nothing in it: the phone has to look for itself.
+    'POST /api/arrived': ({ userId, body }) => [200, arrived?.(userId, stringOf(body.proof, 80) ?? '') ?? {}],
+
+    // "Tell me when it is a better moment", pressed on the phone. `order`: the one that was open there. `sum`: what a trade is worth that was put together there. `stop`: they no longer want to hear of it.
     'POST /api/wait': ({ userId, body }) => {
+      if (body.stop === true) {
+        engine.stopWaiting(userId);
+        return me(userId);
+      }
       if (!engine.hasAccount(store.user(userId))) return [409, { error: 'no-account' }];
       const asked = store.order(stringOf(body.order, 40) ?? '');
       const order = asked?.userId === userId && asked.status === 'pending' ? asked.id : undefined;
-      tell(userId, [{ ...engine.waitForCrowd(userId, order), replaces: order }]);
+      tell(userId, [{ ...engine.waitForCrowd(userId, order, amountOf(body.sum)), replaces: order }]);
       return me(userId);
     },
 
@@ -219,10 +231,19 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
       return me(userId);
     },
 
-    // A scheduled buy or a price alert that was made in the chat and is no longer wanted.
+    // A scheduled buy, a price alert or the wait for a coin is no longer wanted.
     'POST /api/planned': ({ userId, body }) => {
       engine.dropPlanned(userId, stringOf(body.drop, 40) ?? '');
       return me(userId);
+    },
+
+    // They searched for a coin that AnomaPay does not trade, and want to hear of it once it does.
+    'POST /api/want': (q) => {
+      const word = stringOf(q.body.word, 60) ?? '';
+      if (comingAs(word) === undefined) return [400, { error: 'bad-coin' }];
+      meet(q);
+      const no = engine.want(q.userId, word);
+      return no ? refused(no) : me(q.userId);
     },
 
     // In front of the next one, where the page is open in the phone's browser.
@@ -292,13 +313,10 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
       return [200, over ? { over: textOf(over) } : {}];
     },
 
-    // Pressed under the words that this payment stands in public. The bot never makes one by itself.
+    // Pressed under the words that this payment stands in public. The bot never makes one by itself. It goes to the address that the money lies
+    // at, if that is one of theirs. Whoever has only their sign-in could find out by this which one is, so it takes the proof as well.
     'POST /api/gas': async ({ userId, body }) => {
-      const u = store.user(userId);
-      if (!payGas || !engine.hasAccount(u)) return [200, { ok: false }];
-      // The one that the money lies at, if it is one of theirs. An older app names none.
-      const own = addressesOf(u.account!);
-      const to = body.address === undefined ? own[0] : own.find((x) => x === body.address);
+      const to = payGas && addressesFor?.(userId, stringOf(body.proof, 80) ?? '')?.find((x) => x === body.address);
       return [200, { ok: !!to && (await payGas(userId, to as Hex)) }];
     },
 
