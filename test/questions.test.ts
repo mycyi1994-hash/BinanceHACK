@@ -91,9 +91,12 @@ describe('a question', () => {
     all('help', ['support', 'I need help', 'can you help me', '고객센터', '도와줘요']);
     all('questions', ['questions', 'FAQ', 'I have a question', 'can I ask you something?', 'what can I ask you?', '질문', '질문 있어요', '질문이요!', '뭐 물어봐도 돼?', '물어볼 게 있어요', '궁금한 게 있어요', '자주 묻는 질문']);
     // Where the way to an account of one's own stands.
-    all('menu', ['다시', '이전으로', 'good morning', 'hello there', 'ㅎㅇ', 'create an account', 'i want to open a real account', '계좌 만들어줘', '계좌 어떻게 만들어']);
+    all('menu', ['다시', '이전으로', 'good morning', 'hello there', 'ㅎㅇ', 'account', 'my account']);
+    // The name of a button that opens the phone. Whoever types it is shown the button (instead.test.ts).
+    expect(read('내 지갑 열기')).toMatch(/^\?/);
     all('practice', ['paper trading', '모의투자', 'test', 'try it out', '테스트 해볼래']);
-    all('leave', ['real money', '진짜 돈으로 할래', '진짜로 할래']);
+    // Whoever practises leaves it so, and everybody else gets the menu, where the button for it stands.
+    all('leave', ['real money', '진짜 돈으로 할래', '진짜로 할래', 'real account', 'create an account', 'open an account', 'i want to open a real account', '계좌 만들어줘', '계좌 어떻게 만들어', '진짜 계좌 만들래', '계좌 열고 싶어', '진짜 계좌']);
     all('alerts', ['내 알림', '알림 목록', '알림 뭐 있어', 'my alerts']);
     all('plans', ['내 예약 보여줘', '예약 뭐 있어', '예약 목록', 'my plans']);
     all('language', ['speak korean', '한국말로 해줘']);
@@ -125,7 +128,10 @@ describe('a question', () => {
     all('? unclear', ['do you have an app?', 'any news?', 'got it', 'app 있어?', '문제 있어', '시간 있어?']);
     all('coin TSLAB', ['is tesla listed']);
     // What else is asked of a coin stands behind the way to its chart, on its card.
-    all('coin PEPE', ['pepe contract address', 'ca pepe', 'pepe market cap', 'holders of pepe', 'pepe news', '페페 컨트랙트 주소', '페페 시총', '페페 호재 있어?', '페페 사면 돈 벌어?']);
+    all('coin PEPE', ['pepe contract address', 'ca pepe', 'pepe market cap', 'holders of pepe', 'pepe news', '페페 컨트랙트 주소', '페페 시총', '페페 호재 있어?', 'pepe ath', '페페 신고가 갈까', '페페 사면 돈 벌어?', '페페 사면 벌 수 있어?']);
+    // Which of two is not for the bot to say. An order or an alert for both is another matter.
+    all('about advice', ['pepe or floki?', '페페 vs 플로키', '페페랑 플로키 중에 뭐가 나아', 'is bnb better than pepe']);
+    all('? one-at-a-time', ['buy pepe or floki', 'tell me when pepe or floki goes up', '페페 아니면 플로키 사줘']);
     all('? only-usdt', ['환율', '오늘 환율 얼마야']);
     all('about wait', ['지금 거래해도 돼?', 'how many users', 'how big is the crowd', 'anonymity set', '사용자 몇 명이야', '몇 명이나 써']);
     // Nor is a curse said back.

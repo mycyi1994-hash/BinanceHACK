@@ -58,10 +58,14 @@ const about = (token: TokenInfo): Intent => (token.swapProviders.length ? { kind
 const leaves = (s: Said): boolean =>
   s.has('line') && !!s.only && !s.has('cash', 'number', 'percent', 'alert', 'if') && /(?:손절|익절)매?(?:해|하|할|쳐|치|[\s.!~ㅠㅜ]*$)|\btake (?:some )?profits?\b/i.test(s.raw);
 
+/** "PEPE or FLOKI?", "페페랑 플로키 중에 뭐가 나아": which of them is not for the bot to say. */
+const WHICH_OF_THEM = /\b(?:or|vs|versus|better)\b|중에|아니면|나아|나은|나을/i;
+
 /** What must not become an order, although it may name a coin and an amount: a question, a no, several wishes at once, somebody else's money. */
 function noOrder(s: Said): Intent | undefined {
   const { raw, only, coins, odd, trade, rhythm, amounts, asked } = s;
   if (wantsOpinion(raw)) return only ? about(only) : { kind: 'about', topic: topicOf(raw) === 'wait' ? 'wait' : 'advice' };
+  if (coins.length > 1 && !(amounts || trade || rhythm || s.has('alert')) && WHICH_OF_THEM.test(raw)) return { kind: 'about', topic: 'advice' };
   // "How long does it take to buy PEPE?" names a trade and wants none. "Can you buy 10 PEPE privately?" wants one.
   const request = trade && only && amounts && /^\s*(?:can|could|would|will) you\b|줘|줄/i.test(raw);
   const topic = isNoOrder(raw) ?? (odd.length && !request && isQuestion(raw) ? topicOf(raw) : undefined);
@@ -125,10 +129,10 @@ function wanted(s: Said): Intent | undefined {
 /** What has become of a coin that somebody has: "내 페페 얼마야", "페페 평단", "how is my PEPE doing". */
 const OWN = /(?:^|\s)(?:내|제) |평단|물렸|샀(?:지|나|더라)|수익(?! ?(?:날|나|낼|내|볼))|손익|벌었|잃었|\bmy (?!usdt|money|cash|dollars?|funds)|\b(?:did|have|am) i\b/i;
 /** What else is asked of a coin. Its price stands on its card, and next to it the way to its chart, where all of this is: "PEPE market cap", "페페 컨트랙트 주소". */
-const MORE_OF_IT = /\b(?:contract|address|ca|market ?cap|mcap|liquidity|holders?|volume|supply|news|info|details?)\b|컨트랙트|계약|주소|시총|시가 ?총액|유동성|홀더|거래량|발행량|뉴스|소식|정보|호재|악재/i;
-/** "Do you have DOGE?", "도지 있어?": whether a coin is to be had here, and its name as far as it looks like one. */
+const MORE_OF_IT = /\b(?:contract|address|ca|market ?cap|mcap|liquidity|holders?|volume|supply|news|info|details?|ath|atl|all[- ]time (?:high|low))\b|컨트랙트|계약|주소|시총|시가 ?총액|유동성|홀더|거래량|발행량|뉴스|소식|정보|호재|악재|고점|저점|최고가|최저가|신고가/i;
 /** Not said back. */
 const RUDE = /[시씨]발|ㅅㅂ|ㅂㅅ|병신|좆|개새|\b(?:fuck\w*|shit\w*|bitch|asshole|wtf)\b/i;
+/** "Do you have DOGE?", "도지 있어?": whether a coin is to be had here, and its name as far as it looks like one. */
 const NO_NAME = '(?!(?:it|this|that|any\\w+|some\\w+|every\\w+|my|your|the|an?|here|there|help|support|apps?|fees?|refunds?|limits?|charts?|alerts?|news|proof|docs?|kyc|time|questions?|website|discord|twitter)\\b)';
 const HAD_HERE = [
   new RegExp(`^(?:do you (?:have|support|list|offer)|(?:have )?you got|got (?:any|some)|can i trade)(?: any| some)? ${NO_NAME}(\\$?[a-z][a-z\\d.]{1,14})(?: (?:coins?|tokens?|stocks?|here|there|too))*$`, 'i'),
