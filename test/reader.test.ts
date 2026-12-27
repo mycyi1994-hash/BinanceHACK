@@ -176,9 +176,9 @@ describe('reading an order', () => {
     table([
       ['balance', 'balance'], ['잔고', 'balance'], ['/balance', 'balance'], ['내 수익 얼마야', 'balance'], ['내 잔고는 얼마야?', 'balance'], ['페페 얼마나 있어?', 'balance'],
       ['what others see', 'eye'], ['stranger', 'eye'], ['남의 눈', 'eye'], ['who can see my trades', 'eye'],
-      ['입금', 'deposit'], ['입금 주소 알려줘', 'deposit'], ['add money', 'deposit'], ['출금', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['raise my daily limit to 500', 'rules'], ['change settings', 'rules'], ['규칙', 'rules'], ['하루 한도 500으로 올려줘', 'rules'], ['내 한도 얼마야', 'rules'], ['설정 바꿔줘', 'rules'], ['stop loss 10%', 'rules'], ['손절 걸어줘', 'rules'],
+      ['입금', 'deposit'], ['입금 주소 알려줘', 'deposit'], ['add money', 'deposit'], ['나 입금할래', 'deposit'], ['50달러 입금할게', 'deposit'], ['i want to make a deposit', 'deposit'], ['출금', 'withdraw'], ['출금 좀 하려고', 'withdraw'], ['send', 'withdraw'], ['limits', 'rules'], ['raise my daily limit to 500', 'rules'], ['change settings', 'rules'], ['규칙', 'rules'], ['하루 한도 500으로 올려줘', 'rules'], ['내 한도 얼마야', 'rules'], ['설정 바꿔줘', 'rules'], ['stop loss 10%', 'rules'], ['손절 걸어줘', 'rules'],
       ['alerts', 'alerts'], ['알림', 'alerts'], ['plans', 'plans'], ['예약', 'plans'], ['예약 구매', 'plans'], ['예약 매수', 'plans'], ['stocks', 'tokens'], ['목록', 'tokens'], ['뭐 살 수 있어', 'tokens'],
-      ['help', 'help'], ['how does this work', 'help'], ['사용법', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
+      ['help', 'help'], ['?', 'help'], ['how does this work', 'help'], ['사용법', 'help'], ['hi', 'menu'], ['안녕', 'menu'], ['menu', 'menu'], ['practice', 'practice'], ['연습', 'practice'], ['연습 그만', 'leave'], ['stop practice', 'leave'],
       ['한국어', 'language'], ['switch to english', 'language'], ['thanks!', 'thanks'], ['고마워', 'thanks'], ['delete my data', 'forget'],
     ]);
   });

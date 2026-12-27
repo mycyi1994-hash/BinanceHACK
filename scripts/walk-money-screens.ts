@@ -1357,7 +1357,12 @@ const acts: Record<string, () => Promise<void>> = {
     check('receipt: it begins at its headline, also for whoever has scrolled down while waiting', down > 40 && (await until(async () => (await p.evaluate('scrollY')) === 0, 2_000)), `${down} -> ${await p.evaluate('scrollY')}`);
     await p.setViewportSize({ width: 390, height: 844 });
     check('opened again: it ends in the same receipt', /742,500 PEPE 샀습니다/.test(await text(p)) && world.submitted.length === 1, (await text(p)).slice(0, 120));
-    await p.locator('#done').click();
+    // What was said of it before the yes is forgotten with the page. So this question is answered where it is worked out anew.
+    await p.locator('[data-do=why]').click();
+    await p.locator('.purse.turned').waitFor();
+    const anew = await until(async () => /3 USDT → 742,500 PEPE.*누군지 남이/.test(await text(p, '#body')), 20_000);
+    check('opened again: how well the trade is hidden is worked out anew on the other side of the card', anew, (await text(p, '#body')).slice(0, 200));
+    await p.locator('.eyes button').first().click();
     check('opened again: the balance is right', await shows(p, '$53.92'), await total(p));
     await p.reload();
     await home(p);
@@ -1926,6 +1931,16 @@ const acts: Record<string, () => Promise<void>> = {
     await q.unroute(script);
     await q.locator('#again').click();
     await q.locator('#open').waitFor();
+    // Not even the app itself comes. There are no words yet in any language, but a button that loads it again.
+    const bare = newOne();
+    const b = await stage.phone(bare);
+    await b.route('**/src/main.ts*', (r: any) => r.abort());
+    await b.goto(web);
+    await b.locator('.splash.stuck .pill').waitFor();
+    await b.unroute('**/src/main.ts*');
+    await b.locator('.splash.stuck .pill').click();
+    check('the app itself does not come: a button loads it again, and it is there', await until(async () => (await b.locator('#open').count()) === 1), await text(b));
+    bare.errors.splice(0);
     // A browser that cannot read the app, or that has no WebAssembly, as an iPhone in Lockdown Mode: there it is no use to load it again.
     const old = newOne();
     const o = await stage.phone(old);
@@ -3226,6 +3241,224 @@ const acts: Record<string, () => Promise<void>> = {
     check('by keyboard: a sheet that closes and a part that is drawn anew leave nobody behind', /^button/.test(row) && /^button/.test(after) && after.split(' ')[1] === row.split(' ')[1] && quiz !== 'nowhere', `${row} | ${after} | ${quiz}`);
   },
 
+  /** Every one of these can be pressed, and no other act does it. A window that the app would open is only written down. */
+  async 'what is pressed only now and then'() {
+    const world = newOne();
+    const p = await stage.phone(world);
+    await open(p);
+    await home(p);
+
+    /** Pulls a sheet by its edge, and tells how far it came along and whether it was gone afterwards. */
+    const pull = async (far: number, slowly: boolean): Promise<string> => {
+      await p.locator('[data-do=coin]').first().click();
+      const sheet = p.locator('.sheet');
+      await sheet.waitFor();
+      await until(async () => (await sheet.evaluate((e: HTMLElement) => e.getAnimations().length)) === 0);
+      const edge = await p.locator('.grab').boundingBox();
+      const [x, y] = [edge.x + edge.width / 2, edge.y + 8];
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      await p.mouse.move(x, y + far, { steps: slowly ? 6 : 1 });
+      if (slowly) await pause(500);
+      const along: string = await sheet.evaluate((e: HTMLElement) => e.style.translate);
+      await p.mouse.up();
+      const gone = await until(async () => (await p.locator('.over').count()) === 0, 900);
+      const rests: string = gone ? '' : await sheet.evaluate((e: HTMLElement) => e.style.translate || 'where it was');
+      if (!gone) await p.locator('#closesheet').click();
+      await until(async () => (await p.locator('.over').count()) === 0);
+      return `${along}: ${gone ? 'gone' : rests}`;
+    };
+    const slow = [await pull(40, true), await pull(130, true)];
+    // How short a moment is depends on the machine, so a flick has three tries.
+    let flicked = '';
+    for (let i = 0; i < 3 && !/gone/.test(flicked); i++) flicked = await pull(60, false);
+    check('a sheet follows the finger that pulls it by its edge: a little and it comes back, far or fast and it is gone', [...slow, flicked].join(', ') === '0px 40px: where it was, 0px 130px: gone, 0px 60px: gone', [...slow, flicked].join(', '));
+
+    await p.evaluate("window.__windows = []; window.open = (...what) => void window.__windows.push(what.join(' '))");
+    const opened = async (press: string): Promise<string> => {
+      await p.locator(press).first().click();
+      return p.evaluate("window.__windows.splice(0).join(' and ')");
+    };
+    await price(p, 'buy', 'PEPE', '3');
+    await p.locator('#approve').click();
+    await p.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
+    const record = `https://bscscan.com/tx/${world.submitted[0].hash} _blank noopener,noreferrer`;
+    const onReceipt = await opened('#open');
+    await p.locator('#done').click();
+    await home(p);
+    await p.locator('[data-do=record]').first().click();
+    const inHistory = await opened('.sheet #open');
+    check('the public record of a trade opens in a window of its own, from the receipt and from the history', [onReceipt, inHistory].every((x) => x === record), [onReceipt, inHistory].join(' | '));
+    await p.locator('#closesheet').click();
+    await p.locator('[data-do=settings]').click();
+    const others = [await opened('[data-do=source]'), await opened('[data-do=licences]'), await opened('[data-do=page]')];
+    check('and so do the source code, the licences and the page about all this', /^https:\/\/github\.com\/.* https?:\/\/\S+\/licences\.txt .* https:\/\/\S+#hidden /.test(others.join(' ')) && others.every((x) => x.endsWith('_blank noopener,noreferrer')), others.join(' | '));
+
+    // Whoever wants another account is sent to the words of this one first, as long as nobody has checked them.
+    await manage(p);
+    await p.locator('[data-do=second]').click();
+    await p.locator('.sheet #check').click();
+    check('another account: first the 24 words of this one', await until(async () => /24개 단어/.test(await text(p, 'h1'))), await text(p, 'h1'));
+    await p.evaluate("location.href = location.pathname");
+    await home(p);
+
+    // The address from the clipboard, by one press. A second tap in the same breath does not take it away again.
+    const [to, field] = ['0x1111111111111111111111111111111111111111', p.locator('#to')];
+    await p.locator('[data-do=send]').click();
+    await field.waitFor();
+    await p.evaluate(`Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => ' ${to}\\n' } })`);
+    await p.locator('#paste').click();
+    const pasted = await until(async () => (await field.inputValue()) === to);
+    await p.locator('#paste').click();
+    const stays = await field.inputValue();
+    await pause(1200);
+    await p.locator('#paste').click();
+    check('sending: an address is pasted by one press, two quick ones do not undo it, and a later one empties the field', pasted && stays === to && (await field.inputValue()) === '', `${stays} | ${await field.inputValue()}`);
+    await field.fill(to);
+    await p.locator('#next').click();
+    await p.locator('.chip[data-n="5"]').click();
+    await p.locator('#see').click();
+    world.stages = Array(500).fill('proofGeneration');
+    await p.locator('#go:not([disabled])').click();
+    await p.locator('#foot', { hasText: '이 화면은 닫아도 됩니다' }).waitFor();
+    await p.locator('#way .pill').click();
+    await home(p);
+    check('sending: on the home screen it says what is on its way', await until(async () => /USDT 보내는 중/.test(await text(p, '#notices'))), await text(p, '#notices'));
+    world.stages = [];
+    await until(async () => !/보내는 중/.test(await text(p, '#notices')), 20_000);
+
+    // A screen that cannot be drawn. The button leads on, and what went wrong stands in the log.
+    await p.evaluate("window.__hours = Date.prototype.getHours; Date.prototype.getHours = () => { throw new Error('played by the walk') }");
+    await p.locator('[data-do=records]').first().click();
+    await p.locator('.word').waitFor();
+    const broken = await text(p);
+    await p.evaluate('Date.prototype.getHours = window.__hours');
+    await p.locator('.pill', { hasText: '내 계좌로 가기' }).click();
+    check('a screen that cannot be drawn says so, and one press leads back to the account', /문제가 생겼습니다|열지 못했습니다|안 됐습니다/.test(broken) && (await until(async () => (await p.locator('#total').count()) === 1)), broken);
+  },
+
+  async 'practice, and what is pressed only now and then'() {
+    // From practice to real money: from the home screen, from the settings, and where one with real money would put some in.
+    const led: string[] = [];
+    for (const from of ['home', 'settings', 'deposit'] as const) {
+      const p = await stage.phone(newOne());
+      await visit(p, `${web}?screen=practice`);
+      await p.locator('.ribbon').waitFor();
+      await home(p);
+      if (from !== 'settings') {
+        // These two are there once somebody has seen a trade.
+        await price(p, 'buy', 'PEPE', '10');
+        await p.locator('#approve').click();
+        await p.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
+        await p.locator('#done').click();
+        await home(p);
+      }
+      if (from !== 'home') await p.locator(`[data-do=${from}]`).click();
+      await p.locator({ home: '[data-do=real]', settings: '[data-do=open]', deposit: '#real' }[from]).click();
+      await p.locator('#open').waitFor();
+      led.push(`${from}: ${await text(p, 'h1')} ${await p.locator('.ribbon').count()} ${(await keyIn(p)).browser}`);
+      await p.close();
+    }
+    check('from practice three ways lead to a real account, and none of them makes one before it is wanted', led.every((x) => / 0 null$/.test(x)) && new Set(led.map((x) => x.replace(/^\w+: /, ''))).size === 1, led.join(' | '));
+
+    const q = await stage.phone(newOne());
+    await visit(q, `${web}?screen=practice`);
+    await home(q);
+    for (const first of [true, false, false]) {
+      await price(q, 'buy', 'PEPE', '5');
+      // Ten others at once, so that the last trade is no news on the home screen.
+      if (first) {
+        await q.locator('#tell b[data-level=easy]').waitFor();
+        await q.locator('#no').click();
+        await q.locator('#tell b[data-level=hard]').waitFor();
+      }
+      await q.locator('#approve:not([disabled])').click();
+      await q.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
+      await q.locator('#done').click();
+      await home(q);
+    }
+    // The card says up to which sum a trade would be hidden, and there the others can be asked to come.
+    await q.locator('[data-do=stand]').click();
+    await q.locator('.sheet #better').waitFor();
+    const offers = await text(q, '.sheet #better');
+    await q.locator('.sheet #better').click();
+    await until(async () => (await q.locator('.over').count()) === 0);
+    check('practice: from the card on the home screen, too, others put in as much at a press', offers === '10명이 10 USDT씩 넣은 뒤로 건너뛰기' && (await until(async () => /10 USDT까지는 남이 알기 어려움/.test(await text(q, '#stand')))), `${offers} | ${await text(q, '#stand')}`);
+    // More than three lines are in the open: the rest at a press.
+    await q.locator('.eyes button').last().click();
+    const more = q.locator('[data-do=traces]');
+    await more.waitFor();
+    const lines = async () => (await text(q, '#body')).split(/USDT → |USDT 넣음/).length - 1;
+    const [before, said_] = [await lines(), await text(q, '[data-do=traces]')];
+    await more.click();
+    const gone = await until(async () => (await more.count()) === 0);
+    const all = await lines();
+    // A coin can be sent as well, at its price of the moment.
+    await visit(q, `${web}?screen=withdraw&practice=1`);
+    await q.locator('#to').fill('0x1111111111111111111111111111111111111111');
+    await q.locator('#next').click();
+    await choose(q, 'PEPE');
+    await q.locator('.chip[data-n="50"]').click();
+    await q.locator('#see').click();
+    await q.locator('#go:not([disabled])').click();
+    await q.locator('#done').waitFor({ timeout: 40_000 });
+    check('practice: half of a coin is sent, and its fee is taken in that coin', /[\d,]+ PEPE 보냈습니다 수수료 [\d,.]+ PEPE · 연습/.test(await text(q)), (await text(q)).slice(0, 120));
+    check('what others see: the newest three, and all of them at a press', gone && said_ === '1개 더 보기' && before === 3 && all === 4, `${before}, “${said_}”, ${all}`);
+  },
+
+  async 'being told when others have come'() {
+    const ID = 4545;
+    const world = newOne({ past: [{ kind: 'in', at: ago(5), got: { symbol: 'USDT', amount: 50 } }], holds: [['USDT', '50']] });
+    const t = await stage.phone(world);
+    const at = (query: string) => `${web}?${query}${signedIn(ID)}`;
+    await open(t, at('screen=create'));
+    await shows(t, '$50.00');
+    await stage.look(ID, world);
+    const waits = () => store.user(ID).waitForCrowd !== undefined;
+    /** Not any more, and the app is opened again. */
+    const forgetIt = async (then = 'screen=home') => {
+      store.update(ID, (u) => void (u.waitForCrowd = undefined));
+      await visit(t, at(then));
+    };
+    if (inPages) await t.context().route('https://t.me/**', (r: any) => r.fulfill({ contentType: 'text/html', body: 'the chat' }));
+    /** Whether the screen has given way to the chat. */
+    const inChat = () => until(async () => (inPages ? t.url() === 'https://t.me/AnomaEASYbot' : (await t.evaluate('window.__telegram.closed')) === 1));
+
+    // From the card on the home screen.
+    await t.locator('[data-do=stand]').click();
+    await t.locator('.sheet #better').click();
+    const [asks, wish] = [await until(waits), await until(async () => /봇이 채팅으로 알려 줍니다/.test(await text(t, '#toast')))];
+    check('telegram: from the home screen the bot can be asked to tell when others have put in as much', asks && wish, await text(t, '#toast'));
+
+    // From the receipt of a deposit, where it is the one question left.
+    await wordsNoted(t);
+    await forgetIt('screen=deposit');
+    world.deposit = { token: usdt(3), gas: 10n ** 15n, allowance: 0n };
+    await t.locator('#move').click();
+    await t.locator('#stood').waitFor({ timeout: 60_000 });
+    await t.locator('#tellme').click();
+    const home_ = await until(async () => (await t.locator('#total').count()) === 1);
+    check('telegram: and from the receipt of a deposit, which leads home with that', home_ && (await until(waits)));
+
+    // From an order in the chat. It is put off, and the press leads back into the chat.
+    await forgetIt();
+    turnPage(ID);
+    const order = await ordered(ID, '페페 3달러 사');
+    await visit(t, order.open);
+    await t.locator('#tell b[data-level]').waitFor();
+    const says = await text(t, '#no');
+    await t.locator('#no').click();
+    check('telegram: an order from the chat can wait for the others, and the press leads back into the chat', says === '더 잘 숨을 때 알림 받기' && (await until(waits)) && (await inChat()), `${says}, ${t.url()}`);
+
+    // A window of its own is Telegram's to open.
+    if (inPages) return;
+    await visit(t, at('screen=home'));
+    await t.locator('[data-do=settings]').click();
+    await t.locator('[data-do=source]').click();
+    const links: string[] = await t.evaluate('window.__telegram.links');
+    check('telegram: what lies outside opens in Telegram\'s own browser', links.length === 1 && /^https:\/\/github\.com\//.test(links[0]), links.join());
+  },
+
   async 'practice without a bot'() {
     const world = newOne({ blocked: true });
     const p = await stage.phone(world);
@@ -3470,8 +3703,11 @@ const acts: Record<string, () => Promise<void>> = {
       /^지난 주문입니다 가격이 바뀌었을 수 있습니다\. 채팅에서 다시 주문해 주세요\. /,
       /^주문을 넣지 않았습니다 .*2 USDT/,
       /^열지 못했습니다 이 화면을 연 지 너무 오래됐습니다\. 닫고 채팅에서 다시 열어 주세요\. /,
+      /^이 주문은 이제 없습니다 채팅에서 다시 주문해 주세요\. /,
     ];
-    check('an order that is gone, too old, over a limit by now, or opened a day ago: each says why, and all lead back to the chat', wanted.every((x, i) => x.test(told[i]) && told[i].endsWith('/ 채팅으로 돌아가기')) && world.submitted.length === 0, told.join(' | '));
+    // A link of which nobody can say what is to be bought for how much.
+    told.push(await says(`${web}?buy=PEPE&amount=0${signedIn(ID)}`));
+    check('an order that is gone, too old, over a limit by now, opened a day ago, or none at all: each says why, and all lead back to the chat', wanted.every((x, i) => x.test(told[i]) && told[i].endsWith('/ 채팅으로 돌아가기')) && world.submitted.length === 0, told.join(' | '));
     if (inPages) await p.context().route('https://t.me/**', (r: any) => r.fulfill({ contentType: 'text/html', body: 'the chat' }));
     await p.locator('#chat').click();
     check('and the way back closes the screen, with the chat behind it', inPages ? await until(() => p.url() === 'https://t.me/AnomaEASYbot') : (await p.evaluate('__telegram.closed')) === 1);
@@ -3642,6 +3878,10 @@ const acts: Record<string, () => Promise<void>> = {
     await q.locator('#open').click();
     await q.locator('#digits').waitFor();
     await arrive(OTHER);
+    const once = digitsIn(OTHER);
+    await q.locator('#anew').click();
+    const anew = (await arrive(OTHER, 2)) && (await until(async () => /숫자를 다시|다시 보냈습니다|보냈습니다/.test(await text(q, '#toast'))));
+    check('in the browser: digits that did not come are sent once more at a press', anew && digitsIn(OTHER) !== undefined, `${once}, ${digitsIn(OTHER)}, ${await text(q, '#toast')}`);
     await q.locator('#no').click();
     await q.locator('#later').click();
     await shows(q, '$54.00');
@@ -3649,7 +3889,7 @@ const acts: Record<string, () => Promise<void>> = {
     // Asked for once more, and guessed at: after three wrong ones even the right ones are good no more.
     await q.locator('[data-do=watch]').click();
     await q.locator('#yes').click();
-    await arrive(OTHER, 2);
+    await arrive(OTHER, 3);
     const last = digitsIn(OTHER)!;
     for (const guess of [not(last), not(last), not(last)]) {
       await q.locator('#digits').fill(guess);
@@ -3657,7 +3897,7 @@ const acts: Record<string, () => Promise<void>> = {
       await pause(100);
     }
     const over = await text(q, '#hint');
-    await arrive(OTHER, 3);
+    await arrive(OTHER, 4);
     const fresh = digitsIn(OTHER);
     await q.locator('#digits').fill(last === fresh ? not(last) : last);
     await until(async () => (await tiles(q)) === '');
@@ -3705,6 +3945,10 @@ const acts: Record<string, () => Promise<void>> = {
     await t.locator('.gotten ~ .twice').waitFor({ timeout: 40_000 });
     check('telegram practice: an order from the chat is approved on the phone like a real one', /You bought/.test(await text(t)) && /practice/i.test(await text(t)) && /If this were real money, and 10 others had put in as much since: [a-z]/.test(await text(t)) && world.submitted.length === 0, (await text(t)).slice(0, 140));
     check('telegram practice: the chat has the same balance', Math.abs((store.user(ID).practice?.cash ?? 0) - 95) < 0.2, `cash ${store.user(ID).practice?.cash}`);
+    await visit(t, at('screen=deposit&practice=1'));
+    await t.locator('#more').click();
+    await home(t);
+    check('telegram practice: more pretend money comes from the bot, too', (await until(async () => /^\$199\.\d\d$/.test(await total(t)))) && Math.abs((store.user(ID).practice?.cash ?? 0) - 195) < 0.2, `${await total(t)}, cash ${store.user(ID).practice?.cash}`);
 
     // The bot does not answer when a link leads into the practice. There, only the bot has the pretend money.
     const deaf = newOne({ away: true });
@@ -4414,7 +4658,7 @@ const INSIDE = ['a part of the app that does not load', 'on a computer', 'the ke
 const FROM_THE_CHAT = [
   'things that go wrong', 'money that somebody has only invented', 'a phone whose clock is wrong', 'who pays the one fee of a deposit address', 'with a stranger\'s eyes', 'a step that a stranger could tie to me',
   'every screen: small, dark and in English', 'other windows, and other ways to look at it', 'orders from the chat', 'an order that is no good any more', 'one order, and never two of it', 'practice inside Telegram',
-  'how many taps the first trade takes', 'a second phone', 'over my own limit', 'what is set on the phone, at the bot', 'two accounts on one phone',
+  'how many taps the first trade takes', 'a second phone', 'over my own limit', 'what is set on the phone, at the bot', 'two accounts on one phone', 'being told when others have come',
 ];
 const unlisted = Object.entries(acts).filter(([name, act]) => String(act).includes('signedIn(') !== [...INSIDE, ...FROM_THE_CHAT].includes(name)).map(([name]) => name);
 if (unlisted.length) throw new Error(`INSIDE or FROM_THE_CHAT has to name just the acts that open the app from the chat. Look at: ${unlisted.join('; ')}`);

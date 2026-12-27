@@ -597,10 +597,12 @@ describe('the optional helper', () => {
     const help = await say('도움말');
     expect(said(help)).toContain('허락하시면');
     expect(keys(help)).toEqual(['ask', 'claude:on', 'menu']);
+    expect(help.at(-1)!.buttons![1]![0]!.text).toBe('Claude 도움 켜기');
     expect(said(await press('claude:on'))).toBe('이제 못 읽는 문장은 Claude에게 물어보겠습니다.');
     await say('개구리 삼십 불어치 담자');
     expect(heard).toHaveLength(1);
-    expect(keys(await say('도움말'))).toEqual(['ask', 'claude:off', 'menu']);
+    const now = await say('도움말');
+    expect([keys(now), now.at(-1)!.buttons![1]![0]!.text]).toEqual([['ask', 'claude:off', 'menu'], 'Claude 도움 끄기']);
     // It is part of what is kept about a person, so it goes with them.
     expect(store.user(ME).askClaude).toBe(true);
     await press('forget:yes');

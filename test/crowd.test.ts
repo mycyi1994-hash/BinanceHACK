@@ -136,7 +136,7 @@ describe('the question to a public node', () => {
     expect(Math.max(...second.map((a) => a.blocks.length))).toBe(5);
     expect(blocksOf(second).slice(0, 141)).toEqual(['latest', ...blocksAt(HEAD)]);
     down.add('http://two');
-    await expect(reader().read()).rejects.toThrow('a node refused: 503');
+    await expect(reader().read()).rejects.toEqual(new Error('a node refused: 503'));
   });
 
   it('is asked again of another node when one has forgotten the past and answers for today', async () => {

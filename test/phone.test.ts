@@ -362,6 +362,25 @@ describe('the account on this phone', () => {
     expect(kept.get('seed-v1')).toMatch(/^0x[0-9a-f]{64}$/);
   });
 
+  it('is known by the place that keeps its key, for what the app says of that depends on it', async () => {
+    const held = new Map<string, string>();
+    const place = {
+      getItem: (name, cb) => cb?.(null, held.get(name) ?? null),
+      setItem: (name, value, cb) => (held.set(name, value), cb?.(null, true)),
+      removeItem: (name, cb) => (held.delete(name), cb?.(null, true)),
+    } satisfies TelegramStorage;
+    phone.stores = [['secure', place]];
+    const made = await (await open()).newAccount();
+    const app = await open();
+    await app.findAccount();
+    expect(app.state).toMatchObject({ kept: 'secure', wallet: { payAddress: made.payAddress, practice: false } });
+    expect(kept.get('seed-v1')).toBeUndefined();
+    // Once an account is open, none is missing.
+    app.state.missing = 'silent';
+    await app.openWallet(newSeed());
+    expect(app.state.missing).toBeUndefined();
+  });
+
   it('is known to be empty when its key was made here, and not when its 24 words were typed in', async () => {
     const app = await open();
     const first = await app.newAccount();
@@ -382,6 +401,14 @@ describe('the account on this phone', () => {
     await vi.advanceTimersByTimeAsync(6_000);
     await found;
     expect(app.state).toMatchObject({ wallet: null, missing: 'silent' });
+  });
+
+  it('is not said to be gone when the place that keeps its key does not let go of it', async () => {
+    const app = await open();
+    const made = await app.newAccount();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: () => { throw new Error('denied'); } });
+    await expect(app.removeAccount(made)).rejects.toEqual(problem('keySilent'));
+    expect([app.state.wallet?.payAddress, kept.has('seed-v1')]).toEqual([made.payAddress, true]);
   });
 
   it('is not promised when nothing on this phone keeps the key', async () => {
@@ -589,6 +616,7 @@ describe('what the bot may watch', () => {
     await second.linkBot();
     expect([second.botWatches(), second.notWatched()]).toEqual([true, false]);
     await second.unlinkBot();
+    expect(bot.asked.at(-1)).toMatchObject({ path: '/api/unwatch', method: 'POST' });
     const third = await again();
     expect([third.botWatches(), third.notWatched()]).toEqual([false, false]);
     // That was said of this account. Another one is a question of its own, and does not undo the answer.

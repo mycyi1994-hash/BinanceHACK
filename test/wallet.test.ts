@@ -912,6 +912,29 @@ describe('the phone wallet against stand-in servers', () => {
     expect(wallet.usable(bal.unspent)).toEqual({ usable: bal.unspent, settling: false, torn: false });
   });
 
+  it('keeps the money of a request tied up as long as AnomaPay is at it, and lets go of it when nobody has heard of it for ten minutes', async () => {
+    const wallet = new Wallet(newSeed());
+    wallet.patience = { total: 20, pause: 5 };
+    const bal = await holding(wallet, usdt, '50');
+    const p = await wallet.prepareSwap(usdt, pepe, toUnits('3', 18), bal);
+    world.outcome = { status: 'proofGeneration' };
+    let handed!: Signed;
+    await expect(wallet.swap(usdt, pepe, p.amount, p.quote, bal.unspent, step, { handing: async (r) => void (handed = r) })).rejects.toBeInstanceOf(PendingError);
+    const at = Date.now();
+    vi.useFakeTimers({ now: at, toFake: ['Date'] });
+    try {
+      for (const minutes of [9, 18, 27]) {
+        vi.setSystemTime(at + minutes * 60_000);
+        await expect(wallet.outcome({ requestId: 'req-1', ...handed, at }, step)).rejects.toBeInstanceOf(PendingError);
+        expect(wallet.usable(bal.unspent).usable, `after ${minutes} minutes`).toEqual([]);
+      }
+      vi.setSystemTime(at + 38 * 60_000);
+      expect(wallet.usable(bal.unspent).usable).toEqual(bal.unspent);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names a request before handing it over, so that another opening of the app can find out how it ended', async () => {
     const kept = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
@@ -1383,6 +1406,15 @@ describe('the phone wallet against stand-in servers', () => {
         expect([units(bal), bal.unspent.length]).toEqual([{ USDT: toUnits('50', 18) }, 1]);
         expect(bal.past.map((s) => [s.kind, s.got])).toEqual([['in', { symbol: 'USDT', amount: 50 }]]);
         expect(bal.invented).toEqual([{ symbol: 'USDT', amount: 500 }]);
+      });
+
+      it('asks once more what the contract has written down when AnomaPay’s node did not know it yet', async () => {
+        const wallet = new Wallet(newSeed());
+        world.listed = [lists(wallet, await owned(wallet, usdt, '500'), 'b2', Date.now() - 60 * MINUTE)];
+        expect(units(await wallet.balances())).toEqual({ USDT: toUnits('500', 18) });
+        world.receipts = { '0xb2': slipOf(chain.protocolAdapterAddress, ['f'.repeat(64)]) };
+        const bal = await wallet.balances();
+        expect([units(bal), bal.invented]).toEqual([{}, [{ symbol: 'USDT', amount: 500 }]]);
       });
 
       it('waits ten minutes for the other half when AnomaPay has not said yet that its own request went through: another phone may have used the money', async () => {

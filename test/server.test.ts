@@ -477,6 +477,8 @@ describe('the server behind the phone screens', () => {
     const on = (await call(73, 'practice', { do: 'on' })).body;
     const trades = engine.totals().practiceTrades;
     expect(on).toMatchObject({ practising: true, hasAccount: false, practice: { cash: 100, positions: [] } });
+    // The phone goes by it when somebody has left the practice there and begun it anew in the chat.
+    expect(on.practisingFor).toBeLessThan(10_000);
     const bought = (await call(73, 'practice', { do: 'trade', side: 'buy', symbol: 'PEPE', amount: 10 })).body;
     // As with AnomaPay the fee comes on top of what was asked for.
     expect(bought.received).toBeCloseTo(10 / MADE_UP_PRICES.PEPE, 6);

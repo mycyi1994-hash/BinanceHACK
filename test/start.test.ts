@@ -249,11 +249,18 @@ describe('a day in its life', { timeout: 30_000 }, () => {
     expect(await next.over).toBe(0);
   });
 
-  it('ends when another copy has taken over, and does not say that the bot has stopped', async () => {
+  it('ends when another copy has taken over, writes nothing into its file from then on, and does not say that the bot has stopped', async () => {
     const bot = start({ BOT_TOKEN: TOKEN, OPERATOR_CHAT_ID: '77' });
     expect(await until(() => heard(77).length), bot.out).toBe(true);
-    writeFileSync(join(folder, 'store.json.lock'), 'another copy');
+    const file = join(folder, 'store.json');
+    const knows = (id: number) => existsSync(file) && readFileSync(file, 'utf8').includes(`"${id}"`);
+    write(42, '/start');
+    expect(await until(() => knows(42)), bot.out).toBe(true);
+    writeFileSync(`${file}.lock`, 'another copy');
+    // It takes a moment to notice, and somebody writes to it meanwhile.
+    write(43, '/start');
     expect(await bot.over).toBe(1);
+    expect([knows(42), knows(43)]).toEqual([true, false]);
     expect(bot.out).toContain('Another copy of this bot has taken over');
     expect(heard(77)).toHaveLength(1);
   });

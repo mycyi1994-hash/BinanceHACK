@@ -350,11 +350,14 @@ describe('a money step that goes well', () => {
     app.watch(page, told);
     const s = await handmade(app);
     await s.handOver();
-    await s.accept();
-    await s.ok();
+    // At once, and not only with the next second.
+    for (const change of [s.accept, s.ok]) {
+      told.mockClear();
+      await change();
+      expect(told).toHaveBeenCalled();
+    }
     expect(seen.toasts).toEqual([]);
     expect(app.job()?.end?.ok).toBe(true);
-    expect(told.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('tells the bot of money put in, sent in the open and sent inside AnomaPay what a stranger could know of it', async () => {
@@ -858,8 +861,10 @@ describe('another window', () => {
 
     // The first one has seen the end, and the account does not show it yet: nothing is left to wait for here.
     await s.ok();
+    const told = vi.fn();
+    two.watch({ live: true } as Parameters<App['watch']>[0], told);
     two.hear(balance());
-    expect(two.job()).toBeUndefined();
+    expect([two.job(), told.mock.calls.length]).toEqual([undefined, 1]);
     expect(words()).toEqual(['handed', 'going', 'done']);
   });
 

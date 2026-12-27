@@ -431,7 +431,10 @@ describe('trying it with pretend money', () => {
     expect(half.positions[0].amount).toBeCloseTo(bought.received / 2 - PRACTICE_FEE / 0.00001, 6);
     expect(half.trail!.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'PEPE' } });
     // Sent to another hidden account, there is nothing a stranger could find, and the step says so.
-    expect(practiceSend(book, 'USDT', 5, false, 4).trail!.at(-1)).toMatchObject({ kind: 'out', open: false });
+    const less = practiceSend(book, 'USDT', 5, false, 4);
+    expect(less.trail!.at(-1)).toMatchObject({ kind: 'out', open: false });
+    // A dollar costs a dollar, without anybody saying so.
+    expect(less.cash).toBeCloseTo(book.cash - 5 - PRACTICE_FEE, 9);
     expect(half.trail!.at(-1)!.open).toBe(true);
     expect(() => practiceSend(book, 'USDT', 1000, true, 4)).toThrow('not-enough');
     // The list of steps does not grow without end.
@@ -439,6 +442,15 @@ describe('trying it with pretend money', () => {
     for (let i = 0; i < 80; i++) trail = remember(trail, { kind: 'in', at: 100 + i });
     expect(trail).toHaveLength(30);
     expect(trail!.at(-1)!.at).toBe(179);
+  });
+});
+
+describe('a trade of USDT itself', () => {
+  it('is none, and the bot says what USDT is there for', async () => {
+    const { engine, practising } = setup();
+    await practising();
+    const [{ text, buttons }] = await engine.onText(1, 'sell usdt');
+    expect([text, buttons!.flat().map((b) => b.data)]).toEqual([expect.stringContaining('USDT is the money you trade with.'), ['tokens']]);
   });
 });
 
@@ -533,10 +545,15 @@ describe('scheduled buys', () => {
     expect(store.user(1).practice!.positions[0]).toMatchObject({ symbol: 'WBNB', cost: 5 + PRACTICE_FEE });
 
     tick(86_400_000);
-    const next = await round(engine);
-    expect(next).toHaveLength(1);
-    expect(said(await press([next[0].reply], '예약 지우기'))).toContain('다시 묻지 않습니다');
-    tick(86_400_000);
+    // Left out once, it is asked again the next time. Deleted, never.
+    for (const [button, answer, times] of [['이번은 건너뛰기', '다음 예약 때 다시 물어보겠습니다', 1], ['예약 지우기', '다시 묻지 않습니다', 0]] as const) {
+      const next = await round(engine);
+      expect(next).toHaveLength(1);
+      expect(said(await press([next[0].reply], button))).toContain(answer);
+      expect(store.user(1).practice!.positions).toHaveLength(1);
+      expect(store.user(1).plans ?? []).toHaveLength(times);
+      tick(86_400_000);
+    }
     expect(await round(engine)).toEqual([]);
   });
 
@@ -548,7 +565,7 @@ describe('scheduled buys', () => {
     r = await press(r, 'Tesla');
     r = await press(r, '10 USDT');
     r = await press(r, 'Every Tuesday around 09:00');
-    expect(said(r)).toContain('10 USDT of Tesla, every Tuesday around 09:00');
+    expect(said(r)).toMatch(/^🧪 <i>Practice<\/i>[^]*10 USDT of Tesla, every Tuesday around 09:00/);
     expect(store.user(1).plans![0]).toMatchObject({ every: 'week', weekday: 2, nextAt: Date.UTC(2026, 11, 22, 9), practice: true });
     engine.setZone(1, 'Asia/Seoul'); // where nine o'clock on Tuesday has passed already
     expect(store.user(1).plans![0].nextAt).toBe(Date.UTC(2026, 11, 29, 0));
@@ -654,6 +671,16 @@ describe('scheduled buys', () => {
 });
 
 describe('the stranger’s view', () => {
+  it('lets ten others put in as much at a press while the money is pretend, and says up to which sum that hides', async () => {
+    const { engine, store, practising, tick } = setup();
+    await practising();
+    tick(60_000);
+    const shows = ([{ text, buttons }]: Reply[]) => [/<b>([^<]*(?:easy|hard|narrowed)[^<]*)<\/b>/.exec(text)![1], buttons!.flat()[0]!.text];
+    expect(shows(await engine.onText(1, 'what others see'))).toEqual(['A trade now would be easy to link to you.', 'Let 10 others put in 10 USDT each']);
+    expect(shows(await engine.onButton(1, 'skip'))).toEqual(['Up to 10 USDT, a trade now would be hard to link to you.', 'Let 10 others put in 25 USDT each']);
+    expect(store.user(1).practice!.guests).toMatchObject([{ amount: 10 }]);
+  });
+
   it('shows what practice would have left behind, and how easily it could be put together', async () => {
     const { engine, press, practising, tick } = setup({ others: 4, since: START - 7 * 86_400_000 });
     await practising();

@@ -18,12 +18,18 @@ import { depositRequest } from '../src/core/deposit.js';
 import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
 import { lookUp } from '../src/core/onlooker.js';
 import { CHECKED_WITH, behind, marksIn } from '../src/core/outside.js';
-import { pause } from '../src/core/patience.js';
+import { NoAnswer, pause } from '../src/core/patience.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
 const node = createPublicClient({ chain: bsc, transport: fallback(ADDRESS_NODES.map((url) => http(url))) });
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
+
+// A public node that is silent for a moment says nothing about what is asked here.
+process.on('uncaughtException', (e) => {
+  console.error(e instanceof NoAnswer ? `\nA public node of BNB Chain does not answer right now (${e.message}). Please try once more in a minute.` : e);
+  process.exit(1);
+});
 
 // ---------- the contracts AnomaPay names ----------
 

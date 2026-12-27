@@ -259,7 +259,8 @@ describe('orders', () => {
       const { engine, store, person, wait, at } = setup();
       await person(1, { USDT: 100 });
       if (practice) await engine.onStart(1, 'practice');
-      await engine.onText(1, 'buy 5 pepe every day at 9');
+      const [{ text: set }] = await engine.onText(1, 'buy 5 pepe every day at 9');
+      expect([/Practice/.test(set), /every day/.test(set)]).toEqual([practice, true]);
       // Pretend money is what is looked at when it is due, either way.
       if (!practice) await engine.onStart(1, 'practice');
       wait(asksAt(store.user(1).plans![0]) - at());

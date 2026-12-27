@@ -1,6 +1,6 @@
 // All parts of the bot put together the way main.ts does it, in this very process: with a Telegram played
 // by a small server on this machine, and a price list that the test decides.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -37,11 +37,11 @@ beforeEach(async () => {
   });
   await new Promise<void>((ok) => telegram.listen(0, '127.0.0.1', ok));
   // What the bot does every half minute comes twenty times a second, what it does every ten minutes comes twice a second, and
-  // the half minute in which it leaves a chat alone after a message did not get there is over in a quarter of a second.
+  // the half minute in which it leaves a chat alone after a message did not get there is over in a quarter of a second. What it does once an hour or once a day comes after a second.
   const every = setInterval;
   const [clock, began] = [performance.now.bind(performance), performance.now()];
   vi.spyOn(performance, 'now').mockImplementation(() => began + (clock() - began) * 100);
-  vi.stubGlobal('setInterval', (job: () => void, ms: number) => every(job, { 30_000: 50, 600_000: 500 }[ms] ?? ms));
+  vi.stubGlobal('setInterval', (job: () => void, ms: number) => every(job, { 30_000: 50, 600_000: 500, 3_600_000: 1000, 86_400_000: 1000 }[ms] ?? ms));
   vi.stubGlobal('fetch', async (to: string) => {
     if (world.noPrices || !String(to).includes('dexscreener')) throw new Error('no way out');
     return new Response(JSON.stringify([{ chainId: 'bsc', pairAddress: `0x${'1'.repeat(40)}`, baseToken: { address: pepe.address, symbol: 'PEPE' }, priceUsd: String(world.price), priceChange: { h1: 1, h24: 2 }, liquidity: { usd: 1e6 } }]));
@@ -174,5 +174,42 @@ describe('the bot, all of it together', () => {
     post.tell(7, [done.reply]);
     expect(await until(() => heard(7).some((text) => /PEPE/.test(text)))).toBe(true);
     expect(engine.totals()).toMatchObject({ practising: 1, practiceTrades: 1 });
+  });
+
+  it('makes a copy of its data file once a day, and writes one line about it that names nobody', async () => {
+    const { store, engine } = bot();
+    await engine.onStart(4711, 'practice');
+    store.settle();
+    const copy = join(folder, 'store.json.bak');
+    expect(await until(() => existsSync(copy) && readFileSync(copy, 'utf8').includes('"4711"'))).toBe(true);
+    const daily = vi.mocked(console.log).mock.calls.map(([line]) => String(line)).filter((line) => /people/.test(line));
+    expect(daily[0]).toMatch(/^\d{4}-\d\d-\d\d: 1 people, 0 accounts, \d+ MB of memory$/);
+  });
+
+  it('takes old orders out of its file by itself, and leaves those that are still open', async () => {
+    const { store } = bot();
+    store.meet(7);
+    const order = (id: string, days: number) => {
+      const at = Date.now() - days * 86_400_000;
+      store.putOrder({ id, userId: 7, side: 'buy', symbol: 'PEPE', sellAmount: '5', expected: '1', status: 'pending', createdAt: at, expiresAt: at + 600_000 });
+    };
+    order('of a month ago', 30);
+    order('of just now', 0);
+    expect(store.order('of a month ago')).toBeDefined();
+    expect(await until(() => !store.order('of a month ago'))).toBe(true);
+    expect(store.order('of just now')).toBeDefined();
+  });
+
+  it('knows whether Telegram answers, whatever it was that it asked', async () => {
+    const { bot: chat, pulse } = bot();
+    const later = performance.now() + 11 * 60_000;
+    vi.mocked(performance.now).mockImplementation(() => later);
+    expect(pulse.silent()).toContain('Telegram');
+    world.down = true;
+    await expect(chat.api.getMe()).rejects.toThrow();
+    expect(pulse.silent()).toContain('Telegram');
+    world.down = false;
+    await chat.api.getMe();
+    expect(pulse.silent()).not.toContain('Telegram');
   });
 });

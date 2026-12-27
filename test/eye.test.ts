@@ -635,6 +635,18 @@ describe('what a step is called', () => {
     // Nothing is claimed that this phone does not know.
     expect(says('0xe5')).toEqual(['Got: 5 USDT', expect.stringContaining('If it came from an ordinary address, everyone can see that address and the amount.')]);
   });
+
+  it('never passes a step with pretend money off as something on the public record', async () => {
+    const app = await open();
+    const called = (step: Step) => {
+      app.recordSheet([step], 0);
+      return ['BNB Chain public record', 'Public record, an example'].filter((name) => shown.sheets.at(-1)!.includes(name));
+    };
+    app.writeNote('0xd4', { kind: 'deposit', of: 'x', at: NOW - DAY });
+    expect([buy(DAY, 5, 1_156_000), { ...came(DAY, 5), hash: '0xd4' }].map(called)).toEqual([['BNB Chain public record'], ['BNB Chain public record']]);
+    app.state.practice = {} as never;
+    expect([buy(DAY, 5, 1_156_000), came(DAY, 5)].map(called)).toEqual([['Public record, an example'], ['Public record, an example']]);
+  });
 });
 
 describe('days on the phone', () => {

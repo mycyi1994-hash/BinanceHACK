@@ -79,7 +79,8 @@ const release = await claim(dataFile, {
 }).catch((e) => stopHere(`Nothing can be kept in ${dataFile} (DATA_FILE): ${e instanceof Error ? e.message : String(e)}`));
 process.on('exit', release);
 const store = await made(() => new Store(dataFile, dataKey ? sealer : undefined));
-store.mine = release.mine;
+// The file may be another copy's from one moment to the next. Then this one ends right there, instead of telling whoever runs the bot that nothing can be saved.
+store.mine = () => release.mine() || giveWay();
 
 if (mode === 'live') await initSdkNode();
 const { chain, engine, bot, post, pulse, operator, trouble, helper, idle, moved, answer: answerPhones } = assemble(settings, { store, sealer, counts: countsIn(`${dataFile}.counts`), inBuild });

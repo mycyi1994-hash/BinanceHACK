@@ -71,6 +71,34 @@ describe('a number under any fingers', () => {
     };
     expect([wanted('25'), wanted('100.12'), wanted('100.11'), wanted('25', true)]).toEqual([toUnits('25', usdt.decimals), 'all', toUnits('100.11', usdt.decimals), 'all']);
   });
+
+  it('means no more what a button put there as soon as something is typed, pasted or taken away', () => {
+    const have = toUnits('100.123456', usdt.decimals);
+    const after = (then: (amount: Amount) => unknown) => {
+      const amount = new Amount(usdt);
+      amount.set(have, true);
+      then(amount);
+      return [wantedOf({ amount, have, quick: [], about: () => '' }), amount.units];
+    };
+    const [five, less] = [toUnits('5', usdt.decimals), toUnits('100.1', usdt.decimals)];
+    expect(after(() => undefined)).toEqual(['all', have]);
+    expect(after((a) => a.read('5'))).toEqual([five, five]);
+    // Three digits less, for 100.12 is what stands there as all of it.
+    expect(after((a) => ['del', 'del', 'del'].forEach((k) => a.key(k)))).toEqual([less, less]);
+    expect(after((a) => a.clear())).toEqual([0n, 0n]);
+    expect(after((a) => a.read(' '))).toEqual([0n, 0n]);
+    // Something that is no number leaves the last one there to be read, but it is no order for everything. A button takes its place.
+    const amount = new Amount(usdt);
+    expect([amount.all, amount.odd, amount.units]).toEqual([false, false, 0n]);
+    amount.set(have, true);
+    amount.read('ten');
+    expect([amount.all, amount.odd]).toEqual([false, true]);
+    amount.set(five);
+    expect([amount.odd, amount.units]).toEqual([false, five]);
+    amount.read('ten');
+    amount.read('5');
+    expect([amount.odd, amount.units]).toEqual([false, five]);
+  });
 });
 
 const settle = async <T extends Priced>(work: Promise<T>): Promise<T | Trouble | FeeRose> => work.catch((e: unknown) => (e instanceof Trouble || e instanceof FeeRose ? e : Promise.reject(e as Error)));

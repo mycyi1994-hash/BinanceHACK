@@ -162,8 +162,7 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     const nothing = crumb(u, token.symbol, worth, practice);
     if (nothing) return nothing;
     const expected = units * px;
-    const cost = held.cost * share;
-    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, cost > 0 ? cost : undefined);
+    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, held.cost * share);
     return { order, reply: cardOf(u, order) };
   }
 

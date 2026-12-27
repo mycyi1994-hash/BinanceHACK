@@ -73,7 +73,6 @@ export const topRow = (o: { back?: boolean; left?: string; middle?: string; righ
 export const coin = (symbol: string, token?: TokenInfo): Coin => coinOf(symbol, state.lang, token);
 export const disc = (c: Coin, as = '') => discOf(c.emoji, as);
 /** A hidden coin: the same glass, and nothing on it. */
-export const blank = () => discOf();
 /** No coin, only a sign: money that came in or went out. */
 export const flat = (name: Icon) => `<span class="disc flat" aria-hidden="true">${icon(name)}</span>`;
 export const label = (c: Coin) => esc(coinLabel(c));
