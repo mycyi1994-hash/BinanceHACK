@@ -742,10 +742,13 @@ const acts: Record<string, () => Promise<void>> = {
     check('home catches up by itself once the trade is written down', (await shows(p, '$53.91')) && (await settled(p)), await total(p));
     // The words and the arrows at the right of the titles: what is seen of them, not the boxes around it.
     const heads: number[] = await p.locator('.head > :last-child:not(h2)').evaluateAll((all: Element[]) => all.map((x) => {
-      const arrow = x.querySelector('svg path');
+      const arrow = x.querySelector<SVGPathElement>('svg path');
       const words = document.createRange();
       words.selectNodeContents(x);
-      return Math.round((arrow ?? words).getBoundingClientRect().right + (arrow ? 1 : 0));
+      if (!arrow) return Math.round(words.getBoundingClientRect().right);
+      // Firefox counts the thickness of a line into the box around it, and the others do not. So its middle is taken, and half the line added.
+      const [{ x: left, width }, on] = [arrow.getBBox(), arrow.getScreenCTM()!];
+      return Math.round(on.a * (left + width) + on.e + 1);
     }));
     check('home: what stands at the right of the titles ends in one line', heads.length > 1 && Math.max(...heads) - Math.min(...heads) <= 1, heads.join(' '));
 
@@ -3043,10 +3046,11 @@ const acts: Record<string, () => Promise<void>> = {
     await late.waitForFunction('document.fonts.status === "loaded" && document.fonts.check("900 20px \\"Nata Sans\\"")');
     // Latin letters come from another font than the Korean ones around them. Next to each other in a sentence they have to look equally dark.
     const dark: number[] = await late.evaluate(`(async () => {
-      // An English screen does without the Korean one.
-      const font = '500 160px "Nata Sans", "Wanted Sans"';
+      // An English screen does without the Korean one. Each is asked for by itself: of a list WebKit fetches only the first.
+      const [latin, korean] = ['"Nata Sans"', '"Wanted Sans"'];
+      const font = '500 160px ' + latin + ', ' + korean;
       const ink = async (words) => {
-        await document.fonts.load(font, words.join(''));
+        for (const one of [latin, korean]) await document.fonts.load('500 160px ' + one, words.join(''));
         const c = Object.assign(document.createElement('canvas'), { width: 1700, height: 260 });
         const g = c.getContext('2d', { willReadFrequently: true });
         g.font = font;
