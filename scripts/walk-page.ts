@@ -101,6 +101,20 @@ const type = async (p: any, words: string): Promise<void> => {
   await p.locator('#line').fill(words);
   await p.locator('#line').press('Enter');
 };
+/**
+ * Presses a button in the chat once it stands still. A message slides in with its buttons, and in the first quarter of a second a press
+ * lands beside them. No person is that quick, but a walk is, and on a slow machine it then waited for a trade that nobody had approved.
+ */
+async function press(button: any): Promise<void> {
+  const place = (): Promise<number> => button.evaluate((e: Element) => Math.round(e.getBoundingClientRect().top));
+  for (let was = await place(), still = 0; still < 3; ) {
+    await pause(60);
+    const now = await place();
+    still = now === was ? still + 1 : 0;
+    was = now;
+  }
+  await button.click();
+}
 /** What the chat said last. */
 const last = (p: any): Promise<string> => text(p, '#log .msg >> nth=-1');
 /** Practice: the button that lets others put in as much, and what is said of an order once they have. */
@@ -202,7 +216,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('.keys .go').waitFor();
     check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
     check('no chain node answers: the chart says from which day its numbers are', /^On BNB Chain in December 2026 19 \$1 10 \$2 3 \$5 0 \$10 0 \$25 .*up to December 26, 2026\. AnomaPay held 1,827 USDT then\./.test(await text(p, '#today')) && !/just now/.test(await text(p, '#today')), await text(p, '#today'));
-    await p.locator('#log .keys button', { hasText: JOIN }).click();
+    await press(p.locator('#log .keys button', { hasText: JOIN }));
     check('no chain node answers: with ten others in between the bot finds the order well hidden all the same', await until(async () => JOINED.test(await last(p))), await last(p));
     const slider = p.locator('#others');
     await slider.scrollIntoViewIfNeeded();
@@ -247,7 +261,7 @@ const acts: Record<string, () => Promise<void>> = {
     const { p } = await visitor({ lang: 'en' });
     await arrive(p);
     await p.locator('#chips button').first().click();
-    await p.locator('.keys .go').click();
+    await press(p.locator('.keys .go'));
     await p.locator('#slips > .twice').nth(1).waitFor();
     const paper = await text(p, '#slips > :last-child .paper:not(.naked)');
     check('a practice trade: a slip comes out with the trade and without the trader', /Paid 10 USDT Got 2,500,000 PEPE Trader/.test(paper) && !/0x/.test(paper), paper);
@@ -298,7 +312,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('a question: it is answered in the chat', await until(async () => /I am unofficial and open source/.test(await last(p))), await last(p));
     // The chat is still gliding there. What a press meets may be another button by then.
     await p.waitForTimeout(700);
-    await p.locator('#log .msg:last-child .keys button', { hasText: 'More questions' }).click();
+    await press(p.locator('#log .msg:last-child .keys button', { hasText: 'More questions' }));
     check('and the others are a press away', await until(async () => (await p.locator('#log .msg:last-child .keys button').count()) === TOPICS.length + 1), await last(p));
     await type(p, `look at this! https://dexscreener.com/bsc/${poolOf(findToken(chain, 'PEPE')!.address)}`);
     check('a pasted link to a chart: it knows which coin is behind it, and asks how much', await until(async () => /Pepe \(PEPE\).*How much would you like to spend\?/.test(await last(p))), await last(p));
@@ -349,9 +363,9 @@ const acts: Record<string, () => Promise<void>> = {
     check('and no trade has two slips', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1, await text(p, '#slips'));
     // More pretend money comes in, and others once more: what was traded before keeps the one slip it has.
     await type(p, 'deposit');
-    await p.locator('#log .keys button', { hasText: '100' }).last().click();
+    await press(p.locator('#log .keys button', { hasText: '100' }).last());
     await type(p, 'buy $5 FLOKI');
-    await p.locator('#log .keys button', { hasText: JOIN }).last().click();
+    await press(p.locator('#log .keys button', { hasText: JOIN }).last());
     await until(async () => JOINED.test(await last(p)));
     check('others that come after a trade print nothing a second time', (await p.locator('#slips .paper:not(.naked)').allInnerTexts()).join(' ').match(/0\.00\d+ BNB/g)?.length === 1 && !/FLOKI/.test(await text(p, '#slips')), await text(p, '#slips'));
     await p.locator('#again').click();
@@ -454,7 +468,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('an address that nobody ever used: it says so, and shows the example again', /0xc3c3.*has never sent anything on BNB Chain, and holds none of AnomaPay’s coins/.test(await whose()) && /742,500 PEPE/.test(await naked()), await whose());
 
     await type(p, 'buy 10 pepe');
-    await p.locator('#log .keys .go').click();
+    // The new order. The one from above still waits for a yes, too.
+    await press(p.locator('#log .msg:last-child .go'));
     check('a trade in the chat takes the place of what was looked up', await until(async () => /Your practice trades/.test(await whose()) && /10 USDT → 2,500,000 PEPE/.test(await naked())), `${await whose()} | ${await last(p)}`);
     await field.fill(SOMEBODY);
     await field.press('Enter');
@@ -522,9 +537,9 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(p);
     const answer = p.locator('#log .msg').last();
     await type(p, 'add money');
-    await answer.locator('button', { hasText: '+100 pretend' }).click();
+    await press(answer.locator('button', { hasText: '+100 pretend' }));
     await type(p, 'buy 10 pepe');
-    await answer.locator('.go').click();
+    await press(answer.locator('.go'));
     await p.locator('#slips > .twice').first().waitFor();
     await type(p, 'what others see');
     // Now there is something to do better: it stands folded below the answer, and a press opens it.
@@ -568,7 +583,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('another language in the middle of it: the order is asked for again in Korean, and the wish is still known', /10 USDT로 페페 \(PEPE\) 구매/.test(await last(p)) && /^먼저 사야 떨어뜨려 볼 수 있습니다/.test(await guide()) && (await button()) === '채팅창에서 PEPE 12% 떨어뜨려 보기', `${await guide()} ${await last(p)}`);
     // The page and the chat are still moving there. A press on what moves away under it is none.
     await p.waitForTimeout(700);
-    await p.locator('#log .go').click();
+    await press(p.locator('#log .go'));
     check('approved: the coin falls by itself, and the bot asks', (await until(async () => /산 코인이 10% 이상 내렸습니다/.test(await last(p)))) && (await slips()) === 2, await last(p));
     const lines = await p.locator('#log').locator('.msg, .me, .aside').count();
     await p.locator('#fall').click();
@@ -581,12 +596,12 @@ const acts: Record<string, () => Promise<void>> = {
     const { p: q } = await visitor({ lang: 'en' });
     await arrive(q);
     await q.locator('#fall').click();
-    await q.locator('#log .keys button', { hasText: 'Cancel' }).click();
+    await press(q.locator('#log .keys button', { hasText: 'Cancel' }));
     await until(async () => /Cancelled/.test(await last(q)));
     await q.waitForTimeout(2_500);
     check('the order is called off: nothing falls', (await q.locator('#log .aside').count()) === 0 && (await button(q)) === 'Make PEPE fall 12% in the chat', await text(q, '#log'));
     await type(q, 'buy 25 tesla');
-    await q.locator('#log .go').click();
+    await press(q.locator('#log .go'));
     await until(async () => (await slips(q)) === 2);
     await q.waitForTimeout(2_500);
     check('something else bought, and nobody has asked for a fall since: nothing falls', (await q.locator('#log .aside').count()) === 0, await text(q, '#log'));
@@ -596,19 +611,19 @@ const acts: Record<string, () => Promise<void>> = {
     const { p: r } = await visitor({ lang: 'en' });
     await arrive(r);
     await type(r, 'buy 10 pepe');
-    await r.locator('#log .go').click();
+    await press(r.locator('#log .go'));
     const offers = async (q: any): Promise<string[]> => (await q.locator('#chips .special').allInnerTexts()).map(plain);
     const offered = await until(async () => (await offers(r)).join() === 'Make PEPE fall 12%');
     await type(r, 'limits');
-    for (const press of ['When it falls', 'Off']) await r.locator('#log .msg').last().locator('button', { hasText: press }).click();
-    check('the stop line switched off: neither the button nor a chip promises a warning', offered && (await until(async () => (await button(r)) === 'Back to the chat')) && !(await offers(r)).length, `${await button(r)} ${await offers(r)}`);
+    for (const name of ['When it falls', 'Off']) await press(r.locator('#log .msg').last().locator('button', { hasText: name }));
+    check('the stop line switched off: neither the button nor a chip promises a warning', offered && (await until(async () => (await button(r)) === 'Back to the chat')) && !(await offers(r)).length, `${offered} ${await button(r)} ${await offers(r)}`);
 
     // Time goes by. A real price falls, and an order is left lying.
     const { p: s, world } = await visitor({ lang: 'en' });
     await s.clock.install();
     await arrive(s);
     await type(s, 'buy 25 tesla');
-    await s.locator('#log .go').click();
+    await press(s.locator('#log .go'));
     await until(async () => (await offers(s)).join() === 'Make Tesla fall 12%');
     world.moved.TSLAB = 0.8;
     await s.clock.fastForward(21_000);
@@ -620,7 +635,7 @@ const acts: Record<string, () => Promise<void>> = {
     const forgotten = await until(async () => !/Approve/.test(await guide(s)));
     await s.locator('#fall').click();
     check('an order whose time is over waits for nobody: a new one comes when the button is pressed again', forgotten && (await until(async () => (await s.locator('#log .me').allInnerTexts()).filter((x: string) => plain(x) === 'buy $10 PEPE').length === 2)) && (await until(async () => /^Something has to be bought/.test(await guide(s)))), await guide(s));
-    await s.locator('#log .go').last().click();
+    await press(s.locator('#log .go').last());
     // Bought. It will fall by itself in a moment, and somebody is faster, or just as fast.
     await s.locator('#chips .special').click({ timeout: 3_000 }).catch(() => undefined);
     await s.waitForTimeout(3_500);
@@ -675,7 +690,7 @@ const acts: Record<string, () => Promise<void>> = {
     const [after, highest] = [await chatAt(), Math.round(await p.evaluate('window.__top'))];
     check('an answer leaves the chat where it is, and does not throw it back to its top', before > 100 && highest >= Math.min(before, after) - 2, `${[before, highest, after].map(Math.round)}`);
     check('ten others later: it is the same order, it is hard to link now, and the line says to approve it', JOINED.test(await last(p)) && /Buy Pepe \(PEPE\) with 10 USDT/.test(await last(p)) && (await p.locator('#log .go').count()) === 1 && (await guide()) === 'Now press “Approve”' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
-    await p.locator('#log .go').click();
+    await press(p.locator('#log .go'));
     await p.locator('#slips > .twice').nth(1).waitFor();
     check('traded: the older record goes under the new one, and is the black one again', (await p.locator('#slips > .twice').evaluateAll((all: HTMLElement[]) => all.map((x) => x.dataset.at).join())) === '0,0');
     // In the chat, too, what an ordinary bot would have written is no line of the black page: it looks out from behind, in red.
@@ -730,10 +745,10 @@ const acts: Record<string, () => Promise<void>> = {
     await until(async () => /산 코인이/.test(await last(p)));
     // What the bot finds out about this sale is the best that there is to read here, so nobody should miss it.
     const asks = await until(async () => (await guide()) === '“전부 판매”를 누르고, 봇이 무엇을 알아내는지 읽어 보세요');
-    await p.locator('#log .msg:last-child .keys button').first().click();
+    await press(p.locator('#log .msg:last-child .keys button').first());
     const finds = await until(async () => /산 사람과 판 사람이 같다는/.test(await last(p)));
     check('fallen: it sends one to the sale that the bot offers, and there it says that buyer and seller are the same person', asks && finds && (await guide()) === '승인하기 전에 눈 표시가 있는 줄을 읽어 보세요' && !(await offered()).length, `${await last(p)} | ${await guide()}`);
-    await p.locator('#log .msg:last-child .go').click();
+    await press(p.locator('#log .msg:last-child .go'));
     await until(async () => /판매가 끝났습니다/.test(await last(p)));
     check('and at the end it leads on to what a stranger finds', (await p.locator('#guide a').getAttribute('href')) === '#seen' && !(await offered()).length, await guide());
     await p.locator('#guide a').click();
@@ -773,7 +788,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('a phone: the row of suggestions fades where more of them can be pushed in', /after/.test(more) && !/before/.test(more) && (await until(async () => (await row.getAttribute('class')).trim().endsWith('before'))), `${more} then ${await row.getAttribute('class')}`);
     const order = [await top(q, 'h1'), await top(q, '.sametrade'), await top(q, '#in'), await top(q, '.wall')];
     check('a phone: first the words, then the same trade twice, then the chat, then the wall', order.every((y, i) => !i || y > order[i - 1]), order.join(' '));
-    await q.locator('#log .go').click();
+    await press(q.locator('#log .go'));
     await until(async () => /^끝났습니다/.test(await guide(q)));
     // In the window of a phone's browser, what gets out stands below the chat. Whoever is sent to the other side came to see that.
     await q.setViewportSize({ width: 390, height: 664 });
@@ -814,7 +829,7 @@ const acts: Record<string, () => Promise<void>> = {
       await low.locator('#chips .now').click();
       await low.locator('#log .go').waitFor();
       if (!(await until(() => inLog(low, '#log .go'), 2_000))) hidden.push(`${width}×${height}`);
-      await low.locator('#log .go').click();
+      await press(low.locator('#log .go'));
       await until(async () => /^(Done|끝났습니다)/.test(await guide(low)));
       await shot(low, `low-${lang}-${width}`);
       const before = await low.locator('#log .msg').count();
@@ -931,7 +946,7 @@ const acts: Record<string, () => Promise<void>> = {
     // Firefox does not tell of a file who has asked for it.
     if (!inFirefox) check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === 'nata-sans,wanted-few then coin-faces' && once(forKorean) === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
     await q.locator('#chips button').first().click();
-    await q.locator('.keys .go').click();
+    await press(q.locator('.keys .go'));
     await q.locator('#slips > .twice').nth(1).waitFor({ state: 'attached' });
     check('Korean words are understood on a phone too', /낸 것 10 USDT/.test(await text(q, '#slips > :last-child .paper:not(.naked)')), await text(q, '#slips > :last-child .paper:not(.naked)'));
   },
