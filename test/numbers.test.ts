@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Amount, sharesOf, wantedOf } from '../miniapp/src/amount.js';
 import { prepareOrder, prepareTrade } from '../miniapp/src/live.js';
 import { PracticeWallet } from '../miniapp/src/practice.js';
-import { figure, firm, owned } from '../miniapp/src/ui.js';
+import { dotted, figure, firm, owned } from '../miniapp/src/ui.js';
 import { Engine, type Reply } from '../src/bot/engine.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { CASH_SYMBOL, SNAPSHOT, chainOf, numberOf, toUnits, tradableTokens } from '../src/core/config.js';
@@ -98,6 +98,11 @@ describe('a number in a sentence', () => {
 });
 
 describe('what a screen shows', () => {
+  it('stands next to its neighbours with a dot between them, and what there is nothing to say of leaves no dot behind', () => {
+    const read = (...parts: string[]) => dotted(...parts).replace(/<[^>]*>/g, '');
+    expect([read('every day', 'practice'), read('every day', ''), read('', '')]).toEqual(['Every day ·\u00a0Practice', 'Every day', '']);
+  });
+
   it('can be typed back, and then means all there is', () => {
     const chance = dice(2);
     for (let i = 0; i < 3000; i++) {

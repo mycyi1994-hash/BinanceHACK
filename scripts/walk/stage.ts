@@ -316,12 +316,17 @@ export async function openBrowser(args: string[] = []) {
         const gone = (e: unknown) => /downloadable font: download failed .*status=2152398850/.test(String(e));
         // A page that is left while it counts the others gets no answer from the first node, and asks the second one. By then WebKit lets it ask nobody any more.
         const late = (e: unknown) => inWebkit && /Fetch API cannot load .* due to access control checks/.test(String(e));
-        page.on('pageerror', (e: any) => left(e) || gone(e) || late(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
+        // What an act has broken on purpose also hits whatever the page draws by itself in that moment.
+        const played = (e: unknown) => String(e).includes(PLAYED);
+        page.on('pageerror', (e: any) => left(e) || gone(e) || late(e) || played(e) || world.errors.push(`pageerror ${String(e).slice(0, 300)}`));
       }
       return page;
     },
   };
 }
+
+/** What an error says that an act throws into the page on purpose. */
+export const PLAYED = 'played by the walk';
 
 /** SIGN_IN=browser: wherever an act opens the app from the chat, that happens in the phone's browser and not inside Telegram. The bot is an ordinary bot then. */
 export const inPages = process.env.SIGN_IN === 'browser';

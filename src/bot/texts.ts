@@ -38,6 +38,8 @@ const holds = (n: number, c: Coin) => esc(`${held.amount(n)} ${c.short}`);
 const need = (n: number) => USDT(Math.ceil(n * 100 * (1 - 1e-12)) / 100);
 /** A share in percent, never rounded to nothing. */
 export const partOf = (share: number) => (share < 0.02 ? Number((share * 100).toPrecision(2)) : Math.round(share * 100));
+/** On a button: so many coins, and what they cost. */
+export const coinsFor = (c: Coin, many: number, cost: number) => `${amount(many)} ${c.short} ≈ ${USDT(cost)}`;
 /** How large a change is, without its sign. */
 const size = (change: number) => percent(Math.abs(change)).replace('+', '');
 /** Whether a sentence gives away how much it was, or which coin, in whichever language it was written. */

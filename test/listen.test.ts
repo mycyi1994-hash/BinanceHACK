@@ -131,6 +131,14 @@ describe('listening to Telegram', () => {
     await over;
   });
 
+  it('begins to doubt it anew after an outage, too: what lies in between says nothing about the token', async () => {
+    const { through, stop, over, log } = setup({ getUpdates: [[update(1)], refused(401, 'Unauthorized'), away, refused(401, 'Unauthorized'), []] }, undefined, 40, 60);
+    await through;
+    expect(log.at(-1)).toBe('Telegram answers again.');
+    stop();
+    await over;
+  });
+
   it('can be told to stop at any moment', async () => {
     const pausing = setup({ getMe: [refused(429, 'Too Many Requests', { retry_after: 3600 })] });
     await new Promise((ok) => setTimeout(ok, 20));

@@ -64,6 +64,13 @@ describe('how many times others have put in as much', () => {
     expect(company(marks, T0 - 7 * DAY, T0 + 9 * MIN, usdt(10), [])).toBe(7);
   });
 
+  it('is sure of a part of a stretch only if nothing at all has happened in it: as much may have come and gone again', () => {
+    const three = (total: number): Mark[] => [[4, 10, 500], [2, total, 500], [0, 30, 560]].map(([hours, n, there]) => ({ at: T0 - hours! * HOUR, total: n!, there: { USDT: there! } }));
+    // The hour before and the hour after the second mark. In the later one somebody may have put 60 in.
+    const [from, to] = [T0 - 3 * HOUR, T0 - HOUR];
+    expect([company(three(10), from, to, usdt(10), []), company(three(18), from, to, usdt(10), [])]).toEqual([0, undefined]);
+  });
+
   it('takes off what may have been oneself, and never adds anything for it', () => {
     // The money of the person is among all of it: they put 100 in six days ago and spent 10 on two days.
     const own = [came(6 * DAY + 3 * HOUR), bought(4 * DAY + HOUR, 10), bought(2 * DAY + HOUR, 10)];

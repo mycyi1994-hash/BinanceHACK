@@ -145,6 +145,20 @@ describe('a coin whose price stays away while all the others have one', () => {
     expect(await round()).toEqual([expect.stringMatching(/가격을 볼 수 없는 코인이 있습니다<\/b>\nPEPE\n\n12월 22일 12:00부터 가격이 들어오지 않습니다\./)]);
   });
 
+  it('has no worth in the lists either: they name how many there are, and no money that nobody knows', async () => {
+    const { engine, gaps, person, at } = setup();
+    await person(1, 'PEPE', 'WBNB');
+    const answer = async (text: string) => (await engine.onText(1, text))[0]!;
+    const buttons = async (text: string) => (await answer(text)).buttons!.map((row) => row.map((b) => b.text));
+    expect(await buttons('sell')).toEqual([['🐸 PEPE  10 USDT'], ['🔶 BNB  10 USDT'], ['← Menu']]);
+    expect((await answer('sell pepe')).text).toContain('You have 1,063,829 PEPE, worth 10 USDT\n');
+    expect((await answer('buy 1m pepe')).text).toContain('1,000,000 PEPE would cost about 9.40 USDT');
+    gaps.set('PEPE', at());
+    expect(await buttons('sell')).toEqual([['🔶 BNB  10 USDT'], ['🐸 PEPE  1,063,829'], ['← Menu']]);
+    expect((await answer('sell pepe')).text).toContain('You have 1,063,829 PEPE\n');
+    expect((await answer('buy 1m pepe')).text).not.toContain('would cost');
+  });
+
   it('is said with its time when somebody asks for a trade', async () => {
     const { engine, gaps, person, store, wait, at } = setup();
     await person(1, 'PEPE');

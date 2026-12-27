@@ -49,7 +49,7 @@ export function eyeView(desk: Desk) {
     const w = words(u);
     const e = w.eye;
     const practice = practising(u);
-    const none = hasAccount(u) ? unread(u, practice, 'eye') : undefined;
+    const none = unread(u, practice, 'eye');
     if (none) return none;
     const trail = trailOf(u, practice);
     const verdict = judge(u, practice, undefined, trail);

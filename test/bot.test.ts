@@ -427,6 +427,10 @@ describe('trying it with pretend money', () => {
     book = bought.book;
     expect(() => practiceTrade(book, 'buy', 'PEPE', 91, 0.00001, 3)).toThrow('not-enough');
     expect(() => practiceTrade(book, 'sell', 'TSLAB', 1, 400, 3)).toThrow('not-enough');
+    // What was given and what came for it, in both directions.
+    expect(book.trail!.at(-1)).toMatchObject({ kind: 'trade', paid: { symbol: 'USDT', amount: 10 }, got: { symbol: 'PEPE', amount: bought.received } });
+    const sold = practiceTrade(book, 'sell', 'PEPE', 500_000, 0.00002, 3);
+    expect([sold.received, sold.book.trail!.at(-1)]).toMatchObject([10, { kind: 'trade', paid: { symbol: 'PEPE', amount: 500_000 }, got: { symbol: 'USDT', amount: 10 } }]);
     const half = practiceSend(book, 'PEPE', bought.received / 2, true, 4, 0.00001);
     expect(half.positions[0].amount).toBeCloseTo(bought.received / 2 - PRACTICE_FEE / 0.00001, 6);
     expect(half.trail!.at(-1)).toMatchObject({ kind: 'out', paid: { symbol: 'PEPE' } });

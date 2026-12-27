@@ -24,9 +24,8 @@ type Look<T> = (amount: bigint, withFee: bigint) => Promise<T>;
 export function fit<T extends { fee: bigint }>({ token, wanted, bal, most, lastFees }: Ask, look: Look<T>): Promise<T & Priced> {
   const have = bal.bySymbol.get(token.symbol) ?? 0n;
   const pieces = getResourcesForToken(token.address as Hex, bal.unspent);
-  const reach = reachOf(pieces, most);
   /** What one request can carry, the fee included. */
-  const room = reach < have ? reach : have;
+  const room = reachOf(pieces, most);
   const said = (units: bigint, digits = 6) => `${fromUnits(units, token.decimals, digits)} ${token.symbol}`;
   const paidFrom = <P extends { amount: bigint; fee: bigint }>(p: P) => ({ ...p, pieces: p.amount + p.fee <= room ? choosePieces(pieces, p.amount + p.fee, most).length : undefined });
   const lacking = (units: bigint) => new Trouble(isTied(bal, token.symbol, units) ? { code: 'tied' } : { code: 'notEnough', coin: token.symbol, have: fromUnits(have, token.decimals, 6) });

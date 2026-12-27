@@ -338,6 +338,9 @@ describe('telegram wiring', () => {
     await hear(tap(buttons()[0].callback_data, card.id));
     expect(calls.at(-1)).toMatchObject({ method: 'editMessageText', payload: { message_id: card.id } });
     expect(calls.at(-1)!.payload.text).toContain('Your purchase is done');
+    // What is pressed below that comes as a message of its own. The news of a trade stays in the chat.
+    await hear(tap(buttons()[0].callback_data, card.id));
+    expect(calls.at(-1)).toMatchObject({ method: 'sendMessage', payload: { text: expect.stringContaining('What others see') } });
   });
 
   it('speaks Korean to someone whose Telegram is Korean, and starts practice straight from a link', async () => {
@@ -401,6 +404,18 @@ describe('telegram wiring', () => {
     }
     await hear(tap('practice:on'));
     expect(sent().at(-1)!.payload.link_preview_options).toEqual({ is_disabled: true });
+  });
+
+  it('says where it has only pretend money, and offers no real account there', async () => {
+    for (const mode of ['practice', 'live'] as const) {
+      const { hear, buttons, sent } = setup({ appUrl: 'https://example.test/', mode });
+      const offers = () => buttons().some((b) => b.text === 'Open a real account');
+      await hear(text('/start'));
+      expect([sent()[0]!.payload.text.includes('practice mode only'), offers()], mode).toEqual(mode === 'live' ? [false, true] : [true, false]);
+      await hear(tap('practice:on'));
+      await hear(tap('menu'));
+      expect(offers(), mode).toBe(mode === 'live');
+    }
   });
 
   it('opens the phone for a real account and for approval when a mini app address is set', async () => {

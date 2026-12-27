@@ -394,6 +394,19 @@ describe('a refusal shows the way on', () => {
     expect(w.store.user(7).practice!.trail!.filter((s) => s.kind === 'trade')).toHaveLength(1);
   });
 
+  it('a bare number that is more USDT than may be spent was probably a number of coins, so that is offered as well', async () => {
+    const w = await chatOf();
+    const [no] = await w.say('buy 1000000 pepe');
+    expect(said(no)).toBe('No order was made. Your limit is 100 USDT per buy, and this one is 1,000,000 USDT.\n\nI read 1,000,000 as USDT. 1,000,000 PEPE would cost about 9.40 USDT.');
+    expect(labels(no)).toEqual([['1,000,000 PEPE ≈ 9.40 USDT'], ['Buy for 100 USDT'], ['Change my limits', '← Menu']]);
+    expect(said((await w.press(presses(no)[0]!))[0])).toMatch(/Buy Pepe \(PEPE\) with 9\.40 USDT<\/b>\n\n🐸 about 1,000,000 PEPE/);
+    // Not where they have named the unit, where so many coins are out of reach as well, or are worth next to nothing.
+    for (const text of ['buy 1000000 usdt of pepe', 'buy 200 tesla', 'buy 900 bnb', 'buy 1000 pepe']) expect(said((await w.say(text))[0]), text).not.toMatch(/I read/);
+    // Nor where nobody knows what they cost.
+    w.prices.prices = async () => ({});
+    expect(labels((await w.say('buy 1000000 pepe'))[0])).toEqual([['Buy for 100 USDT'], ['Change my limits', '← Menu']]);
+  });
+
   it('over the day’s limit: what is left of it, and nothing once it is used up', async () => {
     const w = await chatOf();
     const buys = async (words: string) => {
@@ -418,6 +431,11 @@ describe('a refusal shows the way on', () => {
     expect(w.store.user(7).plans ?? []).toEqual([]);
     await w.press(presses(no)[0]!);
     expect(w.store.user(7).plans).toMatchObject([{ symbol: 'PEPE', amount: 100, every: 'week', weekday: 5, hour: 18, minute: 30 }]);
+    // What the button offers is a usual number, and never over the limit. Where the limit is less than any purchase, there is none.
+    for (const [maxPerTrade, offered] of [[140, 'Schedule 120 USDT'], [19, 'Schedule 15 USDT'], [0.5, 'Change my limits']] as const) {
+      w.store.update(7, (x) => (x.rules = { ...x.rules, maxPerTrade }));
+      expect(labels((await w.say('buy 300 pepe every friday at 18:30'))[0])[0]![0], String(maxPerTrade)).toBe(offered);
+    }
   });
 
   it('on the phone, too, it is the reason alone that is shown', async () => {

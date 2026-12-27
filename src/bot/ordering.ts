@@ -17,6 +17,7 @@ import { inPercent, press } from './presses.js';
 import { ifEnough } from './pretend.js';
 import { type Order, type UserRecord, ORDER_LIFETIME_MS, newOrderId } from './records.js';
 import type { Reply } from './reply.js';
+import { coinsFor } from './texts.js';
 
 /** What the phone may ask an order for: what a button of the bot's own message stands for, or `less` in place of an order that waits. */
 export interface Ask {
@@ -108,7 +109,7 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     const none = unread(u, practice, sameAgain(u, same));
     if (none) return { reply: none };
     const refusal = refusedBuy(u, token.symbol, spend, practice);
-    if (refusal) return { reply: { ...refusal, asks: { purpose: 'buy', token } } };
+    if (refusal) return { reply: { ...refusal, ...(bare && (await orCoins(u, token, spend, practice, refusal))), asks: { purpose: 'buy', token } } };
     const nothing = crumb(u, CASH_SYMBOL, money(u, practice).cash, practice);
     if (nothing) return nothing;
     const px = await priceOf(token.symbol);
@@ -117,6 +118,14 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     // "Buy 2 Tesla": less than the smallest amount on a button is more likely a number of shares.
     const other = bare && spend < ROUND_AMOUNTS[0] && px > 2 ? words(u).orMany(coin(u, token.symbol), spend, spend * px) : '';
     return { order, reply: cardOf(u, order, '', other) };
+  }
+
+  /** "Buy 1000000 PEPE": more USDT than they have, or want to spend at a time, is more likely a number of coins. If so many can be had, they are offered as well. */
+  async function orCoins(u: UserRecord, token: TokenInfo, many: number, practice: boolean, { text, buttons = [] }: Reply): Promise<Partial<Reply>> {
+    const cost = Math.round(many * ((await priceOf(token.symbol)) ?? 0) * 100) / 100;
+    if (cost < 1 || refusedBuy(u, token.symbol, cost, practice)) return {};
+    const c = coin(u, token.symbol);
+    return { text: text + words(u).orMany(c, many, cost), buttons: [[{ text: coinsFor(c, many, cost), data: press.buyFor(token.symbol, cost, practice) }], ...buttons] };
   }
 
   /** The card of an order that waits for a yes. */

@@ -27,6 +27,20 @@ describe('an order of which only the one half can be read yet', () => {
     expect([w.news().join(), w.store.order(id)!.status]).toEqual([expect.stringContaining('Your purchase is done'), 'filled']);
   });
 
+  it('is not taken for a larger one while only the change is missing, however much of the money it was', async () => {
+    for (const sum of [40, 600, 990]) {
+      const w = await chatOf();
+      for (const rule of ['maxPerTrade', 'maxPerDay'] as const) w.engine.setRule(7, rule, null);
+      const id = await w.order(`buy ${sum} pepe`);
+      w.phone.send(id);
+      w.wait(40_000);
+      const hash = w.account.trade(...w.phone.trade(id));
+      const [, steps] = w.account.look();
+      expect(w.engine.lacks(7, steps.map((s) => (s.hash === hash ? { ...s, paid: { symbol: 'USDT', amount: 1000 } } : s))), String(sum)).toBe(true);
+      expect(w.engine.lacks(7, steps), String(sum)).toBe(false);
+    }
+  });
+
   it('is told as what it was, even after it was taken for a payment', async () => {
     const { w, id, half } = await halfRead('buy 40 pepe');
     w.wait(5 * MINUTE);

@@ -135,6 +135,8 @@ describe('the bot’s own question', () => {
     const shelf = await press('pick:buy:stock:10:');
     expect(said(shelf)).toContain('for 10 USDT');
     expect(keys(shelf)).toContain('buy:a:NVDAB:10:p');
+    // From its first page the way leads to the menu, from a shelf back to the first page.
+    expect([keys(list).at(-1), keys(shelf).at(-1)]).toEqual(['menu', 'pick:buy::10:']);
     expect((await say('nvidia'))[0].card).toBeTruthy();
     expect(waiting(store)).toEqual(['buy PEPE 12.5', 'buy NVDAB 10']);
   });
@@ -209,7 +211,7 @@ describe('the bot’s own question', () => {
   it('about an alert takes a price or a move', async () => {
     const { store, say, press } = await talk();
     await press('alert:c:WBNB');
-    await say('+5%');
+    expect(said(await say('+5%'))).toMatch(/I will tell you when it happens<\/b>\n\n🔶 BNB above/);
     await say('bnb alert');
     await say('1000');
     expect(store.user(ME).alerts).toMatchObject([{ symbol: 'WBNB', when: 'above' }, { symbol: 'WBNB', when: 'above', price: 1000 }]);
@@ -579,6 +581,9 @@ describe('the optional helper', () => {
     expect(said(asked)).toContain('Buy Pepe (PEPE) for 30 USDT');
     expect(said(asked)).toContain('Claude read it for me');
     expect(waiting(store)).toEqual([]);
+    // Pressed twice, the sentence has gone there once.
+    expect(said(await press('claude:now'))).toContain('Please type yours again.');
+    expect(heard).toEqual([FROG]);
     await press(keys(asked)[0]);
     expect(waiting(store)).toEqual(['buy PEPE 30']);
     // Asked once: from now on it goes there at once.

@@ -160,6 +160,23 @@ describe('an amount and its fee', () => {
   });
 });
 
+describe('an account in which', () => {
+  it('there are only crumbs, so that one request cannot even carry the fee: it says that nothing goes, and not less than nothing', async () => {
+    const unspent = Array.from({ length: 60 }, () => ({ quantity: 10n ** 15n, erc20TokenAddress: usdt.address })) as unknown as AppResource[];
+    const all = new Map([['USDT', 60n * 10n ** 15n]]);
+    const bal = { bySymbol: all, owned: all, unspent, settling: false, torn: false } as unknown as Balances;
+    const got = await settle(fit({ token: usdt, wanted: 5n * 10n ** 15n, bal, most: 44, lastFees: new Map() }, async () => ({ fee: 5n * 10n ** 16n })));
+    expect(got).toMatchObject({ problem: { code: 'manyPieces', most: '0 USDT' } });
+  });
+
+  it('nothing can be used: all of it is no amount, or money that is still on its way back', async () => {
+    const nothing = (more: object) => ({ bySymbol: new Map(), owned: new Map([['USDT', 5n]]), unspent: [], settling: false, torn: false, ...more }) as unknown as Balances;
+    for (const [bal, code] of [[nothing({}), 'badAmount'], [nothing({ settling: true }), 'tied'], [nothing({ settling: true, owned: new Map() }), 'badAmount']] as const) {
+      expect(await settle(fit({ token: usdt, wanted: 'all', bal, most: 44, lastFees: new Map() }, () => Promise.reject(new Error('asked'))))).toMatchObject({ problem: { code } });
+    }
+  });
+});
+
 describe('a book of pretend money', () => {
   it.each(seeds(40))('says after each step what the screen said before it (%i)', async (seed) => {
     const c = chanceOf(seed);

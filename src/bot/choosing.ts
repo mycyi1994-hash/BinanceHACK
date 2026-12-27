@@ -9,7 +9,7 @@ import type { Desk } from './desk.js';
 import { inPercent, press } from './presses.js';
 import type { UserRecord } from './records.js';
 import { type Reply, rowsOf, yesOrNo } from './reply.js';
-import { partOf } from './texts.js';
+import { coinsFor, partOf } from './texts.js';
 
 /** First page of the coin list, and the first row of coins on the web page. */
 const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB'];
@@ -79,7 +79,7 @@ export function choosing(desk: Desk) {
     return {
       text: bookTag(u, practice) + (usedUp ? w.dayUsedUp(c, px, maxPerDay, spentToday(u, m)) : w.pickAmount(c, px, m.cash, cost > 0 ? w.soMany(c, many!, cost) : '')),
       buttons: [
-        ...(cost >= 1 && cost <= room ? [[tradeButton(`${amount(many!)} ${c.short} ≈ ${cash(cost)} ${CASH_SYMBOL}`, token.symbol, { side: 'buy', amount: cost }, practice)]] : []),
+        ...(cost >= 1 && cost <= room ? [[tradeButton(coinsFor(c, many!, cost), token.symbol, { side: 'buy', amount: cost }, practice)]] : []),
         amounts.length ? amounts.map((n) => tradeButton(`${n} ${CASH_SYMBOL}`, token.symbol, { side: 'buy', amount: n }, practice)) : [more],
         [{ text: w.b.back, data: press.pick('buy') }, { text: w.b.alertMe, data: press.alertFor(token.symbol) }],
       ],

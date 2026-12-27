@@ -1396,16 +1396,20 @@ describe('the phone wallet against stand-in servers', () => {
 
       it('counts no money that AnomaPay’s contract has never made, however well it reads, and says that there is some', async () => {
         const wallet = new Wallet(newSeed());
-        const [real, forged] = [await owned(wallet, usdt, '50'), await owned(wallet, usdt, '500')];
+        const [real, change, forged] = [await owned(wallet, usdt, '50'), await owned(wallet, usdt, '7'), await owned(wallet, usdt, '500')];
         const at = Date.now() - 60 * MINUTE;
-        world.listed = [lists(wallet, real, 'a1', at), lists(wallet, forged, 'b2', at)];
-        // What the contract has written down for the second one is not what is written in it.
-        const made = (mark: string) => slipOf(chain.protocolAdapterAddress, [mark]);
-        world.receipts = { '0xa1': made(Resource.decode(real).commitment().toHex()), '0xb2': made('f'.repeat(64)) };
-        const bal = await wallet.balances();
-        expect([units(bal), bal.unspent.length]).toEqual([{ USDT: toUnits('50', 18) }, 1]);
-        expect(bal.past.map((s) => [s.kind, s.got])).toEqual([['in', { symbol: 'USDT', amount: 50 }]]);
+        world.listed = [lists(wallet, real, 'a1', at), lists(wallet, change, 'a1', at), lists(wallet, forged, 'b2', at)];
+        // What the contract has written down for the last one is not what is written in it.
+        const made = (...marks: string[]) => slipOf(chain.protocolAdapterAddress, marks);
+        const asked: string[] = [];
+        const slips: Record<string, object> = { '0xa1': made(...[real, change].map((r) => Resource.decode(r).commitment().toHex())), '0xb2': made('f'.repeat(64)) };
+        world.receipts = new Proxy(slips, { get: (all, hash: string) => (asked.push(hash), all[hash]) });
+        const [bal] = await Promise.all([wallet.balances(), wallet.balances()]);
+        expect([units(bal), bal.unspent.length]).toEqual([{ USDT: toUnits('57', 18) }, 2]);
+        expect(bal.past.map((s) => [s.kind, s.got])).toEqual([['in', { symbol: 'USDT', amount: 57 }]]);
         expect(bal.invented).toEqual([{ symbol: 'USDT', amount: 500 }]);
+        // Of each transaction AnomaPay's node is asked once, however many records it has made and whoever wants to know at the same time.
+        expect(asked.sort()).toEqual(['0xa1', '0xb2']);
       });
 
       it('asks once more what the contract has written down when AnomaPay’s node did not know it yet', async () => {
@@ -1637,8 +1641,11 @@ describe('the phone wallet against stand-in servers', () => {
   it('a first deposit sends the one approval from the deposit address, waits until AnomaPay has seen it, then deposits', async () => {
     const wallet = new Wallet(newSeed());
     world.deposit = { token: toUnits('3', 18), gas: toUnits('0.001', 18), allowance: 0n };
+    const began = performance.now();
     const done = await wallet.deposit(usdt, toUnits('3', 18), step);
     expect(done.txHash).toBe('0xfeed');
+    // A second lies between two questions.
+    expect(performance.now() - began).toBeGreaterThan(990);
 
     // Exactly one ordinary transaction left the phone: approve(Permit2, unlimited) on the USDT contract, signed by the deposit address.
     expect(world.rawSent).toHaveLength(1);

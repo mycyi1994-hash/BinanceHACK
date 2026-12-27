@@ -693,6 +693,15 @@ describe('what the bot answers', () => {
     expect(diagnostics()).toContain('/api/x -> no answer: TypeError: Failed to fetch');
   });
 
+  it('is asked for in a way that lasts when the app is closed in the same moment, if there is something to tell the bot', async () => {
+    const { talk } = await open();
+    const sent: RequestInit[] = [];
+    vi.stubGlobal('fetch', (input: string, init: RequestInit) => (sent.push(init), served(input, init)));
+    await talk.ask('/api/me');
+    await talk.ask('/api/sent', { order: 'abcdef' });
+    expect(sent.map(({ method, keepalive }) => [method, keepalive])).toEqual([['GET', false], ['POST', true]]);
+  });
+
   it('is not all that the log knows: what nobody has caught stands there, too', async () => {
     const [{ diagnostics }, { logTheUnforeseen }] = [await import('../miniapp/src/log.js'), await import('../miniapp/src/trouble.js')];
     const page = new EventTarget();

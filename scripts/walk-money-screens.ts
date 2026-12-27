@@ -24,7 +24,7 @@ import { heard, heardAt, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
 import { WIDEST, check, measure, pause, perform, shot, text, until } from './walk/report.js';
 import { secretsOf, seeOnlyOf } from './walk/secrets.js';
-import { type Look, type World, COARSE, chain, cutOff, goThrough, inPages, newWorld, openStage } from './walk/stage.js';
+import { type Look, type World, COARSE, PLAYED, chain, cutOff, goThrough, inPages, newWorld, openStage } from './walk/stage.js';
 import { inChromium, inWebkit } from './walk/windows.js';
 
 const stage = await openStage({ web: 5199, api: 8798 }, { browser: COARSE });
@@ -3328,7 +3328,7 @@ const acts: Record<string, () => Promise<void>> = {
     await until(async () => !/보내는 중/.test(await text(p, '#notices')), 20_000);
 
     // A screen that cannot be drawn. The button leads on, and what went wrong stands in the log.
-    await p.evaluate("window.__hours = Date.prototype.getHours; Date.prototype.getHours = () => { throw new Error('played by the walk') }");
+    await p.evaluate(`window.__hours = Date.prototype.getHours; Date.prototype.getHours = () => { throw new Error('${PLAYED}') }`);
     await p.locator('[data-do=records]').first().click();
     await p.locator('.word').waitFor();
     const broken = await text(p);

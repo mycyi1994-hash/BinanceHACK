@@ -32,6 +32,7 @@ export function refusedBy({ text, buttons = [] }: Pick<Reply, 'text' | 'buttons'
   if (open.length) return `"${open.at(-1)}" is never closed`;
   if (!plain.trim()) return 'the text is empty';
   if (plain.length > 4096) return `the text is too long: ${plain.length} of 4096`;
+  if (buttons.some((row) => !row.length)) return 'a row without a button';
   const all = buttons.flat();
   if (all.length > 100) return `too many buttons: ${all.length}`;
   for (const b of all) {
