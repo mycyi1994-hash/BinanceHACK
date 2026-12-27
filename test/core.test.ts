@@ -311,6 +311,10 @@ describe('the key that encrypts stored view-only keys', () => {
     expect(opened(new Sealer(base64).seal('x'), () => Buffer.from(base64, 'base64'))).toBe('x');
     expect(opened(new Sealer(phrase).seal('x'), (salt) => scryptSync(phrase, salt, 32, { N: 2 ** 16, r: 8, p: 1, maxmem: 2 ** 27 }))).toBe('x');
     expect(() => new Sealer('too short')).toThrow(/20 characters/);
+    // The seal itself is 16 bytes, behind the salt and the number that is used once. One of which a part is missing opens nothing.
+    const whole = Buffer.from(new Sealer(phrase).seal(''), 'base64');
+    expect(whole).toHaveLength(16 + 12 + 16);
+    for (const bytes of [43, 40, 36, 32, 28, 16, 3, 0]) expect(() => new Sealer(phrase).open(whole.subarray(0, bytes).toString('base64')), `${bytes} bytes`).toThrow('it was not sealed with this DATA_KEY');
   });
 
   it('may be any phrase, also one that looks like base64, and never seals the same text the same way twice', async () => {

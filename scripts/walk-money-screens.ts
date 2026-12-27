@@ -4453,7 +4453,6 @@ const acts: Record<string, () => Promise<void>> = {
     const second = await address();
     const newcomer = await text(p, '#first');
     check('deposit: to a new address of somebody who has put money in before, only the BNB is told, and not what a beginner has to know', /^이 주소로 처음 보낼 때 BNB도 조금 보내세요 .*주소마다 한 번만 씁니다\.$/.test(newcomer) && /새 주소로 바꿨습니다/.test(await text(p, '#toast')), newcomer);
-    await p.reload();
     await p.goto(`${web}?screen=deposit`);
     await p.locator('.qr svg').waitFor();
     check('deposit: from then on it is the one that is shown, also the next time', /^0x[0-9a-fA-F]{40}$/.test(second) && second !== first && (await address()) === second, `${first} → ${second}`);
@@ -5209,13 +5208,15 @@ async function everyScreen(as: string, look: Look, world = newOne()): Promise<an
   await p.locator('#unlock').waitFor();
   await see('locked');
   // The way past it, once it did not open.
-  await p.evaluate("document.getElementById('other').classList.remove('gone')");
+  await p.evaluate(() => Object.defineProperty(navigator, 'credentials', { configurable: true, value: { get: () => Promise.reject(new DOMException('The operation was not allowed.', 'NotAllowedError')) } }));
+  await press('#unlock');
+  await p.locator('#other:not([disabled])').waitFor();
   await see('locked-refused');
   await p.evaluate(`(localStorage.setItem('seed-v1', '${kept}'), localStorage.removeItem('locked-v1'))`);
   await visit(p);
   await home(p);
   // BNB going out, as what it is called.
-  const q = await stage.phone(newOne({ holds: [['WBNB', '0.5'], ['USDT', '50']] }), look);
+  const q = await stage.phone(newOne({ holds: [['WBNB', '0.5'], ['USDT', '50'], ['PEPE', '2311904000']] }), look);
   await open(q);
   await home(q);
   await q.locator('[data-do=send]').click();
@@ -5227,6 +5228,18 @@ async function everyScreen(as: string, look: Look, world = newOne()): Promise<an
   await q.locator('#go:not([disabled])').waitFor();
   await q.evaluate(WIDEST);
   await shot(q, `${as}-send-bnb`);
+  // A receipt with as many figures on its small line as there can be.
+  await q.goto(web);
+  await home(q);
+  await q.locator('[data-do=sell]').first().click();
+  await choose(q, 'PEPE');
+  await q.locator('.chip').last().click();
+  await q.locator('#see').click();
+  await q.locator('#approve:not([disabled])').waitFor();
+  await q.locator('#approve').click();
+  await q.locator('.gotten ~ .twice').waitFor({ timeout: 60_000 });
+  await q.evaluate(WIDEST);
+  await shot(q, `${as}-receipt-sale`);
   return p;
 }
 

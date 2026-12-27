@@ -316,7 +316,9 @@ export async function openBrowser(args: string[] = []) {
       if (o.text && !inChromium) await ctx.addInitScript({ content: `new MutationObserver((_, all) => { if (!document.body) return; all.disconnect(); const s = document.createElement('style'); s.textContent = 'html:root:root { font-size: ${106.25 * o.text}%; } #letter#letter { font-size: ${16 * o.text}px; }'; document.head.append(s); }).observe(document, { childList: true, subtree: true });` });
       else if (o.text) await (await ctx.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: Math.round(16 * o.text) } });
       if (world) {
-        const arranged = (m: any) => world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`) || /ERR_INTERNET_DISCONNECTED/.test(m.text()) || (world.offline && !inChromium);
+        // A page that is left while its program is still coming: WebKit calls that a failure. If it were one, no act could go on.
+        const quit = (m: any) => inWebkit && /Importing a module script failed/.test(m.text());
+        const arranged = (m: any) => quit(m) || world.refused.has(`${/ status of (\d+)/.exec(m.text())?.[1]} ${m.location().url}`) || /ERR_INTERNET_DISCONNECTED/.test(m.text()) || (world.offline && !inChromium);
         page.on('console', (m: any) => m.type() === 'error' && !arranged(m) && world.errors.push(`${m.text().slice(0, 200)}${inChromium ? '' : ` at ${m.location().url}:${m.location().lineNumber}`}`));
         // WebKit lets the program of a page that has been left already begin all the same, and it finds nothing there to draw in.
         const left = (e: unknown) => inWebkit && /null is not an object .*childElementCount/.test(String(e));

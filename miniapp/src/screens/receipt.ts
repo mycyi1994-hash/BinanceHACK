@@ -15,7 +15,7 @@ import { openRecord, recordNote } from '../public-record';
 import { state, t } from '../state';
 import { feeOf, givenOf, sentLeg } from '../step-words';
 import { buzz, withBot } from '../telegram';
-import { coin, disc, dotted, figure, fit, group, icon, leg, outcomeOf, pill, topRow } from '../ui';
+import { coin, disc, dotted, figure, group, icon, keepLine, leg, outcomeOf, pill, topRow } from '../ui';
 import { explainAfter, standingAfter } from './eye';
 import { toChat } from './message';
 import { card, goHome } from './ways';
@@ -83,7 +83,7 @@ export const receipt = (j: Job): Screen => () => {
     ${rows.length ? group(rows, 'below') : ''}${adds ? `<div class="stack" id="stood">${standingAfter(came)}</div>` : ''}
     <div class="foot stick${w.kind === 'add' ? '' : ' whole'}">${last}</div>`, grown);
   layable(page);
-  fit(page.root.querySelector('.gotten .sub')!);
+  keepLine(page.root.querySelector('.gotten .sub')!);
   page.on('open', () => openRecord(hash!));
   page.on('chat', () => toChat().go());
   page.on('done', () => goHome());

@@ -435,8 +435,9 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .gotten .brought { margin-top: 4px; font-size: .8824rem; color: var(--grey); }
 /* With one line more it still all stands on one screen. */
 .gotten:has(.brought) + h2.part { margin-top: 16px; }
-/* What it cost keeps to its line, as the clock did that stood there: a second one would push all the rest down. */
-:root:not([data-text]) .gotten .sub[data-fit] { font-size: calc(1rem * var(--fit, 1)); white-space: nowrap; }
+/* What it cost keeps to its line, as the clock did that stood there: a second one would push all the rest down. It is no
+   wider than the screen, or nothing would show that it is too long, and as high as ever when its letters get smaller. */
+:root:not([data-text]) .gotten .sub[data-fit] { max-width: 100%; font-size: calc(1rem * var(--fit, 1)); min-height: calc(1rem * var(--read)); align-content: center; white-space: nowrap; }
 .gotten .with { position: relative; margin-bottom: 20px; animation: pop var(--t-travel) var(--springs) both; }
 .gotten .disc { --s: 96px; }
 .gotten .with > .tick { position: absolute; right: -4px; bottom: -4px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--mine); color: var(--on-mine); box-shadow: 0 0 0 3px var(--bg); }

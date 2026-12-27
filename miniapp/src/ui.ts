@@ -169,6 +169,11 @@ function shrink(box: HTMLElement): number {
   }
   return scale;
 }
+/** A line of small print gets smaller, too, so that it stays one line. Where nobody could read it any more it takes a second one. */
+export function keepLine(box: HTMLElement): void {
+  shrink(box);
+  if (box.scrollWidth > box.clientWidth) delete box.dataset.fit;
+}
 /** A sum as it stands on the screen: "$1,234.50". */
 const SUM = /^\$[\d,]+(\.\d+)?$/;
 /** As long as the figures take to roll over, see `.roll` in style.css. */

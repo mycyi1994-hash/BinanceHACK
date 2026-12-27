@@ -212,7 +212,7 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     const used = wallet.depositAddresses.length > 1 || (wallet.extent?.made ?? 0) > 0 || !!given || movedIn(of);
     // In this order they are read out, too.
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
-    page.fill('sub', arrived ? (found ? w.stillOld(shortAddress(address)) : w.still) : w.how);
+    page.fill('sub', sentences(arrived ? (found ? w.stillOld(shortAddress(address)) : w.still) : w.how));
     page.fill('state', trouble + html);
     page.hide('which', !!arrived);
     page.fill('what', group([kv(w.coin, CASH_SYMBOL), kv(w.network, 'BNB Chain (BEP20)'), ...(first && !botPays() ? [kv(w.forFee, w.someOnce)] : [])]));

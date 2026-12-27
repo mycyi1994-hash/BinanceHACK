@@ -60,6 +60,8 @@ export class Sealer {
 
 /** Nothing when it was not sealed with this key, or is not whole any more. */
 function unseal(key: Buffer, raw: Buffer): Buffer | undefined {
+  // A seal that is cut short is easier to forge. Up to Node 24 it would be taken, and from Node 26 on it is an error.
+  if (raw.length < ONCE + SEAL) return undefined;
   const d = createDecipheriv('aes-256-gcm', key, raw.subarray(0, ONCE));
   d.setAuthTag(raw.subarray(ONCE, ONCE + SEAL));
   const plain = d.update(raw.subarray(ONCE + SEAL));
