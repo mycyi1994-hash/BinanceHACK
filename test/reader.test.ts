@@ -610,7 +610,7 @@ describe('reading a scheduled buy', () => {
   it('knows the parts of the day', () => {
     table([
       ['매일 오후 3:30 비앤비 5달러', 'plan WBNB 5 day 15:30'], ['매일 저녁 8:30 비앤비 5달러 사줘', 'plan WBNB 5 day 20:30'], ['매일 정오에 비앤비 5달러 사줘', 'plan WBNB 5 day 12:00'],
-      ['매일 자정 비앤비 5달러', 'plan WBNB 5 day 0:00'], ['매일 24시 비앤비 5달러 사줘', 'plan WBNB 5 day 0:00'], ['매일 낮 11시 비앤비 5달러 사줘', 'plan WBNB 5 day 11:00'],
+      ['매일 자정 비앤비 5달러', 'plan WBNB 5 day 0:00'], ['매일 자정 12시에 비앤비 5달러 사줘', 'plan WBNB 5 day 0:00'], ['buy 5 bnb every day at 12 midnight', 'plan WBNB 5 day 0:00'], ['매일 자정 3시에 비앤비 5달러 사줘', '? time'], ['매일 24시 비앤비 5달러 사줘', 'plan WBNB 5 day 0:00'], ['매일 낮 11시 비앤비 5달러 사줘', 'plan WBNB 5 day 11:00'],
       ['매일 밤 12시 비앤비 5달러', 'plan WBNB 5 day 0:00'], ['매일 밤 10시 비앤비 5달러', 'plan WBNB 5 day 22:00'], ['매일 새벽 2시 비앤비 5달러', 'plan WBNB 5 day 2:00'], ['매일 아침 비앤비 5달러', 'plan WBNB 5 day 9:00'],
       ['buy 5 bnb every day at 9 p.m.', 'plan WBNB 5 day 21:00'], ['buy 5 bnb every day at noon', 'plan WBNB 5 day 12:00'], ['buy 5 bnb every day at 12am', 'plan WBNB 5 day 0:00'], ['every evening buy 5 pepe', 'plan PEPE 5 day 19:00'],
     ]);

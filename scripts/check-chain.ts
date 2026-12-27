@@ -131,20 +131,19 @@ check(`each of the ${stocks.length} stock tokens stands for as many shares as th
 
 // ---------- what a transaction has really made ----------
 
-// The newest one that made any records: where the contract's own counter rose the last time. Whose it is stays unsaid here.
-const [NODE] = RECORD_NODES;
-/** A public node now and then refuses one question among many. It hears that one again. */
+/** A public node now and then refuses one question among many, or does not answer it. Then the other one is asked, and so on in turn. */
 async function askOne<T>(method: string, ...params: unknown[]): Promise<T> {
   for (let i = 1; ; i++) {
     try {
-      return (await askNode(NODE, [{ method, params }], fetch))[0] as T;
+      return (await askNode(RECORD_NODES[(i - 1) % RECORD_NODES.length]!, [{ method, params }], fetch))[0] as T;
     } catch (e) {
-      if (i === 4) throw e;
+      if (i === 6) throw e;
       await pause(i * 500);
     }
   }
 }
 const hex = (n: number) => `0x${n.toString(16)}`;
+// The newest one that made any records: where the contract's own counter rose the last time. Whose it is stays unsaid here.
 const counter = async (block: number) => Number(await askOne<string>('eth_call', { to: chain.protocolAdapterAddress, data: '0xc44956d1' }, hex(block)));
 let above = Number(await askOne<string>('eth_blockNumber')) - 200;
 const total = await counter(above);
