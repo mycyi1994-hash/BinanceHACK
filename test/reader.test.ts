@@ -352,6 +352,19 @@ describe('what people write every day', () => {
     table([['buy 5 bnb every 15th', 'plan WBNB 5 month m15 9:00'], ['buy 5 bnb every 15th of the month', 'plan WBNB 5 month m15 9:00'], ['페페 사분의 일 팔아줘', 'sell PEPE 0.25'], ['페페 4분의 1 팔아줘', 'sell PEPE 0.25']]);
   });
 
+  it('every coin is read like any other, by each of its names', () => {
+    const same = (x: unknown, was: string) => JSON.stringify(x, (k, v) => (k === 'token' ? v.symbol === was : v));
+    const say = ['X', 'buy 10 X', 'buy 1000000 X', 'sell half my X', 'X 10달러 사줘', 'X 얼마인지 알려줘', 'how much is X', 'how much is my X worth', 'X 10% 오르면 알려줘', 'X market cap', 'X 다 팔아줘', 'buy 5 X every day at 9', 'X 있어?', 'is X a good buy?', 'X 1000개 사줘'];
+    const other: string[] = [];
+    for (const t of tradableTokens(chain).filter((x) => x.symbol !== CASH_SYMBOL)) {
+      const [en, ko] = [coinOf(t.symbol, 'en', t), coinOf(t.symbol, 'ko', t)];
+      for (const name of new Set([t.symbol, t.symbol.toLowerCase(), en.short, en.name, ko.name])) {
+        other.push(...say.filter((s) => same(parseIntent(chain, s.replace('X', name)), t.symbol) !== same(parseIntent(chain, s.replace('X', 'PEPE')), 'PEPE')).map((s) => s.replace('X', name)));
+      }
+    }
+    expect(other).toEqual([]);
+  });
+
   it('once and later is not on offer, and is never left out without a word', () => {
     for (const text of ['30분 뒤에 페페 10달러 사줘', '페페 10달러 1시간 후에 사줘', '페페 30분 뒤에 사줘', '3일 뒤에 페페 팔아줘', 'buy 10 pepe in 30 minutes', 'buy 10 pepe tonight']) expect(read(text), text).toBe('? time');
   });
@@ -384,6 +397,12 @@ describe('an answer to the bot’s own question', () => {
     answers({ purpose: 'sell', fraction: 0.5 }, [['페페', 'sell PEPE 0.5'], ['all pepe', 'sell PEPE 1']]);
   });
   it('completes an alert and a scheduled buy', () => {
+    // "My PEPE" is an answer here, and only without a question before it the wish to see what one has.
+    answers({ purpose: 'sell' }, [['내 페페', 'pick sell PEPE'], ['my pepe please', 'pick sell PEPE'], ['all of my pepe', 'sell PEPE 1'], ['how is my pepe doing?', 'balance']]);
+    answers({ purpose: 'sell', token: pepe }, [['내 페페 전부', 'sell PEPE 1'], ['내 거 반', 'sell PEPE 0.5'], ['max', 'sell PEPE 1'], ['최대한', 'sell PEPE 1']]);
+    // What the coin is worth stands in the question itself, so that is shown once more.
+    for (const purpose of ['buy', 'sell', 'alert'] as const) answers({ purpose, token: pepe }, [['얼마인지 알려줘', `pick ${purpose} PEPE`], ['지금 얼마야?', `pick ${purpose} PEPE`], ['how much is it', `pick ${purpose} PEPE`]]);
+    answers({ purpose: 'alert', token: pepe }, [['오르면', 'pick alert PEPE'], ['떨어지면', 'pick alert PEPE']]);
     answers({ purpose: 'alert', token: pepe }, [['0.00002', 'alert PEPE ? 0.00002'], ['+5%', 'alert PEPE above 5%'], ['10% 떨어지면', 'alert PEPE below 10%'], ['5%', 'pick alert PEPE']]);
     answers({ purpose: 'plan', token: pepe }, [['10', 'pick plan PEPE 10'], ['10달러 매일 9시', 'plan PEPE 10 day 9:00']]);
     answers({ purpose: 'plan', token: pepe, spend: '10' }, [['매주 월요일', 'plan PEPE 10 week d1 9:00'], ['every day at 8pm', 'plan PEPE 10 day 20:00'], ['9시', '? time']]);

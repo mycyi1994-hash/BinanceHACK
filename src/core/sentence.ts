@@ -65,7 +65,7 @@ const ENGLISH = table<Sign | 'filler'>([
   ['to', 'to'],
   ['by', 'by'],
   ['at', 'at'],
-  ['all', 'all everything entire whole'],
+  ['all', 'all everything entire whole max'],
   ['except', 'but except keep keeping leave leaving'],
   ['foreign', 'won krw eur euro euros gbp pound pounds jpy yen cny yuan € £ ¥ ₩'],
   ['later', 'tomorrow tonight later soon next'],
@@ -114,7 +114,7 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['hit'], /^(?:될|도달|도달할|찍을)$/],
   [['limit'], /^(?:지정가|지정가로)$/],
   [['if'], /^(?:만약|만약에|만일|때|때에|때마다|경우|경우에)$/],
-  [['all'], /^(?:전부|전부다|다|전량|모두|모두다|몽땅|싹|싹다|전체|죄다)(?:를|을|요)?$/],
+  [['all'], /^(?:전부|전부다|다|전량|모두|모두다|몽땅|싹|싹다|전체|죄다|최대|최대한|최대로)(?:를|을|요)?$/],
   [['except'], /^(?:남기고|남겨|남겨두고|남겨놓고|빼고|제외|제외하고|제외한|놔두고)$/],
   [['foreign'], /^(?:원|원어치|만원|만원어치|천원|유로|엔|위안|파운드)$/],
   [['later'], /^(?:내일|모레|글피|이따|이따가|나중|나중에|다음|다음주|다음주에|다음달|다음달에|다음에|곧)$/],
@@ -150,6 +150,8 @@ const WEEKDAYS: Array<[RegExp, number]> = [
 const DAY_EN = '(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*';
 /** Phrases of several words become one mark. "§" cannot come from the person: it is taken out first. */
 const PHRASES: Array<[RegExp, string]> = [
+  // USDC by its full name: "buy 10 USD Coin" are no 10 dollars.
+  [/\busd coin\b/g, 'usdc'],
   // Pairs as exchanges write them: PEPE/USDT. And "$5/day".
   [/([a-z]{2,})\/usdt?\b/g, '$1'],
   [/(\d) ?\/ ?(day|week|month)\b/g, '$1 §$2 '],

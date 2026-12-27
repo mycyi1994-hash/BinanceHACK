@@ -98,7 +98,7 @@ function wanted(s: Said): Intent | undefined {
     // "Buy 10 PEPE and tell me about BNB" is two wishes.
     if (trade && amounts) return ask('one-at-a-time');
     // "Tell me how much a million PEPE are", "페페 얼마인지 알려줘": now, and not some day.
-    if (s.worth && !s.has('cash', 'percent')) return buy(s, asked);
+    if (s.worth && !s.has('cash', 'percent')) return asked?.token && !coins.length ? { kind: 'pick', ...asked } : buy(s);
     if (!coins.length && !odd.length && !amounts) return { kind: 'pick', purpose: 'alert' };
     return s.has('price') && !level && !amounts ? buy(s) : alert(s, still('alert'));
   }
@@ -139,12 +139,15 @@ const HAD_HERE = [
 /** The sentence has no wish of its own. So it may answer the question before, or be nothing but the name of a coin. */
 function answerOrName(s: Said, pasted: boolean): Intent {
   const { raw, only, coins, named, odd, amounts, level, asked } = s;
-  if (only && !amounts && OWN.test(raw)) return { kind: 'balance' };
+  // As an answer, "my PEPE" is the coin that was asked for.
+  if (only && !amounts && !s.has('all', 'part', 'count') && OWN.test(raw) && (!asked || s.has('price') || isQuestion(raw))) return { kind: 'balance' };
+  // "How much is it?" The question is shown once more, and in it stands what the coin is worth now.
+  if (s.worth && asked?.token && !coins.length && !amounts && !odd.length) return { kind: 'pick', ...asked };
   // "What is Tesla?", also when the bot has just asked for a coin.
   if (only && odd.length && (isQuestion(raw) || (!amounts && MORE_OF_IT.test(raw)))) return about(only);
   // "Look at this one!! Up 40% today" is no alert at 40%, and "PEPE $0.0000094 - PEPE / USDT" no amount.
   if (pasted && (odd.length || level)) return ask('unclear');
-  const says = coins.length > 0 || s.has('cash', 'number', 'percent', 'part', 'all', 'memes', 'stocks', 'count') || (asked?.purpose === 'plan' && s.has('time', 'weekday', 'monthday')) || (asked?.pct !== undefined && s.has('up', 'down', 'above', 'below'));
+  const says = coins.length > 0 || s.has('cash', 'number', 'percent', 'part', 'all', 'memes', 'stocks', 'count') || (asked?.purpose === 'plan' && s.has('time', 'weekday', 'monthday')) || (asked?.purpose === 'alert' && s.has('up', 'down', 'above', 'below'));
   if (asked && says && coins.length <= 1) return { buy, sell, plan, alert }[asked.purpose](s, asked);
   if (only) {
     if (level && amounts) return alert(s);
