@@ -21,6 +21,8 @@ export interface Note {
   seconds?: number;
   /** The address money was sent to. */
   to?: string;
+  /** The own address that a deposit came from. Older notes do not say, and then there was only one. */
+  from?: string;
   /** Whose step it was: the end of that account's address. Older notes do not say. */
   of?: string;
   /** Which step it was. Older notes do not say that either. */
@@ -82,8 +84,8 @@ export function paidBefore(past: Step[]): Array<{ to: string; step: Step }> {
   return [...found.values()];
 }
 
-/** Whether this phone has moved money out of the ordinary address of this account before. The permission for that is given once. */
-export const movedIn = (of: string): boolean => Object.values(all()).some((n) => n?.kind === 'deposit' && n.of === of);
+/** Whether this phone has moved money out of an ordinary address of this account before, or out of this very one: the permission for that is given once for each. */
+export const movedIn = (of: string, from?: string): boolean => Object.values(all()).some((n) => n?.kind === 'deposit' && n.of === of && (!from || !n.from || n.from === from));
 
 /** Forgets what was noted about the steps of one account, and what does not say whose it was. */
 export function dropNotes(of: string): void {

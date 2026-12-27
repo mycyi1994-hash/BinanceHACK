@@ -1,6 +1,6 @@
 import './style.css';
 import { bound, icon, layOnTop, mayTurn, tears } from '../../miniapp/src/marks';
-import { LANG_KEY, SEED_KEY, keptCrowd, memory } from '../../miniapp/src/memory';
+import { LANG_KEY, LOCKED_KEY, SEED_KEY, keptCrowd, memory } from '../../miniapp/src/memory';
 import { pressAsElsewhere } from '../../miniapp/src/touch';
 import { coinOf, quantity } from '../../src/core/coins';
 import type { Leg } from '../../src/core/config';
@@ -277,7 +277,7 @@ function drawLater(): void {
 }
 
 /** Is there a wallet of the app in this browser? Only whether, never what. */
-const hasWallet = () => memory.get(SEED_KEY) !== null;
+const hasWallet = () => [SEED_KEY, LOCKED_KEY].some((key) => memory.get(key) !== null);
 
 /** Have the buttons of the first screen gone out of sight, up under the bar? From there on the bar has them. */
 const past = new IntersectionObserver(([ways]) => ways && el('bar').classList.toggle('past', !ways.isIntersecting && ways.boundingClientRect.top < innerHeight / 2), { rootMargin: '-56px 0px 0px' });

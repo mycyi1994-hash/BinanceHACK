@@ -38,7 +38,7 @@ export function phoneNews(desk: Desk, { overLimit }: Ordering, { done }: Done, w
    * key. `swap`: the person wants this one looked after instead of the one so far. `backedUp`: they
    * have its 24 words already.
    */
-  function onAccount(userId: number, { viewKeys, ...addresses }: { payAddress: string; depositAddress: string; viewKeys: ViewKeys }, { swap = false, backedUp = false } = {}): { known: true } | { other: string } | { say: Reply[] } {
+  function onAccount(userId: number, { viewKeys, ...addresses }: { payAddress: string; depositAddress: string; older?: readonly string[]; viewKeys: ViewKeys }, { swap = false, backedUp = false } = {}): { known: true } | { other: string } | { say: Reply[] } {
     const { account: old, hadAccount } = store.meet(userId);
     const kept: Account = { ...addresses, sealedViewKeys: sealer.seal(JSON.stringify(viewKeys)), createdAt: clock() };
     if (old?.payAddress === kept.payAddress) {
@@ -55,6 +55,7 @@ export function phoneNews(desk: Desk, { overLimit }: Ordering, { done }: Done, w
     if (old) store.dropAccount(userId);
     const u = store.update(userId, (x) => {
       x.account = kept;
+      x.apart = undefined;
       x.practising = false;
     });
     const w = words(u);

@@ -26,7 +26,8 @@ import { icon } from './ui';
 export type What =
   | { kind: 'buy'; paid: Leg; got: Leg }
   | { kind: 'sell'; paid: Leg; got: Leg }
-  | { kind: 'add'; amount: Leg; permission?: boolean }
+  /** `from`: the ordinary address that it lay at. */
+  | { kind: 'add'; amount: Leg; permission?: boolean; from?: string }
   /** `units`: the same amount in the smallest unit, for another try. A number has not enough digits for all of it. */
   | { kind: 'send'; sent: Leg; to: Destination; units?: string };
 

@@ -37,9 +37,10 @@ export interface Me {
 /**
  * Why no account is open although this phone may hold one. `asleep`: an earlier installation left
  * its key, and Telegram can bring it back. `silent`: the place for keys does not answer.
- * `notLoaded`: the key is there, but the calculating part of the app is not.
+ * `notLoaded`: the key is there, but the calculating part of the app is not. `locked`: the person has
+ * put a lock on it, see lock.ts.
  */
-type Missing = 'asleep' | 'silent' | 'notLoaded';
+type Missing = 'asleep' | 'silent' | 'notLoaded' | 'locked';
 
 export const state = {
   lang: 'en' as Lang,
@@ -47,11 +48,15 @@ export const state = {
   me: null as Me | null,
   /** The real account on this phone. */
   wallet: null as Wallet | null,
-  kept: 'browser' as Kept,
+  /** Where its key lies. `locked`: in the browser, and open only as long as this window. */
+  kept: 'browser' as Kept | 'locked',
   missing: undefined as Missing | undefined,
   /** Set while the person is trying things with pretend money. */
   practice: null as PracticeWallet | null,
 };
+
+/** Whether the key lies in a browser, and not in a place that Telegram has for it. */
+export const inBrowser = (): boolean => state.kept === 'browser' || state.kept === 'locked';
 
 export const t = (): PhoneWords => PHONE[state.lang];
 /** The money the screens work with now: pretend or real. */

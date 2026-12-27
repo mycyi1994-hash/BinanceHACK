@@ -26,10 +26,10 @@ const HEADERS = {
   'referrer-policy': 'no-referrer',
 };
 
-const pack = {
-  br: (b: Buffer) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }),
-  gzip: (b: Buffer) => promisify(gzip)(b),
-};
+const brotli = (quality: number) => (b: Buffer) => promisify(brotliCompress)(b, { params: { [constants.BROTLI_PARAM_QUALITY]: quality, [constants.BROTLI_PARAM_SIZE_HINT]: b.length } });
+const pack = { br: brotli(9), gzip: (b: Buffer) => promisify(gzip)(b) };
+/** A tenth smaller still, and it takes ten times as long. */
+const smallest = brotli(11);
 
 export function fileServer(folder: string) {
   const root = resolve(folder);
@@ -40,9 +40,12 @@ export function fileServer(folder: string) {
     const key = `${file}|${changed}|${how}`;
     let job = packed.get(key);
     if (!job) {
-      job = readFile(file).then(pack[how]);
+      const plain = readFile(file);
+      const quick = (job = plain.then(pack[how]));
       job.catch(() => packed.delete(key));
       packed.set(key, job);
+      // Whoever asks first does not wait for the smallest. It is made behind their back, for all who come after them.
+      if (how === 'br') void quick.then(() => plain).then(smallest).then((done) => packed.get(key) === quick && packed.set(key, Promise.resolve(done)), () => undefined);
     }
     return job;
   };

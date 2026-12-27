@@ -509,6 +509,18 @@ describe('an order that repeats a number', () => {
     expect(labels(most)).toEqual([['Approve in my wallet'], ['Cancel']]);
   });
 
+  it('is not offered as "nearly all" where the fee would leave no more than half of it', async () => {
+    const w = await chatOf('en', { crowd: counter(() => START, START - 24 * HOUR, 4) });
+    w.account.trade(['USDT', 0.22], ['PEPE', 50_000]);
+    await w.read();
+    w.wait(4 * 24 * HOUR);
+    await w.read();
+    w.news();
+    const [all] = await w.say('sell all pepe');
+    expect(said(all)).toContain('as much as you bought');
+    expect(labels(all)).toEqual([['Approve in my wallet'], ['Cancel']]);
+  });
+
   it('is warned of even when it leads to nobody: two records show that they belong together', async () => {
     let now = () => START;
     const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });

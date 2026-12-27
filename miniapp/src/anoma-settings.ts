@@ -2,7 +2,7 @@
 // contracts, and with which keys a fee is paid. They hardly ever change, so they are kept for a while,
 // and those that were named last on this phone will do while AnomaPay is silent.
 import { type AnomaPayBackend, ApiError } from '../../src/core/anomapay';
-import { type ChainSettings, type Heard, checkedSettings, keptSettings } from '../../src/core/config';
+import { type ChainSettings, type Heard, SNAPSHOT, chainOf, checkedSettings, keptSettings } from '../../src/core/config';
 import { ago, now } from './clock';
 import { memory } from './memory';
 import { Trouble } from './trouble';
@@ -25,6 +25,8 @@ export class AnomaSettings {
   private known = keptSettings(memory.read(SETTINGS_KEY));
   /** Why the last question about them had no good answer, if it had none. */
   silent?: unknown;
+  /** Whether AnomaPay itself has answered since this page was opened. Then it opens here. */
+  heard = false;
   private agreed?: string;
 
   constructor(private backend: AnomaPayBackend) {}
@@ -37,6 +39,7 @@ export class AnomaSettings {
     next.chain = next.chain.then(
       (said) => {
         this.silent = undefined;
+        this.heard = true;
         // The same settings stay the same object: what was found out with them, such as prices, holds on to it.
         const chain = this.known && JSON.stringify(said) === JSON.stringify(this.known) ? this.known : said;
         if (chain.enabled) memory.write(SETTINGS_KEY, { at: now(), chain: (this.known = chain) } satisfies Heard);
@@ -58,12 +61,13 @@ export class AnomaSettings {
   /**
    * The settings for somebody who only looks. The records of the account lie with another server of
    * AnomaPay's. So when the one that names the settings is silent or slow, those it has named before
-   * will do. But where it turns the whole region away, this app does not look for a way around that.
+   * will do, or on a phone that it has never answered yet, those that came with this app. But where it
+   * turns the whole region away, this app does not look for a way around that. It says so then (451),
+   * and does not just keep silent.
    */
   async forLooking(): Promise<ChainSettings> {
     const asked = this.current();
-    const { known } = this;
-    if (!known) return asked;
+    const known = this.known ?? chainOf(SNAPSHOT);
     const inTime = LOOK_MS - ago(this.asked!.at);
     return Promise.race([
       asked.catch((e) => {

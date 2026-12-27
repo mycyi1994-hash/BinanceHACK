@@ -5,7 +5,7 @@ import type { Rules } from '../../src/core/rules';
 import { type No, api, ask, askMe, problemOf } from './bot';
 import { log } from './log';
 import { memory } from './memory';
-import { type Me, state } from './state';
+import { type Me, inBrowser, state } from './state';
 import { inTelegram, telegramUser, withBot } from './telegram';
 import { Trouble, raw } from './trouble';
 import type { Wallet } from './wallet';
@@ -61,11 +61,13 @@ export const setWordsChecked = () => state.wallet && memory.set(CHECKED_KEY, [..
 
 // ---------- what the bot may watch ----------
 
-/** For each account of this phone the person whose bot was given the view-only keys. `off`: they do not want it to watch. */
-type Links = Record<string, { user: string; off: boolean }>;
+/** For each account of this phone the person whose bot was given the view-only keys. `off`: they do not want it to watch. `told`: what of this the bot has heard. */
+type Links = Record<string, { user: string; off: boolean; told?: string }>;
 const links = () => (memory.read(LINKED_KEY) ?? {}) as Links;
 const linkOf = (wallet: Wallet) => links()[tail(wallet)];
-const noteLink = (wallet: Wallet, off = false) => memory.write(LINKED_KEY, { ...links(), [tail(wallet)]: { user: telegramUser()?.id ?? '', off } } satisfies Links);
+/** What the bot has to hear: to keep away, or at which addresses money comes in. */
+const news = (wallet: Wallet, off: boolean): string => (off ? 'off' : [wallet.depositAddresses.length, wallet.depositNo].join());
+const noteLink = (wallet: Wallet, off = false, told = news(wallet, off)) => memory.write(LINKED_KEY, { ...links(), [tail(wallet)]: { user: telegramUser()?.id ?? '', off, told } } satisfies Links);
 
 /**
  * Whether the bot watches this very account for this very person. Where Telegram does not keep the
@@ -76,7 +78,7 @@ export function botWatches(): boolean {
   const { me, wallet } = state;
   if (!withBot || !wallet || me?.payAddress !== wallet.payAddress) return false;
   const link = linkOf(wallet);
-  return link ? link.user === telegramUser()?.id : state.kept !== 'browser';
+  return link ? link.user === telegramUser()?.id : !inBrowser();
 }
 
 /** The account the bot watches, if it is another one than the one on this phone. */
@@ -124,7 +126,36 @@ export async function unlinkBot(): Promise<void> {
   await learn('/api/unwatch', {});
   if (wallet) noteLink(wallet, true);
 }
-export const leaveUnlinked = () => state.wallet && noteLink(state.wallet, true);
+/**
+ * The bot is to keep away from this account. If it has its keys, it takes them out. If not, it learns that there is an account
+ * which it is not to look into, and nothing else about it: then its buttons open the wallet at the right place. False when it
+ * has not heard so now. Then it is told at the next opening.
+ */
+export async function leaveUnlinked(): Promise<boolean> {
+  const { wallet } = state;
+  if (!wallet) return true;
+  noteLink(wallet, true, '');
+  await tellAgain();
+  return linkOf(wallet)?.told !== '';
+}
+/** Whether the bot looks into this very account, whoever may have told it to. */
+export const isLookedInto = (): boolean => !!state.wallet && state.me?.payAddress === state.wallet.payAddress;
+
+/** Says to the bot what it has not heard yet, because it gave no answer then. At each opening. */
+export async function tellAgain(): Promise<void> {
+  const { me, wallet } = state;
+  const link = wallet && linkOf(wallet);
+  if (!withBot || !me || me.mode === 'practice' || !link || link.user !== telegramUser()?.id || link.told === news(wallet, link.off)) return;
+  if (!link.off) return void (isLookedInto() && (await linkQuietly()));
+  // Where it looks after another account, it knows nothing of this one, and need not.
+  const word = isLookedInto() ? '/api/unwatch' : me.hasAccount ? undefined : '/api/apart';
+  try {
+    if (word) await learn(word, {});
+    noteLink(wallet, true);
+  } catch (e) {
+    log(`bot not told to keep away: ${raw(e)}`);
+  }
+}
 
 /** The bot could watch this account and does not: worth a word, unless the person wants it so. Nothing is given to it without them. */
 export function notWatched(): boolean {

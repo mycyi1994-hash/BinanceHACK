@@ -525,6 +525,7 @@ export class Engine {
   }
 
   stopWatching = (userId: number): Reply[] => this.menus.stopWatching(this.desk.store.user(userId));
+  stayApart = (userId: number): void => this.menus.stayApart(this.desk.store.user(userId));
   dropPlanned = (userId: number, id: string): void => this.alerts.drop(this.desk.store.user(userId), id);
   setRule = (userId: number, rule: string, value: number | null): boolean => this.menus.setRule(this.desk.store.user(userId), rule, value);
   setCover = (userId: number, on: boolean): void => this.menus.setCover(this.desk.store.user(userId), on);

@@ -605,7 +605,7 @@ const acts: Record<string, () => Promise<void>> = {
     await until(async () => (await slips(q)) === 2);
     await q.waitForTimeout(2_500);
     check('something else bought, and nobody has asked for a fall since: nothing falls', (await q.locator('#log .aside').count()) === 0, await text(q, '#log'));
-    check('that is what falls now, as soon as the button is pressed', (await until(async () => (await button(q)) === 'Make Tesla fall 12% in the chat')) && (await q.locator('#fall').click(), await until(async () => /A coin is down 10% or more/.test(await last(q)))) && (await q.locator('#log .aside').innerText()) === 'You made Tesla fall 12%, on this page only', await last(q));
+    check('that is what falls now, as soon as the button is pressed', (await until(async () => (await button(q)) === 'Make Tesla fall 12% in the chat')) && (await q.locator('#fall').click(), await until(async () => /A coin is down 10% or more/.test(await last(q)))) && (await text(q, '#log .aside')) === 'You made Tesla fall 12%, on this page only', await last(q));
 
     // Whoever tells the bot to say nothing when a coin falls is not promised that it does.
     const { p: r } = await visitor({ lang: 'en' });
@@ -941,10 +941,10 @@ const acts: Record<string, () => Promise<void>> = {
     await until(async () => (await letters(q)).includes('coin-faces'));
     await q.keyboard.press('Escape');
     const forKorean = await letters(q);
-    // Safari may take those that hold Korean once more, out of what it has kept.
-    const once = (all: string) => all.replace(inWebkit ? /(?<=coin-faces),wanted-(sans|few)$/ : '', '');
+    // Safari does not always tell whether it was the page that asked ahead or its style sheet. None is to be fetched twice.
+    const once = (all: string) => (inWebkit ? all.split(/ then |,/).filter(Boolean).sort().join() : all);
     // Firefox does not tell of a file who has asked for it.
-    if (!inFirefox) check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === 'nata-sans,wanted-few then coin-faces' && once(forKorean) === 'nata-sans,wanted-sans then coin-faces', `${forEnglish} | ${forKorean}`);
+    if (!inFirefox) check('the letters are sent for ahead, the Korean ones only by whoever reads Korean', once(forEnglish) === once('nata-sans,wanted-few then coin-faces') && once(forKorean) === once('nata-sans,wanted-sans then coin-faces'), `${forEnglish} | ${forKorean}`);
     await q.locator('#chips button').first().click();
     await press(q.locator('.keys .go'));
     await q.locator('#slips > .twice').nth(1).waitFor({ state: 'attached' });
@@ -1022,6 +1022,12 @@ const acts: Record<string, () => Promise<void>> = {
     check('the app and the page name the code of others in them, with its licences', ['@anomaorg/anoma-app-sdk', 'viem'].every((name) => inApp.some((l) => l.startsWith(`${name} `))) && inPage.some((l) => l.startsWith('@scure/bip39 ')), `${inApp.length} and ${inPage.length}`);
     await arrive(p);
     check('back on the page: it says that a wallet is here', await p.locator('#have').isVisible(), await text(p, '#have'));
+    // Under a lock its key stands under another name.
+    const key = await p.evaluate("(() => { const key = localStorage.getItem('seed-v1'); localStorage.removeItem('seed-v1'); localStorage.setItem('locked-v1', '[]'); return key; })()");
+    await arrive(p);
+    check('back on the page: it says so of a locked one, too', await p.locator('#have').isVisible());
+    await p.evaluate((key: string) => (localStorage.removeItem('locked-v1'), localStorage.setItem('seed-v1', key)), key);
+    await arrive(p);
     await p.locator('#have').click();
     await p.locator('.homebar').waitFor();
     check('and one tap opens it', new URL(p.url()).pathname === `${PATH}app/`);
@@ -1169,8 +1175,6 @@ const acts: Record<string, () => Promise<void>> = {
       await arrive(q, `${HOME}#hidden`);
       await q.waitForTimeout(1_500);
       check(`${lang}: a link from outside leads straight to a part of the page`, await underBar(q, '#hidden'), `${await top(q, '#hidden')} px from the top`);
-      // Loaded anew, Safari goes to the part that the address names, on this page as on any other.
-      if (inWebkit) continue;
       await q.evaluate(() => document.getElementById('limits')!.scrollIntoView({ behavior: 'instant' }));
       await q.reload();
       await q.waitForTimeout(1_500);

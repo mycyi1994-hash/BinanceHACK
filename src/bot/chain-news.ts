@@ -118,7 +118,7 @@ export function chainNews(desk: Desk, { done, receiptButtons }: Done, way: Under
     return news;
   }
 
-  /** Called with the amount of cash sitting in the ordinary deposit address. Speaks once per arrival. */
+  /** Called with the amount of cash sitting at the ordinary deposit addresses. Speaks once per arrival. */
   function onDepositWaiting(userId: number, waiting: number): Word[] {
     if (!store.has(userId)) return [];
     const u = store.user(userId);

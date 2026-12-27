@@ -14,7 +14,7 @@ import type { Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sealed, slipOf } from '../scripts/walk/seal.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
-import { Sealer, Store } from '../src/bot/store.js';
+import { Sealer, Store, dataIn } from '../src/bot/store.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
 import { RECORD_NODES } from '../src/core/nodes.js';
@@ -568,7 +568,7 @@ describe('a day in its life', { timeout: 30_000 }, () => {
   it('writes down from time to time that it is still there, also when nothing happens', async () => {
     const bot = start({ BOT_TOKEN: TOKEN, NODE_OPTIONS: ahead('const every = setInterval; globalThis.setInterval = (job, ms, ...more) => every(job, ms === 600_000 ? 100 : ms, ...more)') });
     expect(await until(() => /bot starting/.test(bot.out)), bot.out).toBe(true);
-    const savedAt = () => JSON.parse(readFileSync(join(folder, 'store.json'), 'utf8')).savedAt as number;
+    const savedAt = () => dataIn(join(folder, 'store.json')).data.savedAt!;
     const first = savedAt();
     expect(await until(() => savedAt() > first + 1000), bot.out).toBe(true);
   });

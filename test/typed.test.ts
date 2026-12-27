@@ -2,12 +2,13 @@
 // rule for all of it is that nothing is guessed, and that what is shown is what is used.
 import { wordlist } from '@scure/bip39/wordlists/english';
 import { describe, expect, it } from 'vitest';
-import { Amount, notYet, sharesOf, sumsOf, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
+import { Amount, notYet, sharesOf, sumsOf, tipFor, toPlain, toShown, wantedOf } from '../miniapp/src/amount.js';
 import { type Balances, isUnsettled } from '../miniapp/src/purse.js';
 import { t } from '../miniapp/src/state.js';
 import { finishedWordsIn, proposed, putWord, seedToWords, oddWord, wordsIn, wordsToSeed } from '../src/core/backup.js';
-import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, parseAmount, toUnits } from '../src/core/config.js';
+import { SNAPSHOT, atLeast, chainOf, exactUnits, findToken, numberOf, parseAmount, toUnits } from '../src/core/config.js';
 import { cash, held, inGroups, percent, price, shortAddress } from '../src/core/format.js';
+import { MOST } from '../src/core/hiding.js';
 import { textOf, esc } from '../src/core/html.js';
 import { type Opening, linkTo, openingOf } from '../src/core/links.js';
 
@@ -89,6 +90,26 @@ describe('an amount', () => {
     expect([a.text, a.units, a.all, a.odd]).toEqual(['', 0n, false, false]);
   });
 
+  it('calls nothing "nearly all" that is not: of a few cents the fee takes too much, and there is no such button', () => {
+    const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
+    const units = (n: string) => toUnits(n, pepe.decimals);
+    const buttons = (have: string, price: number) => sharesOf(units(have), pepe, price).map((q) => q.n);
+    // Worth 20 cents, of which AnomaPay takes 5. And then 8 dollars.
+    expect([buttons('50000', 0.000004), buttons('2000000', 0.000004)]).toEqual([[25, 50, 100], [25, 50, 100 * MOST, 100]]);
+    for (const cents of [30, 60, 100, 250, 500, 5000]) {
+      const have = (cents / 100 / 0.000004) * 1.037;
+      const most = sharesOf(units(String(Math.round(have))), pepe, 0.000004).find((q) => q.n === 100 * MOST);
+      if (most) expect(numberOf(most.units, pepe) / have, `${cents} cents`).toBeGreaterThanOrEqual(0.85);
+    }
+  });
+
+  it('says that "all" is easy to recognise, where there is something better to choose', () => {
+    const units = (n: string) => toUnits(n, usdt.decimals);
+    const [have, shares] = [units('100'), sharesOf(units('100'), usdt)];
+    expect(tipFor({ have, quick: shares }, have)).toMatch(/easy to recognise|눈에 띄기 쉽습니다/);
+    expect([tipFor({ have, quick: shares }, units('50')), tipFor({ have, quick: shares }, 0n), tipFor({ have, quick: sumsOf(usdt, have) }, have), tipFor({ have: 0n, quick: shares }, 0n)]).toEqual(['', '', '', '']);
+  });
+
   it('is a number that somebody could have typed, except for "all"', () => {
     const pepe = findToken(chainOf(SNAPSHOT), 'PEPE')!;
     const shares = (have: bigint, ...of: [typeof pepe, number?]) => sharesOf(have, ...of).map((q) => [q.text, exactUnits(q.units, of[0].decimals)]);
@@ -97,7 +118,7 @@ describe('an amount', () => {
     // Exact to the last digit: a computer's 0.11 has a hair on it.
     expect(shares(units('0.44'), pepe, 100)[0]).toEqual(['≈25%', '0.11']);
     // Nothing but a few cents: there is no "nearly all of it".
-    expect(shares(units('0.05'), usdt)[2]).toEqual(['Nearly all', '0']);
+    expect(shares(units('0.05'), usdt).map(([name]) => name)).toEqual(['≈25%', '≈50%', 'All']);
   });
 
   it('of money is offered in round sums that half the world types, and all of it where that makes sense', () => {

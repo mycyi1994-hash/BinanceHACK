@@ -78,7 +78,7 @@ it('a name has one meaning, and each that is used has been given', () => {
   const all = sheets.flatMap(([, lines]) => lines);
   const listed = given(all.filter((x) => LISTS.includes(x.of)));
   // On a ground of its own a part of the screen may have other colours, and a wide window another shape. That is all.
-  const apart = ['bg', 'card', 'ink', 'grey', 'panel', 'up', 'mid', 'down', 'pill', 'on-pill', 'slab', 'side', 'along', 'across'].map((x) => `--${x}`);
+  const apart = ['bg', 'card', 'line', 'ink', 'grey', 'panel', 'up', 'mid', 'down', 'pill', 'on-pill', 'slab', 'side', 'along', 'across'].map((x) => `--${x}`);
   const isWhole = (x: Said) => LISTS.includes(x.of) || parted(x.of, /,/).every((s) => /^:root(?:\[[^\]]*\]|:[a-z-]+\([^)]*\))*$/.test(s));
   const twice = all.filter((x) => listed.has(x.what) && !isWhole(x) && !apart.includes(x.what));
   expect(shown(twice)).toEqual([]);

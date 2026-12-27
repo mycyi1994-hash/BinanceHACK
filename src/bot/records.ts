@@ -20,10 +20,15 @@ export interface Account {
   payAddress: string;
   /** The ordinary BNB Chain address money is sent to before it moves into the hidden account. */
   depositAddress: string;
+  /** Those that were in use for that before. An exchange may still send money there. */
+  older?: readonly string[];
   /** View keys, encrypted with the server's data key. */
   sealedViewKeys: string;
   createdAt: number;
 }
+
+/** All the ordinary addresses that belong to this account. */
+export const addressesOf = ({ depositAddress, older = [] }: Kept<Account>): string[] => [depositAddress, ...older];
 
 /** An order can be approved for this long: enough to open the phone, wait for the price and read it. The price is looked up anew then. */
 export const ORDER_LIFETIME_MS = 10 * 60_000;
@@ -101,6 +106,8 @@ export interface Unsaid {
 export interface UserData extends MoneyData {
   id: number;
   account?: Account;
+  /** They have an account on their phone that the bot is not to look into. Nothing else is known of it here. */
+  apart?: true;
   rules: Rules;
   lang?: Lang;
   /** The person's time zone, as their phone reports it. */
@@ -163,6 +170,17 @@ export interface Data {
   settings?: unknown;
   /** When all of this was written down. */
   savedAt?: number;
+  /** The name of what was written down as a whole. See `Change`. */
+  id?: string;
+}
+
+/** What has changed since the file was written as a whole: these people and orders as they are now. Nothing (null): gone. */
+export interface Change extends Pick<Data, 'counts' | 'settings' | 'savedAt'> {
+  /** To which whole it belongs, and which change of it this is, from 1. */
+  of: string;
+  no: number;
+  users: Record<string, UserData | null>;
+  orders: Record<string, Order | null>;
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
@@ -174,8 +192,12 @@ const KEPT_ORDERS = 50;
 /** An order is of no use to anyone after this time. */
 const ORDER_KEPT_MS = 7 * 86_400_000;
 
+const newcomer = (id: number): UserData => ({ id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] });
+
 export class Records {
   protected data: Data = { users: {}, orders: {} };
+  /** Whose record and which orders have changed since they were last written down, and whether AnomaPay's settings have. */
+  protected readonly changed = { users: new Set<string>(), orders: new Set<string>(), settings: false };
   private leaving: Array<(id: number) => void> = [];
 
   /** Called after every change. */
@@ -200,22 +222,22 @@ export class Records {
    * person. So whatever was still under way when they asked to be forgotten does not bring them back.
    */
   meet(id: number): UserRecord {
-    const u = this.person(id);
     if (!this.has(id)) {
-      this.data.users[String(id)] = u;
+      this.data.users[String(id)] = newcomer(id);
+      this.changed.users.add(String(id));
       this.save();
     }
-    return u;
+    return this.user(id);
   }
 
   /** What is known about a person. Of a stranger that is an empty record, and it is not kept. */
   user(id: number): UserRecord {
-    return this.person(id);
+    return (this.has(id) && this.data.users[String(id)]) || newcomer(id);
   }
   /** The same to be changed, for this class alone. */
   private person(id: number): UserData {
-    const known = this.has(id) ? this.data.users[String(id)] : undefined;
-    return known ?? { id, rules: { ...DEFAULT_RULES }, cash: 0, positions: [], spent: [] };
+    if (this.has(id)) this.changed.users.add(String(id));
+    return this.user(id) as UserData;
   }
 
   /** Changes what is known about a person. Of a stranger, nothing is kept. */
@@ -243,14 +265,14 @@ export class Records {
   /** Takes a person out for good: everything kept about them, and their orders. False: not gone everywhere yet. */
   remove(id: number): boolean {
     delete this.data.users[String(id)];
-    for (const o of Object.values(this.data.orders)) if (o.userId === id) delete this.data.orders[o.id];
+    for (const o of Object.values(this.data.orders)) if (o.userId === id) this.setOrder(o.id);
     for (const forget of this.leaving) forget(id);
     return this.erase();
   }
 
   /** Takes out the hidden account of a person and all that was made for it. False: not gone everywhere yet. */
   dropAccount(id: number): boolean {
-    for (const o of Object.values(this.data.orders)) if (o.userId === id && !o.practice) delete this.data.orders[o.id];
+    for (const o of Object.values(this.data.orders)) if (o.userId === id && !o.practice) this.setOrder(o.id);
     Object.assign(this.person(id), NO_ACCOUNT, { positions: [] });
     return this.erase();
   }
@@ -259,12 +281,19 @@ export class Records {
     return Object.values(this.data.users);
   }
 
+  /** Puts an order there, or takes it out. */
+  private setOrder(id: string, order?: Order): void {
+    if (order) this.data.orders[id] = order;
+    else delete this.data.orders[id];
+    this.changed.orders.add(id);
+  }
+
   /** Keeps an order, and of each person only the newest ones. This one stays in any case: a clock that was set back would make it the oldest. */
   putOrder(order: Order): void {
     if (!this.has(order.userId)) return;
-    this.data.orders[order.id] = order;
+    this.setOrder(order.id, order);
     const others = Object.values(this.data.orders).filter((o) => o.userId === order.userId && o.id !== order.id).sort((a, b) => b.createdAt - a.createdAt);
-    for (const { id } of others.slice(KEPT_ORDERS - 1)) delete this.data.orders[id];
+    for (const { id } of others.slice(KEPT_ORDERS - 1)) this.setOrder(id);
     this.save();
   }
 
@@ -272,7 +301,7 @@ export class Records {
   dropOldOrders(now: number): void {
     const old = Object.values(this.data.orders).filter((o) => now - o.createdAt > ORDER_KEPT_MS);
     if (!old.length) return;
-    for (const { id } of old) delete this.data.orders[id];
+    for (const { id } of old) this.setOrder(id);
     this.save();
   }
 
@@ -292,6 +321,7 @@ export class Records {
   }
   keepSettings(heard: Heard): void {
     this.data.settings = heard;
+    this.changed.settings = true;
     this.save();
   }
 
@@ -308,6 +338,7 @@ export class Records {
   updateOrder(id: string, change: (o: Order) => void): void {
     if (!this.order(id)) return;
     change(this.data.orders[id]!);
+    this.changed.orders.add(id);
     this.save();
   }
 }

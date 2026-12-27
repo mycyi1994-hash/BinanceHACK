@@ -108,19 +108,69 @@ describe('a sentence that says plainly what is wanted', () => {
 });
 
 /** What a word that is thrown in stands for, so that it is known here, without asking the reader, what the sentence holds. */
-type Holds = 'buy' | 'sell' | 'coin' | 'other coin' | 'money' | 'number' | 'share' | 'no' | 'foreign' | 'if' | 'later' | 'unknown' | 'nothing';
+type Holds = 'buy' | 'sell' | 'coin' | 'other coin' | 'money' | 'number' | 'share' | 'except' | 'no' | 'rather' | 'foreign' | 'if' | 'later' | 'unknown' | 'nothing';
 const WORDS: Record<'en' | 'ko', Record<Exclude<Holds, 'coin' | 'other coin' | 'money' | 'share'>, string[]>> = {
   en: {
-    buy: ['buy', 'get', 'grab', 'purchase'], sell: ['sell', 'dump', 'unload'], number: ['10', '7', '250'],
-    no: ["don't", 'not', 'never', 'cancel', 'stop'], foreign: ['won', 'euros', 'yen'], if: ['if', 'when', 'unless'], later: ['tomorrow', 'later', 'tonight'],
+    buy: ['buy', 'get', 'grab', 'purchase'], sell: ['sell', 'dump', 'unload'], number: ['10', '7', '250'], except: ['but', 'but', 'except'],
+    no: ["don't", 'not', 'not', 'never', 'cancel', 'stop'], rather: ['no', 'sorry', 'actually'], foreign: ['won', 'euros', 'yen'], if: ['if', 'when', 'unless'], later: ['tomorrow', 'later', 'tonight'],
     unknown: ['brother', 'yesterday', 'lamp', 'sushi', 'whale', 'shib', 'doge2'], nothing: ['please', 'some', 'the', 'my', 'now', 'of', 'for'],
   },
   ko: {
-    buy: ['사줘', '매수', '구매해줘', '사'], sell: ['팔아줘', '매도', '팔아'], number: ['10', '7', '250'],
-    no: ['사지마', '말고', '안', '취소', '그만'], foreign: ['원', '만원', '유로'], if: ['되면', '오르면', '떨어지면'], later: ['내일', '나중에', '다음주'],
+    buy: ['사줘', '매수', '구매해줘', '사'], sell: ['팔아줘', '매도', '팔아'], number: ['10', '7', '250'], except: ['빼고', '제외하고'],
+    no: ['사지마', '말고', '말고', '안', '취소', '그만'], rather: ['아니', '아니다', '아니라'], foreign: ['원', '만원', '유로'], if: ['되면', '오르면', '떨어지면'], later: ['내일', '나중에', '다음주'],
     unknown: ['형님', '어제', '초밥', '고래', '시바', '바보'], nothing: ['좀', '지금', '제발', '내', '바로'],
   },
 };
+
+type Word = { kind: Holds; text: string; value?: string | number };
+/**
+ * What is left of a sentence once it is clear what somebody has taken back in it: "10 not 20", "20 말고 10", "20 no 10".
+ * Such a word says something only of its neighbour, and of nothing if that is what stands in its place as well.
+ */
+function meantBy(words: Word[]): Word[] {
+  const group = (w?: Word) => (!w ? '' : ['coin', 'other coin'].includes(w.kind) ? 'coin' : ['money', 'number', 'share'].includes(w.kind) ? 'sum' : '');
+  const gone = new Set<Word>();
+  const near = (at: number, kind: string) => {
+    const of = (w: Word) => !gone.has(w) && group(w) === kind;
+    return { before: words.slice(0, at).findLast(of), after: words.slice(at + 1).find(of) };
+  };
+  const takes = (wrong: Word | undefined, right: Word | undefined, ...marks: Array<Word | undefined>): boolean => {
+    if (!wrong || gone.has(wrong) || !group(wrong) || (right ? right.value === wrong.value : group(wrong) === 'coin')) return false;
+    for (const w of [wrong, ...marks]) if (w) gone.add(w);
+    return true;
+  };
+  /** "30% but not all", "not all but 30%": then it says nothing of its own. */
+  const but = (at: number) => {
+    const w = words.slice(0, Math.max(at, 0)).findLast((x) => !gone.has(x) && x.kind !== 'nothing');
+    return w?.text === 'but' ? w : undefined;
+  };
+  for (let again = true; again; ) {
+    again = words.some((w, i) => {
+      if (gone.has(w)) return false;
+      const [before, next] = [words[i - 1], words[i + 1]];
+      if (w.text === 'not') {
+        const { before: said, after } = near(i + 1, group(next));
+        const instead = after && but(words.indexOf(after));
+        const right = instead ? after : said ?? after;
+        return !(but(i) && right?.value === 1) && takes(next, right, w, but(i), instead);
+      }
+      if (w.text === '말고') return takes(before, near(i - 1, group(before)).after ?? near(i - 1, group(before)).before, w);
+      if (w.kind !== 'rather') return false;
+      let last = i;
+      while (words[last + 1]?.kind === 'rather') last++;
+      const right = words[last + 1];
+      if (!group(right) || gone.has(right!)) return false;
+      const marks = words.slice(i, last + 1);
+      // "10 PEPE, no BNB" may as well mean that no BNB is wanted.
+      if (group(right) === 'coin' && marks.every((m) => m.text === 'no')) return false;
+      if (takes(near(i, group(right)).before, right, ...marks, but(i))) return true;
+      if (i > 0 || group(right) !== 'sum') return false;
+      for (const m of marks) gone.add(m);
+      return true;
+    });
+  }
+  return words.filter((w) => !gone.has(w));
+}
 
 describe('words thrown together', () => {
   it.each(seeds(12))('make no order that was not asked for (%i)', (seed) => {
@@ -131,38 +181,41 @@ describe('words thrown together', () => {
       const lang = c.pick(['en', 'ko'] as const);
       const token = c.pick(COINS);
       const other = c.pick(COINS.filter((t) => t !== token));
-      const kinds: Holds[] = Array.from({ length: c.whole(2, 6) }, () => c.pick(['buy', 'buy', 'sell', 'coin', 'coin', 'coin', 'other coin', 'money', 'money', 'number', 'share', 'no', 'foreign', 'if', 'later', 'unknown', 'nothing', 'nothing'] as const));
-      /** The amounts and the shares that stand in it. The same one twice is one. */
-      const [amounts, shares] = [new Set<number>(), new Set<number>()];
-      const words = kinds.map((k) => {
-        if (k === 'coin' || k === 'other coin') return c.pick(namesOf(k === 'coin' ? token : other, lang));
-        if (k === 'share') {
-          const [text, share] = c.pick(SHARES[lang]);
-          return shares.add(share), text;
+      const kinds: Holds[] = Array.from({ length: c.whole(2, 6) }, () => c.pick(['buy', 'buy', 'sell', 'coin', 'coin', 'coin', 'other coin', 'money', 'money', 'number', 'share', 'share', 'except', 'no', 'rather', 'foreign', 'if', 'later', 'unknown', 'nothing', 'nothing'] as const));
+      const words = kinds.map((kind): Word => {
+        if (kind === 'coin' || kind === 'other coin') return { kind, text: c.pick(namesOf(kind === 'coin' ? token : other, lang)), value: kind };
+        if (kind === 'share') {
+          const [text, value] = c.pick(SHARES[lang]);
+          return { kind, text, value };
         }
-        const { n, text } = k === 'money' ? cash(c, lang) : { n: '', text: c.pick(WORDS[lang][k]) };
-        if (k === 'money' || k === 'number') amounts.add(Number(n || text));
-        return text;
+        const { n, text } = kind === 'money' ? cash(c, lang) : { n: '', text: c.pick(WORDS[lang][kind]) };
+        return { kind, text, ...((kind === 'money' || kind === 'number') && { value: Number(n || text) }) };
       });
-      const text = words.join(' ');
+      const text = words.map((w) => w.text).join(' ');
+      const meant = meantBy(words);
+      /** The amounts and the shares that are meant. The same one twice is one. */
+      const [amounts, shares] = (['amount', 'share'] as const).map((what) => new Set(meant.filter((w) => (what === 'share' ? w.kind === 'share' : w.kind === 'money' || w.kind === 'number')).map((w) => w.value as number))) as [Set<number>, Set<number>];
       const got = parseIntent(chain, text);
       // "Of all" is no share: "10% of all my PEPE".
       if (/\bof all\b/i.test(text)) continue;
-      const has = (...some: Holds[]) => kinds.some((k) => some.includes(k));
+      const has = (...some: Holds[]) => meant.some((w) => some.includes(w.kind));
       const say = (what: string) => wrong.push(`${text} | ${what}: ${JSON.stringify({ ...got, token: undefined })}`);
       if (got.kind !== 'buy' && got.kind !== 'sell') continue;
       orders++;
       if (got.token !== (has('coin') ? token : other) || (has('coin') && has('other coin'))) say('another coin, or one of two');
-      if (has('no', 'foreign', 'unknown', 'later')) say('a word that says otherwise, or that nobody knows, is passed over');
+      if (has('no', 'rather', 'foreign', 'unknown', 'later')) say('a word that says otherwise, or that nobody knows, is passed over');
       if (has('if')) say('it depends on something');
       if (has('buy') && has('sell')) say('both ways at once');
       if (got.kind === 'buy' ? has('sell') : has('buy')) say('the wrong way round');
       if (got.kind === 'buy') {
         if (has('share')) say('a share of what?');
+        if (has('except')) say('all but what?');
         if (amounts.size !== 1 || !amounts.has(Number(got.spend))) say('one amount of several, or none that was named');
       } else {
         if (has('money', 'number')) say('an amount is passed over');
-        if (shares.size !== 1 || !shares.has(got.fraction)) say('one share of several, or none that was named');
+        // "All but 30%" is 70%, and so is "but 30%".
+        const named = [...shares].filter((x) => !has('except') || x !== 1).map(Number);
+        if (named.length !== 1 || Math.abs((has('except') ? 1 - named[0]! : named[0]!) - got.fraction) > 1e-9) say('one share of several, or none that was named');
       }
     }
     expect(wrong).toEqual([]);

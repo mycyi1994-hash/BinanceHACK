@@ -4,7 +4,8 @@
 //
 // It only reads: nothing is sent or paid, and the keys are made up on the spot. It needs public
 // nodes to answer, so unlike the tests it does not run on every push.
-import { type Hex, BaseError, ContractFunctionRevertedError, createPublicClient, encodeAbiParameters, erc20Abi, fallback, http, keccak256, parseAbi, toBytes } from 'viem';
+import { buildUnwrapNativeCalls, encodeGenericCalls } from '@anomaorg/anoma-app-sdk';
+import { type Hex, BaseError, ContractFunctionRevertedError, createPublicClient, encodeAbiParameters, erc20Abi, fallback, http, keccak256, numberToHex, pad, parseAbi, toBytes } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { bsc } from 'viem/chains';
 import { initSdkNode } from '../src/bot/sdk-node.js';
@@ -12,13 +13,14 @@ import { keyringFromSeed, newSeed } from '../src/core/account.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { coinOf } from '../src/core/coins.js';
 import { company } from '../src/core/company.js';
-import { SNAPSHOT, cashToken, chainOf, toUnits, tradableTokens } from '../src/core/config.js';
+import { SNAPSHOT, cashToken, chainOf, toUnits, tokenCalled, tradableTokens } from '../src/core/config.js';
 import { CrowdReader } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
 import { lookUp } from '../src/core/onlooker.js';
 import { CHECKED_WITH, behind, marksIn } from '../src/core/outside.js';
 import { NoAnswer, pause } from '../src/core/patience.js';
+import { WRAPPED_SYMBOL } from '../src/core/transfer.js';
 import { asTheReadmeSays, check, conclude } from './walk/report.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -108,6 +110,29 @@ for (const [what, o, wanted] of [
   const at = await stopsAt(o);
   check(`and refuses it ${what}`, at === wanted, at);
 }
+
+// ---------- a payment that arrives as BNB ----------
+
+// No money lies with the contract that trades, so the node is told to suppose that some does. Then it plays through what that contract would do.
+const wbnb = tokenCalled(chain, WRAPPED_SYMBOL)!.address as Hex;
+const [trader, someone, some] = [chain.genericCallForwarderAddress as Hex, `0x${'1'.repeat(40)}` as Hex, toUnits('0.01', 18)];
+/** Where the contract of wrapped BNB writes down how much an address has: https://bscscan.com/address/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c#code */
+const line = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [trader, 3n]));
+const [played] = await node.simulateBlocks({
+  traceTransfers: true,
+  blocks: [{
+    stateOverrides: [{ address: wbnb, stateDiff: [{ slot: line, value: pad(numberToHex(some)) }] }],
+    calls: [chain.protocolAdapterAddress as Hex, someone].map((account) => ({
+      account, to: trader, abi: parseAbi(['function forwardCall(bytes32 logicRef, bytes input) returns (bytes output)']), functionName: 'forwardCall' as const,
+      args: [`0x${chain.genericCallLogicVerifyingKey.replace(/^0x/, '')}` as Hex, encodeGenericCalls(buildUnwrapNativeCalls({ weth: wbnb, amount: some, receiver: someone }))] as const,
+    })),
+  }],
+});
+const [asAnomaPay, asAnybody] = played!.calls as unknown as [{ status: string; logs?: Array<{ topics: Hex[]; data: Hex }> }, { status: string }];
+/** The last thing that moves: BNB itself, from the contract to the address. */
+const arrives = asAnomaPay.logs?.findLast(({ topics }) => topics.length === 3 && same(topics[2]!, pad(someone)));
+check('BNB can be paid out as BNB: the contract that trades unwraps it and sends on all of it', asAnomaPay.status === 'success' && same(arrives?.topics[1] ?? '0x', pad(trader)) && BigInt(arrives!.data) === some, `${asAnomaPay.status}: ${arrives ? BigInt(arrives.data) : 'nothing'} of ${some}`);
+check('and it does so for nobody but AnomaPay\'s main contract', asAnybody.status === 'failure', asAnybody.status);
 
 // ---------- the things to trade ----------
 

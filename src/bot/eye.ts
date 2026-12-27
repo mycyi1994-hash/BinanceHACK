@@ -9,7 +9,7 @@ import { PRACTICE_FEE, toJoin } from '../core/practice.js';
 import { type Circumstances, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, isUnsure, lastTrade, nextOf, placesOf, reachOf } from '../core/trail.js';
 import type { Desk } from './desk.js';
 import { press } from './presses.js';
-import type { Order, UserData, UserRecord } from './records.js';
+import { type Order, type UserData, type UserRecord, addressesOf } from './records.js';
 import { type Button, type Reply, within } from './reply.js';
 import { haveOf, pastOf } from './under-way.js';
 
@@ -96,13 +96,13 @@ export function eyeView(desk: Desk) {
   }
 
   /**
-   * Reads the last trade from a public node and searches it for the person's own address. Done only
+   * Reads the last trade from a public node and searches it for the person's own addresses. Done only
    * when they ask for it: the node learns which trade was looked at. Nothing when no node answers.
    */
   async function search(u: UserRecord): Promise<{ hash: string; found: boolean } | undefined> {
     const hash = lastRecord(u);
     if (!hash) return undefined;
-    const found = await within(12_000, o.lookUp!(hash, [u.account!.depositAddress]));
+    const found = await within(12_000, o.lookUp!(hash, addressesOf(u.account!)));
     return found === undefined ? undefined : { hash, found };
   }
 

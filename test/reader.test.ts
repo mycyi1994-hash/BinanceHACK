@@ -156,8 +156,6 @@ describe('reading an order', () => {
       ['swap pepe to bnb', '? one-at-a-time'],
       ['비앤비로 페페 사줘', '? one-at-a-time'],
       ['buy 5 bnb of pepe', '? one-at-a-time'],
-      ['buy 10 pepe instead of tesla', '? one-at-a-time'],
-      ['페페 말고 비앤비 10달러 사', '? one-at-a-time'],
       ['sell everything except pepe', '? one-at-a-time'],
       ['페페 빼고 전부 팔아', '? one-at-a-time'],
       ['buy 10 pepe and alert me at +5%', '? one-at-a-time'],
@@ -269,12 +267,41 @@ describe('sentences that are easy to misread', () => {
       ['sell everything except 100 pepe', 'pick sell PEPE'], ['sell 0% pepe', 'pick sell PEPE'], ['sell 150% pepe', 'pick sell PEPE'], ['sell -50% pepe', 'pick sell PEPE'],
     ]);
   });
+  it('takes back what somebody takes back while they are writing: "10, not 20" is an order for 10', () => {
+    table([
+      ...['buy pepe 10 usdt not 20', 'buy 10 usdt of pepe, not 20', 'buy 10 not 20 usdt of pepe', 'buy not 20 but 10 usdt of pepe', 'buy 10 usdt pepe instead of 20', 'buy 10 rather than 20 usdt of pepe', 'buy pepe 10 not 20 not 30',
+        'buy pepe 20 usdt, no 10', 'buy pepe 20 usdt, no wait 10', 'buy pepe for $20, sorry, $10', 'buy pepe 20 usdt i mean 10', 'buy 20 usdt of pepe, make it 10', 'buy 20 pepe actually 10',
+        '페페 20 말고 10달러 구매', '페페 10달러 사줘 20달러 말고', '페페 20달러말고 10달러 사줘', '페페 20달러로 말고 10달러로 사줘', '페페 20달러 구매 아니 10달러', '페페 20달러가 아니라 10달러 사줘', '페페 20불 사줘 아 아니다 10불'].map((said): [string, string] => [said, 'buy PEPE 10']),
+      ['sell half my pepe, not all', 'sell PEPE 0.5'], ['페페 전부 말고 절반만 팔아줘', 'sell PEPE 0.5'], ['sell 20 not 30% of my pepe', 'sell PEPE 0.2'],
+      ['buy 10 pepe instead of tesla', 'buy PEPE 10'], ['buy floki not baby doge', 'pick buy FLOKI'], ['페페 말고 비앤비 10달러 사', 'buy WBNB 10'], ['플로키 아니 페페 10달러 사줘', 'buy PEPE 10'],
+      ['buy 5 bnb every day at 9 not 10', 'plan WBNB 5 day 9:00'], ['buy 10 usdt of pepe when it drops 5% not 10%', 'when buy PEPE below 5%'],
+      // A unit that is said only once is that of both. It belongs to the one that is meant in its place, and to no other.
+      ['buy 10 pepe when it drops 5 not 10%', 'when buy PEPE below 5%'], ['buy pepe not 20 but 10 usdt when it drops 5%', 'when buy PEPE below 5%'], ['페페 5% 내리면 20달러 말고 10 사줘', 'when buy PEPE below 5%'], ['페페 5% 내리면 20달러 아니 10 사줘', 'when buy PEPE below 5%'],
+      // This "but" only leads over to it. On its own it says "all but 30%", which is 70%.
+      ['sell 30% of my pepe but not all', 'sell PEPE 0.3'], ['sell 10% of my pepe, but not 20%', 'sell PEPE 0.1'], ['sell not all of my pepe but only 10%', 'sell PEPE 0.1'], ['sell pepe, not all of it but 30%', 'sell PEPE 0.3'],
+      ['sell 30% of my pepe but actually a quarter', 'sell PEPE 0.25'], ['sell all but 10% of my pepe, not 20%', 'sell PEPE 0.9'], ['sell all but 30% of my pepe', 'sell PEPE 0.7'], ['sell my pepe, not all, keep 20%', 'sell PEPE 0.8'],
+      // "100 PEPE" counts coins, whatever unit the other one has. No percent, and no dollars.
+      ['sell 100 pepe, not 50%', 'pick sell PEPE'], ['sell pepe 20 not 50%', 'sell PEPE 0.2'],
+    ]);
+    for (const [text, bare] of [['buy 1 bnb not 10 usdt', true], ['buy 1000 pepe instead of 10 usdt', true], ['buy pepe 10 not 20 usdt', undefined]] as const) expect(parseIntent(chain, text), text).toMatchObject({ kind: 'buy', ...(bare && { bare }) });
+    // Either of the two may be meant, so neither is ordered.
+    for (const text of ['buy 10 pepe, no bnb', 'sell all my pepe, no bnb', 'sell all my pepe but not 10%']) expect(['buy', 'sell'], text).not.toContain(parseIntent(chain, text).kind);
+    expect(read('buy pepe, no wait, floki for 10 usdt')).toBe('buy FLOKI 10');
+    // Nothing is named in its place, so it is asked for. A no to everything stays one, and what makes no sense is no order.
+    for (const text of ['buy pepe not 20', '페페 20달러 말고', '페페 20달러 말고 사줘']) expect(read(text), text).toBe('pick buy PEPE');
+    for (const text of ['buy not pepe', 'buy 10 pepe not 10', 'buy pepe not pepe 10', "don't buy 20 pepe"]) expect(read(text), text).toBe('cancel PEPE');
+    // As an answer to "How much?".
+    const asked: Question = { purpose: 'buy', token: findToken(chain, 'PEPE')! };
+    for (const [text, is] of [['10 not 20', 'buy PEPE 10'], ['20 말고 10', 'buy PEPE 10'], ['no, 10', 'buy PEPE 10'], ['아니 10달러', 'buy PEPE 10'], ['not 20', 'pick buy PEPE'], ['20 말고', 'pick buy PEPE'], ['no', 'no'], ['아니', 'no']]) expect(read(text!, asked), text).toBe(is);
+    // What stands a word away from it is not what is taken back.
+    for (const text of ['buy 10 pepe, I actually have 20', 'buy 20 pepe and wait 10']) expect(read(text), text).toBe('pick buy PEPE');
+  });
   it('sells shares only, and asks when an amount was named', () => {
     for (const text of ['페페 매도합니다', '페페 조금만 매도합니다', '페페 10달러어치 매도합니다', '페페 1000개 매도합니다', '페페 1000개 다 팔아', '페페 $10 전부 매도', 'sell 100 pepe, all of it', 'get rid of 10 pepe']) expect(read(text), text).toBe('pick sell PEPE');
     for (const text of ['페페 다 팔아', '페페 다팔아줘', '페페 다 매도합니다', '페페 전량 매도합니다', '0x25d887ce7a35172c62febfd67a1856f20faebb00 전부 팔아']) expect(read(text), text).toBe('sell PEPE 1');
   });
   it('asks for the amount when it is not clearly money', () => {
-    for (const text of ['buy 10 20 pepe', 'buy 0 pepe', 'buy -10 pepe', 'buy 0.5 pepe', 'buy 1k pepe', 'buy 1000 shares of pepe', 'buy pepe with 50 % of my usdt', '페페 100달러 말고 50달러 사줘', 'all in pepe', '페페 올인', 'buy ten pepe', 'buy 12345678901234567 pepe', 'buy pepe for $0.12345678901234567']) expect(read(text), text).toBe('pick buy PEPE');
+    for (const text of ['buy 10 20 pepe', 'buy 0 pepe', 'buy -10 pepe', 'buy 0.5 pepe', 'buy 1k pepe', 'buy 1000 shares of pepe', 'buy pepe with 50 % of my usdt', 'all in pepe', '페페 올인', 'buy ten pepe', 'buy 12345678901234567 pepe', 'buy pepe for $0.12345678901234567']) expect(read(text), text).toBe('pick buy PEPE');
   });
   it('finds the wish inside a polite sentence, and a command with the bot’s name behind it', () => {
     for (const text of ['잔고 보여줘', '내 잔고 확인', 'show me my balance', 'my balance', 'what do I have?', '/balance@AnomaEASYbot', '잔고 알려줘']) expect(read(text), text).toBe('balance');

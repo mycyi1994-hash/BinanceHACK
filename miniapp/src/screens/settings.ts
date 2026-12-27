@@ -8,18 +8,19 @@ import { SHARED, cap } from '../../../src/core/shared-words';
 import { lastLook } from '../balance-now';
 import { mine } from '../discreet';
 import { botWatches, dropPlanned, otherWatched, setCovered, setRule, unlinkBot, wordsChecked } from '../link';
-import { go, needsArrow, redraw, sheet, show } from '../nav';
-import { lastOpen, openWallet, otherAccounts, removeAccount, secondAccount, setLang, wakeOtherAccounts } from '../session';
+import { go, needsArrow, redraw, sheet, show, toast } from '../nav';
+import { canLock, lastOpen, lockedBeside, openWallet, otherAccounts, removeAccount, secondAccount, setLang, unlockAccount, unlockForGood, wakeOtherAccounts } from '../session';
 import { state, t } from '../state';
 import { buzz, openLink, withBot } from '../telegram';
 import { Trouble } from '../trouble';
 import { coin, coinRow, dateOf, dotted, facts, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
-import { addressSheet } from './address';
+import { addressList, addressSheet, keySheet } from './address';
 import { restore, words } from './backup';
+import { lockSheet } from './locked';
 import { logSheet } from './message';
 import { toWatching } from './watching';
-import { goHome, hasReal, leavePractice, openAccount, startForReal, toPractice } from './ways';
+import { goHome, hasReal, leavePractice, openAccount, openWords, startForReal, toPractice } from './ways';
 import { opened } from './welcome';
 
 /** `due`: something is still to be done here. `alarm`: it takes something away. */
@@ -43,6 +44,9 @@ const nameOf = (rule: keyof Rules): string => {
 const isLimit = (rule: keyof Rules) => rule.startsWith('max');
 const RULES = Object.keys(RULE_CHOICES) as Array<keyof Rules>;
 
+/** Whether this phone has a lock of its own to offer. It is asked once, for the answer comes a moment later than the screen. */
+let lockIsOffered = false;
+
 export function settings(): void {
   const w = t().settings;
   const { me, wallet, practice } = state;
@@ -50,8 +54,9 @@ export function settings(): void {
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
     <div class="stack">${group([
       wallet ? row('words', w.words, { value: wordsChecked() ? w.checked : w.unchecked, due: !wordsChecked() }) : '',
+      wallet && lockIsOffered ? onOff('lock', t().lock.title, state.kept === 'locked', t().lock.each) : '',
       real ? onOff('practice', w.practice, !!practice) : '',
-      real && !wallet ? row('open', w.open) : '',
+      real && !wallet ? row('open', openWords()) : '',
       `<div class="row"><span aria-hidden="true"><b>${w.language}</b></span>${segments('lang', w.language, ['<span lang="en">English</span>', '<span lang="ko">한국어</span>'], state.lang === 'ko' ? 1 : 0)}</div>`,
     ])}</div>
     ${me ? '<div id="rules"></div>' : ''}
@@ -78,10 +83,12 @@ export function settings(): void {
   };
   drawRules();
   let others: Wallet[] = [];
+  if (wallet && !lockIsOffered) void canLock().then((can) => can && (lockIsOffered = true) && page.live && redraw());
   if (wallet) {
     void otherAccounts().then((found) => {
       others = found.wallets;
       const rows = [
+        ...lockedBeside().map((of) => row('beside', t().lock.beside, { with: of, sub: t().lock.besideSub, value: `<span class="addr">…${of}</span>` })),
         ...others.map((x, i) => {
           const at = lastOpen(x);
           return row('other', shortAddress(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dateOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
@@ -104,6 +111,17 @@ export function settings(): void {
   page.acts({
     words: () => go(words()),
     practice: () => (practice ? leavePractice() : toPractice(page)),
+    lock: async () => {
+      if (state.kept !== 'locked') return lock();
+      await unlockForGood();
+      buzz('pick');
+      toast(t().lock.off);
+      redraw();
+    },
+    beside: async (of) => {
+      await unlockAccount(of);
+      opened('other');
+    },
     open: () => {
       startForReal();
       go(openAccount);
@@ -115,7 +133,7 @@ export function settings(): void {
       buzz('pick');
       drawRules();
     },
-    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress, true) : go(words(true))),
+    account: () => (wordsChecked() ? addressSheet(w.account, t().deposit.secondSub, wallet!.payAddress) : go(words(true))),
     watch: () => (botWatches() ? unwatchSheet() : toWatching()),
     manage: () => go(manage),
     // The one that is open now is in that list afterwards, so the same press leads back.
@@ -138,6 +156,10 @@ export function settings(): void {
     page: () => openLink(`${HOME_PAGE}#hidden`),
   });
 }
+
+/** The 24 words have to be proved first. After that the same sheet is there again, or whoever wanted the lock would believe that it is on. */
+const prove = (sheet: () => void) => go(words(false, sheet));
+const lock = (): void => lockSheet(redraw, () => prove(lock));
 
 /** What is seldom needed, or takes something away: one step further off. */
 function manage(): void {
@@ -210,9 +232,14 @@ function unwatchSheet(): void {
 
 function rescueSheet(wallet: Wallet): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.rescue}</h2>${facts([['lock', ...w.opensOnly], ['down', ...w.typedIn], ['alert', ...w.toNobody]])}<div class="foot">${pill('showkey', w.rescueShow, 'soft')}</div>`, w.rescue);
+  const all = wallet.depositAddresses;
+  // Every address has a key of its own.
+  const s = sheet(`<h2>${w.rescue}</h2>${facts([['lock', ...w.opensOnly], ['down', ...w.typedIn], ['alert', ...w.toNobody]])}
+    ${all.length > 1 ? `<h3 class="tipshead below">${w.rescueWhich}</h3>${addressList(wallet, 'key', w.rescueShow)}` : `<div class="foot">${pill('showkey', w.rescueShow, 'soft')}</div>`}`, w.rescue);
   // The key is worked out only when somebody asks to see it.
-  s.on('showkey', () => addressSheet(w.rescue, w.rescueSub, depositKeyFromSeed(wallet.seed)));
+  const show = (no: number) => keySheet(all[no]!, depositKeyFromSeed(wallet.seed, no));
+  s.on('showkey', () => show(0));
+  s.acts({ key: (no) => show(Number(no)) });
 }
 
 function removeSheet(wallet: Wallet): void {
@@ -232,7 +259,7 @@ function removeSheet(wallet: Wallet): void {
   });
   s.on('check', () => {
     s.close();
-    go(words());
+    prove(() => removeSheet(wallet));
   });
 }
 
@@ -250,6 +277,6 @@ function secondSheet(): void {
   });
   s.on('check', () => {
     s.close();
-    go(words());
+    prove(secondSheet);
   });
 }

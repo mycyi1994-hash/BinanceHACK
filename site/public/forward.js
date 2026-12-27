@@ -22,9 +22,24 @@
   root.lang = /^ko/i.test(asked.get('lang') || kept || navigator.language) ? 'ko' : 'en';
   // The file holds the English page. Keep it out of sight until the Korean one is drawn.
   if (root.lang === 'ko') root.classList.add('hold');
+  var apple = /^Apple/.test(navigator.vendor);
   // The letters that only one of the two languages needs. While one works on the page they have no name yet.
   var letters = document.currentScript.dataset[root.lang];
-  if (letters) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: letters }));
+  if (letters) {
+    var ahead = Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', href: letters });
+    // Safari asks for letters of the page's own address in another way than all the others. What was asked for in theirs it
+    // does not take, and fetches it a second time.
+    if (!apple) ahead.crossOrigin = '';
+    document.head.append(ahead);
+  }
+  // Whoever loads the page anew, or comes back to it, is to be where they were. Safari takes them there, and then away again
+  // to the part that the address names. So it is not to see that name until everything is there.
+  var came = performance.getEntriesByType('navigation')[0];
+  if (apple && location.hash && location.hash !== '#film' && came && came.type !== 'navigate') {
+    var whole = location.href;
+    history.replaceState(null, '', location.pathname + location.search);
+    addEventListener('load', function () { setTimeout(function () { if (!location.hash) history.replaceState(null, '', whole); }, 500); });
+  }
   root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   // Whoever opens many pages at once comes to this one later. Until then its first movement waits.
   if (document.hidden) {

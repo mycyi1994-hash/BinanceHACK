@@ -295,6 +295,8 @@ export async function loadSettled(indexer: AnomaPayIndexer, keys: ReadKeys, chai
 export interface Extent {
   made: number;
   used: number;
+  /** Which records these are, see `namesOf`. A server may lose an old one in the same moment in which it shows a new one: then there are as many as before, and not the same. */
+  names?: string;
   /** The indexer is showing less than this: how much, and since when that and nothing else. */
   less?: readonly [made: number, used: number];
   lessSince?: number;
@@ -302,9 +304,20 @@ export interface Extent {
 
 const DAY_MS = 86_400_000;
 
+/** So many letters of its name tell a record from all the others of one account. */
+const LETTERS = 6;
+/** Each record by the end of its name, and behind that whether it is used up. */
+const namesOf = (records: Account['records']): string => records.map((r) => `${recordId(r).slice(-LETTERS)}${r.spent ? 1 : 0}`).sort().join('');
+/** Whether one that was there before is there no more, or is said to be unused again. */
+function forgets(before: string | undefined, now: string): boolean {
+  const each = (names = '') => names.match(/.{7}/g) ?? [];
+  const is = new Set(each(now));
+  return each(before).some((x) => !is.has(x) && !(x.endsWith('0') && is.has(`${x.slice(0, -1)}1`)));
+}
+
 /**
- * What stands on a chain stays there. So a reading with fewer records than one before it, or with
- * fewer of them used up, does not show the account but an indexer that has forgotten something. It
+ * What stands on a chain stays there. So a reading with fewer records than one before it, with
+ * fewer of them used up, or without one of them, does not show the account but an indexer that has forgotten something. It
  * would read "0 USDT", or offer money that is long spent. `before`: what was kept of the readings
  * so far. `lacks`: something is missing for certain, whatever there was before. Returns what to
  * keep from now on, and whether this reading is to be believed.
@@ -315,12 +328,12 @@ const DAY_MS = 86_400_000;
  */
 export function weigh({ records, unspent, invented }: Pick<Account, 'records' | 'unspent' | 'invented'>, before: Extent | undefined, at: number, lacks = false, days = 1): { extent: Extent; whole: boolean } {
   // What was invented is listed, too, and nobody has used it up.
-  const extent = { made: records.length, used: records.length - unspent.length - invented.length };
-  const { made, used, less, lessSince = at }: Extent = before ?? { made: 0, used: 0 };
-  if (!lacks && extent.made >= made && extent.used >= used) return { extent, whole: true };
+  const extent = { made: records.length, used: records.length - unspent.length - invented.length, ...(records.length > 0 && { names: namesOf(records) }) };
+  const { made, used, names, less, lessSince = at }: Extent = before ?? { made: 0, used: 0 };
+  if (!lacks && extent.made >= made && extent.used >= used && !forgets(names, namesOf(records))) return { extent, whole: true };
   const since = less?.[0] === extent.made && less[1] === extent.used ? lessSince : at;
   const emptied = extent.made === 0 && made > 1;
-  return at - since >= days * DAY_MS && !emptied ? { extent, whole: true } : { extent: { made, used, less: [extent.made, extent.used], lessSince: since }, whole: false };
+  return at - since >= days * DAY_MS && !emptied ? { extent, whole: true } : { extent: { made, used, ...(names !== undefined && { names }), less: [extent.made, extent.used], lessSince: since }, whole: false };
 }
 
 /** Sums unspent records per coin, in each coin's smallest unit. */

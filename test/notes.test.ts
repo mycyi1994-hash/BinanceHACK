@@ -82,7 +82,10 @@ describe('the notes of this phone', () => {
     writeNote('0xbb', { kind: 'deposit', at, of: 'two' });
     // An older note does not say whose it was, so it says nothing about anybody.
     writeNote('0xcc', { kind: 'deposit', at });
-    expect(['one', 'two', '', 'three'].map(movedIn)).toEqual([false, true, false, false]);
+    expect(['one', 'two', '', 'three'].map((of) => movedIn(of))).toEqual([false, true, false, false]);
+    // Each address gives its own permission. Where the note does not say, there was only one.
+    writeNote('0xdd', { kind: 'deposit', at, of: 'three', from: '0x01' });
+    expect([movedIn('three'), movedIn('three', '0x01'), movedIn('three', '0x02'), movedIn('two', '0x02')]).toEqual([true, true, false, true]);
   });
 
   it('are kept for the newest hundred steps', () => {

@@ -2,7 +2,7 @@
 import { type Shelf, SHELVES, coinLabel, shelfOf } from '../core/coins.js';
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { amount, cash } from '../core/format.js';
-import { MOST, ROUND_AMOUNTS } from '../core/hiding.js';
+import { MOST, ROUND_AMOUNTS, isNearlyAll, nearlyAll } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import type { Question, Wish } from '../core/wishes.js';
 import type { Desk } from './desk.js';
@@ -18,7 +18,7 @@ const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB
 const TOLD_FROM = 0.001;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
+  const { bookTag, chain, coin, isApart, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
 
   function list(u: UserRecord): Reply {
     const { b, list } = words(u);
@@ -65,6 +65,8 @@ export function choosing(desk: Desk) {
     const w = words(u);
     const practice = practising(u);
     const none = unread(u, practice, press.buy(token.symbol));
+    // How much there is, nobody here knows. Each amount leads to the wallet, and that does.
+    if (none && isApart(u)) return { text: `${w.pickAmount(coin(u, token.symbol), await priceOf(token.symbol), undefined)}\n\n${none.text}`, buttons: [ROUND_AMOUNTS.map((n) => tradeButton(`${n} ${CASH_SYMBOL}`, token.symbol, { side: 'buy', amount: n }, practice)), toMenu(u)], asks: { purpose: 'buy', token } };
     if (none) return none;
     const room = roomFor(u, practice);
     const fits = (list: readonly number[]) => list.filter((n) => n <= room);
@@ -125,13 +127,14 @@ export function choosing(desk: Desk) {
     if (!held) return { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: press.balance }, { text: w.b.menu, data: press.menu }]] };
     const px = await priceOf(token.symbol);
     const share = many ? many / held.amount : worth && px ? worth / (held.amount * px) : undefined;
+    const most = nearlyAll(held.amount, true, px && held.amount * px);
     const what = many ? `${amount(many)} ${c.short}` : `${cash(worth ?? 0)} ${CASH_SYMBOL}`;
     return {
       text: bookTag(u, practice) + w.pickShare(c, held.amount, px === undefined ? undefined : held.amount * px, share === undefined ? '' : w.soMuch(what, share)),
       buttons: [
         ...(share && share >= TOLD_FROM && share <= 1 ? [[shareButton(`${partOf(share)}% ≈ ${what}`, token.symbol, share, practice)]] : []),
         [25, 50].map((n) => shareButton(`${n}%`, token.symbol, n / 100, practice)),
-        [shareButton(w.b.most, token.symbol, MOST, practice), shareButton(w.b.all, token.symbol, 1, practice)],
+        [...(isNearlyAll(most, held.amount) ? [shareButton(w.b.most, token.symbol, MOST, practice)] : []), shareButton(w.b.all, token.symbol, 1, practice)],
         [{ text: w.b.back, data: press.sell() }],
       ],
       asks: { purpose: 'sell', token },

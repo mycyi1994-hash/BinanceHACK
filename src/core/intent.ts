@@ -143,6 +143,8 @@ const HAD_HERE = [
 /** The sentence has no wish of its own. So it may answer the question before, or be nothing but the name of a coin. */
 function answerOrName(s: Said, pasted: boolean): Intent {
   const { raw, only, coins, named, odd, amounts, level, asked } = s;
+  // "Not 20" is no answer yet. The question still stands.
+  if (asked && !s.parts.length && /\d/.test(raw)) return { kind: 'pick', ...asked };
   // As an answer, "my PEPE" is the coin that was asked for.
   if (only && !amounts && !s.has('all', 'part', 'count') && OWN.test(raw) && (!asked || s.has('price') || isQuestion(raw))) return { kind: 'balance' };
   // "How much is it?" The question is shown once more, and in it stands what the coin is worth now.

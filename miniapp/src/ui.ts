@@ -68,6 +68,9 @@ export const topRow = (o: { back?: boolean; left?: string; middle?: string; righ
   return left || o.middle || o.right ? `<div class="top"><span>${left}</span><span>${o.middle ?? ''}</span><span>${o.right ?? ''}</span></div>` : '';
 };
 
+/** Whose screen it is, for one that has nothing else at its top. */
+export const brand = (): string => `<span class="brand">${logo(30)}AnomaEASY</span>`;
+
 // ---------- coins and amounts ----------
 
 export const coin = (symbol: string, token?: TokenInfo): Coin => coinOf(symbol, state.lang, token);
@@ -81,8 +84,8 @@ export const label = (c: Coin) => esc(coinLabel(c));
 export const figure = (n: number, symbol: string): string => (isNameless(symbol) ? '?' : symbol === CASH_SYMBOL ? cash(n) : amount(n));
 /** "10 USDT", "2,311,904 PEPE", "0.0237 Tesla": the amount with the name people use for it. */
 export const leg = (n: number, symbol: string): string => `${figure(n, symbol)} ${label(coin(symbol))}`;
-/** The same for what somebody has: never rounded up, or typing that very number would be "more than you have". */
-export const owned = (n: number, symbol: string): string => `${symbol === CASH_SYMBOL ? held.cash(n) : held.amount(n)} ${label(coin(symbol))}`;
+/** The same for what somebody has: never rounded up, or typing that very number would be "more than you have". `named`: where the coin is called something else than usual. */
+export const owned = (n: number, symbol: string, named = label(coin(symbol))): string => `${symbol === CASH_SYMBOL ? held.cash(n) : held.amount(n)} ${named}`;
 /** The same in a row of a list, where very large amounts are written short. */
 export const inRow = (n: number, symbol: string): string => (isNameless(symbol) || symbol === CASH_SYMBOL ? figure(n, symbol) : brief(n, state.lang));
 /** And of what somebody has. */
@@ -91,8 +94,8 @@ export const heldInRow = (n: number, symbol: string): string => (symbol === CASH
 export const titled = (back: boolean, title: string, practice: boolean): string =>
   `<div class="titled${back ? ' top' : ''}">${back ? wayBack() : ''}<h1>${title}</h1><span class="kindof${practice ? ' pretend' : ''}">${practice ? t().review.kinds.practice : t().review.kinds.real}</span></div>`;
 
-/** A small sum such as a fee: never rounded to nothing. */
-export const small = (n: number, symbol: string): string => `${n > 0 && n < 1 ? amount(n) : figure(n, symbol)} ${label(coin(symbol))}`;
+/** A small sum such as a fee: never rounded to nothing. `named`: as above. */
+export const small = (n: number, symbol: string, named = label(coin(symbol))): string => `${n > 0 && n < 1 ? amount(n) : figure(n, symbol)} ${named}`;
 /** Money that was won or lost: "+$1.34", "−$1.34". */
 export function signed(n: number): string {
   const cents = Math.round(n * 100) / 100;

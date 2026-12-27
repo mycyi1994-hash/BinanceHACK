@@ -1145,6 +1145,32 @@ describe('the watcher: view-only keys in, notices out', () => {
     expect(sent.filter((r) => ARRIVED.exec(text([r]))?.[1] === '5')).toHaveLength(1);
   });
 
+  it('tells of money at an address that was in use before as well, and mixes nobody up', async () => {
+    const { store, engine, account, watcher, calls, node, sent } = setup();
+    const older = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
+    engine.onAccount(7, { ...account, older });
+    const other = accountFor().account;
+    engine.onAccount(9, other);
+    const lies: Record<string, string> = {};
+    node.lies = (owner) => toUnits(lies[owner] ?? '0', 18);
+    const told = () => sent.splice(0).flatMap((r) => ARRIVED.exec(text([r]))?.[1] ?? []);
+    await watcher.lookAtDeposits();
+    expect([calls.deposits.at(-1)!.owners, told()]).toEqual([[account.depositAddress, ...older, other.depositAddress], []]);
+    lies[older[1]!] = '5';
+    await watcher.lookAtDeposits();
+    await watcher.lookAtDeposits();
+    expect([told(), store.user(9).waitingTold]).toEqual([['5'], '0.0000']);
+    // More has come, to another one of them.
+    lies[account.depositAddress] = '20';
+    await watcher.lookAtDeposits();
+    expect(told()).toEqual(['25']);
+    // The addresses have changed while they were being read. What was found belongs to the old ones.
+    lies[account.depositAddress] = '30';
+    node.lies = (owner) => (owner === other.depositAddress && engine.onAccount(7, account), toUnits(lies[owner] ?? '0', 18));
+    await watcher.lookAtDeposits();
+    expect([told(), store.user(7).account?.older]).toEqual([[], undefined]);
+  });
+
   it('takes 404 for a key that is not known, too, and no trouble for one', async () => {
     for (const refuses of [401, 404]) {
       const { watcher, calls, said } = setup();

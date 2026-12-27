@@ -7,15 +7,17 @@ import faces from './fonts/coin-faces.woff2?url';
 import latin from './fonts/nata-sans.woff2?url';
 import few from './fonts/wanted-few.woff2?url';
 import korean from './fonts/wanted-sans.woff2?url';
-import { LANG_KEY, SEED_KEY, memory } from './memory';
+import { LANG_KEY, LOCKED_KEY, SEED_KEY, memory } from './memory';
 import { byTelegram, loadTelegram } from './opened';
 
 // What the app will wait for before its first screen is asked for at once, while the app is still
 // on its way: the time, its letters, and for whoever has an account the toolkit that opens it.
 void checkClock();
-const early = (href: string, as: string, type: string) => document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', href, as, type, crossOrigin: '' }));
-for (const letters of [latin, langOf(memory.get(LANG_KEY) ?? navigator.language) === 'ko' ? korean : few, faces]) early(letters, 'font', 'font/woff2');
-if (byTelegram || memory.get(SEED_KEY) !== null) handOver(toolkit);
+// Safari asks for letters of its own address without `crossorigin`, and would fetch them again if they had been asked for with it. All others ask with it.
+const how = /^Apple/.test(navigator.vendor) ? {} : { crossOrigin: '' };
+for (const href of [latin, langOf(memory.get(LANG_KEY) ?? navigator.language) === 'ko' ? korean : few, faces])
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'font', type: 'font/woff2', href }, how));
+if (byTelegram || [SEED_KEY, LOCKED_KEY].some((x) => memory.get(x) !== null)) handOver(toolkit);
 
 /**
  * Asks for a file now and hands it to whoever asks for it first. The toolkit does that by itself, and later. Safari does

@@ -168,6 +168,15 @@ describe('a payment that is made again while nobody knows what has become of it'
     for (const what of others) expect(app.openLike(what), JSON.stringify(what)).toBeUndefined();
   });
 
+  it('is the same one whether it is to arrive as BNB or as WBNB: only one of the two may go out', async () => {
+    const app = await open();
+    const asBnb = { kind: 'send' as const, sent: { symbol: 'WBNB', amount: 0.05 }, to: { ...to, plain: true as const } };
+    const s = await handmade(app, { what: asBnb }, 'a');
+    await s.handOver();
+    await s.not(new app.PendingError(''));
+    expect(app.openLike({ ...asBnb, to })).toEqual({ ids: [s.job.id], used: ['u1a'] });
+  });
+
   it('is over with the first one when it goes through, for that can never go out any more', async () => {
     const app = await open();
     await first(app);
@@ -363,7 +372,7 @@ describe('a money step that goes well', () => {
   it('tells the bot of money put in, sent in the open and sent inside AnomaPay what a stranger could know of it', async () => {
     const wallet = { kind: 'wallet' as const, address: '0x1111111111111111111111111111111111111111' as const };
     for (const [what, body] of [
-      [{ kind: 'add', amount: { symbol: 'USDT', amount: 5 } }, { got: { symbol: 'USDT', amount: 5 } }],
+      [{ kind: 'add', amount: { symbol: 'USDT', amount: 5 }, from: wallet.address }, { got: { symbol: 'USDT', amount: 5 } }],
       [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: wallet }, { paid: { symbol: 'USDT', amount: 5 }, leaves: 5.031, open: true }],
       [{ kind: 'send', sent: { symbol: 'USDT', amount: 5 }, to: { kind: 'anomapay', payAddress: 'somebody' } }, { paid: { symbol: 'USDT', amount: 5 }, leaves: 5.031, open: false }],
     ] as Array<[Task['what'], object]>) {
@@ -376,13 +385,13 @@ describe('a money step that goes well', () => {
         expect(shown).toEqual(body);
       }
       expect(words()).toEqual(['handed', 'going']);
-      // Where it went is nobody's business but this phone's.
+      // Where it went, or came from, is nobody's business but this phone's.
       expect(JSON.stringify(bot.heard)).not.toMatch(/0x1{40}|somebody/);
       await s.ok();
       // The phone itself knows it, all of it, and how much arrived there: so it can offer to send there again.
       const { feed } = JSON.parse(kept.get('notes-v1')!);
       const to = what.kind === 'send' && (what.to.kind === 'wallet' ? what.to.address : what.to.payAddress);
-      expect([feed.kind, feed.to, feed.paid]).toEqual(to ? [to === 'somebody' ? 'hidden' : 'open', to, 5] : ['deposit', undefined, undefined]);
+      expect([feed.kind, feed.to, feed.paid, feed.from]).toEqual(to ? [to === 'somebody' ? 'hidden' : 'open', to, 5, undefined] : ['deposit', undefined, undefined, wallet.address]);
       kept.delete('notes-v1');
     }
   });

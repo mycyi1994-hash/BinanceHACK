@@ -26,8 +26,8 @@ export const momentOf = (hash: string, time?: number): Moment => {
   return { hash: `0x${hash.toLowerCase().replace(/^0x/, '')}`, at: at > 1e12 ? at : at * 1000 };
 };
 
-/** What is left of a sum of large and small numbers after everything cancelled out. */
-const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-9;
+/** What is left of a sum of large and small numbers after everything cancelled out: these numbers have about sixteen digits. */
+const nothing = (net: number, moved: number) => Math.abs(net) <= moved * 1e-12;
 
 /**
  * The account's past, oldest first. In a trade, `paid` includes AnomaPay's fee: the records show

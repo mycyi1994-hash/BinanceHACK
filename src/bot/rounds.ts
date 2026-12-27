@@ -30,7 +30,7 @@ interface Asks {
 }
 
 export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToVisit, betterMoment }: Asks) {
-  const { bookTag, books, clock, coin, hasAccount, laterButtons, moment, money, o, practising, pricesOf, ready, store, tokenOf, toMenu, unpricedSince, words } = desk;
+  const { bookTag, books, clock, coin, hasAccount, isApart, laterButtons, moment, money, o, practising, pricesOf, ready, store, tokenOf, toMenu, unpricedSince, words } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserData) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
 
@@ -87,7 +87,7 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
         const p = x.plans?.find((q) => q.id === plan.id);
         if (p) Object.assign(p, nextTime(x, p), asked && { askedAt: now });
       };
-      if (!(plan.practice ? practising(u) : hasAccount(u))) store.update(u.id, next(false));
+      if (!(plan.practice ? practising(u) : hasAccount(u) || isApart(u))) store.update(u.id, next(false));
       else if (now - asksAt(plan) > PLAN_TOO_LATE_MS) say(about, planMissed(u, plan), next(false));
       else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
     }

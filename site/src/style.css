@@ -225,6 +225,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .m .twice > .paper { margin: 0; padding-bottom: 0; }
 .m .twice .apart { gap: 8px; font-size: inherit; }
 @media (max-width: 340px) { .m .twice .naked .apart { font-size: .7059rem; } }
+.with:has(> .say) { display: inline-block; }
 .say { font-weight: 700; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: .2em; border-radius: var(--r-word); }
 /* What the bot says by itself: coins and amounts lie under glass until somebody taps it. */
 .veil { display: inline-block; max-width: 100%; vertical-align: top; text-align: left; border-radius: var(--r-word); }

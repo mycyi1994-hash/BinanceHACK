@@ -39,7 +39,8 @@ function marked(text: string, say: Unseen, tap: boolean): string {
     const said = inside(part);
     return tap ? `<button type="button" class="say" data-say="${esc(textOf(said))}">${words(said, say)}</button>` : `<code>${words(said, say)}</code>`;
   };
-  return text.split(MARK).map(one).join('');
+  // A mark behind a button would stand on the next line alone.
+  return text.split(MARK).map(one).join('').replace(/<button type="button" class="say"[^>]*>(?:(?!<\/button>).)*<\/button>[.,!?)]/gs, '<span class="with">$&</span>');
 }
 
 /**

@@ -17,7 +17,7 @@ import { type Button, type Reply, rowsThatFit, within, yesOrNo } from './reply.j
 const SOON_MS = 10 * 60_000;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, chain, clock, coin, hasAccount, lang, appUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
+  const { bookTag, chain, clock, coin, hasAccount, isApart, lang, appUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, toMenu, toSend, unread, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -59,7 +59,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   function leavePractice(u: UserRecord): Reply {
     const fresh = store.update(u.id, (x) => (x.practising = false));
-    return hasAccount(fresh) ? menu(fresh, words(u).practiceOff) : welcome(fresh);
+    return hasAccount(fresh) || isApart(fresh) ? menu(fresh, words(u).practiceOff) : welcome(fresh);
   }
 
   function addPretendMoney(u: UserRecord): Reply {
@@ -75,7 +75,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const practice = practising(u);
     const wallet = screen();
     const create = mode === 'live' ? screen({ place: 'create' }) : undefined;
-    const real: Button | undefined = hasAccount(u) ? { text: b.practiceOff, data: press.practice('off') } : create ? { text: b.openReal, webApp: create } : undefined;
+    const real: Button | undefined = hasAccount(u) || isApart(u) ? { text: b.practiceOff, data: press.practice('off') } : create ? { text: b.openReal, webApp: create } : undefined;
     return {
       text: `${bookTag(u, practice)}${first ? `${first}\n\n` : ''}${menu}`,
       buttons: [
@@ -233,7 +233,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   function deposit(u: UserRecord): Reply {
     const w = words(u);
     if (practising(u)) return { text: bookTag(u, true) + w.depositPractice, buttons: [[{ text: w.b.topUp, data: press.practice('top'), style: 'primary' }], toMenu(u)] };
-    return { text: w.deposit, buttons: [[{ ...toDeposit(u), text: w.b.openDeposit, style: 'primary' }], toMenu(u)] };
+    return { text: w.deposit(!isApart(u)), buttons: [[{ ...toDeposit(u), text: w.b.openDeposit, style: 'primary' }], toMenu(u)] };
   }
 
   function withdraw(u: UserRecord): Reply {
@@ -310,10 +310,14 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     if (!hasAccount(u)) return [];
     store.update(u.id, (x) => {
       x.hadAccount = true;
+      x.apart = true;
       x.plans = x.plans?.filter((p) => p.practice);
     });
     return [{ text: words(u).notWatching(store.dropAccount(u.id)), buttons: toWallet(u) }];
   }
 
-  return { setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letOthersJoin, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, askToVisit, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
+  /** The person has said on the phone that the bot is not to look into the account there. */
+  const stayApart = (u: UserRecord): void => void (hasAccount(u) || store.update(u.id, (x) => (x.apart = true)));
+
+  return { stayApart, setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letOthersJoin, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, askToVisit, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

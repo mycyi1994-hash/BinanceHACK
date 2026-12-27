@@ -119,6 +119,16 @@ describe('the web server', () => {
     expect(await raw('GET /health HTTP/1.1')).toContain('200');
   });
 
+  it('does not let the first visitor wait for the smallest packing, and has it for all who come later', async () => {
+    const words = 'the account the balance a trade its price what others see of it hidden among ten who have put in as much'.split(' ');
+    const long = Array.from({ length: 6_000 }, (_, i) => `${words[(i * i) % words.length]}${i % 97}`).join(' ');
+    writeFileSync(join(dir, 'long.js'), long);
+    const ask = async () => (await get('/long.js', { 'accept-encoding': 'br' })).body;
+    const first = await ask();
+    await vi.waitFor(async () => expect((await ask()).length).toBeLessThan(first.length), { timeout: 20_000 });
+    for (const body of [first, await ask()]) expect(brotliDecompressSync(body).toString()).toBe(long);
+  });
+
   it('packs what gets smaller, lets nobody but Telegram frame the wallet, and takes only GET', async () => {
     const page = await get('/', { 'accept-encoding': 'gzip, br' });
     expect(page.headers).toMatchObject({ 'content-encoding': 'br', 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', vary: 'accept-encoding' });

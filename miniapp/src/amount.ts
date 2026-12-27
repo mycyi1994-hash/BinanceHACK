@@ -3,7 +3,7 @@
 // number. And what is shown is what is used.
 import { type TokenInfo, CASH_SYMBOL, exactUnits, fromUnits, numberOf, parseAmount, toUnits } from '../../src/core/config';
 import { commas, held, plain } from '../../src/core/format';
-import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../../src/core/hiding';
+import { MOST, ROUND_AMOUNTS, asTyped, isNearlyAll, nearlyAll } from '../../src/core/hiding';
 import { textOf } from '../../src/core/html';
 import type { Page } from './nav';
 import { type Balances, type Wanted, isTied } from './purse';
@@ -193,14 +193,23 @@ export interface Entry {
 export function sharesOf(have: bigint, token: TokenInfo, price?: number | null): Entry['quick'] {
   const all = numberOf(have, token);
   const about = (n: number) => toUnits(plain(asTyped((all * n) / 100, token.symbol !== CASH_SYMBOL)), token.decimals);
+  const most = mostOf(have, token, price);
   return [
     ...[25, 50].map((n) => ({ n, text: `≈${n}%`, units: about(n) })),
-    { n: 100 * MOST, text: t().most, units: mostOf(have, token, price) },
+    ...(isNearlyAll(numberOf(most, token), all) ? [{ n: 100 * MOST, text: t().most, units: most }] : []),
     { n: 100, text: t().all, units: have },
   ];
 }
 
-/** Not quite all of it, so that nobody recognises the number. `price`: of one, in cash. */
+/** Which of the quick choices stands there now. Whoever has just 50 finds that twice, as "50" and as "all": then it is the one that was `pressed`. */
+const chosenOf = (quick: Entry['quick'], units: bigint, pressed?: number) => {
+  const same = quick.filter((q) => units > 0n && q.units === units);
+  return same.find((q) => q.n === pressed) ?? same[0];
+};
+/** "All" is easy to recognise. It is said where there is something better to choose. */
+export const tipFor = ({ have, quick }: Pick<Entry, 'have' | 'quick'>, units: bigint): string => (units > 0n && units === have && quick.some((q) => q.n === 100 * MOST) ? t().trade.allTip : '');
+
+/** Not quite all of it, so that nobody recognises the number. Of a few cents it may be a good deal less, see `isNearlyAll`. `price`: of one, in cash. */
 export function mostOf(have: bigint, token: TokenInfo, price?: number | null): bigint {
   const all = numberOf(have, token);
   const isCoin = token.symbol !== CASH_SYMBOL;
@@ -247,6 +256,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
   // "Everything" means what there is now, not what there was when it was pressed.
   if (amount.all) amount.set(have, true);
   let rest: ReturnType<typeof setTimeout> | undefined;
+  let pressed: number | undefined;
   /** Both sides of the deal as they stand there, without the pictures: "10 USDT, ≈0.0114 BNB". */
   const both = () => {
     const words = (x: Element | null) => [...(x?.childNodes ?? [])].map((n) => (n instanceof Element && n.matches('.disc') ? '' : n.textContent)).join('');
@@ -274,11 +284,12 @@ export function attachEntry(page: Page, e: Entry): () => void {
       next.toggleAttribute('data-busy', Boolean(waits));
     }
     // Said where it is chosen, as long as there is something better to choose. On a low screen the last look says it.
-    page.fill('tip', units > 0n && units === have && quick.some((q) => q.n === 100 * MOST) ? sentences(t().trade.allTip) : '');
+    page.fill('tip', sentences(tipFor(e, units)));
+    const chosen = chosenOf(quick, units, pressed);
     for (const b of page.root.querySelectorAll<HTMLButtonElement>('.chip[data-n]')) {
-      const { units: worth } = quick.find((q) => String(q.n) === b.dataset.n)!;
-      b.disabled = worth > have || worth === 0n;
-      b.setAttribute('aria-pressed', String(units > 0n && units === worth));
+      const one = quick.find((q) => String(q.n) === b.dataset.n)!;
+      b.disabled = one.units > have || one.units === 0n;
+      b.setAttribute('aria-pressed', String(one === chosen));
     }
   };
   const draw = attachAmount(page, amount, changed);
@@ -293,6 +304,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
   page.el('chips').addEventListener('click', (click) => {
     const b = (click.target as HTMLElement).closest<HTMLElement>('[data-n]');
     const found = quick.find((q) => String(q.n) === b?.dataset.n);
+    pressed = found?.n;
     if (found) put(found.units);
   });
   return changed;

@@ -44,6 +44,9 @@
   const covered = (r, el) => !!foot && !foot.contains(el) && r.bottom > foot.getBoundingClientRect().top && rest.scrollTop + rest.clientHeight < rest.scrollHeight - 1;
 
   if (document.scrollingElement.scrollWidth > W + 1) found.add(`sideways: the page is ${document.scrollingElement.scrollWidth} wide in a window of ${W}`);
+  // Pulled up by a hair, it looks as if there were more to come. What stands on a screen may be as long as that by chance, but nothing else.
+  const longer = document.scrollingElement.scrollHeight - innerHeight, screen = document.querySelector('.screen');
+  if (longer > 0 && longer < 4 && screen && screen.getBoundingClientRect().height <= innerHeight + 0.01) found.add(`a hair too long: the page is ${longer} px longer than the window`);
 
   // ---------- colours ----------
   const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });

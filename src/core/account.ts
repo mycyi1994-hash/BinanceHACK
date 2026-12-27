@@ -35,17 +35,21 @@ export function keyringFromSeed(seed: Uint8Array<ArrayBuffer>): UserKeyring {
   return createUserKeyringFromIkm(seed, `${SALT}/account`);
 }
 
-/** The key of the deposit address. Any other wallet can take it in, to fetch what this app cannot move. */
-export function depositKeyFromSeed(seed: Uint8Array<ArrayBuffer>): Hex {
+/**
+ * The key of a deposit address. Any other wallet can take it in, to fetch what this app cannot move.
+ * `no`: which one. The first is 0, and everybody has that one. Whoever wants another gets 1, then 2, and with
+ * the same 24 words the same ones in the same order on any phone.
+ */
+export function depositKeyFromSeed(seed: Uint8Array<ArrayBuffer>, no = 0): Hex {
   if (seed.length !== 32) throw new Error('Seed must be 32 bytes');
-  return bytesToHex(hkdf(sha256, seed, `${SALT}/deposit`, '', 32));
+  return bytesToHex(hkdf(sha256, seed, `${SALT}/deposit${no ? `/${no}` : ''}`, '', 32));
 }
 
 /**
  * An ordinary BNB Chain address, made from the same seed, that money is sent to before it moves
  * into the hidden account. Its key never leaves the phone by itself.
  */
-export const depositAccountFromSeed = (seed: Uint8Array<ArrayBuffer>): PrivateKeyAccount => privateKeyToAccount(depositKeyFromSeed(seed));
+export const depositAccountFromSeed = (seed: Uint8Array<ArrayBuffer>, no = 0): PrivateKeyAccount => privateKeyToAccount(depositKeyFromSeed(seed, no));
 
 /** The address other people (and the bot) use for this account. Safe to share. */
 export function payAddressOf(keyring: UserKeyring): string {

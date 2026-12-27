@@ -3,7 +3,7 @@
 import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf, toUnits, tokenCalled } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, plain, shortAddress } from '../../../src/core/format';
-import { type Destination, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
+import { type Destination, WRAPPED_SYMBOL, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
 import { Amount, type Entry, attachEntry, entryHtml, notYet, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
 import { type Look, countFor, lastLook } from '../balance-now';
 import { mine as discreetly } from '../discreet';
@@ -17,15 +17,21 @@ import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { Trouble, explain, raw } from '../trouble';
-import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, pill, remark, sentences, share, side, sign, small, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, owned, pill, remark, sentences, share, side, sign, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, othersJoin, staysBehind } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { withLook } from './looking';
 import { logSheet, message, toAccount } from './message';
+import { feeWords, withFee } from './price-words';
 import { type Payment, deposit, goHome, outcome } from './ways';
 
 /** `mine`: another account on this phone. */
 type To = Destination & { mine?: boolean };
+
+/** What is called BNB in here is WBNB. To an ordinary address it can go out as what it is called, or as what it is. */
+const isWrapping = (to: To, symbol: string): boolean => symbol === WRAPPED_SYMBOL && to.kind === 'wallet';
+const asNamed = (to: To, symbol: string): To => (to.kind === 'wallet' && isWrapping(to, symbol) ? { ...to, plain: true } : to);
+const asItIs = ({ plain: _, ...to }: To & { plain?: true }): To => to as To;
 
 const addressOf = (to: Destination): string => (to.kind === 'wallet' ? to.address : to.payAddress);
 /** Where this phone has sent money before. Practice leaves no notes. */
@@ -34,7 +40,7 @@ const before = () => (state.practice ? [] : paidBefore(inPublic(lastLook()?.seen
 /** Why money must not go there: the account's own addresses, and those that never give it back. */
 function refusal(to: Destination): string {
   const { wallet } = state;
-  const own = to.kind === 'anomapay' ? wallet?.payAddress === to.payAddress : wallet?.depositAccount.address.toLowerCase() === to.address.toLowerCase();
+  const own = to.kind === 'anomapay' ? wallet?.payAddress === to.payAddress : wallet?.owns(to.address);
   if (own) return t().out.own;
   return to.kind === 'wallet' && isDeadEnd(to.address, lastLook()?.chain ?? chainOf(SNAPSHOT)) ? t().trouble.deadEnd : '';
 }
@@ -43,7 +49,7 @@ function refusal(to: Destination): string {
 export function send(first = CASH_SYMBOL): Screen {
   let typed = '';
   /** The other accounts on this phone, each with its two addresses. Not known before the place that keeps the keys has answered. */
-  let mine: Array<{ hidden: string; open: string }> | undefined = state.practice ? [] : undefined;
+  let mine: Array<{ hidden: string; open: string[] }> | undefined = state.practice ? [] : undefined;
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
@@ -78,7 +84,7 @@ export function send(first = CASH_SYMBOL): Screen {
       const address = to && addressOf(to);
       if (to?.kind === 'anomapay' && mine?.some((m) => m.hidden === address)) to = { ...to, mine: true };
       // The address of an own account that was copied from its deposit screen: everybody would see what arrives there.
-      const twin = mine?.find((m) => m.open.toLowerCase() === address?.toLowerCase());
+      const twin = mine?.find((m) => m.open.some((x) => x.toLowerCase() === address?.toLowerCase()));
       page.fill('places', text ? '' : places());
       page.fill('paste', text ? w.empty : w.paste);
       const about =
@@ -125,7 +131,7 @@ export function send(first = CASH_SYMBOL): Screen {
     read();
     if (!state.practice) {
       void otherAccounts().then(({ wallets }) => wallets, () => []).then((wallets) => {
-        mine = wallets.map((x) => ({ hidden: x.payAddress, open: x.depositAccount.address }));
+        mine = wallets.map((x) => ({ hidden: x.payAddress, open: x.depositAddresses }));
         if (page.live) read();
       });
     }
@@ -175,7 +181,7 @@ function howMuch(to: To, symbol: string): Screen {
         },
       });
     });
-    page.on('see', () => go(check(to, h.token, wantedOf(entry), numberOf(entry.amount.units, h.token), !!state.practice)));
+    page.on('see', () => go(check(asNamed(to, symbol), h.token, wantedOf(entry), numberOf(entry.amount.units, h.token), !!state.practice)));
     return page;
   }
   return draw;
@@ -196,8 +202,9 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   const { symbol } = token;
   const money = purseFor(practice)!;
   const c = coin(symbol, token);
-  /** What is called BNB in here is WBNB. Paid out, it is a coin of its own, and whoever takes BNB need not take it. */
-  const wrapped = symbol === 'WBNB' && to.kind === 'wallet';
+  const wrapping = isWrapping(to, symbol);
+  /** Then it is a coin of its own, and whoever takes BNB need not take it. */
+  const wrapped = wrapping && !('plain' in to);
   const { paper } = t();
   const address = addressOf(to);
   /** Whoever pastes an address that only looks like the one they know learns here that it is a new one. */
@@ -206,11 +213,14 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     const last = before().find((x) => x.to.toLowerCase() === address.toLowerCase());
     return last ? w.met(dateOf(last.step.at)) : to.kind === 'wallet' ? w.unmet : w.unmetHidden;
   };
-  const page = show(`${titled(needsArrow(), w.review(label(c)), practice)}
+  const warned = (head: string, sub: string) => `<div class="final">${icon('alert', 20)}<p><b>${head}</b> ${sub}</p></div>`;
+  /** What it arrives as. Inside AnomaPay it is WBNB all the time, and called BNB as everywhere. */
+  const named = wrapped ? symbol : label(c);
+  const page = show(`${titled(needsArrow(), w.review(named), practice)}
     <div class="stack near"><div class="pair fixed">${side({ name: w.gets, right: '<span id="withfee" class="num"></span>', figure: '<div id="gets" class="figure num"></div>', token: tokenOf(wrapped ? { ...c, short: symbol } : c) })}</div>
       <div class="card whom"><p class="said">${dotted(w.to, to.kind === 'wallet' ? w.wallet : to.mine ? w.mine : w.account)}</p>
         <div id="whole">${to.kind === 'wallet' ? grouped(address) : `${ends(address)}<button class="link" data-do="whole">${w.whole}</button>`}</div>
-        <div class="final">${icon('alert', 20)}<p><b>${w.final}</b> ${met()}</p></div></div></div>
+        ${warned(w.final, met())}${wrapping && !wrapped && !to.mine ? warned(...w.noExchange) : ''}</div></div>
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div id="paper" class="after">${to.kind === 'wallet' ? glance(paper.openSent, paper.sender, 5.4) : glance(paper.openHidden, paper.whoWhom, 8)}</div>
     <div id="rows" class="after" aria-live="polite"></div>
@@ -220,7 +230,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
   /** What a stranger could make of it. Between two AnomaPay accounts there is nothing to see, so nothing is said. */
   let found: Foresight | undefined;
   let most = 0n;
-  const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, practice, r.sendLess, {
+  const buttons = answers(page, 'go', { text: r.no, stop: r.stop.send, act: back }, practice, () => r.sendLess(owned(numberOf(most, token), symbol, named)), {
     ...(practice && { wait: ({ join }) => othersJoin(join!, check(to, token, wanted, shown, practice)) }),
     less: () => turnInto(check(to, token, most, numberOf(most, token), practice)),
   });
@@ -234,6 +244,11 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     page.fill('gets', n === undefined ? wait(4) : figure(n, symbol));
     fit(page.el('gets'));
   };
+
+  /** Of BNB there are two kinds to send. The way to the other one stays also when AnomaPay does not take the one that is chosen. */
+  const other = `<button class="link lined" data-do="other">${wrapped ? w.asNamed : w.asItIs}</button>`;
+  const otherKind = wrapping && !wrapped ? other : '';
+  const asWrapped = wrapped ? `<div class="note sentence warn">${icon('alert')}<span>${sentences(w.wrapped)}${other}</span></div>` : '';
 
   const load = async (): Promise<void> => {
     buttons.yes(r.okSend, 'go');
@@ -255,9 +270,9 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       if (!page.live) return;
       const [amount, fee] = [numberOf(p.amount, token), numberOf(p.fee, token)];
       much(amount);
-      page.fill('withfee', r.withFee(figure(amount + fee, symbol)));
-      page.fill('rows', `<p class="said below">${r.fee(small(fee, symbol), share(fee / amount))}${practice ? '' : ` ${r.takes}`}</p>`);
-      page.fill('warn', [wrapped ? remark('alert', w.wrapped, 'warn') : '', ...openBefore(practice, twin && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
+      page.fill('withfee', withFee(fee, amount, symbol));
+      page.fill('rows', `<p class="said below">${feeWords(fee, amount, symbol, named)}${practice ? '' : ` ${r.takes}`}</p>${otherKind}`);
+      page.fill('warn', [asWrapped, ...openBefore(practice, twin && what), handedEarly(p.early), fee > amount * HIGH_FEE ? remark('alert', w.feeHigh(share(fee / amount)), 'warn') : '', ...staysBehind(p.rest, token)].join(''));
       ready = { p, bal };
       const nearly = mostOf(bal.bySymbol.get(symbol) ?? 0n, token, lastLook()?.picture.holdings.find((h) => h.symbol === symbol)?.price);
       most = nearly < p.amount ? nearly : 0n;
@@ -268,8 +283,8 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
       if (!page.live) return;
       buzz('error');
       page.fill('withfee', '');
-      page.fill('rows', '');
-      page.fill('warn', failure(e));
+      page.fill('rows', otherKind);
+      page.fill('warn', asWrapped + failure(e));
       ahead();
       onceMore(buttons, e, load);
     }
@@ -284,7 +299,7 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     );
     goHome(outcome, 'forward');
   };
-  page.acts({ log: logSheet, explain: () => found?.explain(), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
+  page.acts({ log: logSheet, explain: () => found?.explain(), other: () => turnInto(check(wrapped ? asNamed(to, symbol) : asItIs(to), token, wanted, shown, practice, first)), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
   void load();
   if (to.kind === 'wallet') {
     void countFor(money).then((marks) => {

@@ -10,14 +10,15 @@ import { sourcesOf } from './balance-now';
 import { ask } from './bot';
 import { ago, now } from './clock';
 import { letGo, resume, underWay } from './job';
-import { forget, keep, others, recall, wake, wakeOthers } from './keys';
+import { forget, keep, others, recall, setAside, wake, wakeOthers } from './keys';
 import { askBot, dropLink, learn, tail } from './link';
+import { dropLock, lock, lockable, lockedFirst, lockedOnes, unlock } from './lock';
 import { log, loggedFetch } from './log';
 import { LANG_KEY, SEED_KEY, memory } from './memory';
 import { dropNotes } from './notes';
 import { BrowserBooks, PracticeWallet, ServerBooks } from './practice';
 import type { Purse } from './purse';
-import { state } from './state';
+import { inBrowser, state } from './state';
 import { inTelegram, languageTag, withBot } from './telegram';
 import { Trouble, raw } from './trouble';
 import { Wallet } from './wallet';
@@ -32,7 +33,6 @@ const ASIDE_KEY = 'put-aside-v1';
 type Seed = Uint8Array<ArrayBuffer>;
 const isSeed = (text: string) => /^0x[0-9a-f]{64}$/.test(text);
 const seedOf = (text: string) => hexToBytes(text as Hex) as Seed;
-/** Enough to tell this phone's accounts apart, and no address. */
 
 // ---------- the person ----------
 
@@ -136,6 +136,7 @@ export async function findAccount(): Promise<void> {
   const loaded = loadToolkit().then(() => true, () => false);
   const found = await recall(SEED_KEY, isSeed);
   state.missing = found.value ? undefined : found.asleep ? 'asleep' : found.silent.length ? 'silent' : undefined;
+  if (!found.value && lockedOnes().length) state.missing = 'locked';
   if (!found.value) return;
   if (!(await loaded)) {
     state.missing = 'notLoaded';
@@ -156,6 +157,8 @@ function settled(): void {
  * another one. So nothing is laid into it before our own server has known the sign-in for its own.
  */
 export async function openWallet(seed: Seed): Promise<Wallet> {
+  // It is the one that is open, and stays locked.
+  if (state.wallet && state.kept === 'locked' && isOpen(seed)) return state.wallet;
   settled();
   if (!state.me) await askBot();
   await loadToolkit();
@@ -166,13 +169,20 @@ export async function openWallet(seed: Seed): Promise<Wallet> {
     const { asleep, silent } = await recall(SEED_KEY, isSeed);
     throw new Trouble({ code: !inTelegram ? 'noStorage' : asleep || silent.some((x) => x !== 'browser') ? 'keySilent' : 'noStorageHere' });
   });
+  // Its key lies open now: somebody has typed its 24 words, because the phone does not open it any more.
+  dropLock(tail(wallet));
+  isIn(wallet, kept);
+  return wallet;
+}
+const isOpen = (seed: Seed): boolean => !!state.wallet && bytesToHex(seed) === bytesToHex(state.wallet.seed);
+/** This account is the one that is open here from now on. */
+function isIn(wallet: Wallet, kept: typeof state.kept): void {
   if (state.wallet) memory.write(ASIDE_KEY, { ...putAside(), [tail(state.wallet)]: now() });
   state.kept = kept;
   state.missing = undefined;
   state.wallet = wallet;
   letGo();
   resume();
-  return wallet;
 }
 
 /**
@@ -186,6 +196,56 @@ export async function newAccount(): Promise<Wallet> {
 
 /** A fresh account next to the present one, whose key is put aside (see otherAccounts). */
 export const secondAccount = async (): Promise<Wallet> => (await openWallet(newSeed())).isNew();
+
+// ---------- the lock ----------
+
+/** Whether this phone can put a lock on the account. Where Telegram keeps the key, the phone guards it already. */
+export const canLock = async (): Promise<boolean> => inBrowser() && (state.kept === 'locked' || (await lockable()));
+
+/** Locks the account that is open. From then on this phone asks who is there each time it is opened. */
+export async function lockAccount(): Promise<void> {
+  settled();
+  const wallet = state.wallet!;
+  if (state.kept === 'locked') return;
+  await lock(wallet.seed as Seed, tail(wallet));
+  // Proved to open. Only now does the open key go, wherever it lies.
+  await forget(SEED_KEY, bytesToHex(wallet.seed)).catch((e) => {
+    log(`open key not removed: ${raw(e)}`);
+    dropLock(tail(wallet));
+    throw new Trouble({ code: 'keySilent' });
+  });
+  state.kept = 'locked';
+}
+
+/** Takes the lock off the account that is open, once the phone knows who asks for that. Its key lies open again before the locked one goes. */
+export async function unlockForGood(): Promise<void> {
+  if (!isOpen(await unlock(tail(state.wallet!)).catch(() => Promise.reject(new Trouble({ code: 'stillLocked' }))))) throw new Trouble({ code: 'stillLocked' });
+  state.kept = await keep(SEED_KEY, bytesToHex(state.wallet!.seed)).catch((e) => {
+    log(`key not kept: ${raw(e)}`);
+    throw new Trouble({ code: 'noStorage' });
+  });
+  dropLock(tail(state.wallet!));
+}
+
+/** Has the phone ask who is there, and opens this account, or the one that opens here first. It stays locked. */
+export async function unlockAccount(of?: string): Promise<void> {
+  const seed = await unlock(of);
+  // It was open all the time, with the lock screen before it.
+  if (isOpen(seed)) return;
+  settled();
+  await loadToolkit();
+  const wallet = new Wallet(seed);
+  // A key that lies open would be the one that opens the next time.
+  await setAside(SEED_KEY).catch((e) => {
+    log(`open key not put aside: ${raw(e)}`);
+    throw new Trouble({ code: 'keySilent' });
+  });
+  lockedFirst(tail(wallet));
+  isIn(wallet, 'locked');
+}
+
+/** The accounts that are locked on this phone beside the one in use: enough of their addresses to tell them by. */
+export const lockedBeside = (): string[] => lockedOnes().filter((x) => !state.wallet || x !== tail(state.wallet));
 
 /** Lets Telegram bring back the key of an earlier installation. False when it does not. */
 export async function wakeAccount(): Promise<boolean> {
@@ -221,12 +281,15 @@ export async function removeAccount(wallet: Wallet): Promise<void> {
     log(`key not removed: ${raw(e)}`);
     throw new Trouble({ code: 'keySilent' });
   });
+  dropLock(tail(wallet));
   dropLink(wallet);
   dropNotes(tail(wallet));
   const { [tail(wallet)]: _, ...others } = putAside();
   memory.write(ASIDE_KEY, others);
   memory.dropAccount(wallet.payAddress);
   state.wallet = null;
+  state.kept = 'browser';
+  state.missing = lockedOnes().length ? 'locked' : undefined;
   letGo();
 }
 

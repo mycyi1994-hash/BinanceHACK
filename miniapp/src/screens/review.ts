@@ -5,6 +5,7 @@
 import { CASH_SYMBOL, numberOf, toUnits } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { cash } from '../../../src/core/format';
+import { isNearlyAll } from '../../../src/core/hiding';
 import { FeeRose } from '../../../src/core/request';
 import { type Rules, limitBroken } from '../../../src/core/rules';
 import { SHARED } from '../../../src/core/shared-words';
@@ -16,7 +17,7 @@ import { now } from '../clock';
 import { orderNow } from '../closing';
 import { costOf } from '../holdings';
 import { start } from '../job';
-import { askToBeTold } from '../link';
+import { askToBeTold, botWatches } from '../link';
 import { type OrderView, type Prepared, executeTrade, prepareOrder, prepareTrade, renew } from '../live';
 import { log } from '../log';
 import { type Screen, back, hasBelow, needsArrow, show, toast, turnInto } from '../nav';
@@ -27,12 +28,12 @@ import { purseFor } from '../session';
 import { state, t } from '../state';
 import { buzz, inTelegram } from '../telegram';
 import { Trouble, explain, raw, reassure } from '../trouble';
-import { coin, figure, fit, glance, group, icon, kv, label, outcomeOf, pill, remark, share, side as sideOf, small, titled, token as tokenOf, wait } from '../ui';
+import { coin, figure, fit, glance, group, icon, kv, label, outcomeOf, pill, remark, share, side as sideOf, titled, token as tokenOf, wait } from '../ui';
 import { answers, failure, onceMore, othersJoin } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { logSheet, toChat } from './message';
 import { closedBy, over as whenOver } from './order-over';
-import { against, isBad, warnings } from './price-words';
+import { against, feeWords, isBad, warnings, withFee } from './price-words';
 import { goHome, outcome } from './ways';
 
 /** Which of the person's own limits this buy would go over, as far as this account knows: by its trades of today, without their fees, as the bot counts them. */
@@ -106,15 +107,18 @@ export const review = (ask: Ask): Screen => () => {
     const half = (name: string, n: number | undefined, of: string, right = '') => sideOf({ name, right, figure: `<div class="figure num">${n !== undefined ? figure(n, of) : none ? '<span class="none">—</span>' : wait(4)}</div>`, token: tokenOf(coin(of)) });
     // "Everything" is only known once the fee is.
     const given = p?.given ?? (!ask.order && ask.wanted === 'all' ? undefined : shown);
-    return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give, p && `<span class="num">${w.withFee(figure(p.given + p.feeGiven, give))}</span>`)}${half(w.gets, p?.received, get, against(deal()))}<span class="flip">${icon('down', 20)}</span></div>`;
+    return `<div class="pair fixed">${half(side === 'buy' ? w.pays : w.sells, given, give, p && `<span class="num">${withFee(p.feeGiven, p.given, give)}</span>`)}${half(w.gets, p?.received, get, against(deal()))}<span class="flip">${icon('down', 20)}</span></div>`;
   };
   /** Nearly all there is, if that is less than this. Of a few cents the fee would take the rest, and after several purchases it can still be all of one. */
   const most = () => {
-    const units = mostOf(p!.balances.bySymbol.get(give) ?? 0n, p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
-    return numberOf(units, p!.sell) < p!.given ? units : 0n;
+    const have = p!.balances.bySymbol.get(give) ?? 0n;
+    const units = mostOf(have, p!.sell, side === 'buy' ? 1 : p!.received / p!.given);
+    const some = numberOf(units, p!.sell);
+    // Of money the button names the sum. Of a coin it says "nearly all", and so it has to be that.
+    return some < p!.given && (side === 'buy' || isNearlyAll(some, numberOf(have, p!.sell))) ? units : 0n;
   };
   const out = order ? { text: toChat().text, stop: toChat().text, act: () => toChat().go() } : { text: w.no, stop: w.stop[side], act: back };
-  const buttons = answers(page, 'approve', out, practice, side === 'buy' ? w.spendLess : SHARED[state.lang].b.keepSome, {
+  const buttons = answers(page, 'approve', out, practice, () => (side === 'buy' ? SHARED[state.lang].b.smaller(numberOf(most(), p!.sell)) : SHARED[state.lang].b.keepSome), {
     wait: async ({ join }) => {
       if (practice) {
         await othersJoin(join!, ask.order ? ask.again : review(ask));
@@ -149,8 +153,8 @@ export const review = (ask: Ask): Screen => () => {
     for (const id of ['deal', 'rows']) page.el(id).ariaLive = p ? 'polite' : 'off';
     page.fill('deal', pair());
     page.root.querySelectorAll<HTMLElement>('.figure').forEach(fit);
-    const fee = p ? w.fee(small(p.feeGiven, give), share(p.feeGiven / p.given)) : wait(13);
-    page.fill('rows', none ? '' : `${cost() ? group([kv(t().coin.result, outcomeOf(p!.received, cost()!))]) : ''}<p class="said below">${fee} ${practice ? '' : `${w.takes} `}${w.recheck(share(SLIP))}</p>`);
+    const fee = p ? feeWords(p.feeGiven, p.given, give) : wait(13);
+    page.fill('rows', none ? '' : `${cost() ? group([kv(t().coin.result, outcomeOf(p!.received, cost()!))]) : ''}<p class="said below">${fee} ${practice ? w.forReal : `${w.takes} ${w.recheck(share(SLIP))}`}</p>`);
     page.hide('paper', none);
     page.fill('warn', [said, ...warnings(deal())].join(''));
     ahead();
@@ -183,7 +187,8 @@ export const review = (ask: Ask): Screen => () => {
       if (!page.live) return;
       draw();
       if (side === 'buy' && !order && state.me) {
-        const answer = await askSoon<{ over?: string }>('/api/limit', { spend: priced.given, practice });
+        // A bot that does not look into this account hears nothing of the buy, not even how much.
+        const answer = practice || botWatches() ? await askSoon<{ over?: string }>('/api/limit', { spend: priced.given, practice }) : undefined;
         if (!page.live) return;
         // The bot counts what went out of the account that it watches, and that may be another one. Pretend money is counted by the bot alone.
         over = (answer?.status === 200 && answer.data.over) || (practice ? '' : overHere(state.me.rules, priced));

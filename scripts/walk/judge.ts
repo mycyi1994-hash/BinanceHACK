@@ -15,7 +15,7 @@ import {
   calculateValueRefFromUserAddress,
 } from '@anomaorg/anoma-app-sdk';
 import { type EncodedResource, ActionTree, AuthoritySignature, AuthorityVerifyingKey, Digest, NullifierKey, PublicKey, Resource, deriveNonceFromNullifiers } from '@anomaorg/arm-bindings';
-import { type Hex, bytesToHex, decodeFunctionData, erc20Abi, recoverTypedDataAddress } from 'viem';
+import { type Hex, bytesToHex, decodeFunctionData, encodeFunctionData, erc20Abi, parseAbi, recoverTypedDataAddress } from 'viem';
 import type { ChainSettings } from '../../src/core/config.js';
 
 export type Judgement = 'passes' | 'wrong owner' | 'wrong signature';
@@ -143,6 +143,8 @@ export async function faultIn(request: Parameters, chain: ChainSettings, now: nu
   /** What has been laid out so far for the trade, and what the calls of the trade have left to be taken back in. */
   const [laidOut, bought] = [new Map<string, bigint>(), new Map<string, bigint>()];
   let made = 0;
+  /** Money that was laid out has to be picked up again. Nobody could fetch it from the contract that trades. */
+  let picked = false;
 
   for (const part of resources) {
     if ('created' in part) {
@@ -169,6 +171,15 @@ export async function faultIn(request: Parameters, chain: ChainSettings, now: nu
       const calls = trade.calls.map(({ to, value, data }) => ({ to, value: BigInt(value), data: bytesToHex(bytes(data)) }));
       if (at(trade.forwarderAddress) !== at(trader) || !is(r.labelRef, calculateGenericCallLabelRef(trader))) return 'the trade goes through another contract';
       if (!is(r.logicRef, call!) || BigInt(r.quantity) !== 0n || !is(r.valueRef, calculateGenericCallValueRef(calls))) return 'the trade is not the one that the request says';
+      picked = true;
+      if (calls.length === 2) {
+        // A payment in BNB: the wrapped coin that was laid out is unwrapped, and all of what comes out goes on.
+        const [unwrapping, payment] = calls as [(typeof calls)[0], (typeof calls)[0]];
+        const amount = laidOut.get(at(unwrapping.to));
+        if (!amount || unwrapping.value || unwrapping.data !== encodeFunctionData({ abi: parseAbi(['function withdraw(uint256 amount)']), args: [amount] })) return 'another amount is unwrapped than was laid out for it';
+        if (payment.value !== amount || payment.data !== '0x' || at(payment.to) === at(trader)) return 'what was unwrapped is not sent on as it is';
+        continue;
+      }
       for (const { to, data } of calls) {
         if (!data.startsWith('0x095ea7b3')) continue;
         const { args } = decodeFunctionData({ abi: erc20Abi, data }) as { args: readonly [Hex, bigint] };
@@ -196,6 +207,7 @@ export async function faultIn(request: Parameters, chain: ChainSettings, now: nu
   }
 
   if ([...sums.values()].some((n) => n !== 0n)) return 'it does not add up';
+  if (laidOut.size && !picked) return 'money is left with the contract that trades';
   const judged = judge(request);
   return judged === 'passes' ? outOfTime(request, now) : `the owner has not signed this: ${judged}`;
 }

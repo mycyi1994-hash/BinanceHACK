@@ -14,7 +14,7 @@ import { aftermath, priceGone } from '../trouble';
 import { coin, disc, dotted, leg, note, pill, remark, sentences, topRow } from '../ui';
 import { message, toAccount, toChat } from './message';
 import { over } from './order-over';
-import { publicPage, receipt } from './receipt';
+import { brought, publicPage, receipt } from './receipt';
 import { goHome, payAgain } from './ways';
 
 /** Wherever the step stands: on its way, done, failed, or nobody knows. */
@@ -56,7 +56,7 @@ function inTheMaking(j: Job): string {
   const { what: w } = j;
   const { amount, symbol } = w.kind === 'buy' ? w.got : givenOf(w);
   const head = { buy: r.buying, sell: r.selling, send: r.sending, add: r.moving }[w.kind];
-  return `<div class="making${seenOf(w) ? ' two' : ''}" id="fill"><div class="gotten"><span class="with">${disc(coin(symbol), 'l filling')}</span><h1>${head(leg(amount, symbol))}</h1><p id="clock" class="sub num" aria-hidden="true"></p></div>
+  return `<div class="making${seenOf(w) ? ' two' : ''}" id="fill"><div class="gotten"><span class="with">${disc(coin(symbol), 'l filling')}</span><h1>${head(leg(amount, symbol))}</h1><p id="clock" class="sub num" aria-hidden="true"></p>${brought(j)}</div>
     <h2 class="part">${t().paper.seen}</h2>
     ${publicPage(j)}</div>`;
 }

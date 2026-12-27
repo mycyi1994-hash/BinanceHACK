@@ -46,7 +46,7 @@ async function open() {
   const [eye, { state }, cover, steps, ui, records, notes] = await Promise.all([
     import('../miniapp/src/screens/eye.js'), import('../miniapp/src/state.js'), import('../miniapp/src/discreet.js'), import('../miniapp/src/step-words.js'), import('../miniapp/src/ui.js'), import('../miniapp/src/screens/records.js'), import('../miniapp/src/notes.js'),
   ]);
-  state.wallet = { payAddress: `0x${'5'.repeat(64)}`, depositAccount: { address: MINE } } as unknown as Wallet;
+  state.wallet = { payAddress: `0x${'5'.repeat(64)}`, depositAccount: { address: MINE }, depositAddresses: [MINE] } as unknown as Wallet;
   return { ...eye, ...cover, ...steps, ...ui, ...records, writeNote: notes.writeNote, state };
 }
 /** The two pages: which one is in front, and of each what stands at the top, the sum, and what stands on the strip. A bar is written as ▇, and ≈ is what is still on its way. */
@@ -503,7 +503,7 @@ describe('money that lies at the ordinary address', () => {
     const look = { ...looked([], []), chain } as Look;
     for (const [units, figure] of [['3', '3'], ['999.5', '999.50'], ['1000', '1,000'], ['1234.5', '1,234.50']]) {
       // Each in an account of its own: nobody asks about the same one twice in a minute.
-      app.state.wallet = { payAddress: `account-${units}`, depositAccount: { address: MINE }, waiting: async () => ({ tokenBalance: toUnits(units, 18) }) } as unknown as Wallet;
+      app.state.wallet = { payAddress: `account-${units}`, depositAccount: { address: MINE }, depositAddresses: [MINE], findAddresses: async () => false, moneyAt: async () => ({ no: 0, units: toUnits(units, 18) }) } as unknown as Wallet;
       await lookForMoney(look);
       app.state.lang = 'en';
       expect(textOf(app.eyePanel(look, {}))).toContain(`${figure} USDT at your deposit address`);
@@ -570,6 +570,10 @@ describe('what a step is called', () => {
     expect(all.map(app.dealOf)).toEqual(['10 USDT → 0.01136 BNB', '500,000 PEPE → 2.05 USDT', '7 USDT → 0x1212…1212', '7 USDT → 0x9999…cdef', '30 USDT']);
     // And if nothing came of it, what that nothing is.
     expect(all.map(app.failedOf)).toEqual(['BNB was not bought', 'PEPE was not sold', 'USDT was not sent', 'USDT was not sent', 'Your money was not moved in']);
+    // To whoever gets it, WBNB is not BNB. Between two AnomaPay accounts nobody sees a difference.
+    const bnb = (way: object) => ({ kind: 'send', sent: { symbol: 'WBNB', amount: 0.05 }, to: { ...to, ...way } }) as unknown as What;
+    const ways = [bnb({}), bnb({ plain: true }), bnb({ kind: 'anomapay', payAddress: 'somebody' })];
+    expect(ways.map((w) => [app.dealOf(w).split(' →')[0], app.failedOf(w)])).toEqual([['0.05 WBNB', 'WBNB was not sent'], ['0.05 BNB', 'BNB was not sent'], ['0.05 BNB', 'BNB was not sent']]);
   });
 
   it('says of a sale what came of it, wherever that is known, and of nothing else', async () => {
@@ -629,6 +633,12 @@ describe('what a step is called', () => {
     app.writeNote('0xd4', { kind: 'deposit', of: 'x', at: NOW - DAY });
     // Its own deposit address and the sum are in the open, so they need no words.
     expect(says('0xd4')).toEqual(['From: 0xabab…c1d2', 'To: AnomaPay', 'Amount: 5 USDT']);
+    // Another address has been in use since. Which one it was is noted now. Where it is not, none is named.
+    const { wallet } = app.state;
+    app.state.wallet = { ...wallet, depositAccount: { address: `0x${'9'.repeat(40)}` }, depositAddresses: [MINE, `0x${'9'.repeat(40)}`] } as unknown as Wallet;
+    app.writeNote('0xd5', { kind: 'deposit', of: 'x', at: NOW - DAY, from: MINE });
+    expect([says('0xd5'), says('0xd4')]).toEqual([['From: 0xabab…c1d2', 'To: AnomaPay', 'Amount: 5 USDT'], ['To: AnomaPay', 'Amount: 5 USDT']]);
+    app.state.wallet = wallet;
     // Between two accounts in AnomaPay nothing is. What it was, only this phone says.
     expect(says('0xc3')).toEqual(['From: ▇', 'To: ▇', 'Amount: ▇', '| Got: 5 USDT', 'This came from another AnomaPay account. Others cannot see it.']);
     expect(says('0xf6', { paid: usdt(7), open: false })).toEqual(['From: ▇', 'To: ▇', 'Amount: ▇', '| Sent: 7 USDT']);

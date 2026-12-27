@@ -25,18 +25,53 @@ export function listed(text: string): { words: number; known: number } {
   return { words: words.length, known: words.filter((w) => KNOWN.has(w)).length };
 }
 
+/** The words of the list are from three to eight letters long. */
+const LENGTHS = [3, 4, 5, 6, 7, 8];
+/** By place in a lump of letters: into how many words of the list all that follows can be cut. */
+function cuts(lump: string): Array<Set<number>> {
+  const from = Array.from({ length: lump.length + 1 }, () => new Set<number>());
+  from[lump.length]!.add(0);
+  for (let i = lump.length - LENGTHS[0]!; i >= 0; i--) for (const n of LENGTHS) if (KNOWN.has(lump.slice(i, i + n))) for (const more of from[i + n] ?? []) from[i]!.add(more + 1);
+  return from;
+}
+/** Whether so many words of the list, or more, were run together here, with nothing in between: "abandonabilityable". */
+const isLump = (word: string): boolean => word.length >= 8 * LENGTHS[0]! && [...cuts(word)[0]!].some((n) => n >= 8);
+
+/**
+ * The 24 words with spaces between them, out of a text where some of them have run together. There may be more than one
+ * way to cut it: "actor" is a word, and so is "act". Then the last letters tell which one is meant, for they are a check
+ * of all the others. Nothing when it is not certain, nor while every word is one of the list: somebody is still typing.
+ */
+export function spaced(text: string): string | undefined {
+  const words = wordsIn(text);
+  if (words.every((w) => KNOWN.has(w))) return undefined;
+  const lump = words.join('');
+  if (words.length >= 24 || lump.length < 24 * LENGTHS[0]! || lump.length > 24 * LENGTHS.at(-1)!) return undefined;
+  const from = cuts(lump);
+  const found: string[] = [];
+  let tries = 0;
+  const go = (at: number, left: number, taken: string[]): void => {
+    if (found.length > 1 || ++tries > 100_000) return;
+    if (!left) return void (validateMnemonic(taken.join(' '), wordlist) && found.push(taken.join(' ')));
+    for (const n of LENGTHS) if (from[at + n]?.has(left - 1) && KNOWN.has(lump.slice(at, at + n))) go(at + n, left - 1, [...taken, lump.slice(at, at + n)]);
+  };
+  if (from[0]!.has(24)) go(0, 24, []);
+  return found.length === 1 && tries <= 100_000 ? found[0] : undefined;
+}
+
 /** The key may be written in groups. Behind a slash it is the number of a transaction, in a link. */
 const KEY = /(?<![\w/])(?:0x)?(?:[\da-f]\s?){63}[\da-f](?![\da-z])/i;
 
 /**
  * What a text gives away: the words that open an account, or its key, which looks like the number
- * of a transaction. The words: eight side by side, or twelve and more with a slip among them.
+ * of a transaction. The words: eight side by side, also with nothing in between, or twelve and more with a slip among them.
  * Measured on two million ordinary English sentences: one in 24,000 looks like that.
  */
 export function secretIn(text: string): 'words' | 'key' | undefined {
   if (KEY.test(text)) return 'key';
   const { words, known } = listed(text);
   if (words >= 12 && known >= words * 0.8) return 'words';
+  if (wordsIn(text).some(isLump)) return 'words';
   let inARow = 0;
   return wordsIn(text).some((w) => (inARow = KNOWN.has(w) ? inARow + 1 : 0) >= 8) ? 'words' : undefined;
 }

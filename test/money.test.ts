@@ -5,26 +5,57 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig } from '../src/core/account.js';
 import { AnomaPayBackend, AnomaPayIndexer } from '../src/core/anomapay.js';
-import { seedToWords, wordsToSeed } from '../src/core/backup.js';
+import { secretIn, seedToWords, spaced, wordsToSeed } from '../src/core/backup.js';
 import { PERMIT2 } from '../src/core/chain.js';
-import { SNAPSHOT, cashToken, chainOf, toUnits } from '../src/core/config.js';
+import { type TokenInfo, SNAPSHOT, cashToken, chainOf, toUnits, tokenCalled } from '../src/core/config.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { signedBy } from '../src/core/request.js';
-import { addressInCode, isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
+import { type Destination, addressInCode, isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
 const b64 = (s: string) => Buffer.from(s, 'base64');
 
-async function ownedUsdt(keyring: ReturnType<typeof keyringFromSeed>, amount: string): Promise<AppResource> {
+const ownedUsdt = (keyring: ReturnType<typeof keyringFromSeed>, amount: string) => owned(keyring, usdt, amount);
+async function owned(keyring: ReturnType<typeof keyringFromSeed>, coin: TokenInfo, amount: string): Promise<AppResource> {
   const cfg = toChainConfig(chain);
   const tb = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-  const r = tb.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, 18), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: usdt.address as Hex });
-  return { ...r.encode(), chainId: 56, network: 'bsc', erc20TokenAddress: usdt.address as Hex, forwarder: cfg.forwarderAddress };
+  const r = tb.client.createTransferResource({ forwarderAddress: cfg.forwarderAddress, quantity: toUnits(amount, 18), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token: coin.address as Hex });
+  return { ...r.encode(), chainId: 56, network: 'bsc', erc20TokenAddress: coin.address as Hex, forwarder: cfg.forwarderAddress };
 }
 
 describe('backup words', () => {
+  it('finds the words again when they have run together, if there is only one way to do so', () => {
+    let certain = 0;
+    for (let i = 0; i < 40; i++) {
+      const words = seedToWords(newSeed());
+      const list = words.split(' ');
+      for (const text of [list.join(''), list.join('').toUpperCase(), `${list.slice(0, 12).join(' ')}\n${list.slice(12).join('')}`, list.map((w, n) => (n % 2 ? `${w}, ` : w)).join('')]) {
+        const found = spaced(text);
+        // Now and then two ways of cutting it both pass the check. Then nothing is claimed.
+        if (found !== undefined) expect(found).toBe(words);
+        certain += Number(found !== undefined);
+      }
+      expect(spaced(words)).toBeUndefined();
+      expect(spaced(`${list.slice(0, 23).join('')}x`)).toBeUndefined();
+      expect(secretIn(`this is it: ${list.join('')}`)).toBe('words');
+      expect(secretIn(list.slice(0, 9).join(''))).toBe('words');
+    }
+    expect(certain).toBeGreaterThan(120);
+    // "Can alone" is "canal one" as well, and both are right by the last letters. (Of an account that nobody has.)
+    const either = 'ignore panther can alone focus detail soul forward reveal prison around swap detail case enlist bicycle other casual brain inform gauge else science release';
+    expect([either, either.replace('can alone', 'canal one')].map((words) => wordsToSeed(words)?.length)).toEqual([32, 32]);
+    expect([spaced(either.replaceAll(' ', '')), secretIn(either.replaceAll(' ', ''))]).toEqual([undefined, 'words']);
+    // Long, and no secret: neither a word that nobody knows nor an endless row of the same letters holds anything up.
+    for (const text of ['a'.repeat(190), 'pneumonoultramicroscopicsilicovolcanoconiosis', 'act'.repeat(60), 'actor'.repeat(30)]) {
+      const at = performance.now();
+      expect(spaced(text), text).toBeUndefined();
+      expect(performance.now() - at, text).toBeLessThan(1500);
+    }
+    expect(secretIn('Donaudampfschifffahrtsgesellschaftskapitaen')).toBeUndefined();
+  });
+
   it('turns the seed into 24 words and back, and rejects wrong words', () => {
     const seed = newSeed();
     const words = seedToWords(seed);
@@ -146,6 +177,31 @@ describe('sending out of the hidden account', () => {
     expect((out.witnessData as any).TokenTransferEphemeralUnwrap.receiverWalletAddress.toLowerCase()).toBe(to);
     const consumed = p.resources.flatMap((r) => ('consumed' in r ? [r.consumed] : []));
     expect((consumed[0].witnessData as any).TokenTransferPersistent.senderAuthorizationSignature).toHaveLength(88);
+  });
+
+  it('pays out BNB as BNB: what is wrapped goes to the contract that trades, which unwraps it and sends on exactly that much', async () => {
+    const keyring = keyringFromSeed(newSeed());
+    const to = '0x1111111111111111111111111111111111111111' as Hex;
+    const wbnb = tokenCalled(chain, 'WBNB')!;
+    const amount = toUnits('0.2', 18);
+    const parts = async (token: TokenInfo, way: Destination) => {
+      const build = await transferRequestBuilder({ chain, token, amount, to: way, resources: [await owned(keyring, token, '0.5')], keyring });
+      const { resources } = signedBy(keyring.authorityKeyPair.privateKey, build(toUnits('0.0001', 18)));
+      const leaves = resources.flatMap((r) => ('created' in r && 'TokenTransferEphemeralUnwrap' in (r.created.witnessData as object) ? [r.created] : []));
+      const calls = resources.flatMap((r) => ('consumed' in r && 'GenericCallEphemeral' in (r.consumed.witnessData as object) ? [(r.consumed.witnessData as any).GenericCallEphemeral.calls] : []));
+      return { n: resources.length, last: 'consumed' in resources.at(-1)!, leaves: leaves.map((c) => [(c.witnessData as any).TokenTransferEphemeralUnwrap.receiverWalletAddress.toLowerCase(), BigInt(c.resource.quantity)]), calls };
+    };
+    const plain = await parts(wbnb, { kind: 'wallet', address: to, plain: true });
+    expect(plain.leaves).toEqual([[chain.genericCallForwarderAddress.toLowerCase(), amount]]);
+    // First it lies there, and then it is unwrapped.
+    expect([plain.n, plain.last, plain.calls.length]).toEqual([5, true, 1]);
+    const [unwrapping, payment] = plain.calls[0];
+    const data = Buffer.from(unwrapping.data, 'base64').toString('hex');
+    expect([unwrapping.to.toLowerCase(), BigInt(unwrapping.value), data]).toEqual([wbnb.address.toLowerCase(), 0n, `2e1a7d4d${amount.toString(16).padStart(64, '0')}`]);
+    expect([payment.to, BigInt(payment.value), payment.data]).toEqual([to, amount, '']);
+    // On wish it goes out as what it is. And nothing else can be unwrapped, whatever is asked.
+    expect(await parts(wbnb, { kind: 'wallet', address: to })).toEqual({ n: 4, last: false, leaves: [[to, amount]], calls: [] });
+    expect(await parts(usdt, { kind: 'wallet', address: to, plain: true })).toEqual({ n: 4, last: false, leaves: [[to, amount]], calls: [] });
   });
 
   it('builds a hidden transfer to another AnomaPay address', async () => {

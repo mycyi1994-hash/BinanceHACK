@@ -73,7 +73,9 @@ export function openDesk(o: EngineOptions) {
   /** A copy of the bot for practice only has nothing to do with real accounts, even if its file knows some. */
   const hasAccount = (u: UserRecord): boolean => mode === 'live' && Boolean(u.account?.payAddress);
   const practising = (u: UserRecord): boolean => Boolean(u.practice) && (u.practising === true || mode === 'practice');
-  const ready = (u: UserRecord): boolean => practising(u) || hasAccount(u);
+  /** They have an account on their phone, and do not want the bot to look into it. It holds neither a key nor an address of it then, and all it can do is open the wallet at the right place. */
+  const isApart = (u: UserRecord): boolean => mode === 'live' && u.apart === true && !hasAccount(u);
+  const ready = (u: UserRecord): boolean => practising(u) || hasAccount(u) || isApart(u);
   /** The person's cash, holdings and past steps: the pretend ones or the real ones. */
   const money = (u: UserRecord, practice: boolean): Money => (practice ? u.practice! : u);
   const bookTag = (u: UserRecord, practice: boolean): string => (practice ? words(u).practiceTag : '');
@@ -91,9 +93,16 @@ export function openDesk(o: EngineOptions) {
     return words(u).noPrice(coin(u, symbol), since === undefined ? undefined : moment(u, since));
   };
   const toMenu = (u: UserRecord): Button[] => [{ text: words(u).b.menu, data: press.menu }];
-  /** The answer as long as the account was never read: nobody can say what is in it, or what others see of it. `again`: the button that asks once more. */
-  const unread = (u: UserRecord, practice: boolean, again: string): Reply | undefined =>
-    practice || u.syncedAt ? undefined : { text: words(u).balanceUnread, buttons: [[{ text: words(u).b.again, data: again }], toMenu(u)] };
+  /**
+   * The answer as long as the account was never read: nobody can say what is in it, or what others see of it. `again`: the
+   * button that asks once more. Where it never is to be read, the wallet has the answer. `there`: the button that opens it
+   * at the trade that was asked for.
+   */
+  const unread = (u: UserRecord, practice: boolean, again: string, there?: Button): Reply | undefined => {
+    if (practice || u.syncedAt) return undefined;
+    const { b, balanceUnread, notMine } = words(u);
+    return isApart(u) ? { text: notMine, buttons: [[there ?? { text: b.wallet, webApp: screen() }], toMenu(u)] } : { text: balanceUnread, buttons: [[{ text: b.again, data: again }], toMenu(u)] };
+  };
   /**
    * The chat never names a deposit address: only the phone works it out from its key. So nobody can
    * slip in an address of theirs, not even somebody who has got hold of this server.
@@ -153,7 +162,7 @@ export function openDesk(o: EngineOptions) {
   /** The real account is watched even while the person is practising. */
   const books = (u: UserRecord): boolean[] => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
 
-  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, screen, hasAccount, isApart, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

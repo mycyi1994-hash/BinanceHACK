@@ -148,7 +148,8 @@ the same limits and the same approval on the phone apply after that.
   their account again. Balance, cost and past trades come back. Alerts, scheduled buys and practice money do not, and
   **everybody's limits are back at 100 USDT a trade and 300 a day**: tell people.
 - **A new version.** Press **Sync fork** on GitHub. Your host builds it, and the new copy waits until the old one has
-  written everything down. If you have made the web page your own (step 12), GitHub cannot do it by itself, because
+  written everything down. Going back to an older one works the same way. Only after a crash, start the newer one once
+  more first: a version from before December 27, 2026 does not see the last changes in the file. If you have made the web page your own (step 12), GitHub cannot do it by itself, because
   `docs/` is built anew on both sides. Do not press *Discard commits*: that takes your own page away. On your computer:
 
   ```bash
@@ -182,11 +183,13 @@ agree with the chain's.
 
 **One copy.** Only one may run with one token and one data file. A second one waits until the first has stopped, so a
 new version takes over with everything the old one knew. If the file is ever damaged, the bot goes on with a copy
-that is at most a day old, keeps the damaged one, and tells you.
+that is at most a day old, or with all but the last changes if only its end is damaged. It keeps the damaged one, and
+tells you.
 
-**How many people.** That one file is good for a few thousand. It is written anew as a whole after changes, and nobody
-gets an answer meanwhile: with made-up accounts that took less than a tenth of a second for 1,000 people and half a
-second for 5,000. More would need a database. The records of an account are decrypted once and then kept in memory:
+**How many people.** That one file is good for a few thousand. A change is written behind what stands in it, which takes
+about a millisecond, however many people there are. All of it is written anew at each start, once a day, and when it has
+doubled, and nobody gets an answer meanwhile: with made-up accounts that took a seventh of a second for 1,000 people and
+a second for 5,000. Many more would need a database. The records of an account are decrypted once and then kept in memory:
 1,000 people with 40 records each cost about 11 seconds of work after a start, in small pieces between the answers,
 and 100 MB.
 

@@ -29,6 +29,8 @@
 .foot.two { grid-template-columns: 1fr 1fr; }
 /* It stays in sight while the rest is read. What passes below it fades out instead of being cut. `whole`: none of its buttons may wait for the end of the screen.
    With the keyboard up, that is so as soon as it can be pressed, but it does not lie over the words that are proposed, nor over the digits. */
+/* Whoever goes by keyboard comes to things that lie under these buttons. They are to be pulled out from there. */
+:root:has(.foot.stick) { scroll-padding-bottom: 168px; }
 .foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *, .digits)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: calc(var(--keys) + var(--inset)); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
 .foot .said { padding: 0 4px 4px; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
@@ -129,6 +131,8 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 .row .value { color: var(--grey); text-align: right; font-size: .8824rem; max-width: 50%; }
 .addr { white-space: nowrap; }
 .row .value.due { color: var(--mid); font-weight: 700; }
+/* What a press does, where that is more than to open something. */
+.row .value.do { flex: none; color: var(--ink); font-weight: 700; }
 .row.alarm b { color: var(--down); }
 .row.more { justify-content: center; min-height: 48px; }
 .row.more > :first-child { flex: none; }
@@ -194,6 +198,9 @@ h1 + #hint { margin-top: 8px; }
 /* Nothing is wrong and nothing to press: it only takes a moment. */
 .wheel { width: 64px; height: 64px; border-radius: 50%; border: 6px solid var(--panel-2); border-top-color: var(--ink); animation: wheel .8s linear infinite; }
 .saying .word > * { max-width: 100%; }
+/* On the lock screen a second line and a way out come with a refusal. Both have their place already, or the lock would jump. */
+.word > #why { min-height: 2lh; }
+.word > .link:disabled { visibility: hidden; }
 /* A short text in the middle: lines of about one length, and two sentences below each other rather than one broken in the middle. */
 .saying .word .sub, .empty .sub, .nothing .sub, .said.center { text-wrap: balance; }
 .one { display: inline-block; }
@@ -425,7 +432,11 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 /* Done: the coin stands where it stood while it was made, now with the sign that it is there. */
 .gotten { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
 .gotten .sub { text-wrap: balance; }
-.gotten .brought { margin-top: 8px; font-size: .8824rem; color: var(--grey); }
+.gotten .brought { margin-top: 4px; font-size: .8824rem; color: var(--grey); }
+/* With one line more it still all stands on one screen. */
+.gotten:has(.brought) + h2.part { margin-top: 16px; }
+/* What it cost keeps to its line, as the clock did that stood there: a second one would push all the rest down. */
+:root:not([data-text]) .gotten .sub[data-fit] { font-size: calc(1rem * var(--fit, 1)); white-space: nowrap; }
 .gotten .with { position: relative; margin-bottom: 20px; animation: pop var(--t-travel) var(--springs) both; }
 .gotten .disc { --s: 96px; }
 .gotten .with > .tick { position: absolute; right: -4px; bottom: -4px; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--mine); color: var(--on-mine); box-shadow: 0 0 0 3px var(--bg); }
@@ -448,6 +459,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .tiny + .meter { margin-top: 4px; }
 /* What to do better next time. Where one was missed, that one stands out. */
 .tipshead { font-size: .8824rem; font-weight: 700; margin-top: 16px; }
+.tipshead + .group { margin-top: 12px; }
 .tips { list-style: none; display: grid; gap: 8px; margin-top: 8px; }
 .tips + .said { margin-top: 16px; }
 .tips li { position: relative; padding-left: calc(8px + 20 * var(--em, 1rem) / 17); font-size: .9412rem; line-height: var(--read); }
@@ -458,7 +470,11 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .sub + .link { margin-top: 4px; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin: 16px 0 -6px; }
 .rule > .said { flex-basis: 100%; }
-.rule .link { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.rule .link, .link.lined { margin: 0; padding: 0; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+/* As the last thing on a screen it keeps clear of the buttons at the lower edge. */
+.said.below + .link.lined { margin: 0 4px 8px; }
+/* The last line of a box in a colour of its own. */
+.note .link.lined { display: flex; margin-bottom: -12px; }
 /* What leads a stranger from one line to another. */
 .coin .clue { display: block; margin-top: 4px; font-size: .8235rem; font-weight: 700; line-height: var(--read); color: var(--grey); }
 .row .found { font-weight: 700; }
@@ -525,7 +541,8 @@ button.short:active::after { background: color-mix(in srgb, var(--white) 10%, tr
 /* ---------- address, fields ---------- */
 .addr { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; font-variant-numeric: tabular-nums; letter-spacing: 0; justify-content: center; }
 .addr i:first-child, .addr i:last-child { font-weight: 900; }
-.coin.on b > .i { margin-left: 6px; vertical-align: -.13em; }
+/* Behind the name of the one that is chosen. */
+:is(.coin.on, .row[aria-current]) b > .i { margin-left: 6px; vertical-align: -.13em; }
 .long { overflow-wrap: anywhere; word-break: break-all; font-size: .8824rem; line-height: var(--wide); }
 .whom .addr { justify-content: flex-start; font-size: 1rem; }
 .whom #whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
@@ -610,7 +627,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 /* What lies below stays where it is, whoever pushes at it. */
 :root:has(> body > .over:not(.leaving)) { overflow: hidden; padding-right: var(--bar); }
 .shade { position: absolute; inset: 0; background: var(--shade); animation: fade var(--t-change) both; }
-.sheet { --ground: var(--raised); --card: var(--card-up); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--room) - var(--above)); overflow: hidden; background: var(--ground); border-radius: var(--r-carry) var(--r-carry) 0 0; animation: rise var(--t-travel) var(--comes) both; transition: translate var(--t-change) var(--quick); }
+.sheet { --ground: var(--raised); --card: var(--card-up); --line: var(--line-up); position: absolute; left: 0; right: 0; bottom: var(--keys); display: flex; flex-direction: column; max-width: 430px; margin: 0 auto; max-height: calc(var(--room) - var(--above)); overflow: hidden; background: var(--ground); border-radius: var(--r-carry) var(--r-carry) 0 0; animation: rise var(--t-travel) var(--comes) both; transition: translate var(--t-change) var(--quick); }
 .sheet .inner { overflow: auto; overscroll-behavior: contain; scroll-padding-block: 28px 12px; margin-top: 22px; padding: 6px var(--side) calc(18px + var(--bottom)); }
 /* As high as it may be, see above. */
 .sheet.tall { height: var(--vh); }
@@ -690,6 +707,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   /* With a sentence above its button it would cover half of what there is to read. */
   .foot.stick:has(> .said) { position: static; }
 }
+/* A title of a few words stays on one line. */
+@media (max-width: 380px) { h1 { --h: calc(28px + .8 * var(--more)); } }
 @media (max-width: 350px) {
   :root { --side: 16px; }
   h1 { --h: calc(26px + .8 * var(--more)); }
@@ -704,6 +723,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   .group > * { padding-inline: 12px; }
   .group .kv { gap: 8px; }
   .group > * + *::before { inset: 0 12px auto var(--in, 12px); }
+  .row:has(> svg:first-child) { --in: 48px; }
   .coin { --in: 58px; gap: 8px; }
   .coin b { font-size: .8824rem; }
   .coin > .disc { --s: 36px; }
@@ -838,7 +858,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] .row.look > svg:last-child { display: none; }
 /* A shortened address stays in one piece, on either of the two lines. */
 :root[data-text='huge'] .row[data-do='to'] b { font-size: min(1em, 7.2vw / var(--zoom, 1)); }
-:root[data-text='huge'] .row[data-do='to'] small { font-size: min(.8235rem, 6.6vw / var(--zoom, 1)); }
+:root[data-text='huge'] .row:is([data-do='to'], [data-do='use']) small { font-size: min(.8235rem, 6.6vw / var(--zoom, 1)); }
 :root[data-text='huge'] .seg { grid-template-columns: 1fr; border-radius: var(--r-carry); }
 :root[data-text='huge'] .line { padding-inline: 12px; }
 :root[data-text='huge'] .line li { padding-left: calc(8px + var(--dot)); }

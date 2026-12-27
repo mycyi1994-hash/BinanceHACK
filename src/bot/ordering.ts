@@ -3,7 +3,7 @@
 // through phone-news.ts and chain-news.ts.
 import { type TokenInfo, CASH_SYMBOL } from '../core/config.js';
 import { plain } from '../core/format.js';
-import { MOST, ROUND_AMOUNTS, asTyped, nearlyAll } from '../core/hiding.js';
+import { MOST, ROUND_AMOUNTS, asTyped, isNearlyAll, nearlyAll } from '../core/hiding.js';
 import { PRACTICE_FEE, practiceTrade as tradePretend } from '../core/practice.js';
 import { limitBroken } from '../core/rules.js';
 import type { Later } from '../core/schedule.js';
@@ -56,7 +56,7 @@ interface Onlooker {
   ahead(u: UserRecord, order: Order): Ahead | undefined;
 }
 export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
-  const { bookTag, chain, clock, coin, countBuy, hasAccount, leadsNowhere, appUrl, money, mostFor, noPrice, priceOf, roomFor, screen, spentToday, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
+  const { bookTag, chain, clock, coin, countBuy, hasAccount, isApart, leadsNowhere, appUrl, money, mostFor, noPrice, priceOf, roomFor, screen, spentToday, store, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
 
   /** Which of the person's own limits this buy would go over, in words. */
   function overLimit(u: UserRecord, spend: number, practice: boolean): string | undefined {
@@ -106,7 +106,10 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     const same = { side: 'buy', symbol: token.symbol, sellAmount: String(spend), practice } as const;
     // Pretend money needs nothing of AnomaPay.
     if (!practice && !chain.enabled) return notNow(u, words(u).paused, same);
-    const none = unread(u, practice, sameAgain(u, same));
+    // The person's own limit for one buy holds also where nobody here knows how much they have, or have spent today.
+    const over = !practice && isApart(u) ? limitBroken(u.rules, spend, 0) : undefined;
+    if (over) return { reply: { text: words(u).noOrder + words(u)[over.rule === 'maxPerTrade' ? 'overTrade' : 'overDayAtOnce'](over.limit, spend), buttons: [[{ text: words(u).b.changeLimit, data: press.rules }, ...toMenu(u)]] } };
+    const none = unread(u, practice, sameAgain(u, same), tradeButton(words(u).b.approveOnPhone, token.symbol, { side: 'buy', amount: spend }, practice));
     if (none) return { reply: none };
     const refusal = refusedBuy(u, token.symbol, spend, practice);
     if (refusal) return { reply: { ...refusal, ...(bare && (await orCoins(u, token, spend, practice, refusal))), asks: { purpose: 'buy', token } } };
@@ -157,7 +160,8 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
   async function makeSell(u: UserRecord, token: TokenInfo, fraction: number, practice: boolean): Promise<Offer> {
     const w = words(u);
     const c = coin(u, token.symbol);
-    const none = unread(u, practice, press.sellShare(token.symbol, inPercent(fraction), practice));
+    const share = inPercent(fraction);
+    const none = unread(u, practice, press.sellShare(token.symbol, share, practice), tradeButton(w.b.approveOnPhone, token.symbol, { side: 'sell', share }, practice));
     if (none) return { reply: none };
     const held = money(u, practice).positions.find((p) => p.symbol === token.symbol);
     if (!held || held.amount <= 0) return { reply: { text: bookTag(u, practice) + w.notHeld(c), buttons: [[{ text: w.b.balance, data: press.balance }, { text: w.b.menu, data: press.menu }]] } };
@@ -166,12 +170,12 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
     const px = await priceOf(token.symbol);
     const worth = px === undefined ? undefined : held.amount * px;
     const units = shareOf(held.amount, fraction, worth);
-    const share = units / held.amount;
+    const part = units / held.amount;
     if (px === undefined || worth === undefined) return notNow(u, noPrice(u, token.symbol), same(units));
     const nothing = crumb(u, token.symbol, worth, practice);
     if (nothing) return nothing;
     const expected = units * px;
-    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, held.cost * share);
+    const order = newOrder(u.id, 'sell', token.symbol, units, expected, practice, held.cost * part);
     return { order, reply: cardOf(u, order) };
   }
 
@@ -202,7 +206,8 @@ export function ordering(desk: Desk, { ahead }: Onlooker, { done }: Done) {
   function canKeepSome(u: UserRecord, { symbol, sellAmount, expected, practice = false }: Order): boolean {
     const have = money(u, practice).positions.find((p) => p.symbol === symbol)?.amount ?? 0;
     const units = Number(sellAmount);
-    return shareOf(have, MOST, (have * Number(expected)) / units) < units;
+    const some = shareOf(have, MOST, (have * Number(expected)) / units);
+    return some < units && isNearlyAll(some, have);
   }
 
   /** Approval happens on the phone screen that holds the signing key. In practice that screen is the same. */

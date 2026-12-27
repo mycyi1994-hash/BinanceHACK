@@ -787,6 +787,12 @@ describe('the balance on the screen', () => {
   function played(app: Awaited<ReturnType<typeof open>>, cash = 0, pepe = 0, payAddress = 'a-hidden-account') {
     const wallet = {
       payAddress,
+      depositAddresses: [`0x${'d'.repeat(40)}`],
+      findAddresses: async () => false,
+      moneyAt: async (_: unknown, isDust: (units: bigint) => boolean) => {
+        const { tokenBalance: units } = await wallet.waiting();
+        return isDust(units) ? undefined : { no: 0, units };
+      },
       chain: vi.fn(async () => chain),
       balances: vi.fn(async (): Promise<Balances> => ({ ...empty, ...holds(...([['USDT', cash], ['PEPE', pepe]] as const).flatMap(([symbol, n]): Array<[string, bigint]> => (n ? [[symbol, toUnits(String(n), 18)]] : []))) })),
       waiting: vi.fn(async () => ({ tokenBalance: 0n, gasBalance: 0n, allowance: 0n, approvalCost: 0n })),
@@ -943,7 +949,7 @@ describe('the balance on the screen', () => {
     app.expectMoney(payAddress);
     rich.waiting.mockResolvedValue({ tokenBalance: toUnits('25', 18), gasBalance: 0n, allowance: 0n, approvalCost: 0n });
     await app.lookForMoney(await app.look());
-    expect(app.arrived()).toBe(toUnits('25', 18));
+    expect([app.arrived(), app.arrivedAt()]).toEqual([toUnits('25', 18), rich.depositAddresses[0]]);
     // At most once a minute.
     await app.lookForMoney(await app.look());
     expect(rich.waiting).toHaveBeenCalledTimes(1);
@@ -1055,5 +1061,429 @@ describe('the balance on the screen', () => {
     const asked = app.turnedAway();
     await vi.advanceTimersByTimeAsync(4_100);
     expect(await asked).toBe(false);
+  });
+});
+
+describe('an account that the bot is not to look into', () => {
+  it('is all that the bot hears of it: that there is one', async () => {
+    const app = await open();
+    await app.meet();
+    await app.newAccount();
+    const { wallet } = app.state;
+    bot.asked = [];
+    app.leaveUnlinked();
+    await vi.waitFor(() => expect(paths()).toEqual(['/api/apart']));
+    expect(bot.asked[0]!.body).toEqual({});
+    expect(JSON.stringify(bot.asked)).not.toContain(wallet!.payAddress);
+    expect([app.notWatched(), app.botWatches()]).toEqual([false, false]);
+    // One that it looks after already is not made into that behind the person's back.
+    app.state.me = me({ hasAccount: true, payAddress: 'another' });
+    bot.asked = [];
+    expect([await app.leaveUnlinked(), paths()]).toEqual([true, []]);
+  });
+});
+
+describe('what the bot has not heard', () => {
+  /** The phone's browser with an account whose keys the bot has from another one. */
+  const elsewhere = async () => {
+    Object.assign(phone, { inTelegram: false, login: 'signed-by-telegram' });
+    const app = await open();
+    const { payAddress } = await app.newAccount();
+    bot.answer = () => [200, me({ hasAccount: true, payAddress })];
+    await app.askBot();
+    bot.asked = [];
+    return { app, payAddress };
+  };
+  const again = async () => {
+    const app = await open();
+    await app.meet();
+    await app.findAccount();
+    bot.asked = [];
+    await app.tellAgain();
+    return app;
+  };
+
+  it('is that it is to keep away: with a "no" it takes out the keys that it has, or is told so at each opening until it answers', async () => {
+    const { app, payAddress } = await elsewhere();
+    expect([app.isLookedInto(), app.botWatches(), app.notWatched()]).toEqual([true, false, true]);
+    // It gives no answer to that.
+    const watching = bot.answer;
+    bot.answer = (q) => (q.path === '/api/unwatch' ? 'down' : watching(q));
+    expect([await app.leaveUnlinked(), paths()]).toEqual([false, ['/api/unwatch']]);
+    expect((await again()).isLookedInto()).toBe(true);
+    expect(paths()).toEqual(['/api/unwatch']);
+    // Now it does.
+    bot.answer = (q) => (q.path === '/api/unwatch' ? [200, me()] : [200, me({ hasAccount: true, payAddress })]);
+    expect((await again()).isLookedInto()).toBe(false);
+    expect(paths()).toEqual(['/api/unwatch']);
+    bot.answer = () => [200, me()];
+    await again();
+    expect(paths()).toEqual([]);
+  });
+
+  it('is that there is an account it does not know, if it could not be told at once', async () => {
+    Object.assign(phone, { inTelegram: false, login: 'signed-by-telegram' });
+    const app = await open();
+    await app.meet();
+    await app.newAccount();
+    bot.answer = (q) => (q.path === '/api/apart' ? 'down' : [200, me()]);
+    expect(await app.leaveUnlinked()).toBe(false);
+    // Somebody else has signed in here since. This is no business of theirs.
+    phone.user = '8';
+    await again();
+    expect(paths()).toEqual([]);
+    phone.user = '7';
+    bot.answer = () => [200, me()];
+    for (const heard of [['/api/apart'], []]) {
+      await again();
+      expect(paths()).toEqual(heard);
+    }
+  });
+
+  it('is where money comes in now, as long as it looks after the account', async () => {
+    const { app, payAddress } = await elsewhere();
+    expect(await app.linkBot()).toBe('linked');
+    const { wallet } = app.state;
+    wallet!.useAddress(1);
+    bot.answer = (q) => (q.path === '/api/account' ? 'down' : [200, me({ hasAccount: true, payAddress })]);
+    await app.linkQuietly();
+    bot.answer = (q) => (q.path === '/api/account' ? [200, { ok: true, known: true }] : [200, me({ hasAccount: true, payAddress })]);
+    const next = await again();
+    expect(bot.asked).toMatchObject([{ path: '/api/account', body: { payAddress, depositAddress: next.state.wallet!.depositAddresses[1], older: [next.state.wallet!.depositAddresses[0]] } }]);
+    await again();
+    expect(paths()).toEqual([]);
+    // In the chat it was told to forget the account. Then it is not given it again behind the person's back.
+    next.state.wallet!.useAddress(0);
+    bot.answer = () => [200, me()];
+    await again();
+    expect(paths()).toEqual([]);
+  });
+});
+
+describe('the lock on the account', () => {
+  /** What the phone asks with. `says`: whether it knows the person, asked by asked. `atOnce`: it gives the secret out when the passkey is made. */
+  const guard = { secrets: new Map<string, Uint8Array>(), asked: [] as string[], says: (_n: number): boolean => true, atOnce: true, has: true };
+  const hex = (b: BufferSource) => Buffer.from(b instanceof ArrayBuffer ? new Uint8Array(b) : (b as Uint8Array)).toString('hex');
+  /** As WebAuthn wants it: for the same passkey and the same salt the same secret, and none for another. */
+  const secretFor = async (id: string, salt: BufferSource) => crypto.subtle.digest('SHA-256', Buffer.from(hex(guard.secrets.get(id)! as BufferSource) + hex(salt)));
+  const asks = (what: string) => {
+    guard.asked.push(what);
+    if (!guard.says(guard.asked.length)) throw Object.assign(new Error('The operation either timed out or was not allowed.'), { name: 'NotAllowedError' });
+  };
+  const card = (id: Uint8Array, prf: unknown) => ({ rawId: id.buffer, getClientExtensionResults: () => ({ prf }) });
+  const credentials = {
+    async create({ publicKey: q }: { publicKey: PublicKeyCredentialCreationOptions }) {
+      asks('make');
+      expect(q.authenticatorSelection).toEqual({ authenticatorAttachment: 'platform', residentKey: 'required', userVerification: 'required' });
+      const id = crypto.getRandomValues(new Uint8Array(16));
+      guard.secrets.set(hex(id), crypto.getRandomValues(new Uint8Array(32)));
+      return card(id, guard.has ? { enabled: true, ...(guard.atOnce && { results: { first: await secretFor(hex(id), q.extensions!.prf!.eval!.first) } }) } : undefined);
+    },
+    async get({ publicKey: q }: { publicKey: PublicKeyCredentialRequestOptions }) {
+      asks('open');
+      expect(q.userVerification).toBe('required');
+      const id = hex(q.allowCredentials![0]!.id);
+      if (!guard.secrets.has(id)) throw Object.assign(new Error('No passkeys available'), { name: 'NotAllowedError' });
+      return card(Buffer.from(id, 'hex'), { results: { first: await secretFor(id, q.extensions!.prf!.eval!.first) } });
+    },
+  };
+  beforeEach(() => {
+    Object.assign(phone, { inTelegram: false });
+    Object.assign(guard, { secrets: new Map(), asked: [], says: () => true, atOnce: true, has: true });
+    vi.stubGlobal('navigator', { credentials, language: 'ko-KR' });
+    vi.stubGlobal('PublicKeyCredential', { isUserVerifyingPlatformAuthenticatorAvailable: async () => true });
+  });
+  /** Everything that this browser keeps, to look for a key that lies open. */
+  const all = () => [...kept].map(([k, v]) => `${k}=${v}`).join('\n');
+  const keyOf = (w: Wallet) => Buffer.from(w.seed).toString('hex');
+
+  it('keeps the key only locked, and opens it again when the phone knows the person', async () => {
+    for (const atOnce of [true, false]) {
+      kept.clear();
+      guard.asked = [];
+      guard.atOnce = atOnce;
+      const app = await open();
+      const wallet = await app.newAccount();
+      expect(await app.canLock()).toBe(true);
+      expect(all()).toContain(keyOf(wallet));
+      await app.lockAccount();
+      // Once to make it, and once to see that it opens.
+      expect(guard.asked).toEqual(['make', 'open']);
+      expect([app.state.kept, app.state.wallet]).toEqual(['locked', wallet]);
+      expect(all()).not.toContain(keyOf(wallet));
+      const later = await open();
+      await later.findAccount();
+      expect(later.state).toMatchObject({ wallet: null, missing: 'locked' });
+      await later.unlockAccount();
+      expect(later.state).toMatchObject({ kept: 'locked', missing: undefined, wallet: { payAddress: wallet.payAddress } });
+      expect(all()).not.toContain(keyOf(wallet));
+      // Somebody else has picked up the open phone: they do not get it off.
+      const before = all();
+      guard.asked = [];
+      guard.says = () => false;
+      await expect(later.unlockForGood()).rejects.toEqual(problem('stillLocked'));
+      expect([all(), later.state.kept, guard.asked]).toEqual([before, 'locked', ['open']]);
+      guard.says = () => true;
+      // Taken off again, it is kept as before.
+      await later.unlockForGood();
+      expect([kept.get('seed-v1'), kept.has('locked-v1'), later.state.kept]).toEqual([`0x${keyOf(wallet)}`, false, 'browser']);
+      const last = await open();
+      await last.findAccount();
+      expect(last.state).toMatchObject({ kept: 'browser', wallet: { payAddress: wallet.payAddress } });
+    }
+  });
+
+  it('changes nothing when the phone does not confirm it, cannot do it, or the browser keeps nothing', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    const before = all();
+    const refuses = async (code: string) => {
+      await expect(app.lockAccount(), code).rejects.toEqual(problem(code));
+      expect([all(), app.state.kept, app.state.wallet]).toEqual([before, 'browser', wallet]);
+      guard.asked = [];
+    };
+    guard.says = () => false;
+    await refuses('notLocked');
+    // The passkey was made, and then the person pressed "Cancel".
+    guard.says = (n) => n === 1;
+    await refuses('notLocked');
+    guard.atOnce = false;
+    await refuses('notLocked');
+    guard.says = () => true;
+    guard.has = false;
+    await refuses('noLock');
+    Object.assign(guard, { has: true, atOnce: true });
+    const full = vi.fn(() => { throw new Error('QuotaExceededError'); });
+    const { setItem } = localStorage;
+    Object.assign(localStorage, { setItem: full });
+    await refuses('noStorage');
+    Object.assign(localStorage, { setItem });
+    // Another secret than the first time: then it would never open again.
+    const { get } = credentials;
+    credentials.get = async (q) => (guard.secrets.forEach((_, id) => guard.secrets.set(id, crypto.getRandomValues(new Uint8Array(32)))), get(q));
+    await refuses('noLock');
+    credentials.get = get;
+    vi.stubGlobal('PublicKeyCredential', undefined);
+    expect(await app.canLock()).toBe(false);
+  });
+
+  it('does not open without the person, with a passkey that is gone, or when something else lies there', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    await app.lockAccount();
+    const [locked] = JSON.parse(kept.get('locked-v1')!);
+    const again = async (change?: object) => {
+      if (change) kept.set('locked-v1', JSON.stringify([{ ...locked, ...change }]));
+      const next = await open();
+      await next.findAccount();
+      return next;
+    };
+    const closed = await again();
+    guard.says = () => false;
+    await expect(closed.unlockAccount()).rejects.toEqual(problem('notOpened'));
+    guard.says = () => true;
+    for (const [what, change] of Object.entries({ box: `0x${'ab'.repeat(48)}`, iv: `0x${'ab'.repeat(12)}`, salt: `0x${'ab'.repeat(32)}`, of: 'another account', id: `0x${'ab'.repeat(16)}` })) {
+      const next = await again({ [what]: change });
+      expect(next.state.missing, what).toBe('locked');
+      await expect(next.unlockAccount(), what).rejects.toEqual(problem('notOpened'));
+      expect(next.state.wallet, what).toBeNull();
+    }
+    // That is no lock of ours. Then there is simply no account here.
+    for (const odd of [{ v: 2 }, { box: 'x' }, { iv: 5 }, { of: undefined }]) expect((await again(odd)).state.missing, JSON.stringify(odd)).toBeUndefined();
+    // The 24 words open it all the same, and then no lock is left that nobody can open.
+    const last = await again({});
+    await last.openWallet(wallet.seed as Uint8Array<ArrayBuffer>);
+    expect([last.state.wallet?.payAddress, last.state.kept, kept.has('locked-v1')]).toEqual([wallet.payAddress, 'browser', false]);
+  });
+
+  type App = Awaited<ReturnType<typeof open>>;
+  const again = async (): Promise<App> => {
+    const app = await open();
+    await app.findAccount();
+    return app;
+  };
+  const wordsOf = (w: Wallet) => w.seed as Uint8Array<ArrayBuffer>;
+  /** The keys that can be had from what this browser keeps: those that lie open, and those that the phone opens for its owner. */
+  async function canBeHad(): Promise<{ lying: string[]; locked: string[] }> {
+    const { unlock, lockedOnes } = await import('../miniapp/src/lock.js');
+    const lying = [kept.get('seed-v1') ?? '', ...(JSON.parse(kept.get('seed-v1-before') ?? '[]') as string[])].filter(Boolean).map((x) => x.slice(2));
+    const { says, asked } = guard;
+    guard.says = () => true;
+    const locked = [];
+    for (const of of lockedOnes()) locked.push(Buffer.from(await unlock(of)).toString('hex'));
+    Object.assign(guard, { says, asked });
+    return { lying: lying.sort(), locked };
+  }
+
+  it('is there for every account by itself: whatever is done to one, the others stay as they are', async () => {
+    const app = await open();
+    const first = await app.newAccount();
+    await app.lockAccount();
+    // The next time somebody comes in with the words of another account, and locks that one as well.
+    const next = await again();
+    expect(next.lockedBeside()).toEqual([next.tail(first)]);
+    const second = await next.openWallet(newSeed());
+    expect([next.state.kept, next.lockedBeside()]).toEqual(['browser', [next.tail(first)]]);
+    const both = async () => ({ ...(await canBeHad()) });
+    const before = all();
+    for (const [what, how] of Object.entries({ 'not at all': () => false, 'not the second time': (n: number) => n === 1 })) {
+      guard.asked = [];
+      guard.says = how;
+      await expect(next.lockAccount(), what).rejects.toEqual(problem('notLocked'));
+      expect(all(), what).toBe(before);
+    }
+    guard.says = () => true;
+    const { setItem } = localStorage;
+    Object.assign(localStorage, { setItem: () => { throw new Error('QuotaExceededError'); } });
+    await expect(next.lockAccount()).rejects.toEqual(problem('noStorage'));
+    Object.assign(localStorage, { setItem });
+    expect(all()).toBe(before);
+    await next.lockAccount();
+    expect(await both()).toEqual({ lying: [], locked: [keyOf(second), keyOf(first)] });
+    // The one that was used last is the one that opens here. The other one is opened from the settings, and stays locked, too.
+    const later = await again();
+    expect(later.state.missing).toBe('locked');
+    await later.unlockAccount();
+    expect(later.state.wallet?.payAddress).toBe(second.payAddress);
+    await later.unlockAccount(later.tail(first));
+    expect(later.state).toMatchObject({ kept: 'locked', wallet: { payAddress: first.payAddress } });
+    expect([later.lockedBeside(), await both()]).toEqual([[later.tail(second)], { lying: [], locked: [keyOf(first), keyOf(second)] }]);
+    // The words of the one that is open change nothing. Those of the other one take its lock off, for they are typed when it does not open.
+    expect(await later.openWallet(wordsOf(first))).toBe(later.state.wallet);
+    expect(await both()).toEqual({ lying: [], locked: [keyOf(first), keyOf(second)] });
+    await later.openWallet(wordsOf(second));
+    expect(later.state).toMatchObject({ kept: 'browser', wallet: { payAddress: second.payAddress } });
+    expect(await both()).toEqual({ lying: [keyOf(second)], locked: [keyOf(first)] });
+    // From an open one to a locked one: the open one is put aside, or it would be the one that opens the next time.
+    await later.unlockAccount();
+    expect((await later.otherAccounts()).wallets.map((w) => w.payAddress)).toEqual([second.payAddress]);
+    expect((await again()).state).toMatchObject({ wallet: null, missing: 'locked' });
+    // Taken off this phone, it is gone, and only it.
+    await later.removeAccount(later.state.wallet!);
+    expect(await both()).toEqual({ lying: [keyOf(second)], locked: [] });
+    expect(later.state).toMatchObject({ wallet: null, missing: undefined });
+  });
+
+  it('is not put on a second time, and gives back an account that was only covered while a step went on', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    await app.lockAccount();
+    const before = all();
+    guard.asked = [];
+    // Had this gone wrong half-way, no key would be left: this one lies nowhere open.
+    guard.says = () => false;
+    await app.lockAccount();
+    expect([guard.asked, all(), app.state.kept]).toEqual([[], before, 'locked']);
+    guard.says = () => true;
+    app.job.start({ what: { kind: 'add', amount: { symbol: 'USDT', amount: 5 } }, practice: false, account: wallet.payAddress }, () => new Promise(() => undefined));
+    await vi.waitFor(() => expect(app.job.underWay()).toBe(true));
+    await app.unlockAccount();
+    expect([app.state.wallet === wallet, app.job.underWay(), guard.asked]).toEqual([true, true, ['open']]);
+  });
+
+  it('says that an account is locked here when the open one goes from the phone', async () => {
+    const app = await open();
+    const first = await app.newAccount();
+    await app.lockAccount();
+    const second = await app.secondAccount();
+    expect(app.lockedBeside()).toEqual([app.tail(first)]);
+    await app.removeAccount(second);
+    expect(app.state).toMatchObject({ wallet: null, missing: 'locked' });
+    await app.unlockAccount();
+    expect(app.state.wallet?.payAddress).toBe(first.payAddress);
+  });
+
+  it('does not take a lock that was cut off half-way for one, and leaves what it cannot read where it is', async () => {
+    const app = await open();
+    const wallet = await app.newAccount();
+    const later = { v: 2, of: 'made by a later version' };
+    kept.set('locked-v1', JSON.stringify([later]));
+    const { get } = credentials;
+    // The app is closed while the phone asks for the second time.
+    credentials.get = () => new Promise(() => undefined);
+    void app.lockAccount();
+    await vi.waitFor(() => expect(JSON.parse(kept.get('locked-v1')!)).toHaveLength(2));
+    credentials.get = get;
+    const next = await again();
+    expect(next.state).toMatchObject({ kept: 'browser', wallet: { payAddress: wallet.payAddress } });
+    expect(next.lockedBeside()).toEqual([]);
+    await next.lockAccount();
+    await next.unlockForGood();
+    expect(JSON.parse(kept.get('locked-v1')!)).toEqual([later]);
+  });
+
+  it('never loses a key, whatever is done in which order, and leaves none of a locked account lying open', async () => {
+    let seed = 20261227;
+    const any = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    const oneOf = <T>(list: readonly T[]): T => list[any(list.length)]!;
+    /** What should be: every account that was not taken off, and whether it is locked. */
+    const accounts = new Map<string, { wallet: Wallet; locked: boolean }>();
+    let app = await open();
+    const inUse = () => app.state.wallet && accounts.get(app.state.wallet.payAddress);
+    const add = (wallet: Wallet) => accounts.set(wallet.payAddress, { wallet, locked: false });
+    const others = (locked: boolean) => [...accounts.values()].filter((x) => x.locked === locked && x !== inUse());
+    const done: string[] = [];
+    const moves: Record<string, () => Promise<unknown> | undefined> = {
+      new: async () => add(await app.secondAccount()),
+      words: async () => {
+        const x = accounts.size && oneOf([...accounts.values()]);
+        if (!x) return;
+        const open = x === inUse();
+        await app.openWallet(wordsOf(x.wallet));
+        if (!open) x.locked = false;
+      },
+      lock: async () => {
+        const x = inUse();
+        guard.asked = [];
+        const [stops, full] = [any(4), any(5) === 0];
+        guard.says = (n) => n !== stops;
+        const { setItem } = localStorage;
+        if (full) Object.assign(localStorage, { setItem: () => { throw new Error('QuotaExceededError'); } });
+        if (x) await app.lockAccount().then(() => (x.locked = true), () => undefined);
+        Object.assign(localStorage, { setItem });
+        guard.says = () => true;
+      },
+      unlock: async () => {
+        const x = inUse();
+        if (x?.locked) await app.unlockForGood().then(() => (x.locked = false));
+      },
+      beside: async () => {
+        const [x] = others(true);
+        if (x) await app.unlockAccount(app.tail(x.wallet));
+      },
+      other: async () => {
+        const [x] = others(false);
+        if (x) await app.openWallet(wordsOf(x.wallet));
+      },
+      remove: async () => {
+        const x = inUse();
+        if (!x || accounts.size < 3) return;
+        await app.removeAccount(x.wallet);
+        accounts.delete(x.wallet.payAddress);
+      },
+      reopen: async () => {
+        const was = inUse();
+        app = await again();
+        if (!was) return;
+        // The one that was in use is the one that opens.
+        if (was.locked) {
+          expect(app.state, done.join(' ')).toMatchObject({ wallet: null, missing: 'locked' });
+          await app.unlockAccount();
+        }
+        expect(app.state.wallet?.payAddress, done.join(' ')).toBe(was.wallet.payAddress);
+      },
+    };
+    add(await app.newAccount());
+    for (let i = 0; i < 160; i++) {
+      const move = oneOf(Object.keys(moves));
+      done.push(move);
+      await moves[move]!();
+      const { lying, locked } = await canBeHad();
+      const should = [...accounts.values()];
+      const names = (yes: boolean) => should.filter((x) => x.locked === yes).map((x) => keyOf(x.wallet)).sort();
+      expect({ lying: [...new Set(lying)], locked: [...locked].sort() }, done.slice(-8).join(' ')).toEqual({ lying: names(false), locked: names(true) });
+      expect(app.state.kept === 'locked', done.slice(-8).join(' ')).toBe(!!inUse()?.locked && !!app.state.wallet);
+    }
+    expect(new Set(done).size).toBe(Object.keys(moves).length);
   });
 });

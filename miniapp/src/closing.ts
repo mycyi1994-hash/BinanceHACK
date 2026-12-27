@@ -122,7 +122,7 @@ function writeDown(j: Job): void {
   if (!end?.ok) return;
   const fee = j.fee === undefined || w.kind === 'add' ? undefined : { symbol: givenOf(w).symbol, amount: j.fee };
   const common = { of: j.account && tailOf(j.account), step: j.id, at: end.at, fee, ...(end.seconds && { seconds: end.seconds }) };
-  if (w.kind === 'add') return writeNote(end.hash, { kind: 'deposit', ...common });
+  if (w.kind === 'add') return writeNote(end.hash, { kind: 'deposit', ...common, ...(w.from && { from: w.from }) });
   const noted = { ...common, paid: givenOf(w).amount };
   if ('paid' in w) writeNote(end.hash, { kind: 'trade', ...noted });
   else writeNote(end.hash, { kind: w.to.kind === 'wallet' ? 'open' : 'hidden', ...noted, to: w.to.kind === 'wallet' ? w.to.address : w.to.payAddress });

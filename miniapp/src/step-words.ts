@@ -1,21 +1,28 @@
 // What a money step is called: while it goes on, when it is done, and when it came to nothing.
 import type { Leg } from '../../src/core/config';
 import { shortAddress } from '../../src/core/format';
+import { WRAPPED_SYMBOL } from '../../src/core/transfer';
 import type { Job, What } from './job';
 import { t } from './state';
 import { isTrouble } from './trouble';
-import { coin, label, leg, small } from './ui';
+import { coin, figure, label, leg, small } from './ui';
 
 const nameOf = (l: Leg) => label(coin(l.symbol));
+
+type Payment = Extract<What, { kind: 'send' }>;
+/** What the coin of a payment is called where it arrives. BNB that was sent as what it is inside AnomaPay is WBNB there, which is another coin to everybody. */
+export const sentAs = ({ sent, to }: Payment): string => (sent.symbol === WRAPPED_SYMBOL && to.kind === 'wallet' && !to.plain ? sent.symbol : nameOf(sent));
+/** The same with how much it is. */
+export const sentLeg = (w: Payment): string => `${figure(w.sent.amount, w.sent.symbol)} ${sentAs(w)}`;
 
 /** What is given in a step, and so also the coin its fee is paid in. */
 export const givenOf = (w: What): Leg => ('paid' in w ? w.paid : w.kind === 'send' ? w.sent : w.amount);
 
 /** "10 USDT → 0.0114 BNB": what is given, and what comes of it. */
 export const dealOf = (w: What): string => {
+  if (w.kind === 'send') return `${sentLeg(w)} → ${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}`;
   const given = leg(givenOf(w).amount, givenOf(w).symbol);
-  if ('paid' in w) return `${given} → ${leg(w.got.amount, w.got.symbol)}`;
-  return w.kind === 'send' ? `${given} → ${shortAddress(w.to.kind === 'wallet' ? w.to.address : w.to.payAddress)}` : given;
+  return 'paid' in w ? `${given} → ${leg(w.got.amount, w.got.symbol)}` : given;
 };
 
 /** "Buying PEPE" */
@@ -25,7 +32,7 @@ export function doingOf(w: What): string {
     case 'buy': return p.buying(nameOf(w.got));
     case 'sell': return p.selling(nameOf(w.paid));
     case 'add': return p.adding;
-    case 'send': return p.sending(nameOf(w.sent));
+    case 'send': return p.sending(sentAs(w));
   }
 }
 
@@ -37,12 +44,12 @@ export const mayRepeat = ({ order, accepted, end }: Job): boolean => !(order && 
 /** "PEPE was not bought" */
 export function failedOf(w: What, error?: unknown): string {
   const f = t().failed;
-  if (isUnclear(error)) return f.unclear(nameOf(givenOf(w)));
+  if (isUnclear(error)) return f.unclear(w.kind === 'send' ? sentAs(w) : nameOf(givenOf(w)));
   switch (w.kind) {
     case 'buy': return f.buy(nameOf(w.got));
     case 'sell': return f.sell(nameOf(w.paid));
     case 'add': return f.add;
-    case 'send': return f.send(nameOf(w.sent));
+    case 'send': return f.send(sentAs(w));
   }
 }
 
@@ -53,9 +60,9 @@ export function saidOf(w: What): string {
     case 'buy': return r.bought(nameOf(w.got));
     case 'sell': return r.sold(nameOf(w.paid));
     case 'add': return r.came(nameOf(w.amount));
-    case 'send': return r.went(nameOf(w.sent));
+    case 'send': return r.went(sentAs(w));
   }
 }
 
 /** The fee as people read it. Adding money costs nothing. */
-export const feeOf = (j: Pick<Job, 'what' | 'fee'>): string | undefined => (j.fee === undefined || j.what.kind === 'add' ? undefined : small(j.fee, givenOf(j.what).symbol));
+export const feeOf = ({ what: w, fee }: Pick<Job, 'what' | 'fee'>): string | undefined => (fee === undefined || w.kind === 'add' ? undefined : small(fee, givenOf(w).symbol, w.kind === 'send' ? sentAs(w) : undefined));

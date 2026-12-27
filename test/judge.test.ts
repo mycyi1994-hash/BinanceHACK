@@ -2,7 +2,8 @@
 // contracts are. Otherwise a wallet that makes a request which nobody would carry out passes every
 // check here, and fails with the first real money. So every rule is broken once, and has to be found.
 import {
-  type AppResource, type ResolvedIntent, type UserKeyring, ParametersDraftResolver, PayloadBuilder, SwapResolver, TransferBuilder, buildSwapCalls, getUserPublicKeysFromKeyring,
+  type AppResource, type ResolvedIntent, type UserKeyring, ParametersDraftResolver, PayloadBuilder, SwapResolver, TransferBuilder, appendGenericCallLeg, buildSwapCalls, buildUnwrapNativeCalls,
+  getUserPublicKeysFromKeyring,
 } from '@anomaorg/anoma-app-sdk';
 import type { Hex } from 'viem';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -12,11 +13,11 @@ import { HiddenRecords } from '../scripts/walk/records.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { type SwapQuote, toWire } from '../src/core/anomapay.js';
-import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
+import { SNAPSHOT, cashToken, chainOf, findToken, toUnits, tokenCalled } from '../src/core/config.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { asQuestion, signedBy } from '../src/core/request.js';
 import { swapRequestBuilder } from '../src/core/swap.js';
-import { transferRequestBuilder } from '../src/core/transfer.js';
+import { type Destination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
 const config = toChainConfig(chain);
@@ -34,11 +35,11 @@ const line = (p: Parameters<typeof toWire>[0]) => JSON.parse(JSON.stringify(toWi
 const look = (body: unknown) => faultIn(fromWire(body), chain, NOW);
 const other = (base64: string) => Buffer.from(Buffer.from(base64, 'base64').map((b, i) => (i === 7 ? b ^ 1 : b))).toString('base64');
 
-async function somebody(pieces = ['50']) {
+async function somebody(pieces = ['50'], coin = usdt) {
   const seed = newSeed();
   const keyring = keyringFromSeed(seed);
   const { client } = await TransferBuilder.init(chain.transferLogicVerifyingKey);
-  const token = usdt.address as Hex;
+  const token = coin.address as Hex;
   const resources = pieces.map((n): AppResource => ({ ...client.createTransferResource({ forwarderAddress: config.forwarderAddress, quantity: toUnits(n, 18), receiverPublicKeys: getUserPublicKeysFromKeyring(keyring), token }).encode(), chainId: 56, network: 'bsc', erc20TokenAddress: token, forwarder: config.forwarderAddress }));
   const own = keyring.authorityKeyPair.privateKey;
   return {
@@ -107,6 +108,32 @@ describe('what looks at every request', () => {
     expect(await look(await handmade(keyring, resources, { change: (all) => [...all.slice(0, -1), all[1]!, all.at(-1)!] }))).toBe('it does not add up');
     expect(await look(await handmade(keyring, resources, { change: (all) => [all[0]!, ...all] }))).toBe('the same record is in it twice');
     expect(await look(await handmade(keyring, resources, { program: chain.genericCallLogicVerifyingKey }))).toBe('a record of a coin belongs to another program');
+  });
+
+  it('takes a payment that arrives as BNB, and finds one that would lose some of it on the way', async () => {
+    const wbnb = tokenCalled(chain, 'WBNB')!;
+    const { keyring, resources, own } = await somebody(['0.5'], wbnb);
+    const pay = async (to: Destination, change = (all: ResolvedIntent[]) => all) => {
+      const draft = (await transferRequestBuilder({ chain, token: wbnb, amount: toUnits('0.2', 18), to, resources, keyring }))(toUnits('0.0001', 18)) as PayloadBuilder;
+      return line(signedBy(own, new PayloadBuilder({ intents: change((draft as unknown as { intents: ResolvedIntent[] }).intents) })));
+    };
+    const plain = { kind: 'wallet', address: ELSEWHERE, plain: true } as const;
+    expect(await look(await pay(plain))).toBeUndefined();
+    expect(await look(await pay({ kind: 'wallet', address: ELSEWHERE }))).toBeUndefined();
+    // Laid out for the contract that trades, and nobody tells it what to do with that.
+    expect(await look(await pay(plain, (all) => all.slice(0, -1)))).toBe('money is left with the contract that trades');
+    expect(await look(await pay(plain, (all) => [all.at(-1)!, ...all.slice(0, -1)]))).toBe('another amount is unwrapped than was laid out for it');
+    const other = (change: { amount?: bigint; to?: Hex; on?: bigint }) => pay(plain, (all) => {
+      const { consume } = appendGenericCallLeg({ intents: [] }, { chain: config, calls: [
+        ...buildUnwrapNativeCalls({ weth: wbnb.address as Hex, amount: change.amount ?? toUnits('0.2', 18), receiver: ELSEWHERE }).slice(0, 1),
+        { to: change.to ?? ELSEWHERE, value: change.on ?? toUnits('0.2', 18), data: '0x' },
+      ] }).intents[0] as { consume: never };
+      return [...all.slice(0, -1), { consume }];
+    });
+    expect(await look(await other({}))).toBeUndefined();
+    expect(await look(await other({ amount: toUnits('0.1', 18) }))).toBe('another amount is unwrapped than was laid out for it');
+    expect(await look(await other({ on: toUnits('0.1', 18) }))).toBe('what was unwrapped is not sent on as it is');
+    expect(await look(await other({ to: chain.genericCallForwarderAddress as Hex }))).toBe('what was unwrapped is not sent on as it is');
   });
 
   it('finds a deposit that the address has not signed, or for another amount', async () => {

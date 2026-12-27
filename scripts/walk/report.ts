@@ -40,10 +40,17 @@ const FACE = `function () {
   const of = (e, part) => { const s = getComputedStyle(e, part); return [s.backgroundColor, s.backgroundImage, s.color, s.opacity, s.transform, s.scale, s.translate, s.filter, s.boxShadow, s.textDecorationLine].join(); };
   return [this, ...this.querySelectorAll('*')].map((e) => of(e) + of(e, '::before') + of(e, '::after')).join('|');
 }`;
+/** One session for each window, and it stays: one that is closed takes with it what the browser plays for the others, such as a finger (see 'a lock on the account'). */
+const sessions = new WeakMap<object, Promise<any>>();
+const toolsOf = (p: any): Promise<any> => {
+  const session = sessions.get(p) ?? p.context().newCDPSession(p);
+  sessions.set(p, session);
+  return session;
+};
 /** Buttons that look the same under a finger as without one: whoever presses them does not know whether they have been heard. */
 async function mute(p: any): Promise<string[]> {
   if (!inChromium) return [];
-  const cdp = await p.context().newCDPSession(p);
+  const cdp = await toolsOf(p);
   await cdp.send('DOM.enable');
   await cdp.send('CSS.enable');
   const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
@@ -66,7 +73,6 @@ async function mute(p: any): Promise<string[]> {
     // The second look, see `measure`, has to press it once more.
     await ask('function () { this.pressed = false; }');
   }
-  await cdp.detach();
   return found;
 }
 /**

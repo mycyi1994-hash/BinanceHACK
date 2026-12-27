@@ -10,7 +10,7 @@ import { foundIn } from '../../../src/core/outside';
 import { toJoin } from '../../../src/core/practice';
 import { SHARED, cap } from '../../../src/core/shared-words';
 import { type Better, type Circumstances, type Found, type Link, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, lastTrade, nextOf, placesOf, reachOf } from '../../../src/core/trail';
-import { arrived } from '../arrivals';
+import { arrived, arrivedAt } from '../arrivals';
 import { type Look, lastLook, sourcesOf } from '../balance-now';
 import { ask } from '../bot';
 import { now } from '../clock';
@@ -20,7 +20,7 @@ import { log } from '../log';
 import { chart, twoPages } from '../marks';
 import { sheet } from '../nav';
 import { type PublicStep, inPublic, noteOf } from '../notes';
-import { addressOf } from '../pair';
+import { addressOf, cameFrom } from '../pair';
 import { type Balances, isUnsettled } from '../purse';
 import { state, t } from '../state';
 import { withBot } from '../telegram';
@@ -159,7 +159,10 @@ function countedSheet({ marks }: Findings, own: Step[]): void {
 /** The address a step names: the own one for a deposit, the other one for a payment. Undefined when this phone cannot tell. */
 function addressIn(s: Step): string | undefined {
   const n = noteOf(s.hash);
-  if (s.kind === 'in') return state.practice || n?.kind === 'deposit' ? shortAddress(addressOf(!!state.practice)) : undefined;
+  if (s.kind === 'in') {
+    const from = state.practice || n?.kind === 'deposit' ? cameFrom(!!state.practice, n?.from) : undefined;
+    return from && shortAddress(from);
+  }
   return n?.to && esc(shortAddress(n.to));
 }
 const onlyIf = (s: Step) => t().eye.onlyIf[s.kind === 'in' ? 'in' : 'out'];
@@ -240,7 +243,7 @@ export function eyePanel(l: Look, f: Findings): string {
   const shown = newestOf(found, f, last);
   const rows = shown.flatMap((s) => [trace(s, false, s === asked ? undefined : f.marks !== undefined ? verdict?.clues.get(s) : undefined), s === asked ? answer(verdict!, f, s) : '', s === last ? lookup(s, f) : '']);
   // What lies at the deposit address is in the open, with every bot.
-  if (!state.practice && arrived() > 0n) rows.unshift(line(flat('down'), w.atAddress(inRecord({ amount: numberOf(arrived(), cashToken(l.chain)), symbol: CASH_SYMBOL })), w.now, [open(shortAddress(addressOf(false)))]));
+  if (!state.practice && arrived() > 0n) rows.unshift(line(flat('down'), w.atAddress(inRecord({ amount: numberOf(arrived(), cashToken(l.chain)), symbol: CASH_SYMBOL })), w.now, [open(shortAddress(arrivedAt() ?? addressOf(false)))]));
   return `${part(w.record, w.amounts)}${state.practice && found.length ? `<p class="said">${w.findPractice}</p>` : ''}
     ${rows.length ? group([...rows, moreOf(found, shown)]) : `<div class="card">${past.length ? w.findHidden : l.bal.synced ? w.findNothing : sentences(t().home.syncing)}</div>`}
     ${helpers()}`;
@@ -457,7 +460,7 @@ export async function countOthers(l: Look, f: Findings, changed: () => void): Pr
 
 /** Whether the own deposit address stands in the public record of that trade. Fails when nobody could say. */
 async function isIn(hash: string): Promise<boolean> {
-  if (!botLooks()) return foundIn(hash, [addressOf(false)]);
+  if (!botLooks()) return foundIn(hash, state.wallet!.depositAddresses);
   const looked = await ask<{ hash: string; found: boolean }>('/api/record', {});
   // The bot learns of a trade a moment after this phone.
   if (looked.hash !== hash) throw new Error('the bot looked at an older trade');

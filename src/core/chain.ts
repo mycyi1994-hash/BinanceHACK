@@ -93,6 +93,17 @@ export async function balancesAt(owners: Hex[], token: Hex, isNews: (at: number)
   throw trouble;
 }
 
+/** Whether this address has ever been used, as far as that still shows: in what lies there, or in what it has sent. */
+export async function isUsed(address: Hex, token: Hex): Promise<boolean> {
+  const client = anyNode();
+  const [sent, bnb, units] = await Promise.all([
+    getTransactionCount(client, { address }),
+    getBalance(client, { address }),
+    readContract(client, { address: token, abi: erc20Abi, functionName: 'balanceOf', args: [address] }),
+  ]);
+  return sent > 0 || bnb > 0n || units > 0n;
+}
+
 /** Waits until a transaction stands on the chain, for a minute at most. A question that fails is asked again. */
 export async function mined(hash: Hex): Promise<'success' | 'reverted'> {
   const client = anyNode();

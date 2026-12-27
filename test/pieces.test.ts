@@ -33,6 +33,7 @@ describe('choosing pieces', () => {
     expect(chain.settings?.maxResources).toBe(50);
     expect(mostPieces(chain, 'trade')).toBe(44);
     expect(mostPieces(chain, 'payment')).toBe(47);
+    expect(mostPieces(chain, 'unwrapping')).toBe(46);
     expect(mostPieces({ ...chain, settings: undefined }, 'trade')).toBe(44);
   });
 

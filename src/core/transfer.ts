@@ -10,6 +10,8 @@ import {
   ParametersDraftResolver,
   PayloadBuilder,
   TransferBuilder,
+  appendGenericCallLeg,
+  buildUnwrapNativeCalls,
   decodePayAddress,
   getUserPublicKeysFromKeyring,
   isValidPayAddress,
@@ -22,7 +24,11 @@ import { inOnePiece } from './format.js';
 import { choosePieces, mostPieces } from './pieces.js';
 import type { Draft } from './request.js';
 
-export type Destination = { kind: 'anomapay'; payAddress: string } | { kind: 'wallet'; address: Hex };
+/** `plain`: what arrives there is BNB itself, and not the wrapped kind that lies in the hidden account. */
+export type Destination = { kind: 'anomapay'; payAddress: string } | { kind: 'wallet'; address: Hex; plain?: true };
+
+/** The one coin here that is a wrapping: https://bscscan.com/token/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c. Its contract gives out one BNB for each. */
+export const WRAPPED_SYMBOL = 'WBNB';
 
 /** Reads what the user pasted: an AnomaPay address, an ordinary 0x address, or neither. */
 export function parseDestination(text: string): Destination | null {
@@ -61,6 +67,11 @@ export function isDeadEnd(address: string, chain: ChainSettings): boolean {
   return [...NOBODY, PERMIT2, ...contracts].some((x) => x.toLowerCase() === address.toLowerCase());
 }
 
+/** Whether the coin has to be unwrapped on its way there. */
+export const unwraps = (to: Destination, token: TokenInfo): boolean => to.kind === 'wallet' && to.plain === true && token.symbol === WRAPPED_SYMBOL;
+/** What a request for this payment is made of, as far as its size goes, see `mostPieces`. */
+export const kindOf = (to: Destination, token: TokenInfo): 'payment' | 'unwrapping' => (unwraps(to, token) ? 'unwrapping' : 'payment');
+
 /** Like the swap builder: returns a function that builds the request for a given fee, not yet signed. */
 export async function transferRequestBuilder(o: {
   chain: ChainSettings;
@@ -75,16 +86,19 @@ export async function transferRequestBuilder(o: {
   const config = toChainConfig(o.chain);
   const token = { ...o.token, address: o.token.address as Hex, network: o.chain.chain, swapProviders: o.token.swapProviders as never };
   const builder = await TransferBuilder.init(o.chain.transferLogicVerifyingKey);
+  // To arrive as BNB, the wrapped coin goes to the contract that carries out trades. In the same transaction that one unwraps it, and sends on what comes out.
+  const calls = o.to.kind === 'wallet' && unwraps(o.to, o.token) ? buildUnwrapNativeCalls({ weth: token.address, amount: o.amount, receiver: o.to.address }) : undefined;
   const receiver: Receiver =
-    o.to.kind === 'wallet'
-      ? { type: 'EvmAddress', address: o.to.address, quantity: o.amount, token }
-      : { type: 'AnomaAddress', userPublicKeys: decodePayAddress(o.to.payAddress), quantity: o.amount, token };
+    o.to.kind === 'anomapay'
+      ? { type: 'AnomaAddress', userPublicKeys: decodePayAddress(o.to.payAddress), quantity: o.amount, token }
+      : { type: 'EvmAddress', address: calls ? config.genericCallForwarderAddress : o.to.address, quantity: o.amount, token };
 
-  const most = mostPieces(o.chain, 'payment');
+  const most = mostPieces(o.chain, kindOf(o.to, o.token));
   return (fee) => {
     const resolver = new ParametersDraftResolver(builder, getUserPublicKeysFromKeyring(o.keyring), o.keyring.nullifierKeyPair.nk, config);
     resolver.addReceiver(receiver);
     resolver.addReceiver({ type: 'AnomaAddress', userPublicKeys: config.feePublicKeys, quantity: fee, token });
-    return new PayloadBuilder(resolver.build(choosePieces(o.resources, o.amount + fee, most)));
+    const parts = resolver.build(choosePieces(o.resources, o.amount + fee, most));
+    return new PayloadBuilder(calls ? appendGenericCallLeg(parts, { chain: config, calls }) : parts);
   };
 }

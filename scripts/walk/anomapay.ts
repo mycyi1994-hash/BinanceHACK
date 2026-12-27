@@ -52,6 +52,8 @@ export interface AnomaPayWorld {
   perRecord: number;
   /** It names its fee only for a request that the account has signed. */
   insists: boolean;
+  /** It does not carry out a payment that unwraps BNB on its way. */
+  noUnwrapping?: boolean;
   /** It takes a second request that uses up the same record as an open one, and only finds out later that no more than one of them can go through. */
   trusting?: boolean;
   /** What it says about its coins and contracts. */
@@ -63,6 +65,8 @@ export interface AnomaPayWorld {
   submitted: Request[];
   /** What lies at the ordinary deposit address, and how much of it AnomaPay may take: a deposit comes from there. */
   deposit: { token: bigint; allowance: bigint };
+  /** Which of the addresses of a phone that is. If it is not said, it is the one that a phone asks about. */
+  depositAt?: string;
   offers: Offer[];
   /** `usable`: questions about the fee that it could have carried out as they were. */
   asked: { quotes: number; fees: number; durations: number; usable: number };
@@ -111,16 +115,19 @@ async function wrongWith(world: AnomaPayWorld, body: any): Promise<{ error: stri
   const wrong = (await faultIn(request, chainNamedBy(world), world.now())) ?? world.records.wrongWith(body, world.trusting ? [] : world.submitted.filter((r) => !r.end));
   if (wrong) return { error: wrong };
   const [first] = body.resources;
-  if (first.consumed?.witnessData?.TokenTransferEphemeralWrap) {
+  const from: string | undefined = first.consumed?.witnessData?.TokenTransferEphemeralWrap?.senderWalletAddress;
+  if (from) {
+    if (world.depositAt && from.toLowerCase() !== world.depositAt.toLowerCase()) return { error: 'the money lies at another address' };
     const amount = BigInt(first.consumed.resource.quantity);
     // Whoever puts money in pays nothing for it.
     return amount > world.deposit.token || amount > world.deposit.allowance ? { error: 'the deposit address does not hold this much, or has not set it free' } : undefined;
   }
   // It takes a fee that is up to a twentieth too small.
   const fee = paidIn(body);
-  if (!fee || fee.amount * 100n < feeOf(world, body, tokenAt(fee.token)) * 95n) return { error: `the fee is too small: ${fee?.amount}` };
+  if (world.fee > 0 && (!fee || fee.amount * 100n < feeOf(world, body, tokenAt(fee.token)) * 95n)) return { error: `the fee is too small: ${fee?.amount}` };
   const trade = body.resources.find((r: any) => r.consumed?.witnessData?.GenericCallEphemeral);
-  if (!trade) return undefined;
+  // Two calls: BNB is unwrapped on its way out. Nobody has to name a price for that.
+  if (!trade || trade.consumed.witnessData.GenericCallEphemeral.calls.length === 2) return undefined;
   const called = trade.consumed.witnessData.GenericCallEphemeral.calls.map((c: any) => `0x${Buffer.from(c.data, 'base64').toString('hex')}`);
   const offer = world.offers.find((o) => called.includes(o.number));
   if (!offer) return { error: 'nobody has named this price' };
@@ -152,6 +159,8 @@ export async function anomaPaySays(world: AnomaPayWorld, { method, url, key, bod
   if (url.pathname === '/transactions/bsc/estimate-fee') {
     world.asked.fees++;
     const { feeToken, transaction } = JSON.parse(body);
+    const calls = transaction.resources.flatMap((r: any) => r.consumed?.witnessData?.GenericCallEphemeral?.calls ?? []);
+    if (world.noUnwrapping && calls.some((c: any) => Buffer.from(c.data, 'base64').toString('hex').startsWith('2e1a7d4d'))) return refuses('this call is not supported', 400);
     const usable = judge(fromWire(transaction)) === 'passes';
     if (usable) world.asked.usable++;
     else if (world.insists) return says({ error: 'the owner has not signed this' }, 400);

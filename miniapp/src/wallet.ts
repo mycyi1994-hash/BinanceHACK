@@ -8,7 +8,7 @@ import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account';
 import { type SwapQuote, type TransactionResult, AnomaPayBackend, AnomaPayIndexer, ApiError, PendingError } from '../../src/core/anomapay';
 import { type Extent, type MarksOf, type Opened, balancesOf, halfWritten, loadAccount, recordId, weigh } from '../../src/core/balance';
-import { type DepositState, approvePermit2, depositState } from '../../src/core/chain';
+import { type DepositState, approvePermit2, balancesAt, depositState, isUsed } from '../../src/core/chain';
 import { type ChainSettings, type TokenInfo, numberOf, tokenCalled } from '../../src/core/config';
 import { depositRequest } from '../../src/core/deposit';
 import { costsOf } from '../../src/core/history';
@@ -17,7 +17,7 @@ import { pause } from '../../src/core/patience';
 import { mostPieces, reachOf } from '../../src/core/pieces';
 import { type Draft, asQuestion, settleFee, signedBy } from '../../src/core/request';
 import { bestQuote, swapRequestBuilder } from '../../src/core/swap';
-import { type Destination, isDeadEnd, transferRequestBuilder } from '../../src/core/transfer';
+import { type Destination, isDeadEnd, kindOf, transferRequestBuilder } from '../../src/core/transfer';
 import { AnomaSettings } from './anoma-settings';
 import { ago, now, sureOfTime } from './clock';
 import { fit } from './fit';
@@ -42,14 +42,26 @@ const NEW_MS = 60_000;
 /** What stands in the browser under a name of ours may still be anything. */
 function extentIn(kept: unknown): Extent | undefined {
   const x = kept as Extent | null;
-  return Number.isInteger(x?.made) && Number.isInteger(x?.used) && ['number', 'undefined'].includes(typeof x?.lessSince) && (x!.less === undefined || Array.isArray(x!.less)) ? x! : undefined;
+  return Number.isInteger(x?.made) && Number.isInteger(x?.used) && ['number', 'undefined'].includes(typeof x?.lessSince) && ['string', 'undefined'].includes(typeof x?.names) && (x!.less === undefined || Array.isArray(x!.less)) ? x! : undefined;
+}
+
+/** More deposit addresses than this nobody needs, and each of them is looked after for ever. */
+const MOST_ADDRESSES = 20;
+/** How many there are, and which one is in use. What stands in the browser may still be anything. */
+function addressesIn(kept: unknown): [many: number, inUse: number] {
+  const [many, no] = Array.isArray(kept) ? (kept as unknown[]) : [];
+  return Number.isInteger(many) && Number.isInteger(no) && (no as number) >= 0 && (no as number) < (many as number) && (many as number) <= MOST_ADDRESSES ? [many as number, no as number] : [1, 0];
 }
 
 export class Wallet implements Purse {
   readonly practice = false;
   readonly keyring: UserKeyring;
-  readonly depositAccount: PrivateKeyAccount;
   readonly payAddress: string;
+  /** The deposit addresses there are so far on this phone, the first one first, and which of them is in use. */
+  private deposits: PrivateKeyAccount[];
+  private inUse: number;
+  /** Under this name stand both of these numbers. */
+  private addresses: string;
   private backend = new AnomaPayBackend(undefined, loggedFetch);
   private indexer = new AnomaPayIndexer(undefined, loggedFetch);
   readonly settings = new AnomaSettings(this.backend);
@@ -69,10 +81,70 @@ export class Wallet implements Purse {
 
   constructor(readonly seed: Uint8Array<ArrayBuffer>) {
     this.keyring = keyringFromSeed(seed);
-    this.depositAccount = depositAccountFromSeed(seed);
     this.payAddress = payAddressOf(this.keyring);
+    this.addresses = ofAccount('addresses', this.payAddress);
+    const [many, inUse] = addressesIn(memory.read(this.addresses));
+    this.deposits = Array.from({ length: many }, (_, no) => depositAccountFromSeed(seed, no));
+    this.inUse = inUse;
     this.inFlight = new InFlight(this.payAddress);
     this.seen = ofAccount('seen', this.payAddress);
+  }
+
+  /** Where money is sent to before it moves into the hidden account. */
+  get depositAccount(): PrivateKeyAccount {
+    return this.deposits[this.inUse]!;
+  }
+  /** Its number, see `depositKeyFromSeed`. */
+  get depositNo(): number {
+    return this.inUse;
+  }
+  /** All of them, the first one first. */
+  get depositAddresses(): Hex[] {
+    return this.deposits.map((x) => x.address);
+  }
+  /** Whether this is one of the account's own, whichever is in use. */
+  owns(address: string): boolean {
+    return this.depositAddresses.some((x) => x.toLowerCase() === address.toLowerCase());
+  }
+  /** Knows as many of them from now on. Another window may have made more since this one was opened. */
+  private grow(many = 1): void {
+    const [there] = addressesIn(memory.read(this.addresses));
+    while (this.deposits.length < Math.max(there, many)) this.deposits.push(depositAccountFromSeed(this.seed, this.deposits.length));
+  }
+  /**
+   * Takes this deposit address into use. What is sent to the others is not lost: they stay here, and with the same 24
+   * words they come in the same order on any other phone.
+   */
+  useAddress(no: number): void {
+    if (no >= MOST_ADDRESSES) throw new Trouble({ code: 'manyAddresses' });
+    this.grow(no + 1);
+    if (!memory.write(this.addresses, [this.deposits.length, no])) throw new Trouble({ code: 'noStorage' });
+    this.inUse = no;
+  }
+  /** From this number on the first one that was never used. Another phone with the same 24 words may have made some. */
+  private async unused(from: number, token: TokenInfo): Promise<number> {
+    let no = from;
+    while (no < MOST_ADDRESSES && (await isUsed(depositAccountFromSeed(this.seed, no).address, token.address as Hex))) no++;
+    return no;
+  }
+  /** Takes the next new one into use: nothing that ever happened here can be found through it. */
+  async newAddress(token: TokenInfo): Promise<void> {
+    this.grow();
+    this.useAddress(await this.unused(this.deposits.length, token));
+  }
+  /**
+   * With an account that came in by its 24 words nobody knows yet how many there are. They are looked for once, and the
+   * latest is in use then, as it was on the other phone. True: it is another one than was taken for it so far. Without an
+   * answer it is asked again the next time: nothing else waits for it.
+   */
+  async findAddresses(token: TokenInfo): Promise<boolean> {
+    const known = () => memory.read(this.addresses) !== null;
+    if (known()) return false;
+    const next = await this.unused(1, token).catch((e: unknown) => void log(`other deposit addresses not looked for: ${String(e)}`));
+    // In the meantime somebody may have chosen one here.
+    if (next === undefined || known()) return false;
+    this.useAddress(next - 1);
+    return next > 1;
   }
 
   /** How much of it this phone has read so far. Nothing, if it never has. */
@@ -82,12 +154,14 @@ export class Wallet implements Purse {
   /** Its key was made a moment ago, so nothing can have happened in it yet. */
   isNew(): this {
     memory.write(this.seen, { made: 0, used: 0 } satisfies Extent);
+    memory.write(this.addresses, [1, 0]);
     return this;
   }
 
-  /** What the bot server may know: the two addresses and the view-only keys. */
+  /** What the bot server may know: the addresses and the view-only keys. */
   forServer() {
-    return { payAddress: this.payAddress, depositAddress: this.depositAccount.address, viewKeys: viewKeysOf(this.keyring) };
+    const older = this.depositAddresses.filter((_, no) => no !== this.inUse);
+    return { payAddress: this.payAddress, depositAddress: this.depositAccount.address, ...(older.length && { older }), viewKeys: viewKeysOf(this.keyring) };
   }
 
   chain(): Promise<ChainSettings> {
@@ -125,7 +199,7 @@ export class Wallet implements Purse {
     const before = this.extent;
     const handed = this.inFlight.requests();
     const settings = this.settings.forLooking();
-    // Whom AnomaPay has never answered yet, it may be turning away: then nothing else of it is asked.
+    // Where AnomaPay has never answered yet, its word is waited for, but not for long: a region that it turns away hears so, and then nothing else of it is asked.
     const marksOf: MarksOf = async (hash) => this.marksOf(await settings)(hash);
     const found = await loadAccount(this.indexer, { ...v, payAddress: this.payAddress }, this.likely ? settings : await settings, { handed, opened: this.opened, marksOf, now });
     const chain = await settings;
@@ -178,9 +252,19 @@ export class Wallet implements Purse {
     return left;
   }
 
-  /** What is waiting in the ordinary deposit address. Public chain data, no AnomaPay involved. */
-  async waiting(token: TokenInfo): Promise<DepositState> {
-    return depositState(this.depositAccount.address, token.address as Hex);
+  /** What is waiting at a deposit address. Public chain data, no AnomaPay involved. */
+  async waiting(token: TokenInfo, no = this.inUse): Promise<DepositState> {
+    return depositState(this.depositAddresses[no]!, token.address as Hex);
+  }
+  /**
+   * Where money is waiting, more of it than dust: at the address in use, or else at one from before, which an exchange may
+   * still have saved. With more than one they are asked about together.
+   */
+  async moneyAt(token: TokenInfo, isDust: (units: bigint) => boolean): Promise<{ no: number; units: bigint } | undefined> {
+    const all = this.depositAddresses;
+    const lying = all.length === 1 ? [(await this.waiting(token)).tokenBalance] : (await balancesAt(all, token.address as Hex)).balances;
+    const no = [this.inUse, ...all.keys()].find((x) => !isDust(lying[x] ?? 0n));
+    return no === undefined ? undefined : { no, units: lying[no]! };
   }
 
   /** The one place where the account's own key signs. */
@@ -282,17 +366,18 @@ export class Wallet implements Purse {
     return { txHash: result.transactionHash };
   }
 
-  /** Moves tokens from the deposit address into the hidden account. */
-  async deposit(token: TokenInfo, amount: bigint, step: Progress, options: SendOptions = {}): Promise<Done> {
+  /** Moves tokens from a deposit address into the hidden account. */
+  async deposit(token: TokenInfo, amount: bigint, step: Progress, options: SendOptions = {}, no = this.inUse): Promise<Done> {
+    const from = this.deposits[no]!;
     const chain = await this.settings.forMoney();
     await this.register();
     step('checking');
-    const state = await this.waiting(token);
+    const state = await this.waiting(token, no);
     if (state.tokenBalance < amount) throw new Trouble({ code: 'depositShort' });
     if (state.allowance < amount) {
       if (state.gasBalance < state.approvalCost) throw new Trouble({ code: 'noGas' });
       step('allowing');
-      const approval = await approvePermit2(this.depositAccount, token.address as Hex);
+      const approval = await approvePermit2(from, token.address as Hex);
       log(`approval tx: ${approval}`);
       // The official app goes on only once AnomaPay's own node has seen the approval. Same here,
       // but without getting stuck: a public node has already confirmed it.
@@ -303,7 +388,7 @@ export class Wallet implements Purse {
     }
     step('signing');
     await sureOfTime();
-    const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from: this.depositAccount, now: now() });
+    const { parameters } = await depositRequest({ chain, token, amount, keyring: this.keyring, from, now: now() });
     return this.send(chain, parameters, step, options);
   }
 
@@ -355,7 +440,7 @@ export class Wallet implements Purse {
 
   /** Refuses addresses that money must not go to: one's own, which only burns a fee, and those that never give it back. */
   private fits(to: Destination, chain: ChainSettings): void {
-    const own = to.kind === 'anomapay' ? to.payAddress === this.payAddress : to.address.toLowerCase() === this.depositAccount.address.toLowerCase();
+    const own = to.kind === 'anomapay' ? to.payAddress === this.payAddress : this.owns(to.address);
     if (own) throw new Trouble({ code: 'ownAddress' });
     if (to.kind === 'wallet' && isDeadEnd(to.address, chain)) throw new Trouble({ code: 'deadEnd' });
   }
@@ -370,7 +455,7 @@ export class Wallet implements Purse {
     this.fits(to, chain);
     const with_ = (from: Balances) => {
       const resources = getResourcesForToken(token.address as Hex, from.unspent);
-      return fit({ token, wanted, bal: from, most: mostPieces(chain, 'payment'), lastFees: this.lastFees }, async (amount, withFee) => {
+      return fit({ token, wanted, bal: from, most: mostPieces(chain, kindOf(to, token)), lastFees: this.lastFees }, async (amount, withFee) => {
         const build = await transferRequestBuilder({ chain, token, amount, to, resources, keyring: this.keyring });
         return { fee: await this.feeFor(chain, token, build(withFee)), early: this.signsFirst };
       });

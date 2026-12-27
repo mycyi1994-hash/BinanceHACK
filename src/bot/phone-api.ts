@@ -11,7 +11,7 @@ import { SAID } from '../core/stages.js';
 import { Codes } from './codes.js';
 import type { Engine } from './engine.js';
 import type { StepWord } from './phone-news.js';
-import type { Records, UserRecord } from './records.js';
+import { type Records, type UserRecord, addressesOf } from './records.js';
 import type { Reply } from './reply.js';
 
 type Answer = [status: number, data: unknown];
@@ -96,21 +96,25 @@ function wordOf(b: Record<string, unknown>): StepWord | undefined {
   return { state, id, hash, ago: Math.min(amountOf(b.ago) ?? 0, OLDEST_STEP_MS), paid, got, leaves: paid && leaves, open: typeof b.open === 'boolean' ? b.open : undefined };
 }
 
+/** More deposit addresses than the phone ever makes for an account, see MOST_ADDRESSES in wallet.ts. */
+const MOST_OLDER = 20;
 /**
- * The account a phone wants looked after: two addresses and the view-only keys. The signing key is
+ * The account a phone wants looked after: its addresses and the view-only keys. The signing key is
  * never asked for. Whoever brings an account has to hold its keys, so nobody can report somebody
  * else's with a deposit address of their own.
  */
-function accountOf(b: Record<string, unknown>): { payAddress: string; depositAddress: string; viewKeys: ViewKeys } | undefined {
+function accountOf(b: Record<string, unknown>): { payAddress: string; depositAddress: string; older?: readonly string[]; viewKeys: ViewKeys } | undefined {
   const keys = objectOf(b.viewKeys);
   const key = (name: keyof ViewKeys, bytes: number): Hex => {
     const value = keys[name];
     return typeof value === 'string' && HEX(bytes).test(value) ? (value as Hex) : '0x';
   };
   const viewKeys: ViewKeys = { encryptionPrivateKey: key('encryptionPrivateKey', 32), nullifierKey: key('nullifierKey', 32), discoveryPrivateKey: key('discoveryPrivateKey', 32), discoveryPublicKey: key('discoveryPublicKey', 33) };
-  const { payAddress, depositAddress } = b;
-  if (typeof payAddress !== 'string' || !isValidPayAddress(payAddress) || typeof depositAddress !== 'string' || !ADDRESS.test(depositAddress)) return undefined;
-  return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, viewKeys } : undefined;
+  const { payAddress, depositAddress, older = [] } = b;
+  const isAddress = (x: unknown): x is string => typeof x === 'string' && ADDRESS.test(x);
+  if (typeof payAddress !== 'string' || !isValidPayAddress(payAddress) || !isAddress(depositAddress)) return undefined;
+  if (!Array.isArray(older) || older.length > MOST_OLDER || !older.every(isAddress)) return undefined;
+  return viewKeysFit(payAddress, viewKeys) ? { payAddress, depositAddress, ...(older.length && { older }), viewKeys } : undefined;
 }
 
 export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, payGas }: PhoneApiOptions): Record<string, (q: PhoneRequest) => Answer | Promise<Answer>> {
@@ -260,6 +264,14 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
       return me(userId);
     },
 
+    // "Do not watch it", said on the phone of an account that was never given to the bot. Nothing of that account comes along,
+    // and of somebody who is not known here it is not kept.
+    'POST /api/apart': ({ userId }) => {
+      if (mode === 'practice') return [409, { error: 'practice-only' }];
+      engine.stayApart(userId);
+      return me(userId);
+    },
+
     // A trade, a payment or a deposit made on the phone's own screens: it is on its way, or it has
     // ended. Without a word it only means: look at the account again.
     'POST /api/sync': (q) => {
@@ -281,9 +293,13 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, p
     },
 
     // Pressed under the words that this payment stands in public. The bot never makes one by itself.
-    'POST /api/gas': async ({ userId }) => {
+    'POST /api/gas': async ({ userId, body }) => {
       const u = store.user(userId);
-      return [200, { ok: !!payGas && engine.hasAccount(u) && (await payGas(userId, u.account!.depositAddress as Hex)) }];
+      if (!payGas || !engine.hasAccount(u)) return [200, { ok: false }];
+      // The one that the money lies at, if it is one of theirs. An older app names none.
+      const own = addressesOf(u.account!);
+      const to = body.address === undefined ? own[0] : own.find((x) => x === body.address);
+      return [200, { ok: !!to && (await payGas(userId, to as Hex)) }];
     },
 
     'POST /api/offer': async ({ userId, body }) => {

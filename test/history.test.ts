@@ -69,6 +69,8 @@ describe('the past of an account, from its own records', () => {
 
   it('says nothing about records that were only put together, and keeps a missing time from winning', () => {
     expect(historyOf([record('USDT', 0.1, 1, 3), record('USDT', 0.2, 2, 3), record('USDT', 0.30000000000000004, 3)]).map((s) => s.kind)).toEqual(['in', 'in']);
+    // A trade is one, however little of a large record it took.
+    expect(historyOf([record('USDT', 50_000, 1, 3), record('USDT', 49_999.99999, 3), record('PEPE', 2.5, 3)]).map((s) => [s.kind, s.paid?.symbol, s.paid && Number(s.paid.amount.toPrecision(3))])).toEqual([['in', undefined, undefined], ['trade', 'USDT', 0.00001]]);
     const [step] = historyOf([record('USDT', 5, 7), { symbol: 'PEPE', amount: 9, made: tx(1), spent: { hash: tx(7).hash, at: 0 } }]).slice(-1);
     expect(step).toMatchObject({ kind: 'trade', at: at(7) });
   });
@@ -169,7 +171,7 @@ describe('reading an account with its view-only keys', () => {
 
     const account = await loadAccount(indexer, { ...viewKeysOf(keyring), payAddress: payAddressOf(keyring) }, chain);
     const { unspent, steps } = account;
-    expect(weigh(account, undefined, 0)).toEqual({ extent: { made: 3, used: 1 }, whole: true });
+    expect(weigh(account, undefined, 0)).toMatchObject({ extent: { made: 3, used: 1 }, whole: true });
     // What does not open, and what lies on another network, is not asked about.
     expect(asked).toEqual([came, change, bought].map((r) => r.tag));
     expect(asked[0]).toMatch(/^[0-9a-f]{64}$/);
@@ -294,7 +296,7 @@ describe('money that somebody has only invented', () => {
       const account = await loadAccount(indexer, keys, chain, { opened, marksOf });
       expect([has(account), account.steps.length, account.invented, account.unproven], time).toEqual([USDT(10), 1, [{ symbol: 'USDT', amount: 500 }], false]);
       // Nobody has used it up, so nothing seems to be missing in the next reading.
-      expect(weigh(account, undefined, 0).extent, time).toEqual({ made: 2, used: 0 });
+      expect(weigh(account, undefined, 0).extent, time).toMatchObject({ made: 2, used: 0 });
     }
     // What the chain has said once holds.
     expect(asked.sort()).toEqual([real.transactionHash, invented.transactionHash].sort());
@@ -798,6 +800,28 @@ describe('a reading that shows less than one before it', () => {
     for (const [made, used] of [[4, 2], [0, 0], [5, 1], [5, 0], [7, 1]]) expect(through([[5, 2], [made, used], [5, 2], [6, 2]]), `${made} ${used}`).toEqual([true, false, true, true]);
   });
 
+  it('is not believed either when an old record is gone in the same moment in which a new one comes, for there are as many as before', () => {
+    /** An account with these records. One with a + is used up. */
+    const holding = (...names: string[]) => {
+      const records = names.map((x) => ({ nonce: x.replace('+', ''), randSeed: 'x', ...(x.endsWith('+') && { spent: { hash: 'h' } }) }));
+      return { records, unspent: records.filter((r) => !('spent' in r)), invented: [] } as unknown as Parameters<typeof weigh>[0];
+    };
+    const { extent: first, whole } = weigh(holding('a+', 'b', 'c'), undefined, HOUR);
+    expect([whole, first.made, first.used]).toEqual([true, 3, 1]);
+    const next = (...names: string[]) => weigh(holding(...names), first, 2 * HOUR).whole;
+    // The same, in whatever order, one that has been used up since, and a new one.
+    for (const more of [['c', 'a+', 'b'], ['a+', 'b+', 'c'], ['a+', 'b', 'c', 'd'], ['a+', 'b+', 'c+', 'd']]) expect(next(...more), more.join()).toBe(true);
+    // One is missing, and another has come. Or what was used up long ago looks like money again, while something else was used up.
+    for (const less of [['a+', 'b', 'd'], ['b+', 'c', 'd'], ['a', 'b+', 'c'], ['a', 'b', 'c+', 'd']]) expect(next(...less), less.join()).toBe(false);
+    // What was known stays known until all of it is back, or a day has gone by.
+    const lost = weigh(holding('a+', 'b', 'd'), first, 2 * HOUR);
+    expect(lost.extent).toEqual({ ...first, less: [3, 1], lessSince: 2 * HOUR });
+    expect(weigh(holding('a+', 'b', 'c', 'd'), lost.extent, 3 * HOUR).whole).toBe(true);
+    expect(weigh(holding('a+', 'b', 'd'), lost.extent, 27 * HOUR)).toMatchObject({ whole: true, extent: { made: 3, used: 1 } });
+    // Of what was read before there were names, only the numbers count.
+    expect(weigh(holding('a+', 'b', 'd'), { made: 3, used: 1 }, 2 * HOUR).whole).toBe(true);
+  });
+
   it('is believed once it has lasted for a day, and only then', () => {
     expect(through([[5, 2], [4, 2], [4, 2, 11], [4, 2, 12], [4, 2], [4, 2], [5, 2]])).toEqual([true, false, false, false, true, true, true]);
     // The day begins anew when all was there in between.
@@ -806,8 +830,8 @@ describe('a reading that shows less than one before it', () => {
     const [less, lessSince] = [[3, 0] as [number, number], HOUR];
     expect(weigh(shown(3, 0), undefined, HOUR, true)).toEqual({ extent: { made: 0, used: 0, less, lessSince }, whole: false });
     expect(weigh(shown(3, 0), { made: 1, used: 0, less, lessSince }, 24 * HOUR, true)).toEqual({ extent: { made: 1, used: 0, less, lessSince }, whole: false });
-    expect(weigh(shown(3, 0), { made: 1, used: 0, less, lessSince }, 25 * HOUR, true)).toEqual({ extent: { made: 3, used: 0 }, whole: true });
-    expect(weigh(shown(3, 1), { made: 1, used: 0, less, lessSince }, 2 * HOUR)).toEqual({ extent: { made: 3, used: 1 }, whole: true });
+    expect(weigh(shown(3, 0), { made: 1, used: 0, less, lessSince }, 25 * HOUR, true)).toMatchObject({ extent: { made: 3, used: 0 }, whole: true });
+    expect(weigh(shown(3, 1), { made: 1, used: 0, less, lessSince }, 2 * HOUR)).toMatchObject({ extent: { made: 3, used: 1 }, whole: true });
     // It may be told to have more patience than a day.
     expect([6, 7].map((day) => weigh(shown(4, 2), { made: 5, used: 2, less: [4, 2], lessSince: 0 }, day * 24 * HOUR, false, 7).whole)).toEqual([false, true]);
     // No chain forgets everything: of an account that had more than its first deposit, nothing at all is never the truth, however long it lasts.

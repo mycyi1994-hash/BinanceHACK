@@ -8,6 +8,8 @@ import { tailOf } from '../../src/core/format';
 
 /** What the web page looks for or sets as well, because it shares its address with the app: whether there is a key, and the language. */
 export const SEED_KEY = 'seed-v1';
+/** In its place, where the person has put a lock on it, see lock.ts. */
+export const LOCKED_KEY = 'locked-v1';
 export const LANG_KEY = 'lang-v1';
 
 /** The name under which this is kept for one account. By its ending `dropAccount` finds everything of it. */

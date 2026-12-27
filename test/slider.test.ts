@@ -54,7 +54,7 @@ describe('the slider on the web page', () => {
       expect(said).toEqual([n, n]);
       if (n) expect(flat(h.say)).toContain(`${n + 1} people`);
     }
-    expect(hiding('en', 0).say).toBe('<p class="level" data-level="easy">Yes, easily.</p><p>As far as anybody can see, only you can have made this trade.</p>');
+    expect(hiding('en', 0).say.replaceAll('\u00a0', ' ')).toBe('<p class="level" data-level="easy">Yes, easily.</p><p>As far as anybody can see, only you can have made this trade.</p>');
     expect(flat(hiding('ko', 2).say)).toContain('남이 3명까지 좁힐 수 있고, 그중 하나가 나입니다.');
     expect(flat(hiding('en', 6).since)).toBe('Since you put money in, 10 others have put in as much as you trade now.');
   });

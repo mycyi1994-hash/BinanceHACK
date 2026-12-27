@@ -141,6 +141,20 @@ export async function keep(name: string, value: string): Promise<Kept> {
   return kept;
 }
 
+/** The key that opened here so far is laid with those that were put aside: from now on another one opens, which lies elsewhere. */
+export async function setAside(name: string): Promise<void> {
+  for (const place of places()) {
+    const { value } = await place.get(name);
+    if (!value) continue;
+    const list = await place.get(before(name));
+    const aside = [value, ...listOf(list.value).filter((x) => x !== value)];
+    // It goes from here only once it is certain to lie there.
+    if (list.asleep || !(await putSafely(place, before(name), JSON.stringify(aside)))) throw new Error('no place for the key that was in use');
+    await place.drop(name);
+  }
+  memory.drop(where(name));
+}
+
 /** Everything that lies under these names, place by place. */
 const lying = (name: string) => places().flatMap((place) => [name, before(name)].map((n) => ({ place, name: n, got: place.get(n) })));
 

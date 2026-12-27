@@ -4,7 +4,7 @@ import type { SwapQuote } from '../../src/core/anomapay';
 import { type TokenInfo, CASH_SYMBOL, cashToken, fromUnits, numberOf, toUnits } from '../../src/core/config';
 import type { OrderStatus } from '../../src/core/stages';
 import { type Balances, type Done, type Progress, type Purse, type SendOptions, type Wanted, isTied } from './purse';
-import { Trouble } from './trouble';
+import { Trouble, isTrouble } from './trouble';
 
 export interface OrderView {
   id: string;
@@ -68,9 +68,13 @@ export async function prepareOrder(purse: Purse, order: OrderView): Promise<Prep
     if (isTied(balances, sell.symbol, asked)) throw new Trouble({ code: 'tied' });
     throw new Trouble({ code: 'orderOutdated', coin: sell.symbol, have: fromUnits(have, sell.decimals, 6), wanted: fromUnits(asked, sell.decimals, 6) });
   }
-  // Within 0.1% of everything there is means "all" (for a buy: all the cash, fee included).
-  const all = have > 0n && asked * 1000n >= have * 999n && asked * 1000n <= have * 1001n;
-  return prepareTrade(purse, order.side, order.symbol, all ? 'all' : asked, balances);
+  const prepared = (wanted: Wanted) => prepareTrade(purse, order.side, order.symbol, wanted, balances);
+  // The chat writes sums with fifteen digits, and shows them with fewer. Within 0.1% of everything there is may
+  // mean "all" (for a buy: all the cash, fee included), and does for certain where only the last digits differ.
+  if (!have || asked * 1000n < have * 999n || asked * 1000n > have * 1001n) return prepared(asked);
+  if (asked * 1_000_000_001n >= have * 1_000_000_000n) return prepared('all');
+  // In between it is just as much as was ordered, if what is left over is enough for the fee.
+  return prepared(asked).catch((e: unknown) => (isTrouble(e, 'feeShort', 'notEnough') ? prepared('all') : Promise.reject(e)));
 }
 
 /** What the person has seen and said yes to, at a new price: the same amount, and about the same fee. */

@@ -12,7 +12,7 @@ import type { Engine } from './engine.js';
 import { Limiter } from './limiter.js';
 import { reasonOf } from './operator.js';
 import type { Post } from './post.js';
-import type { Account, Records } from './records.js';
+import { type Account, type Records, addressesOf } from './records.js';
 import type { Sealer } from './store.js';
 
 interface WatcherOptions {
@@ -180,23 +180,26 @@ export class Watcher {
   }
 
   /**
-   * Looks at everybody's ordinary deposit address, and tells whoever has cash waiting there. All
+   * Looks at everybody's ordinary deposit addresses, and tells whoever has cash waiting there. All
    * of them are read in the same moment and as often, whether their person is here or not:
    * otherwise the public node could tell from the rhythm when somebody comes to trade. True: seen.
    */
   async lookAtDeposits(): Promise<boolean> {
-    const asked = this.o.store.users().flatMap(({ id, account, blocked }) => (account && !blocked ? [{ id, address: account.depositAddress as Hex }] : []));
+    const asked = this.o.store.users().flatMap(({ id, account, blocked }) => (account && !blocked ? [{ id, addresses: addressesOf(account) }] : []));
     if (!asked.length) return true;
     const token = cashToken(this.o.chain);
     // A node that is behind still shows money that has moved on, and it would be told as new.
     const isNews = (at: number) => at > this.seenAt || this.seenAt - at >= LAG_MS;
-    const found = await this.readDeposits(asked.map((a) => a.address), token.address as Hex, isNews).catch((e) => this.note('deposit addresses', asked.length, e));
+    const found = await this.readDeposits(asked.flatMap((a) => a.addresses) as Hex[], token.address as Hex, isNews).catch((e) => this.note('deposit addresses', asked.length, e));
     if (!found) return false;
     this.seenAt = found.at;
-    for (const [i, { id, address }] of asked.entries()) {
-      const there = found.balances[i];
-      // The account may have been replaced or taken out while its address was being read.
-      if (there === undefined || this.o.store.user(id).account?.depositAddress !== address) continue;
+    let from = 0;
+    for (const { id, addresses } of asked) {
+      const lying = found.balances.slice(from, (from += addresses.length));
+      const { account } = this.o.store.user(id);
+      // The account may have been replaced or taken out while its addresses were being read.
+      if (lying.length < addresses.length || !account || addressesOf(account).join() !== addresses.join()) continue;
+      const there = lying.reduce((sum, x) => sum + x, 0n);
       try {
         this.o.post.say(this.o.engine.onDepositWaiting(id, numberOf(there, token)));
       } catch (e) {

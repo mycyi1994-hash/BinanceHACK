@@ -18,9 +18,11 @@ const expecting = (account: string) => ago(Number(memory.get(expectingName(accou
 /** Less than a cent is not worth a word: moving it would cost more. */
 export const isDust = (units: bigint, cash: TokenInfo): boolean => units < toUnits('0.01', cash.decimals);
 
-/** What was last seen there, for each account by itself. */
-const arrivals = new Map<string, { asked: number; units: bigint }>();
-export const arrived = (): bigint => (state.wallet && arrivals.get(state.wallet.payAddress)?.units) ?? 0n;
+/** What was last seen there, for each account by itself. `at`: the address where it lies. */
+const arrivals = new Map<string, { asked: number; units: bigint; at?: string }>();
+const seenHere = () => (state.wallet ? arrivals.get(state.wallet.payAddress) : undefined);
+export const arrived = (): bigint => seenHere()?.units ?? 0n;
+export const arrivedAt = (): string | undefined => seenHere()?.at;
 /** The deposit screen has moved it into the hidden account. */
 export function moneyMovedIn(account: string): void {
   memory.drop(expectingName(account));
@@ -35,10 +37,11 @@ export async function lookForMoney({ chain, picture }: Look): Promise<void> {
   if (picture.holdings.length > 0 && !expecting(account)) return void arrivals.delete(account);
   const before = arrivals.get(account);
   if (before && ago(before.asked) < 60_000) return;
-  const question = { asked: now(), units: before?.units ?? 0n };
+  const question = { ...before, asked: now(), units: before?.units ?? 0n };
   arrivals.set(account, question);
   const token = cashToken(chain);
-  const { tokenBalance } = await wallet.waiting(token);
+  await wallet.findAddresses(token);
+  const found = await wallet.moneyAt(token, (units) => isDust(units, token));
   // It was moved in while the node was answering. What the node says is older.
-  if (arrivals.get(account) === question) arrivals.set(account, { asked: now(), units: isDust(tokenBalance, token) ? 0n : tokenBalance });
+  if (arrivals.get(account) === question) arrivals.set(account, { asked: now(), units: found?.units ?? 0n, at: found && wallet.depositAddresses[found.no] });
 }

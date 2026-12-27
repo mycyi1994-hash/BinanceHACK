@@ -304,6 +304,9 @@ describe('trying it with pretend money', () => {
     await withCash(100);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     expect(await offered('sell:c:PEPE')).toEqual(['25% = sell:f:PEPE:25:p', '50% = sell:f:PEPE:50:p', 'Nearly all = sell:f:PEPE:97:p', 'All = sell:f:PEPE:100:p', '← Back = sell']);
+    // Of a coin that is worth a few cents the fee takes so much that nobody would call the rest "nearly all".
+    store.update(1, (u) => (u.practice!.positions = u.practice!.positions.map((p) => ({ ...p, amount: 50_000 }))));
+    expect(await offered('sell:c:PEPE')).toEqual(['25% = sell:f:PEPE:25:p', '50% = sell:f:PEPE:50:p', 'All = sell:f:PEPE:100:p', '← Back = sell']);
   });
 
   it('leaves a message about money where it is when one of its buttons is pressed', async () => {

@@ -3,7 +3,7 @@
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { type Prepared, gapOf } from '../live';
 import { t } from '../state';
-import { esc, remark, share } from '../ui';
+import { esc, figure, remark, share, small } from '../ui';
 import { HIGH_FEE, handedEarly, openBefore, staysBehind } from './answers';
 
 interface Deal {
@@ -43,6 +43,11 @@ export function against(deal: Deal): string {
   const g = gap(deal);
   return `<span class="num${g >= MUCH_WORSE ? ' down' : g >= WORSE ? ' mid' : ''}">${Math.abs(g) < SAME ? w.asMarket : w.vs(`${g > 0 ? '−' : '+'}${share(Math.abs(g))}`)}</span>`;
 }
+
+/** What AnomaPay takes, and how much of the whole that is. It may take nothing one day. `named`: see `small`. */
+export const feeWords = (fee: number, given: number, symbol: string, named?: string): string => (fee > 0 ? t().review.fee(small(fee, symbol, named), share(fee / given)) : t().review.noFee);
+/** The sum with the fee in it, where there is one. */
+export const withFee = (fee: number, given: number, symbol: string): string => (fee > 0 ? t().review.withFee(figure(given + fee, symbol)) : '');
 
 export function warnings(deal: Deal): string[] {
   const { p, market, side, practice, over, moved } = deal;

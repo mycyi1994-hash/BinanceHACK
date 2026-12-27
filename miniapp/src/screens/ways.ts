@@ -5,7 +5,7 @@
 import type { What } from '../job';
 import { type Page, type Screen, restart } from '../nav';
 import { startPractising, stopPractising } from '../session';
-import { state } from '../state';
+import { state, t } from '../state';
 
 /** A payment, and the name of its step. */
 export interface Payment {
@@ -29,6 +29,8 @@ let ways: Ways;
 export const setWays = (all: Ways): void => void (ways = all);
 export const deposit: Screen = () => ways.deposit();
 export const openAccount: Screen = () => ways.openAccount();
+/** What stands on the button that leads there: a first account, or the one that is locked on this phone. */
+export const openWords = (): string => (state.missing === 'locked' ? t().lock.openIt : t().settings.open);
 export const restored: Screen = () => ways.restored();
 export const outcome: Screen = () => ways.outcome();
 export const payAgain: Ways['payAgain'] = (first) => () => ways.payAgain(first)();

@@ -1,10 +1,10 @@
 // The 24 words: showing them, checking that they were written down right, and typing them back in.
 // They are drawn only while they are on the screen, and never sent, copied or stored anywhere.
-import { finishedWordsIn, oddWord, proposed, putWord, seedToWords, wordsIn, wordsToSeed } from '../../../src/core/backup';
+import { finishedWordsIn, oddWord, proposed, putWord, seedToWords, spaced, wordsIn, wordsToSeed } from '../../../src/core/backup';
 import { setWordsChecked } from '../link';
-import { type Screen, back, go, needsArrow, readOut, show, toast } from '../nav';
-import { openWallet } from '../session';
-import { state, t } from '../state';
+import { type Screen, back, backOver, go, needsArrow, readOut, show, toast } from '../nav';
+import { lockedBeside, openWallet } from '../session';
+import { inBrowser, state, t } from '../state';
 import { buzz, inBrowserTelegram } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { bound, esc, fit, grow, icon, pill, remark, topRow } from '../ui';
@@ -13,11 +13,12 @@ import { deposit, goHome, restored } from './ways';
 /**
  * One screen for all that is to be said before somebody writes them down: why, that nobody else should look on, and then
  * how. The key can get lost with the phone, with a browser's storage, and inside Telegram with the bot, for no other can
- * open the drawer that it lies in. `first`: nothing else can be done before this, and putting money in comes next.
+ * open the drawer that it lies in. `first`: nothing else can be done before this, and putting money in comes next. `then`:
+ * they were asked for by something else, and with the words proved this goes back to it.
  */
-export const words = (first = false): Screen => () => {
+export const words = (first = false, then?: () => void): Screen => () => {
   const w = t().backup;
-  const why = w.why[state.kept !== 'browser' ? 'telegram' : inBrowserTelegram ? 'page' : 'browser'];
+  const why = w.why[!inBrowser() ? 'telegram' : inBrowserTelegram ? 'page' : 'browser'];
   // Under the glass there is nothing: the words come into the page when somebody asks for them. No browser may translate
   // them, as many do with every page in a foreign language: whoever wrote those down would have nothing.
   const list = (known?: string[]) => `<div class="words" translate="no"><ol${known ? '' : ' aria-hidden="true"'}>${(known ?? Array<string>(24).fill('·····')).map((word, i) => `<li><i class="num">${i + 1}</i><span>${esc(word)}</span></li>`).join('')}</ol>
@@ -41,7 +42,7 @@ export const words = (first = false): Screen => () => {
       fit(page.root.querySelector('ol')!);
       readOut(page.el('head'));
     },
-    wrote: () => go(quiz(first)),
+    wrote: () => go(quiz(first, then)),
   });
 };
 
@@ -54,7 +55,7 @@ const pickSome = <T>(from: T[], n: number): T[] => {
  * Three words asked, four answers each. The wrong answers are words of the same list, so guessing
  * by looks does not help. Neither does trying: a wrong answer starts over with other questions.
  */
-const quiz = (first: boolean): Screen => () => {
+const quiz = (first: boolean, then?: () => void): Screen => () => {
   const w = t().backup;
   const all = seedToWords(state.wallet!.seed).split(' ');
   /** The word that is asked for, and which one of the 24 it is. */
@@ -104,14 +105,17 @@ const quiz = (first: boolean): Screen => () => {
         setWordsChecked();
         next(() => {
           buzz('success');
-          goHome(first ? deposit : undefined, 'forward');
+          if (then) {
+            backOver(2);
+            then();
+          } else goHome(first ? deposit : undefined, 'forward');
           toast(`${icon('check', 18, true)} ${w.ok}`);
         });
       }
     },
   });
   page.on('again', back);
-  page.on('skip', () => goHome());
+  page.on('skip', () => (then ? backOver(2) : goHome()));
   again();
 };
 
@@ -120,7 +124,7 @@ const quiz = (first: boolean): Screen => () => {
  * this screen. All of the words come from one list, so they need not be typed to the end, and for a
  * slip of the pen there is a guess at what was meant.
  */
-export function restore(): Screen {
+export function restore(then: () => unknown = restored): Screen {
   let typed = '';
   return () => {
     const w = t().restore;
@@ -141,6 +145,8 @@ export function restore(): Screen {
       return !!slip;
     };
     const count = () => {
+      // Copied from a place that has dropped the spaces: put back, so that each word can be seen and compared.
+      field.value = spaced(field.value) ?? field.value;
       typed = field.value;
       grow(field);
       const n = wordsIn(typed).length;
@@ -174,9 +180,13 @@ export function restore(): Screen {
         if (!help(`${field.value} `)) say(w.bad);
         return;
       }
+      const were = lockedBeside().length;
       await openWallet(seed);
       typed = '';
-      if (page.live) await restored();
+      if (!page.live) return;
+      await then();
+      // Its key lies open now, and nobody is to think that it is still locked.
+      if (lockedBeside().length < were) toast(`${icon('check', 18, true)} ${t().lock.isOff}`, true);
     });
   };
 }

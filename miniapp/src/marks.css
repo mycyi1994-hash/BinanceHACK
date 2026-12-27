@@ -10,8 +10,8 @@
 
 :root {
   /* Every colour there is has a name here, and no rule below says one of its own. See test/shape.test.ts.
-     `--raised`: what comes up over the screen, and `--card-up` a card on that. In the dark both are lighter, as if they were closer. */
-  --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4; --raised: var(--bg); --card-up: var(--card);
+     `--raised`: what comes up over the screen, `--card-up` a card on that, and `--line-up` a line on such a card. In the dark they are lighter, as if they were closer. */
+  --bg: #f5ecec; --card: #ffffff; --panel: #e9dfdf; --panel-2: #d8cbcb; --line: #eee4e4; --raised: var(--bg); --card-up: var(--card); --line-up: var(--line);
   --ink: #131313; --grey: #635a5b; --faint: #706667;
   --mine: #c4fc50; --mine-press: #aeea34; --on-mine: #131313; --on-mine-line: #13131333;
   --naked: #df0f1d; --naked-deep: #ab0a16; --on-naked: #ffffff; --on-naked-soft: #fff3f3; --on-naked-line: #ffffff66;
@@ -73,7 +73,7 @@
 /* The app in the dark. On the page, `.night` is a part that is dark by day as well. */
 :root[data-theme='dark'], .night {
   --some: #5c4516;
-  --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --raised: #171516; --card-up: #252223;
+  --bg: #0c0c0d; --card: #1c1a1b; --panel: #2a2728; --panel-2: #3c3839; --line: #2c292a; --raised: #171516; --card-up: #252223; --line-up: #343132;
   --ink: #f7f1f1; --grey: #b5abac; --faint: #9c9192;
   --up: var(--on-glass-up); --mid: var(--on-glass-mid); --down: var(--on-glass-down); --down-soft: #401a1c; --warn-soft: #3b3110;
   --pill: #f7f1f1; --on-pill: #131313; --shade: rgba(0, 0, 0, .66);
@@ -83,7 +83,7 @@
 /* For whoever asked the system for more contrast. */
 @media (prefers-contrast: more) {
   :root { --grey: #3a3233; --faint: #453c3d; --line: #a89d9e; --on-glass-soft: #ffffff; }
-  :root[data-theme='dark'] { --grey: #e6dddd; --faint: #d8cecf; --line: #6d6566; }
+  :root[data-theme='dark'] { --grey: #e6dddd; --faint: #d8cecf; --line: #6d6566; --line-up: var(--line); }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -121,6 +121,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .center { text-align: center; }
 /* A title that is there for those who listen instead of look. */
 .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* It comes last in the page. Left there, its one pixel would lie below the window, and every screen could be pulled up by that. */
+#aloud { top: 0; left: 0; }
 
 /* ---------- buttons and switches ---------- */
 /* Black is the next step. Lime is kept for the one button that moves money. */

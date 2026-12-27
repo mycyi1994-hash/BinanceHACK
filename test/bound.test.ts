@@ -45,6 +45,7 @@ describe('words that belong together', () => {
   it('a number stays with what is counted, in both languages', () => {
     expect(shown('With the 24 words you get everything back. 10 USDT → 0.01136 BNB')).toBe('With the 24~words you get everything back. 10~USDT → 0.01136~BNB');
     expect(shown('10 USDT가 도착했습니다')).toBe('10~USDT가 도착했습니다');
+    expect(shown('안 열리면 24개 단어로 되찾습니다')).toBe('안~열리면 24개~단어로 되찾습니다');
     // And not with the word before it, or the two would not fit on the line of large text together.
     expect(shown('산 값 10 USDT, 지금 값 8 USDT')).toBe('산~값 10~USDT, 지금 값 8~USDT');
     // A list of numbers, and a sign behind one, are no such pair.

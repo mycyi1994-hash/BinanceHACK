@@ -16,6 +16,8 @@ it('the same 24 words open the same account and the same deposit address, in eve
   expect([...seed]).toEqual([...SEED]);
   expect(seedToWords(SEED)).toBe(WORDS);
   expect(depositAccountFromSeed(seed).address).toBe('0xf5C342286971840120183D54774a512711E71601');
+  // The further ones, for whoever has asked for them.
+  expect([0, 1, 2, 19].map((no) => depositAccountFromSeed(seed, no).address)).toEqual(['0xf5C342286971840120183D54774a512711E71601', '0x340974d435a384AFf2dAa68aaC887CFf96091D53', '0x103B904be79C2a2DfA86f0E8f1Ea2829ea8B111b', '0x075bE42f550eCaaA643b2f7685DbeA7791d56505']);
   const keyring = keyringFromSeed(seed);
   expect(payAddressOf(keyring)).toBe('4P7sj4JUstRwc9dgajtzavc1BtzsudcmVuTuH5xQAY2NoCVZPceXfdEyemgnhMtMAaGqzdiKPW3SBmLa4mD5Y5tamvSrQ9XQ2GZodKbJq3AVm4ThEgjQup7gUwXnK8UQu1xZqEc9QBFcVHiNzdXqWUUAkirRDmwJ5RpyuE6WiD8v4FdYuoga1LCf');
   // The bot has these in its file, and goes on with them after an update.

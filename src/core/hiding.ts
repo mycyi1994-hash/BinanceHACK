@@ -163,6 +163,8 @@ export function asTyped(n: number, coin: boolean, down = false): number {
 
 /** Nearly all of it, as somebody could have typed it, with enough left over for AnomaPay's fee. `cash`: what all of it is worth, if known. */
 export const nearlyAll = (n: number, coin: boolean, cash?: number): number => asTyped(n * Math.min(MOST, 1 - (cash ? FEE / cash : 0)), coin, true);
+/** Whether anybody would call it that. Of coins worth a few cents the fee leaves half of them, or less. */
+export const isNearlyAll = (some: number, all: number): boolean => some >= all * 0.85;
 
 /** What the buttons offer for a buy: a trade of 10 says less about you than one of 13.37. */
 export const ROUND_AMOUNTS = [5, 10, 25, 50] as const;

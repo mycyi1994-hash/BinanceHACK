@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, parseAbi } from 'viem';
+import { type Hex, decodeFunctionData, encodeFunctionResult, keccak256, maxUint256, multicall3Abi, parseAbi } from 'viem';
 import { type InlineConfig, createServer } from 'vite';
 import { Engine, type Reply } from '../../src/bot/engine.js';
 import { initSdkNode } from '../../src/bot/sdk-node.js';
@@ -171,6 +171,9 @@ async function chainNode(world: World, route: any): Promise<unknown> {
     const it = known(address) ?? { holds: [], deeds: [] };
     return lives.get(it) ?? lives.set(it, lifeOf(address.toLowerCase(), it)).get(it)!;
   };
+  /** What lies at an address of a phone. */
+  const lies = (address: string) => (!world.depositAt || address.toLowerCase() === world.depositAt.toLowerCase() ? world.deposit : { token: 0n, gas: 0n, allowance: 0n });
+  const ownerIn = (data: string) => `0x${data.slice(34, 74)}`;
   /** Everybody whose transactions stand in the blocks of this world. */
   const everybody = Object.keys(world.known).map(life);
   /** `symbol` in the smallest unit, BNB like the coins. */
@@ -189,7 +192,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
       : r.method === 'eth_gasPrice' ? '0x2faf080'
       : r.method === 'eth_getCode' ? (known(r.params[0]) && known(r.params[0])!.sent === undefined ? '0x6080' : '0x')
       : r.method === 'eth_getTransactionCount' ? `0x${life(r.params[0]).count(block).toString(16)}`
-      : r.method === 'eth_getBalance' ? `0x${(past ? held(r.params[0], 'BNB', block) : world.deposit.gas).toString(16)}`
+      : r.method === 'eth_getBalance' ? `0x${(past ? held(r.params[0], 'BNB', block) : lies(r.params[0]).gas).toString(16)}`
       : r.method === 'eth_call' && data.startsWith('0x252dba42') ? encodeFunctionResult({
           abi: TOGETHER,
           result: [BigInt(block), decodeFunctionData({ abi: TOGETHER, data: data as Hex }).args[0].map(({ target, callData }): Hex => {
@@ -201,8 +204,13 @@ async function chainNode(world: World, route: any): Promise<unknown> {
               : word(BigInt(countedAgo(((HEAD - block) * 0.45) / 3600, world.crowd)));
           })],
         })
-      : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(world.deposit.token)
-      : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(world.deposit.allowance)
+      // All addresses of a phone in one question.
+      : r.method === 'eth_call' && data.startsWith('0x82ad56cb') ? encodeFunctionResult({
+          abi: multicall3Abi, functionName: 'aggregate3',
+          result: (decodeFunctionData({ abi: multicall3Abi, data: data as Hex }).args as unknown as [Array<{ callData: Hex }>])[0].map(({ callData }) => ({ success: true, returnData: word(callData.startsWith('0x0f28c97d') ? BigInt(timeOf(block)) : lies(ownerIn(callData)).token) })),
+        })
+      : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(lies(ownerIn(data)).token)
+      : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(lies(ownerIn(data)).allowance)
       : r.method === 'eth_estimateGas' ? '0xb3b0'
       : r.method === 'eth_maxPriorityFeePerGas' ? '0x0'
       : r.method === 'eth_blockNumber' ? `0x${HEAD.toString(16)}`

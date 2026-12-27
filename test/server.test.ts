@@ -199,6 +199,7 @@ describe('the server behind the phone screens', () => {
       other.viewKeys, { ...mine.viewKeys, encryptionPrivateKey }, { ...mine.viewKeys, nullifierKey }, { ...mine.viewKeys, discoveryPrivateKey }, { ...mine.viewKeys, discoveryPublicKey }, { ...mine.viewKeys, discoveryPrivateKey, discoveryPublicKey },
     ]) expect((await call(8, 'account', { ...mine, viewKeys })), JSON.stringify(viewKeys)).toEqual({ status: 400, body: { error: 'invalid-account' } });
     for (const depositAddress of ['', 'mine', `${mine.depositAddress}0`, 5]) expect((await call(8, 'account', { ...mine, depositAddress })).status).toBe(400);
+    for (const older of ['mine', { 0: mine.depositAddress }, ['mine'], [mine.depositAddress, 5], Array.from({ length: 21 }, () => mine.depositAddress)]) expect((await call(8, 'account', { ...mine, older })).status, JSON.stringify(older).slice(0, 60)).toBe(400);
     expect(store.user(8).account).toBeUndefined();
     // Written down before the phone hears its yes.
     const written = vi.spyOn(store, 'settle');
@@ -512,6 +513,11 @@ describe('the server behind the phone screens', () => {
     expect(await call(81, 'record', {})).toEqual({ status: 200, body: { hash, found: false } });
     expect(looked).toEqual([[hash, body.depositAddress]]);
     expect((await call(82, 'record', {})).status).toBe(404);
+    // An address that was in use before would give it away just as well.
+    const older = [`0x${'1'.repeat(40)}`, `0x${'2'.repeat(40)}`];
+    await call(81, 'account', { ...body, older });
+    await call(81, 'record', {});
+    expect(looked.at(-1)).toEqual([hash, body.depositAddress, ...older]);
   });
 
   it('tells somebody later when it is a better moment, and drops the order that was open on the phone', async () => {
@@ -816,6 +822,11 @@ describe('the server behind the phone screens', () => {
     expect(gasAsked).toEqual([]);
     expect((await call(91, 'gas', { depositAddress: `0x${'1'.repeat(40)}` })).body).toEqual({ ok: true });
     expect(gasAsked).toEqual([[91, body.depositAddress]]);
+    // Or of one that was in use before, if it says so. Never of anybody else's.
+    const older = [`0x${'1'.repeat(40)}`];
+    await call(91, 'account', { ...body, older });
+    expect([(await call(91, 'gas', { address: older[0] })).body, (await call(91, 'gas', { address: `0x${'2'.repeat(40)}` })).body, (await call(91, 'gas', { address: 5 })).body]).toEqual([{ ok: true }, { ok: false }, { ok: false }]);
+    expect(gasAsked.splice(1)).toEqual([[91, older[0]]]);
     gasThere = false;
     expect((await call(91, 'gas', {})).body).toEqual({ ok: false });
     gasThere = true;

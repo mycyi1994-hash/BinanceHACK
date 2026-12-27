@@ -262,6 +262,8 @@ function glide(old: Element[], root: HTMLElement): void {
     if (!now || now.isEqualNode(was)) return [];
     const goal = now.cloneNode(true);
     takeOver(now, was);
+    // The press that has drawn all of this anew ends with the switch that was pressed. Taken along, it would never end, and this one would take no other.
+    now.removeAttribute('aria-busy');
     return [{ now, goal }];
   });
   if (!moved.length) return;
@@ -401,6 +403,11 @@ export function back(): void {
   if (closeSheet) return closeSheet(wiped);
   if (stack.length < 2) return;
   stack.pop();
+  draw('back');
+}
+/** Back over so many screens at once, to the one that they came from. */
+export function backOver(n: number): void {
+  stack.splice(Math.max(1, stack.length - n));
   draw('back');
 }
 /** Takes the place of the present screen: there is no way back to that one. */

@@ -211,7 +211,8 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
 - **Account:** all keys come from one 32-byte seed that is made on the phone, kept there in the browser's
   storage, and written down as 24 words.
 - **Deposit:** the phone also makes an ordinary address from that seed. Money sent there is moved in with one
-  permission (once in the address's life) and a Permit2 signature.
+  permission (once in the address's life) and a Permit2 signature. Whoever does not want deposits to be linked to each
+  other can make further addresses. The same 24 words bring them all back, in the same order.
 - **Private swap:** quotes from the providers AnomaPay offers, signed on the phone, proved and submitted by
   AnomaPay, which also pays the gas.
 - **The fee before your yes, your signature after it:** AnomaPay names its fee only for a whole request. So the
@@ -226,8 +227,8 @@ Everything goes through AnomaPay's public servers and contracts on BNB Chain, wi
 - **One payment, once:** if the line breaks while you pay, nobody knows whether the payment went out. You can send it
   again at once: the second one uses up the same record as the first, and the chain takes a record only once. Where
   that record cannot be used again, nothing is sent until it is known how the first one ended.
-- **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden). BNB arrives at an ordinary
-  address as WBNB, and the app says so before you approve.
+- **Sending out:** to an ordinary address (public) or to another AnomaPay address (hidden). In the hidden account BNB
+  lies as WBNB. On its way to an ordinary address AnomaPay's own contract unwraps it, so that BNB arrives.
 - **Reading:** balance, trades, cost and profit are worked out from the encrypted records alone, with the
   view-only keys. A record counts as money only if AnomaPay's contract has made it, whatever it says of itself.
   AnomaPay's own node is asked for that. If it cannot say three times in a row, the record is believed, as in the
@@ -262,7 +263,7 @@ prices, scheduled buys, spending limits, orders as sentences, and practice.
 - **The trade itself.** What was swapped, how much and when is in the public record. Only your address is
   missing.
 - **Money going in and out.** Your deposit address and an ordinary address you send to are public, and so are
-  the amounts.
+  the amounts. Whoever does not want one deposit linked to the next makes another address for it, on the deposit screen.
 - **A small crowd.** AnomaPay on BNB Chain is young. In the four weeks before December 26, 2026, others put in 1
   dollar or more 19 times, 5 or more 3 times, and nobody put in 10 at once. The fewer they are, the easier a guess.
   That is why the bot counts them for you. And everyone who puts money in hides all the others, too.
@@ -281,9 +282,9 @@ prices, scheduled buys, spending limits, orders as sentences, and practice.
 
 And these see more than a stranger does:
 
-- **AnomaPay's servers** see your deposit address, and each trade and payment with its amounts, also those you only
-  looked at, because they do the work that hides you. Together that is all the account holds. They also see your IP
-  address, and which accounts the bot's server asks about. As with AnomaPay's own app, they are handed two of the
+- **AnomaPay's servers** see each deposit address that you move money in from, and each trade and payment with its
+  amounts, also those you only looked at, because they do the work that hides you. Together that is all the account
+  holds. They also see your IP address, and which accounts the bot's server asks about. As with AnomaPay's own app, they are handed two of the
   three view-only keys: the one that finds your records and the one that tells which of them are used up. That cannot
   be taken back. (Of the second one, the nullifier key, Anoma's docs say that it proves the right to spend. Alone it
   cannot: every request also needs the signature of the key on your phone, and that is what `prove:server` tries.) The
@@ -292,7 +293,7 @@ And these see more than a stranger does:
 - **The bot's server**, and the company it is hosted with, see everything that happens in your account, before and after
   you let it watch: balance, trades, payments. Also your orders, every message you write to the bot, and what Telegram
   and your phone send along: your Telegram ID, your name and user name, your language and time zone, your deposit
-  address and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is
+  addresses and your IP address. The names and messages are not written down. The rest is, encrypted, but the password is
   on the same server. It cannot pay with anything it has. If somebody took it over, two things would follow:
   - View-only keys cannot be changed. Whoever copied them keeps seeing until you open a new account.
   - The app that opens from the chat comes from this server. They could write to you as the bot and show you a changed
@@ -301,8 +302,9 @@ And these see more than a stranger does:
   app on your phone opens the screens in its own browser and stores your key there, unless you have set it to use
   another one. So you trust it the way you trust the phone.
 - **Public servers**, that is nodes of BNB Chain, and DexScreener for the prices, see the IP address of whoever asks:
-  your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours. Those are
-  never asked about trades. None of them can pay, and none learns of a trade of yours unless you look it up.
+  your phone or the bot's server. Some of the nodes are asked about deposit addresses, so they know yours, and if you
+  have made several, that they belong together. Those are never asked about trades. None of them can pay, and none
+  learns of a trade of yours unless you look it up.
 
 Use the app without the bot, and neither Telegram nor the bot's server sees anything. It still warns you before you
 approve, because your phone works that out by itself. What is gone is the bot that speaks first. The other two still
@@ -313,6 +315,9 @@ What the project itself takes care not to give away:
 - The bot gets an account's view-only keys only after you were told or asked, and after you have typed the four
   digits that it has just written into your chat. So a link that carries somebody else's Telegram sign-in shows
   your account to nobody.
+- Or it gets nothing: if you say no, it knows only that you have an account. An order in the chat then opens the app
+  at that trade, and the app carries it out alone. What the bot cannot do then is tell you that money has arrived or
+  that a coin you hold falls.
 - The phone asks for all prices at once, never only for the coins you hold, and also when you hold none.
 - What the phone writes down about its own work, for the day something goes wrong, leaves out keys, whole addresses
   and the numbers of transactions. It stays on the phone until you copy it.
@@ -350,10 +355,12 @@ Further limits:
 - **The key is on one phone, and only a page at the bot's own address can reach it.** Without the 24 words nobody
   can bring it back when the phone or the bot is gone. So the app shows no address to send money to before they
   are written down.
-- **The key lies in the storage of a browser**, unencrypted. That is weaker than a phone's secure storage, and a
-  browser may empty it when you stay away for long, so the bot asks for a visit when you wait for more than six days.
-  Anoma advises a passkey instead, with which nothing is stored; this app does not do that yet. Telegram lends secure
-  storage only to Mini Apps, the screens that open inside Telegram, and [its
+- **The key lies in the storage of a browser**, and unencrypted unless you lock it. In the settings you can: from then
+  on your phone asks for your fingerprint, your face or its own code each time the app is opened, and what the browser
+  keeps opens nothing by itself (a passkey with WebAuthn's "prf" part, see `miniapp/src/lock.ts`). That has been
+  tried with the passkeys that Chromium plays, not yet with those of real phones. A browser may also empty its
+  storage when you stay away for long, so the bot asks for a visit when you wait for more than six days. Telegram
+  lends secure storage only to Mini Apps, the screens that open inside Telegram, and [its
   rules](https://core.telegram.org/bots/blockchain-guidelines) allow crypto there only on the TON blockchain. "Regular
   Telegram bots that do not have a Mini App component are exempt." So this is a regular bot, and its buttons open the
   phone's browser. Whoever runs a bot of their own can choose otherwise, see
@@ -361,7 +368,8 @@ Further limits:
 - **A bot that only looks like this one** can show you a copy of these screens and take what you type there.
   Look at the name above the chat, [@AnomaEASYbot](https://t.me/AnomaEASYbot), before you open an account or
   type your 24 words. The real screens lock themselves when another bot opens them.
-- **There is no lock in the app.** Whoever holds your unlocked phone sees everything and can pay.
+- **The app's lock is off until you turn it on.** Without it, whoever holds your unlocked phone sees everything and can
+  pay. With it that is so only while the app is open: five minutes out of sight, and it is locked again.
 - **The app without the bot** keeps its key in the same way, at `mycyi1994-hash.github.io`. Any page published at that
   address could read it, so nothing else may be published there.
 - **It depends on AnomaPay.** While its servers are down, this app cannot trade, pay or add money. Anoma
@@ -390,15 +398,15 @@ Further limits:
 | Deposit and a private swap | Against stand-ins for AnomaPay's servers |
 | Selling, sending out, an order started in the Telegram chat, every coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, and can be slow, late, dear or silent. But they only know the troubles that somebody has thought of, and what is in a block has never failed there. |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
-| The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 16 checks. The right signature passes; another key, caller, amount or deposit is refused |
+| The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 18 checks. The right signature passes; another key, caller, amount or deposit is refused |
 | Reading an account with view-only keys | Against AnomaPay's real reading server |
 | Live prices, how often others put in as much, a public record read the way a stranger would | Against the real price source and real BNB Chain nodes |
 | The server cannot pay | `npm run prove:server`: 14 checks, offline |
 | The bot, left alone for a month | `npm run months`, 16 checks: the real program lives through thirty days in some minutes, because its clock skips the hours in which nobody does anything. Twenty people trade, sleep by their own clock, block it and come back, all of them made up. It is stopped and killed in between, and Telegram, the price list, the nodes and AnomaPay's two servers each fail in a way of their own. Every question is answered, every trade is told once, and every scheduled buy is asked about once |
 | The code | More than 1500 tests, no network needed, on Node 22.9, 22, 24 and 26. On top of them come 18 in which somebody types, presses, waits and loses the line at random: `npm test` plays 1270 rounds of these, and `SEEDS=300 npm test -- test/any- test/storm` many more |
-| The phone app | Pressed through in a real browser: `npm run walk:money`, 546 checks |
-| The web page | The same: `npm run walk:page`, 191 checks |
-| Other browsers | Both once more, on every push: in WebKit, which shows the pages of Safari and of every app on an iPhone, and in Firefox. What Firefox finds does not stop a push; it is read by hand |
+| The phone app | Pressed through in a real browser: `npm run walk:money`, 594 checks |
+| The web page | The same: `npm run walk:page`, 192 checks |
+| Other browsers | Both once more, on every push: in WebKit, which shows the pages of Safari and of every app on an iPhone, and in Firefox. |
 | Read out loud | Listened to from the first screen to the receipt with a screen reader, Orca in Firefox. A practice trade, sending money and the 24 words can be done by ear. Not yet tried with the ones of iPhones and Android |
 | The server | Its image is built and started on every push. The bot was connected to the real Telegram and set up there. **It has not yet run on a host with real people** |
 | The gas helper, the sentence helper, AnomaPay's own time estimate | Written and tested with stand-ins, never seen working for real |

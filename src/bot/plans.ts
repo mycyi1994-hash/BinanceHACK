@@ -14,7 +14,7 @@ import { zoneName } from './texts.js';
 const MAX_PLANS = 10;
 
 export function plansOf(desk: Desk, { cardOf, makeBuy }: Ordering) {
-  const { bookTag, clock, coin, hasBook, knownZone, lang, leadsNowhere, moment, random, screen, store, tokenOf, toMenu, words, zone } = desk;
+  const { bookTag, clock, coin, hasBook, isApart, knownZone, lang, leadsNowhere, moment, random, screen, store, tokenOf, toMenu, words, zone } = desk;
 
   const nextTime = (u: UserRecord, time: PlanTime) => ({ nextAt: nextDue(time, zone(u), clock()), late: Math.floor(random() * SPREAD_MS) });
 
@@ -105,7 +105,8 @@ export function plansOf(desk: Desk, { cardOf, makeBuy }: Ordering) {
     const practice = plan.practice === true;
     const stop = { text: w.b.stopPlan, data: press.stopPlan(plan.id) };
     if (!tokenOf(plan.symbol)) return { text: bookTag(u, practice) + w.planUntraded(w.planLine(coin(u, plan.symbol), plan.amount, w.when(plan))), buttons: [[stop]] };
-    const webApp = screen({ offer: { plan: plan.id }, practice });
+    // Of an account that nobody here looks into no order can be made here, either. The wallet makes the trade itself.
+    const webApp = screen({ offer: !practice && isApart(u) ? { buy: plan.symbol, amount: plan.amount } : { plan: plan.id }, practice });
     return {
       text: bookTag(u, practice) + w.planDue(coin(u, plan.symbol), plan.amount, w.when(plan), px),
       buttons: [[webApp ? { text: w.b.approveOnPhone, webApp, style: 'success' } : { text: w.b.buyNow, data: press.planNow(plan.id), style: 'success' }], [{ text: w.b.skip, data: press.skipPlan(plan.id) }, stop]],

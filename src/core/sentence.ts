@@ -188,6 +188,10 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\b(?:one|a) (?=(?:half|third|quarter)\b)/g, ''],
   [/\btwo[ -]thirds\b/g, ' 2/3 '],
   [/\bthree[ -]quarters\b/g, ' 3/4 '],
+  // Somebody corrects themselves, see `corrected`: "20, make it 10", "20, I meant 10", "20달러말고 10달러".
+  [/(?<=\d.*)\b(?:i (?:mean|meant)|make (?:it|that)|change (?:it|that) to)(?= \$?\d)/g, ' actually '],
+  [/\b(?:instead of|rather than)\b/g, ' instead '],
+  [/(?<=[\d%$][가-힣]*)말고(?=\s|$)/g, ' 말고'],
   // "Buy up to 10 USDT of PEPE" is an amount.
   [/(?<=\b(?:buy|get|spend|invest|grab|purchase) )up to (?=\$?\d)/g, ''],
   [/(사|팔아) (?=(?:놔|놓|두|둬|버려|버리)[가-힣]*(?:\s|$))/g, '$1'],
@@ -431,7 +435,7 @@ export function reader(chain: ChainSettings) {
   return (raw: string): { parts: Part[]; broken: boolean } => {
     const { text, broken } = tidy(raw);
     const words = text.split(' ').filter(Boolean);
-    const found: Raw[] = [];
+    const found: Placed[] = [];
     const tried = new Map<string, Raw[] | undefined>();
     for (let i = 0; i < words.length; ) {
       // Names of several words first, and of these the longest: "baby doge", "베이비 도지". "World Liberty
@@ -439,15 +443,97 @@ export function reader(chain: ChainSettings) {
       const wide = [4, 3, 2].map((n) => ({ n, name: words.slice(i, i + n) })).filter(({ n, name }) => name.length === n && !name.some((x) => /^[§\d]/.test(x)))
         .map(({ n, name }) => ({ n, coin: coinIn(name.join(' ')) ?? coinIn(name.join('')) })).find(({ coin }) => coin);
       if (wide) {
-        found.push(wide.coin!);
+        found.push({ p: wide.coin!, from: i, to: i + wide.n - 1 });
         i += wide.n;
         continue;
       }
-      const w = words[i++] ?? '';
-      found.push(...(meaning(w) ?? apart(w, tried) ?? [{ is: 'odd' as const, text: w }]));
+      const w = words[i] ?? '';
+      found.push(...(meaning(w) ?? apart(w, tried) ?? [{ is: 'odd' as const, text: w }]).map((p) => ({ p, from: i, to: i })));
+      i++;
     }
-    return { parts: withTimes(found), broken };
+    return { parts: withTimes(corrected(found)), broken };
   };
+}
+
+// ---------- what somebody takes back ----------
+
+const SUMS = new Set<Raw['is']>(['number', 'cash', 'percent', 'count', 'part', 'all']);
+/** What stands behind it is not meant: "10, not 20", "10 instead of 20", "not 20 but 10". */
+const NOT_THIS = /^(?:not|instead)$/;
+/** What stands in front of it is not meant: "20 말고 10". */
+const NOT_THAT = /^말고요?$/;
+/** What stands behind it is meant in place of what was said before: "20, no, 10", "20달러 아니 10달러". */
+const RATHER = /^(?:no|nope|sorry|oops|actually|아니(?:고|라|다|야|요|지)?|아냐|정정)$/;
+/** In front of a coin it may as well say that this one is not wanted: "10 PEPE, no BNB". */
+const NONE_OF = /^no(?:pe)?$/;
+/** A pause, and next to one of those a part of it: "no wait 10". */
+const PAUSE = /^(?:wait|잠깐만?|아|앗)$/;
+
+/** From which word of the sentence to which one it stands. */
+type Placed = { p: Raw; from: number; to: number };
+
+const markOf = (x?: Placed): string => (x && (x.p.is === 'odd' || x.p.is === 'not') ? x.p.text : '');
+const isNext = (a?: Placed, b?: Placed): boolean => !!a && !!b && b.from - a.to <= 1;
+const isMark = (x?: Placed): boolean => RATHER.test(markOf(x)) || PAUSE.test(markOf(x));
+/** Only a sum is taken back for a sum, and a coin for a coin. */
+const kindOf = (x?: Placed): 'sum' | 'coin' | undefined => (!x ? undefined : SUMS.has(x.p.is) ? 'sum' : x.p.is === 'coin' ? 'coin' : undefined);
+const valueOf = ({ p }: Placed) => (p.is === 'coin' ? p.token.symbol : 'n' in p ? Number(p.n) : p.is);
+/** "10" is the same as "10 USDT", and as "10%". Those two are not the same. */
+const isSame = (a: Placed, b: Placed): boolean => valueOf(a) === valueOf(b) && (a.p.is === b.p.is || a.p.is === 'number' || b.p.is === 'number');
+
+/**
+ * "10, not 20" is an order for 10. Only what stands directly next to such a word is taken back. A sum may be, also when
+ * no other one is named: then it is asked for. "Not PEPE" alone wants nothing, and "10, not 10" makes no sense. Whatever
+ * can be meant in two ways is left as it is: the bot does not know such a word anywhere else, and asks.
+ */
+function corrected(found: Placed[]): Raw[] {
+  /** What stands next to this place in the sentence and is of that kind, on the one side or the other. */
+  const near = (at: Placed, kind: 'sum' | 'coin' | undefined) => ({
+    before: found.findLast((x) => x.to < at.from && kindOf(x) === kind),
+    after: found.find((x) => x.from > at.to && kindOf(x) === kind),
+  });
+  const nextTo = (at: Placed | undefined, by: 1 | -1): Placed | undefined => (at ? found[found.indexOf(at) + by] : undefined);
+  /** A "but" that leads over to the correction: "30%, but not all", "not all but 30%". Left standing, it would say "all but 30%". */
+  const leadsOver = (at: Placed | undefined): Placed | undefined => {
+    const before = nextTo(at, -1);
+    return before?.p.is === 'except' && before.p.text === 'but' ? before : undefined;
+  };
+  /** Nothing where it cannot be taken back. `right`: what is meant in its place. */
+  const without = (wrong: Placed | undefined, right: Placed | undefined, more: Array<Placed | undefined>): Raw[] | undefined => {
+    if (!wrong || !kindOf(wrong) || (right ? isSame(right, wrong) : wrong.p.is === 'coin')) return undefined;
+    // "10달러로 말고": its ending is a part of its own.
+    const rest = found.filter((x) => x !== wrong && !more.includes(x) && !(x.from === wrong.from && !kindOf(x)));
+    // "10, not 20 USDT": what is meant has the unit that was said with the other one. But "100 PEPE, not 50%" counts coins.
+    const { is } = wrong.p;
+    const lends = nextTo(right, 1)?.p.is !== 'coin';
+    return corrected(rest.map((x) => (x === right && lends && x.p.is === 'number' && (is === 'cash' || is === 'percent') ? { ...x, p: { ...x.p, is } } : x)));
+  };
+  for (const [i, x] of found.entries()) {
+    const next = found[i + 1];
+    let left: Raw[] | undefined;
+    if (NOT_THIS.test(markOf(x)) && next && isNext(x, next)) {
+      const { before, after } = near(next, kindOf(next));
+      const [but, instead] = [leadsOver(x), leadsOver(after)];
+      const right = instead ? after : before ?? after;
+      // "All, but not 10%" may want to keep 10%.
+      if (but && right?.p.is === 'all') continue;
+      left = without(next, right, [x, but, instead]);
+    } else if (NOT_THAT.test(markOf(x))) {
+      const wrong = found.slice(0, i).findLast((y) => kindOf(y));
+      if (wrong && isNext(wrong, x)) left = without(wrong, near(wrong, kindOf(wrong)).after ?? near(wrong, kindOf(wrong)).before, [x]);
+    } else {
+      const marks: Placed[] = [];
+      for (let k = i; isMark(found[k]) && (k === i || isNext(found[k - 1], found[k])); k++) marks.push(found[k]!);
+      const right = found[i + marks.length];
+      if (!marks.some((m) => RATHER.test(markOf(m))) || !right || !kindOf(right) || !isNext(marks.at(-1), right)) continue;
+      if (kindOf(right) === 'coin' && marks.every((m) => NONE_OF.test(markOf(m)))) continue;
+      left = without(near(x, kindOf(right)).before, right, [...marks, leadsOver(x)]);
+      // "No, 20", as an answer to what the bot has just written.
+      if (!left && i === 0 && kindOf(right) === 'sum') left = corrected(found.slice(marks.length));
+    }
+    if (left) return left;
+  }
+  return found.map((x) => x.p);
 }
 
 // ---------- the time of day ----------

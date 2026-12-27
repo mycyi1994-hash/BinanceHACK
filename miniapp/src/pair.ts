@@ -5,11 +5,14 @@ import { EXAMPLE_ADDRESS, shortAddress } from '../../src/core/format';
 import type { What } from './job';
 import { layOnTop, mayTurn, onPage, twoPages } from './marks';
 import { state, t } from './state';
+import { sentLeg } from './step-words';
 import { buzz } from './telegram';
 import { bar, leg, momentOf, open, paper } from './ui';
 
 /** The address that an ordinary bot would have left behind, for a deal with real or with pretend money. */
 export const addressOf = (practice: boolean): string => (practice ? EXAMPLE_ADDRESS : state.wallet!.depositAccount.address);
+/** The one that this deposit came from. Nothing where there have been several, and this phone has not noted which it was. */
+export const cameFrom = (practice: boolean, noted?: string): string | undefined => noted ?? (practice || state.wallet!.depositAddresses.length === 1 ? addressOf(practice) : undefined);
 
 type Row = [label: string, value: string];
 interface Page {
@@ -36,7 +39,7 @@ export interface Seen {
 export function seenOf(w: What): Seen | undefined {
   const p = t().paper;
   if ('paid' in w) return { rows: [[p.paid, leg(w.paid.amount, w.paid.symbol)], [p.got, leg(w.got.amount, w.got.symbol)]] };
-  if (w.kind === 'send' && w.to.kind === 'wallet') return { rows: [[p.to, open(shortAddress(w.to.address))], [p.amount, leg(w.sent.amount, w.sent.symbol)]], payment: true };
+  if (w.kind === 'send' && w.to.kind === 'wallet') return { rows: [[p.to, open(shortAddress(w.to.address))], [p.amount, sentLeg(w)]], payment: true };
   return undefined;
 }
 const whoseLine = ({ payment }: Seen): string => (payment ? t().paper.sender : t().paper.trader);
@@ -63,14 +66,14 @@ export function bothWays({ practice, at, ...seen }: Seen & { practice: boolean; 
 
 /**
  * What is the same with every bot, so that there is one page of it, on the receipt and in the history alike. A deposit is
- * in the open: `put` is how much. Of a payment between two accounts in AnomaPay everything lies under the glass: `to` and
- * `sent` are to be read only without `at`, while it is still being made.
+ * in the open: `put` is how much, and `from` where it lay. Of a payment between two accounts in AnomaPay everything lies
+ * under the glass: `to` and `sent` are to be read only without `at`, while it is still being made.
  */
-export function onePage(practice: boolean, at: number | undefined, { put, to = '', sent = '' }: { put?: string; to?: string; sent?: string } = {}): string {
+export function onePage(practice: boolean, at: number | undefined, { put, from, to = '', sent = '' }: { put?: string; from?: string; to?: string; sent?: string } = {}): string {
   const p = t().paper;
   const own = shortAddress(addressOf(practice));
   const glass = at === undefined ? closing : (_: string, width: number) => bar(width);
-  const rows: Row[] = put === undefined ? [[p.from, glass(own, 8, true)], [p.to, glass(to, 7)], [p.amount, glass(sent, 4.6)]] : [[p.from, open(own)], [p.to, 'AnomaPay'], [p.amount, put]];
+  const rows: Row[] = put === undefined ? [[p.from, glass(own, 8, true)], [p.to, glass(to, 7)], [p.amount, glass(sent, 4.6)]] : [...(from ? [[p.from, open(shortAddress(from))] as Row] : []), [p.to, 'AnomaPay'], [p.amount, put]];
   const page = paper(rows, { left: practice ? p.example : p.cap, right: at === undefined ? p.soonThere : momentOf(at) });
   return at === undefined ? page : `<div id="page" class="draw">${page}</div>`;
 }

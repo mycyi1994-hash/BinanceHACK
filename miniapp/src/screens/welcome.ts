@@ -4,12 +4,13 @@ import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../../src/core/
 import { botWatches, linkQuietly, needsDigits, notWatched, setWordsChecked } from '../link';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show, toast } from '../nav';
 import { layable, twice } from '../pair';
-import { newAccount, setLang, stopPractising, turnedAway, wakeAccount } from '../session';
-import { state, t } from '../state';
+import { lockedBeside, newAccount, setLang, stopPractising, turnedAway, wakeAccount } from '../session';
+import { inBrowser, state, t } from '../state';
 import { closeApp, inTelegram, telegramUser, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { esc, facts, group, icon, kv, logo, open, pill, remark, sentences, slogan, topRow } from '../ui';
+import { brand, esc, facts, group, icon, kv, open, pill, remark, sentences, slogan, topRow } from '../ui';
 import { restore, words } from './backup';
+import { locked } from './locked';
 import { type Way, message } from './message';
 import { askToWatch, toWatching, typeDigits, unwatchedNote } from './watching';
 import { came, card, goHome, hasReal, toPractice } from './ways';
@@ -17,6 +18,7 @@ import { came, card, goHome, hasReal, toPractice } from './ways';
 /** Where somebody without an open account begins. What is known about a missing key comes first. */
 export function welcome(): void {
   const { me, missing } = state;
+  if (missing === 'locked') return void locked(() => goHome(undefined, 'forward'))();
   if (missing === 'notLoaded') return void closed(t().keys.broken, t().keys.brokenSub)();
   const theirs = me?.hasAccount && me.payAddress ? me.payAddress : undefined;
   // Without Telegram there is only the browser to keep a key. One that keeps nothing never had one.
@@ -26,7 +28,6 @@ export function welcome(): void {
   if (theirs || missing === 'asleep') return known(theirs);
   first();
 }
-
 
 /** One of the two buttons that open an account, on either of these screens. */
 function opens(page: Page): void {
@@ -63,7 +64,7 @@ function first(): void {
     { head: [p.cap, p.anyone], rows, who: `<span class="cover open num" role="img" aria-label="${p.hidden}">${address}</span>`, name: r.here },
     { head: [r.asOrdinary, p.anyone], rows, who: open(address), name: r.ordinary },
   ]);
-  const page = show(`${topRow({ back: needsArrow(), left: `<span class="brand">${logo(30)}AnomaEASY</span>`, right: `<button id="lang" class="topword" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
+  const page = show(`${topRow({ back: needsArrow(), left: brand(), right: `<button id="lang" class="topword" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
     ${slogan(w.head, 'slogan')}<p class="sub">${sentences(w.sub)}</p>
     <div class="hero">${both}</div>
     <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() + pill('words', w.haveWords, 'bare') : ''}${legal()}</div>`, 'welcome');
@@ -101,11 +102,13 @@ export function opened(how: How, bot?: 'watch' | 'instead'): void {
   stopPractising();
   // Others see nothing of it yet, and there is no way to put money in on that side.
   card.turned = false;
-  if (bot && state.kept !== 'browser') void linkQuietly(bot === 'instead');
+  if (bot && !inBrowser()) void linkQuietly(bot === 'instead');
   const { head, headBack, headOther } = t().created;
   if (how !== 'new') {
     const back = how === 'other' ? headOther : headBack;
-    return restart(notWatched() ? askToWatch(undefined, back) : isBack(back), undefined, 'forward');
+    if (!notWatched()) return restart(isBack(back), undefined, 'forward');
+    restart(askToWatch(), undefined, 'forward');
+    return toast(`${icon('check', 18, true)} ${back}`);
   }
   // A new account is worth nothing before there is a way back to it. So that comes first.
   if (bot && needsDigits && notWatched()) return restart(typeDigits(bot === 'instead', words(true), head), undefined, 'forward');
@@ -128,7 +131,8 @@ const isBack = (head: string): Screen => () => {
 function known(theirs?: string): void {
   const w = t().known;
   const asleep = state.missing === 'asleep';
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${asleep ? w.wakeNote : w.sub}</p>
+  // Whoever could not open the one that is locked here has come this far, see locked.ts.
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${asleep ? w.wakeNote : lockedBeside().length ? w.lockedNote : w.sub}</p>
     ${theirs ? `<div class="stack">${group([kv(w.theirs, shortAddress(theirs))])}</div><p class="said below">${w.freshNote}</p>` : ''}
     <div class="foot">${asleep ? pill('wake', w.wake) : ''}${pill('restore', w.restore, asleep ? 'soft' : 'main')}${pill('fresh', w.fresh, 'soft')}${theirs ? '' : openNote()}${pill('try', t().welcome.tryIt, 'bare')}</div>`);
   page.on('wake', async () => {

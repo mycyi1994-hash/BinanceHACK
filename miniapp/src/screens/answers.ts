@@ -43,8 +43,8 @@ interface Answers {
   retry: (load: () => unknown) => void;
 }
 
-/** `id`: that of the large button. `stop`: how the way out is called where somebody is asked a second time. `less`: what it is called to do this with a little kept back. */
-export function answers(page: Page, id: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: string, better: Partial<Record<'wait' | 'less', (found: Foresight) => unknown>>): Answers {
+/** `id`: that of the large button. `stop`: how the way out is called where somebody is asked a second time. `less`: what it is called to do this with a little kept back, once it is known how much. */
+export function answers(page: Page, id: string, no: { text: string; stop: string; act: () => unknown }, practice: boolean, less: () => string, better: Partial<Record<'wait' | 'less', (found: Foresight) => unknown>>): Answers {
   const [large, small] = [changing(page.el(id)), changing(page.el('no'))];
   const { b } = SHARED[state.lang];
   let doubtful = false;
@@ -61,7 +61,7 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
     const other = found && (['less', 'wait'] as const).find((way) => found.better[way] && better[way]);
     // As it is, anybody could tell. Then the better way is no footnote: it is black, as the next step is everywhere.
     const kind = found?.found?.level === 'easy' ? 'main' : 'soft';
-    const text = !other ? no.text : other === 'wait' ? (practice ? b.joins() : b.waitCrowd) : typeof found.better.less === 'number' ? b.smaller(found.better.less) : less;
+    const text = !other ? no.text : other === 'wait' ? (practice ? b.joins() : b.waitCrowd) : typeof found.better.less === 'number' ? b.smaller(found.better.less) : less();
     if (doubtful || `${text} ${kind}` === drawn) return;
     drawn = `${text} ${kind}`;
     if (other) small(text, kind, () => better[other]!(found));
