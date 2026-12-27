@@ -32,13 +32,30 @@
     if (!apple) ahead.crossOrigin = '';
     document.head.append(ahead);
   }
-  // Whoever loads the page anew, or comes back to it, is to be where they were. Safari takes them there, and then away again
-  // to the part that the address names. So it is not to see that name until everything is there.
-  var came = performance.getEntriesByType('navigation')[0];
-  if (apple && location.hash && location.hash !== '#film' && came && came.type !== 'navigate') {
-    var whole = location.href;
-    history.replaceState(null, '', location.pathname + location.search);
-    addEventListener('load', function () { setTimeout(function () { if (!location.hash) history.replaceState(null, '', whole); }, 500); });
+  // Whether somebody loads the page anew, or comes back to it. The newer way to ask that has no answer in Safari before the whole file has come.
+  var again = !!performance.navigation && [1, 2].indexOf(performance.navigation.type) >= 0;
+  if (again) root.dataset.again = '';
+  // Then they are to be where they were. Safari takes them there, and away again to the part that the address names, or to
+  // no place at all. So it is not to see that name until everything is there, and the place is noted here.
+  if (apple) {
+    var KEY = 'place-v1';
+    addEventListener('pagehide', function () { try { sessionStorage.setItem(KEY, String(Math.round(scrollY))); } catch (e) { /* the browser keeps nothing */ } });
+    if (again && location.hash !== '#film') {
+      var whole = location.href;
+      var were = 0;
+      var moved = false;
+      try { were = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { /* as above */ }
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+      ['wheel', 'touchstart', 'keydown'].forEach(function (what) { addEventListener(what, function () { moved = true; }, { once: true, passive: true }); });
+      addEventListener('load', function () {
+        document.fonts.ready.then(function () {
+          requestAnimationFrame(function () {
+            if (!moved && Math.abs(scrollY - were) > 1) scrollTo({ top: were, behavior: 'instant' });
+            setTimeout(function () { if (!location.hash) history.replaceState(null, '', whole); }, 500);
+          });
+        });
+      });
+    }
   }
   root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   // Whoever opens many pages at once comes to this one later. Until then its first movement waits.

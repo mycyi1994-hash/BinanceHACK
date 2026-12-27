@@ -412,9 +412,9 @@ if (lang === 'en' && el('page').childElementCount && !tears()) begin();
 else draw();
 // A link from outside that leads straight to the film, or to a part of the page. That part has only now been
 // drawn, and its place changes once more in the first frame with the right letters. Whoever comes back or loads
-// the page anew is taken by the browser to where they were.
+// the page anew is taken by the browser to where they were, see forward.js.
 if (location.hash === '#film') showFilm(false);
-else if (location.hash && performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type === 'navigate'))
+else if (location.hash && root.dataset.again === undefined)
   void document.fonts.ready.then(() => requestAnimationFrame(() => {
     const part = document.getElementById(location.hash.slice(1));
     // What is folded up is what the link is about.

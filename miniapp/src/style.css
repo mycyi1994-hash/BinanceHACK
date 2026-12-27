@@ -770,6 +770,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text] .kv > :last-child:has(small) { text-align: right; }
 :root[data-text] .row:has(> .value) { flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding-right: 52px; }
 :root[data-text] .row:has(> .value) > :first-child { flex: 0 1 auto; }
+/* Words that say what a press does have no arrow behind them. */
+:root[data-text] .row:has(> .value.do) { padding-right: 16px; }
 :root[data-text] .row > .value { max-width: 100%; text-align: left; }
 :root[data-text] .row:has(> .value) > svg { position: absolute; right: 16px; top: calc(50% - .5 * var(--i) * var(--sign) / 17); }
 :root[data-text] .head > .link { margin-left: -4px; }
@@ -857,6 +859,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text='huge'] :is(.note, .row.fact) { flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] :is(.note, .row.fact) > span:not(.disc) { order: 1; flex: 1 0 100%; }
 :root[data-text='huge'] .row.look > svg:last-child { display: none; }
+/* The sign stands above the text here, and the line between two rows begins where both of them do. */
+:root[data-text='huge'] .row.fact { --in: 16px; }
 /* A shortened address stays in one piece, on either of the two lines. */
 :root[data-text='huge'] .row[data-do='to'] b { font-size: min(1em, 7.2vw / var(--zoom, 1)); }
 :root[data-text='huge'] .row:is([data-do='to'], [data-do='use']) small { font-size: min(.8235rem, 6.6vw / var(--zoom, 1)); }

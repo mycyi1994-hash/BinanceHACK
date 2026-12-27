@@ -309,7 +309,8 @@ const keptIn = (p: any): Promise<{ open: string | null; locked: string | null; m
   });
 /** From the home screen, or from the settings: puts the lock on the account that is open. */
 async function lockIt(p: any): Promise<void> {
-  if (!(await p.locator('[data-do=lock]').count())) await p.locator('[data-do=settings]').click();
+  // In the settings already, the switch may still be on its way: the phone is asked first whether it can.
+  if (await p.locator('[data-do=settings]').count()) await p.locator('[data-do=settings]').click();
   await p.locator('[data-do=lock]').click();
   await p.locator('.sheet #lock').click();
   await p.locator('.sheet').waitFor({ state: 'detached' });
