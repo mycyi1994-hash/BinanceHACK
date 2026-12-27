@@ -413,6 +413,8 @@ describe('telegram wiring', () => {
       await hear(text('/start'));
       expect([sent()[0]!.payload.text.includes('practice mode only'), offers()], mode).toEqual(mode === 'live' ? [false, true] : [true, false]);
       await hear(tap('practice:on'));
+      // Out of it leads only the way to an account, and there is none yet.
+      expect(buttons().map((b) => b.callback_data), mode).not.toContain('practice:off');
       await hear(tap('menu'));
       expect(offers(), mode).toBe(mode === 'live');
     }

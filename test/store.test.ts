@@ -1,6 +1,6 @@
 // What the bot keeps on its disk: that it is there again after a start, that nobody else can read it
 // or slip something in, and that it is gone, also from older copies, when a person wants that.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -88,6 +88,21 @@ describe('what lies on the disk', () => {
       expect(look(), what).toEqual(there);
     }
     expect(store.updateOrder('nobody’s', () => expect.unreachable())).toBeUndefined();
+  });
+
+  // Every file that stays open is one less that can be opened, until the bot can open none at all.
+  it.runIf(existsSync('/proc/self/fd'))('is closed each time that it was written', () => {
+    const file = newFile();
+    const store = new Store(file);
+    for (let id = 1; id <= 5; id++) (store.meet(id), store.flush());
+    const open = readdirSync('/proc/self/fd').filter((n) => {
+      try {
+        return readlinkSync(`/proc/self/fd/${n}`).startsWith(file);
+      } catch {
+        return false;
+      }
+    });
+    expect([existsSync(file), open]).toEqual([true, []]);
   });
 
   it('does not keep the program running, and is not written twice for one change', () => {

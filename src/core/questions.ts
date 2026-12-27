@@ -3,12 +3,25 @@
 // name a trade without wanting one. No word that stands here changes what an order means.
 import { listed } from './backup.js';
 
-export const TOPICS = ['what', 'instead', 'private', 'wait', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'advice', 'history'] as const;
+export const TOPICS = ['what', 'instead', 'private', 'wait', 'connect', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'none', 'advice', 'history'] as const;
 export type Topic = (typeof TOPICS)[number];
 export const isTopic = (x: string | undefined): x is Topic => TOPICS.includes(x as Topic);
 
+/** With what somebody pays in who comes from elsewhere: another wallet, an exchange, a card. */
+const CONNECT: [RegExp, RegExp] = [
+  /\b(?:connect(?:ing)?|import(?:ing)?) (?:\w+ ){0,2}wallet\b|\bwallet ?connect\b|^(?:bsc|bnb (?:smart )?chain)\W*$|(?<!\bto (?:my |a |the )?)\bmeta ?mask\b|\b(?:credit|debit|bank) (?:card|transfer|account)s?\b|\b(?:pay|buy|fund|deposit)\b.* (?:with|by|using|via) (?:a |my )?(?:card|bank|visa|paypal|apple pay|fiat)\b|\b(?:send|transfer|deposit|pay|buy)\b.* from (?:an? |my )?(?:exchange|binance|upbit|coinbase|bybit|okx|kraken)\b(?!.* to 0x)/,
+  /(?:지갑|월렛)\S* ?(?:연결|연동|가져오)|메타 ?마스크(?!로 (?:\S+ )?(?:보내|출금|송금|빼))|(?:카드|원화|현금|계좌 ?이체|토스|페이팔|(?:카카오|네이버|애플) ?페이)(?:로|으로)? ?(?:\S+ )?(?:사|살|산|결제|충전|입금|돼|되|가능)|(?:업비트|빗썸|코인원|바이낸스|바이비트|거래소)에서\S* ?(?:\S+ )?(?:보내|입금|옮|넣|출금|송금)/,
+];
+/** What others have and this bot has not. */
+const NONE: [RegExp, RegExp] = [
+  /\b(?:leverage\w*|margin|futures|perps?|perpetuals?|shorting|airdrops?|referrals?|refer a friend|invite (?:codes?|links?|friends?)|promo ?codes?|staking|apy|presale|not on offer|(?:have|has|is there|got) (?:a|an|your own|its own) (?:own )?(?:token|coin))\b|^(?:can i |i want to |let'?s )?(?:go )?(?:long|short) (?:on )?(?!time|ago|term|answer|version|story)\$?[a-z]/,
+  /레버리지|마진 ?거래|선물(?! ?(?:하|줄|주|받|로))|공매도|숏(?=$| |치|잡|포지션)|롱(?=$| |치|잡|포지션)|에어 ?드[랍롭]|추천인|초대 ?(?:코드|링크)|친구 ?초대|레퍼럴|스테이킹|(?:자체|너네|니네) ?(?:토큰|코인)|안 ?되는 ?(?:것|거|기능)/,
+];
+
 /** What gives a question away, in English and in Korean. The first that fits counts: "I lost my phone, is my money safe?" is about the phone. */
 const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
+  ['connect', ...CONNECT],
+  ['none', ...NONE],
   [
     'instead',
     /\b(?:instead of|rather than|why not|better than|different from|difference|have (?:its|their) own|my (?:own |existing )?anoma ?pay account)\b.*(?:anoma|app|bot|here|$)|\banoma\w* .*\b(?:own (?:app|bot)|telegram bot)\b/,
@@ -22,8 +35,8 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ],
   [
     'wait',
-    /\b(?:how (?:long|many (?:days|hours))|when|why|do i|should i|must i|have to|need to)\b.*\bwait(?:ing)?\b(?!.*\b(?:finish\w*|done|complet\w*|arriv\w*|confirm\w*|go through)\b)|\b(?:how (?:long|soon)|when)\b.*\bafter (?:a |the |my |i )?(?:deposit\w*|put\w*|pay\w*)|\bwhen (?:should|can|do|may|must) i (?:start |make )?(?:a |my |the )?(?:first )?trad(?:e|ing)\b|\b(?:well|better) hidden\b|\bhide better\b|\b(?:until|when|how long)\b.* hidden\b|\b(?:hard|hardly|easy|easily)\b.*\blink(?:ed)?\b|\blucky guess\b|\bnarrow\w*\b|\bcount\w* (?:the )?other/,
-    /쉽게 ?알 ?수|짐작(?:으로)?|좁(?:힌|힐|혀|아|은)|어떻게 ?(?:세|셌|셉)|언제(?:쯤)? ?숨|왜 ?기다|며칠|몇 ?일(?!전)|얼마나 ?(?:오래 ?)?기다|기다려야|언제(?:쯤|부터)? ?(?:거래|매매)(?!.*(?:끝|완료|체결))|(?:입금|넣)\S* (?:\S+ )?(?:바로|곧바로|곧장|언제|얼마나(?! ?걸))|잘? ?숨[기을] ?(?:좋을 ?)?때/,
+    /\b(?:how (?:long|many (?:days|hours))|when|why|do i|should i|must i|have to|need to)\b.*\bwait(?:ing)?\b(?!.*\b(?:finish\w*|done|complet\w*|arriv\w*|confirm\w*|go through)\b)|\b(?:how (?:long|soon)|when)\b.*\bafter (?:a |the |my |i )?(?:deposit\w*|put\w*|pay\w*)|\bwhen (?:should|can|do|may|must) i (?:start |make )?(?:a |my |the )?(?:first )?trad(?:e|ing)\b|\b(?:well|better) hidden\b|\bhide better\b|\b(?:until|when|how long)\b.* hidden\b|\b(?:hard|hardly|easy|easily)\b.*\blink(?:ed)?\b|\blucky guess\b|\bnarrow\w*\b|\bcount\w* (?:the )?other|\bcrowd\b|\banonymity set\b|\bhow many (?:people|users|others|traders)\b/,
+    /쉽게 ?알 ?수|짐작(?:으로)?|좁(?:힌|힐|혀|아|은)|어떻게 ?(?:세|셌|셉)|언제(?:쯤)? ?숨|왜 ?기다|며칠|몇 ?일(?!전)|얼마나 ?(?:오래 ?)?기다|기다려야|언제(?:쯤|부터)? ?(?:거래|매매)(?!.*(?:끝|완료|체결))|지금 ?(?:바로 ?)?(?:거래|매매)\S* ?(?:돼|되|괜찮|될까)|(?:입금|넣)\S* (?:\S+ )?(?:바로|곧바로|곧장|언제|얼마나(?! ?걸))|잘? ?숨[기을] ?(?:좋을 ?)?때|몇 ?명|(?:사용자|이용자|유저) ?수/,
   ],
   [
     'words',
@@ -32,13 +45,13 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ],
   [
     'safe',
-    /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam(?:s|mers?)?|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|why (?:do|does|can|should|must) .*\b(?:see|know|watch|read|look at)\b.*\b(?:my (?:balance|account|money|trades|coins)|everything)|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money|is (?:this|it) (?:for )?real)\b/,
-    /왜 ?(?:\S+ )*(?:잔고|계좌|거래|돈)\S*(?: (?:\S+ )?)?(?:보|봐|볼|아는|알)|(?:잔고|계좌|거래|돈)\S* ?왜 ?(?:보|봐|볼|아는|알)|안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|큰 ?돈|(?:가져|빼)(?:가|갈)|^(?:이거|이게|이건|여기) ?(?:진짜|실화|리얼)(?:야|예요|에요|인가|냐|임|입니까)/,
+    /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam\w*|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|why (?:do|does|can|should|must) .*\b(?:see|know|watch|read|look at)\b.*\b(?:my (?:balance|account|money|trades|coins)|everything)|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money|run(?:s|ning)? away|exit scam|rug me|is (?:this|it) (?:for )?real)\b/,
+    /왜 ?(?:\S+ )*(?:잔고|계좌|거래|돈)\S*(?: (?:\S+ )?)?(?:보|봐|볼|아는|알)|(?:잔고|계좌|거래|돈)\S* ?왜 ?(?:보|봐|볼|아는|알)|안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|튀면|도망|큰 ?돈|(?:가져|빼)(?:가|갈)|^(?:이거|이게|이건|여기) ?(?:진짜|실화|리얼)(?:야|예요|에요|인가|냐|임|입니까)/,
   ],
   [
     'law',
-    /\b(?:(?:around|evad\w*|avoid\w*|bypass\w*|break\w*) (?:the |any )?(?:rules?|laws?|regulations?|sanctions?|kyc|taxes)|(?:money )?launder\w*|aml|sanction(?:s|ed)|regulat\w+|complian\w+|criminals?|tax evasion|mixer)\b/,
-    /규제|(?:자금 ?)?세탁|탈세|범죄|(?:규칙|법)[을이]? ?(?:피|어기)|믹서/,
+    /\b(?:(?:around|evad\w*|avoid\w*|bypass\w*|break\w*) (?:the |any )?(?:rules?|laws?|regulations?|sanctions?|kyc|taxes)|(?:money )?launder\w*|aml|sanction(?:s|ed)|regulat\w+|complian\w+|criminals?|tax evasion|mixer|tornado(?: cash)?)\b/,
+    /규제|(?:자금 ?)?세탁|탈세|범죄|(?:규칙|법)[을이]? ?(?:피|어기)|믹서|토네이도/,
   ],
   [
     'gone',
@@ -50,15 +63,15 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
     /\b(?:how (?:long|fast|quick|slow)|slow(?:er)?|fast(?:er)?|quick(?:er)?|speed|stuck|pending|takes? (?:so |too |this )?long|snip(?:e|er|ing)|did (?:it|that) (?:work|go through))\b/,
     /얼마나 ?걸|오래 ?걸|시간[이은]? ?(?:얼마나|오래|걸)|느려|느린|느리|빨라|빠르|빠른|속도|몇 ?(?:분|초)|언제 ?(?:끝|완료|체결)|안 ?끝나|멈췄|멈춘|스나이[핑퍼]/,
   ],
-  ['cost', /\b(?:fees?|gas|slippage|commissions?|costs?|charges?|expensive|free)\b|^how much(?: is (?:it|this))?\W*$/, /수수료|가스비|슬리피지|비용|공짜|무료|떼(?:가|어)|^(?:이거 ?|이건 ?)?얼마(?:야|예요|에요|죠|지|인가요?|입니까)?\W*$/],
+  ['cost', /\b(?:fees?|gas|slippage|commissions?|costs?|charges?|expensive|free|minimum|mev|front[- ]?run\w*|sandwich\w*|business model|revenue|how do (?:you|they) (?:make|earn) money)\b|^how much(?: is (?:it|this))?\W*$/, /수수료|가스비|슬리피지|비용|공짜|무료|떼(?:가|어)|최소 ?(?:금액|주문|거래|얼마|몇)|수익 ?모델|돈 ?(?:은 |을 )?어떻게 ?벌|프론트 ?러닝|샌드위치|^(?:이거 ?|이건 ?)?얼마(?:야|예요|에요|죠|지|인가요?|입니까)?\W*$/],
   [
     'private',
-    /\b(?:private|privately|privacy|anonym\w*|track(?:s|ed|ing|able)?|trac(?:e|es|ed|eable|ing)|visible|hidden|hides?|public record|on-?chain|bscscan|(?:who|can|could|do|does|will) (?!i\b|you know\b).*\b(?:sees?|knows?|find out|read|tell (?:that|who|it)|find me|follow me))\b/,
-    /익명|추적|프라이버시|사생활|공개|들키|(?:누가|남이|남들이|남한테|다른 ?사람|바이낸스|정부|국세청|경찰|텔레그램|친구).*(?:알|볼|봐|보|읽)|(?:숨|가려|감춰)\S* ?(?:지|져|줘|주|나|돼|되)|티 ?(?:나|안)|보이(?:나|냐|니|는|지|죠)|(?:안|진짜|정말|다) 보여|주소\S* 보여/,
+    /\b(?:private|privately|privacy|anonym\w*|track(?:s|ed|ing|able)?|trac(?:e|es|ed|eable|ing)|visible|hidden|hides?|public(?:ly)?(?: record)?|on-?chain|bscscan|zk|zero[- ]knowledge|gdpr|(?:my |log(?:s|ging)? (?:my )?)ip(?: address)?|(?:who|can|could|do|does|will) (?!i\b|you know\b).*\b(?:sees?|knows?|find out|read|tell (?:that|who|it)|find me|follow me))\b/,
+    /익명|영지식|(?:^| )zk|아이피|개인 ?정보|추적|프라이버시|사생활|공개|들키|(?:주소|정보|이름)\S* (?:다 )?(?:보여|보이|봐|보나)|(?:누가|남이|남들이|남한테|다른 ?사람|바이낸스|정부|국세청|경찰|텔레그램|친구).*(?:알|볼|봐|보|읽)|(?:숨|가려|감춰)\S* ?(?:지|져|졌|줘|주|나|돼|되)|티 ?(?:나|안)|보이(?:나|냐|니|는|지|죠)|(?:안|진짜|정말|다) 보여|주소\S* 보여/,
   ],
   ['stocks', /\b(?:real|actual) (?:shares?|stocks?)\b|\b(?:stocks?|shares?)\b.*\breal\b|\bdividends?\b/, /진짜 ?주식|주식.*(?:진짜|실제)|배당/],
-  ['advice', /\b(?:recommend\w*|suggest\w*|advice|gainers?|trending|predict\w*|(?:what|which)\b.*\b(?:buy|good|best)|(?:best|good) (?:coins?|tokens?|stocks?))\b/, /추천(?!인)|전망|유망|급등주|좋은 ?(?:코인|종목|주식)|뭐가 ?(?:좋|오를)|뜨는|뜰 ?(?:코인|종목)/],
-  ['history', /\b(?:history|transactions?|trades|past orders|statement|export|csv|tax(?:es)?)\b/, /내역|기록|세금|영수증|(?:내|지난|최근) ?거래/],
+  ['advice', /\b(?:recommend\w*|suggest\w*|advice|gainers?|trending|predict\w*|(?:what|which)\b.*\b(?:buy|good|best)|(?:best|good|hot|popular) (?:coins?|tokens?|stocks?)|what(?:'?s| is) (?:hot|popular|pumping|mooning)|(?:the|bull|bear) market|w(?:h)?en moon)\b/, /추천(?!인)|전망|유망|급등주|좋은 ?(?:코인|종목|주식)|뭐가 ?(?:좋|오를)|뜨는|뜰 ?(?:코인|종목)|(?:많이|제일|가장) ?(?:오른|올랐|떨어진|내린)|핫한|인기|잘 ?나가|시장(?!가)|장 ?(?:어때|분위기)|떡상|\d+ ?배 ?갈/],
+  ['history', /\b(?:history|transactions?|trades|(?:last|recent) trade|past orders|statement|export|csv|tax(?:es)?)\b/, /내역|기록|세금|영수증|(?:내|지난|최근|마지막) ?거래/],
   [
     'where',
     /\b(?:kyc|passport|id card|identity|verif\w+|sign ?up|regist\w+|e-?mail|phone number|how old|under ?age|minor|country|countries|(?:in|from) the us|usa|united states|america|region|available in|(?:il)?legal|allow(?:s|ed)?|banned|who can use|where (?:can i use|does (?:it|this) work))\b/,
@@ -66,8 +79,8 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ],
   [
     'what',
-    /\b(?:what(?:'?s| is| are) (?:this|that|you|it|the bot|anoma\w*)|who (?:are you|made|makes|built|runs|owns|created|is behind)|are you (?:an? |the )?(?:bot|human|real|robot|person|ai|binance|anoma\w*|telegram)|official|unofficial|anoma ?pay|open ?source|source code|github|about (?:you|this bot)|different|why should i use|make this)\b/,
-    /(?:너|넌|이거|이건|이게|봇)[은는이]? ?(?:대체 |도대체 )?(?:뭐|누구|뭔|무엇|무슨|정체)|공식|누가 ?만(?:들|든)|만든 ?(?:사람|곳|데|것|거)|소스|깃허브|아노마 ?페이|아노마[가는란]? ?(?:뭐|무엇|뭔|뭡)|사람(?:이야|이에요|이세요|인가| 있)|차이|뭐가 ?(?:달라|다르|다른)|왜 ?(?:써|쓰)/,
+    /\b(?:what(?:'?s| is| are) (?:this|that|you|it|the bot|anoma\w*)|who (?:are you|made|makes|built|runs|owns|created|is behind)|are you (?:an? |the )?(?:bot|human|real|robot|person|ai|binance|anoma\w*|telegram)|official|unofficial|anoma ?pay|open ?source|source code|github|about (?:you|this bot)|different|why should i use|make this|the team|roadmap|hackathon|(?:is|are) (?:this|it) (?:a |just a )?(?:demo|live|test|working)|how (?:does|do) anoma\w* work)\b/,
+    /(?:너|넌|이거|이건|이게|봇)[은는이]? ?(?:대체 |도대체 )?(?:뭐|누구|뭔|무엇|무슨|정체)|공식|누가 ?만(?:들|든)|만든 ?(?:사람|곳|데|것|거)|(?:개발|운영|제작)자|해커톤|로드맵|데모(?:야|예|인|임|지|죠)|소스|깃허브|아노마 ?페이|아노마[가는란]? ?(?:뭐|무엇|뭔|뭡)|사람(?:이야|이에요|이세요|인가| 있)|차이|뭐가 ?(?:달라|다르|다른)|왜 ?(?:써|쓰)/,
   ],
   ['withdraw', /\b(?:withdraw\w*|(?:get|take|move|pull) (?:my |all |the )*(?:money|funds|usdt) (?:out|back))\b/, /출금|인출|돈\S*(?: (?:\S+ )?)?(?:빼|뺄|뽑|꺼내)/],
   ['deposit', /\b(?:deposit\w*|top ?up|(?:add|put in|fund) (?:my )?(?:money|funds|usdt|account|wallet)|bep-?20)\b/, /입금|충전|돈\S*(?: (?:\S+ )?)?넣/],
@@ -75,6 +88,10 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
 
 /** Sentences with a word of a trade in them that ask for none: "Can you spend my money?", "My trade is stuck". */
 const NO_ORDER: Array<[Topic | 'deposit', RegExp]> = [
+  ...CONNECT.map((sign): [Topic, RegExp] => ['connect', sign]),
+  ...NONE.map((sign): [Topic, RegExp] => ['none', sign]),
+  ['cost', /\bminimum (?:amount|trade|order|buy|purchase)\b|최소 ?(?:금액|주문|거래|얼마|몇)|얼마부터/],
+  ['history', /\b(?:my|the) (?:last|recent|past|previous) trades?\b/],
   ['instead', /\banoma\w*\b.*\b(?:own (?:app|bot)|telegram bot)\b/],
   ['deposit', /\b(?:which|what) (?:network|chain)\b|(?:어느|무슨|어떤) ?(?:네트워크|체인|망)|(?:돈|입금)\S* ?(?:들어왔|왔|됐|되었)(?!으|을)/],
   // The bot itself calls a trade "hard to link". LINK is a coin, too.
@@ -87,7 +104,7 @@ const NO_ORDER: Array<[Topic | 'deposit', RegExp]> = [
 
 const ASKS = /\?|^(?:and |so |but |ok |hey |hi |please )?(?:how|what|what's|whats|why|which|who|where|when|is|are|am|can|could|do|does|did|should|will|would|tell me)\b|얼마|어떻|왜|뭐|뭘|뭔|무엇|무슨|언제|누가|누구|어디|어때|(?:나요|까요?|냐|니|죠|되나|돼|되|임)$|알려/;
 /** "Should I buy PEPE?", "페페 오를까?": whoever asks this wants an opinion, and must not be handed an order. */
-const OPINION = /\bshould i (?:buy|sell|trade|invest|hold|get)\b|\bwhat to buy\b|\b(?:buy|get|pick|choose) (?:me )?(?:something|anything|the best|a good)\b|\b(?:is|are) .*\bgood (?:buy|investment|time|idea|coin|token)\b|^(?:will|is|are|does|do|can) (?!.*\b(?:alert|tell|notify|remind|if|when|buy|sell)\b).*\b(?:go(?:ing)?(?: to go)? (?:up|down)|pump|dump|moon|rise|crash)\b|(?:^|\s)(?:뭐|뭘|무엇을|어떤 ?거|어느 ?거) ?(?:사지|살까|사야|사면)|추천(?!인)|(?:살까|팔까) 말까|오를까|떨어질까|내릴까|(?:오를|떨어질|내릴) ?(?:것|거) ?같|(?:사|팔아)도 ?(?:돼|되|될|괜찮)/;
+const OPINION = /\bshould i (?:buy|sell|trade|invest|hold|get)\b|\bwhat to buy\b|\b(?:buy|get|pick|choose) (?:me )?(?:something|anything|the best|a good)\b|\b(?:is|are) .*\bgood (?:buy|investment|time|idea|coin|token)\b|^(?:will|is|are|does|do|can) (?!.*\b(?:alert|tell|notify|remind|if|when|buy|sell)\b).*\b(?:go(?:ing)?(?: to go)? (?:up|down)|pump|dump|moon|rise|crash)\b|(?:^|\s)(?:뭐|뭘|무엇을|어떤 ?거|어느 ?거) ?(?:사지|살까|사야|사면)|추천(?!인)|(?:사면|팔면) ?(?:\S+ )?(?:돈 ?(?:벌|버|돼|되)|이득|이익|손해|수익)|(?:살까|팔까) 말까|오를까|떨어질까|내릴까|(?:오를|떨어질|내릴) ?(?:것|거) ?같|(?:사|팔아)도 ?(?:돼|되|될|괜찮)/;
 /** Words that ask. They are no name of a coin: "How do I buy?" */
 const ASKING = /^(?:how|what|what's|whats|which|where|why|who|should|어떻게|어떡해|어디|어디서|뭐|뭐야|뭐라고|뭘|뭐를|무엇을|무엇|무슨|어떤|왜|(?:방)?법[은이을]?)$/;
 

@@ -85,8 +85,8 @@ function coinIn(s: Said, known?: TokenInfo): { token?: TokenInfo; no?: Intent } 
 function amountIn(s: Said): { spend?: string; sure: boolean } {
   const [cash, numbers] = [s.values('cash'), s.values('number')];
   const [n = 0, more] = cash.length ? cash : numbers;
-  // "Buy 0.5 BNB" may well mean half a BNB. As an answer to "How much?" 0.5 is money.
-  const isMoney = cash.length > 0 || n >= 1 || (s.asked && !s.trade);
+  // "Buy 0.5 BNB" may well mean half a BNB. As an answer to "How much?" 0.5 is money. "How much are 1000000 PEPE?" names coins.
+  const isMoney = cash.length > 0 || (!s.worth && (n >= 1 || (s.asked && !s.trade)));
   const typed = s.every(cash.length ? 'cash' : 'number')[0]?.n ?? '';
   if (!n || more !== undefined || !isMoney || typed.length > LONGEST || s.negative || s.has('percent', 'part', 'all', 'except', 'count')) return { sure: false };
   return { spend: typed, sure: cash.length + numbers.length === 1 };

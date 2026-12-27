@@ -97,6 +97,8 @@ function wanted(s: Said): Intent | undefined {
   if (s.has('alert') && !(trade && level)) {
     // "Buy 10 PEPE and tell me about BNB" is two wishes.
     if (trade && amounts) return ask('one-at-a-time');
+    // "Tell me how much a million PEPE are", "페페 얼마인지 알려줘": now, and not some day.
+    if (s.worth && !s.has('cash', 'percent')) return buy(s, asked);
     if (!coins.length && !odd.length && !amounts) return { kind: 'pick', purpose: 'alert' };
     return s.has('price') && !level && !amounts ? buy(s) : alert(s, still('alert'));
   }
@@ -120,11 +122,26 @@ function wanted(s: Said): Intent | undefined {
   return s.has('withdraw') ? { kind: 'withdraw' } : undefined;
 }
 
+/** What has become of a coin that somebody has: "내 페페 얼마야", "페페 평단", "how is my PEPE doing". */
+const OWN = /(?:^|\s)(?:내|제) |평단|물렸|샀(?:지|나|더라)|수익(?! ?(?:날|나|낼|내|볼))|손익|벌었|잃었|\bmy (?!usdt|money|cash|dollars?|funds)|\b(?:did|have|am) i\b/i;
+/** What else is asked of a coin. Its price stands on its card, and next to it the way to its chart, where all of this is: "PEPE market cap", "페페 컨트랙트 주소". */
+const MORE_OF_IT = /\b(?:contract|address|ca|market ?cap|mcap|liquidity|holders?|volume|supply|news|info|details?)\b|컨트랙트|계약|주소|시총|시가 ?총액|유동성|홀더|거래량|발행량|뉴스|소식|정보|호재|악재/i;
+/** "Do you have DOGE?", "도지 있어?": whether a coin is to be had here, and its name as far as it looks like one. */
+/** Not said back. */
+const RUDE = /[시씨]발|ㅅㅂ|ㅂㅅ|병신|좆|개새|\b(?:fuck\w*|shit\w*|bitch|asshole|wtf)\b/i;
+const NO_NAME = '(?!(?:it|this|that|any\\w+|some\\w+|every\\w+|my|your|the|an?|here|there|help|support|apps?|fees?|refunds?|limits?|charts?|alerts?|news|proof|docs?|kyc|time|questions?|website|discord|twitter)\\b)';
+const HAD_HERE = [
+  new RegExp(`^(?:do you (?:have|support|list|offer)|(?:have )?you got|got (?:any|some)|can i trade)(?: any| some)? ${NO_NAME}(\\$?[a-z][a-z\\d.]{1,14})(?: (?:coins?|tokens?|stocks?|here|there|too))*$`, 'i'),
+  /^(?:is|are) (\$?[a-z][a-z\d.]{1,14}) (?:(?:coins?|tokens?|stocks?) )?(?:available|listed|supported)(?: here)?$/i,
+  new RegExp(`^((?:비트|이더|도지|시바|솔라나|리플|트론|에이다|폴리곤|아발란|수이|앱토스|월드|삼성|하이닉스)[가-힣]*?|[가-힣]+?(?:코인|토큰|주식)|${NO_NAME}\\$?[a-z][a-z\\d.]{1,14})(?:은|는|이|가|도)? ?(?:있|없|되|돼|가능)[가-힣]*$`, 'i'),
+];
+
 /** The sentence has no wish of its own. So it may answer the question before, or be nothing but the name of a coin. */
 function answerOrName(s: Said, pasted: boolean): Intent {
   const { raw, only, coins, named, odd, amounts, level, asked } = s;
+  if (only && !amounts && OWN.test(raw)) return { kind: 'balance' };
   // "What is Tesla?", also when the bot has just asked for a coin.
-  if (only && odd.length && isQuestion(raw)) return about(only);
+  if (only && odd.length && (isQuestion(raw) || (!amounts && MORE_OF_IT.test(raw)))) return about(only);
   // "Look at this one!! Up 40% today" is no alert at 40%, and "PEPE $0.0000094 - PEPE / USDT" no amount.
   if (pasted && (odd.length || level)) return ask('unclear');
   const says = coins.length > 0 || s.has('cash', 'number', 'percent', 'part', 'all', 'memes', 'stocks', 'count') || (asked?.purpose === 'plan' && s.has('time', 'weekday', 'monthday')) || (asked?.pct !== undefined && s.has('up', 'down', 'above', 'below'));
@@ -143,6 +160,13 @@ function answerOrName(s: Said, pasted: boolean): Intent {
   if (s.has('limit') && !coins.length && !amounts) return ask('alone');
   // "USDT", or its address.
   if (named.length > 0 && !coins.length && !amounts && (s.parts.length === 1 || isQuestion(raw))) return ask('cash-token');
+  const said = raw.trim().replace(/[?!.~\s]+$/, '');
+  const wantsToHave = HAD_HERE.map((re) => re.exec(said)?.[1]).find(Boolean);
+  if (wantsToHave && !coins.length && !amounts && !topicOf(raw)) return ask('no-token', wantsToHave);
+  if (RUDE.test(raw)) return ask('unclear');
+  // "BTC price", "비트 얼마야": there is one name in it, and it stands on no list.
+  const names = odd.filter((w) => !isAsking(w));
+  if ((s.has('price') || /환율/.test(raw)) && names.length === 1 && !coins.length && !amounts && /^\$?[\p{L}\d]{2,20}$/u.test(names[0]!) && !topicOf(raw)) return /환율|exchange/i.test(raw) ? ask('only-usdt') : ask('no-token', names[0]);
   // One word by itself is a name more often than not. "/stats" is none, and nothing long is said back.
   const [name, another] = odd;
   if (name && !another && /^[^\s/]\S{0,29}$/.test(raw.trim()) && !isAsking(name)) return ask(asked && !asked.token ? 'no-token' : 'word', name);

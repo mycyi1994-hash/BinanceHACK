@@ -226,6 +226,18 @@ describe('the time on a phone', () => {
     expect(at).toEqual([80, 80, 580, 3_080]);
   });
 
+  it('is asked for right before something is signed when the clock has jumped, and nobody has looked at it since', async () => {
+    const clock = await open();
+    void clock.checkClock();
+    await pass(80);
+    setOff(-3 * HOUR);
+    const sure = clock.sureOfTime();
+    await pass(80);
+    await sure;
+    expect(server.asked).toHaveLength(2);
+    expect(Math.abs(clock.now() - truth())).toBeLessThan(600);
+  });
+
   it('that lies ahead was written down by a wrong clock, and is past by just as much', async () => {
     const clock = await open();
     expect([clock.ago(Date.now() - 5_000), clock.ago(Date.now() + 5_000), clock.ago(Date.now())]).toEqual([5_000, 5_000, 0]);

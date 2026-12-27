@@ -28,6 +28,8 @@ export class Said {
   readonly condition: number | undefined;
   /** It waits for a price. */
   readonly level: boolean;
+  /** It wants to know what something is worth right now: "how much is", "얼마인지". A number in it is one of coins. */
+  readonly worth: boolean;
 
   /** `asked`: what the bot asked last, if it did. */
   constructor(readonly raw: string, { parts, broken }: { parts: Part[]; broken: boolean }, readonly asked?: Question) {
@@ -45,6 +47,7 @@ export class Said {
       .map((signs) => parts.findIndex((p, i) => signs.includes(p.is) && (p.is !== 'at' || this.priced(i))))
       .filter((i) => i >= 0);
     this.level = this.condition !== undefined || this.has('limit');
+    this.worth = this.has('price') && !this.trade && !this.level && /\bhow (?:much|many)\b|\bworth\b|얼마|얼만/i.test(raw);
   }
 
   has(...signs: Part['is'][]): boolean {

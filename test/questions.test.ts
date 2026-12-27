@@ -41,18 +41,20 @@ const all = (understood: string, texts: string[]) => expect(texts.map((t) => [t,
 
 describe('a question', () => {
   it.each<[Topic, string[]]>([
-    ['what', ['what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
-    ['private', ['is it really private?', 'can binance see my trades', 'can others see that I bought PEPE?', 'does the tax office know', 'is this traceable', '진짜 익명이야?', '남들이 내 거래 볼 수 있어?', '페페 산 거 남이 볼 수 있어?', '추적당해?', '내 주소 보여?']],
-    ['safe', ['is it safe?', 'can you steal my money', 'Can you spend my money?', 'is this a scam', 'what if your server gets hacked', 'who holds my keys', 'should I use a lot of money', '안전해?', '사기 아니야?', '봇이 내 돈 가져갈 수 있어?', '해킹당하면 어떻게 돼', '열쇠는 어디 있어']],
+    ['what', ['is this a demo?', 'is it live', 'hackathon?', 'who is the team', 'roadmap', 'how does anoma work', '데모야?', '개발자 누구야', 'what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
+    ['private', ['zk?', 'is it zero knowledge', 'are my trades public', 'do you log my ip', '영지식이야?', '내 정보 보여?', '내 거래 숨겨졌어?', 'is it really private?', 'can binance see my trades', 'can others see that I bought PEPE?', 'does the tax office know', 'is this traceable', '진짜 익명이야?', '남들이 내 거래 볼 수 있어?', '페페 산 거 남이 볼 수 있어?', '추적당해?', '내 주소 보여?']],
+    ['connect', ['bsc?', 'connect wallet', 'how do i connect my wallet?', 'metamask', 'can I pay with a card', 'can i send from binance', 'can i buy with my credit card', '지갑 연결해줘', '지갑 연결 어떻게 해', '메타마스크 돼?', '카드로 살 수 있어?', '원화로 살 수 있어?', '업비트에서 보내도 돼?', '바이낸스에서 보내면 돼?', '계좌이체 돼?']],
+    ['none', ['do you have a token', '너네 토큰 있어?', 'leverage?', 'buy 10 pepe with leverage', 'short pepe 10', 'long bnb', 'futures', 'any airdrop?', 'referral', '레버리지 돼?', '페페 레버리지로 사줘', '공매도', '선물 거래 돼?', '페페 숏', '에어드랍 있어?', '추천인 코드', '친구 초대', '스테이킹']],
+    ['safe', ['what if you run away', '너네 튀면 어떡해', 'is it safe?', 'got scammed', 'can you steal my money', 'Can you spend my money?', 'is this a scam', 'what if your server gets hacked', 'who holds my keys', 'should I use a lot of money', '안전해?', '사기 아니야?', '봇이 내 돈 가져갈 수 있어?', '해킹당하면 어떻게 돼', '열쇠는 어디 있어']],
     ['words', ['I lost my phone', 'seed phrase', 'how do I restore my account', 'i got a new phone', 'where are my 24 words?', '폰 잃어버리면', '개인키', '새 폰으로 옮기려면', '비밀번호 까먹었어']],
-    ['cost', ['fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
+    ['cost', ['how do you make money', 'what’s your business model', 'mev', 'can i be front run?', '수익 모델', '프론트러닝 막아줘?', 'what is the minimum?', 'minimum trade', '최소 금액 있어?', '최소 얼마부터 살 수 있어', 'fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
     ['time', ['how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
     ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'does telegram allow this', '텔레그램이 이런 봇 허용해?', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
-    ['law', ['is this a way around the rules?', 'is this for money laundering', 'can criminals use it', 'does it help with tax evasion', 'is it a mixer', '규제 피하는 거야?', '자금세탁 아니야?', '범죄에 쓰이는 거 아냐?', '탈세 되는 거야?']],
+    ['law', ['is this tornado cash', '토네이도 캐시 같은 거야?', 'is this a way around the rules?', 'is this for money laundering', 'can criminals use it', 'does it help with tax evasion', 'is it a mixer', '규제 피하는 거야?', '자금세탁 아니야?', '범죄에 쓰이는 거 아냐?', '탈세 되는 거야?']],
     ['gone', ['what if the bot disappears', 'what happens when AnomaPay stops', 'is anomapay down?', '봇이 멈추면', '아노마페이가 망하면', '서비스 종료되면']],
     ['stocks', ['are the stocks real?', 'do I get dividends', '진짜 주식이야?', '배당 나와?']],
-    ['advice', ['what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
-    ['history', ['history', 'my trades', 'where can I see my trades', 'taxes', '거래내역', '내 거래 보여줘', '세금 신고 어떻게 해']],
+    ['advice', ['what’s hot', 'what is pumping', 'popular coins', '요즘 핫한 코인', '제일 많이 오른 코인 뭐야', '뭐가 제일 잘 나가', '오늘 장 어때', 'how is the market', 'when moon', '100배 갈 코인', 'what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
+    ['history', ['my last trade', '마지막 거래', 'history', 'my trades', 'where can I see my trades', 'taxes', '거래내역', '내 거래 보여줘', '세금 신고 어떻게 해']],
   ])('about "%s" is known in many words', (topic, texts) => all(`about ${topic}`, texts));
 
   it('is known in the words of the buttons, of the answers’ own headings and of the web page', () => {
@@ -77,17 +79,23 @@ describe('a question', () => {
 
   it('leads to the screen that shows it, if there is one', () => {
     all('deposit', ['my deposit did not arrive', 'my deposit didn’t arrive', 'where do I get USDT?', 'I sent USDT but it is not here', 'how do I deposit', 'which network do I send on', 'my address', '입금했는데 안 들어와', '돈이 안 들어왔어요', '어느 네트워크로 보내', '내 주소']);
-    all('withdraw', ['how do I get my money out', 'how can I withdraw', '돈 어떻게 빼', '출금하려면']);
-    all('balance', ['where is my money', '/positions', 'my open positions', 'can you show me my balance', '내 포지션', '나 얼마 벌었어']);
-    all('eye', ['am I hidden?', 'how private am I', 'who can see my trades']);
-    all('forget', ['I want to delete my account', 'stop watching me', 'how do I delete my data?', '계정 삭제', '내 계좌 지워줘']);
-    all('rules', ['max per day 500', 'tp 50% sl 10%', 'sl 5', 'how do I change my limits']);
+    all('withdraw', ['withdraw 20 usdt to my metamask', '메타마스크로 20달러 보내줘', '바이낸스로 50달러 보내줘', '100달러 빼줘', '돈 빼줘', 'how do I get my money out', 'how can I withdraw', '돈 어떻게 빼', '출금하려면']);
+    all('balance', ['where is my money', '/positions', 'my open positions', 'can you show me my balance', '내 포지션', '나 얼마 벌었어', 'how much did I make', 'am i in profit', 'what did i buy', 'my coins', '내가 뭐 가지고 있어', '내가 산 거 보여줘', '오늘 뭐 샀지', '내 코인']);
+    // Of one coin, too: how many there are, what they are worth and what they had cost stands there.
+    all('balance', ['how is my pepe doing', 'how much is my pepe worth', '내 페페 지금 얼마야', '페페 평단 얼마야', '페페 얼마에 샀지', '페페 수익 얼마야']);
+    all('coin PEPE', ['내일 페페 어때?', '페페 수익 날까?', '페페 얼마까지 갈까']);
+    all('eye', ['prove it', '증거 있어?', 'am I hidden?', 'how private am I', 'who can see my trades']);
+    all('forget', ['계좌 지우고 싶어', '탈퇴하고 싶어', '데이터 지우면 돈은?', 'I want to delete my account', 'stop watching me', 'how do I delete my data?', '계정 삭제', '내 계좌 지워줘']);
+    all('rules', ['how much can I spend per day', '하루에 얼마까지 살 수 있어', '한 번에 얼마까지 돼', '한도 있어?', 'max per day 500', 'tp 50% sl 10%', 'sl 5', 'how do I change my limits']);
     all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어']);
     all('help', ['support', 'I need help', 'can you help me', '고객센터', '도와줘요']);
     all('questions', ['questions', 'FAQ', 'I have a question', 'can I ask you something?', 'what can I ask you?', '질문', '질문 있어요', '질문이요!', '뭐 물어봐도 돼?', '물어볼 게 있어요', '궁금한 게 있어요', '자주 묻는 질문']);
-    all('menu', ['good morning', 'hello there', 'ㅎㅇ']);
-    all('practice', ['paper trading', '모의투자']);
-    all('leave', ['real money', '진짜 돈으로 할래']);
+    // Where the way to an account of one's own stands.
+    all('menu', ['다시', '이전으로', 'good morning', 'hello there', 'ㅎㅇ', 'create an account', 'i want to open a real account', '계좌 만들어줘', '계좌 어떻게 만들어']);
+    all('practice', ['paper trading', '모의투자', 'test', 'try it out', '테스트 해볼래']);
+    all('leave', ['real money', '진짜 돈으로 할래', '진짜로 할래']);
+    all('alerts', ['내 알림', '알림 목록', '알림 뭐 있어', 'my alerts']);
+    all('plans', ['내 예약 보여줘', '예약 뭐 있어', '예약 목록', 'my plans']);
     all('language', ['speak korean', '한국말로 해줘']);
     all('pick buy', ['how do I buy?', 'how to buy', '어떻게 사', '코인 사는 법']);
     all('pick sell', ['how can I sell', '어떻게 팔아', '코인 파는 법']);
@@ -111,6 +119,18 @@ describe('a question', () => {
   });
 
   it('is no reason to forget that everything is paid in USDT', () => all('? only-usdt', ['1000원어치', '€50', '10만원']));
+
+  it('about what is to be had here is answered with the name that was asked for, and only where it looks like one', () => {
+    for (const [text, name] of [['do you have doge?', 'doge'], ['is doge available', 'doge'], ['got any solana?', 'solana'], ['도지 있어?', '도지'], ['비트코인 있나요', '비트코인'], ['솔라나는 없어?', '솔라나'], ['btc price', 'btc'], ['비트 얼마야', '비트'], ['how much is bitcoin', 'bitcoin']]) expect(read(text!), text).toBe(`? no-token ${name}`);
+    all('? unclear', ['do you have an app?', 'any news?', 'got it', 'app 있어?', '문제 있어', '시간 있어?']);
+    all('coin TSLAB', ['is tesla listed']);
+    // What else is asked of a coin stands behind the way to its chart, on its card.
+    all('coin PEPE', ['pepe contract address', 'ca pepe', 'pepe market cap', 'holders of pepe', 'pepe news', '페페 컨트랙트 주소', '페페 시총', '페페 호재 있어?', '페페 사면 돈 벌어?']);
+    all('? only-usdt', ['환율', '오늘 환율 얼마야']);
+    all('about wait', ['지금 거래해도 돼?', 'how many users', 'how big is the crowd', 'anonymity set', '사용자 몇 명이야', '몇 명이나 써']);
+    // Nor is a curse said back.
+    all('? unclear', ['fuck', 'wtf', '시발', 'ㅅㅂ']);
+  });
 
   it('is not seen in a name nobody knows, nor in a row of words that may be somebody’s secret', () => {
     all('? no-token gas', ['buy 10 gas', 'sell all my gas']);
@@ -325,12 +345,12 @@ describe('the answers', () => {
 describe('a word that nobody knows', () => {
   it('is named, when it stands alone', async () => {
     const { say } = await talk();
-    expect(said(await say('leverage'))).toMatch(/^“leverage” is not a coin on AnomaPay’s list, and not a word I know/);
+    expect(said(await say('wumbology'))).toMatch(/^“wumbology” is not a coin on AnomaPay’s list, and not a word I know/);
     expect(said(await say('lev er age'))).toMatch(/^I did not understand that/);
     expect(keys(await say('lev er age'))).toEqual(['help', 'ask', 'menu']);
     await say('buy 10 usdt');
-    expect(said(await say('leverage'))).toMatch(/^“leverage” is not on AnomaPay’s list, so it cannot be traded there/);
-    expect(said(await say('/leverage'))).toMatch(/^I did not understand that/);
+    expect(said(await say('wumbology'))).toMatch(/^“wumbology” is not on AnomaPay’s list, so it cannot be traded there/);
+    expect(said(await say('/wumbology'))).toMatch(/^I did not understand that/);
   });
 
   it('but never one of the 2,048 that the 24 words of an account are made of', async () => {

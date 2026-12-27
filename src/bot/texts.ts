@@ -217,7 +217,7 @@ const en = {
   // The same facts as on the web page, under “Questions” and “What it cannot hide”.
   questions: '<b>Questions</b>\n\nTap one, or just type yours.',
   asks: {
-    what: 'What is this bot?', instead: 'Why not AnomaPay’s app?', private: 'Is it private?', wait: 'When should I trade?', safe: 'Is my money safe?', words: 'If I lose my phone', cost: 'What does it cost?', time: 'How long it takes', where: 'Who can use it?', law: 'A way around the rules?', gone: 'If it all stops', stocks: 'Are stocks real?', advice: 'What should I buy?', history: 'My history',
+    what: 'What is this bot?', instead: 'Why not AnomaPay’s app?', private: 'Is it private?', wait: 'When should I trade?', connect: 'Do I connect a wallet?', safe: 'Is my money safe?', words: 'If I lose my phone', cost: 'What does it cost?', time: 'How long it takes', where: 'Who can use it?', law: 'A way around the rules?', gone: 'If it all stops', stocks: 'Are stocks real?', none: 'What is not on offer?', advice: 'What should I buy?', history: 'My history',
   } as Record<Topic, string>,
   answers: {
     what:
@@ -228,10 +228,13 @@ const en = {
       'Your account from there does not open here. But you can send money from it to your AnomaPay address here (in the wallet’s settings), and a stranger sees nothing of that.',
     private:
       '<b>Can others tell that it was me?</b>\n\nNot from the public record. It shows which coin, how much and when, but not who.\n\nThey can still guess, for example when you trade right after your money came in. “What others see” tells you how easy that is.\n\n' +
-      'AnomaPay’s servers see each trade and your IP address, but get no name. I see your balance and your trades, to warn you in time. Telegram could read this chat.',
+      'It takes zero-knowledge proofs: each shows that a trade is in order, and not whose it is. AnomaPay’s servers make them, so they see each trade and your IP address, but get no name. I see your balance and your trades, to warn you in time. Telegram could read this chat.',
     wait:
       '<b>Why wait, and how long?</b>\n\nFrom your first trade on, there is no address that anybody could follow or copy. But everyone can see your deposit and its time, and a trade minutes later looks like yours. Once ten others have put in as much in between, it could be any of theirs, too. So a small trade is hidden sooner than a large one.\n\n' +
       'You wait once per deposit, not before every trade. You can also trade at once: then I say before you approve that it is easy to link to you.',
+    connect:
+      '<b>Do I connect a wallet?</b>\n\nNo. You get an account of your own here and send USDT to its deposit address, from an exchange or from any wallet, on BNB Chain (BEP-20). Cards and bank transfers do not work.\n\n' +
+      'The first time, about a cent in BNB has to come along for the network. The deposit screen shows the address, and how much it takes.',
     safe:
       '<b>Can you take my money?</b>\n\nNo. The key that moves money is on your phone. I only have view-only keys: I can look, but not pay. I look because I could not warn you by myself otherwise. If you would rather not have that, use the wallet alone, in a browser. It still warns you before each trade.\n\n' +
       'Still, start with very little. This is new and nobody has audited it. And someone who breaks into my server could show you a false wallet the next time you open it here, and that one could take your money.',
@@ -240,7 +243,7 @@ const en = {
       'You find them in the wallet’s settings. Write them on paper, and never type them into a chat.',
     cost:
       '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT as far as we know. The price can also be a little worse than the market’s. The wallet shows both before you approve. After that you get what it says, at most half a percent less, or nothing is traded and your money stays.\n\n' +
-      'Your first deposit also costs a network fee: about a cent, in BNB.',
+      'There is no smallest amount, but of less than 1 USDT the fee takes a large part. Your first deposit also costs a network fee: about a cent, in BNB.',
     time:
       '<b>How long does a trade take?</b>\n\nAbout a minute. That is how long AnomaPay needs to hide who did it, so I am not for racing others to a coin.\n\n' +
       'You can close the wallet meanwhile. I will tell you here when it is done.',
@@ -257,6 +260,9 @@ const en = {
     stocks:
       '<b>Are the stock tokens real shares?</b>\n\nNot the share itself: what you hold is a token. Anoma says that each is backed by one real share, kept by a custodian. Only a Sandisk token stands for eight.\n\n' +
       'You buy and sell them here like any coin: for USDT, and without your address in the record.',
+    none:
+      '<b>What is not on offer?</b>\n\nNo leverage, no short selling, no futures: you trade with the money you have. I copy nobody’s trades, and I never trade on my own.\n\n' +
+      'There is no airdrop, no coin of mine, no interest, and no reward for inviting friends. Whoever promises you one of these is not me.',
     advice:
       '<b>What should I buy?</b>\n\nThat is for you to decide. I give no advice, and I do not know where a price goes.\n\n' +
       'I can show you what there is to trade, and tell you when a price moves.',
@@ -672,7 +678,7 @@ const ko: Words = {
 
   questions: '<b>자주 묻는 것</b>\n\n하나를 누르거나, 그냥 적어서 물어보세요.',
   asks: {
-    what: '이 봇은 뭔가요?', instead: 'AnomaPay 앱과의 차이', private: '정말 안 보이나요?', wait: '언제 거래해야 하나요?', safe: '돈은 안전한가요?', words: '폰을 잃어버리면?', cost: '수수료는 얼마?', time: '얼마나 걸리나요?', where: '누가 쓸 수 있나요?', law: '규제를 피하나요?', gone: '서비스가 멈추면?', stocks: '진짜 주식인가요?', advice: '뭘 사면 좋나요?', history: '거래 내역',
+    what: '이 봇은 뭔가요?', instead: 'AnomaPay 앱과의 차이', private: '정말 안 보이나요?', wait: '언제 거래해야 하나요?', connect: '지갑을 연결하나요?', safe: '돈은 안전한가요?', words: '폰을 잃어버리면?', cost: '수수료는 얼마?', time: '얼마나 걸리나요?', where: '누가 쓸 수 있나요?', law: '규제를 피하나요?', gone: '서비스가 멈추면?', stocks: '진짜 주식인가요?', none: '안 되는 것은?', advice: '뭘 사면 좋나요?', history: '거래 내역',
   },
   answers: {
     what:
@@ -683,10 +689,13 @@ const ko: Words = {
       '거기서 쓰던 계좌를 여기서 열 수는 없습니다. 대신 그 계좌에서 이 지갑의 AnomaPay 주소(지갑 설정에 있습니다)로 돈을 보낼 수 있습니다. 남에게는 보이지 않습니다.',
     private:
       '<b>누가 했는지 정말 안 보이나요?</b>\n\n공개 기록에는 안 보입니다. 어떤 코인을 얼마나 언제 거래했는지만 남습니다.\n\n그래도 짐작은 할 수 있습니다. 돈이 들어온 직후에 거래하면 특히 쉽습니다. 얼마나 쉬운지는 “남이 보는 것”에서 알려 드립니다.\n\n' +
-      'AnomaPay 서버는 거래를 하나하나 보고 IP 주소도 보지만, 이름은 모릅니다. 저는 제때 알려 드리려고 잔고와 거래를 봅니다. 텔레그램은 이 채팅을 볼 수 있습니다.',
+      '영지식 증명을 씁니다. 누구의 거래인지는 말하지 않고, 거래가 맞다는 것만 보여 주는 방법입니다. 그 증명을 AnomaPay 서버가 만들기 때문에, 서버는 거래를 하나하나 보고 IP 주소도 봅니다. 이름은 모릅니다. 저는 제때 알려 드리려고 잔고와 거래를 봅니다. 텔레그램은 이 채팅을 볼 수 있습니다.',
     wait:
       '<b>왜, 얼마나 기다리나요?</b>\n\n첫 거래부터, 남이 따라오거나 베낄 주소는 없습니다. 다만 입금은 시각까지 누구나 봅니다. 몇 분 뒤에 거래하면 같은 사람으로 보입니다. 그사이 다른 열 명도 그만큼 넣으면 누구 것인지 알기 어려워집니다. 그래서 작은 거래가 큰 거래보다 빨리 숨습니다.\n\n' +
       '입금할 때마다 한 번이면 되고, 거래할 때마다 기다리지는 않습니다. 바로 거래할 수도 있습니다. 그러면 누가 했는지 남이 쉽게 알 수 있다고, 승인하기 전에 말해 드립니다.',
+    connect:
+      '<b>지갑을 연결하나요?</b>\n\n아니요. 여기서 새 계좌를 만들고, 그 입금 주소로 USDT를 보내시면 됩니다. 거래소에서 보내도 되고, 쓰시던 지갑에서 보내도 됩니다. 네트워크는 BNB Chain(BEP-20)입니다. 카드와 계좌 이체는 안 됩니다.\n\n' +
+      '처음 한 번은 네트워크 수수료로 BNB도 1센트어치쯤 필요합니다. 주소와 필요한 만큼은 입금 화면에 나옵니다.',
     safe:
       '<b>봇이 돈을 가져갈 수 있나요?</b>\n\n아니요. 돈을 움직이는 열쇠는 폰에 있습니다. 저에게는 보기 전용 열쇠만 있어서, 볼 수는 있어도 보낼 수는 없습니다. 보지 않으면 제가 먼저 알려 드릴 수도 없습니다. 그것도 싫으시면 브라우저에서 지갑만 쓰세요. 거래하기 전의 경고는 그대로 나옵니다.\n\n' +
       '그래도 아주 적은 돈으로 시작하세요. 새로 만든 것이고 보안 감사를 받지 않았습니다. 누가 제 서버에 침입하면, 다음에 여기서 지갑을 열 때 조작된 지갑을 보여 주고 돈을 가져갈 수도 있습니다.',
@@ -695,7 +704,7 @@ const ko: Words = {
       '단어는 지갑 설정에 있습니다. 종이에 적어 두고, 채팅에는 절대 적지 마세요.',
     cost:
       '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 한 번에 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 지갑에 나옵니다. 승인하면 화면에 나온 만큼 받습니다. 0.5%까지는 적을 수 있고, 거래가 안 되면 돈은 그대로입니다.\n\n' +
-      '처음 입금할 때는 네트워크 수수료도 듭니다. BNB로 1센트어치쯤입니다.',
+      '최소 금액은 없지만, 1 USDT보다 적으면 수수료가 큰 몫을 차지합니다. 처음 입금할 때는 네트워크 수수료도 듭니다. BNB로 1센트어치쯤입니다.',
     time:
       '<b>거래는 얼마나 걸리나요?</b>\n\n1분쯤 걸립니다. AnomaPay가 누가 했는지 가리는 데 걸리는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다.\n\n' +
       '그동안 지갑을 닫아도 됩니다. 끝나면 여기로 알려 드립니다.',
@@ -712,6 +721,9 @@ const ko: Words = {
     stocks:
       '<b>주식 토큰은 진짜 주식인가요?</b>\n\n주식 그 자체는 아니고, 갖게 되는 것은 토큰입니다. Anoma의 설명으로는 토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다. 샌디스크만 토큰 하나가 여덟 주입니다.\n\n' +
       '여기서는 다른 코인처럼 USDT로 사고팝니다. 공개 기록에 주소가 남지 않는 것도 같습니다.',
+    none:
+      '<b>안 되는 것은 무엇인가요?</b>\n\n레버리지, 공매도, 선물은 없습니다. 가진 돈으로만 사고팝니다. 남의 거래를 따라 하지 않고, 제가 알아서 거래하는 일도 없습니다.\n\n' +
+      '에어드랍, 제가 만든 코인, 이자, 친구 초대 보상도 없습니다. 이런 것을 준다고 하면 제가 아닙니다.',
     advice:
       '<b>무엇을 사면 좋을까요?</b>\n\n그건 직접 정하셔야 합니다. 저는 추천하지 않고, 가격이 어디로 갈지도 모릅니다.\n\n' +
       '거래할 수 있는 것을 보여 드리고, 가격이 움직이면 알려 드릴 수는 있습니다.',

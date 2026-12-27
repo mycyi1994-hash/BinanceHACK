@@ -94,9 +94,9 @@ const KOREAN: Array<[Sign[] | 'filler', RegExp]> = [
   [['sell'], new RegExp(`^(?:팔(?:아(?:${GIVE}|라|라고|요|봐|버려|버리자|치워|치우자)?|자|래|래요|게|게요|께|고|기|다|면|려고|려고요|까|까요|거야|거예요|겁니다|겠습니다)|팝니다|판다|파는|팔(?:셈|쥬|십시오)|털(?:어(?:${GIVE}|버려|버리자)?|자)|(?:매도|판매|처분|청산|현금화|정리)${DO}|던져|던지자)$`)],
   [['swap'], new RegExp(`^(?:바꿔${GIVE}?|바꾸(?:자|고|기)|바꿀(?:래|게|까)요?|(?:환전|교환|스왑)${DO})$`)],
   [['alert'], new RegExp(`^(?:알려(?:${GIVE}|라|요)?|(?:알림|알람)(?:을|이|도)?${DO}|울려${GIVE}?|말해${GIVE}?|얘기해${GIVE}?|연락${DO})$`)],
-  [['price'], /^(?:가격|가격은|가격이|가격을|시세|시세는|시세가|시세를|얼마|얼마야|얼마예요|얼마에요|얼마인가요|얼마임|얼마니|얼마지|얼마죠|얼마나|차트|차트를)$/],
+  [['price'], /^(?:(?:가격|시세|값|차트)(?:은|는|이|가|을|를|도)?|얼마(?:야|예요|에요|인가요?|인지|인데|인데요|임|니|냐|지|죠|나|쯤|정도)?|얼만(?:지|데|데요|가|가요)?)$/],
   [['deposit'], new RegExp(`^(?:입금|충전)${DO}$`)],
-  [['withdraw'], new RegExp(`^(?:(?:출금|인출|송금|전송)${DO}|보내(?:${GIVE}|기|자|고)?)$`)],
+  [['withdraw'], new RegExp(`^(?:(?:출금|인출|송금|전송)${DO}|보내(?:${GIVE}|기|자|고)?|빼${GIVE})$`)],
   [['line'], new RegExp(`^(?:(?:손절|익절|손절매|스탑로스)(?:선|가)?(?:을|를)?${DO})$`)],
   [['plan'], new RegExp(`^(?:정기|정기적으로|자동|자동으로|꾸준히|예약${DO})$`)],
   [['off'], new RegExp(`^(?:(?:취소|중지|중단|해제|삭제)${DO}|그만(?:해|둬|두자|하자|할래)?|지워${GIVE}?|지우(?:기|자)|꺼${GIVE}?|끄(?:기|자|고)|없애${GIVE}?|멈춰${GIVE}?|됐어|됐어요|관둬|관두자)$`)],
@@ -221,7 +221,7 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\b(?:alert|notify|ping|remind|warn) me\b/g, ' alert '],
   [/\bnever ?mind\b/g, ' nevermind '],
   [/\bas soon as\b/g, ' once '],
-  [/\bhow (?:much|many)\b/g, ' price '],
+  [/\bhow (?:much|many)\b|\bworth(?= *(?:$|(?:right )?now\b|today\b|at the moment\b))/g, ' price '],
   [/\b(?:do|does|did|can|could|should|would|will) not\b/g, " don't "],
   // As the button says it.
   [/\b(?:nearly|almost) (?:all|everything)\b|거의 ?(?:전부|모두|다)(?=\s|$)/g, ` ${MOST * 100}% `],
@@ -256,6 +256,8 @@ const PHRASES: Array<[RegExp, string]> = [
   [/하루(?= ?(?:한|1) ?번| ?\$?\d)/g, ' §day '],
   // "25일에" is a date, "2일에 한 번" is a rhythm.
   [/(?:(?:\d+|한|두|세|네|몇) ?(?:시간|분|초)|(?:[2-9]|\d{2,}|두|세|네|다섯|몇) ?(?:일|주일?|달|개월|년)) ?(?:마다|간격|에(?= ?(?:한|1) ?번))|(?:이틀|사흘|나흘|열흘|보름)(?:마다|에)?/g, ' §odd '],
+  // "30분 뒤에": once, and later.
+  [/(?:\d+|한|두|세|네|몇) ?(?:시간|분|초|일|주일?|달|개월) ?(?:뒤|후|있다가)(?:에)?(?=\s|$)/g, ' 나중에 '],
   [/(?:1 ?주일?|일주일|주)마다|(?:1 ?주일?|일주일|한 ?주)에/g, ' §week '],
   [/1 ?일마다/g, ' §day '],
   [/(?:매일\s?){2}|매일(?:마다|에)?|날마다|하루마다|하루에/g, ' §day '],
@@ -412,11 +414,11 @@ export function reader(chain: ChainSettings) {
       const [left, right] = [w.slice(0, i), w.slice(i)];
       // A number is one word: "1000일" is no 100 before a "0일".
       if (/[\d.]$/.test(left) && /^[\d.]/.test(right)) continue;
-      // A single syllable is part of too many other words. These few may stand at the front, and 사 at the end.
+      // A single syllable is part of too many other words. These few may stand at the front, and 사 or 값 at the end.
       if (left.length === 1 && !'다좀반금'.includes(left)) continue;
       const first = meaning(left);
       if (!first) continue;
-      const last = right.length > 1 || (right === '사' && first.some((p) => p.is === 'coin' || p.is === 'cash')) ? meaning(right) : undefined;
+      const last = right.length > 1 || right === '값' || (right === '사' && first.some((p) => p.is === 'coin' || p.is === 'cash')) ? meaning(right) : undefined;
       const rest = last ?? apart(right, tried);
       if (rest) return [...first, ...rest];
     }

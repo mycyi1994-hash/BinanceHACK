@@ -333,6 +333,29 @@ describe('what people write every day', () => {
     ]);
   });
 
+  it('whoever asks what a coin is worth right now is told, and not asked when to be told', () => {
+    table([
+      ['페페 얼마인지 알려줘', 'pick buy PEPE'], ['비앤비 얼마인지 말해줘', 'pick buy WBNB'], ['페페 지금 얼만지 알려줘', 'pick buy PEPE'], ['페페 값 좀 알려줘', 'pick buy PEPE'], ['tell me how much pepe is', 'pick buy PEPE'], ['tell me what bnb is worth', 'pick buy WBNB'], ['금값 얼마야', 'pick buy XAUM'], ['비앤비가격', 'pick buy WBNB'],
+      ['얼마인지 알려줘', 'pick buy'],
+      // These are for later.
+      ['페페 얼마 되면 알려줘', 'pick alert PEPE'], ['페페 값이 오르면 알려줘', 'pick alert PEPE'], ['페페 가격 0.00001 알려줘', 'alert PEPE ? 0.00001'], ['가격 알림', 'alerts'],
+    ]);
+    // What the bot had asked about is what is meant.
+    const asked: Question = { purpose: 'buy', token: findToken(chain, 'PEPE')! };
+    for (const text of ['얼마인지 알려줘', 'tell me how much it is']) expect(parseIntent(chain, text, asked), text).toMatchObject({ kind: 'pick', purpose: 'buy', token: { symbol: 'PEPE' } });
+    for (const text of ['페페 100만개 얼마인지 알려줘', '페페 1000000 얼마야', 'how much is 1000000 pepe?', 'how much are 1m pepe worth?', 'can you tell me what 1000000 pepe are worth?']) {
+      expect(parseIntent(chain, text), text).toMatchObject({ kind: 'pick', purpose: 'buy', token: { symbol: 'PEPE' }, many: 1_000_000 });
+    }
+  });
+
+  it('a day of the month, and a quarter, have more than one name', () => {
+    table([['buy 5 bnb every 15th', 'plan WBNB 5 month m15 9:00'], ['buy 5 bnb every 15th of the month', 'plan WBNB 5 month m15 9:00'], ['페페 사분의 일 팔아줘', 'sell PEPE 0.25'], ['페페 4분의 1 팔아줘', 'sell PEPE 0.25']]);
+  });
+
+  it('once and later is not on offer, and is never left out without a word', () => {
+    for (const text of ['30분 뒤에 페페 10달러 사줘', '페페 10달러 1시간 후에 사줘', '페페 30분 뒤에 사줘', '3일 뒤에 페페 팔아줘', 'buy 10 pepe in 30 minutes', 'buy 10 pepe tonight']) expect(read(text), text).toBe('? time');
+  });
+
   it('there are many ways to ask for an alert', () => {
     table([
       ['비앤비 급등하면 알려줘', 'pick alert WBNB'], ['비앤비 7% 급등하면 알려줘', 'alert WBNB above 7%'], ['비앤비 7% 급락하면 알려줘', 'alert WBNB below 7%'], ['비앤비 800달러보다 싸지면 알려줘', 'alert WBNB below 800'], ['tell me if tesla costs 300', 'alert TSLAB ? 300'], ['alert me once pepe has gone up 10%', 'alert PEPE above 10%'],

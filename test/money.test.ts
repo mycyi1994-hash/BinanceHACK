@@ -129,6 +129,10 @@ describe('sending out of the hidden account', () => {
       expect(isDeadEnd(lost, chain), lost).toBe(true);
     }
     expect(isDeadEnd('0x1111111111111111111111111111111111111111', chain)).toBe(false);
+    // The contracts of this version stay dead ends when AnomaPay has moved on to others. Those of another chain are ordinary addresses here.
+    const moved = { ...chain, forwarderAddress: '0x2222222222222222222222222222222222222222', tokens: [] };
+    expect([chain.forwarderAddress, usdt.address, moved.forwarderAddress].map((x) => isDeadEnd(x, moved))).toEqual([true, true, true]);
+    expect(isDeadEnd(chain.forwarderAddress, { ...moved, chainId: 1 })).toBe(false);
   });
 
   it('builds a withdrawal of 20 USDT to a wallet: 20 leaves, the fee is paid, the rest comes back', async () => {

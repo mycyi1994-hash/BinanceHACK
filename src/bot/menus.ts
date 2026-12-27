@@ -126,6 +126,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       ? [{ text: b.tryIt, data: press.practice('on') }]
       : topic === 'private' ? [{ text: b.eye, data: press.eye }]
       : topic === 'wait' ? [...(hasAccount(u) && !u.waitForCrowd ? [{ text: b.waitCrowd, data: press.wait() }] : []), { text: b.eye, data: press.eye }]
+      : topic === 'connect' && !practice ? [toDeposit(u)]
       : topic === 'words' ? toWallet(u).flat()
       : topic === 'stocks' ? [{ text: b.stocks, data: press.pick('buy', { shelf: 'stock' }) }]
       : topic === 'advice' ? [{ text: b.tradeList, data: press.tokens }, { text: b.newAlert, data: press.pick('alert') }]

@@ -23,6 +23,7 @@ const ABOUT: Record<Topic, string> = {
   instead: 'why this bot and not AnomaPay\'s own app or bot, or whether their account from there works here',
   private: 'who can see their trades, or find out that it was them',
   wait: 'why or how long to wait after a deposit, what "hard to link" or "narrowed down to a few people" means, how other users are counted',
+  connect: 'how money gets in: whether to connect a wallet, from which wallet or exchange, by card or by bank',
   safe: 'whether their money is safe, who holds the key, scams, hacks',
   words: 'a lost or new phone, the 24 words, getting an account back',
   cost: 'fees',
@@ -31,6 +32,7 @@ const ABOUT: Record<Topic, string> = {
   law: 'whether this is a way around laws, such as those against money laundering',
   gone: 'what happens when the bot or AnomaPay stops',
   stocks: 'whether the stock tokens are real shares',
+  none: 'what is not on offer: leverage, short selling, futures, airdrops, rewards for inviting friends, interest',
   advice: 'what to buy, or where a price will go',
   history: 'past trades, or records for taxes',
 };
