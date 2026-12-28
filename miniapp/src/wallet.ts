@@ -1,8 +1,8 @@
 // Everything the phone does with real money, in one place: read the hidden balance, deposit, trade,
 // send out. The signing key is used here and nowhere else.
 //
-// Status: the requests are built and signed the way the official AnomaPay app does it and are
-// covered by offline tests.
+// Status: a deposit and a swap have gone through with real money. Selling and sending out
+// use the same steps and are covered by offline tests, but have not been run with real money yet.
 import { type AppResource, type Parameters, type UserKeyring, getConsumedResources, getCreatedResources, getOwnedCreatedResources, getResourcesForToken } from '@anomaorg/anoma-app-sdk';
 import type { Hex, PrivateKeyAccount } from 'viem';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, proofOf, viewKeysOf } from '../../src/core/account';

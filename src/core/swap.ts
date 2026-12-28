@@ -2,8 +2,7 @@
 // hidden balance, in one transaction. Mirrors what the official web app does (read from its code
 // on 2026-12-22), using the same toolkit classes. The phone signs it (miniapp/src/wallet.ts).
 //
-// Status: builds and signs offline (see test/core.test.ts) and runs against stand-in servers
-// (test/wallet.test.ts).
+// Status: a swap made this way has gone through with real money.
 import {
   type AppResource,
   type TokenRegistry,

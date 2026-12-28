@@ -246,7 +246,7 @@ const en = {
       '<b>What if I lose my phone?</b>\n\nYour 24 words bring everything back: open the app on a new phone and press “Restore with 24 words”. Without them nobody can do that, not even I.\n\n' +
       'You find them in the app’s settings. Write them on paper, and never type them into a chat.\n\nSo that whoever finds the phone gets nowhere, turn on “Lock with fingerprint or face” there, too.',
     cost:
-      '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT as far as we know. The price can also be a little worse than the market’s. The app shows both before you approve. After that you get what it says, at most half a percent less, or nothing is traded and your money stays.\n\n' +
+      '<b>What does it cost?</b>\n\nI take nothing. AnomaPay takes a fee for carrying out a trade: about 0.03 USDT when we traded for real. The price can also be a little worse than the market’s. The app shows both before you approve. After that you get what it says, at most half a percent less, or nothing is traded and your money stays.\n\n' +
       'There is no smallest amount, but of less than 1 USDT the fee takes a large part. Your first deposit also costs a network fee: about a cent, in BNB.',
     time:
       '<b>How long does a trade take?</b>\n\nAbout a minute. That is how long AnomaPay needs to hide who did it, so I am not for racing others to a coin.\n\n' +
@@ -744,7 +744,7 @@ const ko: Words = {
       '<b>폰을 잃어버리면요?</b>\n\n24개 단어가 있으면 전부 되찾습니다. 새 폰에서 앱을 열고 “24개 단어로 되찾기”를 누르세요. 단어가 없으면 저도, 다른 누구도 되찾아 드릴 수 없습니다.\n\n' +
       '단어는 앱 설정에 있습니다. 종이에 적어 두고, 채팅에는 절대 적지 마세요.\n\n폰을 주운 사람이 열지 못하게 하려면, 같은 설정에서 “지문이나 얼굴로 잠그기”를 켜 두세요.',
     cost:
-      '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 한 번에 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 앱에 나옵니다. 승인하면 화면에 나온 만큼 받습니다. 0.5%까지는 적을 수 있고, 거래가 안 되면 돈은 그대로입니다.\n\n' +
+      '<b>수수료는 얼마인가요?</b>\n\n저는 아무것도 받지 않습니다. 거래를 처리하는 수수료를 AnomaPay가 받습니다. 진짜 돈으로 거래해 봤을 때 0.03 USDT쯤이었습니다. 가격이 시장보다 조금 나쁠 수도 있습니다. 둘 다 승인하기 전에 앱에 나옵니다. 승인하면 화면에 나온 만큼 받습니다. 0.5%까지는 적을 수 있고, 거래가 안 되면 돈은 그대로입니다.\n\n' +
       '최소 금액은 없지만, 1 USDT보다 적으면 수수료가 큰 몫을 차지합니다. 처음 입금할 때는 네트워크 수수료도 듭니다. BNB로 1센트어치쯤입니다.',
     time:
       '<b>거래는 얼마나 걸리나요?</b>\n\n1분쯤 걸립니다. AnomaPay가 누가 했는지 가리는 데 걸리는 시간입니다. 그래서 남보다 먼저 사는 용도로는 맞지 않습니다.\n\n' +

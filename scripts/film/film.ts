@@ -41,7 +41,7 @@ const STILL = ['--run-all-compositor-stages-before-draw', '--disable-threaded-an
 // ---------- one worker: films the parts it was given ----------
 
 async function work(number: number): Promise<void> {
-  // The fee is about what AnomaPay takes from a trade.
+  // The fee is about what AnomaPay took from the trade with real money.
   const world = newWorld({ holds: [], outcome: 'completed', expiryIn: 90, fee: 0.03 });
   let camera: Camera | undefined;
   const now = () => camera?.story ?? START;

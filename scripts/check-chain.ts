@@ -186,8 +186,8 @@ const newest = await Promise.all([...new Set(logs.map((l) => l.transactionHash))
 const made = newest.map((receipt) => marksIn(receipt, chain.protocolAdapterAddress));
 check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
 
-// AnomaPay names its own fee only to an account, and only where it is on offer. Practice counts on about twice
-// what the network takes. So this cannot say that practice is right, but it does say when it can no longer be.
+// AnomaPay names its own fee only to an account, and only where it is on offer. The one that was seen with real money was about twice what the
+// network took. So this cannot say that practice is right, but it does say when it can no longer be.
 const bnb = (await new DexScreenerPrices(chain).prices([WRAPPED_SYMBOL]))[WRAPPED_SYMBOL] ?? 0;
 const cost = Math.max(...newest.map((r) => (Number(r.gasUsed) * Number(r.effectiveGasPrice)) / 1e18)) * bnb;
 check('the fee that practice takes is still of the size of what such a transaction costs on the chain', cost > 0 && PRACTICE_FEE > cost && PRACTICE_FEE < cost * 5, `practice ${PRACTICE_FEE}, the newest one ${cost.toFixed(4)} dollars`);

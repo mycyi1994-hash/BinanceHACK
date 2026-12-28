@@ -5,9 +5,9 @@
 // Status: the indexer calls were run live with throwaway keys (it answers from any region; it
 // takes keys with or without 0x, answers 401 for a key it has not been given, and accepts the
 // same key twice).
-// The backend answers HTTP 451 to blocked regions. The requests are written the way the official
-// app's code does it.
-// estimateDuration, too: without an answer the screen counts on its default of one minute.
+// The backend answers HTTP 451 to blocked regions. Quote, fee, submit, result and receipt were
+// run with real money (a deposit and a swap went through).
+// estimateDuration is written from the official app's code and not yet seen answering.
 import type { Parameters } from '@anomaorg/anoma-app-sdk';
 import type { Settings } from './config.js';
 import { inTime, pause } from './patience.js';

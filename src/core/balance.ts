@@ -2,7 +2,8 @@
 // Nothing here can spend. The bot server uses this to watch; the phone uses it to pick what to sell.
 // Mirrors the official web app's steps (read from its code on 2026-12-22).
 //
-// Status: run against the live indexer with throwaway keys.
+// Status: run with real money: the record of a deposit was found, opened and then
+// spent in a private trade.
 import {
   type AppResource,
   type Digest,

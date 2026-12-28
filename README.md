@@ -22,7 +22,7 @@ No wallet, no sign-up, no money, any country. The chat on that page runs the bot
 prices and pretend money. The bot itself is `@AnomaEASYbot`. Its server is not hosted yet, so nobody answers
 there for now, and what stands on its page in Telegram is from an early version.
 
-Further down stands
+With real money it has made a deposit and a private swap on BNB Chain, in the phone app alone:
 [what has been run, and against what](#what-has-been-run-and-against-what). If you came to read the code, start at
 [how it uses AnomaPay](#how-it-uses-anomapay), which names the file for each part.
 
@@ -356,8 +356,7 @@ What the project itself takes care not to give away:
 Further limits:
 
 - **A trade takes about a minute**, most of it for the calculation that hides who did it. Anoma names 13 seconds for
-  a typical transaction; a deposit or a trade takes about a minute
-  until it is on the chain, and
+  a typical transaction; our own deposit and trade took about a minute each until they were on the chain, and
   AnomaPay's own app counts on that, too. This is not for racing others to a coin.
 - **Nobody has audited this project.** Start with very little money. An audit of AnomaPay's first phase is public
   (link above). It is older than V2, which runs since November 2026. If you find a hole here,
@@ -405,8 +404,8 @@ Further limits:
 
 | Part | How it was tried |
 |---|---|
-| Deposit and a private swap | Against stand-ins for AnomaPay's servers |
-| Selling, sending out, an order started in the Telegram chat, every coin and stock | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, and can be slow, late, dear or silent. But they only know the troubles that somebody has thought of, and what is in a block has never failed there. |
+| Deposit and a private swap | **With real money on BNB Chain**, once each, with an earlier version of the app and without the bot, from a country AnomaPay serves. We name neither the transactions nor the day, the coin or the amounts: that would link them to us |
+| Selling, sending out, an order started in the Telegram chat, every other coin and stock, and all that has changed in the app since then | Against stand-ins for AnomaPay's servers, where a test buys and sells all 31. They check signatures and sums strictly, and can be slow, late, dear or silent. But they only know the troubles that somebody has thought of, and what is in a block has never failed there. **Not yet with real money** |
 | Every request to AnomaPay | Compared with the official app's code and with the Anoma team's own [example](https://github.com/anoma/anoma-app-sdk/pull/90) |
 | The deposit signature, AnomaPay's contracts, the list of coins | Against the real contracts on BNB Chain, in calls that move nothing: `npm run check:chain`, 19 checks. The right signature passes; another key, caller, amount or deposit is refused |
 | Reading an account with view-only keys | Against AnomaPay's real reading server |
