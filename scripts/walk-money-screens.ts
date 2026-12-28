@@ -20,7 +20,7 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf } from '
 import { seedToWords, wordsToSeed } from '../src/core/backup.js';
 import { SNAPSHOT, tradableTokens } from '../src/core/config.js';
 import { shortAddress, tailOf } from '../src/core/format.js';
-import { HOME_PAGE } from '../src/core/places.js';
+import { HOME_PAGE, REPORT } from '../src/core/places.js';
 import { SHARED } from '../src/core/shared-words.js';
 import { heard, heardAt, listen } from './walk/heard.js';
 import { NEXT_FORWARDER } from './walk/records.js';
@@ -1467,6 +1467,10 @@ const acts: Record<string, () => Promise<void>> = {
     await others();
     await p.locator('#lookup').click();
     check('looking up: when the address is in the record, it says so', await answered(/이 기록에 내 주소가 있습니다 있어서는 안 되는 일입니다/));
+    await p.evaluate("window.__windows = []; window.open = (where) => void window.__windows.push(where)");
+    await p.locator('#eye [data-do="report"]').click();
+    const told = (await p.evaluate('window.__windows')) as string[];
+    check('looking up: and that line leads to the page that says how to tell us', told.length === 1 && told[0] === REPORT, told.join(' '));
     world.down = true;
     await visit(p);
     await others();

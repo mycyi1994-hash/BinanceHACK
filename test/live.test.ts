@@ -881,7 +881,7 @@ describe('the conversation in live mode', () => {
     expect(await engine.search(7)).toEqual({ hash, found: false });
     answer = 'found';
     // That must never happen, so it does not only say what it found, but what to do now.
-    expect(text(await engine.onButton(7, 'search'))).toMatch(/Your address is in this record<\/b>\n\nThat should never happen: [^\n]* Please stop trading here and tell us:\ngithub\.com\/[^\n]*\/security\n/);
+    expect(text(await engine.onButton(7, 'search'))).toMatch(/Your address is in this record<\/b>\n\nThat should never happen: [^\n]* Please stop trading here and tell us:\ngithub\.com\/[^\n]*\/SECURITY\.md\n/);
     answer = 'silent';
     const silent = await engine.onButton(7, 'search');
     expect(text(silent)).toContain('No public server has answered.');

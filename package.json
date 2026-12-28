@@ -3,7 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Telegram trading bot for private swaps inside AnomaPay on BNB Chain: the public record shows the trade and not the trader. The bot can look, only the phone can pay.",
+  "description": "Telegram bot for private trades on BNB Chain, inside AnomaPay: everyone sees the trade, not who made it. Before you approve, it tells you if a stranger could still find you. The server can look, only your phone can pay. Unofficial.",
+  "keywords": ["bnb-chain", "anomapay", "privacy", "telegram-bot", "private-swaps", "self-custody", "typescript"],
+  "homepage": "https://mycyi1994-hash.github.io/BinanceHACK/",
+  "repository": { "type": "git", "url": "git+https://github.com/mycyi1994-hash/BinanceHACK.git" },
+  "bugs": { "url": "https://github.com/mycyi1994-hash/BinanceHACK/issues" },
   "license": "MIT",
   "engines": {
     "node": ">=22.9"

@@ -10,7 +10,7 @@ import { ApiError, PendingError } from '../src/core/anomapay.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { textOf } from '../src/core/html.js';
-import { HOME_PAGE, SOURCE } from '../src/core/places.js';
+import { HOME_PAGE, REPORT, SOURCE } from '../src/core/places.js';
 import { SHARED } from '../src/core/shared-words.js';
 import type { Link } from '../src/core/trail.js';
 
@@ -81,8 +81,19 @@ describe('texts', () => {
   });
 
   it('the web page and the code are where the README says', () => {
-    const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    for (const place of [HOME_PAGE, SOURCE]) expect(readme).toContain(place);
+    const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    for (const place of [HOME_PAGE, SOURCE]) expect(read('README.md')).toContain(place);
+    const { homepage, repository } = JSON.parse(read('package.json')) as { homepage: string; repository: { url: string } };
+    expect([homepage, repository.url]).toEqual([HOME_PAGE, `git+${SOURCE}.git`]);
+  });
+
+  it('where to tell of a hole is a file of this project, and names a way with and without GitHub’s button for it', () => {
+    const files = `${SOURCE}/blob/HEAD/`;
+    expect(REPORT.startsWith(files)).toBe(true);
+    const says = readFileSync(new URL(`../${REPORT.slice(files.length)}`, import.meta.url), 'utf8');
+    expect(says).toContain('has a button **Report a vulnerability**');
+    const form = /If there is no such button, use \[this form\]\(https:\/\/github\.com\/[^)]*\/issues\/new\?template=([\w.]+)\)/.exec(says)?.[1];
+    expect(readFileSync(new URL(`../.github/ISSUE_TEMPLATE/${form}`, import.meta.url), 'utf8')).toContain('say only that you have found something');
   });
 
   it('the time between two steps is told in minutes, then in hours, then in days', () => {

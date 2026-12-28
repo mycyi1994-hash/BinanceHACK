@@ -1,7 +1,8 @@
 // Where this project stands on the web, for the links to it.
 export const SOURCE = 'https://github.com/mycyi1994-hash/BinanceHACK';
-/** Where a hole is told of without telling everybody, see SECURITY.md. */
-export const REPORT = `${SOURCE}/security`;
+/** Where it says how to tell of a hole without telling everybody. The file itself, and not GitHub's page for it: a button
+ *  for private reports is there only while the owner has that switched on, and the file names a way for both cases. */
+export const REPORT = `${SOURCE}/blob/HEAD/SECURITY.md`;
 /** One entry of the public record, and an address in it, where anybody can read them. */
 export const recordOf = (hash: string) => `https://bscscan.com/tx/${hash}`;
 export const addressPage = (address: string) => `https://bscscan.com/address/${address}`;
