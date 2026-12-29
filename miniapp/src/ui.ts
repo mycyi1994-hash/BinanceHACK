@@ -4,7 +4,7 @@ import { type Coin, coinLabel, coinOf } from '../../src/core/coins';
 import { type TokenInfo, CASH_SYMBOL, isNameless } from '../../src/core/config';
 import { amount, brief, cash, dollars, held, inGroups, pad, percent } from '../../src/core/format';
 import { textOf } from '../../src/core/html';
-import { datesIn } from '../../src/core/lang';
+import { datesIn, yearOf } from '../../src/core/lang';
 import { cap } from '../../src/core/shared-words';
 import { now } from './clock';
 import { type Icon, barOf, bound, discOf, esc, icon, kv, logo, onPage, slogan } from './marks';
@@ -20,8 +20,7 @@ export const open = (text: string) => `<span class="open">${text}</span>`;
 export const wait = (width = 5) => `<i class="wait" style="width:${width}em"></i>`;
 /** The same for a whole screen that can say nothing yet. */
 export const wheel = '<i class="wheel" aria-hidden="true"></i>';
-/** What a screen that says one thing is about. Never a coin with nothing on it: that is one that others cannot see. */
-/** In a ring already there is no room for a triangle as well: its mark alone. */
+/** What a screen that says one thing is about, in a ring. There is no room for a triangle in it as well, so of that only its mark stands there. */
 export const sign = (name: Icon, kind: 'warn' | 'bad' | 'calm') => `<span class="stampmark ${kind}mark">${icon(name === 'alert' ? 'bang' : name, 30, true)}</span>`;
 
 /** A page of the public record, as everybody else gets it. `plain`: without its headline, where the screen has already said what it is. */
@@ -57,6 +56,10 @@ export const note = (name: Icon, title: string, o: { sub?: string; kind?: 'warn'
 /** A notice that is a sentence or two and nothing more. */
 export const remark = (name: Icon, text: string, kind?: 'warn' | 'bad') => `<div class="note sentence${kind ? ` ${kind}` : ''}">${icon(name)}<span>${sentences(text)}</span></div>`;
 
+/** An account that lies somewhere else, what carries it here, and the place that is still empty. `again`: a picture of what has been said above it. */
+export const carried = ([there, what]: [string, string], by: string, [here, nothing]: [string, string], again = false) =>
+  `<div class="carried"${again ? ' aria-hidden="true"' : ''}><div class="there"><span>${there}</span><b>${what}</b></div><span class="by">${icon('down', 18)}${by}</span><div class="here"><span>${here}</span><span>${nothing}</span></div></div>`;
+
 /** Two choices next to each other with a thumb that slides between them. */
 export const segments = (id: string, name: string, labels: [string, string], at: 0 | 1, extra = '') =>
   `<div class="seg${extra && ` ${extra}`}" id="${id}" role="group" aria-label="${name}" data-at="${at}">${labels.map((l, i) => `<button data-at="${i}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>`;
@@ -75,7 +78,6 @@ export const brand = (): string => `<span class="brand">${logo(30)}AnomaEASY</sp
 
 export const coin = (symbol: string, token?: TokenInfo): Coin => coinOf(symbol, state.lang, token);
 export const disc = (c: Coin, as = '') => discOf(c.emoji, as);
-/** A hidden coin: the same glass, and nothing on it. */
 /** No coin, only a sign: money that came in or went out. */
 export const flat = (name: Icon) => `<span class="disc flat" aria-hidden="true">${icon(name)}</span>`;
 export const label = (c: Coin) => esc(coinLabel(c));
@@ -262,11 +264,20 @@ export const sentences = (text: string): string => {
   return said.length === 2 && !text.includes('<') ? `<span class="one">${said[0]}.</span> <span class="one">${said[1]}</span>` : text;
 };
 
-const groups = (list: string[]) => `<span class="addr">${list.map((g) => `<i>${esc(g)}</i>`).join('')}</span>`;
+/** The last piece is the one that is looked at most. With letters of any size it never stands alone on a line, for the one before it goes along. */
+function groups(list: string[]): string {
+  const pieces = list.map((g) => `<i>${esc(g)}</i>`);
+  return `<span class="addr">${pieces.slice(0, -2).join('')}<span>${pieces.slice(-2).join('')}</span></span>`;
+}
 /** An address that can be compared by eye. */
 export const grouped = (address: string) => groups(inGroups(address));
 /** The two ends of an address of two hundred characters. Nobody compares all of it, and nobody can make one that is the same in sixteen places. */
 export const ends = (address: string) => groups([...inGroups(address.slice(0, 8)), '…', ...inGroups(address.slice(-8))]);
+/** All of it, for whoever wants to. The same pieces are bold, and the last eight letters stay together, or the last line could be a single one. */
+export function inFull(address: string): string {
+  const first = inGroups(address)[0] ?? '';
+  return `<span class="long"><i>${esc(first)}</i>${esc(address.slice(first.length, -8))}<span>${esc(address.slice(-8, -4))}<i>${esc(address.slice(-4))}</i></span></span>`;
+}
 
 // ---------- days and times, on the phone's own clock ----------
 
@@ -277,13 +288,15 @@ export const stamp = (at: number): string => {
   const d = new Date(at);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${timeOf(at)}`;
 };
-/** "Dec 22" / "12월 22일". A date in another year names that, too. */
-export const dateOf = (at: number): string => {
-  const sameYear = new Date(at).getFullYear() === new Date(now()).getFullYear();
-  return datesIn(state.lang, { ...(!sameYear && { year: 'numeric' }), month: state.lang === 'ko' ? 'long' : 'short', day: 'numeric' }).format(at);
+/** "Dec 22" / "12월 22일", and with its year when that is long ago. */
+export const dateOf = (at: number): string => datesIn(state.lang, { ...yearOf(at, now()), month: state.lang === 'ko' ? 'long' : 'short', day: 'numeric' }).format(at);
+/** "Today", "Yesterday", or the date. */
+export const dayOf = (at: number): string => {
+  const [day, before] = [new Date(now()), new Date(now())];
+  before.setDate(day.getDate() - 1);
+  const on = new Date(at).toDateString();
+  return on === day.toDateString() ? t().today : on === before.toDateString() ? t().yesterday : dateOf(at);
 };
-/** "Today", or the date. */
-export const dayOf = (at: number): string => (new Date(at).toDateString() === new Date(now()).toDateString() ? t().today : dateOf(at));
 /** "Dec 22, 18:42" / "12월 22일 18:42", the way the chat writes it. */
 export const momentOf = (at: number): string => `<span class="moment">${dateOf(at)}${state.lang === 'ko' ? '' : ','} ${timeOf(at)}</span>`;
 /** The same in a list of what happened: "Today 18:42" is quicker to read. */

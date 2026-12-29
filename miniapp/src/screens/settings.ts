@@ -13,7 +13,7 @@ import { canLock, lastOpen, lockedBeside, openWallet, otherAccounts, removeAccou
 import { state, t } from '../state';
 import { buzz, openLink, shareWith, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { coin, coinRow, dateOf, disc, dotted, esc, facts, flat, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
+import { coin, coinRow, dayOf, disc, dotted, esc, facts, flat, group, icon, kv, label, leg, momentOf, pill, segments, sentences, topRow } from '../ui';
 import type { Wallet } from '../wallet';
 import { addressList, addressSheet, keySheet } from './address';
 import { restore, words } from './backup';
@@ -27,7 +27,7 @@ import { opened } from './welcome';
 const row = (act: string, title: string, o: { sub?: string; value?: string; with?: string; due?: boolean; alarm?: boolean } = {}) =>
   `<button class="row${o.alarm ? ' alarm' : ''}" data-do="${act}"${o.with ? ` data-with="${o.with}"` : ''}><span><b>${title}</b>${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.value ? `<span class="value num${o.due ? ' due' : ''}">${o.value}</span>` : ''}${icon('chev', 18)}</button>`;
 /** Something that opens outside of the app. */
-const outside = (act: string, title: string, sub = '') => `<button class="row" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon('out', 18)}</button>`;
+const outside = (act: string, title: string, sub = '', sign: 'out' | 'share' = 'out') => `<button class="row" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${icon(sign, 18)}</button>`;
 /** Something that is on or off. */
 const onOff = (act: string, title: string, on: boolean, sub = '') =>
   `<button class="row" role="switch" aria-checked="${on}" data-do="${act}"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="switch"></span></button>`;
@@ -67,7 +67,7 @@ export function settings(): void {
     ])}<div id="others"></div>` : ''}
     <h2 class="part">${w.aboutHead}</h2>${group([
       outside('page', w.page),
-      outside('share', w.share, w.shareSub),
+      outside('share', w.share, w.shareSub, 'share'),
       row('log', w.log, { sub: w.logWhen }),
       outside('source', w.source),
       outside('licences', w.licences),
@@ -92,7 +92,7 @@ export function settings(): void {
         ...lockedBeside().map((of) => row('beside', t().lock.beside, { with: of, sub: t().lock.besideSub, value: `<span class="addr">…${of}</span>` })),
         ...others.map((x, i) => {
           const at = lastOpen(x);
-          return row('other', shortAddress(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dateOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
+          return row('other', shortAddress(x.payAddress), { with: String(i), sub: at === undefined ? '' : w.lastOpen(dayOf(at)), value: otherWatched() === x.payAddress ? w.watched : '' });
         }),
         found.asleep ? row('wake', w.wakeOthers, { sub: w.wakeOthersSub }) : '',
         found.silent ? row('reread', w.maybeMore, { sub: w.maybeMoreSub }) : '',
@@ -235,7 +235,7 @@ function waitingSheet(changed: () => void): void {
   const waits = state.me?.waitingFor;
   if (!waits) return changed();
   const { sum, order } = waits;
-  const comes = order ? group([kv(w.comesBack, dotted(label(coin(order.symbol)), SHARED[state.lang].later(order)))]) : '';
+  const comes = order ? group([kv(w.comesBack, cap(SHARED[state.lang].order(label(coin(order.symbol)), order)))]) : '';
   dropSheet(w.hiddenHead, said(w.hiddenText(leg(sum, CASH_SYMBOL))) + comes, w.dropAlert, stopWaiting, changed);
 }
 
@@ -257,7 +257,7 @@ function plannedSheet(id: string, changed: () => void): void {
 
 function unwatchSheet(): void {
   const w = t().settings;
-  const s = sheet(`<h2>${w.watchOff}</h2>${facts([['blind', ...w.forgets], ['bell', ...w.silent], ['lock', ...w.stays]])}<div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watchOff);
+  const s = sheet(`<h2>${w.watchOff}</h2>${facts([['blind', ...w.forgets], ['mute', ...w.silent], ['lock', ...w.stays]])}<div class="foot">${pill('unwatch', w.watchOff)}</div>`, w.watchOff);
   s.on('unwatch', async () => {
     await unlinkBot();
     s.close();

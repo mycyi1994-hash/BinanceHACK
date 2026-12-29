@@ -81,6 +81,10 @@ export class AnomaSettings {
   get likely(): ChainSettings | undefined {
     return this.known;
   }
+  /** Whether AnomaPay has not answered so far, or not in a way that this app can read. Whoever wants to put money in has to wait then. */
+  get mute(): boolean {
+    return !this.heard || this.silent !== undefined;
+  }
 
   /** What keeps this app from moving money with these settings of AnomaPay, if anything does. */
   objection(chain: ChainSettings): Trouble | undefined {

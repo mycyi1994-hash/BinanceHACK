@@ -3,12 +3,13 @@
 import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../../src/core/format';
 import { botWatches, linkQuietly, needsDigits, notWatched, setWordsChecked } from '../link';
 import { type Page, type Screen, go, needsArrow, redraw, restart, sheet, show, toast } from '../nav';
+import { fromHomeScreen } from '../opened';
 import { layable, twice } from '../pair';
 import { lockedBeside, newAccount, setLang, stopPractising, turnedAway, wakeAccount } from '../session';
 import { inBrowser, state, t } from '../state';
 import { closeApp, inTelegram, telegramUser, withBot } from '../telegram';
 import { Trouble } from '../trouble';
-import { brand, esc, facts, group, icon, kv, open, pill, remark, sentences, slogan, topRow } from '../ui';
+import { brand, carried, esc, facts, icon, open, pill, remark, sentences, slogan, topRow } from '../ui';
 import { restore, words } from './backup';
 import { locked } from './locked';
 import { type Way, message } from './message';
@@ -48,7 +49,27 @@ function forAnAccount(): void {
   const w = t().welcome;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.open}</h1>
     ${facts([['check', w.asks], ['key', w.keyHere], ...(withBot ? [['eye', w.openNote[needsDigits ? 'page' : 'inside']] as const] : [])])}
-    <div class="foot">${pill('open', w.open)}${pill('words', w.haveWords, 'bare')}${legal()}</div>`);
+    <div class="foot">${pill('open', w.open)}${pill('words', w.haveOne, 'bare')}${legal()}</div>`);
+  opens(page);
+}
+
+/** Another language, for whoever is met in the wrong one. */
+const otherLang = () => `<button id="lang" class="topword" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>`;
+function turnsLang(page: Page): void {
+  page.on('lang', () => {
+    setLang(state.lang === 'ko' ? 'en' : 'ko');
+    redraw();
+  });
+}
+
+/** Whoever has put the app on the home screen has used it before, and looks for their balance here. It is where it was, in Safari. */
+function apart(): void {
+  const [w, k] = [t().apart, t().known];
+  const page = show(`${topRow({ back: needsArrow(), left: brand(), right: otherLang() })}<h1>${w.head}</h1><p class="sub">${w.sub}</p>
+    ${carried(w.there, w.by, w.here, true)}
+    <div class="foot">${pill('words', k.restore)}${pill('open', k.fresh, 'soft')}${pill('try', t().welcome.tryIt, 'bare')}${legal()}</div>`);
+  turnsLang(page);
+  page.on('try', () => toPractice(page));
   opens(page);
 }
 
@@ -56,6 +77,7 @@ function first(): void {
   const w = t().welcome;
   const real = hasReal();
   if (real && came.forReal) return forAnAccount();
+  if (real && fromHomeScreen()) return apart();
   // The same trade twice. The address lies in the open for a moment, and then the glass goes over it.
   const [p, r] = [t().paper, t().receipt];
   const rows: Array<[string, string]> = [[p.paid, EXAMPLE_TRADE.paid], [p.got, EXAMPLE_TRADE.got]];
@@ -64,14 +86,11 @@ function first(): void {
     { head: [p.cap, p.anyone], rows, who: `<span class="cover open num" role="img" aria-label="${p.hidden}">${address}</span>`, name: r.here },
     { head: [r.asOrdinary, p.anyone], rows, who: open(address), name: r.ordinary },
   ]);
-  const page = show(`${topRow({ back: needsArrow(), left: brand(), right: `<button id="lang" class="topword" lang="${state.lang === 'ko' ? 'en' : 'ko'}">${t().otherLang}</button>` })}
+  const page = show(`${topRow({ back: needsArrow(), left: brand(), right: otherLang() })}
     ${slogan(w.head, 'slogan')}<p class="sub">${sentences(w.sub)}</p>
     <div class="hero">${both}</div>
-    <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() + pill('words', w.haveWords, 'bare') : ''}${legal()}</div>`, 'welcome');
-  page.on('lang', () => {
-    setLang(state.lang === 'ko' ? 'en' : 'ko');
-    redraw();
-  });
+    <div class="foot">${pill('try', w.tryIt)}${real ? pill('open', w.open, 'soft') + openNote() + pill('words', w.haveOne, 'bare') : ''}${legal()}</div>`, 'welcome');
+  turnsLang(page);
   layable(page);
   page.on('try', () => toPractice(page));
   opens(page);
@@ -133,7 +152,7 @@ function known(theirs?: string): void {
   const asleep = state.missing === 'asleep';
   // Whoever could not open the one that is locked here has come this far, see locked.ts.
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><p class="sub">${asleep ? w.wakeNote : lockedBeside().length ? w.lockedNote : w.sub}</p>
-    ${theirs ? `<div class="stack">${group([kv(w.theirs, shortAddress(theirs))])}</div><p class="said below">${w.freshNote}</p>` : ''}
+    ${theirs ? `${carried([w.theirs, shortAddress(theirs)], t().apart.by, w.here)}<p class="said below">${w.freshNote}</p>` : ''}
     <div class="foot">${asleep ? pill('wake', w.wake) : ''}${pill('restore', w.restore, asleep ? 'soft' : 'main')}${pill('fresh', w.fresh, 'soft')}${theirs ? '' : openNote()}${pill('try', t().welcome.tryIt, 'bare')}</div>`);
   page.on('wake', async () => {
     if (!(await wakeAccount())) throw new Trouble({ code: 'notWoken' });

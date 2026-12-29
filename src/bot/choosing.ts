@@ -18,14 +18,14 @@ const POPULAR = ['PEPE', 'TSLAB', 'WBNB', 'NVDAB', 'FLOKI', 'XAUM', 'ETH', 'QQQB
 const TOLD_FROM = 0.001;
 
 export function choosing(desk: Desk) {
-  const { bookTag, chain, coin, isApart, lang, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
+  const { bookTag, chain, coin, isApart, lang, listOf, money, practising, priceOf, pricesOf, ready, roomFor, screen, spentToday, toDeposit, tokenOf, toMenu, tradeButton, unread, words } = desk;
 
   /** `offer`: the button to hear of new coins. */
   function list(u: UserRecord, offer: Button[] = []): Reply {
     const { b, list } = words(u);
     // No line may end between a coin's picture and its name.
     const shelf = (s: Shelf) => shelfOf(chain, s, lang(u)).map((c) => `${c.emoji}\u00a0${esc(coinLabel(c)).replaceAll(' ', '\u00a0')}`).join('  ');
-    return { text: list(shelf('meme'), shelf('stock'), shelf('coin')), buttons: [...(offer.length ? [offer] : []), ready(u) ? [{ text: b.buy, data: press.buy() }, { text: b.menu, data: press.menu }] : toMenu(u)] };
+    return { text: list(shelf('meme'), shelf('stock'), shelf('coin'), listOf(u)), buttons: [...(offer.length ? [offer] : []), ready(u) ? [{ text: b.buy, data: press.buy() }, { text: b.menu, data: press.menu }] : toMenu(u)] };
   }
 
   /** What is already known of the wish, such as "for 10 USDT", goes into every button and is not asked again. */

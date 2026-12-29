@@ -20,11 +20,11 @@ import { haveOf } from '../../src/bot/under-way.js';
 import { type ViewKeys, proofOf } from '../../src/core/account.js';
 import { balancesOf } from '../../src/core/balance.js';
 import { SNAPSHOT, numberOf, tokenCalled } from '../../src/core/config.js';
-import { ADDRESS_NODES, PAST_NODE, RECORD_NODES } from '../../src/core/nodes.js';
+import { ADDRESS_NODES, PAST_NODE, RECORD_NODES, TRANSFER } from '../../src/core/nodes.js';
 import type { Step } from '../../src/core/trail.js';
 import { signInitData, signLogin } from '../../test/telegram-signs.js';
 import { type AnomaPayWorld, PRICES, anomaPaySays, chain, tokenAt, units } from './anomapay.js';
-import { COUNTED, countedAgo, lying, marksAgo } from './counted.js';
+import { COUNTED, countedAgo, lying, marksAgo, paidBetween } from './counted.js';
 import { IPHONE } from './iphone.js';
 import { FEE, Ledger } from './ledger.js';
 import { HiddenRecords, START } from './records.js';
@@ -51,6 +51,8 @@ export interface World extends AnomaPayWorld {
   moved: Record<string, number>;
   /** Neither the price source nor any chain node answers. */
   down: boolean;
+  /** The price source alone: it has been asked too much from here, or something on the phone keeps it away. */
+  unpriced: boolean;
   /** The one node that knows what an address did in the past is asked too much, and says so. */
   forgetful: boolean;
   /** What the price source and the chain nodes are asked with these words in it (small letters) is answered only then. */
@@ -65,6 +67,10 @@ export interface World extends AnomaPayWorld {
   deposit: { token: bigint; gas: bigint; allowance: bigint };
   rawSent: Hex[];
   crowd: typeof COUNTED;
+  /** For so many hours nobody has done anything at AnomaPay's contracts, as if everybody had gone to others. */
+  still: number;
+  /** When a chain node was asked for the first time in this world. */
+  began?: number;
   /** Whom one can look up: small letters. Whoever is not in here has never been seen. */
   known: Record<string, Known>;
   /** The refusals that the walk has arranged here: "503 https://…". The browser writes about them a moment later, and that is no error of the page. */
@@ -76,8 +82,8 @@ export interface World extends AnomaPayWorld {
 /** `holds` and `past`: what an account in it holds when it is looked at for the first time, and what it did before. */
 export function newWorld({ holds = [['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['USDT', '10'], ['PEPE', '1000000']], past = [], ...o }: Partial<World> & { holds?: Array<[symbol: string, amount: string]>; past?: Step[] } = {}): World {
   return {
-    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, forgetful: false, late: [], cut: false, away: false, offline: false, records: new HiddenRecords(holds, past), submitted: [], offers: [], written: '0x',
-    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
+    outcome: 'completed', why: 'slippage too high', rate: 1, expiryIn: 60, now: Date.now, stages: [], blocked: false, unwell: false, unread: false, crowded: false, fee: 0.05, perRecord: 0, insists: false, settings: SNAPSHOT, moved: {}, down: false, unpriced: false, forgetful: false, late: [], cut: false, away: false, offline: false, records: new HiddenRecords(holds, past), submitted: [], offers: [], written: '0x',
+    deposit: { token: 0n, gas: 0n, allowance: 0n }, rawSent: [], crowd: COUNTED, still: 0, known: {}, asked: { quotes: 0, fees: 0, durations: 0, usable: 0 }, quotedAmounts: [], refused: new Set(), errors: [], requests: [], keys: new Set(), ...o,
   };
 }
 
@@ -159,14 +165,23 @@ function lifeOf(me: string, { holds, sent = 0, deeds }: Known): Ledger {
 const NODES = new Set([...ADDRESS_NODES, PAST_NODE, ...RECORD_NODES].map((url) => new URL(url).hostname));
 /** Multicall3, which asks several contracts about one and the same block. */
 const TOGETHER = parseAbi(['function aggregate((address target, bytes callData)[] calls) returns (uint256 blockNumber, bytes[] returnData)']);
-/** BNB Chain nodes: one deposit address, its one approval transaction, AnomaPay's public counter, and what is known about others. */
+/** BNB Chain nodes: one deposit address, its one approval transaction, AnomaPay's public counter, who put money in, and what is known about others. */
 async function chainNode(world: World, route: any): Promise<unknown> {
   const req = route.request();
   if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
   if (world.down) return refuse(world, route, 'down', 503);
   const past = req.url() === PAST_NODE;
   if (past && world.forgetful) return refuse(world, route, 'Too Many Requests', 429);
-  const timeOf = (block: number) => Math.floor(world.now() / 1000 - (HEAD - block) * 0.45);
+  // The chain goes on while somebody walks.
+  const began = (world.began ??= world.now());
+  const head = HEAD + Math.floor((world.now() - began) / 450);
+  const timeOf = (block: number) => Math.floor(began / 1000 - (HEAD - block) * 0.45);
+  /**
+   * How long before that beginning, of which `COUNTED` tells. What has happened since has less than none. Whole blocks are
+   * taken from each other here: some of it has happened in the very block with which a question ends, and that must not be
+   * another one a minute later.
+   */
+  const hoursAgo = (block: number) => ((Math.max(head - block, (world.still * 3600) / 0.45) - (head - HEAD)) * 0.45) / 3600;
   const known = (address: string): Known | undefined => world.known[address.toLowerCase()];
   const life = (address: string): Ledger => {
     const it = known(address) ?? { holds: [], deeds: [] };
@@ -181,13 +196,13 @@ async function chainNode(world: World, route: any): Promise<unknown> {
   const held = (address: string, symbol: string, block: number): bigint => {
     const token = tokenCalled(chain, symbol);
     // Everybody's money in AnomaPay lies at one address, that of the phones in this world among it.
-    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !known(address)) return units(lying(symbol, world.records.sumOf(token), ((HEAD - block) * 0.45) / 3600, world.crowd), token.decimals);
+    if (token && address.toLowerCase() === chain.forwarderAddress.toLowerCase() && !known(address)) return units(lying(symbol, world.records.sumOf(token), hoursAgo(block), world.crowd), token.decimals);
     return token ? life(address).coin(token.address, block) : life(address).bnb(block);
   };
   const one = (r: { id: number; method: string; params: any[] }) => {
     const data: string = r.params?.[0]?.data ?? '';
-    const block = typeof r.params?.[1] === 'string' && r.params[1].startsWith('0x') ? Number(r.params[1]) : HEAD;
-    const at = r.params?.[0] === 'latest' || typeof r.params?.[0] !== 'string' ? HEAD : Number(r.params[0]);
+    const block = typeof r.params?.[1] === 'string' && r.params[1].startsWith('0x') ? Number(r.params[1]) : head;
+    const at = r.params?.[0] === 'latest' || typeof r.params?.[0] !== 'string' ? head : Number(r.params[0]);
     const result =
       r.method === 'eth_chainId' ? '0x38'
       : r.method === 'eth_gasPrice' ? '0x2faf080'
@@ -202,7 +217,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
               : callData.startsWith('0x4d2301cc') ? word(held(whom, 'BNB', block))
               : callData.startsWith('0x70a08231') ? word(held(whom, tokenAt(target).symbol, block))
               // The only other question of a phone to a contract is how many hidden records there are.
-              : word(BigInt(countedAgo(((HEAD - block) * 0.45) / 3600, world.crowd)));
+              : word(BigInt(countedAgo(hoursAgo(block), world.crowd)));
           })],
         })
       // All addresses of a phone in one question.
@@ -212,14 +227,18 @@ async function chainNode(world: World, route: any): Promise<unknown> {
         })
       : r.method === 'eth_call' && data.startsWith('0x70a08231') ? word(lies(ownerIn(data)).token)
       : r.method === 'eth_call' && data.startsWith('0xdd62ed3e') ? word(lies(ownerIn(data)).allowance)
+      // Who put cash into AnomaPay from one block to another. Nobody asks for anything else that coins have written down.
+      : r.method === 'eth_getLogs' && r.params[0].topics[0] === TRANSFER ? paidBetween(hoursAgo(Number(r.params[0].fromBlock) - 1), hoursAgo(Number(r.params[0].toBlock)), world.crowd).map(({ from, sum }) => ({
+          address: r.params[0].address, topics: [TRANSFER, `0x${from.padStart(64, '0')}`, r.params[0].topics[2]], data: word(units(sum, tokenAt(r.params[0].address).decimals)),
+        }))
       : r.method === 'eth_estimateGas' ? '0xb3b0'
       : r.method === 'eth_maxPriorityFeePerGas' ? '0x0'
-      : r.method === 'eth_blockNumber' ? `0x${HEAD.toString(16)}`
+      : r.method === 'eth_blockNumber' ? `0x${head.toString(16)}`
       : r.method === 'eth_getBlockByNumber' ? { number: `0x${at.toString(16)}`, hash: word(16n), parentHash: word(15n), timestamp: `0x${timeOf(at).toString(16)}`, baseFeePerGas: '0x0', gasLimit: '0x5f5e100', gasUsed: '0x0', transactions: everybody.flatMap((l) => l.sentIn(at)).map((t) => (r.params[1] ? t : t.hash)) }
       : r.method === 'eth_sendRawTransaction' ? (world.rawSent.push(r.params[0]), (world.deposit.allowance = maxUint256), keccak256(r.params[0]))
       : r.method === 'eth_getTransactionByHash' && !world.rawSent.length ? { input: world.written, hash: r.params[0] }
       : r.method === 'eth_getTransactionReceipt'
-        ? everybody.map((l) => l.slip(r.params[0])).find((slip) => slip) ?? { transactionHash: r.params[0], status: '0x1', blockNumber: `0x${HEAD.toString(16)}`, blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: `0x${'0'.repeat(40)}`, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
+        ? everybody.map((l) => l.slip(r.params[0])).find((slip) => slip) ?? { transactionHash: r.params[0], status: '0x1', blockNumber: `0x${head.toString(16)}`, blockHash: word(16n), transactionIndex: '0x0', gasUsed: '0xb3b0', cumulativeGasUsed: '0xb3b0', effectiveGasPrice: '0x2faf080', from: `0x${'0'.repeat(40)}`, to: `0x${'0'.repeat(40)}`, contractAddress: null, logs: [], logsBloom: `0x${'0'.repeat(512)}`, type: '0x0' }
       : undefined;
     return result === undefined ? { jsonrpc: '2.0', id: r.id, error: { code: -32601, message: `no stand-in for ${r.method}` } } : { jsonrpc: '2.0', id: r.id, result };
   };
@@ -231,7 +250,7 @@ async function chainNode(world: World, route: any): Promise<unknown> {
 export const poolOf = (address: string): string => `0x${[...address.slice(2)].reverse().join('')}`;
 
 const prices = (world: World, route: any) =>
-  world.down ? refuse(world, route, 'down', 503) : answer(
+  world.down ? refuse(world, route, 'down', 503) : world.unpriced ? refuse(world, route, 'Too Many Requests', 429) : answer(
     route,
     new URL(route.request().url()).pathname.split('/').at(-1)!.split(',').flatMap((address) => {
       const symbol = tokenAt(address)?.symbol;

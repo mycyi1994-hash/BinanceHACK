@@ -4,6 +4,7 @@
 // connected with a deposit, and what helps) stands in src/core/shared-words.ts.
 import type { Level } from '../../src/core/hiding';
 import type { Lang } from '../../src/core/lang';
+import { TERMS } from '../../src/core/places';
 import { PRACTICE_GRANT } from '../../src/core/practice';
 
 /** A row that says what something means: in a few words, and below them the rest. */
@@ -12,8 +13,8 @@ type Pair = [title: string, sub: string];
 const en = {
   otherLang: '한국어',
   back: 'Back', close: 'Close', done: 'Done', erase: 'Delete', point: 'Point', pad: 'Number pad', later: 'Later', retry: 'Try again', cut: 'You are offline', copy: 'Copy', copied: 'Copied', copyByHand: 'Copy this by hand',
-  buy: 'Buy', sell: 'Sell', add: 'Deposit', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today',
-  unofficial: 'Unofficial and open source, not made by Anoma, AnomaPay or Binance. It takes no fee itself; AnomaPay does. For adults (18+).',
+  buy: 'Buy', sell: 'Sell', add: 'Deposit', send: 'Send', all: 'All', most: 'Nearly all', cash: 'Cash', today: 'Today', yesterday: 'Yesterday',
+  unofficial: `Unofficial and open source, not made by Anoma, AnomaPay or Binance. The app takes nothing, AnomaPay a few cents a trade. For adults (18+). <a href="${TERMS}" rel="noopener" target="_blank">AnomaPay’s terms</a> apply.`,
   /** Beside the app, on the screen of a computer. */
   desk: { head: 'Made for<br>your phone.', sub: 'It works in this window just as well. An account you open here stays in this browser, and your 24 words bring it to your phone.', scan: 'Scan this to open the app on your phone.' },
 
@@ -25,13 +26,18 @@ const en = {
   welcome: {
     head: 'Everyone sees<br>the trade.<br>Not <span class="mine secret">who</span> <span class="one">made it.</span>',
     sub: 'An address gets followed and copied. Trades here carry none.',
-    open: 'Open an account', tryIt: 'Try it with pretend money', haveWords: 'Restore with 24 words',
-    blockedSub: 'Real money does not work from here. Pretend money does: the same screens, the real prices.', anyway: 'Open an account anyway',
+    open: 'Open an account', tryIt: 'Try it with pretend money', haveOne: 'I already have an account',
+    blockedSub: 'With pretend money you can try everything: the same screens, the real prices.', anyway: 'Open an account anyway',
     openNote: { inside: 'The bot gets a key that can see this account but never spend from it. To go without the bot, open this app in a browser.', page: 'The bot gets a key that can see this account but never spend from it. On the next screen you can leave the bot out.' },
     /** For whoever comes to open one: what it takes, and who can do what with it. */
     asks: 'Nobody asks for a name or an email.', keyHere: 'The key that moves your money is made on this phone and stays here.',
   },
 
+  apart: {
+    head: 'Do you have an account in Safari?',
+    sub: 'An app on the home screen keeps its things apart from Safari. Your account there is as it was. Restore it with its 24 words, and it opens here, too.',
+    there: ['Safari', 'Your account'] as Pair, by: '24 words', here: ['This app', 'Nothing yet'] as Pair,
+  },
   created: {
     head: 'Your account is open', headBack: 'Your account is back', headOther: 'The other account is open',
     botSees: 'The bot has view-only keys. They show it everything that happens in this account, now and later: what you have, each trade, each payment. It can never move money.',
@@ -44,6 +50,7 @@ const en = {
     botHead: 'The bot is watching another account', which: 'Which account do you want to use?',
     theirs: 'The bot watches', theirsSub: 'Take this if your money is in it. You need its 24 words.',
     mine: 'On this phone', mineSub: 'Then the bot watches only this one. The money in the other one stays where it is.',
+    here: ['Here', 'No key'] as Pair,
     restore: 'Restore with 24 words', fresh: 'Open a new account',
     freshNote: 'If you open a new account, the bot watches only that. The money in this one stays where it is, and only its 24 words can move it.',
     lockedNote: 'It is locked on this phone. If you open another one, it stays locked, and the money in it stays where it is.',
@@ -54,7 +61,8 @@ const en = {
     never: 'It can never move money.',
     askInstead: 'It watches one account at a time. If you say yes, it stops watching the other one. The money there stays where it is.',
     askWhose: (name: string) => `If you say yes, the Telegram account <b>${name}</b> sees this account. If that is not yours, say no.`,
-    chooseWhose: (name: string) => `If you choose “On this phone”, the Telegram account <b>${name}</b> sees it. If that is not yours, do not choose it.`,
+    /** `mine`: the name of that choice. */
+    chooseWhose: (name: string, mine: string) => `If you choose “${mine}”, the Telegram account <b>${name}</b> sees it. If that is not yours, do not choose it.`,
     yes: 'Yes, watch it', no: 'No, leave it',
     elseNot: 'If you say no, the bot gets no key and no address. You can still order in the chat, and change this in the settings at any time.',
     /** The bot has this account's keys already: this is another browser than the one that gave them. */
@@ -83,7 +91,9 @@ const en = {
     /** Why: where the key is, and that these are the only way back. */
     why: {
       page: 'This account is in this browser only, and Safari deletes it as soon as it is closed. With the words you get everything back on any device. Without them, nobody can.',
-      browser: 'This account is in this browser only, and the browser may delete it after about a week without a visit. With the words you get everything back on any device. Without them, nobody can.',
+      browser: 'This account is in this browser only. It is gone once a private window is closed or the browser’s data is deleted. With the words you get everything back on any device. Without them, nobody can.',
+      /** In a browser that is `forgetful`. */
+      week: 'This account is in this browser only. It is gone once a private window is closed, and may be after a week in which nobody taps anything here. With the words you get everything back on any device. Without them, nobody can.',
       telegram: 'The key that moves your money is on this phone, and only this bot can reach it there. With the words you get everything back, even when the phone or the bot is gone. Without them, nobody can.',
     },
     show: 'Show the words', veil: 'Take paper and a pen. Nobody else should see or hear this.', wrote: 'I wrote them down',
@@ -93,7 +103,7 @@ const en = {
     of: (i: number, n: number) => `${i} of ${n}`,
     right: 'That is right.', wrong: (n: number) => `That was not word ${n}. Look at your paper, then we start over with other words.`,
     again: 'See the words again', skip: 'Check later',
-    ok: 'Your words are right. Keep the paper where only you will find it.',
+    ok: 'Correct. Keep the paper safe.',
   },
   restore: {
     head: 'Restore an account', sub: 'Type your 24 words in order, with a space between them.', placeholder: 'word word word …',
@@ -102,12 +112,14 @@ const en = {
     bad: 'Every word exists, but they do not belong together. Check the order, and whether each word is the right one.',
     aside: 'This phone already holds an account. It moves to “Other accounts on this phone” in the settings, where you can open it again. Still, write down its 24 words first.',
     seeWords: 'See the current account’s words', go: 'Restore',
+    /** For whoever has come here in another browser than before and wonders where their account is. */
+    without: 'No words at hand?', withoutSub: 'Your account is in the browser where you made it. Telegram, X and other apps each have a browser of their own. Open it there, and you find its 24 words in the settings.',
   },
 
   home: {
     view: 'View', mine: 'You see', others: 'Others see',
     balance: 'Your balance', hide: 'Hide amounts', show: 'Show amounts',
-    profit: (money: string, pct: string) => `${money} (${pct}) since you bought`, tied: (money: string) => `${money} is tied up until this is done`,
+    profit: (money: string, pct: string) => `${money} (${pct}) on your coins`, tied: (money: string) => `${money} is tied up until this is done`,
     firstWords: 'First, write down your 24 words', firstWordsSub: 'Then put in a little USDT and buy your first coin.', firstWordsDo: 'Write down my 24 words',
     empty: 'Now put in a little USDT', emptySub: 'Then you can buy your first coin.', tryFirst: 'Try it with pretend money first',
     emptyNow: 'Nothing in here right now', invented: (sum: string) => `Somebody pretends to have paid you: ${sum}`, inventedSub: 'BNB Chain knows of no such payment, so it is not in your balance. Do not hand anything over for it.',
@@ -121,7 +133,7 @@ const en = {
     why: 'See why',
     real: 'Ready for the real thing?', realSub: 'Nobody asks for a name or an email. Start with very little.',
     tryHead: 'Make a first trade', trySub: 'Then see what others can see of it, and what they cannot.', tryDo: 'Buy PEPE for 10 USDT', tryElse: 'Choose another coin',
-    pretend: 'Practice', leave: 'Leave',
+    pretend: 'Practice', pretendAt: 'Practice at example prices', leave: 'Leave',
     blocked: 'AnomaPay is not available where you are', blockedSub: 'Your money is safe and still yours. You can try everything with pretend money here.',
     trouble: 'AnomaPay has a problem right now', troubleSub: 'Your money is where it was. You can look at it, but buying, selling and sending may have to wait.',
     paused: 'AnomaPay has paused its service on BNB Chain', pausedSub: 'Your money is where it was. You can buy, sell and send again once AnomaPay resumes it.',
@@ -130,8 +142,8 @@ const en = {
     botSilent: 'The bot does not answer right now', botSilentSub: 'Your account works without it. Its messages may come later.',
     came: (n: number) => (n === 1 ? '1 more notice' : `${n} more notices`),
   },
-  coin: { hour: '1 h', day: '24 h', chart: 'Chart', chartNote: 'On DexScreener, which then sees your IP address and which coin you look at', have: 'You have', free: 'Free now', worth: 'Worth', paid: 'You paid', result: 'Profit or loss', more: 'Buy more', sellIt: 'Sell', noPrice: 'No price right now',
-    unlisted: 'Not on AnomaPay’s list', contract: 'Contract address', unlistedText: 'AnomaPay does not list this coin. So this app knows neither its name nor how much of it there is. It stays in your account.',
+  coin: { hour: '1 h', day: '24 h', chart: 'Chart', chartNote: 'On DexScreener, which then sees your IP address and which coin you look at', have: 'You have', free: 'Free now', worth: 'Worth', paid: 'You paid', result: 'Profit or loss', more: 'Buy more', sellIt: 'Sell', noPrice: 'No price right now', priceless: 'No price', example: 'Example price',
+    unlisted: 'Not on AnomaPay’s list', contract: 'Contract address', unlistedText: 'AnomaPay does not list this coin. So this app knows neither its name nor how much of it there is. It stays in your account.', unlistedOld: 'This coin is not on the list this app has, and AnomaPay’s newest list could not be read just now. So the app knows neither its name nor how much of it there is. It stays in your account.',
     untraded: 'AnomaPay does not trade this coin right now. It stays in your account.',
     /** How far it may fall or rise before the bot speaks up, in percent. */
     watched: (fall: number | null, rise: number | null) => {
@@ -149,14 +161,14 @@ const en = {
     reach: { easy: () => 'Easy to link to you', possible: (sum) => `Up to ${sum}: down to a few people`, hard: (sum) => `Up to ${sum}: hard to link to you` } as Record<Level, (sum: string) => string>,
     soon: (sum: string, span: string) => `${sum}: hidden in ${span}`, notSoon: (sum: string, _: string) => `${sum}: hidden in over a month`, later: 'Better the longer you wait', once: 'You wait once per deposit.',
     hiddenIn: (sum: string, span: string) => `At a guess, ${sum} will be hidden in ${span}.`, longFor: (sum: string, _: string) => `At this pace, it takes more than a month until ${sum} is hidden.`,
-    /** The chart, one column for each sum: how often others have put in as much, and what a stranger can make of it. */
-    column: (sum: string, times: string, says: string) => `${sum}: ${[times, says].filter(Boolean).join(', ')}`,
-    columns: (enough: number) => `How often others have put in as much since your money came in. From ${enough} times on, a trade is hard to link to you.`,
+    /** The chart, one column for each sum: how many others have put in as much, and what a stranger can make of it. */
+    column: (sum: string, people: string, says: string) => `${sum}: ${[people, says].filter(Boolean).join(', ')}`, unknown: 'Not known right now', dash: 'A dash means that it is not known right now.',
+    columns: (enough: number) => `How many others have put in as much since your money came in. From ${enough} on, a trade is hard to link to you.`,
     pretended: 'In practice they come at a press.',
     /** Instead of the button that asks for it, once the bot has been asked. */
     waits: 'Alert set', waitsSub: 'The bot tells you in the chat once you are better hidden. You can delete the alert in the settings.',
-    /** `paid`: it is about a payment, and then what others have paid out counts, too. */
-    howWell: 'How well hidden', me: 'You', others: (n: number, paid: boolean) => (n ? `Others who ${paid ? 'put in or paid out' : 'put in'} as much: ${n}` : `Nobody else ${paid ? 'put in or paid out' : 'put in'} as much`), enough: (n: number) => `From ${n} on, time and amount alone give little away.`,
+    /** `paid`: it is about a payment. Then what others have paid out counts, too, and each time by itself: who it was is hidden. */
+    howWell: 'How well hidden', me: 'You', others: (n: number, paid: boolean) => (!n ? `Nobody else ${paid ? 'put in or paid out' : 'put in'} as much` : paid ? `Put in or paid out as much by others: ${n}×` : `Others who put in as much: ${n}`), enough: (n: number, _: boolean) => `From ${n} on, time and amount alone give little away.`,
     whyOpen: 'An ordinary bot trades from your wallet address. So everyone can see your balance, your coins and every trade.',
     findNothing: 'Nothing. No money has moved yet.', findHidden: 'Nothing. What you have done so far cannot be seen by others.',
     atAddress: (what: string) => `${what} at your deposit address`, now: 'Right now',
@@ -167,17 +179,17 @@ const en = {
     asked: { trade: 'Your last trade', payment: 'Your last payment', now: 'A trade right now', sending: 'A payment right now' }, could: 'Could a stranger link this to you?',
     missed: 'Next time', helps: 'What would help',
     rule: 'This is a rule of thumb and can be wrong.', howCounted: 'How is this counted?', howBetter: 'How to hide better',
-    counting: 'All money in AnomaPay lies at one address, so everyone can watch it grow. This app counts how often others have put in as much as you trade since your money came in. What others take out does not count, for it hides nobody any more. Only for a payment of yours does it: there the question is which of all payments was yours.',
-    /** So many times, and what a stranger can make of it. */
+    counting: 'All money in AnomaPay lies at one address, so everyone can see how much comes in, and from which address. This app counts how many others have put in as much as you trade since your money came in. Each address counts as one person, however often it puts something in. As long as nobody can tell whose money it was, it is not counted. What others take out does not count, for it hides nobody any more. Only for a payment of yours does it: there the question is which of all payments was yours.',
+    /** So many others, and what a stranger can make of it. */
     countedAs: { easy: ['None', 'Easy to tell'], possible: ['1–9', 'Down to a few people'], hard: ['10 or more', 'Hard to tell'] } as Record<Level, Pair>,
-    unseen: 'What this cannot see', unseenSub: 'It may be the same person twice. And whoever put money in before you is not counted, although they hide you, too. So there may be more.',
-    checkDo: 'Search it for my address', checkNote: 'This asks a public server for that record, so it learns which one you looked at.',
+    unseen: 'What this cannot see', unseenSub: 'One person may have several addresses. Then there are fewer than it says. Whoever put money in before you is not counted, although they hide you, too. So there may also be more.',
+    checkDo: 'Look for my address in it', checkNote: 'This asks a public server for that record, so it learns which one you looked at.',
     checkNoteBot: 'The bot asks a public server for that record. That server learns which one was looked at, not who asked.',
     checkNo: ['Your deposit address is not in it', 'The whole public record of this trade was read and searched.'] as [string, string],
     checkYes: ['Your address is in this record', 'That should never happen: anyone can tell that this trade was yours. Please stop trading here, and press to tell us.'] as [string, string],
     checkFail: 'There was no answer. Please try again in a moment.',
-    /** All that lies there, and how often others have put in so much in the last four weeks. */
-    crowd: 'AnomaPay on BNB Chain, last 4 weeks', allMoney: 'Money in it', inFour: (sum: string) => `Put in, ${sum} or more`, times: (n: number) => (n ? (n === 1 ? 'Once' : `${n} times`) : 'Never'),
+    /** All that lies there, and how many others have put in so much in the last four weeks. */
+    crowd: 'AnomaPay on BNB Chain, last 4 weeks', allMoney: 'Money in it', inFour: (sum: string) => `Put in ${sum} or more`, people: (n: number) => (n ? `${n} ${n === 1 ? 'person' : 'people'}` : 'Nobody'),
     more: 'Who sees more than a stranger',
     helpers: {
       bot: ['The bot’s server', 'Sees everything: what you have, each trade, each payment, your orders. Cannot move money.'],
@@ -191,7 +203,7 @@ const en = {
     side: 'Buy or sell', have: (what: string) => `You have ${what}`, see: 'See price and fee', pickBuy: 'What would you like to buy?', pickSell: 'What would you like to sell?',
     search: 'Name or contract address', clear: 'Clear', clearSearch: 'Clear search', found: (n: number) => `${n} found`, kind: 'Kind', memes: 'Memecoins', stocks: 'Stock tokens', coins: 'Coins',
     kinds: { all: 'All', meme: 'Memes', stock: 'Stocks', coin: 'Coins' },
-    none: 'Nothing has that name', noneAt: 'This coin is not on AnomaPay’s list', noneSub: 'Only what AnomaPay trades can be bought and sold here.', noneMine: 'None of your coins has that name.',
+    none: 'Nothing has that name', noneAt: 'This coin is not on AnomaPay’s list', noneSub: 'Only what AnomaPay trades can be bought and sold here.', noneOld: 'This coin is not on the list this app has', lately: 'What AnomaPay has added lately may be missing here.', noneMine: 'None of your coins has that name.',
     /** The bot can wait for a coin, but only for one that it would recognise on AnomaPay's list. */
     want: (name: string) => `Tell me when I can buy ${name}`, wanted: (name: string): Pair => [`Alert set for ${name}`, 'The bot checks AnomaPay’s list every ten minutes and tells you in the chat once you can buy it. You can delete the alert in the settings.'],
     byTicker: 'Search by ticker, such as WIF, or by contract address, and the bot can tell you once you can buy it.',
@@ -199,7 +211,7 @@ const en = {
     notEnough: 'More than you have', number: 'Write it like 2.5', allTip: '“All” is easy to recognise. “Nearly all” hides better.',
     /** `part`: how much of all it is, like "75%". */
     loading: 'Still loading', loadingSub: 'Your account comes from AnomaPay. That takes about 20 seconds.',
-    tied: 'Not free yet', tiedSub: 'It is tied up in your last step. In a moment it will be free by itself.',
+    tied: 'Not ready yet', tiedSub: 'It is tied up in your last step. In a moment you can use it.',
     noCash: 'No USDT yet', noCoins: 'You have no coins to sell yet', noCoinsSub: 'Buy your first one. Five dollars is enough.',
     noOffer: 'Nothing can be bought right now', noOfferSub: 'AnomaPay does not trade any coin at the moment. Your money stays in your account.',
     noneTraded: 'Your coins cannot be sold right now', noneTradedSub: 'AnomaPay does not trade them at the moment. They stay in your account.',
@@ -212,6 +224,8 @@ const en = {
     recheck: 'If it would be less, you are asked again.',
     /** In practice everything is traded at the market's own price, and at once. */
     forReal: 'A real trade takes about a minute, and may bring a little less than the market price.',
+    /** Over the buttons in practice, until the one that lets ten others come was pressed once. */
+    tooSoon: 'Too soon: first see it with 10 others',
     /** The price next to what the coin costs elsewhere: "−1% vs market". */
     vs: (pct: string) => `${pct} vs market`, asMarket: 'Same as the market',
     okBuy: 'Approve and buy', okSell: 'Approve and sell', okSend: 'Approve and send', no: 'Cancel',
@@ -228,6 +242,8 @@ const en = {
     over: 'You can change your limits in the settings.',
     sendLess: (sum: string) => `Send ${sum} instead`,
     noMarket: 'There is no market price to compare with right now. Please look at the amount yourself.',
+    /** Also of a coin that was bought at one, when the real price has come back since. */
+    example: 'This is an example price, used when no real one comes.',
     repeats: 'The same payment is still open. You may send it again: both use the same hidden money, so only one of them can go out.',
     unsure: (what: string) => `The result of “${what}” is not known yet. If it went through, this comes on top of it.`,
     rest: (what: string) => `${what} stays in your account. It is in many small pieces, and one request can carry only so many. Do the rest afterwards.`,
@@ -236,7 +252,7 @@ const en = {
   /** Said in front of each step to those who listen. Everybody else sees it by the sign next to it. */
   progress: {
     buying: (coin: string) => `Buying ${coin}`, selling: (coin: string) => `Selling ${coin}`, adding: 'Moving your money in', sending: (coin: string) => `Sending ${coin}`,
-    clock: (s: number) => `${s} s`, usual: (s: number) => (s >= 45 && s <= 75 ? 'usually about a minute' : `usually about ${s} s`), slow: 'longer than usual',
+    clock: (s: number) => `${s} s`, usual: (s: number) => (s >= 45 && s <= 75 ? 'usually about a minute' : `usually about ${s} s`), slow: 'longer than usual', pretend: 'A real trade takes about a minute',
     /** What is being done right now, in one sentence. Whose deposit it is, everybody can see; what comes out of it is a hidden record for the trades after that. */
     now: {
       sign: 'Approving on this phone.', allow: 'Giving the one-time permission. It lets AnomaPay take in USDT from your deposit address.',
@@ -290,13 +306,15 @@ const en = {
     /** For some amounts how long that takes. */
     rest: 'How long should it rest?', then: 'Once the money is here, one tap moves it into your hidden account. A trade right away would be easy to link to you, and a large one stays so for longer than a small one.',
     toTrade: (sum: string) => `To trade up to ${sum}`, toTradeMore: (sum: string) => `To trade ${sum} or more`, overMonth: 'more than a month', guess: 'At a guess, going by the last weeks. You wait once per deposit.',
+    /** In a browser that is `forgetful`. `reminded`: where a bot is there to do that. */
+    tap: 'While it rests, tap something in this app once a week. Otherwise this browser may delete your key. Your 24 words bring it back.', reminded: 'The bot reminds you in time.',
     from: 'Why from an exchange?', fromSub: 'Then no stranger can tell whose address this is. The exchange can. If it comes from a wallet that people know, everyone sees that this wallet put money in.',
     copy: 'Copy the address', nothing: 'Nothing has arrived yet. Money from an exchange can take a few minutes. You can close this screen.',
     awaited: 'Waiting for the BNB. This screen changes by itself once it is here. You can close it.',
-    arrived: (n: string) => `${n} USDT has arrived`, still: 'It is at an ordinary address now, where anyone can see it. Move it into your hidden account.', move: 'Move it into my hidden account', approve: 'Approve and move it in',
+    arrived: (n: string) => `${n} USDT has arrived`, still: 'It is at an ordinary address now, where anyone can see it. Move it into your hidden account.', stillThere: 'It is at an ordinary address now, where anyone can see it.', move: 'Move it into my account', approve: 'Approve and move it in',
     moveNote: 'It stays on record that your address put this in. Your trades after that leave only their amounts and times.',
     unseen: 'Cannot check for new money right now', unseenSub: 'The app keeps trying. Money you have sent is not lost.',
-    gasBy: 'Fee paid by', gasNote: 'The bot pays the first network fee, about a cent. So everyone can also see that this address uses AnomaEASY. It does not show which trades are yours.',
+    gasBy: 'Fee paid by', gasNote: 'The bot pays the first network fee, about a cent. So everyone can also see that this address uses AnomaEASY.',
     gasOwn: 'I will pay it myself, in BNB', aCent: 'About a cent, in BNB', botPays: 'The bot pays',
     gasHead: 'Send a little BNB, too', gasNot: 'The bot cannot pay it right now. Send a little BNB yourself',
     gas: (n: string) => `Without BNB for the network fee, the money cannot be moved in. Send <b>${n} BNB</b> or more to the same address. The least your exchange allows is usually enough. If you can, send it from the same place as the USDT. Only this once.`,
@@ -310,12 +328,15 @@ const en = {
     second: 'Already using AnomaPay?', secondSub: 'In the AnomaPay app, send to the AnomaPay address of this account here. The money arrives hidden, in one step.',
     blocked: 'Please do not send money now', blockedSub: 'AnomaPay is not available where you are. Money sent to your deposit address would be stuck there until it is.', showAnyway: 'Show the address anyway',
     pausedSub: 'AnomaPay has paused its service on BNB Chain for now. Money sent to your deposit address would have to wait there until it is back.',
+    downSub: 'AnomaPay does not work right now. Money that arrives meanwhile stays at this address, where anyone can see it, until AnomaPay works again. What you have sent already is not lost.',
     practice: 'In practice you get pretend money instead. In a real account, this is where your deposit address would be.', more: `Get ${PRACTICE_GRANT} pretend USDT`,
   },
   out: {
     head: 'Who gets it?', placeholder: '0x… or an AnomaPay address', paste: 'Paste', empty: 'Clear', next: 'Next',
     bad: 'This is neither an ordinary address (0x…) nor an AnomaPay address.', own: 'This is your own account address. Please enter another one.',
-    scan: 'Scan a code', scanHint: 'Hold the QR code of the address in front of the camera.',
+    elsewhere: 'This address is on another network. Please use one on BNB Chain (BEP20), or an AnomaPay address.',
+    scan: 'Scan a code', scanHint: 'Hold the QR code of the address in front of the camera.', scanKept: 'What the camera sees is read on this phone only. None of it is saved or sent.',
+    noCamera: ['The camera cannot be used', 'Allow it for this browser, or paste the address instead.'] as Pair,
     before: 'Sent there before', mine: 'My other account on this phone',
     /** What a stranger sees of a payment depends on the kind of address, so that comes before anything is typed. `is…`: one was typed. */
     kinds: 'No stranger sees what you send to an AnomaPay address (AnomaPay does). If you send to an ordinary address (0x…), everyone sees the amount and that address.',
@@ -325,13 +346,13 @@ const en = {
     exchange: 'Is it an exchange? Check first', exchangeSub: 'The money goes over BNB Chain (BEP20). Make sure that the exchange accepts this coin there.',
     notBack: 'Not the wallet you paid in from', notBackSub: 'Everyone could tell then that the deposit and this payment are from the same person.',
     much: 'How much?', check: 'Review',
-    review: (coin: string) => `Send ${coin}`, to: 'To', account: 'AnomaPay address', wallet: 'address on BNB Chain (BEP20)', gets: 'They get', whole: 'Show all of it',
+    review: (coin: string) => `Send ${coin}`, to: 'To', account: 'AnomaPay address', wallet: 'BNB Chain (BEP20)', gets: 'They get', whole: 'Show all of it',
     feeHigh: (pct: string) => `The fee is ${pct} of what you send.`,
     wrapped: '<b>It arrives as WBNB, not as BNB.</b> To wallets and exchanges that is another coin. To send to an exchange, sell it for USDT first.',
     asItIs: 'Send it as WBNB', asNamed: 'Send it as BNB',
     noExchange: ['Do not send it to an exchange.', 'A smart contract sends this BNB, and some exchanges do not credit that. Sell it for USDT first.'] as Pair,
     final: 'This cannot be undone.', nothing: 'There is nothing to send yet.',
-    met: (day: string) => `You have sent there before (${day}).`, unmet: 'This phone has no record of sending there. Compare the whole address, not only its ends.', unmetHidden: 'This phone has no record of sending there. Check that it is the right one.',
+    met: (day: string) => `You have sent there before (${day}).`, unmet: 'This address is new to this phone. Compare every letter.', unmetHidden: 'This address is new to this phone. Check that it is the right one.',
   },
   records: {
     head: 'History', empty: 'Nothing here yet', emptySub: 'Put in a little USDT. From then on every step is listed here.', noData: 'Could not read your history', buy: 'Bought', sell: 'Sold', in: 'Received', out: 'Sent', bought: (coin: string) => `Bought ${coin}`, sold: (coin: string) => `Sold ${coin}`, came: (coin: string) => `Received ${coin}`, went: (coin: string) => `Sent ${coin}`,
@@ -342,6 +363,7 @@ const en = {
     head: 'Your account is locked', sub: 'Open it with your fingerprint, face or passcode.', open: 'Unlock', words: 'Restore with 24 words',
     unknown: 'That did not work. Try again, or use your 24 words.',
     title: 'Lock with fingerprint or face', each: 'Your phone asks when this app is opened', put: 'Lock', on: 'Locked from now on', off: 'The lock is off',
+    offer: 'Lock this account?', offerSub: 'Then your phone asks for your fingerprint, face or passcode each time this app is opened. Without it, whoever holds this phone can see and spend everything.',
     asks: ['Your phone asks each time', 'For fingerprint, face or passcode, also after more than five minutes away.'] as Pair,
     kept: ['No passcode, no entry', 'The key that moves your money is kept locked.'] as Pair,
     lost: ['The 24 words always work', 'On a new phone, or if the passkey was deleted.'] as Pair,
@@ -375,10 +397,10 @@ const en = {
     anyNew: 'Any new coin', wantedOf: (name: string) => `New coin alert: ${name}`, wantedSub: 'Alert when I can buy it', wantedText: 'The bot checks AnomaPay’s list every ten minutes and tells you in the chat once you can buy this. It buys nothing.',
     anyNewHead: 'New coin alert', anyNewText: 'The bot checks AnomaPay’s list every ten minutes and tells you in the chat about every new coin that you can buy. It buys nothing.',
     /** The wait to be better hidden: for a trade of so much, and the order from the chat that is to come back then. */
-    hiddenOf: (sum: string) => `A trade of ${sum}`, hiddenSub: 'Alert when it is better hidden', hiddenHead: 'Alert when better hidden', hiddenText: (sum: string) => `Once others have put in ${sum} or more often enough, the bot tells you in the chat. It trades nothing.`, comesBack: 'Order put off',
+    hiddenOf: (sum: string) => `A trade of ${sum}`, hiddenSub: 'Alert when it is better hidden', hiddenHead: 'Alert when better hidden', hiddenText: (sum: string) => `Once enough others have put in ${sum} or more, the bot tells you in the chat. It trades nothing.`, comesBack: 'Order put off',
     share: 'Share with a friend', shareSub: 'The more people use AnomaPay, the better everyone is hidden', shareCopied: 'Copied. Paste it into a message.',
     others: 'Other accounts on this phone', othersSub: 'Accounts that were open here before. If you open one, the current one moves to this list.',
-    lastOpen: (day: string) => `Last open on ${day}`, watched: 'The bot watches it',
+    lastOpen: (day: string) => `Last open: ${day}`, watched: 'The bot watches it',
     wakeOthers: 'Restore earlier accounts', wakeOthersSub: 'Telegram still has keys of an earlier installation on this phone. It asks you first.',
     maybeMore: 'There may be more accounts on this phone', maybeMoreSub: 'Telegram keeps their keys and is not responding right now. Press here to ask again.',
     rescue: 'Key of my deposit address', rescueSub: 'To get back other coins that were sent there by mistake',
@@ -406,7 +428,7 @@ const en = {
   order: {
     none: 'This order is gone', noneSub: 'Please order again in the chat.', taken: 'Already approved',
     old: 'This order is too old', oldSub: 'The price may have changed. Please order again in the chat.',
-    noAccount: 'No account on this phone', noAccountSub: 'An order can only be approved on the phone that holds the account’s key.',
+    noAccount: 'There is no account here', noAccountSub: 'An order can only be approved where the account’s key is. That may be on another phone, or in another browser on this one.',
     refused: 'This order was not made',
   },
   crash: 'This could not be opened',
@@ -477,6 +499,7 @@ const en = {
     crowded: 'AnomaPay’s server is too busy right now. Please try again in a minute.',
     server: (status: number) => (status >= 500 ? `AnomaPay’s server has a problem right now (${status}). Please try again in a few minutes.` : `AnomaPay’s server did not accept this (${status}). Nothing was sent. The error log says more.`),
     offline: 'No connection. Please check your internet and try again.',
+    unreached: 'AnomaPay’s server cannot be reached right now. It may be down, or your network may be blocking it. Please try again in a few minutes, or over another network.',
     number: 'Please enter a plain number, for example 3 or 0.5.',
     practiceOver: 'Practice is off. Turn it on again in the settings.',
   },
@@ -487,8 +510,8 @@ export type PhoneWords = typeof en;
 const ko: PhoneWords = {
   otherLang: 'English',
   back: '뒤로', close: '닫기', done: '완료', erase: '지우기', point: '점', pad: '숫자판', later: '나중에', retry: '다시 하기', cut: '인터넷이 끊겼습니다', copy: '복사', copied: '복사했습니다', copyByHand: '직접 복사해 주세요',
-  buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘',
-  unofficial: '비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱이 받는 수수료는 없고, AnomaPay 수수료는 따로 있습니다. 만 18세 이상만 쓸 수 있습니다.',
+  buy: '구매', sell: '판매', add: '입금', send: '보내기', all: '전부', most: '거의 전부', cash: '현금', today: '오늘', yesterday: '어제',
+  unofficial: `비공식 오픈소스 앱입니다. Anoma, AnomaPay, Binance가 만든 것이 아닙니다. 이 앱은 아무것도 받지 않고, AnomaPay가 거래마다 몇 센트를 받습니다. 만 18세 이상만 쓸 수 있고, <a href="${TERMS}" rel="noopener" target="_blank">AnomaPay 약관</a>이 적용됩니다.`,
   desk: { head: '폰에서 쓰는<br>앱입니다.', sub: '이 창에서도 똑같이 됩니다. 여기서 만든 계좌는 이 브라우저에 있고, 24개 단어로 폰에서 되찾을 수 있습니다.', scan: '폰 카메라로 비추면 폰에서 앱이 열립니다.' },
 
   paper: { cap: 'BNB Chain 공개 기록', example: '공개 기록 예시', anyone: '누구나 봄', paid: '낸 것', got: '받은 것', sentBy: '처리한 곳', sentFrom: '보낸 곳', trader: '거래한 사람', time: '시각', soon: '승인한 직후', soonThere: '아직 올라가기 전', amount: '금액', from: '보낸 주소', to: '받는 주소', hidden: '가려짐',
@@ -498,12 +521,17 @@ const ko: PhoneWords = {
   welcome: {
     head: '거래는 보여도,<br><span class="mine secret">누군지</span>는 안 보입니다',
     sub: '주소가 남으면 누군가 보고 그대로 따라 합니다. 여기서는 거래에 주소가 남지 않습니다.',
-    open: '계좌 만들기', tryIt: '가짜 돈으로 해 보기', haveWords: '24개 단어로 되찾기',
-    blockedSub: '여기서는 진짜 돈으로 할 수 없습니다. 같은 화면과 진짜 가격으로, 돈만 가짜로 전부 해 볼 수 있습니다.', anyway: '그래도 계좌 만들기',
+    open: '계좌 만들기', tryIt: '가짜 돈으로 해 보기', haveOne: '이미 계좌가 있습니다',
+    blockedSub: '같은 화면과 진짜 가격으로, 돈만 가짜로 전부 해 볼 수 있습니다.', anyway: '그래도 계좌 만들기',
     openNote: { inside: '봇은 이 계좌를 볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다. 봇 없이 쓰려면 이 앱을 브라우저에서 여세요.', page: '봇은 이 계좌를 볼 수만 있고 돈은 못 쓰는 열쇠를 받습니다. 다음 화면에서 봇 없이 쓰기로 할 수 있습니다.' },
     asks: '이름도, 이메일도 묻지 않습니다.', keyHere: '돈을 움직이는 열쇠는 이 폰에서 만들어지고, 여기에만 있습니다.',
   },
 
+  apart: {
+    head: '사파리에 만든 계좌가 있나요?',
+    sub: '홈 화면에 둔 앱은 사파리와 저장소가 따로입니다. 그 계좌는 사파리에 그대로 있습니다. 24개 단어로 되찾으면 여기서도 열립니다.',
+    there: ['사파리', '내 계좌'], by: '24개 단어', here: ['이 앱', '아직 없음'],
+  },
   created: {
     head: '계좌가 생겼습니다', headBack: '계좌를 되찾았습니다', headOther: '다른 계좌를 열었습니다',
     botSees: '봇은 보기 전용 열쇠를 갖고 있습니다. 이 열쇠로 이 계좌의 잔고와 거래, 보낸 돈을 앞으로도 전부 봅니다. 이 열쇠로 돈을 움직일 수는 없습니다.',
@@ -516,6 +544,7 @@ const ko: PhoneWords = {
     botHead: '봇이 다른 계좌를 보고 있습니다', which: '어느 계좌를 쓸까요?',
     theirs: '봇이 보는 계좌', theirsSub: '돈이 여기에 있다면 이것입니다. 24개 단어가 필요합니다.',
     mine: '이 폰의 계좌', mineSub: '고르면 봇은 이 계좌만 봅니다. 다른 계좌의 돈은 그대로 있습니다.',
+    here: ['여기', '열쇠 없음'],
     restore: '24개 단어로 되찾기', fresh: '새 계좌 만들기',
     freshNote: '새 계좌를 만들면 봇은 새 계좌만 봅니다. 이 계좌의 돈은 그대로 있고, 24개 단어로만 움직일 수 있습니다.',
     lockedNote: '그 계좌는 이 폰에 잠겨 있습니다. 다른 계좌를 열어도 잠긴 채로 남고, 돈도 그대로 있습니다.',
@@ -526,7 +555,7 @@ const ko: PhoneWords = {
     never: '봇은 돈을 움직일 수 없습니다.',
     askInstead: '봇은 한 번에 한 계좌만 봅니다. 켜면 다른 계좌는 더 보지 않습니다. 그 계좌의 돈은 그대로 있습니다.',
     askWhose: (name) => `“네”를 누르면 텔레그램 계정 <b>${name}</b>에서 이 계좌를 볼 수 있습니다. 내 계정이 아니라면 “아니요”를 누르세요.`,
-    chooseWhose: (name) => `“이 폰의 계좌”를 고르면 텔레그램 계정 <b>${name}</b>에서 볼 수 있습니다. 내 계정이 아니라면 고르지 마세요.`,
+    chooseWhose: (name, mine) => `“${mine}”를 고르면 텔레그램 계정 <b>${name}</b>에서 볼 수 있습니다. 내 계정이 아니라면 고르지 마세요.`,
     yes: '네, 지켜보기', no: '아니요, 그냥 두기',
     elseNot: '“아니요”를 누르면 봇은 열쇠도 주소도 받지 않습니다. 채팅 주문은 그대로 할 수 있고, 설정에서 언제든 바꿀 수 있습니다.',
     stillHead: '봇이 이 계좌를 계속 지켜보게 할까요?', stillYes: '네, 계속 지켜보기', stillNo: '아니요, 지켜보기 끄기',
@@ -551,7 +580,8 @@ const ko: PhoneWords = {
     head: '내 24개 단어', first: '먼저 24개 단어를 적으세요',
     why: {
       page: '이 계좌는 이 브라우저에만 있고, 사파리는 종료하면 바로 지웁니다. 단어가 있으면 어떤 기기에서든 전부 되찾습니다. 없으면 아무도 되찾아 줄 수 없습니다.',
-      browser: '이 계좌는 이 브라우저에만 있고, 일주일쯤 열지 않으면 브라우저가 지울 수 있습니다. 단어가 있으면 어떤 기기에서든 전부 되찾습니다. 없으면 아무도 되찾아 줄 수 없습니다.',
+      browser: '이 계좌는 이 브라우저에만 있습니다. 시크릿 창을 닫거나 브라우저 데이터를 지우면 함께 사라집니다. 단어가 있으면 어떤 기기에서든 전부 되찾습니다. 없으면 아무도 되찾아 줄 수 없습니다.',
+      week: '이 계좌는 이 브라우저에만 있습니다. 시크릿 창은 닫는 순간 지우고, 보통 창도 일주일 동안 아무것도 누르지 않으면 지울 수 있습니다. 단어가 있으면 어떤 기기에서든 전부 되찾습니다. 없으면 아무도 되찾아 줄 수 없습니다.',
       telegram: '돈을 움직이는 열쇠는 이 폰에 있고, 이 봇으로만 꺼낼 수 있습니다. 단어가 있으면 폰이나 봇이 없어져도 전부 되찾습니다. 없으면 아무도 되찾아 줄 수 없습니다.',
     },
     show: '단어 보기', veil: '종이와 펜을 준비하세요. 주변에 보거나 듣는 사람이 없어야 합니다.', wrote: '다 적었습니다',
@@ -561,7 +591,7 @@ const ko: PhoneWords = {
     of: (i, n) => `${n}개 중 ${i}번째`,
     right: '맞습니다.', wrong: (n) => `${n}번 단어가 아니었습니다. 종이를 확인해 보세요. 다른 단어로 다시 묻겠습니다.`,
     again: '단어 다시 보기', skip: '나중에 확인하기',
-    ok: '단어가 맞습니다. 종이는 나만 아는 곳에 두세요.',
+    ok: '맞습니다. 종이를 잘 보관하세요.',
   },
   restore: {
     head: '계좌 되찾기', sub: '24개 단어를 순서대로, 한 칸씩 띄어서 넣어 주세요.', placeholder: 'word word word …',
@@ -570,12 +600,13 @@ const ko: PhoneWords = {
     bad: '단어는 모두 있는 단어인데 서로 맞지 않습니다. 순서와 단어를 다시 확인해 주세요.',
     aside: '이 폰에는 이미 계좌가 있습니다. 지금 계좌는 설정의 “이 폰의 다른 계좌”로 옮겨지고, 거기서 다시 열 수 있습니다. 그래도 지금 계좌의 24개 단어부터 적어 두세요.',
     seeWords: '지금 계좌의 단어 보기', go: '되찾기',
+    without: '단어가 지금 없나요?', withoutSub: '계좌는 처음 만든 브라우저에 있습니다. 텔레그램이나 X 같은 앱에는 브라우저가 따로 있습니다. 그 브라우저에서 열면 설정에 24개 단어가 있습니다.',
   },
 
   home: {
     view: '보기', mine: '내가 보는 것', others: '남이 보는 것',
     balance: '내 잔고', hide: '금액 가리기', show: '금액 보이기',
-    profit: (money, pct) => `손익 ${money} (${pct})`, tied: (money) => `묶인 돈 ${money}, 처리가 끝나면 풀립니다`,
+    profit: (money, pct) => `코인 손익 ${money} (${pct})`, tied: (money) => `묶인 돈 ${money}, 처리가 끝나면 풀립니다`,
     firstWords: '먼저 24개 단어를 적어 두세요', firstWordsSub: '그다음 USDT를 넣고 첫 코인을 삽니다.', firstWordsDo: '24개 단어 적어 두기',
     empty: '이제 USDT를 조금 넣으세요', emptySub: '그러면 첫 코인을 살 수 있습니다.', tryFirst: '가짜 돈으로 먼저 해 보기',
     emptyNow: '지금은 비어 있습니다', invented: (sum) => `가짜 입금 기록이 있습니다: ${sum}`, inventedSub: 'BNB Chain에는 그런 돈이 들어온 적이 없어서 잔고에 넣지 않았습니다. 이 돈을 받았다고 생각하고 무엇을 넘겨주지 마세요.',
@@ -589,7 +620,7 @@ const ko: PhoneWords = {
     why: '왜 그런지 보기',
     real: '이제 진짜로 해 볼까요?', realSub: '이름도, 이메일도 묻지 않습니다. 아주 적은 돈으로 시작하세요.',
     tryHead: '첫 거래를 해 보세요', trySub: '남에게 무엇이 보이고 무엇이 안 보이는지 바로 볼 수 있습니다.', tryDo: 'PEPE 10달러어치 구매', tryElse: '다른 코인 고르기',
-    pretend: '연습 중', leave: '끝내기',
+    pretend: '연습 중', pretendAt: '예시 가격으로 연습 중', leave: '끝내기',
     blocked: '지금 계신 곳에서는 AnomaPay를 쓸 수 없습니다', blockedSub: '돈은 안전하게 그대로 있습니다. 여기서도 가짜 돈으로 전부 해 볼 수 있습니다.',
     trouble: 'AnomaPay에 지금 문제가 있습니다', troubleSub: '돈은 그대로 있습니다. 잔고는 볼 수 있지만, 사고팔거나 보내려면 조금 기다려야 할 수 있습니다.',
     paused: 'AnomaPay가 BNB Chain 서비스를 멈춰 두었습니다', pausedSub: '돈은 그대로 있습니다. AnomaPay가 다시 시작하면 사고팔고 보낼 수 있습니다.',
@@ -598,8 +629,8 @@ const ko: PhoneWords = {
     botSilent: '봇이 지금 대답하지 않습니다', botSilentSub: '계좌는 봇 없이도 쓸 수 있습니다. 봇의 메시지는 늦게 올 수 있습니다.',
     came: (n) => `알림 ${n}개 더 보기`,
   },
-  coin: { hour: '1시간', day: '24시간', chart: '차트', chartNote: 'DexScreener 사이트가 열립니다. 그 사이트는 내 IP 주소와 내가 본 코인을 알게 됩니다.', have: '가진 양', free: '지금 쓸 수 있는 양', worth: '지금 가치', paid: '구매 금액', result: '손익', more: '추가 구매', sellIt: '판매', noPrice: '지금 가격 없음',
-    unlisted: 'AnomaPay 목록에 없음', contract: '컨트랙트 주소', unlistedText: 'AnomaPay 목록에 없는 코인입니다. 그래서 이 앱은 이름도, 얼마나 있는지도 모릅니다. 코인은 계좌에 그대로 있습니다.',
+  coin: { hour: '1시간', day: '24시간', chart: '차트', chartNote: 'DexScreener 사이트가 열립니다. 그 사이트는 내 IP 주소와 내가 본 코인을 알게 됩니다.', have: '가진 양', free: '지금 쓸 수 있는 양', worth: '지금 가치', paid: '구매 금액', result: '손익', more: '추가 구매', sellIt: '판매', noPrice: '지금 가격 없음', priceless: '가격 없음', example: '예시 가격',
+    unlisted: 'AnomaPay 목록에 없음', contract: '컨트랙트 주소', unlistedText: 'AnomaPay 목록에 없는 코인입니다. 그래서 이 앱은 이름도, 얼마나 있는지도 모릅니다. 코인은 계좌에 그대로 있습니다.', unlistedOld: '이 앱이 가진 목록에 없는 코인이고, 지금은 AnomaPay의 최신 목록을 읽지 못했습니다. 그래서 이름도, 얼마나 있는지도 모릅니다. 코인은 계좌에 그대로 있습니다.',
     untraded: '지금은 AnomaPay에서 이 코인을 거래할 수 없습니다. 코인은 계좌에 그대로 있습니다.',
     watched: (fall, rise) => {
       const line = [fall !== null && `${fall}% 내리`, rise !== null && `${rise}% 오르`].filter(Boolean).join('거나 ');
@@ -615,11 +646,11 @@ const ko: PhoneWords = {
     reach: { easy: () => '누군지 남이 쉽게 알 수 있음', possible: (sum) => `${sum}까지는 몇 사람 중 하나로 보임`, hard: (sum) => `${sum}까지는 남이 알기 어려움` },
     soon: (sum, span) => `${sum}는 ${span} 뒤면 잘 숨음`, notSoon: (sum) => `${sum}는 잘 숨기까지 한 달 넘게 걸림`, later: '오래 둘수록 잘 숨음', once: '입금할 때마다 한 번만 기다리면 됩니다.',
     hiddenIn: (sum, span) => `어림잡아 ${sum}는 ${span} 뒤면 잘 숨습니다.`, longFor: (sum) => `지금 같아서는 ${sum}가 잘 숨기까지 한 달 넘게 걸립니다.`,
-    column: (sum, times, says) => `${sum}: ${[times, says].filter(Boolean).join(', ')}`,
-    columns: (enough) => `내 돈이 들어온 뒤로 다른 이용자가 그만큼 넣은 횟수입니다. ${enough}번부터는 누가 거래했는지 남이 알기 어렵습니다.`,
+    column: (sum, people, says) => `${sum}: ${[people, says].filter(Boolean).join(', ')}`, unknown: '지금은 알 수 없음', dash: '–는 지금은 알 수 없다는 뜻입니다.',
+    columns: (enough) => `내 돈이 들어온 뒤로 그만큼 넣은 다른 이용자 수입니다. ${enough}명부터는 누가 거래했는지 남이 알기 어렵습니다.`,
     pretended: '연습이라 버튼으로 불러온 이용자들입니다.',
     waits: '알림을 설정했습니다', waitsSub: '더 잘 숨을 때 봇이 채팅으로 알려 줍니다. 알림은 설정에서 지울 수 있습니다.',
-    howWell: '숨은 정도', me: '나', others: (n, paid) => (n ? `다른 이용자가 이만큼 ${paid ? '넣거나 보낸' : '넣은'} 일 ${n}번` : `이만큼 ${paid ? '넣거나 보낸' : '넣은'} 다른 이용자 없음`), enough: (n) => `${n}번부터는 시각과 금액만으로는 알기 어렵습니다.`,
+    howWell: '숨은 정도', me: '나', others: (n, paid) => (!n ? `이만큼 ${paid ? '넣거나 보낸' : '넣은'} 다른 이용자 없음` : paid ? `다른 이용자가 이만큼 넣거나 보낸 일 ${n}번` : `이만큼 넣은 다른 이용자 ${n}명`), enough: (n, paid) => `${n}${paid ? '번' : '명'}부터는 시각과 금액만으로는 알기 어렵습니다.`,
     whyOpen: '보통 봇은 내 지갑 주소로 거래합니다. 그래서 잔고도 코인도 거래도 누구나 볼 수 있습니다.',
     findNothing: '없습니다. 아직 움직인 돈이 없습니다.', findHidden: '없습니다. 지금까지 한 일은 남에게 보이지 않습니다.',
     atAddress: (what) => `내 입금 주소에 ${what}`, now: '지금',
@@ -630,15 +661,15 @@ const ko: PhoneWords = {
     asked: { trade: '내 마지막 거래', payment: '내 마지막 송금', now: '지금 하는 거래', sending: '지금 하는 송금' }, could: '누가 했는지 남이 알 수 있을까요?',
     missed: '다음에는', helps: '지금 할 수 있는 것',
     rule: '어림짐작이라 틀릴 수 있습니다.', howCounted: '어떻게 셌나요?', howBetter: '더 잘 숨는 법',
-    counting: 'AnomaPay에 있는 돈은 모두 한 주소에 있어서, 늘어나는 것을 누구나 봅니다. 이 앱은 내 돈이 들어온 뒤로 다른 이용자가 내가 거래하는 만큼 넣은 횟수를 셉니다. 남이 뺀 돈은 세지 않습니다. 이제 거기에 없어서 나를 숨겨 주지 못하기 때문입니다. 송금만은 남이 보낸 횟수도 셉니다. 그 많은 송금 가운데 어느 것이 내 것인지가 문제이기 때문입니다.',
-    countedAs: { easy: ['0번', '쉽게 알 수 있음'], possible: ['1~9번', '몇 사람으로 좁힘'], hard: ['10번부터', '알기 어려움'] },
-    unseen: '세지 못하는 것', unseenSub: '같은 사람이 두 번 넣었을 수도 있습니다. 나보다 먼저 넣은 사람들은 세지 않지만 그들도 나를 숨겨 주니, 실제로는 더 많을 수 있습니다.',
+    counting: 'AnomaPay에 있는 돈은 모두 한 주소에 있어서, 얼마가 어느 주소에서 들어왔는지 누구나 봅니다. 이 앱은 내 돈이 들어온 뒤로 내가 거래하는 만큼 넣은 다른 이용자가 몇 명인지 셉니다. 몇 번을 넣든 한 주소는 한 사람으로 셉니다. 누가 넣었는지 아직 모르는 돈은 세지 않습니다. 남이 뺀 돈도 세지 않습니다. 이제 거기에 없어서 나를 숨겨 주지 못하기 때문입니다. 송금만은 남이 보낸 횟수도 셉니다. 그 많은 송금 가운데 어느 것이 내 것인지가 문제이기 때문입니다.',
+    countedAs: { easy: ['0명', '쉽게 알 수 있음'], possible: ['1~9명', '몇 사람으로 좁힘'], hard: ['10명부터', '알기 어려움'] },
+    unseen: '세지 못하는 것', unseenSub: '한 사람이 여러 주소를 썼다면 실제로는 더 적습니다. 나보다 먼저 넣은 사람들은 세지 않지만 그들도 나를 숨겨 주니, 더 많을 수도 있습니다.',
     checkDo: '내 주소가 있는지 찾아보기', checkNote: '공개 서버에 그 기록을 달라고 하므로, 그 서버는 어떤 기록을 봤는지 알게 됩니다.',
     checkNoteBot: '봇이 공개 서버에 그 기록을 달라고 합니다. 그 서버는 어떤 기록을 봤는지만 알고, 누가 봤는지는 모릅니다.',
     checkNo: ['내 입금 주소는 적혀 있지 않습니다', '이 거래의 공개 기록을 통째로 읽고 찾아봤습니다.'] as [string, string],
     checkYes: ['이 기록에 내 주소가 있습니다', '있어서는 안 되는 일입니다. 누구나 이 거래가 내 것임을 알 수 있습니다. 거래를 멈추고, 여기를 눌러 알려 주세요.'] as [string, string],
     checkFail: '답이 오지 않았습니다. 잠시 뒤 다시 해 주세요.',
-    crowd: 'BNB Chain의 AnomaPay, 최근 4주', allMoney: '들어 있는 돈', inFour: (sum) => `${sum} 이상 넣음`, times: (n) => `${n}번`,
+    crowd: 'BNB Chain의 AnomaPay, 최근 4주', allMoney: '들어 있는 돈', inFour: (sum) => `${sum} 이상 넣은 사람`, people: (n) => `${n}명`,
     more: '남보다 더 많이 보는 곳',
     helpers: {
       bot: ['봇 서버', '잔고와 거래, 보낸 돈, 주문까지 전부 봅니다. 돈을 움직일 수는 없습니다.'],
@@ -652,7 +683,7 @@ const ko: PhoneWords = {
     side: '구매와 판매', have: (what) => `가진 양 ${what}`, see: '가격과 수수료 보기', pickBuy: '무엇을 살까요?', pickSell: '무엇을 팔까요?',
     search: '이름이나 컨트랙트 주소', clear: '지우기', clearSearch: '검색 지우기', found: (n) => `${n}개 찾았습니다`, kind: '종류', memes: '밈코인', stocks: '주식 토큰', coins: '코인',
     kinds: { all: '전체', meme: '밈코인', stock: '주식', coin: '코인' },
-    none: '그런 이름이 없습니다', noneAt: 'AnomaPay 목록에 없는 코인입니다', noneSub: '여기서는 AnomaPay가 거래하는 코인과 주식 토큰만 사고팔 수 있습니다.',
+    none: '그런 이름이 없습니다', noneAt: 'AnomaPay 목록에 없는 코인입니다', noneSub: '여기서는 AnomaPay가 거래하는 코인과 주식 토큰만 사고팔 수 있습니다.', noneOld: '이 앱이 가진 목록에 없는 코인입니다', lately: 'AnomaPay가 최근에 추가한 것은 여기에 아직 없을 수 있습니다.',
     want: (name) => `${name} 들어오면 알림 받기`, wanted: (name) => [`${name} 알림을 설정했습니다`, '봇이 AnomaPay 목록을 10분마다 확인하고, 살 수 있게 되면 채팅으로 알려 줍니다. 알림은 설정에서 지울 수 있습니다.'],
     byTicker: '영어 약자(예: WIF)나 컨트랙트 주소로 검색하면, 그 코인을 살 수 있게 될 때 봇이 알려 줄 수 있습니다.',
     isCash: ['USDT는 거래할 때 쓰는 돈입니다', '여기서는 그 돈으로 살 것을 고릅니다.'],
@@ -670,6 +701,7 @@ const ko: PhoneWords = {
     fee: 'AnomaPay 수수료', noFee: '없음', network: '네트워크 수수료', takes: '걸리는 시간', aMinute: '1분쯤', least: '최소로 받는 양',
     recheck: '이보다 적으면 거래하지 않고 다시 묻습니다.',
     forReal: '진짜 거래는 1분쯤 걸리고, 시장 가격보다 조금 적게 받을 수 있습니다.',
+    tooSoon: '아직 이릅니다. 다른 10명이 넣은 뒤를 먼저 보세요',
     vs: (pct) => `시장보다 ${pct}`, asMarket: '시장 가격과 같음',
     okBuy: '승인하고 구매', okSell: '승인하고 판매', okSend: '승인하고 보내기', no: '취소',
     notDone: { buy: '구매하지 않았습니다.', sell: '판매하지 않았습니다.' }, willTell: '더 잘 숨을 때 봇이 알려 줍니다',
@@ -683,6 +715,7 @@ const ko: PhoneWords = {
     over: '한도는 설정에서 바꿀 수 있습니다.',
     sendLess: (sum) => `대신 ${sum} 보내기`,
     noMarket: '지금은 비교할 시장 가격이 없습니다. 받는 양을 직접 확인해 주세요.',
+    example: '실제 가격을 받지 못할 때 쓰는 예시 가격입니다.',
     repeats: '똑같은 송금의 결과를 아직 모릅니다. 다시 보내도 됩니다. 둘이 같은 돈을 쓰기 때문에 하나만 나갈 수 있습니다.',
     unsure: (what) => `“${what}”의 결과를 아직 모릅니다. 그 거래가 처리됐다면, 이번 것까지 두 번이 됩니다.`,
     rest: (what) => `계좌에 남는 것: ${what}. 돈이 여러 조각으로 나뉘어 있어서 한 번에 다 보낼 수 없습니다. 나머지는 이번 것이 끝난 뒤에 해 주세요.`,
@@ -690,7 +723,7 @@ const ko: PhoneWords = {
   },
   progress: {
     buying: (coin) => `${coin} 사는 중`, selling: (coin) => `${coin} 파는 중`, adding: '비공개 계좌로 옮기는 중', sending: (coin) => `${coin} 보내는 중`,
-    clock: (s) => `${s}초 지남`, usual: (s) => (s >= 45 && s <= 75 ? '보통 1분쯤' : `보통 ${s}초쯤`), slow: '평소보다 오래 걸립니다',
+    clock: (s) => `${s}초 지남`, usual: (s) => (s >= 45 && s <= 75 ? '보통 1분쯤' : `보통 ${s}초쯤`), slow: '평소보다 오래 걸립니다', pretend: '진짜 거래는 1분쯤 걸립니다',
     now: {
       sign: '이 폰에서 승인하는 중입니다.', allow: '처음 한 번만 필요한 허용을 하는 중입니다. AnomaPay가 내 입금 주소의 USDT를 받아 갈 수 있게 합니다.',
       sending: 'AnomaPay에 넘기는 중입니다.', pending: 'AnomaPay가 받았습니다. 차례를 기다립니다.', validating: 'AnomaPay가 요청을 검사하는 중입니다.',
@@ -739,13 +772,14 @@ const ko: PhoneWords = {
     forFee: '수수료용', someOnce: 'BNB 조금, 한 번만',
     rest: '얼마나 두었다가 거래할까요?', then: '도착하면 한 번 눌러 비공개 계좌로 옮깁니다. 바로 거래하면 누가 했는지 남이 쉽게 알 수 있고, 큰 거래는 작은 거래보다 더 오래 그렇습니다.',
     toTrade: (sum) => `${sum}까지 거래`, toTradeMore: (sum) => `${sum} 이상 거래`, overMonth: '한 달 넘게', guess: '지금 속도로 어림잡은 것입니다. 입금할 때마다 한 번만 두면 됩니다.',
+    tap: '두는 동안 일주일에 한 번은 이 앱을 열어 아무거나 눌러 주세요. 그러지 않으면 이 브라우저가 열쇠를 지울 수 있습니다. 지워져도 24개 단어로 되찾습니다.', reminded: '잊지 않게 봇이 알려 드립니다.',
     from: '왜 거래소에서 보내나요?', fromSub: '그러면 이 주소가 누구 것인지 남이 알 수 없습니다. 거래소는 압니다. 남이 아는 지갑에서 보내면, 그 지갑이 돈을 넣은 것을 누구나 봅니다.',
     copy: '주소 복사', nothing: '아직 도착한 돈이 없습니다. 거래소에서 오는 돈은 몇 분 걸릴 수 있습니다. 이 화면은 닫아도 됩니다.',
     awaited: 'BNB를 기다리는 중입니다. 도착하면 이 화면이 저절로 바뀝니다. 닫아도 됩니다.',
-    arrived: (n) => `${n} USDT가 도착했습니다`, still: '지금은 누구나 볼 수 있는 보통 주소에 있습니다. 비공개 계좌로 옮기세요.', move: '비공개 계좌로 옮기기', approve: '승인하고 옮기기',
+    arrived: (n) => `${n} USDT가 도착했습니다`, still: '지금은 누구나 볼 수 있는 보통 주소에 있습니다. 비공개 계좌로 옮기세요.', stillThere: '지금은 누구나 볼 수 있는 보통 주소에 있습니다.', move: '비공개 계좌로 옮기기', approve: '승인하고 옮기기',
     moveNote: '이 주소가 이 금액을 넣은 기록이 남습니다. 그다음 거래에는 주소 없이 금액과 시각만 남습니다.',
     unseen: '지금은 도착했는지 확인할 수 없습니다', unseenSub: '계속 다시 확인합니다. 보낸 돈은 사라지지 않습니다.',
-    gasBy: '수수료 낸 곳', gasNote: '첫 네트워크 수수료(1센트쯤)는 봇이 냅니다. 그래서 이 주소가 AnomaEASY를 쓴다는 것도 누구나 알 수 있습니다. 어떤 거래가 내 것인지는 나오지 않습니다.',
+    gasBy: '수수료 낸 곳', gasNote: '첫 네트워크 수수료(1센트쯤)는 봇이 냅니다. 그래서 이 주소가 AnomaEASY를 쓴다는 것도 누구나 알 수 있습니다.',
     gasOwn: '수수료는 내가 BNB로 내기', aCent: 'BNB 1센트쯤', botPays: '봇이 냄',
     gasHead: 'BNB도 조금 보내 주세요', gasNot: '지금은 봇이 낼 수 없습니다. 직접 BNB를 조금 보내 주세요',
     gas: (n) => `네트워크 수수료로 쓸 BNB가 있어야 이 돈을 옮길 수 있습니다. 같은 주소로 <b>${n} BNB</b> 이상 보내 주세요. 거래소에서 보낼 수 있는 가장 적은 양이면 보통 충분합니다. 되도록 USDT를 보낸 곳에서 보내세요. 이번 한 번뿐입니다.`,
@@ -757,14 +791,17 @@ const ko: PhoneWords = {
     oldAgain: '전에 쓰던 주소로 온 돈도 이 앱이 찾아 줍니다.', oldTold: '봇도 채팅으로 알려 줍니다.', newInUse: '새 주소로 바꿨습니다', oldInUse: '전에 쓰던 주소로 바꿨습니다',
     stillOld: (address) => `전에 쓰던 주소(${address})로 왔습니다. 그래도 비공개 계좌로 옮길 수 있습니다.`,
     second: 'AnomaPay를 이미 쓰고 있다면', secondSub: 'AnomaPay 앱에서 이 계좌의 AnomaPay 주소로 보내세요. 남에게 보이지 않고 바로 들어옵니다.',
-    blocked: '지금은 돈을 보내지 마세요', blockedSub: '지금 계신 곳에서는 AnomaPay를 쓸 수 없습니다. 지금 보내면 AnomaPay가 열릴 때까지 돈이 입금 주소에 묶입니다.', showAnyway: '그래도 주소 보기',
+    blocked: '지금은 돈을 보내지 마세요', blockedSub: '이곳에서는 AnomaPay를 쓸 수 없습니다. 보내면 AnomaPay가 열릴 때까지 돈이 입금 주소에 묶입니다.', showAnyway: '그래도 주소 보기',
     pausedSub: 'AnomaPay가 지금 BNB Chain 서비스를 멈춰 두었습니다. 입금 주소로 보낸 돈은 다시 시작할 때까지 거기서 기다려야 합니다.',
+    downSub: '지금 AnomaPay가 되지 않습니다. 그동안 도착하는 돈은 AnomaPay가 다시 될 때까지 누구나 볼 수 있는 이 주소에 머뭅니다. 이미 보낸 돈은 사라지지 않습니다.',
     practice: '연습에서는 입금 대신 가짜 돈을 받습니다. 진짜 계좌라면 이 자리에 입금 주소가 나옵니다.', more: `가짜 돈 ${PRACTICE_GRANT} USDT 받기`,
   },
   out: {
     head: '누구에게 보낼까요?', placeholder: '0x… 또는 AnomaPay 주소', paste: '붙여넣기', empty: '지우기', next: '다음',
     bad: '보통 주소(0x…)도, AnomaPay 주소도 아닙니다.', own: '내 계좌 주소입니다. 다른 주소를 넣어 주세요.',
-    scan: 'QR 찍기', scanHint: '받는 주소의 QR 코드를 카메라에 비춰 주세요.',
+    elsewhere: '다른 네트워크의 주소입니다. BNB Chain(BEP20) 주소나 AnomaPay 주소를 넣어 주세요.',
+    scan: 'QR 찍기', scanHint: '받는 주소의 QR 코드를 카메라에 비춰 주세요.', scanKept: '카메라에 비친 것은 이 폰에서만 읽습니다. 저장하거나 보내지 않습니다.',
+    noCamera: ['카메라를 쓸 수 없습니다', '이 브라우저에 카메라를 허용해 주세요. 주소를 붙여넣어도 됩니다.'],
     before: '전에 보낸 곳', mine: '이 폰의 내 다른 계좌',
     kinds: 'AnomaPay 주소로 보내면 남에게 보이지 않습니다(AnomaPay는 봅니다). 보통 주소(0x…)로 보내면 금액과 그 주소가 보입니다.',
     isHidden: 'AnomaPay 주소입니다', hiddenSub: '누가 누구에게 얼마를 보냈는지 남에게 보이지 않습니다. AnomaPay는 볼 수 있습니다.',
@@ -790,6 +827,7 @@ const ko: PhoneWords = {
     head: '계좌가 잠겨 있습니다', sub: '지문, 얼굴, 폰 비밀번호로 엽니다.', open: '열기', words: '24개 단어로 되찾기',
     unknown: '폰이 본인인지 확인하지 못했습니다. 다시 하거나 24개 단어로 여세요.',
     title: '지문이나 얼굴로 잠그기', each: '이 앱을 열 때 폰이 확인합니다', put: '잠그기', on: '이제부터 잠깁니다', off: '잠금을 껐습니다',
+    offer: '이 계좌를 잠글까요?', offerSub: '앱을 열 때마다 폰이 지문이나 얼굴, 폰 비밀번호로 확인합니다. 잠그지 않으면 이 폰을 든 사람은 누구나 돈을 보고 쓸 수 있습니다.',
     asks: ['앱을 열 때 폰이 확인합니다', '지문, 얼굴, 폰 비밀번호 중 하나로 확인합니다. 5분 넘게 떠나 있다가 돌아와도 다시 확인합니다.'],
     kept: ['폰 비밀번호를 모르면 열지 못합니다', '돈을 움직이는 열쇠를 잠가서 보관합니다.'],
     lost: ['24개 단어로는 언제나 열립니다', '폰을 바꾸거나 패스키를 지웠을 때 씁니다.'],
@@ -822,7 +860,7 @@ const ko: PhoneWords = {
     dropPlan: '예약 지우기', dropAlert: '알림 지우기',
     anyNew: '새로 들어오는 코인 모두', wantedOf: (name) => `새 코인 알림: ${name}`, wantedSub: '살 수 있게 되면 알림', wantedText: '봇이 AnomaPay 목록을 10분마다 확인하고, 살 수 있게 되면 채팅으로 알려 줍니다. 저절로 사지는 않습니다.',
     anyNewHead: '새 코인 알림', anyNewText: '봇이 AnomaPay 목록을 10분마다 확인하고, 살 수 있는 코인이 새로 들어오면 채팅으로 알려 줍니다. 저절로 사지는 않습니다.',
-    hiddenOf: (sum) => `${sum} 거래`, hiddenSub: '더 잘 숨을 때 알림', hiddenHead: '더 잘 숨을 때 알림', hiddenText: (sum) => `다른 이용자들이 ${sum} 이상을 충분히 여러 번 넣으면 봇이 채팅으로 알려 줍니다. 거래는 하지 않습니다.`, comesBack: '미뤄 둔 주문',
+    hiddenOf: (sum) => `${sum} 거래`, hiddenSub: '더 잘 숨을 때 알림', hiddenHead: '더 잘 숨을 때 알림', hiddenText: (sum) => `${sum} 이상을 넣은 다른 이용자가 충분히 많아지면 봇이 채팅으로 알려 줍니다. 거래는 하지 않습니다.`, comesBack: '미뤄 둔 주문',
     share: '친구에게 공유하기', shareSub: 'AnomaPay를 쓰는 사람이 많을수록 모두 더 잘 숨습니다', shareCopied: '복사했습니다. 메시지에 붙여 넣으세요.',
     others: '이 폰의 다른 계좌', othersSub: '전에 여기서 열었던 계좌입니다. 하나를 열면 지금 계좌가 이 목록으로 옮겨집니다.',
     lastOpen: (day) => `마지막으로 연 날: ${day}`, watched: '봇이 지켜봄',
@@ -853,7 +891,7 @@ const ko: PhoneWords = {
   order: {
     none: '이 주문은 이제 없습니다', noneSub: '채팅에서 다시 주문해 주세요.', taken: '이미 승인한 주문입니다',
     old: '지난 주문입니다', oldSub: '가격이 바뀌었을 수 있습니다. 채팅에서 다시 주문해 주세요.',
-    noAccount: '이 폰에 계좌가 없습니다', noAccountSub: '주문은 계좌 열쇠가 있는 폰에서만 승인할 수 있습니다.',
+    noAccount: '여기에는 계좌가 없습니다', noAccountSub: '주문은 계좌 열쇠가 있는 곳에서만 승인할 수 있습니다. 다른 폰이거나, 이 폰의 다른 브라우저일 수 있습니다.',
     refused: '주문을 넣지 않았습니다',
   },
   crash: '열지 못했습니다',
@@ -924,9 +962,32 @@ const ko: PhoneWords = {
     crowded: 'AnomaPay 서버가 지금 너무 바쁩니다. 1분쯤 뒤에 다시 해 주세요.',
     server: (status) => (status >= 500 ? `AnomaPay 서버에 지금 문제가 있습니다 (${status}). 몇 분 뒤에 다시 해 주세요.` : `AnomaPay 서버가 받지 않았습니다 (${status}). 아무것도 보내지 않았습니다. 자세한 것은 오류 기록에 있습니다.`),
     offline: '연결이 안 됩니다. 인터넷을 확인하고 다시 해 주세요.',
+    unreached: '지금 AnomaPay 서버에 연결되지 않습니다. 서버에 잠시 문제가 있거나, 지금 쓰시는 인터넷이 막고 있을 수 있습니다. 몇 분 뒤에, 또는 다른 인터넷으로 다시 해 주세요.',
     number: '숫자로 넣어 주세요. 예: 3 또는 0.5',
     practiceOver: '연습이 꺼져 있습니다. 설정에서 다시 켜 주세요.',
   },
 };
 
 export const PHONE: Record<Lang, PhoneWords> = { en, ko };
+
+/** A Korean particle goes by how the word before it ends. These follow a device, and those a phone. */
+const PARTICLES: Record<string, string> = { 이거나: '거나', 이나: '나', 이: '가', 을: '를' };
+/** What the app is open on may be a computer. Only the phone that Telegram's own app is on stays one. */
+const AS_DEVICE: Record<Lang, (text: string) => string> = {
+  en: (text) => text.replace(/(on your )?\bphone\b/g, (all, real) => (real ? all : 'device')),
+  ko: (text) => text.replace(/폰(의 텔레그램|이거나|이나|이|을)?/g, (all, after = '') => (after === '의 텔레그램' ? all : `기기${PARTICLES[after] ?? ''}`)),
+};
+/** A table of texts, each put as `as` says it. What a function makes of a name or a sum stays as it is: none of them speaks of the phone. */
+function reworded<T>(words: T, as: (text: string) => string): T {
+  if (typeof words === 'string') return as(words) as T;
+  if (Array.isArray(words)) return words.map((x: unknown) => reworded(x, as)) as T;
+  if (typeof words !== 'object' || !words) return words;
+  return Object.fromEntries(Object.entries(words).map(([name, x]) => [name, reworded(x, as)])) as T;
+}
+export const onDevice = (lang: Lang): PhoneWords => reworded(PHONE[lang], AS_DEVICE[lang]);
+
+/** Where the app only keeps the shape of a phone, it is not open on one. The same measure stands in style.css, see "a wide window". */
+const framed = globalThis.matchMedia?.('(min-width: 700px) and (min-height: 640px)');
+const device: Partial<Record<Lang, PhoneWords>> = {};
+/** Every word of the app, as it is right where it is open. */
+export const wordsIn = (lang: Lang): PhoneWords => (framed?.matches ? (device[lang] ??= onDevice(lang)) : PHONE[lang]);

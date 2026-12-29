@@ -11,7 +11,7 @@ import { Watcher } from '../src/bot/watcher.js';
 import { keyringFromSeed, newSeed, payAddressOf, toChainConfig, viewKeysOf } from '../src/core/account.js';
 import { type AnomaPayIndexer, type IndexedRecord, ApiError } from '../src/core/anomapay.js';
 import { type Extent, type Opened, balancesOf, halfWritten, loadAccount, loadSettled, recordId, weigh } from '../src/core/balance.js';
-import { SNAPSHOT, cashToken, chainOf, findToken, toUnits } from '../src/core/config.js';
+import { SNAPSHOT, cashToken, chainOf, checkedSettings, findToken, toUnits } from '../src/core/config.js';
 import { type Moment, type OwnRecord, costOfSold, costsOf, historyOf, momentOf } from '../src/core/history.js';
 import { marksIn } from '../src/core/outside.js';
 import { pause } from '../src/core/patience.js';
@@ -427,6 +427,24 @@ describe('an account that is read again and again', () => {
     // What still lies in the one that it has left does not vanish with that.
     server.listed.push(make('USDT', '5', 2));
     expect((await read({ ...chain, forwarderAddress: next })).has).toBe(USDT(15));
+  });
+
+  it('goes on counting what was put in between two changes of contract or program', async () => {
+    const { make, server, read } = await setup();
+    const named = (change: object) => ({ configurations: [{ ...SNAPSHOT.configurations[0], ...change }] });
+    const program = (byte: string) => ({ transferLogicVerifyingKey: byte.repeat(32) });
+    const contract = (byte: string) => ({ forwarderAddress: `0x${byte.repeat(20)}` as Hex });
+    for (const [first, second, how] of [
+      [contract('77'), contract('88'), { forwarder: contract('77').forwarderAddress }],
+      [program('77'), program('88'), { program: Buffer.from('77'.repeat(32), 'hex').toString('base64') }],
+    ] as const) {
+      server.listed = [make('USDT', '20', 1), make('USDT', '30', 2, how)];
+      const one = checkedSettings(named(first));
+      expect((await read(one)).has).toBe(USDT(50));
+      // Whoever has slept through the first change cannot know of it.
+      expect((await read(checkedSettings(named(second)))).has).toBe(USDT(20));
+      expect((await read(checkedSettings(named(second), one))).has).toBe(USDT(50));
+    }
   });
 
   it('gives way in between when there is much to open', async () => {

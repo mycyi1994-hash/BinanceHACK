@@ -1,16 +1,16 @@
 // What must be copied without a mistake, alone on a sheet: the address of an account, or the key of
 // one of its deposit addresses. And the list of these addresses, wherever one of them is chosen.
-import { renderSVG } from 'uqr';
+import { encodeQR } from 'qr';
 import { shortAddress } from '../../../src/core/format';
 import { copyText, sheet } from '../nav';
 import { t } from '../state';
-import { esc, group, icon, pill, remark } from '../ui';
+import { esc, group, icon, inFull, pill, remark } from '../ui';
 import type { Wallet } from '../wallet';
 
 /** The address of an account. Another phone may take it down with its camera, too. */
 export function addressSheet(title: string, sub: string, address: string): void {
-  const code = `<div class="qr" role="img" aria-label="${t().deposit.code}">${renderSVG(address, { border: 4, ecc: 'L' })}</div>`;
-  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><div class="where">${code}<p class="long">${esc(address)}</p></div><div class="foot stick">${pill('copy', t().copy)}</div>`, title);
+  const code = `<div class="qr" role="img" aria-label="${t().deposit.code}">${encodeQR(address, 'svg', { border: 4, ecc: 'low' })}</div>`;
+  const s = sheet(`<h2>${title}</h2><p class="said">${sub}</p><div class="where">${code}<p>${inFull(address)}</p></div><div class="foot stick">${pill('copy', t().copy)}</div>`, title);
   s.on('copy', () => copyText(address));
 }
 

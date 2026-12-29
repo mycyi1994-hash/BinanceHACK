@@ -19,7 +19,7 @@ describe('the file with what was counted on the chain', () => {
     let head = HEAD;
     const at = (block: number) => T0 + (block - HEAD) * 450;
     const chain = nodes({ head: () => head, at, total: (block) => 8 * Math.floor(block / 30_000) });
-    const bot = () => new CrowdReader(chainOf(SNAPSHOT), { fetchFn: chain.fetchFn, nodes: [{ url: 'http://one', most: 50 }], now: () => at(head), keep: countsIn(join(folder, 'store.json.counts')) });
+    const bot = () => new CrowdReader(chainOf(SNAPSHOT), { fetchFn: chain.fetchFn, nodes: [{ url: 'http://one', most: 50 }], closer: Infinity, now: () => at(head), keep: countsIn(join(folder, 'store.json.counts')) });
     const first = await bot().read();
     const all = chain.asked.splice(0).flatMap((a) => a.blocks).length;
     head += 2_000;

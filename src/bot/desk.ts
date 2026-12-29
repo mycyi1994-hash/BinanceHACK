@@ -5,7 +5,7 @@ import { type ChainSettings, type Leg, type TokenInfo, CASH_SYMBOL, tradableToke
 import type { Mark } from '../core/crowd.js';
 import { plain } from '../core/format.js';
 import { asTyped, nearlyAll } from '../core/hiding.js';
-import { type Lang, zoneOf } from '../core/lang.js';
+import { type Lang, datesIn, zoneOf } from '../core/lang.js';
 import { linkTo } from '../core/links.js';
 import type { PriceSource } from '../core/prices.js';
 import { type Later, dayBegan } from '../core/schedule.js';
@@ -30,7 +30,7 @@ export interface EngineOptions {
   /** Optional: turns a sentence the built-in reader did not understand into an order. It never trades. */
   understand?: (text: string) => Promise<Intent | null>;
   /** How many hidden records AnomaPay held at certain moments, as counted lately. Looking here asks nobody. */
-  crowd?: { readonly marks: Mark[] | undefined; readonly countedAt?: number };
+  crowd?: { readonly marks: Mark[] | undefined; readonly countedAt?: number; untoldSince?: (from: number) => number | undefined };
   /** Reads a transaction from a public node and searches it for these addresses. Only when the person asks for it. */
   lookUp?: (hash: string, mine: string[]) => Promise<boolean>;
   now?: () => number;
@@ -38,6 +38,10 @@ export interface EngineOptions {
   random?: () => number;
   /** Whether AnomaPay's list of coins can be read from here, so that the bot hears of a new one. */
   hearsOfCoins?: () => boolean;
+  /** Of which day the list of coins is, as long as no newer one can be read from here. A coin that is not on it may have come since. */
+  oldList?: () => number | undefined;
+  /** Only for the chat on the web page. `bot`: where the bot is in Telegram, once somebody answers there. */
+  onPage?: { bot?: string };
   /** Hears of what goes wrong here and concerns whoever runs the bot. */
   onTrouble?: (what: string, why?: unknown) => void;
 }
@@ -63,12 +67,17 @@ export function openDesk(o: EngineOptions) {
   /** A moment in words, on the person's own clock. */
   const moment = (u: UserRecord, at: number): string => momentText(at, knownZone(u), lang(u), clock());
   const coin = (u: UserRecord, symbol: string): Coin => coinOf(symbol, lang(u), chain.tokens.find((t) => t.symbol === symbol));
+  /** The day of the list, if it is an old one. */
+  const listOf = (u: UserRecord): string | undefined => {
+    const at = o.oldList?.();
+    return at === undefined ? undefined : datesIn(lang(u), { timeZone: 'UTC', dateStyle: 'long' }).format(at);
+  };
   const some = (u: UserRecord, leg: Leg): string => quantity(leg.amount, coin(u, leg.symbol));
   const tokenOf = (symbol: string | undefined): TokenInfo | undefined => tradableTokens(chain).find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
   /** The answer to a button that leads nowhere: it is from an earlier time, or its coin is not traded at the moment. */
   const leadsNowhere = (u: UserRecord, symbol?: string): Reply => {
     const off = !tokenOf(symbol) && chain.tokens.find((t) => t.symbol === symbol && t.symbol !== CASH_SYMBOL);
-    return { text: off ? words(u).notTradable(coin(u, off.symbol).short) : words(u).oldButton, buttons: [toMenu(u)] };
+    return { text: off ? words(u).notTradable(coin(u, off.symbol).short, listOf(u)) : words(u).oldButton, buttons: [toMenu(u)] };
   };
   /** What to press below news of a coin. */
   function tradeButtons(u: UserRecord, symbol: string): Button[][] {
@@ -171,7 +180,7 @@ export function openDesk(o: EngineOptions) {
   /** The real account is watched even while the person is practising. */
   const books = (u: UserRecord): boolean[] => [...(hasAccount(u) ? [false] : []), ...(practising(u) ? [true] : [])];
 
-  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, some, tokenOf, leadsNowhere, tradeButtons, screen, hasAccount, isApart, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
+  return { o, store, sealer, chain, mode, appUrl, clock, random, lang, words, zone, knownZone, moment, coin, listOf, some, tokenOf, leadsNowhere, tradeButtons, screen, hasAccount, isApart, practising, hasBook, books, ready, money, bookTag, pricesOf, priceOf, unpricedSince, noPrice, toMenu, laterButtons, tradeButton, unread, toDeposit, toSend, spentToday, roomFor, mostFor, countBuy };
 }
 
 export type Desk = ReturnType<typeof openDesk>;

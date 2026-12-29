@@ -2,7 +2,6 @@
 // success: it failed, or nobody knows yet.
 import { NOT_KNOWN } from '../../../src/core/anomapay';
 import { FeeRose } from '../../../src/core/request';
-import { SHARED } from '../../../src/core/shared-words';
 import { ago } from '../clock';
 import { type Job, askAgain, clearJob, isNoted, job, watch } from '../job';
 import { type Screen, go, repeat, show, turnInto } from '../nav';
@@ -81,10 +80,11 @@ function onItsWay(j: Job): void {
     if (j.end) return outcome();
     const counted = j.since ? ago(j.since) / 1000 : 0;
     const pace = !j.since ? '' : counted > j.expect * 2 + 30 ? w.slow : w.usual(j.expect);
-    page.fill('clock', j.practice ? SHARED[state.lang].shortened : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
+    // One line, as the receipt has at this place. With two, everything below would move up in the moment that it is done.
+    page.fill('clock', j.practice ? w.pretend : dotted(w.clock(Math.round(ago(j.startedAt) / 1000)), pace));
     page.el('fill').style.setProperty('--full', lightOf(j));
     // The page above shows what is being done. In words there is only the part it is at.
-    page.fill('stage', nowIn(j));
+    page.fill('stage', sentences(nowIn(j)));
     const [says, leads] = below();
     page.fill('free', says);
     page.fill('way', leads);

@@ -161,7 +161,7 @@ export async function shareWith(text: string): Promise<boolean> {
   }
 }
 
-/** Telegram on a phone has a window that reads QR codes. Elsewhere a press would do nothing at all. */
+/** Telegram on a phone has a window that reads QR codes. For a browser there is one of our own, see camera.ts. */
 export const canScan = (): boolean => inTelegram && /^(ios|android)/.test(tg!.platform ?? '') && tg!.isVersionAtLeast('6.4') && Boolean(tg!.showScanQrPopup);
 /** Opens it. `read` gets what stands in the first code that it sees. */
 export const scanCode = (hint: string, read: (text: string) => void) =>

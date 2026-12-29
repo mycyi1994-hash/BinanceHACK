@@ -5,7 +5,7 @@
 // the rest: what there is more of has come in, and what there is less of was fetched by somebody who
 // had been allowed to, like those who carry out a swap that its owner has only signed.
 import { type ChainSettings, type Leg, type TokenInfo, isNameless, numberOf } from './config.js';
-import { A_DAY, BNB_OF, MULTICALL, type NodeCall, TIME, apart, balanceAt, together, word } from './nodes.js';
+import { A_DAY, BNB_OF, MULTICALL, type NodeCall, TIME, TRANSFER, apart, balanceAt, together, word } from './nodes.js';
 
 /** One transaction, as far as money of this address moved in it. */
 export interface Deed {
@@ -132,7 +132,6 @@ async function narrow<T>(spans: Span<T>[], head: number, { differ, look, keep, m
 
 // ---------- reading a transaction ----------
 
-const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const small = (x: unknown) => String(x).toLowerCase();
 const unitsOf = (x: unknown): bigint => BigInt(String(x ?? 0));
 

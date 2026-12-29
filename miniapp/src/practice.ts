@@ -1,7 +1,7 @@
 // The account behind "pretend money": real prices, the same screens, nothing on the chain. Inside
 // Telegram the bot keeps it, so the chat and the phone show the same one. In an ordinary browser
 // it lives in this browser. It needs none of AnomaPay's servers, so it also works where AnomaPay
-// does not open.
+// does not open. Nor does it need the source of the prices, which a blocker may keep away.
 import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import { type ChainSettings, type TokenInfo, CASH_SYMBOL, fromUnits, numberOf, toUnits, tokenCalled, withCoins } from '../../src/core/config';
@@ -9,8 +9,9 @@ import { plain } from '../../src/core/format';
 import type { Market } from '../../src/core/market';
 import { pause } from '../../src/core/patience';
 import { type Book, isBook, newBook, othersJoin, practiceFee, practiceSend, practiceTrade, topUp } from '../../src/core/practice';
+import { MADE_UP_PRICES } from '../../src/core/prices';
 import type { Destination } from '../../src/core/transfer';
-import { askMe, insist, newName, saidNo } from './bot';
+import { ask, askMe, insist, newName, saidNo } from './bot';
 import { now } from './clock';
 import { memory } from './memory';
 import type { Balances, Done, Priced, PricedSwap, Progress, Purse, SendOptions, Stage, Wanted } from './purse';
@@ -24,10 +25,13 @@ interface Books {
   top(): Promise<void>;
   /** Lets others put in so much each. */
   join(sum: number): Promise<void>;
-  /** Returns what came back. `price`: of the coin, as just shown; the bot looks it up again itself. */
-  trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number): Promise<number>;
+  /** Returns what came back. `price`: of the coin, as just shown, and `example`: whether it is made up; the bot looks it up again itself. */
+  trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number, example: boolean): Promise<number>;
   send(symbol: string, amount: number, price: number, open: boolean): Promise<void>;
+  /** What these coins cost here. `real`: the real prices that came to this phone. */
+  priced(symbols: string[], real: Prices): Promise<Prices>;
 }
+type Prices = Record<string, Market>;
 
 /** What the bot was asked to book without ever answering, by the name under which it was asked. */
 const unanswered = new Map<string, string>();
@@ -72,6 +76,12 @@ export class ServerBooks implements Books {
   async send(symbol: string, amount: number, _price: number, open: boolean) {
     await this.act({ do: 'send', symbol, amount, open });
   }
+  /** The bot books at real prices that it gets itself. Those that do not come to this phone it can tell. */
+  async priced(symbols: string[], real: Prices) {
+    const missing = symbols.filter((s) => s !== CASH_SYMBOL && !real[s]);
+    const { prices } = missing.length ? await ask<{ prices: Record<string, number> }>('/api/prices') : { prices: {} };
+    return { ...real, ...Object.fromEntries(missing.flatMap((s) => (prices[s]! > 0 ? [[s, { price: prices[s]! }]] : []))) };
+  }
 }
 
 const BOOK_KEY = 'practice-v1';
@@ -84,9 +94,13 @@ export class BrowserBooks implements Books {
     const book = memory.read(BOOK_KEY) ?? this.here;
     return isBook(book) ? book : this.write(newBook(now()));
   }
-  private write(book: Book): Book {
-    memory.write(BOOK_KEY, book);
-    return (this.here = book);
+  /** `made`: a coin that was just bought at an example price. */
+  private write(book: Book, made?: string): Book {
+    // Of what is no longer there no price has to be kept.
+    const examples = book.positions.map((p) => p.symbol).filter((s) => s === made || book.examples?.includes(s));
+    this.here = { ...book, examples };
+    memory.write(BOOK_KEY, this.here);
+    return this.here;
   }
   async top() {
     this.write(topUp(await this.read(), now()));
@@ -94,13 +108,29 @@ export class BrowserBooks implements Books {
   async join(sum: number) {
     this.write(othersJoin(await this.read(), sum, now()));
   }
-  async trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number) {
+  async trade(side: 'buy' | 'sell', symbol: string, amount: number, price: number, example: boolean) {
     const { book, received } = practiceTrade(await this.read(), side, symbol, amount, price, now());
-    this.write(book);
+    this.write(book, example ? symbol : undefined);
     return received;
   }
   async send(symbol: string, amount: number, price: number, open: boolean) {
     this.write(practiceSend(await this.read(), symbol, amount, open, now(), price));
+  }
+  /**
+   * An example for what has no real price right now. A coin keeps the kind of price that it was bought at: an example
+   * stays when the real one comes, and a coin bought at a real one gets no example. Either way it would seem to win or
+   * lose half its worth at once, and nothing on the market had moved.
+   */
+  async priced(symbols: string[], real: Prices) {
+    const { positions, examples } = await this.read();
+    const held = new Set(positions.map((p) => p.symbol));
+    return Object.fromEntries(
+      symbols.flatMap((s): Array<[string, Market]> => {
+        const price = MADE_UP_PRICES[s];
+        const made = price !== undefined && (examples?.includes(s) || (!real[s] && !held.has(s)));
+        return made ? [[s, { price, example: true }]] : real[s] ? [[s, real[s]]] : [];
+      }),
+    );
   }
 }
 
@@ -118,6 +148,11 @@ function settingsWith(coins: unknown): ChainSettings {
 /** 100 is 100: the last digits, which a computer gets slightly wrong, are rounded away. The book forgives as much (`practiceFit`). */
 const unitsOf = (n: number, token: TokenInfo) => toUnits(plain(Number(Math.max(0, n).toPrecision(13))), token.decimals);
 
+/** Stands where a real quote names who made it. */
+const EXAMPLE = 'example';
+/** Whether a quote comes from a made-up price. */
+export const isExample = ({ provider }: SwapQuote): boolean => provider === EXAMPLE;
+
 export class PracticeWallet implements Purse {
   readonly practice = true;
   /** How long the shortened steps are shown: 1 as listed above, 0 not at all. */
@@ -125,7 +160,7 @@ export class PracticeWallet implements Purse {
 
   constructor(
     readonly books: Books,
-    private pricesOf: (chain: ChainSettings) => { market(symbols: string[]): Promise<Record<string, Market>> },
+    private pricesOf: (chain: ChainSettings) => { market(symbols: string[]): Promise<Prices> },
   ) {}
 
   get likely(): ChainSettings {
@@ -158,11 +193,16 @@ export class PracticeWallet implements Purse {
     };
   }
 
-  private async priceOf(token: TokenInfo): Promise<number> {
-    if (token.symbol === CASH_SYMBOL) return 1;
-    const price = (await this.pricesOf(this.likely).market([token.symbol]).catch(() => ({}) as Record<string, Market>))[token.symbol]?.price;
-    if (!price) throw new Trouble({ code: 'noQuote' });
-    return price;
+  async market(symbols: string[]): Promise<Prices> {
+    const real = await this.pricesOf(this.likely).market(symbols).catch((): Prices => ({}));
+    return this.books.priced(symbols, real).catch(() => real);
+  }
+
+  private async priceOf(token: TokenInfo): Promise<Market> {
+    if (token.symbol === CASH_SYMBOL) return { price: 1 };
+    const found = (await this.market([token.symbol]))[token.symbol];
+    if (!found) throw new Trouble({ code: 'noQuote' });
+    return found;
   }
 
   /** Amount and fee that fit the balance together, by the same rules as in the real account (wallet.ts). */
@@ -182,12 +222,12 @@ export class PracticeWallet implements Purse {
 
   async prepareSwap(sell: TokenInfo, buy: TokenInfo, wanted: Wanted, bal: Balances): Promise<PricedSwap> {
     const buying = sell.symbol === CASH_SYMBOL;
-    const price = await this.priceOf(buying ? buy : sell);
+    const { price, example } = await this.priceOf(buying ? buy : sell);
     const fitted = this.fit(sell, wanted, bal, buying ? 1 : price);
     const given = numberOf(fitted.amount, sell);
     const received = unitsOf(buying ? given / price : given * price, buy);
     if (received <= 0n) throw new Trouble({ code: 'nothingLeft' });
-    return { ...fitted, quote: { provider: 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, at: now() };
+    return { ...fitted, quote: { provider: example ? EXAMPLE : 'DexScreener', buyAmount: received.toString(), minBuyAmount: received.toString() }, at: now() };
   }
 
   /** Plays the steps; `work` is done at the moment a real request would be handed over. */
@@ -209,7 +249,7 @@ export class PracticeWallet implements Purse {
     const given = numberOf(sellAmount, sell);
     const got = numberOf(BigInt(quote.minBuyAmount), buy);
     // The price behind the quote that was just shown.
-    return this.play(step, options, () => this.books.trade(buying ? 'buy' : 'sell', buying ? buy.symbol : sell.symbol, given, buying ? given / got : got / given));
+    return this.play(step, options, () => this.books.trade(buying ? 'buy' : 'sell', buying ? buy.symbol : sell.symbol, given, buying ? given / got : got / given, isExample(quote)));
   }
 
   /** An order from the chat: the bot books it and tells the result there. */
@@ -218,11 +258,11 @@ export class PracticeWallet implements Purse {
   }
 
   async prepareSend(token: TokenInfo, wanted: Wanted, _to: Destination, bal: Balances): Promise<Priced> {
-    return this.fit(token, wanted, bal, await this.priceOf(token));
+    return this.fit(token, wanted, bal, (await this.priceOf(token)).price);
   }
 
   async sendOut(token: TokenInfo, amount: bigint, to: Destination, _unspent: AppResource[], step: Progress, options: SendOptions = {}): Promise<Done> {
-    const price = await this.priceOf(token);
+    const { price } = await this.priceOf(token);
     return this.play(step, options, async () => {
       await this.books.send(token.symbol, numberOf(amount, token), price, to.kind === 'wallet');
       return undefined;

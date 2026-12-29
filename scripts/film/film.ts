@@ -27,8 +27,8 @@ if (unknown.length) {
   process.exit(2);
 }
 
-/** The time in the story when the film begins, in Seoul: the day on which this project did. It ends five days later. */
-const START = Date.parse('2026-12-22T18:36:00+09:00');
+/** The time in the story when the film begins, in Seoul. It ends more than a month later: so long it takes until ten others have put in as much. */
+const START = Date.parse('2026-11-24T18:36:00+09:00');
 /** Until then hardly anybody has put in as much, as on the real chain. See `others` in story.ts. */
 COUNTED.pace = 0.05;
 
@@ -41,7 +41,7 @@ const STILL = ['--run-all-compositor-stages-before-draw', '--disable-threaded-an
 // ---------- one worker: films the parts it was given ----------
 
 async function work(number: number): Promise<void> {
-  // The fee is about what AnomaPay took from the trade with real money.
+  // The fee is about as large as in practice, see PRACTICE_FEE.
   const world = newWorld({ holds: [], outcome: 'completed', expiryIn: 90, fee: 0.03 });
   let camera: Camera | undefined;
   const now = () => camera?.story ?? START;

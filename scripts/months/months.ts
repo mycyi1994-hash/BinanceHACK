@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deserialize } from 'node:v8';
+import { type Mark, FEES } from '../../src/core/crowd.js';
 import { asTheReadmeSays, check, conclude, hasFailed } from '../walk/report.js';
 import type { Who, World } from './world.js';
 
@@ -184,6 +185,12 @@ const should = [0, 1].map((i) => trouble.filter((t) => t.to < END).reduce((n, t)
 check(`and of ${trouble.length} troubles outside only what keeps the bot from its work, once when it begins and once when it is over`, heard.join() === should.join() && told.length === greetings.length + heard[0] + heard[1], `${heard} told, and it should be ${should}`);
 // These name nobody, and say best what was one too many or too few.
 if (heard.join() !== should.join()) for (const n of told) console.log(`     ${when(n.t)} ${(n.text as string).split('\n')[0]}`);
+
+// Each time of which nobody tells would count as one more person, and everybody would seem better hidden than they are.
+const { known } = JSON.parse(readFileSync(join(folder, 'data/store.json.counts'), 'utf8')) as { known: Array<{ mark: Mark }> };
+const came = known.map(({ mark }, i) => ({ by: mark.by ?? [], grown: i ? mark.there!.USDT! - known[i - 1]!.mark.there!.USDT! : 0 })).filter(({ grown }) => grown >= FEES);
+const named = came.filter(({ by, grown }) => by.reduce((n, [, sum]) => n + sum, 0) > grown - 0.01).length;
+check(`of ${came.length} times that others have put cash in, the bot knows who it was`, came.length > 60 && named >= came.length - 1, `${named} of them`);
 
 const heap = of('hour').map((n) => [n.t, n.heap / 2 ** 20] as const);
 const [first, last] = [heap.filter(([t]) => t < FROM + 5 * DAY), heap.filter(([t]) => t > END - DAY)].map((h) => Math.round(Math.max(...h.map(([, mb]) => mb))));

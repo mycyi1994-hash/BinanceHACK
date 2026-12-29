@@ -17,6 +17,8 @@ import type { Foresight } from './eye';
 
 /** A fee above this share of what is given gets a word of warning. */
 export const HIGH_FEE = 0.05;
+/** What passes under the buttons at the lower edge fades out. So far into that, in pixels, a line can still be read. */
+const FADES = 10;
 
 /** An earlier step whose outcome nobody knows may still go through. This one would come on top of it, unless it is one that `repeats` it and uses up the same records. */
 export function openBefore(practice: boolean, repeats?: What): string[] {
@@ -66,13 +68,31 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
     if (other) small(text, 'soft', () => better[other]!(found));
     else small(text, 'bare', no.act);
   };
-  const foot = page.root.querySelector('.foot')!;
+  const foot = page.root.querySelector<HTMLElement>('.foot')!;
+  /**
+   * The buttons stay at the lower edge, but must not lie on the answer that the yes hangs on, as they would on a low
+   * phone or with large letters. There the hint above them gives way, and if that is not enough, they wait below all there is to read.
+   */
+  const leaveInSight = () => {
+    const said = page.has('tell')?.querySelector('b');
+    const hide = () => !!said && getComputedStyle(foot).position === 'sticky' && said.getBoundingClientRect().bottom + window.scrollY > foot.getBoundingClientRect().top + FADES;
+    foot.classList.remove('brief', 'waits');
+    if (!hide()) return;
+    foot.classList.add('brief');
+    if (hide()) foot.classList.replace('brief', 'waits');
+  };
+  // A warning that comes above it moves it down, and beside another app the window is lower.
+  const moved = new ResizeObserver(leaveInSight);
+  for (const part of page.root.children) if (part !== foot) moved.observe(part);
+  const lower = () => (page.live ? leaveInSight() : window.removeEventListener('resize', lower));
+  window.addEventListener('resize', lower);
   const yes: Answers['yes'] = (text, kind, act) => {
     doubtful = false;
     foot.classList.remove('whole');
     failed = undefined;
     large(text, kind, act);
     below();
+    leaveInSight();
   };
   return {
     yes,
@@ -92,6 +112,7 @@ export function answers(page: Page, id: string, no: { text: string; stop: string
     instead: (found) => {
       known = found;
       below();
+      leaveInSight();
     },
   };
 }

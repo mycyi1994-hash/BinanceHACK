@@ -32,7 +32,12 @@
 /* Whoever goes by keyboard comes to things that lie under these buttons. They are to be pulled out from there. */
 :root:has(.foot.stick) { scroll-padding-bottom: 168px; }
 .foot.stick, .foot.stick.whole, :root[data-keys] .screen:not(:has(#near > *, .digits)) .foot:has(> .pill:not(:disabled)) { position: sticky; bottom: calc(var(--keys) + var(--inset)); z-index: 2; margin-inline: calc(var(--side) * -1); padding-inline: var(--side); background: linear-gradient(transparent, var(--bg) 20px); }
+/* Where they would lie on the answer that the yes hangs on, `answers` in screens/answers.ts makes them give way. */
+.foot.brief .guide { display: none; }
+.foot.stick.waits:not(.whole) { position: static; }
 .foot .said { padding: 0 4px 4px; }
+/* What is to be done first, right above the button that comes after it. */
+.foot .guide { padding: 0 4px; font-size: .8824rem; line-height: var(--read); font-weight: 700; text-wrap: balance; }
 .top { display: grid; grid-template-columns: minmax(44px, 1fr) auto minmax(44px, 1fr); align-items: center; min-height: 44px; margin: 0 -10px 8px; }
 .top > :last-child { justify-self: end; }
 /* What can be done with a whole screen, as a word in its corner. */
@@ -46,7 +51,7 @@ h2 { font-size: calc(20px + .9 * var(--more)); line-height: var(--one); font-wei
 h1 + .sub { margin-top: 8px; }
 :is(.stampmark, .wheel) + h1, h1 + .group, .sub + .group, .gotten + .group { margin-top: 20px; }
 /* What counts most, right below the title. */
-.lead { margin-top: 8px; line-height: var(--read); font-weight: 700; }
+.lead { margin-top: 8px; line-height: var(--read); font-weight: 700; text-wrap: balance; }
 .lead + .sub { margin-top: 4px; }
 /* A screen that asks for a yes says next to its title which money it is about. */
 .titled { display: flex; align-items: flex-start; gap: 12px; }
@@ -63,7 +68,7 @@ h1 + .sub { margin-top: 8px; }
 h2.part, .head { margin: 32px 4px 8px; }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; }
 .head > :last-child:not(h2) { flex: none; }
-.link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; margin: -8px 0; color: var(--grey); font-weight: 700; font-size: .8824rem; }
+.link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; margin: -8px 0; color: var(--grey); font-weight: 700; font-size: .8824rem; text-wrap: balance; }
 /* Its arrow ends where the words do that stand at this place in the other heads. */
 .head > .link { margin-right: -10px; }
 .link:active { opacity: var(--pressed); }
@@ -76,6 +81,8 @@ h2.part, .head { margin: 32px 4px 8px; }
 @media (forced-colors: active) { .dotted > i { word-spacing: 0; } .dotted > i > i { font-size: inherit; } }
 .said { font-size: .8824rem; line-height: var(--read); color: var(--grey); }
 .said b { color: var(--ink); }
+/* A link inside of a sentence: as grey as the sentence, and still seen to be one. */
+.said a { color: inherit; text-underline-offset: .2em; }
 .moment { white-space: nowrap; }
 .tiny { font-size: .7647rem; line-height: var(--read); }
 :is(h2.part, .head) + p.said { margin: -4px 4px 12px; }
@@ -84,6 +91,21 @@ h2.part:has(+ .sub) { margin-inline: 0; }
 .group.below { margin-top: 12px; }
 .card.below { margin-top: 24px; }
 .after:not(:empty) { margin-top: 12px; }
+
+/* An account that lies somewhere else: its card there, the words that carry it, and the place here that waits for it. Where there is no room, only the card stays, or nothing where the words above it say the same. */
+.carried { display: grid; justify-items: center; margin-top: 28px; line-height: var(--one); }
+.carried > :is(.there, .here) { box-sizing: border-box; width: 100%; min-height: 84px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-radius: var(--r-card); }
+.carried > .there { background: var(--mine); color: var(--on-mine); }
+.carried > * > :last-child { flex: none; white-space: nowrap; }
+.carried b { font-weight: 900; }
+.carried > .here { border: 2px dashed var(--panel-2); color: var(--grey); }
+.carried > .by { position: relative; z-index: 1; margin: -14px 0; min-height: 36px; padding: 4px 16px 4px 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--r-full); background: var(--ink); color: var(--bg); box-shadow: 0 0 0 4px var(--bg); font-size: .8824rem; font-weight: 700; }
+:root[data-text='huge'] .carried > :is(.there, .here) { flex-direction: column; align-items: flex-start; gap: 4px; padding-block: 24px; }
+@media (max-height: 640px) {
+  .carried { margin-top: 20px; font-size: .9412rem; }
+  .carried > .there { min-height: 56px; padding: 12px 16px; gap: 8px; }
+  .carried[aria-hidden], .carried > :is(.by, .here) { display: none; }
+}
 
 /* ---------- groups ---------- */
 .group { border-radius: var(--r-card); background: var(--card); overflow: hidden; }
@@ -184,7 +206,7 @@ button.note.bad:active { background: color-mix(in srgb, var(--ink) 10%, var(--do
 /* On the home screen lists of coins follow. There each sign takes the place of a coin, so that every text begins on one line. */
 :root:not([data-text='huge']) #notices > .note { display: grid; grid: auto / auto-flow; grid-template-columns: var(--coin, 44px) minmax(0, 1fr); }
 #notices > .note > :first-child { justify-self: center; }
-.hint { min-height: 1.4em; font-size: .8824rem; font-weight: 700; color: var(--down); white-space: pre-line; }
+.hint { min-height: 1.4em; font-size: .8824rem; font-weight: 700; color: var(--down); white-space: pre-line; text-wrap: balance; }
 .hint:empty { min-height: 0; }
 h1 + #hint { margin-top: 8px; }
 .hint.below:not(:empty) { margin: 8px 4px 0; }
@@ -215,7 +237,7 @@ h1 + #hint { margin-top: 8px; }
 .word > .link:disabled { visibility: hidden; }
 /* A short text in the middle: lines of about one length, and two sentences below each other rather than one broken in the middle. */
 :is(.saying .word, .empty, .nothing) .sub, .said.center { text-wrap: balance; }
-:is(.saying .word, .empty, .nothing, .center, h1, h2) .one { display: inline-block; }
+:is(.saying .word, .empty, .nothing, .center, .guide, .below, h1, h2) .one { display: inline-block; }
 .saying .foot { margin-top: 0; }
 .saying .note { text-align: left; margin-block: 16px; }
 
@@ -265,7 +287,7 @@ h1 + #hint { margin-top: 8px; }
 #total .roll.less > span::before { top: 100%; bottom: auto; }
 @keyframes rollup { from { transform: translateY(100%); } }
 @keyframes rolldown { from { transform: translateY(-100%); } }
-#line { min-height: 1.5em; margin-top: 8px; font-size: .8824rem; font-weight: 700; }
+#line { min-height: 1.5em; margin-top: 8px; font-size: .8824rem; font-weight: 700; text-wrap: balance; }
 /* A covered sum: a bar as high as its figures, of the same glass in both looks. */
 #total .bar { height: .74em; vertical-align: -.02em; border-width: 2px; border-radius: var(--r-in); }
 
@@ -345,7 +367,7 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 .empty .pill + .pill { margin-top: 4px; }
 .empty:has(.bare) { padding-bottom: 8px; }
 .nothing { display: grid; justify-items: center; gap: 4px; padding: 28px 12px; text-align: center; }
-.nothing b { display: grid; justify-items: center; gap: 8px; }
+.nothing b { display: grid; justify-items: center; gap: 8px; text-wrap: balance; }
 .nothing .pill { width: auto; min-height: 48px; margin-top: 12px; padding-inline: 24px; }
 
 /* As wide as each other, unless one of them needs more. */
@@ -367,8 +389,8 @@ html, body, #app, .group, .homebar .seg { transition: background-color var(--t-g
 .pair { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .leg { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: center; gap: 0 12px; min-height: 108px; padding: 10px 12px 12px 16px; border-radius: var(--r-card); background: var(--panel); }
 .leg:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--ink); }
-.leg > .label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; font-size: .8235rem; font-weight: 700; color: var(--grey); padding-right: 4px; }
-.leg .figure { min-width: 0; font-size: calc((38px + .7 * var(--more)) * var(--fit, 1)); line-height: var(--title); font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
+.leg > .label { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 28px; font-size: .8235rem; font-weight: 700; text-wrap: balance; color: var(--grey); padding-right: 4px; }
+.leg .figure { --whole: calc(38px + .7 * var(--more)); min-width: 0; font-size: calc(var(--whole) * var(--fit, 1)); line-height: var(--title); font-weight: 900; letter-spacing: -.02em; white-space: nowrap; }
 .leg .figure .none { color: var(--faint); font-weight: 500; }
 /* So long that it would be tiny next to the coin, it has a line of its own. See `fit` in ui.ts. */
 .leg.tall > :is(.figure, .token) { grid-column: 1 / -1; }
@@ -386,7 +408,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .flip { --disc: 30px; position: absolute; z-index: 1; left: calc(50% - var(--disc) / 2); top: calc(50% - var(--disc) / 2); width: var(--disc); height: var(--disc); border-radius: 50%; display: grid; place-items: center; background: var(--black); color: var(--mine); box-shadow: 0 0 0 4px var(--bg); }
 /* The same on the last look: nothing to press, everything a little closer. */
 .pair.fixed .leg { min-height: 0; padding-block: 7px 11px; }
-.pair.fixed .figure { font-size: calc((30px + .8 * var(--more)) * var(--fit, 1)); }
+.pair.fixed .figure { --whole: calc(30px + .8 * var(--more)); }
 .pair.fixed .token { min-height: 40px; background: none; padding: 0 4px 0 0; }
 .mid { color: var(--mid); }
 
@@ -407,7 +429,9 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 @media (min-height: 701px) { :root[data-text='big'] .entering .leg { align-content: space-between; } }
 /* On a lower screen two boxes keep it in the middle: the arrow between them would lie on the words. One box alone has no arrow. */
 :root:not([data-text='huge']) .entering .one .leg { align-content: space-between; }
-@media (min-height: 800px) { :root:not([data-text]) .entering .leg { padding: 14px 14px 14px 18px; } :root:not([data-text]) .entering .figure { font-size: calc(46px * var(--fit, 1)); } }
+@media (min-height: 800px) { :root:not([data-text]) .entering .leg { padding: 14px 14px 14px 18px; } :root:not([data-text]) .entering .figure { --whole: 46px; } }
+/* A number that gets smaller while it is typed keeps its height, so that the coin next to it stays where it is. */
+.entering .figure { min-height: calc(var(--whole) * var(--title)); align-content: center; }
 .entering .pair.one { max-height: 148px; margin-top: 16px; }
 .entering .chips { margin-top: auto; }
 /* What is better than what was just chosen, where there is room for it. */
@@ -486,7 +510,7 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .tips + .said { margin-top: 16px; }
 .tips li { position: relative; padding-left: calc(8px + 20 * var(--em, 1rem) / 17); font-size: .9412rem; line-height: var(--read); }
 .tips li::before { content: ''; position: absolute; left: 8px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
-.tips.hit li { font-weight: 700; }
+.tips.hit li { font-weight: 700; text-wrap: balance; }
 .tips.hit li::before { content: '!'; left: 0; top: .06em; width: calc(20 * var(--em, 1rem) / 17); height: calc(20 * var(--em, 1rem) / 17); display: grid; place-items: center; background: var(--warn-soft); color: var(--mid); font-size: .7647rem; line-height: 1; font-weight: 900; }
 /* Under a sentence it must not read like one line more of it. */
 .sub + .link { margin-top: 4px; }
@@ -498,8 +522,8 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 /* The last line of a box in a colour of its own. */
 .note .link.lined { display: flex; margin-bottom: -12px; }
 /* What leads a stranger from one line to another. */
-.coin .clue { display: block; margin-top: 4px; font-size: .8235rem; font-weight: 700; line-height: var(--read); color: var(--grey); }
-.row .found { font-weight: 700; }
+.coin .clue { display: block; margin-top: 4px; font-size: .8235rem; font-weight: 700; line-height: var(--read); text-wrap: balance; color: var(--grey); }
+.row .found { font-weight: 700; text-wrap: balance; }
 :is(.clue, .short b, .row .found, .kv b)[data-level='easy'] { color: var(--down); }
 :is(.clue, .short b, .row .found, .kv b)[data-level='possible'] { color: var(--mid); }
 :is(.short b, .row .found, .kv b)[data-level='hard'] { color: var(--up); }
@@ -521,32 +545,41 @@ button.token:not(:disabled):active { transform: scale(.95); opacity: 1; }
 .short { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; width: 100%; }
 .short > svg { color: var(--grey); }
 .short b, .short small { display: block; }
+.short b { text-wrap: balance; }
 .short small { font-size: .8235rem; line-height: var(--read); color: var(--grey); }
 .short b + small { margin-top: 2px; }
 .short .meter { grid-column: 1 / -1; margin: 2px 0 8px; }
 .short .meter i { height: 5px; }
+/* Hidden well: the bars light up one after the other. */
+.short .meter[data-level='hard'] i { animation: lit var(--t-travel) var(--comes) backwards; }
+.short .meter[data-level='hard'] i:nth-child(2) { animation-delay: var(--t-press); }
+.short .meter[data-level='hard'] i:nth-child(3) { animation-delay: calc(2 * var(--t-press)); }
+@keyframes lit { from { background: color-mix(in srgb, var(--ink) 30%, transparent); transform: scaleX(.6); } }
 /* One line of it alone is lower than a finger needs. The free room around it belongs to it, too. */
 button.short { position: relative; }
 button.short::after { content: ''; position: absolute; inset: -10px -16px -12px; }
 button.short::after { border-radius: 0 0 var(--r-card) var(--r-card); transition: background var(--t-press) var(--quick); }
 button.short:active { opacity: 1; }
 button.short:active::after { background: color-mix(in srgb, var(--white) 10%, transparent); }
-.sheet .sub + .sub { margin-top: 12px; }
+.sheet .sub + .sub, .thought + .thought { margin-top: 12px; }
 
 /* ---------- words ---------- */
-/* The words are the most private thing there is: a lime card, and glass over it until somebody asks. */
+/* The words are the most private thing there is: a lime card, and on it a piece of glass over each of them until somebody asks. */
 .words { position: relative; margin-top: 20px; padding: 14px 16px 14px 12px; border-radius: var(--r-card); background: var(--mine); color: var(--on-mine); }
 /* A word torn in two would be written down as two words. So each column is as wide as its words, and all get smaller together. */
-.words ol { list-style: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 2px 4px; white-space: nowrap; }
+.words ol { list-style: none; display: grid; grid-auto-flow: column; grid-template-rows: repeat(8, auto); grid-template-columns: repeat(3, 1fr); gap: 2px 4px; white-space: nowrap; }
 .words li { display: flex; align-items: center; gap: 4px; min-height: 36px; font-weight: 700; font-size: calc(clamp(.7647rem, 3.9vw, .8824rem) * var(--fit, 1)); }
 .words li > i { font-size: max(11px, .8667em); font-weight: 500; min-width: 1.4em; text-align: right; color: color-mix(in srgb, currentColor 72%, transparent); }
-.words ol[aria-hidden] { visibility: hidden; }
-.words .veil { position: absolute; inset: 0; width: 100%; display: grid; align-content: center; justify-items: center; gap: 12px; padding: 20px; border-radius: var(--r-card); border: 2px solid transparent; background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; color: var(--on-glass); text-align: center; font-weight: 700; }
-/* Pressed, the glass slides off, as it does everywhere else. */
-/* It can be higher than the window, and its ring with it. */
-.words .veil:focus-visible { --ring: var(--on-glass); outline-offset: -8px; }
-.words .veil.off { pointer-events: none; animation: unveil var(--t-glass) var(--shuts) both; }
-@keyframes unveil { from { clip-path: inset(0 0 0 0 round var(--r-card)); } to { clip-path: inset(0 0 0 100% round var(--r-card)); } }
+/* All of these pieces are as wide as each other, so that none of them tells how long its word is. */
+.words li > span { position: relative; min-width: 4.6em; }
+.words li > span::after { content: ''; position: absolute; inset: -.1em 0; border: 1.5px solid transparent; border-radius: var(--r-word); background: var(--veil); }
+.words ol[aria-hidden] span { visibility: hidden; }
+.words ol[aria-hidden] span::after { visibility: visible; }
+/* Pressed, the glass slides off, as it does everywhere else: from the first word to the last, in the order in which they are written down. */
+.words ol:not([aria-hidden]) li > span::after { animation: cut var(--t-travel) calc(var(--n) * .15 * var(--t-press)) var(--shuts) both; }
+/* All of the card can be pressed. It can be higher than the window, and its ring with it. */
+.words .veil { --ring: var(--on-mine); position: absolute; inset: 0; width: 100%; border-radius: var(--r-card); }
+.words .veil:focus-visible { outline-offset: -8px; }
 /* The answers lie where the thumb is, the question where the eye begins. */
 .screen:has(.choices) #ask { flex: 1; display: flex; flex-direction: column; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 20px; }
@@ -562,11 +595,16 @@ button.short:active::after { background: color-mix(in srgb, var(--white) 10%, tr
 
 /* ---------- address, fields ---------- */
 .addr { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; font-variant-numeric: tabular-nums; letter-spacing: 0; justify-content: center; }
-.addr i:first-child, .addr i:last-child { font-weight: 900; }
+.addr > span { display: inline-flex; gap: 8px; }
+.addr > :first-child, .addr > span > :last-child { font-weight: 900; }
 /* Behind the name of the one that is chosen. */
 :is(.coin.on, .row[aria-current]) b > .i { margin-left: 6px; vertical-align: -.13em; }
-.long { overflow-wrap: anywhere; word-break: break-all; font-size: .8824rem; line-height: var(--wide); }
+.long { display: block; overflow-wrap: anywhere; word-break: break-all; text-wrap: balance; font-size: .8824rem; line-height: var(--wide); }
+.long i { font-weight: 900; }
+.long > span { white-space: nowrap; }
 .whom .addr { justify-content: flex-start; font-size: 1rem; }
+/* Two lines of five are compared more easily than one of six and one of four. */
+:is(.whom, .where) .addr { max-width: 17.5em; }
 .whom #whole { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; }
 .whom .link { padding: 0; }
 .group > .whom { padding-block: 12px 14px; }
@@ -601,6 +639,10 @@ button.short:active::after { background: color-mix(in srgb, var(--white) 10%, tr
 .ask .field { padding-bottom: 60px; }
 .ask .chip { position: absolute; right: 8px; bottom: 8px; border-radius: var(--r-in); background: var(--panel); }
 .ask #scan { right: auto; left: 8px; display: flex; align-items: center; gap: 4px; }
+/* What the camera sees, with the four corners that every such window has. What lies outside of them is read just as well. */
+.sight { position: relative; width: min(100%, 50svh, 100svh - 218px); aspect-ratio: 1; margin: 0 auto 16px; border-radius: var(--r-card); overflow: hidden; background: var(--pitch); }
+.sight video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sight::after { content: ''; position: absolute; inset: 14%; border: 4px solid var(--white); border-radius: var(--r-carry); --at: linear-gradient(var(--pitch) 0 0) no-repeat; mask: var(--at) 0 0 / 52px 52px, var(--at) 100% 0 / 52px 52px, var(--at) 0 100% / 52px 52px, var(--at) 100% 100% / 52px 52px; }
 /* How far it has got, in the corner of the field. */
 .counted .field { padding-bottom: 36px; }
 /* A few digits, each on a tile of its own. The field that they are typed into lies over them and is not to be seen. */
@@ -695,6 +737,8 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :is(#toast, .nothing b) > .i:first-child { box-sizing: border-box; flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: var(--mine); color: var(--on-mine); }
 #toast > .i:first-child { margin-left: -6px; }
 #toast.up { transform: translate(-50%, 0); opacity: 1; }
+/* A field that a text is copied from, for as long as that takes. With smaller letters an iPhone would zoom in on it. */
+.marked { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; padding: 0; border: 0; font-size: 16px; opacity: 0; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes unfade { to { opacity: 0; } }
 @keyframes rise { from { transform: translateY(100%); } }
@@ -718,7 +762,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 @media (max-height: 700px), (min-width: 700px) and (max-height: 744px) {
   .hero { padding: 6px 0 16px; }
   .leg { min-height: 92px; padding-block: 6px 8px; }
-  .leg .figure { font-size: calc((32px + .8 * var(--more)) * var(--fit, 1)); }
+  .leg .figure { --whole: calc(32px + .8 * var(--more)); }
   /* Everything moves up a little: the place to press "You have" would reach over the switch above it. */
   .entering { padding-top: calc(12px + var(--top)); }
   .entering .top { margin-bottom: 12px; }
@@ -738,9 +782,12 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   .entering .pill { min-height: 50px; }
   /* With a sentence above its button it would cover half of what there is to read. */
   .foot.stick:has(> .said) { position: static; }
+  .foot.stick { padding-block: 16px calc(8px + var(--bottom)); }
+  /* On an iPhone SE the last look before a payment has room for the answer and for the yes then. */
+  .titled + .near, .near ~ .after:not(:empty) { margin-top: 8px; }
 }
 /* A title of a few words stays on one line. */
-@media (max-width: 380px) { h1 { --h: calc(28px + .8 * var(--more)); } .titled.top h1 { --h: calc(25px + .8 * var(--more)); margin-top: 8px; } .glance .both { gap: 4px; } }
+@media (max-width: 380px) { h1 { --h: calc(28px + .8 * var(--more)); } .titled.top h1 { --h: calc(25px + .8 * var(--more)); margin-top: 8px; } .glance .both { gap: 4px; } .where .addr { max-width: 18em; font-size: .9412rem; } }
 @media (max-width: 350px) {
   :root { --side: 16px; }
   h1 { --h: calc(26px + .8 * var(--more)); }
@@ -779,11 +826,17 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   .stand:not(.unasked) > svg { right: 12px; }
   .leg { padding-inline: 12px 8px; }
   .group.print .kv { font-size: .8235rem; }
-  :is(.whom, .where) .addr { font-size: .8824rem; }
+  .whom .addr { font-size: .8824rem; }
+  .where .addr { font-size: .8235rem; }
   .pair.fixed .flip { --disc: 24px; }
   .titled { gap: 8px; }
   .titled.top h1 { --h: calc(20px + .8 * var(--more)); margin-top: 9px; }
   .kindof { padding: 5px 11px; }
+  /* A shortened address leaves its name too little room. It stands below it, as in larger letters. */
+  .row:has(> .value > .addr) { flex-wrap: wrap; row-gap: 2px; padding-right: 44px; }
+  .row:has(> .value > .addr) > :first-child { flex-basis: 100%; }
+  .row > .value:has(> .addr) { max-width: 100%; }
+  .row:has(> .value > .addr) > svg { position: absolute; right: 12px; top: calc(50% - .5 * var(--i) * var(--sign) / 17); }
 }
 @media (max-width: 350px) and (max-height: 600px) {
   :root[lang='en'] .slogan { font-size: calc(20px + var(--more)); }
@@ -876,8 +929,9 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
 :root[data-text] .grab { height: 22px; }
 :root[data-text='huge'] .foot.two { grid-template-columns: 1fr; }
 :root[data-text='huge'] .words ol { grid-template-rows: repeat(24, auto); grid-template-columns: auto; justify-content: start; }
-/* What lies over them says what it is for, in the window and not far below it. */
-:root[data-text] .words:has(ol[aria-hidden]) { height: 340px; overflow: hidden; }
+/* As long as they are covered there is nothing to read in here. So all of it stays as large as it always is, and what is to be done first stands in the window, too. */
+:root[data-text] .words ol[aria-hidden] { grid-template-rows: repeat(8, auto); grid-template-columns: repeat(3, 1fr); justify-content: stretch; }
+:root[data-text] .words ol[aria-hidden] li { font-size: 15px; }
 :root[data-text='huge'] .top:has(.brand) { display: flex; flex-wrap: wrap; justify-content: space-between; }
 :root[data-text='huge'] .slogan { text-wrap: balance; }
 :root[data-text='huge'] .picks { grid-template-columns: 1fr; }
@@ -984,7 +1038,7 @@ pre.log { margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-card); ba
   #desk h2 { grid-column: 1 / -1; margin: 24px 0 12px; font-size: 2.875rem; line-height: var(--title); font-weight: 900; letter-spacing: -.04em; }
   #desk p { grid-column: 1 / -1; font-size: 1.0588rem; line-height: var(--read); color: var(--on-glass-soft); }
   #desk b { grid-area: 4 / 2; font-size: .9412rem; line-height: var(--read); }
-  #desk .code { grid-area: 4 / 1; width: 124px; margin-top: 32px; padding: 14px; border-radius: var(--r-card); background: var(--white); }
+  #desk .code { grid-area: 4 / 1; width: 124px; margin-top: 32px; padding: 10px; border-radius: var(--r-card); background: var(--white); }
   #desk b { margin-top: 32px; }
   #desk .code svg { display: block; width: 100%; height: auto; }
   /* Whoever is to send money to a code in the app must not see a second one. */

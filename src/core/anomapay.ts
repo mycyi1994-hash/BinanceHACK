@@ -1,6 +1,6 @@
-// Client for AnomaPay's public servers. Paths and formats are the ones the official web app
-// uses (read from its code on 2026-12-22). The official app sends no login, key or token, and
-// neither does this client. Runs in Node and in the browser.
+// Client for the servers that anomapay.app itself uses. Paths and formats are read from the code of
+// that app (on 2026-12-22). It sends no login, key or token, and neither does this client. Runs in
+// Node and in the browser.
 //
 // Status: the indexer calls were run live with throwaway keys (it answers from any region; it
 // takes keys with or without 0x, answers 401 for a key it has not been given, and accepts the

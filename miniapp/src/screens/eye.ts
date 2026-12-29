@@ -1,7 +1,7 @@
 // The other side of the card on the home screen: the account as others get to see it, all of it under
 // black glass but what is in the public record. Behind it looks out what an ordinary bot would have
 // left of the same account. And an honest word on what can still be guessed.
-import { FORESEEN, company } from '../../../src/core/company';
+import { FORESEEN, inFourWeeks } from '../../../src/core/company';
 import { type Leg, CASH_SYMBOL, cashToken, numberOf } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { EXAMPLE_ADDRESS, held, shortAddress } from '../../../src/core/format';
@@ -11,7 +11,7 @@ import { toJoin } from '../../../src/core/practice';
 import { SHARED, cap, saidOf } from '../../../src/core/shared-words';
 import { type Better, type Circumstances, type Found, type Link, type Place, type Step, type Verdict, assess, betterThan, daysUntil, inTheOpen, lastTrade, nextOf, placesOf, reachOf } from '../../../src/core/trail';
 import { arrived, arrivedAt } from '../arrivals';
-import { type Look, lastLook, sourcesOf } from '../balance-now';
+import { type Look, countNow, lastLook } from '../balance-now';
 import { ask } from '../bot';
 import { now } from '../clock';
 import { discreet } from '../discreet';
@@ -68,18 +68,18 @@ export function versus(l: Look | undefined, loading: boolean, red: boolean, swap
 
 // ---------- the question, and the answer ----------
 
-/** Where it is the time that gives a step away, or hides it: a coin for each time others have put in as much, and then one's own. */
+/** Where it is the time that gives a step away, or hides it: a coin for each of the others who have put in as much, and then one's own. */
 function gauge(others: number, paid: boolean): string {
   const w = t().eye;
   const n = Math.min(others, FEW);
   const places = Array.from({ length: FEW + 1 }, (_, i) => `<i${i < n ? ' class="on"' : i === n ? ' class="me"' : ''}></i>`).join('');
   return `<div class="places" role="img" aria-label="${w.others(others, paid)}">${places}</div>
     <p class="legend" aria-hidden="true"><span><i class="on"></i>${w.others(others, paid)}</span><span><i class="me"></i>${w.me}</span></p>
-    <p class="tiny sub">${w.enough(FEW)}</p>`;
+    <p class="tiny sub">${w.enough(FEW, paid)}</p>`;
 }
 const meter = (level?: Level) => `<span class="meter"${level ? ` data-level="${level}"` : ''} aria-hidden="true"><i></i><i></i><i></i></span>`;
 
-/** How many times others have put in as much, where that is what gives a step away or hides it. Where an amount or a few minutes do that, no crowd would have helped. */
+/** How many others have put in as much, where that is what gives a step away or hides it. Where an amount or a few minutes do that, no crowd would have helped. */
 function crowdBehind({ way }: Verdict): number | undefined {
   const [link] = way;
   if (!link || way.length > 1) return undefined;
@@ -113,9 +113,13 @@ function advice(way: Link[], now: boolean, days?: number): string {
 const habitOf = ({ level, habit }: Verdict): Link[] => (level === 'hard' && habit ? [habit] : []);
 /** What all of this is worth, and the two ways to more: how it was counted, and all the rules for hiding better. */
 const inTheEnd = () => `<div class="rule"><p class="said">${t().eye.rule}</p><button class="link" data-do="counted">${t().eye.howCounted}</button><button class="link" data-do="tips">${t().eye.howBetter}</button></div>`;
+/** When each of the rules is worth something. */
+const WHEN: Record<Tip, keyof (typeof SHARED)['en']['eye']['when']> = { from: 'in', wait: 'in', once: 'in', small: 'trade', round: 'trade', common: 'trade', other: 'trade', vary: 'trade', back: 'out' };
 function tipsSheet(): void {
   const w = t().eye;
-  sheet(`<h2>${w.howBetter}</h2><ul class="tips">${Object.values(SHARED[state.lang].eye.tips).map((x) => `<li>${x}</li>`).join('')}</ul>`, w.howBetter);
+  const { tips, when } = SHARED[state.lang].eye;
+  const of = (moment: string) => (Object.keys(WHEN) as Tip[]).filter((name) => WHEN[name] === moment).map((name) => `<li>${tips[name]}</li>`).join('');
+  sheet(`<h2>${w.howBetter}</h2>${Object.entries(when).map(([moment, name]) => `<h3 class="tipshead">${name}</h3><ul class="tips">${of(moment)}</ul>`).join('')}`, w.howBetter);
 }
 
 /** The way from the last trade back to an address, one step below the other. A single step is said in a sentence. */
@@ -133,6 +137,14 @@ function wayBack({ asked, about, way }: Verdict): string {
   return `<ol class="line way">${rows.join('')}<li class="end">${didOf(at)}<small>${address ? open(address) : onlyIf(at)}</small></li></ol>`;
 }
 
+/** Each thought in a paragraph of its own. */
+const thoughts = (...list: string[]): string => list.filter(Boolean).map((x) => `<p class="thought">${x}</p>`).join('');
+/** Why the answer is as it is, and all on which that depends. */
+function whysOf(v: Verdict): [because: string, depends: string] {
+  const [because, depends] = SHARED[state.lang].eye.whys(v, crowdBehind(v) !== undefined);
+  return [because, [depends, onlyTheExchange(v)].filter(Boolean).join(' ')];
+}
+
 /** The answer itself, and the picture of it. */
 function judged(verdict: Verdict): string {
   const { level, uncounted } = verdict;
@@ -141,18 +153,17 @@ function judged(verdict: Verdict): string {
   return `<p class="level" data-level="${level}">${SHARED[state.lang].eye.level[saidOf(verdict)]}</p>${uncounted ? '' : crowd === undefined ? `<p class="tiny sub">${t().eye.howWell}</p>${meter(level)}` : gauge(crowd, verdict.asked.kind === 'out')}`;
 }
 
-const FOUR_WEEKS_MS = 28 * 86_400_000;
-/** So much, and more, has been put in so often: that is counted for these sums. */
+/** So many have put in so much, or more: that is counted for these sums. */
 const COUNTED = [1, 2, 5, 10];
 /** How the others are counted, and what came of it in the last four weeks, for whoever wants to know. `own`: what this account did itself. */
 function countedSheet({ marks }: Findings, own: Step[]): void {
   const w = t().eye;
-  const last = marks?.at(-1);
-  const cash = last?.there?.[CASH_SYMBOL];
-  const times = (amount: number) => (marks && last && company(marks, last.at - FOUR_WEEKS_MS, last.at, { symbol: CASH_SYMBOL, amount }, state.practice ? [] : own)) ?? 0;
+  const cash = marks?.at(-1)?.there?.[CASH_SYMBOL];
+  // As long as it is not known who they were, only how much lies there.
+  const people = inFourWeeks(marks ?? [], COUNTED, state.practice ? [] : own) ?? [];
   const levels = (['easy', 'possible', 'hard'] as const).map((level) => kv(`${meter(level)}${w.countedAs[level][0]}`, `<b data-level="${level}">${w.countedAs[level][1]}</b>`));
-  const lately = cash === undefined ? '' : `<h3 class="tipshead">${w.crowd}</h3>${group([kv(w.allMoney, leg(Math.round(cash), CASH_SYMBOL)), ...COUNTED.map((n) => kv(w.inFour(leg(n, CASH_SYMBOL)), w.times(times(n))))], 'below')}`;
-  sheet(`<h2>${w.howCounted}</h2><p class="sub">${w.counting}</p>${group(levels, 'below')}${lately}<h3 class="tipshead">${w.unseen}</h3><p class="sub">${w.unseenSub}</p>`, w.howCounted);
+  const lately = cash === undefined ? '' : `<h3 class="tipshead">${w.crowd}</h3>${group([kv(w.allMoney, leg(Math.round(cash), CASH_SYMBOL)), ...people.map((n, i) => kv(w.inFour(leg(COUNTED[i]!, CASH_SYMBOL)), w.people(n)))], 'below')}`;
+  sheet(`<h2>${w.howCounted}</h2>${group(levels)}<p class="said below">${w.counting}</p>${lately}<h3 class="tipshead">${w.unseen}</h3><p class="sub">${w.unseenSub}</p>`, w.howCounted);
 }
 
 // ---------- what a stranger can find ----------
@@ -283,7 +294,7 @@ export function answerSheet(l: Look, f: Findings): void {
   if (!v || v.about === 'now') return;
   const say = SHARED[state.lang].eye;
   const page = sheet(
-    `<h2>${say.ask[v.about]}</h2>${judged(v)}<p>${[say.why(v, crowdBehind(v) !== undefined), onlyTheExchange(v), v.more ? say.more(v.more) : ''].filter(Boolean).join(' ')}</p>${wayBack(v)}${advice(v.level === 'hard' ? habitOf(v) : v.way, false)}
+    `<h2>${say.ask[v.about]}</h2>${judged(v)}${thoughts(...whysOf(v), v.more ? say.more(v.more) : '')}${wayBack(v)}${advice(v.level === 'hard' ? habitOf(v) : v.way, false)}
     ${inTheEnd()}`,
     say.ask[v.about],
   );
@@ -315,7 +326,7 @@ export function sumToJoin(l: Look, marks?: Mark[]): number | undefined {
 /** How well purchases of all kinds of sums would be hidden right now. `large`: for whoever has asked. */
 function chartOf(places: Place[], large = false): string {
   const w = t().eye;
-  const said = places.map(({ amount, level, others }) => w.column(`${amount} ${CASH_SYMBOL}`, others === undefined ? '' : w.times(others), w.countedAs[level][1])).join('. ');
+  const said = places.map(({ amount, level, others, uncounted }) => w.column(`${amount} ${CASH_SYMBOL}`, others === undefined ? '' : w.people(others), uncounted ? w.unknown : w.countedAs[level][1])).join('. ');
   return chart(places, large ? said : undefined);
 }
 
@@ -325,9 +336,9 @@ function standing(a: Account, marks: Mark[] | undefined, later = ''): string {
   const w = t().eye;
   const places = placesNow(a, marks);
   if (!places.length) return '';
-  // Nobody has counted the others for this person, and only their number could tell. A press does it. Empty columns would look like "not hidden at all".
-  if (!marks && !later && places[0]!.level !== 'easy') return card(`${icon('blind')}<b>${w.countThem}</b>${icon('chev', 18)}`, ' unasked');
-  const { hard, possible } = reachOf(places);
+  const { hard, possible, uncounted } = reachOf(places);
+  // Only the number of the others could tell, and nobody has counted them for this person, or nobody knows yet who they are. A press finds out, or says so. Empty columns would look like "not hidden at all".
+  if (!possible && uncounted) return card(`${icon('blind')}<b>${w.countThem}</b>${icon('chev', 18)}`, ' unasked');
   const level = hard ? 'hard' : possible ? 'possible' : 'easy';
   const next = nextOf(places);
   const days = next === undefined ? undefined : daysFor(a, next, marks);
@@ -352,7 +363,7 @@ function withStep(came: Step): Account {
 }
 
 /** Everything there is to say about that. `better`: what can be done to be hidden better, while that helps, or that it is done already. */
-export function standSheet(a: Account, f: Findings, better?: { text: string; act?: () => unknown }): void {
+function standSheet(a: Account, f: Findings, better?: { text: string; act?: () => unknown }): void {
   const marks = f.marks ?? undefined;
   const places = placesNow(a, marks);
   const v = assess(inPublic(a.past), now(), { ...around(a, marks), plan: { kind: 'trade' } });
@@ -366,11 +377,11 @@ export function standSheet(a: Account, f: Findings, better?: { text: string; act
   // A column that is full and still not black: there it is not the others that decide.
   const like = places.find((p) => p.asPut);
   // Nor do they minutes after the money came in, or while nobody can count.
-  const why = v.way[0]?.tie.clue === 'soon' || v.others === undefined ? say.why(v) : '';
+  const [why, depends] = v.way[0]?.tie.clue === 'soon' || v.others === undefined ? whysOf(v) : ['', onlyTheExchange(v)];
   const when = days === undefined ? '' : `<b>${(days > FORESEEN ? w.longFor : w.hiddenIn)(`${next} ${CASH_SYMBOL}`, SHARED[state.lang].span(days))}</b> ${w.once}`;
   const page = sheet(
-    `<h2>${w.countThem}</h2><p class="level" data-level="${reach.hard ? 'hard' : reach.possible ? 'possible' : 'easy'}">${head}</p>${rest && `<p>${rest}</p>`}${v.others === undefined ? '' : `${chartOf(places, true)}<p class="tiny sub">${[w.columns(FEW), v.joined ? w.pretended : '', v.partly ? say.partly : '', like ? say.asPut(like.amount) : ''].filter(Boolean).join(' ')}</p>`}
-    ${[why, when, onlyTheExchange(v)].filter(Boolean).map((x) => `<p>${x}</p>`).join('')}${inTheEnd()}${!better ? '' : `<div class="foot stick">${better.act ? pill('better', better.text) : `<div class="notices">${note('bell', better.text, { sub: w.waitsSub })}</div>`}</div>`}`,
+    `<h2>${w.countThem}</h2><p class="level" data-level="${reach.hard ? 'hard' : reach.possible ? 'possible' : 'easy'}">${head}</p>${rest && `<p>${rest}</p>`}${v.others === undefined ? '' : `${chartOf(places, true)}<p class="tiny sub">${[w.columns(FEW), v.joined ? w.pretended : '', v.partly ? say.partly : '', like ? say.asPut(like.amount) : ''].filter(Boolean).join(' ')}${places.some((p) => p.uncounted) ? `<br>${w.dash}` : ''}</p>`}
+    ${thoughts(why, when, depends)}${inTheEnd()}${!better ? '' : `<div class="foot stick">${better.act ? pill('better', better.text) : `<div class="notices">${note('bell', better.text, { sub: w.waitsSub })}</div>`}</div>`}`,
     w.countThem,
   );
   page.acts({ counted: () => countedSheet(f, inPublic(a.past)), tips: tipsSheet });
@@ -383,12 +394,12 @@ export function standSheet(a: Account, f: Findings, better?: { text: string; act
 /** The same for the account as it stands on the home screen. */
 export const explainNow = (l: Look, f: Findings, better?: Parameters<typeof standSheet>[2]): void => standSheet(accountOf(l.seen), f, better);
 
-/** No count of the others could make this answer any better. */
-const isCertain = ({ level, way }: Verdict): boolean => level === 'easy' && way.every(({ tie }) => tie.clue === 'number' || tie.minutes < SOON);
-/** Whether a stranger could easily tell who made the last trade. While nobody has counted the others, only if no count could change that. */
+/** No count of the others could change this answer: they would not help, or those that practice has let come are enough by themselves. A few hours are called soon only where nobody could count them. */
+const isCertain = ({ level, way, joined }: Verdict): boolean => (level === 'hard' && !!joined) || (level === 'easy' && way.every(({ tie }) => tie.clue !== 'soon' || tie.minutes < SOON));
+/** Whether a stranger could easily tell who made the last trade. While nobody has counted the others, or as long as nobody knows who they are, only if no count could change that. */
 export function giveaway(l: Look, marks?: Mark[]): boolean {
   const verdict = judge(inPublic(l.seen.past), { marks }, l.seen.guests);
-  return verdict?.about === 'trade' && (marks ? verdict.level === 'easy' : isCertain(verdict));
+  return verdict?.about === 'trade' && verdict.level === 'easy' && isCertain(verdict);
 }
 
 /** A step before it is made: how easily a stranger could tell that it is this person's, and what would be better. */
@@ -427,16 +438,17 @@ export function foretell(bal: Balances, plan: Pick<Step, 'kind' | 'paid' | 'got'
     // With pretend money nobody has to wait: others come at a press, as long as that changes something.
     better: { less: better.less, wait: better.wait && (practice ? join !== undefined : canWait) },
     join,
-    found: way.length ? { level, unsure, since, joined, uncounted } : undefined,
+    found: way.length ? { level, unsure, since, joined, ...(uncounted && { uncounted: true }) } : undefined,
     explain: () => {
       const w = t().eye;
       // A number that stands in two records is worth a word, even if it leads to nobody yet.
       const same = twin && level !== 'easy' ? [twin] : [];
       const by = [...(level === 'hard' ? [] : way), ...same, ...habitOf(verdict)];
       const days = practice ? undefined : daysUntil(verdict, marks, inPublic(a.past));
+      const [why, depends] = whysOf(verdict);
       const page = sheet(
         `<h2>${w.could}</h2>${unreal && `<p class="said">${unreal}</p>`}${way.length ? judged(verdict) : ''}
-        <p>${[say.why(verdict, crowdBehind(verdict) !== undefined), ...same.map(say.twin), days === undefined ? '' : `<b>${SHARED[state.lang].hardIn(days)}</b> ${w.once}`, onlyTheExchange(verdict)].filter(Boolean).join(' ')}</p>${wayBack(verdict)}${by.length ? advice(by, true, days) : ''}${inTheEnd()}`,
+        ${thoughts([why, ...same.map(say.twin)].filter(Boolean).join(' '), days === undefined ? '' : `<b>${SHARED[state.lang].hardIn(days)}</b> ${w.once}`, depends)}${wayBack(verdict)}${by.length ? advice(by, true, days) : ''}${inTheEnd()}`,
         w.could,
       );
       page.acts({ counted: () => countedSheet({ marks }, inPublic(a.past)), tips: tipsSheet });
@@ -450,7 +462,7 @@ export const foretelling = (practice: boolean): string => `<div class="short">${
 
 /** Finds out what the panel cannot know by itself: how many others there are. `changed` is called when something new is known. */
 export async function countOthers(l: Look, f: Findings, changed: () => void): Promise<void> {
-  const marks = await sourcesOf(l.chain).crowd.read().catch((e) => {
+  const marks = await countNow(l.chain, !!state.practice).catch((e) => {
     log(`money in AnomaPay: ${raw(e)}`);
     return null;
   });

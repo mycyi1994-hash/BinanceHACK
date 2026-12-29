@@ -7,7 +7,7 @@ import { whenForeign } from './bot';
 import { sureOfTime } from './clock';
 import { setTheDesk } from './desk';
 import { watchLine } from './line';
-import { tail, tellAgain } from './link';
+import { tail, tellAgain, tellOfTaps } from './link';
 import { lockedOnes } from './lock';
 import { log } from './log';
 import { LOCKED_KEY, SEED_KEY, memory } from './memory';
@@ -125,6 +125,7 @@ else {
   await Promise.all([meet(), findAccount(), sureOfTime(1_000)]);
   window.addEventListener('storage', followKey);
   document.addEventListener('visibilitychange', lockAgain);
+  tellOfTaps();
   const wish = openingOf(location.search);
   // Whatever the link leads to waits until the account is open.
   if (state.missing === 'locked' && (!state.practice || isReal(wish))) await new Promise<void>((ok) => restart(locked(ok), undefined, 'none'));

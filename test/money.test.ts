@@ -11,7 +11,7 @@ import { type TokenInfo, SNAPSHOT, cashToken, chainOf, toUnits, tokenCalled } fr
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { signedBy } from '../src/core/request.js';
-import { type Destination, addressInCode, isDeadEnd, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
+import { type Destination, addressInCode, isDeadEnd, isElsewhere, parseDestination, transferRequestBuilder } from '../src/core/transfer.js';
 
 const chain = chainOf(SNAPSHOT);
 const usdt = cashToken(chain);
@@ -155,6 +155,14 @@ describe('sending out of the hidden account', () => {
     }
   });
 
+  it('tells an address of another network from what is no address at all', () => {
+    const to = '0x1111111111111111111111111111111111111111';
+    const [tron, bitcoin, solana, ton] = ['TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs'];
+    for (const there of [tron, ` ${tron}\n`, bitcoin, bitcoin.toUpperCase(), solana, ton, `bitcoin:${bitcoin}?amount=1`, `tron:${tron}`, `solana:${solana}`, `ethereum:${to}@1`, `ethereum:${to}@bnb`, `ethereum:${to}@1/transfer?address=${to}`]) expect(isElsewhere(there, 56), there).toBe(true);
+    const pay = payAddressOf(keyringFromSeed(newSeed()));
+    for (const other of ['', 'hello', 'T', to, to.slice(0, -1), `${to}1`, `ethereum:${to}@56/approve?address=${to}`, `ethereum:${to}`, pay, pay.slice(0, 60), `https://bscscan.com/address/${to}`, `wc:${'7f6e504bfad60b485450578e05678ed3'}@2?relay-protocol=irn`]) expect(isElsewhere(other, 56), other).toBe(false);
+  });
+
   it('knows the addresses that never give money back', () => {
     for (const lost of ['0x0000000000000000000000000000000000000000', '0x000000000000000000000000000000000000dEaD', PERMIT2, usdt.address, usdt.address.toLowerCase(), chain.forwarderAddress, chain.genericCallForwarderAddress, chain.protocolAdapterAddress]) {
       expect(isDeadEnd(lost, chain), lost).toBe(true);
@@ -275,7 +283,11 @@ describe('live prices (DexScreener format)', () => {
 
   it('does not believe a list in which nearly everything has jumped at once, however often it is read', async () => {
     let [now, times, many] = [1_000_000, 1, 100];
-    const src = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.split('/').at(-1)!.split(',').map((address, i) => ({ baseToken: { address }, priceUsd: String((i + 1) * (i < many ? times : 1)), liquidity: { usd: 1e6 } }))))) as unknown as typeof fetch, 20_000, () => now);
+    const pairOf = (address: string) => {
+      const i = chain.tokens.findIndex((t) => t.address === address);
+      return { baseToken: { address }, priceUsd: String((i + 1) * (i < many ? times : 1)), liquidity: { usd: 1e6 } };
+    };
+    const src = new DexScreenerPrices(chain, (async (url: string) => new Response(JSON.stringify(url.split('/').at(-1)!.split(',').map(pairOf)))) as unknown as typeof fetch, 20_000, () => now);
     const names = chain.tokens.slice(0, 3).map((t) => t.symbol);
     const read = async () => ((now += 30_000), Object.values(await src.prices(names)));
     expect(await read()).toEqual([1, 2, 3]);
@@ -350,6 +362,130 @@ describe('live prices (DexScreener format)', () => {
     // An ordinary fall counts at once, and after a long silence there is nothing to compare with.
     expect(await read(1.5)).toBe(1.5);
     expect(await read(30, 6 * 60_000)).toBe(30);
+  });
+
+  describe('that looks impossible', () => {
+    const [nvidia, micron, eth, pepe] = ['NVDAB', 'MUB', 'ETH', 'PEPE'].map((s) => chain.tokens.find((t) => t.symbol === s)!);
+    type P = [dexId: string | undefined, price: number, day?: number, usd?: number];
+    const pools = (token: TokenInfo, list: P[]) => list.map(([dexId, price, day, usd = 1e5], i) => ({ dexId, pairAddress: `0x${String(i + 1).repeat(40)}`, baseToken: { address: token.address }, priceUsd: String(price), priceChange: { h1: day, h24: day }, liquidity: { usd } }));
+    /** `named`: the one pool that the list has for each coin. `all`: what the source says when it is asked for one coin alone. */
+    const world = (named: Array<[TokenInfo, P]>, all: Array<[TokenInfo, P[]]> | 'silent' = []) => {
+      const w = { named, all, now: 1_000_000, closer: [] as string[] };
+      const src = new DexScreenerPrices(chain, (async (url: string) => {
+        const [, kind, last] = /\/(tokens|token-pairs)\/v1\/bsc\/(.+)$/.exec(url)!;
+        if (kind === 'tokens') return new Response(JSON.stringify(w.named.filter(([t]) => last!.includes(t.address)).flatMap(([t, p]) => pools(t, [p]))));
+        w.closer.push(chain.tokens.find((t) => t.address === last)!.symbol);
+        if (w.all === 'silent') return new Response('', { status: 429 });
+        return new Response(JSON.stringify(w.all.filter(([t]) => t.address === last).flatMap(([t, p]) => pools(t, p))));
+      }) as unknown as typeof fetch, 20_000, () => w.now);
+      const read = async (after = 30_000) => {
+        w.now += after;
+        return src.market(chain.tokens.map((t) => t.symbol));
+      };
+      return { w, src, read };
+    };
+
+    it('is looked at more closely, and the pools of the large exchanges say how it is', async () => {
+      // As it stood there on December 28, 2026: the list names a pool that says 3,056 dollars, and everywhere else it is 140.
+      const { w, read } = world([[nvidia!, ['metric', 3055.98, 2049, 1.5e6]], [pepe!, ['pancakeswap', 0.0000037, -1.4]]], [[nvidia!, [['metric', 3055.98, 2049, 1.5e6], ['pancakeswap', 140.48, -1.2, 8e5], ['uniswap', 140.19, -1.1, 2e5]]]]);
+      const { NVDAB, PEPE } = await read();
+      expect([NVDAB!.price, NVDAB!.day, NVDAB!.chart, PEPE!.price]).toEqual([140.48, -1.2, `https://dexscreener.com/bsc/0x${'2'.repeat(40)}`, 0.0000037]);
+      // Only that one coin is asked for, and once a minute is enough.
+      await read();
+      expect(w.closer).toEqual(['NVDAB']);
+      await read(40_000);
+      expect(w.closer).toEqual(['NVDAB', 'NVDAB']);
+    });
+
+    it('is wrong for hours at times, and all the while the right one stands there', async () => {
+      // As it came on December 28, 2026, when the list was read once a minute for four hours: for eight minutes, and for more than two and a half hours.
+      const came: Array<[symbol: string, before: number, wrong: P, right: P, minutes: number]> = [
+        ['CRCLB', 46.31, ['metric', 118.15, 144, 1.9e5], ['pancakeswap', 46.34, -4.02], 8],
+        ['MUB', 737.2, ['metric', 373.41, -50.9, 1.2e5], ['pancakeswap', 737.14, -2.93], 158],
+      ];
+      for (const [symbol, before, wrong, right, minutes] of came) {
+        const token = chain.tokens.find((t) => t.symbol === symbol)!;
+        const { w, read } = world([[token, ['pancakeswap', before, right[2]]]], [[token, [wrong, right]]]);
+        expect((await read())[symbol]!.price).toBe(before);
+        w.named = [[token, wrong]];
+        for (let i = 0; i < minutes; i++) expect((await read(60_000))[symbol]).toMatchObject({ price: right[1], day: right[2] });
+      }
+    });
+
+    it('is no price at all while the source does not say more, or its pools contradict each other', async () => {
+      const wrong: P = ['metric', 236.09, -68.8];
+      expect(await world([[micron!, wrong]], 'silent').read()).toEqual({});
+      expect(await world([[micron!, wrong]], [[micron!, [wrong]]]).read()).toEqual({});
+      expect(await world([[micron!, wrong]], [[micron!, [['pancakeswap', 745, -1, 1e4], ['uniswap', 400, -45, 1e4], ['uniswap', 1200, 60, 1e4], wrong]]]).read()).toEqual({});
+      // What lies in a pool with next to nothing in it says nothing, for good or ill.
+      const thin = world([[micron!, wrong]], [[micron!, [wrong, ['pancakeswap', 236, -68, 900]]]]);
+      expect(await thin.read()).toEqual({});
+      // Two pools of small exchanges that say the same are believed, where there are no others.
+      expect((await world([[micron!, wrong]], [[micron!, [['metric', 745, -1], ['elsewhere', 750, -1, 1e4]]]]).read()).MUB!.price).toBe(745);
+      // Two of one and the same small exchange are not: both may be wrong for the same reason.
+      expect(await world([[micron!, wrong]], [[micron!, [wrong, ['metric', 235, -68]]]]).read()).toEqual({});
+      // One pool of a large exchange is enough against those of the others.
+      expect((await world([[micron!, wrong]], [[micron!, [wrong, ['metric', 235, -68], ['pancakeswap', 745, -1, 2e4]]]]).read()).MUB!.price).toBe(745);
+    });
+
+    it('is not taken from a forgotten pool of a large exchange, where next to all of the money lies elsewhere', async () => {
+      const [right, forgotten]: P[] = [['elsewhere', 100, 1, 5e5], ['pancakeswap', 300, 1, 6e3]] as [P, P];
+      // One against one, and one of them is wrong. Nobody can say which, however often that is read. What was known before stays for five minutes.
+      const two = world([[micron!, ['pancakeswap', 101, 1, 9e5]]], [[micron!, [right, forgotten]]]);
+      expect((await two.read()).MUB!.price).toBe(101);
+      two.w.named = [[micron!, right]];
+      for (let i = 0; i < 9; i++) expect((await two.read()).MUB!.price).toBe(101);
+      for (let i = 0; i < 3; i++) await two.read();
+      expect(await two.read()).toEqual({});
+      // A second one on another exchange says so, too. But another pool of the same exchange does not count.
+      const more = async (dexId: string) => (await world([[micron!, right]], [[micron!, [right, [dexId, 102, 1, 3e5], forgotten]]]).read()).MUB?.price;
+      expect([await more('biswap'), await more('elsewhere')]).toEqual([100, undefined]);
+      // Up to ten times as much is nothing unusual: on December 29, 2026 there was six times as much for this share, and it was wrong.
+      expect((await world([[micron!, ['metric', 485.6, -34, 1.46e5]]], [[micron!, [['metric', 485.6, -34, 1.46e5], ['pancakeswap', 748.1, 1, 2.5e4]]]]).read()).MUB!.price).toBe(748.1);
+    });
+
+    it('is the one on which most of the money agrees, not that of the deepest pool nor of a small forgotten one', async () => {
+      const up: P = ['pancakeswap', 0.0000052, 41, 8e5];
+      // It rose, and in two small pools nobody has traded since. These two agree with each other, and still they do not count.
+      const forgotten: P[] = [['pancakeswap', 0.0000037, 0, 6e3], ['uniswap', 0.0000038, 0, 7e3]];
+      expect((await world([[pepe!, up]], [[pepe!, [up, ...forgotten]]]).read()).PEPE).toMatchObject({ price: 0.0000052, day: 41 });
+      // The deepest one is wrong, and the others hold more than it does.
+      const others: P[] = [['pancakeswap', 0.0000037, -1, 6e5], ['uniswap', 0.0000038, -1, 3e5]];
+      expect((await world([[pepe!, up]], [[pepe!, [up, ...others]]]).read()).PEPE!.price).toBe(0.0000038);
+    });
+
+    it('counts at once when it is true: another pool says the same', async () => {
+      const { w, read } = world([[pepe!, ['pancakeswap', 4, 1]]], [[pepe!, [['pancakeswap', 1.9, -52, 2e5], ['uniswap', 1.85, -53]]]]);
+      expect((await read()).PEPE!.price).toBe(4);
+      expect(w.closer).toEqual([]);
+      w.named = [[pepe!, ['pancakeswap', 1.9, -52]]];
+      const { PEPE } = await read();
+      expect([PEPE!.price, PEPE!.day]).toEqual([1.9, -52]);
+      // A coin of which nobody knows what it cost a day ago: that it jumped is seen from the last reading alone.
+      w.named = [[pepe!, ['pancakeswap', 3.2]]];
+      w.all = [[pepe!, [['pancakeswap', 3.2], ['uniswap', 3.3]]]];
+      expect((await read(61_000)).PEPE!.price).toBe(3.2);
+    });
+
+    it('is taken from a large exchange when nobody answers, but only when it is read twice', async () => {
+      const { w, read } = world([[eth!, ['pancakeswap', 1540, -3]]], 'silent');
+      await read();
+      w.named = [[eth!, ['pancakeswap', 511.51, -67]]];
+      expect((await read()).ETH!.price).toBe(1540);
+      expect((await read()).ETH!.price).toBe(511.51);
+      // Of a pool of another exchange it is not taken, however often it is read. After five minutes there is no price.
+      w.named = [[eth!, ['metric', 1540, -3]]];
+      for (let i = 0; i < 9; i++) expect((await read()).ETH!.price).toBe(511.51);
+      for (let i = 0; i < 3; i++) await read();
+      expect(await read()).toEqual({});
+    });
+
+    it('never costs a question for the dollar that everything is paid in', async () => {
+      const usdt = chain.tokens.find((t) => t.symbol === 'USDT')!;
+      const { w, read } = world([[usdt, ['0xcb010ed373523942706F730b89792aA1C1597b20', 0.999, -40]]]);
+      expect((await read()).USDT!.price).toBe(0.999);
+      expect(w.closer).toEqual([]);
+    });
   });
 
   /** A price list of which the test says what it holds, and a clock of the test's own. */

@@ -8,7 +8,7 @@ import { log } from './log';
 import { forgetLogin, login } from './opened';
 import type { Me } from './state';
 import { tg, withBot } from './telegram';
-import { type Problem, Trouble, raw } from './trouble';
+import { type Problem, Trouble, isOffline, raw } from './trouble';
 
 /** After this the server counts as silent (milliseconds). It answers from memory, except where it asks for prices itself. */
 const LIMIT = 15_000;
@@ -21,11 +21,8 @@ export const whenForeign = (fn: typeof foreign) => void (foreign = fn);
 let name: string | undefined;
 export const botName = (): string | undefined => name;
 
-/**
- * The bot's own server gave no answer. A phone knows best itself whether it is offline. As long as
- * it does not think so, "check your internet" would send its person looking in the wrong place.
- */
-const silent = (e: unknown): unknown => (globalThis.navigator?.onLine === false ? e : new Trouble({ code: 'botDown', status: 503 }));
+/** The bot's own server gave no answer. */
+const silent = (e: unknown): unknown => (isOffline() ? e : new Trouble({ code: 'botDown', status: 503 }));
 
 /** One question, and whatever comes back. Fails only when nothing does. */
 export function api<T>(path: string, body?: unknown, limit = LIMIT): Promise<{ status: number; data: T }> {

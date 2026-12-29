@@ -11,7 +11,7 @@ const nameOf = (l: Leg) => label(coin(l.symbol));
 
 type Payment = Extract<What, { kind: 'send' }>;
 /** What the coin of a payment is called where it arrives. BNB that was sent as what it is inside AnomaPay is WBNB there, which is another coin to everybody. */
-export const sentAs = ({ sent, to }: Payment): string => (sent.symbol === WRAPPED_SYMBOL && to.kind === 'wallet' && !to.plain ? sent.symbol : nameOf(sent));
+const sentAs = ({ sent, to }: Payment): string => (sent.symbol === WRAPPED_SYMBOL && to.kind === 'wallet' && !to.plain ? sent.symbol : nameOf(sent));
 /** The same with how much it is. */
 export const sentLeg = (w: Payment): string => `${figure(w.sent.amount, w.sent.symbol)} ${sentAs(w)}`;
 

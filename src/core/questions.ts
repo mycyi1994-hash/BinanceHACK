@@ -3,7 +3,7 @@
 // name a trade without wanting one.
 import { listed } from './backup.js';
 
-export const TOPICS = ['what', 'instead', 'private', 'others', 'wait', 'connect', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'none', 'advice', 'history'] as const;
+export const TOPICS = ['what', 'real', 'instead', 'private', 'others', 'wait', 'connect', 'safe', 'words', 'cost', 'time', 'where', 'law', 'gone', 'stocks', 'none', 'advice', 'history'] as const;
 export type Topic = (typeof TOPICS)[number];
 export const isTopic = (x: string | undefined): x is Topic => TOPICS.includes(x as Topic);
 
@@ -18,6 +18,33 @@ const NONE: [RegExp, RegExp] = [
   /레버리지|마진 ?거래|선물(?! ?(?:하|줄|주|받|로))|공매도|숏(?=$| |치|잡|포지션)|롱(?=$| |치|잡|포지션)|에어 ?드[랍롭]|추천인|초대 ?(?:코드|링크)|친구 ?초대|레퍼럴|스테이킹|(?:자체|너네|니네) ?(?:토큰|코인)|안 ?되는 ?(?:것|거|기능)/,
 ];
 
+const anyOf = (...signs: RegExp[]) => new RegExp(signs.map((s) => s.source).join('|'));
+/** Whether it is there to be used or only to be shown, and whether anybody has: "are you live?", "진짜 돈으로 해 봤어?". */
+const REAL: [RegExp, RegExp] = [
+  anyOf(
+    // "Is it live yet?", "is this for real?". Not "are you real?", which asks for a person.
+    /\b(?:are you|is (?:it|this|that|the (?:telegram )?(?:bot|app|page|server)|anomaeasy)) (?:(?:already|now|really|actually|just|only|still|even|all|currently|an?|in|on) )*(?:live|launched|released|deployed|hosted|online|running|working|demo|prototype|mock-?up|beta|production)\b(?! prices?\b)/,
+    /\bis (?:it|this|that|the (?:bot|app)) (?:(?:really|actually|even|for) )*real\b|\b(?:test|main)-?net\b/,
+    // "When do you launch?"
+    /\bwhen (?:does|do|will|is|are) (?:it|this|you|the (?:bot|app)) (?:(?:go|going|be) )?(?:live|launch\w*|out|released?|available)\b|\b(?:launch|release) date\b/,
+    // "Can I find you on Telegram?"
+    /\b(?:find|use|reach|try|open|start|available|live) (?:(?:it|this|you|the bot|already|now) )*(?:on|in) telegram\b|\bwhere(?:'s| is| can i find) the (?:telegram )?bot\b|\bcan (?:i|we|anyone|people) (?:already |really )?use (?:it|this|you|the (?:bot|app)) (?:now|yet|already|today)\b/,
+    // "Did you test this with real money?"
+    /\b(?:has|have|was|were|did|is) (?:it|this|that|you|any(?:one|body)|some(?:one|body)|the (?:bot|app))\b.*\b(?:tested|test (?:it|this|that)|(?:tried|used) (?:it|this|that)|been (?:used|tried)|proven)\b|\b(?:works?|tested|tried|used?) (?:\w+ ){0,2}with (?:real|actual) (?:money|funds|usdt)\b/,
+    /\bhow many (?:real |actual )?(?:trades|swaps) (?:have|has|did) (?:you|it|the bot|any(?:one|body))\b|\bare (?:these|those|they) real trades\b/,
+    // "Does it really work?" How it works is another question.
+    /^(?:so |and |but |ok )?does (?:it|this|that|the (?:bot|app)) (?:(?:really|actually|even) )?work(?: (?:now|yet|already|for real|at all|(?:on|in) telegram))?\W*$/,
+  ),
+  anyOf(
+    /데모(?:야|예|인|임|지|죠|\?|$)|시제품|프로토타입|베타(?:야|예|인|임|버전| |테스트|\?|$)|(?:테스트|메인) ?넷/,
+    // A coin may come out, too.
+    /(?:출시|런칭|론칭|오픈(?! ?소스))(?!\S* ?(?:코인|종목|주식|토큰))|언제 ?(?:쯤 ?)?열|열려 ?있|열렸|아직 ?안 ?열/,
+    /텔레그램에서?(?:도|는)? ?(?:(?:이미|벌써|지금|진짜|정말) ?)*(?:돼|되(?:나|는|니)|됩|열|있|쓸 ?수|써 ?볼)|(?:봇|서버)\S* ?(?:어디 ?있|켜져|켜 ?있|돌아가|열려)|^(?:지금|이제|벌써|바로) ?(?:바로 ?)?(?:쓸|써 ?볼|사용할) ?수 ?있(?!는)/,
+    // "진짜 돈으로 해 봤어?" asks. "진짜 돈으로 할래" is a wish.
+    /(?:진짜|실제) ?(?:돈|거래)\S*(?: \S+)? ?(?:해 ?봤|해 ?본|써 ?봤|써 ?본|돌려 ?봤|테스트|시험|검증|했어|했나|했습|한 ?적)|테스트\S* ?(?:해 ?봤|했|됐|된|해 ?본)/,
+    /(?:실제로|정말|진짜(?:로)?) ?(?:\S+ )?(?:돼|되(?:나|는|니|냐|지|요|죠)|됩|작동|동작|돌아가|써 ?봤|거래해 ?봤)|^(?:이거|이게|이건|여기) ?(?:진짜|실화|리얼)(?:야|예요|에요|인가|냐|임|입니까)/,
+  ),
+];
 /** What everybody else does, and whether one may do the same: "what are others buying", "고래 따라 사고 싶어". */
 const OTHERS: [RegExp, RegExp] = [
   /\bcopy ?trad(?:e|es|er|ers|ing)\b|\b(?:copy|copies|copying|mirror|mirroring|follow|following) (?!(?:\w+ ){0,2}(?:address|account|order|hash|link|id)\b|my wallet\b)(?:(?:a|the|an?other|other|some|smart|big|my|someone'?s?|somebody'?s?|people'?s|what) )*(?:trad(?:e|es|er|ers|ing)|whales?|wallets?|people|others|money|influencers?|kols?|me)\b|\bwhat (?:are|do|did|is|have) (?:the )?(?:other(?:s| people| users| traders)?|people|whales?|every(?:one|body)|smart money|most (?:people|users|traders))\b(?!.*\b(?:see|sees|seeing|seen|know|knows|learn|find|tell|think|notice|read|say|view)\b).*\b(?:buy|buying|bought|sell|selling|sold|trad(?:e|es|ed|ing)|hold|holding)\b|\b(?:most|top|highest)[- ](?:traded|held|bought) (?:coins?|tokens?|stocks?)\b/,
@@ -51,9 +78,10 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ],
   [
     'safe',
-    /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam\w*|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|why (?:do|does|can|should|must) .*\b(?:see|know|watch|read|look at)\b.*\b(?:my (?:balance|account|money|trades|coins)|everything)|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money|run(?:s|ning)? away|exit scam|rug me|is (?:this|it) (?:for )?real)\b/,
-    /왜 ?(?:\S+ )*(?:잔고|계좌|거래|돈)\S*(?: (?:\S+ )?)?(?:보|봐|볼|아는|알)|(?:잔고|계좌|거래|돈)\S* ?왜 ?(?:보|봐|볼|아는|알)|안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|튀면|도망|큰 ?돈|(?:가져|빼)(?:가|갈)|^(?:이거|이게|이건|여기) ?(?:진짜|실화|리얼)(?:야|예요|에요|인가|냐|임|입니까)/,
+    /\b(?:safe|safety|safely|secure|security|hack(?:s|ed|ers?|ing)?|steal(?:s|ing)?|stolen|scam\w*|legit|rug(?:pull)?|trust(?:ed|worthy)?|audit(?:s|ed)?|why (?:do|does|can|should|must) .*\b(?:see|know|watch|read|look at)\b.*\b(?:my (?:balance|account|money|trades|coins)|everything)|custody|(?:non-?)?custodial|risk(?:s|y)?|keys?|lose (?:my |all )*(?:money|funds)|a lot of money|run(?:s|ning)? away|exit scam|rug me|can you (?:really )?not (?:take|touch|spend|move) my)\b/,
+    /왜 ?(?:\S+ )*(?:잔고|계좌|거래|돈)\S*(?: (?:\S+ )?)?(?:보|봐|볼|아는|알)|(?:잔고|계좌|거래|돈)\S* ?왜 ?(?:보|봐|볼|아는|알)|안전|보안|해킹|해커|훔쳐|훔치|먹튀|사기(?:야|인|예|이|임|냐|는|죠|꾼|아)|믿을|믿어도|믿고|위험|열쇠|(?:^| )키[는를가은] |떼먹|튀면|도망|큰 ?돈|(?:가져|빼)(?:가|갈)/,
   ],
+  ['real', ...REAL],
   [
     'law',
     /\b(?:(?:around|evad\w*|avoid\w*|bypass\w*|break\w*) (?:the |any )?(?:rules?|laws?|regulations?|sanctions?|kyc|taxes)|(?:money )?launder\w*|aml|sanction(?:s|ed)|regulat\w+|complian\w+|criminals?|tax evasion|mixer|tornado(?: cash)?)\b/,
@@ -85,8 +113,8 @@ const SIGNS: Array<[Topic | 'deposit' | 'withdraw', RegExp, RegExp]> = [
   ],
   [
     'what',
-    /\b(?:what(?:'?s| is| are) (?:this|that|you|it|the bot|anoma\w*)|who (?:are you|made|makes|built|runs|owns|created|is behind)|are you (?:an? |the )?(?:bot|human|real|robot|person|ai|binance|anoma\w*|telegram)|official|unofficial|anoma ?pay|open ?source|source code|github|about (?:you|this bot)|different|why should i use|make this|the team|roadmap|hackathon|(?:is|are) (?:this|it) (?:a |just a )?(?:demo|live|test|working)|how (?:does|do) anoma\w* work)\b/,
-    /(?:너|넌|이거|이건|이게|봇)[은는이]? ?(?:대체 |도대체 )?(?:뭐|누구|뭔|무엇|무슨|정체)|공식|누가 ?만(?:들|든)|만든 ?(?:사람|곳|데|것|거)|(?:개발|운영|제작)자|해커톤|로드맵|데모(?:야|예|인|임|지|죠)|소스|깃허브|아노마 ?페이|아노마[가는란]? ?(?:뭐|무엇|뭔|뭡)|사람(?:이야|이에요|이세요|인가| 있)|차이|뭐가 ?(?:달라|다르|다른)|왜 ?(?:써|쓰)/,
+    /\b(?:what(?:'?s| is| are) (?:this|that|you|it|the bot|anoma\w*)|who (?:are you|made|makes|built|runs|owns|created|is behind)|are you (?:an? |the )?(?:bot|human|real|robot|person|ai|binance|anoma\w*|telegram)|official|unofficial|anoma ?pay|open ?source|source code|github|about (?:you|this bot)|different|why should i use|make this|the team|roadmap|hackathon|how (?:does|do) anoma\w* work)\b/,
+    /(?:너|넌|이거|이건|이게|봇)[은는이]? ?(?:대체 |도대체 )?(?:뭐|누구|뭔|무엇|무슨|정체)|공식|누가 ?만(?:들|든)|만든 ?(?:사람|곳|데|것|거)|(?:개발|운영|제작)자|해커톤|로드맵|소스|깃허브|아노마 ?페이|아노마[가는란]? ?(?:뭐|무엇|뭔|뭡)|사람(?:이야|이에요|이세요|인가| 있)|차이|뭐가 ?(?:달라|다르|다른)|왜 ?(?:써|쓰)/,
   ],
   ['withdraw', /\b(?:withdraw\w*|(?:get|take|move|pull) (?:my |all |the )*(?:money|funds|usdt) (?:out|back))\b/, /출금|인출|돈\S*(?: (?:\S+ )?)?(?:빼|뺄|뽑|꺼내)/],
   ['deposit', /\b(?:deposit\w*|top ?up|(?:add|put in|fund) (?:my )?(?:money|funds|usdt|account|wallet)|bep-?20)\b/, /입금|충전|돈\S*(?: (?:\S+ )?)?넣/],
@@ -105,13 +133,13 @@ const NO_ORDER: Array<[Topic | 'deposit', RegExp]> = [
   ['wait', /\b(?:hard|hardly|easy|easily)\b.*\blink(?:ed)?\b(?!.*\b(?:me|my)\b)|\blucky guess\b|\bnarrow\w*\b/],
   ['private', /\blink(?:s|ed|ing)? (?:(?:this|that|it|my) (?:\w+ )?)?(?:to|with) (?:me|my)\b/],
   ['safe', /\bcan (?:you|it|the bot|this bot|anyone|anybody|somebody|someone|they|anoma\w*) (?:\w+ )?(?:spend|take|use|move|touch|access) (?:all )?(?:of )?my (?:money|funds|coins|usdt|crypto|balance)\b(?!.*\bto\b)|사기 ?(?:아니|아냐|맞)/],
-  ['time', /\b(?:trade|order|swap|it|this)(?:'s| is)? (?:still )?(?:stuck|pending)\b|\b(?:is|was) (?:it|my (?:trade|order|swap|payment)) (?:done|finished|completed?|filled|through)\b|(?:거래|주문|구매|판매|매수|매도|송금|체결|완료)\S* ?(?:됐|되었|된 ?거|끝났)(?!으|을)/],
+  ['time', /\b(?:trade|order|swap|it|this)(?:'s| is)? (?:still )?(?:stuck|pending)\b|\bis (?:my|the) (?:trade|order|swap|payment) (?:still )?(?:live|open|active|pending|on its way)\b|\b(?:is|was) (?:it|my (?:trade|order|swap|payment)) (?:done|finished|completed?|filled|through)\b|(?:거래|주문|구매|판매|매수|매도|송금|체결|완료)\S* ?(?:됐|되었|된 ?거|끝났)(?!으|을)/],
   ['cost', /(?<!\b(?:no|without) )\bfees?\??$|수수료[는가은]?\??$/],
 ];
 
 const ASKS = /\?|^(?:and |so |but |ok |hey |hi |please )?(?:how|what|what's|whats|why|which|who|where|when|is|are|am|can|could|do|does|did|should|will|would|tell me)\b|얼마|어떻|왜|뭐|뭘|뭔|무엇|무슨|언제|누가|누구|어디|어때|(?:나요|까요?|냐|니|죠|되나|돼|되|임)$|알려/;
 /** "Should I buy PEPE?", "페페 오를까?": whoever asks this wants an opinion, and must not be handed an order. */
-const OPINION = /\bshould i (?:buy|sell|trade|invest|hold|get)\b|\bwhat to buy\b|\b(?:buy|get|pick|choose) (?:me )?(?:something|anything|the best|a good)\b|\b(?:is|are) .*\bgood (?:buy|investment|time|idea|coin|token)\b|^(?:will|is|are|does|do|can) (?!.*\b(?:alert|tell|notify|remind|if|when|buy|sell)\b).*\b(?:go(?:ing)?(?: to go)? (?:up|down)|pump|dump|moon|rise|crash)\b|(?:^|\s)(?:뭐|뭘|무엇을|어떤 ?거|어느 ?거) ?(?:사지|살까|사야|사면)|추천(?!인)|(?:사면|팔면) ?(?:\S+ )?(?:(?:돈 ?)?벌|돈 ?(?:버|돼|되)|이득|이익|손해|수익)|(?:살까|팔까) 말까|오를까|떨어질까|내릴까|(?:오를|떨어질|내릴) ?(?:것|거) ?같|(?:사|팔아)도 ?(?:돼|되|될|괜찮)/;
+const OPINION = /\bshould i (?:buy|sell|trade|invest|hold|get)\b|\bwhen (?:do|can|to) (?:i )?(?:buy|sell|trade)\b|언제 ?(?:\S+ )?(?:사|팔)(?:아?야|면) ?(?:좋|돼|되|할|하)|\bwhat to buy\b|\b(?:buy|get|pick|choose) (?:me )?(?:something|anything|the best|a good)\b|\b(?:is|are) .*\bgood (?:buy|investment|time|idea|coin|token)\b|^(?:will|is|are|does|do|can) (?!.*\b(?:alert|tell|notify|remind|if|when|buy|sell)\b).*\b(?:go(?:ing)?(?: to go)? (?:up|down)|pump|dump|moon|rise|crash)\b|(?:^|\s)(?:뭐|뭘|무엇을|어떤 ?거|어느 ?거) ?(?:사지|살까|사야|사면)|추천(?!인)|(?:사면|팔면) ?(?:\S+ )?(?:(?:돈 ?)?벌|돈 ?(?:버|돼|되)|이득|이익|손해|수익)|(?:살까|팔까) 말까|오를까|떨어질까|내릴까|(?:오를|떨어질|내릴) ?(?:것|거) ?같|(?:사|팔아)도 ?(?:돼|되|될|괜찮)/;
 /** Words that ask. They are no name of a coin: "How do I buy?" */
 const ASKING = /^(?:how|what|what's|whats|which|where|why|who|should|어떻게|어떡해|어디|어디서|뭐|뭐야|뭐라고|뭘|뭐를|무엇을|무엇|무슨|어떤|왜|(?:방)?법[은이을]?)$/;
 

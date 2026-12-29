@@ -3,9 +3,10 @@
 import { type TokenInfo, CASH_SYMBOL, SNAPSHOT, chainOf, isNameless, numberOf, toUnits, tokenCalled } from '../../../src/core/config';
 import type { Mark } from '../../../src/core/crowd';
 import { dollars, plain, shortAddress } from '../../../src/core/format';
-import { type Destination, WRAPPED_SYMBOL, addressInCode, isDeadEnd, parseDestination } from '../../../src/core/transfer';
+import { type Destination, WRAPPED_SYMBOL, addressInCode, isDeadEnd, isElsewhere, parseDestination } from '../../../src/core/transfer';
 import { Amount, type Entry, attachEntry, entryHtml, notYet, mostOf, sharesOf, sumsOf, wantedOf } from '../amount';
-import { type Look, countFor, lastLook } from '../balance-now';
+import { type Look, lastLook, whenCounted } from '../balance-now';
+import { hasCamera, readCode } from '../camera';
 import { mine as discreetly } from '../discreet';
 import { type What, hasGone, hear, openLike, start } from '../job';
 import { log } from '../log';
@@ -17,7 +18,7 @@ import { state, t } from '../state';
 import { buzz, canScan, scanCode } from '../telegram';
 import { closeKeyboard } from '../touch';
 import { Trouble, explain, raw } from '../trouble';
-import { choice, coin, dateOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inRow, label, leg, owned, pill, remark, sentences, share, side, sign, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
+import { choice, coin, dateOf, dayOf, disc, dotted, ends, esc, facts, figure, fit, glance, group, grouped, grow, icon, inFull, inRow, label, leg, note, owned, pill, remark, sentences, share, side, sign, titled, token as tokenOf, topRow, wait, wheel } from '../ui';
 import { HIGH_FEE, answers, failure, handedEarly, onceMore, openBefore, othersJoin, staysBehind } from './answers';
 import { type Foresight, foretell, foretelling } from './eye';
 import { lookAhead, withLook } from './looking';
@@ -36,13 +37,30 @@ const asItIs = ({ plain: _, ...to }: To & { plain?: true }): To => to as To;
 const addressOf = (to: Destination): string => (to.kind === 'wallet' ? to.address : to.payAddress);
 /** Where this phone has sent money before. Practice leaves no notes. */
 const before = () => (state.practice ? [] : paidBefore(inPublic(lastLook()?.seen.past ?? [])));
+const chainNow = () => lastLook()?.chain ?? chainOf(SNAPSHOT);
 
 /** Why money must not go there: the account's own addresses, and those that never give it back. */
 function refusal(to: Destination): string {
   const { wallet } = state;
   const own = to.kind === 'anomapay' ? wallet?.payAddress === to.payAddress : wallet?.owns(to.address);
   if (own) return t().out.own;
-  return to.kind === 'wallet' && isDeadEnd(to.address, lastLook()?.chain ?? chainOf(SNAPSHOT)) ? t().trouble.deadEnd : '';
+  return to.kind === 'wallet' && isDeadEnd(to.address, chainNow()) ? t().trouble.deadEnd : '';
+}
+
+/** The window of the camera, where Telegram has none of its own for it. */
+function camera(read: (text: string) => void): void {
+  const w = t().out;
+  const s = sheet(`<h2>${w.scan}</h2><p id="aim" class="said">${w.scanHint}</p><div id="camera" aria-live="polite"><div class="sight"><video id="film" playsinline muted aria-hidden="true"></video></div><p class="said">${sentences(w.scanKept)}</p></div>`, w.scan);
+  const seen = (text: string) => {
+    s.close();
+    read(text);
+  };
+  readCode(s.el<HTMLVideoElement>('film'), () => s.live, seen).catch((e) => {
+    log(`camera: ${raw(e)}`);
+    if (!s.live) return;
+    s.hide('aim', true);
+    s.fill('camera', note('alert', w.noCamera[0], { sub: w.noCamera[1], kind: 'warn' }));
+  });
 }
 
 /** `first`: the coin that the screen for the amount starts with. */
@@ -53,7 +71,7 @@ export function send(first = CASH_SYMBOL): Screen {
   return () => {
     const w = t().out;
     const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1>
-      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea>${canScan() ? `<button id="scan" class="chip">${icon('scan', 18)}${w.scan}</button>` : ''}<button id="paste" class="chip"></button></div>
+      <div class="ask"><textarea id="to" class="field" rows="2" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="${w.placeholder}" aria-label="${w.head}">${esc(typed)}</textarea><button id="scan" class="chip${canScan() ? '' : ' gone'}">${icon('scan', 18)}${w.scan}</button><button id="paste" class="chip"></button></div>
       <div id="kind" aria-live="polite"></div><div id="places"></div>
       <div class="foot">${pill('next', w.next, 'main', true)}</div>`);
     lookAhead(page);
@@ -69,7 +87,7 @@ export function send(first = CASH_SYMBOL): Screen {
       return [
         // Whoever moves to a new account need not copy its address, nor take the public one by mistake.
         mine?.length ? `<div class="stack">${group(mine.map(own))}</div>` : '',
-        known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), dotted(dateOf(x.step.at), discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))))))}` : '',
+        known.length ? `<h2 class="part">${w.before}</h2>${group(known.map((x) => place(x.to, shortAddress(x.to), dotted(dayOf(x.step.at), discreetly(leg(x.step.paid!.amount, x.step.paid!.symbol))))))}` : '',
         // Whoever has sent money from here has read this.
         known.length ? '' : `<p class="said below">${w.kinds}</p>`,
       ].join('');
@@ -80,7 +98,7 @@ export function send(first = CASH_SYMBOL): Screen {
       grow(field);
       to = parseDestination(typed);
       const text = typed.trim();
-      const no = to ? refusal(to) : text && (finished || text.length >= 42) ? w.bad : '';
+      const no = to ? refusal(to) : text && (finished || text.length >= 42) ? (isElsewhere(text, chainNow().chainId) ? w.elsewhere : w.bad) : '';
       if (no) to = null;
       const address = to && addressOf(to);
       if (to?.kind === 'anomapay' && mine?.some((m) => m.hidden === address)) to = { ...to, mine: true };
@@ -114,13 +132,13 @@ export function send(first = CASH_SYMBOL): Screen {
       pasted = performance.now();
       read(true);
     });
-    page.on('scan', () =>
-      scanCode(w.scanHint, (text) => {
-        if (!page.live) return;
-        field.value = addressInCode(text, (lastLook()?.chain ?? chainOf(SNAPSHOT)).chainId);
-        read(true);
-      }),
-    );
+    const scanned = (text: string) => {
+      if (!page.live) return;
+      field.value = addressInCode(text, chainNow().chainId);
+      read(true);
+    };
+    page.on('scan', () => (canScan() ? scanCode(w.scanHint, scanned) : camera(scanned)));
+    if (!canScan()) void hasCamera().then((yes) => page.live && page.hide('scan', !yes));
     page.on('next', () => to && go(howMuch(to, first)));
     page.acts({
       to: (address) => {
@@ -190,7 +208,7 @@ function howMuch(to: To, symbol: string): Screen {
 
 /** The last look at a payment that is just like an open one. */
 export function sendAgain({ id, what: { sent, to, units } }: Payment): Screen {
-  const token = tokenCalled(lastLook()?.chain ?? chainOf(SNAPSHOT), sent.symbol)!;
+  const token = tokenCalled(chainNow(), sent.symbol)!;
   return check(to, token, units ? BigInt(units) : toUnits(plain(sent.amount), token.decimals), sent.amount, false, id);
 }
 /** Somebody was about to send it again, and it has turned out to be through. */
@@ -303,12 +321,12 @@ const check = (to: To, token: TokenInfo, wanted: Wanted, shown: number, practice
     );
     goHome(outcome, 'forward');
   };
-  page.acts({ log: logSheet, explain: () => found?.explain(), other: () => turnInto(check(wrapped ? asNamed(to, symbol) : asItIs(to), token, wanted, shown, practice, first)), whole: () => page.fill('whole', `<span class="long">${esc(address)}</span>`) });
+  page.acts({ log: logSheet, explain: () => found?.explain(), other: () => turnInto(check(wrapped ? asNamed(to, symbol) : asItIs(to), token, wanted, shown, practice, first)), whole: () => page.fill('whole', inFull(address)) });
   void load();
   if (to.kind === 'wallet') {
-    void countFor(money).then((marks) => {
+    whenCounted(money, page, (marks) => {
       counted = { marks };
-      if (page.live) ahead();
+      ahead();
     });
   }
 };

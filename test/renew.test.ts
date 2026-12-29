@@ -7,7 +7,7 @@ import { Operator } from '../src/bot/operator.js';
 import { renewal, watchContracts } from '../src/bot/renew.js';
 import { EVER } from '../src/core/balance.js';
 import { coinLabel, coinOf, quantity } from '../src/core/coins.js';
-import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, chainOf, changedCoins, checkedSettings, findToken, isNameless, keptSettings, tokenAt, tokenCalled, tradableTokens, withCoins } from '../src/core/config.js';
+import { type ChainSettings, type TokenInfo, OddSettings, SNAPSHOT, chainOf, changedCoins, checkedSettings, findToken, isNameless, keptSettings, listedAt, tokenAt, tokenCalled, tradableTokens, withCoins } from '../src/core/config.js';
 import { parseIntent } from '../src/core/intent.js';
 import { MULTICALL, RECORD_NODES } from '../src/core/nodes.js';
 import { type Behind, CHECKED_WITH, behind } from '../src/core/outside.js';
@@ -106,9 +106,52 @@ describe('what AnomaPay says about its coins and contracts', () => {
     expect(checkedSettings(answer((c) => (c.feeDiscoveryPk = `02${'66'.repeat(32)}`)))).toMatchObject({ feeDiscoveryPk: `02${'66'.repeat(32)}`, strange: undefined });
   });
 
+  it('may name another program or contract for the money more than once: those in between are kept, for money may lie there', () => {
+    const [first, second] = ['77', '88'].map((x) => checkedSettings(answer((c) => Object.assign(c, { forwarderAddress: `0x${x.repeat(20)}`, transferLogicVerifyingKey: x.repeat(32) }))));
+    const settings = (c: ChainSettings) => answer((x) => Object.assign(x, { forwarderAddress: c.forwarderAddress, transferLogicVerifyingKey: c.transferLogicVerifyingKey }));
+    // What this version came with is known for ever, so it need not be kept.
+    expect([first!.earlier, second!.earlier]).toEqual([undefined, undefined]);
+    const between = ['77'.repeat(32), `0x${'77'.repeat(20)}`];
+    let now = checkedSettings(settings(second!), first);
+    expect(now.earlier).toEqual(between);
+    // The next answers are the same. And in a file it stands as well.
+    now = checkedSettings(settings(second!), now);
+    expect(now.earlier).toEqual(between);
+    const read = (chain: object, at = Date.now()) => keptSettings(JSON.parse(JSON.stringify({ at, chain })));
+    expect(read(now)).toEqual(now);
+    // A version that comes with newer settings does not forget it either, nor what was in force until then.
+    expect(read(now, 0)!.earlier).toEqual([...between, '88'.repeat(32), `0x${'88'.repeat(20)}`]);
+    // Back to the one before: then the other one is the one from before.
+    expect(checkedSettings(settings(first!), now).earlier).toEqual(['88'.repeat(32), `0x${'88'.repeat(20)}`]);
+    // Nobody but this device can say what it has heard before, and what it reads back may be anything.
+    expect(checkedSettings(answer((c) => (c.earlier = between)))).toEqual({ ...checkedSettings(answer(() => 0)), earlier: undefined });
+    for (const earlier of [null, 'x', 5, [null, 'x', {}, '0xzz']]) expect(read({ ...now, earlier })!.earlier, JSON.stringify(earlier)).toBeUndefined();
+    for (let i = 16; i < 60; i++) now = checkedSettings(answer((c) => (c.forwarderAddress = `0x${i.toString(16).repeat(20)}`)), now);
+    expect(now.earlier).toHaveLength(20);
+  });
+
   it('that BNB Chain is switched off changes nothing else', () => {
-    for (const off of [answer((c) => (c.enabled = false)), answer((c) => Object.assign(c, { enabled: false, tokens: [] })), answer((c) => (c.chain = 'base'))]) expect(checkedSettings(off)).toEqual({ ...known, enabled: false });
+    for (const off of [answer((c) => (c.enabled = false)), answer((c) => Object.assign(c, { enabled: false, tokens: [] })), answer((c) => Object.assign(c, { chain: 'base', chainId: 8453 }))]) expect(checkedSettings(off)).toEqual({ ...known, enabled: false });
     expect(checkedSettings(answer(() => 0), { ...known, enabled: false }).enabled).toBe(true);
+  });
+
+  it('is refused when it is written in another way, for that is no pause and no end of trading', () => {
+    const traders = (made: (names: readonly string[], i: number) => unknown) => answer((c) => c.tokens.forEach((t, i) => Object.assign(t, { swapProviders: made(t.swapProviders, i) })));
+    const objects = (names: readonly string[]) => names.map((name) => ({ name }));
+    const odd = {
+      'the network has another name': answer((c) => (c.chain = 'bnb')),
+      'and another field for its number': answer((c) => (Object.assign(c, { network: c.chain, id: c.chainId }), delete (c as Partial<ChainSettings>).chain, delete (c as Partial<ChainSettings>).chainId)),
+      'nothing says whether it is on': answer((c) => delete (c as Partial<ChainSettings>).enabled),
+      'or in another way': answer((c) => Object.assign(c, { enabled: 'yes' })),
+      'those who trade are no longer names': traders(objects),
+      'and some coins have nobody': traders((names, i) => (i % 2 ? [] : objects(names))),
+      'they stand elsewhere': answer((c) => c.tokens.forEach((t) => delete (t as Partial<TokenInfo>).swapProviders)),
+    };
+    for (const [what, x] of Object.entries(odd)) expect(() => checkedSettings(x), what).toThrow(OddSettings);
+    // Nobody trades anything at the moment: that is said in the usual way. And one coin alone may be written otherwise.
+    expect(tradableTokens(checkedSettings(traders(() => [])))).toEqual([]);
+    const all = tradableTokens(known).length;
+    for (const x of [traders((names, i) => (i === 1 ? objects(names) : names)), traders((names, i) => (i === 1 ? undefined : names))]) expect(tradableTokens(checkedSettings(x))).toHaveLength(all - 1);
   });
 
   it('is refused when it cannot be right', () => {
@@ -153,6 +196,11 @@ describe('coins that this version did not come with', () => {
     for (const x of odd) expect(keptSettings(x), JSON.stringify(x)?.slice(0, 80)).toBeUndefined();
     // The bot does not begin with a chain that was switched off then: it asks at once anyway.
     expect(read({ at: MADE + 1, chain: { ...heard, enabled: false } })).toBeUndefined();
+  });
+
+  it('are of the day on which they were heard, and otherwise of the day on which this version was made', () => {
+    const days = [{ at: MADE + 5, chain: heard }, { at: MADE - 5, chain: heard }, undefined, { at: MADE + 5, chain: null }, { at: 'x', chain: heard }];
+    expect(days.map((x) => listedAt(x) - MADE)).toEqual([5, 0, 0, 0, 0]);
   });
 
   it('are all that counts of a note that is older than this version', () => {

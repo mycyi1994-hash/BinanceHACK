@@ -5,7 +5,7 @@ import type { Mark } from '../../../src/core/crowd';
 import { shortAddress } from '../../../src/core/format';
 import { SHARED, saidOf } from '../../../src/core/shared-words';
 import type { Step } from '../../../src/core/trail';
-import { countFor } from '../balance-now';
+import { whenCounted } from '../balance-now';
 import { now } from '../clock';
 import type { Job, What } from '../job';
 import { askToBeTold, botWatches } from '../link';
@@ -98,7 +98,7 @@ export const receipt = (j: Job): Screen => () => {
   /** How many others there are, if that is known without asking anybody for it. */
   let marks: Mark[] | undefined;
   if (adds && !practice)
-    void countFor(state.wallet!).then((all) => {
+    whenCounted(state.wallet!, page, (all) => {
       marks = all;
       page.fill('stood', standingAfter(came, marks));
     });

@@ -47,6 +47,7 @@ h1, h2, h3, h4 { margin: 0; font-weight: 900; text-wrap: balance; }
 /* Nothing is as large as the claim. What a part further down is called stands about a third smaller. */
 h1 { font-size: clamp(2.2rem, min(10.5cqi, 10svh), 6.2rem); line-height: var(--huge); letter-spacing: -.04em; }
 h2 { font-size: clamp(2rem, 3.7vw, 3.2rem); line-height: var(--huge); letter-spacing: -.04em; }
+h2 > span { display: block; }
 h3 { font-size: 1.2941rem; line-height: var(--head); letter-spacing: -.02em; }
 :root[lang='ko'] h1 { font-size: clamp(2.2rem, min(11.4cqi, 11.4svh), 6.6rem); }
 /* The tails of the line above stay free. Whoever wants to read the word once more points at it. */
@@ -129,7 +130,8 @@ h2 + .lead { margin-top: 22px; }
 /* Each sentence begins on a line of its own: one that ends with the first word of the next reads badly in a text of two lines. */
 .say-it .lead > span { display: inline-block; }
 .say-it .what { margin: 20px 0 4px; font-weight: 700; color: var(--ink); text-wrap: balance; }
-.what button { display: inline-flex; align-items: center; margin: -12px -6px -12px 0; padding: 12px 6px 12px 0; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; white-space: nowrap; }
+/* A line of its own, as high as any other, and as high to press as a finger needs. */
+.say-it .all { display: flex; align-items: center; width: fit-content; max-width: 100%; margin: -10px 0 -12px; padding: 12px 6px 12px 0; font-weight: 700; color: var(--ink); text-align: start; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; }
 .begin { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .say-it .note { flex: 1 1 19rem; max-width: 38em; text-wrap: balance; }
 
@@ -220,6 +222,10 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .msg { align-self: flex-start; width: min(100%, 20.6rem); }
 .m .t i { font-style: normal; color: var(--grey); }
 .m.bot { background: var(--card); border-bottom-left-radius: var(--tail); width: fit-content; max-width: 100%; }
+/* What stands there until the bot speaks. In some older browsers it never will, and nobody but the page itself can say so. */
+.m.late { visibility: hidden; animation: late 0s 12s forwards !important; }
+@keyframes late { to { visibility: visible; } }
+noscript:has(p) ~ .late { display: none; }
 .msg .m.bot:not(:last-child) { width: 100%; border-bottom-right-radius: var(--tail); }
 .m .paper { margin: 8px 0 12px; border-radius: var(--r-press); padding: 10px 14px; font-size: .8235rem; }
 .m .paper .kv { padding: 4px 0; }
@@ -246,7 +252,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .fold > .t { display: block; padding: 0 14px 12px; }
 .keys { display: grid; gap: 4px; margin-top: 4px; }
 .keys > div { display: flex; flex-wrap: wrap; gap: 4px; }
-.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: var(--r-in); background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; line-height: var(--one); transition: transform var(--t-press) var(--quick), opacity var(--t-press); }
+.keys button { flex: 1; min-width: min-content; max-width: 100%; overflow-wrap: break-word; min-height: 44px; padding: 6px 8px; border-radius: var(--r-in); background: var(--panel); font-size: .8235rem; font-weight: 700; text-align: center; text-wrap: balance; line-height: var(--one); transition: transform var(--t-press) var(--quick), opacity var(--t-press); }
 .keys button.go { background: var(--mine); color: var(--on-mine); min-height: 50px; font-size: .9412rem; }
 .keys button.next { background: var(--pill); color: var(--on-pill); }
 .keys button.alarm { background: var(--naked); color: var(--on-naked); }
@@ -258,7 +264,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 @keyframes wait { from { opacity: var(--off); } }
 .aside { align-self: center; max-width: 88%; text-align: center; text-wrap: balance; font-size: .7647rem; color: var(--grey); padding: 6px 0; }
 /* What to do next. It leads through the chat, and is gone as soon as somebody finds their own way. */
-.guide { display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
+.guide { display: flex; align-items: center; gap: 4px; padding: 6px 14px 8px; font-size: .8824rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
 .guide:empty { display: none; }
 .guide a { margin: -13px 0; padding: 13px 0; font-weight: inherit; }
 .chips { display: flex; gap: 8px; overflow-x: auto; scroll-padding-inline: 44px; margin-top: -4px; padding: 6px 12px 8px; scrollbar-width: none; --before: 0px; --after: 0px; -webkit-mask-image: linear-gradient(90deg, transparent, black var(--before) calc(100% - var(--after)), transparent); mask-image: linear-gradient(90deg, transparent, black var(--before) calc(100% - var(--after)), transparent); }
@@ -313,7 +319,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .oops { margin: 0 0 12px; font-weight: 700; color: var(--down); }
 .under { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 48px; color: var(--grey); }
 .under p { max-width: 50em; text-wrap: balance; }
-.linky { display: inline; font-weight: 700; color: var(--ink); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
+.linky { display: inline; font-weight: 700; color: var(--ink); text-align: left; text-wrap: balance; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; }
 .under .linky { flex: none; padding-block: 12px; margin-block: -12px; }
 .whole { white-space: nowrap; }
 .whole svg { margin-left: .22em; vertical-align: -.08em; }
@@ -360,6 +366,7 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .room { visibility: hidden; }
 .verdict { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
 .verdict .level { font-size: 2.1176rem; line-height: var(--head); margin: 2px 0 8px; text-wrap: balance; }
+.level + p { text-wrap: balance; }
 /* It keeps its place at the foot of the card, whatever the text above it takes. */
 .how-well { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
 .how-well small { font-size: .8235rem; font-weight: 700; white-space: nowrap; }
@@ -378,8 +385,12 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 .hide:not(.others) .which, .hide.others .tells > .sub { visibility: hidden; }
 /* How it is today: the same chart that the app has on its first screen. */
 .today { width: min(100%, 540px); margin-top: 32px; padding: 20px 24px; border-radius: var(--r-card); background: var(--card); text-align: start; }
-.today h3 { font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; }
+:is(.today, .worst) h3 { font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
 .today .sums { margin: 16px 0 12px; }
+.today .pace { margin-bottom: 8px; font-weight: 700; text-wrap: balance; }
+/* What the worst answer on the slider's card means, right below that. */
+.worst { margin: 0 0 16px; padding: 20px 24px; border-radius: var(--r-card); background: var(--card); }
+.worst p { margin-top: 8px; color: var(--grey); text-wrap: pretty; }
 
 /* ---------- the four steps ---------- */
 /* On each card the piece of the app that it is about, on the app's own ground. */
@@ -403,11 +414,8 @@ h1 .secret:not(:hover, :active) { animation: under 0s calc(var(--close) + var(--
 /* ---------- who sees and who can do what ---------- */
 /* Where a phone enlarges the letters alone, the table may need a little more than there is. */
 .who { overflow-x: clip; }
-/* What the table cannot say in a few words: these two hold more than others do. */
-.broken { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px 40px; margin: 40px 0 32px; }
-.broken dl { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; }
-.broken dt { margin-bottom: 8px; font-size: 1.1765rem; line-height: var(--head); font-weight: 900; letter-spacing: -.02em; }
-.broken dd { font-size: .9412rem; color: var(--grey); text-wrap: pretty; }
+/* What the table cannot say in a few words stands folded up below it. */
+table + .asked { margin-top: 32px; }
 table { width: 100%; margin-top: 24px; border-collapse: separate; border-spacing: 0; border-radius: var(--r-card); background: var(--card); text-align: left; }
 th, td { padding: 19px 20px; font-weight: 500; vertical-align: baseline; overflow-wrap: break-word; text-wrap: balance; }
 tr > :first-child { padding-left: 26px; }
@@ -455,7 +463,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 .notes.draw li:first-child { animation: arrives var(--t-travel) .35s var(--comes) both; }
 @keyframes arrives { from { opacity: 0; transform: scale(.86); } }
 .who-says { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; font-size: .7647rem; font-weight: 700; color: color-mix(in srgb, currentColor 70%, transparent); margin-bottom: 4px; }
-.who-says time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.who-says time { margin-left: auto; font-variant-numeric: tabular-nums; text-wrap: balance; }
 /* ---------- limits and questions ---------- */
 /* Red once more is what lies open. Here it is what stays open even with this bot. */
 .limits { background: var(--naked); color: var(--on-naked); }
@@ -471,16 +479,22 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 .questions .split > :first-child { position: sticky; top: 96px; align-self: start; }
 .questions .disc { --s: 132px; margin-top: 34px; rotate: -10deg; }
 .questions .disc > i { font: 900 76px/1 'Nata Sans', sans-serif; }
+/* What the questions below it are about. */
+.questions h3 { margin: 44px 0 12px; font-size: .9412rem; line-height: var(--one); font-weight: 700; letter-spacing: 0; color: var(--grey); }
+.questions h3:first-child { margin-top: 0; }
 /* A question, and its answer below it as soon as somebody wants it. */
 .asked { border-top: 1px solid var(--panel-2); }
-.who .asked { border-bottom: 1px solid var(--panel-2); }
-.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; padding-block: 14px; border-block: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
-.else + .else { border-top: 0; }
+.who .asked:last-child { border-bottom: 1px solid var(--panel-2); }
+.else { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 64px; padding-block: 14px; border-top: 1px solid var(--panel-2); font-size: 1.1176rem; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
 .asked summary { display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 64px; padding: 14px 0; font-size: 1.1176rem; line-height: var(--one); font-weight: 700; letter-spacing: -.02em; cursor: pointer; list-style: none; }
 .asked summary::-webkit-details-marker { display: none; }
+:is(.asked summary, .else) { text-wrap: balance; }
 .asked summary svg { transition: transform var(--t-change) var(--quick); }
 .asked[open] summary svg { transform: rotate(45deg); }
 .asked p { color: var(--grey); padding: 0 52px 22px 0; max-width: 42em; text-wrap: pretty; }
+.asked dl { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; padding: 4px 0 24px; }
+.asked dt { margin-bottom: 8px; font-weight: 700; }
+.asked dd { color: var(--grey); text-wrap: pretty; }
 .questions p a { font-weight: 700; color: var(--ink); }
 
 /* ---------- the end ---------- */
@@ -520,6 +534,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
 @media (max-height: 43.75em) { @container page (width > 56.5em) {
   h1 { font-size: clamp(2rem, min(10.5cqi, 9.1svh), 6.2rem); }
   .say-it { padding-top: 1.8svh; }
+  .say-it .what { margin-top: 8px; }
   .slot { padding: 6px 0 14px; }
   .chat-top { padding-block: 5px; }
   #ask { padding-bottom: 8px; }
@@ -560,7 +575,6 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .limits dl { grid-template-columns: 1fr 1fr; }
   .limits dl div:nth-child(n) { grid-column: auto; }
   .limits dl div:last-child { grid-column: 1 / -1; min-height: 0; }
-  .broken { grid-template-columns: minmax(0, 1fr); }
 }
 @container page (width <= 56.5em) {
   #page > * { --edge: max(24px, var(--camera)); }
@@ -618,6 +632,7 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   #crowdeyes { margin-top: 28px; }
   .crowd-dots { width: min(100%, 360px); }
   .hide .panel { order: 2; margin-top: 18px; }
+  .hide .worst { order: 2; }
   .hide .today { order: 3; width: 100%; margin-top: 0; }
   .hide .ask-it > .small { order: 4; margin-top: 16px; }
   .fine { flex-direction: column; align-items: start; }
@@ -641,11 +656,17 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .ways .pill { flex: 1; padding-inline: 10px; gap: 4px; }
   .coins { display: none; }
   /* The window of a phone's browser ends at about 660 pixels. The ways in stand above that line, and what has to be read below it. */
-  .say-it { display: flex; flex-direction: column; }
+  .say-it { display: flex; flex-direction: column; padding-top: 8px; }
   .begin { display: contents; }
-  .say-it .sametrade { margin-bottom: 18px; }
+  .say-it .sametrade { gap: 8px; margin-block: 16px; }
+  .sametrade .kv { padding: 3px 0; }
+  .say-it .pill { min-height: 52px; }
   .say-it .lead { order: 1; margin: 20px 0 12px; font-size: 1.0588rem; }
   .say-it .lead > span { display: inline; }
+  /* In Korean the second sentence just fits on a line, and three are all there is room for. */
+  :root[lang='ko'] .say-it .what > span { display: inline-block; }
+  /* A finger that comes from above must not hit the line before it. */
+  .say-it .all { position: relative; margin-top: -6px; font-size: .8824rem; }
   .say-it .what { order: 0; margin: 12px 0 0; }
   .say-it .note { order: 2; flex: none; }
   /* The part they lead to first is right below. */
@@ -659,9 +680,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .answer .paper { padding: 8px 18px; font-size: .9412rem; }
   .answer .kv small { display: block; margin: 0; }
   .answer .open { white-space: normal; }
-  .panel, .today { padding: 18px 16px 20px; }
+  .panel, .today, .worst { padding: 18px 16px 20px; }
   .verdict .level { font-size: min(1.6471rem, 11vw); }
-  .cases dl, .broken dl { grid-template-columns: 1fr; gap: 16px; }
+  .cases dl, .asked dl { grid-template-columns: 1fr; gap: 16px; }
   /* A sheet from below, as in the app. */
   .shelf { padding: 0 20px calc(28px + var(--bottom)); }
   .shelf-top { margin: 0 -20px; padding: 16px 12px 8px 20px; }
@@ -683,6 +704,9 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .name { gap: 8px; font-size: 1.2667em; }
   .name svg { width: 30px; height: 30px; }
   .lang { padding: 0 8px; }
+  /* What it is on three lines, and the two names over the record on one: so the ways in are still in the window. */
+  .say-it .what { font-size: 1rem; }
+  .sametrade .cap { font-size: .7059rem; }
   .in-top { flex-direction: column; align-items: stretch; gap: 8px; }
   .keys button { padding-inline: 2px; font-size: .7647rem; letter-spacing: -.03em; }
   h2 { font-size: 1.7rem; }
@@ -720,9 +744,8 @@ td .mine { margin-left: -.4em; padding: .1em .4em; border-radius: var(--r-word);
   .chips { scroll-padding-inline: 12px; }
   .chips.before { --before: 12px; }
   .chips.after { --after: 12px; }
-  .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; line-height: var(--one); }
+  .chips button { max-width: 74vw; padding-block: 6px; white-space: normal; text-align: left; text-wrap: balance; line-height: var(--one); }
   .row { grid-template-columns: repeat(auto-fill, minmax(min(5.5rem, 50%), 1fr)); }
-  .what button { white-space: normal; }
   tbody th { font-size: min(1.1765rem, 10vw); }
   tr > :last-child:not(:first-child) { display: none; }
   tr > :first-child .spend { display: block; font-size: .9412rem; line-height: var(--read); font-weight: 500; letter-spacing: 0; color: var(--ink); }

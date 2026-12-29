@@ -126,7 +126,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* ---------- buttons and switches ---------- */
 /* Black is the next step. Lime is kept for the one button that moves money. */
-.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: var(--r-press); font-size: 1rem; line-height: var(--one); font-weight: 700; text-align: center; background: var(--pill); color: var(--on-pill); transition: transform var(--t-press) var(--quick), background var(--t-press) var(--quick), opacity var(--t-press); }
+.pill { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 56px; padding: 10px 20px; border-radius: var(--r-press); font-size: 1rem; line-height: var(--one); font-weight: 700; text-align: center; text-wrap: balance; background: var(--pill); color: var(--on-pill); transition: transform var(--t-press) var(--quick), background var(--t-press) var(--quick), opacity var(--t-press); }
 .pill:active:not(:disabled) { transform: scale(.975); opacity: var(--pointed); }
 .pill:disabled { background: var(--panel); color: var(--faint); }
 .pill.go { background: var(--mine); color: var(--on-mine); }
@@ -141,7 +141,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 
 /* The whole height can be pressed; the thumb that slides inside is drawn smaller. */
 .seg { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: var(--r-full); }
-.seg button { position: relative; border-radius: var(--r-full); min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; transition: color var(--t-change); }
+.seg button { position: relative; border-radius: var(--r-full); min-height: 44px; padding: 4px 18px; font-weight: 700; font-size: .8824rem; line-height: var(--one); color: var(--grey); text-align: center; text-wrap: balance; transition: color var(--t-change); }
 .seg button[aria-pressed='true'] { color: var(--ink); }
 .seg::before { content: ''; position: absolute; inset: 4px 50% 4px 4px; border-radius: var(--r-full); background: var(--card); transition: transform var(--t-change) var(--comes), background var(--t-change); }
 .seg[data-at='1']::before { transform: translateX(100%); }
@@ -163,7 +163,7 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 /* ---------- black glass: what others see ---------- */
 /* A page of the public record. The rim is a border, so that nothing has to be cut out of anything. */
 .paper { position: relative; border: 2px solid transparent; border-radius: var(--r-card); padding: 14px 16px 12px; font-size: .9412rem; color: var(--on-glass); background: var(--glass) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
-.paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: var(--read); font-weight: 700; color: var(--on-glass-soft); padding-bottom: 8px; }
+.paper .cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: .7647rem; line-height: var(--read); font-weight: 700; text-wrap: balance; color: var(--on-glass-soft); padding-bottom: 8px; }
 .cap > [data-twin] { display: grid; }
 .cap > [data-twin]::after { content: attr(data-twin); height: 0; visibility: hidden; }
 .paper .kv { padding: 5px 0; }
@@ -200,9 +200,9 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .twice .apart::before { content: ''; position: absolute; inset: -4px 0 -2px; }
 .twice .apart > :first-child { display: grid; font-weight: 500; color: var(--on-glass-soft); }
 /* Two names for one line. Only the one that is right now is read out, too, and only that one takes room from the value next to it. */
-.twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity var(--t-change), visibility var(--t-change); }
+.twice .apart > :first-child > * { grid-area: 1 / 1; transition: opacity var(--t-press) var(--t-press), visibility var(--t-press) var(--t-press); }
 .twice[data-at='0'] > :first-child .apart > :first-child > :last-child, .twice[data-at='1'] > :last-child .apart > :first-child > :last-child,
-.twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { position: absolute; opacity: 0; visibility: hidden; }
+.twice[data-at='0'] > :last-child .apart > :first-child > :first-child, .twice[data-at='1'] > :first-child .apart > :first-child > :first-child { position: absolute; opacity: 0; visibility: hidden; transition-delay: 0s; }
 .twice .naked .apart > :first-child { color: var(--on-naked); font-weight: 700; }
 .twice .naked .apart .open { padding: .17em .45em .03em; background: var(--on-naked); color: var(--naked); }
 /* From 360 on there is room for the longest name beside the widest address. */
@@ -246,6 +246,8 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 @property --full { syntax: '<number>'; inherits: true; initial-value: 0; }
 /* No coin, only a sign on a quiet ground. */
 .disc.flat { border: 0; background: var(--panel); color: var(--ink); box-shadow: none; }
+/* The place of a coin that is still on its way: it shimmers like the lines beside it. */
+.disc.wait { height: var(--s); border: 0; border-radius: 50%; background: var(--shimmer); box-shadow: none; }
 
 /* ---------- how well hidden ---------- */
 .meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 12px 0; }
@@ -260,13 +262,16 @@ svg.i { width: calc(var(--i, 24) * var(--sign) / 17); height: calc(var(--i, 24) 
 .sums > span { font-size: min(1em, calc((100cqi / var(--of) - 8px) / 2.4)); }
 .sums i { --rest: color-mix(in srgb, var(--ink) 15%, transparent); position: relative; display: block; height: 32px; margin-bottom: 4px; border-radius: var(--r-word); background: linear-gradient(0deg, var(--some) calc(max(3px, var(--part, 0%)) - 2px), var(--mid) 0 max(3px, var(--part, 0%)), var(--rest) 0); }
 .sums [data-level='easy'] i { background: linear-gradient(0deg, var(--down) max(3px, var(--part, 0%)), var(--rest) 0); }
+.sums [data-level='unknown'] i { background: var(--rest); }
+/* Where the columns have no numbers above them, the dash of the one that is not known stands in it. */
+.sums:not(.large) [data-level='unknown'] i::before { content: '–'; position: absolute; inset: 0; display: grid; place-content: center; }
 .sums [data-level='hard'] i { border: 1.5px solid transparent; background: var(--veil); }
 /* On a dark ground it has to be lighter than what is empty, or the empty ones would look fuller. */
 :root[data-theme='dark'] .sums i { --rest: color-mix(in srgb, var(--ink) 10%, transparent); }
 :root[data-theme='dark'] .sums [data-level='hard'] i { background: var(--struck) padding-box, conic-gradient(var(--turned), var(--light)) border-box; }
 .sums.large i { height: 80px; margin-top: 4px; border-radius: var(--r-in); }
 .sums b { display: block; font-size: 1.23em; line-height: var(--one); color: var(--ink); }
-.level { font-size: calc(22px + .8 * var(--more)); line-height: var(--one); font-weight: 900; letter-spacing: -.02em; }
+.level { font-size: calc(22px + .8 * var(--more)); line-height: var(--one); font-weight: 900; letter-spacing: -.02em; text-wrap: balance; }
 .level[data-level='easy'] { color: var(--down); } .level[data-level='possible'] { color: var(--mid); } .level[data-level='hard'] { color: var(--up); }
 
 /* Where a value is still on its way. */

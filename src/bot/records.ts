@@ -116,7 +116,6 @@ export interface Unsaid {
   reply: Reply;
 }
 
-/** For the real account: cash and holdings as the bot last saw them on the chain. */
 /** A coin that AnomaPay does not trade and that somebody wants to hear of once it does. See wanted.ts. */
 export interface Wanted {
   /** Short, because it travels in a button. */
@@ -127,6 +126,7 @@ export interface Wanted {
   known?: readonly string[];
 }
 
+/** For the real account: cash and holdings as the bot last saw them on the chain. */
 export interface UserData extends MoneyData {
   id: number;
   account?: Account;
@@ -155,9 +155,9 @@ export interface UserData extends MoneyData {
   waitLonger?: true;
   /** The order that they put off until then. */
   putOff?: Later & { symbol: string };
-  /** When their phone last had the app open. And whether they have been asked since then to open it, because their browser may forget the key. */
-  visitedAt?: number;
-  visitAsked?: true;
+  /** When they last tapped something in the app, where the browser may delete the key of whoever does not for a week. And whether they have been reminded since then. */
+  tappedAt?: number;
+  tapAsked?: true;
   /** The button next to the message box, once this chat has one of its own: its language, and the address that it opens. */
   buttonLang?: Lang;
   buttonUrl?: string;
@@ -209,7 +209,7 @@ export interface Change extends Pick<Data, 'counts' | 'settings' | 'savedAt'> {
 }
 
 /** What a record holds of a hidden account: the addresses, the keys, and all that was read or heard of it. */
-const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitSum: undefined, waitLonger: undefined, putOff: undefined, visitedAt: undefined, visitAsked: undefined, unsaid: undefined } satisfies Partial<UserData>;
+const NO_ACCOUNT = { account: undefined, cash: 0, trail: undefined, syncedAt: undefined, extent: undefined, waitingTold: undefined, going: undefined, waitForCrowd: undefined, waitSum: undefined, waitLonger: undefined, putOff: undefined, tappedAt: undefined, tapAsked: undefined, unsaid: undefined } satisfies Partial<UserData>;
 
 /** Orders kept per person. */
 const KEPT_ORDERS = 50;

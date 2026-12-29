@@ -13,7 +13,7 @@ import { TooManyPieces } from '../../src/core/pieces';
 import { FeeRose, FeeUnsettled } from '../../src/core/request';
 import type { What } from './job';
 import { log } from './log';
-import { PHONE, type PhoneWords } from './texts';
+import { type PhoneWords, wordsIn } from './texts';
 
 type Simple = Exclude<{ [K in keyof PhoneWords['trouble']]: PhoneWords['trouble'][K] extends string ? K : never }[keyof PhoneWords['trouble']], 'failed' | 'failedPrice' | 'failedDeposit' | 'newContracts'>;
 
@@ -54,12 +54,15 @@ const tooShort = (e: unknown): boolean => e instanceof ApiError && /QUOTE_EXPIRE
 /** A trade whose price no longer held when AnomaPay got to it, or would not have held for long enough. A new price is then all it needs. */
 export const priceGone = (e: unknown): boolean => tooShort(e) || (ranOut(e) && !['add', 'send'].includes(stepOf(e) ?? ''));
 
+/** A phone knows best itself whether it has a line. As long as it thinks so, "check your internet" would send its person looking in the wrong place. */
+export const isOffline = (): boolean => globalThis.navigator?.onLine === false;
+
 /** An error of this kind anywhere in the row of errors that led to this one. */
 const within = (e: BaseError, kind: new (...a: never[]) => Error) => e.walk((x) => x instanceof kind) !== null;
 
 /** Any failure as one sentence (HTML). */
 export function explain(e: unknown, lang: Lang): string {
-  const { trouble: t, pending } = PHONE[lang];
+  const { trouble: t, pending } = wordsIn(lang);
   if (e instanceof Trouble) {
     const p = e.problem;
     switch (p.code) {
@@ -85,8 +88,8 @@ export function explain(e: unknown, lang: Lang): string {
   if (e instanceof NoAnswer) return t.slow;
   if (e instanceof BaseError) return within(e, InsufficientFundsError) ? t.noGas : t.chain;
   const message = e instanceof Error ? e.message : String(e);
-  // Every browser has its own words for "the question did not get through".
-  if (/Failed to fetch|NetworkError|Load failed|network connection was lost|fetch failed/i.test(message)) return t.offline;
+  // Every browser has its own words for "the question did not get through". A gateway that answers in the server's place looks the same to it. Only AnomaPay's servers are asked in a way that ends here.
+  if (/Failed to fetch|NetworkError|Load failed|network connection was lost|fetch failed/i.test(message)) return isOffline() ? t.offline : t.unreached;
   if (/^Not a plain number/.test(message)) return t.number;
   return t.other;
 }
@@ -99,7 +102,7 @@ const unsettling = (e: unknown): boolean => e instanceof PendingError || isTroub
  * explanation says so itself: nothing, both after a step that failed and after a `look` that did.
  */
 export function reassure(e: unknown, lang: Lang, after: 'step' | 'look', practice: boolean): string {
-  const { there, money } = PHONE[lang].failed;
+  const { there, money } = wordsIn(lang).failed;
   const why = explain(e, lang);
   // Pretend money needs no such word.
   return practice || unsettling(e) || [money.sent, ...there].some((x) => why.includes(x)) ? why : `${money[after]} ${why}`;
@@ -107,7 +110,7 @@ export function reassure(e: unknown, lang: Lang, after: 'step' | 'look', practic
 
 /** The same in two parts, for the screen that tells of a failed step: what has become of the money, as far as there is something to say, and why it failed. */
 export function aftermath(e: unknown, lang: Lang, practice: boolean): { money: string; why: string } {
-  const { safe, there } = PHONE[lang].failed;
+  const { safe, there } = wordsIn(lang).failed;
   const why = explain(e, lang);
   if (practice || unsettling(e)) return { money: '', why };
   const sentences = why.replace(/\.\s+/g, '.\n').split('\n');

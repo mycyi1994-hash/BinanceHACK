@@ -1,7 +1,7 @@
 // The words on the screens: both languages say something everywhere, and every letter can be drawn.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { PHONE } from '../miniapp/src/texts';
+import { describe, expect, it, vi } from 'vitest';
+import { PHONE, onDevice } from '../miniapp/src/texts';
 import { type Problem, Trouble, aftermath, explain, priceGone, reassure } from '../miniapp/src/trouble';
 import { message } from '../site/src/message';
 import { SITE } from '../site/src/texts';
@@ -40,6 +40,33 @@ describe('texts', () => {
   it('no Korean text has a word for buying that says something else', () => {
     const said = [PHONE.ko, SITE.ko, WORDS.ko, SHARED.ko].flatMap((words) => flat(words));
     expect(said.filter(([, text]) => /사기(?! 전에)|승인하셔야 [삽팝]니다/.test(text))).toEqual([]);
+  });
+
+  it.each([['en', /phone/i], ['ko', /폰/]] as const)('at a computer nothing in the app is called a phone, but for the phones that are ones (%s)', (lang, phone) => {
+    const [usual, there] = [flat(PHONE[lang]), flat(onDevice(lang))];
+    expect(there.map(([p]) => p)).toEqual(usual.map(([p]) => p));
+    expect(usual.filter(([, text]) => phone.test(text)).length).toBeGreaterThan(40);
+    // Beside the app stands how to open it on a phone, and Telegram's app is on one, too.
+    expect(there.filter(([p, text]) => phone.test(text) && !p.startsWith('desk.')).map(([p]) => p)).toEqual(['trouble.noStorageHere']);
+    expect(there.find(([p]) => p === 'trouble.noStorageHere')).toEqual(usual.find(([p]) => p === 'trouble.noStorageHere'));
+    // A Korean particle goes by how the word before it ends. And in a longer word, as that for an iPhone, it would be no device.
+    expect(there.filter(([, text]) => /기기(?:은|이|을|과|이나|이거나|으로)(?![가-힣])/.test(text))).toEqual([]);
+    expect(usual.filter(([, text]) => /[가-힣]폰/.test(text))).toEqual([]);
+  });
+
+  it('a device is what the app says in a wide window, and nowhere else', async () => {
+    const say = async (wide?: boolean) => {
+      vi.resetModules();
+      vi.stubGlobal('matchMedia', wide === undefined ? undefined : (query: string) => ({ matches: wide && query === '(min-width: 700px) and (min-height: 640px)' }));
+      const [{ wordsIn }, { Trouble: Again, explain: said }] = [await import('../miniapp/src/texts'), await import('../miniapp/src/trouble')];
+      return [wordsIn('ko').lock.offerSub, wordsIn('en').known.mine, wordsIn('ko').order.noAccountSub, wordsIn('en').known.chooseWhose('phone', 'X'), said(new Again({ code: 'notLocked' }), 'en')];
+    };
+    const [phone, computer] = [
+      ['앱을 열 때마다 폰이 지문이나 얼굴, 폰 비밀번호로 확인합니다. 잠그지 않으면 이 폰을 든 사람은 누구나 돈을 보고 쓸 수 있습니다.', 'On this phone', '주문은 계좌 열쇠가 있는 곳에서만 승인할 수 있습니다. 다른 폰이거나, 이 폰의 다른 브라우저일 수 있습니다.', 'If you choose “X”, the Telegram account <b>phone</b> sees it. If that is not yours, do not choose it.', 'Your phone did not confirm that it is you, so nothing was locked. Nothing has changed.'],
+      ['앱을 열 때마다 기기가 지문이나 얼굴, 기기 비밀번호로 확인합니다. 잠그지 않으면 이 기기를 든 사람은 누구나 돈을 보고 쓸 수 있습니다.', 'On this device', '주문은 계좌 열쇠가 있는 곳에서만 승인할 수 있습니다. 다른 기기거나, 이 기기의 다른 브라우저일 수 있습니다.', 'If you choose “X”, the Telegram account <b>phone</b> sees it. If that is not yours, do not choose it.', 'Your device did not confirm that it is you, so nothing was locked. Nothing has changed.'],
+    ];
+    expect([await say(), await say(false), await say(true)]).toEqual([phone, phone, computer]);
+    vi.unstubAllGlobals();
   });
 
   it('the verdict right before a yes says who could tell, in both languages', () => {

@@ -13,7 +13,7 @@ import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import { PRACTICE_FEE, newBook, practiceSend, practiceTrade } from '../src/core/practice.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { DEFAULT_RULES, RULE_CHOICES, type Rules, applyFill, isRule, limitBroken, lineHits } from '../src/core/rules.js';
-import { remember } from '../src/core/trail.js';
+import { KEEP, type Step, remember } from '../src/core/trail.js';
 import { counter } from './counted.js';
 import { signInitData, signLogin } from './telegram-signs.js';
 import { told } from './told.js';
@@ -447,10 +447,9 @@ describe('trying it with pretend money', () => {
     expect(half.trail!.at(-1)!.open).toBe(true);
     expect(() => practiceSend(book, 'USDT', 1000, true, 4)).toThrow('not-enough');
     // The list of steps does not grow without end.
-    let trail = book.trail;
-    for (let i = 0; i < 80; i++) trail = remember(trail, { kind: 'in', at: 100 + i });
-    expect(trail).toHaveLength(30);
-    expect(trail!.at(-1)!.at).toBe(179);
+    const trail = remember(book.trail, ...Array.from({ length: KEEP + 80 }, (_, i): Step => ({ kind: 'out', at: 100 + i })));
+    // Of what is older only the money stays that came in last, and the purchase of a coin that nothing has brought since.
+    expect([trail.length, ...trail.slice(0, 3).map((s) => s.at), trail.at(-1)!.at]).toEqual([KEEP + 2, 1, 2, 180, KEEP + 179]);
   });
 });
 
@@ -703,10 +702,10 @@ describe('the stranger’s view', () => {
     expect([first[0].edit, first[0].card === early[0].card, first[0].buttons!.flat().map((b) => b.text)]).toEqual([true, true, ['Approve', 'Cancel']]);
     expect(said(first)).toMatch(/10 others have put in as much<\/b>, in practice only\.\n\n[^]*Buy Pepe[^]*\n\n👁️ If this were real money, and 10 others had put in as much since: <b>Hard to link to you\.<\/b>$/);
     // Of more than these others have put in it says nothing better than what was counted on the chain.
-    expect(await eye()).toMatch(/<b>Up to 50 USDT, a trade now would be hard to link to you\.<\/b>\nUp to 100 USDT, it could be narrowed down to a few people\. Since your deposit, others have put in 50 USDT or more \d+ times\. In practice they come at a press\. 100 USDT is about as much as you put in, and that is a hint of its own\.\n<i>This is a rule of thumb and can be wrong\.<\/i>/);
+    expect(await eye()).toMatch(/<b>Up to 50 USDT, a trade now would be hard to link to you\.<\/b>\nUp to 100 USDT, it could be narrowed down to a few people\. Since your deposit, \d+ others have put in 50 USDT or more\. In practice they come at a press\. 100 USDT is about as much as you put in, and that is a hint of its own\.\n<i>This is a rule of thumb and can be wrong\.<\/i>/);
     await press(first, 'Approve');
     // The answer first, then what stands in the record, the newest on top.
-    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, other users put in this much \d+ times\.[^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
+    expect(await eye()).toMatch(/^[^]*<b>Going by time and amount, your last trade is hard to link to you\.<\/b>\nIn between, \d+ other users put in this much\.[^]*<\/tg-time> {2}10 USDT → 1,06\d,\d\d\d PEPE\n• [^\n]*an address put in 100 USDT\n/);
 
     // What is added later counts from then on.
     await engine.onButton(1, 'practice:top');
@@ -720,7 +719,7 @@ describe('the stranger’s view', () => {
     tick(42 * 60_000);
     await press(await engine.onText(1, 'buy 10 pepe'), 'Approve');
     // Three times by others. The pretend trade in between is none: practice moves nothing on the chain.
-    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, other users put in this much only 3 times.');
+    expect(await eye()).toContain('<b>A stranger could narrow your last trade down to a few people.</b>\nIn between, only 3 other users put in this much.');
     expect(await eye()).toContain('To hide better');
   });
 
@@ -752,16 +751,16 @@ describe('the stranger’s view', () => {
     tick(3 * 86_400_000);
     await press(await engine.onText(1, '페페 10달러 사'), '승인');
     const r = said(await engine.onText(1, '남이 보는 것'));
-    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자가 이만큼 넣은 일이 36번 있었습니다. 그중 누구일 수도 있습니다.\n<i>어림짐작한 것이라');
+    expect(r).toContain('<b>마지막 거래는 시각과 금액만으로는 누가 했는지 알기 어렵습니다.</b>\n그사이 다른 이용자 36명이 이만큼 넣었습니다. 그중 누구일 수도 있습니다.\n<i>어림짐작한 것이라');
     expect(r).not.toContain('더 잘 숨으려면');
 
     for (const crowd of [undefined, { marks: undefined }]) {
       const broken = setup({ crowd });
       await broken.practising();
       broken.tick(3 * 86_400_000);
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A trade now might be linked to you.</b>\nHow often others have put in this much since the money went in is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A trade now might be linked to you.</b>\nHow many others have put in this much since the money went in is not known right now.\n<i>This is a rule of thumb and can be wrong.</i>');
       await broken.press(await broken.engine.onText(1, 'buy 10 pepe'), 'Approve');
-      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger might be able to link your last trade to you.</b>\nHow often others put in this much in between is not known right now.');
+      expect(said(await broken.engine.onText(1, 'stranger'))).toContain('<b>A stranger might be able to link your last trade to you.</b>\nHow many others put in this much in between is not known right now.');
     }
   });
 
@@ -847,7 +846,7 @@ describe('looking after the bot', () => {
     const said = [...code.matchAll(/(?:\breport|\blasting|onTrouble(?:\?\.)?|\btrouble|return say|\binsist|pulse\.every)\((?:[\dA-Z_ *]+, )?'((?:[^'\\]|\\.)+)'/g)].map((m) => m[1].replace(/\\'/g, "'"));
     expect(said.length).toBeGreaterThan(25);
     const ends = [...code.matchAll(/(?:(?:\blasting|\bover)\([^\n]*, '([A-Z][^']+)'\)|\binsist\('[^']+', '([^']+)')/g)].map((m) => m[1] ?? m[2]);
-    expect(ends).toHaveLength(9);
+    expect(ends).toHaveLength(10);
     for (const what of [...said, 'No answer from the public nodes of BNB Chain for ten minutes', 'There are answers again from Telegram', 'No price for PEPE, FLOKI for ten minutes', ...ends]) {
       const words = inKorean(what, '');
       expect(words, what).toMatch(/^[^\n]*[가-힣]/);

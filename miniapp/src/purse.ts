@@ -4,6 +4,7 @@ import type { AppResource } from '@anomaorg/anoma-app-sdk';
 import type { SwapQuote } from '../../src/core/anomapay';
 import type { Trace } from '../../src/core/balance';
 import type { ChainSettings, Leg, TokenInfo } from '../../src/core/config';
+import type { Market } from '../../src/core/market';
 import type { Guests, Step } from '../../src/core/trail';
 import type { Destination } from '../../src/core/transfer';
 
@@ -107,6 +108,8 @@ export interface Done {
 
 export interface Purse {
   readonly practice: boolean;
+  /** What coins cost, where this money has prices of its own. Real money has none. */
+  market?(symbols: string[]): Promise<Record<string, Market>>;
   /** The settings that `chain` will most likely come back with. Nobody has to wait for these. */
   readonly likely?: ChainSettings;
   chain(): Promise<ChainSettings>;

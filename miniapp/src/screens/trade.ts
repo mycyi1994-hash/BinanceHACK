@@ -6,7 +6,7 @@ import { lastTrade } from '../../../src/core/trail';
 import { Amount, type Entry, attachEntry, entryHtml, notYet, sharesOf, sumsOf, wantedOf } from '../amount';
 import { type Look, countFor, marketOf } from '../balance-now';
 import { isTraded } from '../holdings';
-import { isWanted, tellsOfCoins, wantCoin } from '../link';
+import { isListNew, isWanted, tellsOfCoins, wantCoin } from '../link';
 import { type Page, type Screen, go, needsArrow, sheet, show } from '../nav';
 import { purse, state, t } from '../state';
 import { buzz } from '../telegram';
@@ -79,7 +79,9 @@ export function trade(first: Side, wanted?: string): Screen {
     const have = bal.bySymbol.get(giving.symbol) ?? 0n;
     const c = coin(symbol, token);
     /** What one of it costs. `null`: nobody says so right now. */
-    let costs: number | null | undefined = usable.holdings.find((h) => h.symbol === symbol)?.price;
+    const known = usable.holdings.find((h) => h.symbol === symbol);
+    let costs: number | null | undefined = known?.price;
+    let made = known?.example;
     const buying = side === 'buy';
     const entry: Entry = {
       amount: typed,
@@ -108,7 +110,7 @@ export function trade(first: Side, wanted?: string): Screen {
     // A coin that is not held cannot be sold: then the other side starts with one that is.
     attach(page, side === 'sell' || mine.some((h) => h.symbol === symbol) ? symbol : undefined);
     const changed = attachEntry(page, entry);
-    const priced = () => page.fill('rate', costs === undefined ? wait(7) : costs === null ? t().coin.noPrice : `1 ${label(c)} = $${price(costs)}`);
+    const priced = () => page.fill('rate', costs === undefined ? wait(7) : costs === null ? t().coin.noPrice : `${made ? t().coin.example : `1 ${label(c)} =`} $${price(costs)}`);
     priced();
     page.on('pick', () =>
       picker(l, side, symbol, (next) => {
@@ -123,6 +125,7 @@ export function trade(first: Side, wanted?: string): Screen {
     if (!costs) {
       void marketOf(chain, [symbol]).then((m) => {
         costs = m[symbol]?.price ?? null;
+        made = m[symbol]?.example;
         if (!page.live) return;
         priced();
         changed();
@@ -160,7 +163,8 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     // Until the prices are there a place is kept for them; what then has none says so.
     if (!prices) return wait(4);
     const m = prices[c.symbol];
-    if (!m) return `<span class="sub">${t().coin.noPrice}</span>`;
+    if (!m) return `<span class="sub">${t().coin.priceless}</span>`;
+    if (m.example) return `${firm(`$${price(m.price)}`)}<span class="sub">${t().coin.example}</span>`;
     return `${firm(`$${price(m.price)}`)}<span class="sub ${(m.day ?? 0) < 0 ? 'down' : 'up'}">${m.day === undefined ? '' : percent(m.day)}</span>`;
   };
   const row = (c: Coin): string => choice(c, c.symbol === now, esc(c.shelf === 'stock' ? c.symbol : c.name), figures(c));
@@ -195,7 +199,8 @@ export function picker(l: Look, side: Side, now: string, choose: (symbol: string
     const coming = tells && !cash ? comingAs(query) : undefined;
     const name = coming && esc(isContract(coming) ? shortAddress(coming) : coming);
     const asked = !!coming && isWanted(coming);
-    const [head, sub] = cash ? w.isCash : asked ? w.wanted(name!) : [contract ? w.noneAt : w.none, !buying ? w.noneMine : tells && !coming ? w.byTicker : w.noneSub];
+    const isNew = isListNew();
+    const [head, sub] = cash ? w.isCash : asked ? w.wanted(name!) : [!contract ? w.none : isNew ? w.noneAt : w.noneOld, !buying ? w.noneMine : tells && !coming ? w.byTicker : isNew ? w.noneSub : `${w.noneSub} ${w.lately}`];
     const ways = [name && !asked ? `<button class="pill soft" data-do="want" data-with="${esc(coming!)}">${w.want(name)}</button>` : '', `<button class="pill ${name && !asked ? 'bare' : 'soft'}" data-do="clear">${w.clearSearch}</button>`];
     page.fill('shelves', html || `<div class="nothing"><b>${asked ? icon('check', 18, true) : ''}<span>${head}</span></b><p class="sub">${sentences(sub)}</p>${ways.join('')}</div>`);
     page.fill('count', !query ? '' : html ? w.found(found.reduce((n, s) => n + s.list.length, 0)) : w.none);

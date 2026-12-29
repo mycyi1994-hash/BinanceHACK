@@ -8,8 +8,11 @@ import { caption, cards, whatIsThere } from '../site/src/look';
 import { message } from '../site/src/message';
 import { FALL, fallText, fewOthers, hiding, page, today } from '../site/src/page';
 import { SITE } from '../site/src/texts';
+import type { Mark } from '../src/core/crowd';
 import { shortAddress } from '../src/core/format';
+import { textOf } from '../src/core/html';
 import { SHARED } from '../src/core/shared-words';
+import { withNames } from './counted';
 
 const JOINED = '\u2060';
 const LOOSE = /[”’)%]\p{Script=Hangul}/u;
@@ -142,6 +145,16 @@ describe('for the iPhones that end a line after every punctuation mark', () => {
 });
 
 describe('on the web page', () => {
+  it('the numbers of that one day stay, and are called so, until it is known who has put the money in since', () => {
+    const now = Date.UTC(2027, 0, 9, 12);
+    /** Every day somebody puts in 3 USDT. */
+    const untold = Array.from({ length: 36 * 24 }, (_, i): Mark => ({ at: now - i * 3_600_000, total: 12_000 - i, there: { USDT: 2_000 - 3 * Math.floor((i + 6) / 24) } })).reverse();
+    const [then, nobody, all] = [undefined, untold, withNames(untold)].map((marks) => [today('en', marks), fewOthers('en', marks)].map((html) => textOf(html).replace(/\s/g, ' ')));
+    expect(nobody).toEqual(then);
+    expect(then).toEqual([expect.stringMatching(/^On BNB Chain in December 2026\s*28\s*\$1/), expect.stringMatching(/up to December 28, 2026, 28 people/)]);
+    expect(all).toEqual([expect.stringMatching(/^On BNB Chain right now\s*28\s*\$1\s*28\s*\$2\s*0\s*\$5/), expect.stringMatching(/^In the last 4 weeks 28 people put in 1 USDT or more, and nobody as much as 10 USDT/)]);
+  });
+
   it('everything is held together: what it begins with, and what is written into it later', () => {
     const none = { did: [], came: [] };
     const found = whatIsThere('ko', `0x${'ab'.repeat(20)}`, { holds: [], sent: 3, past: none }, {});

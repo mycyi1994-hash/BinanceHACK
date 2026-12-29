@@ -20,6 +20,7 @@ const ACTIONS = ['buy', 'sell', 'balance', 'eye', 'deposit', 'withdraw', 'rules'
 /** What the bot has an answer to, in words for the model. */
 const ABOUT: Record<Topic, string> = {
   what: 'what the bot or AnomaPay is, who made them, whether it is official, how it differs from others',
+  real: 'whether the bot is live or a demo, whether it is in Telegram yet, whether it was tried with real money',
   instead: 'why this bot and not AnomaPay\'s own app or bot, or whether their account from there works here',
   private: 'who can see their trades, or find out that it was them',
   others: 'what other people buy or hold, or whether they can copy somebody\'s trades',

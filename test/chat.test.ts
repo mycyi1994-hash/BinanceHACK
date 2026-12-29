@@ -9,11 +9,12 @@ import { WORDS } from '../src/bot/texts.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
 import { coinOf } from '../src/core/coins.js';
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
+import type { Mark } from '../src/core/crowd.js';
 import { isCovered } from '../src/core/html.js';
 import { HOME_PAGE } from '../src/core/places.js';
 import { MADE_UP_PRICES } from '../src/core/prices.js';
 import { SHARED } from '../src/core/shared-words.js';
-import { counter } from './counted.js';
+import { counter, withNames } from './counted.js';
 import { type World, chatOf } from './played-chat.js';
 import { elsewhere, receipt, told } from './told.js';
 
@@ -538,13 +539,13 @@ describe('an order that repeats a number', () => {
     expect(labels(all)).toEqual([['Approve in the app'], ['Sell nearly all instead'], ['Cancel']]);
     const [most] = await w.press(presses(all)[1]!);
     expect(w.store.order(most.card!)).toMatchObject({ side: 'sell', sellAmount: '2500000' });
-    expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
+    expect(said(most)).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, \d+ other users have put in this much\.$/);
     // Two trades one after the other also belong together, but as long as nothing leads to the person there is nothing to warn of.
     w.account.trade(['USDT', 30], ['WBNB', 0.04]);
     await w.read();
     w.wait(3 * MINUTE);
     await w.read();
-    expect(said((await w.say('buy 10 tesla'))[0])).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, other users have put in this much \d+ times\.$/);
+    expect(said((await w.say('buy 10 tesla'))[0])).toMatch(/👁️ <b>Hard to link to you\.<\/b> Since the money went in, \d+ other users have put in this much\.$/);
     // Spending all the cash that is left is worth a word. So many people trade in USDT that such a sum also fits by chance.
     w.engine.setRule(7, 'maxPerTrade', null);
     w.engine.setRule(7, 'maxPerDay', null);
@@ -587,7 +588,7 @@ describe('what others see', () => {
         '• Wait after each deposit until others have put money in, too. Once is enough, not before every trade.', '• Trade round amounts such as 5, 10, 25 or 50.', '• Keep amounts small. The smaller they are, the more others put in as much, and the sooner you are hidden.',
         '• Do not sell or send exactly what you bought, or exactly half of it.', '• Put money in at once, not in many small parts. Each deposit stays a piece of its own, and everyone can see how many pieces a trade uses.',
         '• Change the amount now and then. The same coin for the same amount, again and again, shows that it is one person.', '• Choose coins that other users have in AnomaPay, too.', '• Never send money back to the wallet it came from.',
-        'All money in AnomaPay lies at one address, and everyone can see it grow. So I count how often others have put in as much as you. It may be the same person twice.',
+        'All money in AnomaPay lies at one address, and everyone can see it grow. So I count how many others have put in as much as you. Each address counts as one person, however often it puts something in.',
       ],
       presses: ['wait', 'https://example.test/?screen=eye', 'menu'],
     });
@@ -634,7 +635,7 @@ describe('what others see', () => {
     expect((await page(w)).lines[2]).toMatch(/^It came only 11 minutes after the money went in\. If your [^.]+\. If the money came straight from an exchange[^.]+\. One other trade is easy to link to you\.$/);
   });
 
-  it('says how often others have put in as much, and gives no advice to whoever is well hidden', async () => {
+  it('says how many others have put in as much, and gives no advice to whoever is well hidden', async () => {
     let now = () => START;
     const w = await chatOf('en', { crowd: counter(() => now(), START - 24 * HOUR, 4) });
     now = w.at;
@@ -642,10 +643,30 @@ describe('what others see', () => {
     w.account.trade(['USDT', 25], ['PEPE', 2_659_574]);
     await settled(w);
     const { lines, presses: ways } = await page(w);
-    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, other users put in this much 4[78]\d times\. It could have been any of them\.$/), 'This is a rule of thumb and can be wrong.']);
+    expect(lines.slice(1, 4)).toEqual(['Going by time and amount, your last trade is hard to link to you.', expect.stringMatching(/^In between, 4[78]\d other users put in this much\. It could have been any of them\.$/), 'This is a rule of thumb and can be wrong.']);
     expect(lines.join('\n')).not.toContain('To hide better');
     // Nor is there anything to wait for.
     expect(ways).not.toContain('wait');
+  });
+
+  it('claims nothing of a sum of which no node has told yet who has put it in', async () => {
+    // In five days twelve have put in 1 USDT, and twice 5 have come.
+    const some = [...Array.from({ length: 12 }, (_, i) => [9 * (i + 1), 1] as const), [30.5, 5] as const, [70.5, 5] as const];
+    const [end, hours] = [START + 5 * 24 * HOUR, [...some.map(([h]) => h), ...some.map(([h]) => h + 0.1), 24 * 5, 24 * 20]];
+    const marksAt = (now: number): Mark[] => withNames([...hours.map((h) => START + h * HOUR), START - 40 * 24 * HOUR, START - HOUR, START + HOUR, now].filter((at) => at <= now).sort((a, b) => a - b).map((at) => ({ at, total: 1, there: { USDT: 1e7 + some.reduce((n, [h, sum]) => n + (START + h * HOUR <= at ? sum : 0), 0) } })));
+    const said = async (lang: 'en' | 'ko', isTold: boolean) => {
+      let now = () => START;
+      const w = await chatOf(lang, { crowd: { get marks() { return marksAt(now()).map((m) => (!isTold && m.by?.some(([, sum]) => sum === 5) ? { ...m, by: undefined } : m)); } } });
+      now = w.at;
+      w.wait(end - w.at());
+      const eye = (await page(w)).lines.slice(1, 3).join(' ').replace(/ If the money.*| 거래소에서.*/, '');
+      const [set] = await w.press('wait');
+      return [eye, /(How long that takes|At a guess|At this pace|얼마나 걸릴지는|어림잡아|지금 같아서는)[^.]*\./.exec(set.text)?.[0]];
+    };
+    // Whoever waits for that sum is not told how long it takes either: enough may have put in as much already.
+    expect(await said('en', false)).toEqual(['Up to 1 USDT, a trade now would be hard to link to you. Anything larger might be easy to link to you. Since your deposit, 12 others have put in 1 USDT or more.', 'How long that takes cannot be said right now.']);
+    expect(await said('ko', false)).toEqual(['지금 1 USDT까지는 거래해도 누가 했는지 남이 알기 어렵습니다. 그보다 크면 누가 했는지 쉽게 알 수도 있습니다. 입금한 뒤로 다른 이용자 12명이 1 USDT 이상을 넣었습니다.', '얼마나 걸릴지는 지금 알 수 없습니다.']);
+    expect(await said('en', true)).toEqual(['Up to 1 USDT, a trade now would be hard to link to you. Up to 5 USDT, it could be narrowed down to a few people. Anything larger is easy to link to you. Since your deposit, 14 others have put in 1 USDT or more, 2 of them 2 USDT or more.', expect.stringMatching(/^At a guess, that takes about 1\d days\.$/)]);
   });
 
   it('names earlier trades that are easy to find out, too, and how many steps the list leaves out', async () => {

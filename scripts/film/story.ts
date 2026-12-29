@@ -2,7 +2,7 @@
 // worth of work can be done side by side: whoever films a later part plays the earlier ones first,
 // without taking pictures.
 import { spawn } from 'node:child_process';
-import { renderSVG } from 'uqr';
+import { encodeQR } from 'qr';
 import type { Reply } from '../../src/bot/reply';
 import { tailOf } from '../../src/core/format.js';
 import { HOME_PAGE } from '../../src/core/places.js';
@@ -48,7 +48,7 @@ const record: Play = async (c) => {
   line = c.say('copy');
   await line.to('copy');
   await c.cue('copies');
-  await line.end(0.5);
+  await line.end(0.4);
   await c.wipe('cream');
 };
 
@@ -56,9 +56,9 @@ const record: Play = async (c) => {
 
 const glass: Play = async (c) => {
   await c.cue('start');
-  await c.run(0.55);
+  await c.run(0.45);
   let line = c.say('glass');
-  await line.to('behind', 0.05);
+  await line.to('black', 0.05);
   await c.cue('strike');
   await line.to('Everyone', 0.45);
   await c.film('toggle', '.papers', 'away');
@@ -71,7 +71,7 @@ const glass: Play = async (c) => {
   line = c.say('what');
   await line.to('tells', 0.35);
   await c.cue('tells');
-  await line.end(0.6);
+  await line.end(0.45);
   await c.wipe('mine');
 };
 
@@ -140,7 +140,7 @@ const open: Play = async (c) => {
   await c.run(0.03);
   await c.look(...WHOLE, 0.7);
   await c.cue('open');
-  await c.run(0.4);
+  await c.run(0.3);
   const line = c.say('open');
   await line.to('one', 0.75);
   await c.tap('#open', {
@@ -169,7 +169,7 @@ const deposit: Play = async (c) => {
   await c.film('keep', 'words-checked-v1', tailOf(c.stage.store.user(ID).account!.payAddress));
   await visit(c, '.qr', 'screen=deposit');
   // The address is an example, see ../walk/example.ts. The code beside it opens the web page.
-  await c.film('html', '.qr', renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }), true);
+  await c.film('html', '.qr', encodeQR(HOME_PAGE, 'svg', { border: 4, ecc: 'medium' }), true);
   await c.slide(true);
   await c.run(0.3);
   const line = c.say('deposit');
@@ -199,7 +199,7 @@ const write: Play = async (c) => {
   await c.look(...WHOLE, 0.5);
   await c.slide(false);
   await hear(c);
-  await c.run(0.45);
+  await c.run(0.35);
   const line = c.say('write');
   await c.look(1.32, 195, 520, 1080, 460, 0.6);
   await order(c, 0.07);
@@ -227,25 +227,26 @@ const wait: Play = async (c) => {
   const line = c.say('wait');
   await line.to('tell', 0.35);
   await press(c, '.keys [data-does^="wait:"]');
-  await line.end(0.9);
+  await line.end(0.65);
 };
 
 /**
- * Others put money in, faster than before. After three of them the bot says that it is better already, and is
- * asked to go on until there are ten. That is left out, and the small print says so.
+ * Others put money in, about three times as often as on BNB Chain in December 2026. So ten of them take a bit more
+ * than a month, as the bot has said. After three of them it says that it is better already, and is asked to go on
+ * until there are ten. That is left out, and the small print says so.
  */
 async function others(c: Camera): Promise<void> {
   const { engine } = c.stage;
-  COUNTED.pace = 5;
-  for (const days of [2, 0.6]) {
+  COUNTED.pace = 5 / 7;
+  for (const days of [14, 4.2]) {
     await c.leap(days * DAY);
     await c.stage.look(ID, c.world);
     for (const { told: said } of engine.moments()) said();
   }
   await engine.onButton(ID, 'wait:on');
-  await c.leap(1.6 * DAY);
+  await c.leap(11.2 * DAY);
   if (engine.moments().length) throw new Error('The bot has already said that there are ten');
-  await c.leap(0.55 * DAY);
+  await c.leap(3.85 * DAY);
 }
 
 const approve: Play = async (c) => {
@@ -301,7 +302,7 @@ const done: Play = async (c) => {
   const line = c.say('done');
   await line.to('this', 0.3);
   await c.look(1.5, 195, 420, 1080, 420, 0.8);
-  await line.end(0.5);
+  await line.end(0.4);
 };
 
 const flip: Play = async (c) => {
@@ -309,7 +310,7 @@ const flip: Play = async (c) => {
   await hear(c);
   await c.look(...WHOLE, 0.6);
   await c.slide(false);
-  await c.run(0.7);
+  await c.run(0.55);
   await visit(c, '[data-do=coin]');
   await c.slide(true);
   await c.run(0.3);
@@ -318,7 +319,7 @@ const flip: Play = async (c) => {
   await c.tap('#eyes [data-at="1"]', { stay: true });
   await c.film('on', 'night');
   await c.film('lift');
-  await line.end(0.6);
+  await line.end(0.45);
 };
 
 const ordinary: Play = async (c) => {
@@ -330,7 +331,7 @@ const ordinary: Play = async (c) => {
   await c.tap('#versus .naked .apart', { stay: true });
   await c.film('on', 'naked');
   await c.film('lift');
-  await line.end(0.9);
+  await line.end(0.65);
   await c.wipe('cream');
 };
 
@@ -346,12 +347,12 @@ const crowd: Play = async (c) => {
   await c.film('come', 4, 700);
   await line.end(0.3);
   line = c.say('once');
-  await line.to('And', 0.2);
+  await line.to('Or', 0.2);
   await c.film('come', 6, 1000);
   await line.to('Which', 0.35);
   await c.cue('which');
   await c.film('toggle', '#crowd', 'others');
-  await line.end(0.8);
+  await line.end(0.65);
   await c.wipe('mine');
 };
 
@@ -359,7 +360,7 @@ const crowd: Play = async (c) => {
 
 const watch: Play = async (c) => {
   await c.cue('start');
-  await c.run(0.5);
+  await c.run(0.4);
   const line = c.say('watch');
   await line.to('This', 0.3);
   await c.cue('phone');
@@ -370,7 +371,7 @@ const watch: Play = async (c) => {
   await c.cue('alone');
   await c.tap('#woke .veil', { inApp: false, stay: true, then: () => c.film('reveal', '#woke') });
   await c.film('lift');
-  await line.end(0.8);
+  await line.end(0.6);
   await c.wipe('night');
 };
 
@@ -394,14 +395,14 @@ const shown = (l: string) =>
 const prove: Play = async (c) => {
   const output = await proveServer();
   await c.cue('start');
-  await c.run(0.5);
+  await c.run(0.4);
   let line = c.say('cannot');
   await line.to('bot\'s', 0.2);
   await c.cue('server');
   await line.to('The', 0);
   await line.to('moves', 0.7);
   await c.cue('pays');
-  await line.end(0.6);
+  await line.end(0.45);
 
   await c.cue('command');
   line = c.say('prove');
@@ -414,7 +415,7 @@ const prove: Play = async (c) => {
   }
   await line.to('cannot', 0.1);
   await c.film('print', shown(output.at(-1)!));
-  await line.end(0.6);
+  await line.end(0.45);
   await c.wipe('naked');
 };
 
@@ -422,7 +423,7 @@ const prove: Play = async (c) => {
 
 const limits: Play = async (c) => {
   await c.cue('start');
-  await c.run(0.45);
+  await c.run(0.4);
   const line = c.say('limits');
   await line.to('in', 0.6);
   await c.cue('in');
@@ -430,18 +431,18 @@ const limits: Play = async (c) => {
   await c.cue('out');
   await line.to('crowd', 0.4);
   await c.cue('small');
-  await line.end(0.6);
+  await line.end(0.45);
   await c.wipe('end');
 };
 
 // ---------- 8. the end ----------
 
 const end: Play = async (c) => {
-  await c.film('html', '#qr', renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }));
+  await c.film('html', '#qr', encodeQR(HOME_PAGE, 'svg', { border: 4, ecc: 'medium' }));
   await c.cue('start');
-  await c.run(0.5);
+  await c.run(0.4);
   let line = c.say('try');
-  await line.end(0.8);
+  await line.end(0.6);
   await c.cue('look');
   await c.run(0.25);
   line = c.say('look');
@@ -449,7 +450,7 @@ const end: Play = async (c) => {
   await c.cue('there');
   await line.to('Who', 0.15);
   await c.cue('not');
-  await line.end(2);
+  await line.end(1.7);
 };
 
 export const STORY: Array<{ scene: string; parts: Record<string, Play> }> = [

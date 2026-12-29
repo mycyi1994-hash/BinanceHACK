@@ -55,8 +55,8 @@ describe.each(sheets)('the shape of things (%s)', (_, lines) => {
   });
 
   it('moves in four lengths and five ways, but for what turns, blinks or tells a story', () => {
-    // A wheel, the cursor, the name that is being written, a step on its way, the page until its language is known, what comes out of the wall, and three dots.
-    const stories = ['wheel .8s', 'blink 1.1s', 'written .7s', '--full 1s', 'hold 3s', 'come-out 1s', 'wait 1s', 'under 0s', 'visibility 0s'];
+    // A wheel, the cursor, the name that is being written, a step on its way, the page until its language is known, what comes out of the wall, three dots, and a word for whoever has waited in vain.
+    const stories = ['wheel .8s', 'blink 1.1s', 'written .7s', '--full 1s', 'hold 3s', 'come-out 1s', 'wait 1s', 'under 0s', 'visibility 0s', 'late 0s'];
     const known = (x: string) => x === 'none' || stories.some((s) => x.startsWith(s)) || /^(?:[a-z-]+ )?var\(--(?:t-(?:press|change|travel|glass)|breath)\)(?: |$)/.test(x);
     const moves = of(/^(?:transition|animation)$/).map((x) => ({ ...x, how: x.how.replace(' !important', '') }));
     expect(shown(moves.filter(({ how }) => !parted(how, /,/).every(known)))).toEqual([]);

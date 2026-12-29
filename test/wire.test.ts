@@ -174,7 +174,7 @@ it('names no server but these in all of the code, for each of them hears somethi
     'src/core/nodes.ts': ['bnb-mainnet.g.alchemy.com', 'bsc-dataseed.bnbchain.org', 'bsc-dataseed1.binance.org', 'bsc-rpc.publicnode.com', 'bsc.api.pocket.network', 'bsc.rpc.sentio.xyz'],
   };
   /** Only named in buttons and links, so they hear of nobody who does not press one. The last one is the name of a format. */
-  const LINKED = ['bscscan.com', 'dexscreener.com', 'github.com', 'mycyi1994-hash.github.io', 't.me', 'www.w3.org'];
+  const LINKED = ['anomapay.app', 'bscscan.com', 'dexscreener.com', 'github.com', 'mycyi1994-hash.github.io', 't.me', 'www.w3.org'];
   const folder = fileURLToPath(new URL('..', import.meta.url));
   const found: Record<string, string[]> = {};
   const files = ['src', 'miniapp/src'].flatMap((d) => (readdirSync(join(folder, d), { recursive: true }) as string[]).map((f) => `${d}/${f}`)).filter((f) => f.endsWith('.ts'));

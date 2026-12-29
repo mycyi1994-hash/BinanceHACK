@@ -4,7 +4,7 @@ import { LANG_KEY, LOCKED_KEY, SEED_KEY, keptCrowd, memory } from '../../miniapp
 import { pressAsElsewhere } from '../../miniapp/src/touch';
 import { coinOf, quantity } from '../../src/core/coins';
 import type { Leg } from '../../src/core/config';
-import { CrowdReader, type Mark } from '../../src/core/crowd';
+import { CrowdReader, type Mark, isOfToday } from '../../src/core/crowd';
 import { pad } from '../../src/core/format';
 import { textOf } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
@@ -19,7 +19,7 @@ const root = document.documentElement;
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const setting = document.querySelector<HTMLMetaElement>('meta[name=bot]')!;
 const bot: Bot = { on: setting.content === 'yes', link: setting.dataset.link! };
-const crowd = new CrowdReader(chain, { keep: keptCrowd });
+const crowd = new CrowdReader(chain, { keep: keptCrowd, onCount: () => tell() });
 let lang: Lang = root.lang === 'ko' ? 'ko' : 'en';
 /** There from the first drawing on. */
 let chat: Chat;
@@ -34,6 +34,15 @@ const clock = (at: number, seconds = false) => {
 };
 /** "3 USDT", "742,500 PEPE". */
 const leg = (l: Leg | undefined) => (l ? quantity(l.amount, coinOf(l.symbol, lang)) : '');
+
+const written = new WeakMap<Element, string>();
+/** Writes something into a place, unless it stands there already: names come in one by one, and somebody may be marking a number just then. */
+function write(id: string, html: string): void {
+  const place = el(id);
+  if (written.get(place) === html) return;
+  written.set(place, html);
+  place.innerHTML = html;
+}
 
 /** Moves the thumb of a switch and tells which side it is on. */
 function slide(seg: HTMLElement, to: string): void {
@@ -52,11 +61,16 @@ function onSwitch(id: string, act: (at: string) => void): void {
 
 // ---------- the first screen ----------
 
+/** So long the glass takes to fall over the chat, and a breath more (milliseconds). See `--t-glass`. */
+const FALLS_MS = 900;
+let falls: ReturnType<typeof setTimeout> | undefined;
 /** The other side of the page as everybody else sees it: struck out, line by line. */
 function shut(on: boolean): void {
+  clearTimeout(falls);
   if (on) {
     chat.others();
-    showSlip();
+    // On a phone the chat would be out of the window before the glass has fallen, and that is what the press was for.
+    falls = setTimeout(showSlip, still.matches ? 0 : FALLS_MS);
   }
   slide(el('eyes'), on ? '1' : '0');
   el('in').classList.toggle('shut', on);
@@ -64,6 +78,9 @@ function shut(on: boolean): void {
   // Nothing on that side can be pressed while it is struck out; a press opens it again.
   for (const part of ['log', 'guide', 'chips', 'ask']) el(part).inert = on;
 }
+
+// Whoever has begun to scroll by then goes where they want.
+for (const by of ['wheel', 'touchmove']) addEventListener(by, () => clearTimeout(falls), { passive: true });
 
 /** On a phone what gets out stands below the chat. Whoever looks at the other side now came to see that, so it is brought into the window. */
 function showSlip(): void {
@@ -113,7 +130,7 @@ function newChat(before?: Chat): void {
     for (const trade of trades.slice(last ? trades.findIndex((t) => t.got === last) + 1 : 0).slice(-3)) print(trade, isNew);
     last = trades.at(-1)?.got;
   };
-  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, crowd, () => {
+  chat = new Chat({ log: el('log'), guide: el('guide'), chips: el('chips'), prices: el('prices') }, lang, crowd, bot.on ? bot.link.replace(/\?.*/, '') : undefined, () => {
     printed(true);
     el('fall').innerHTML = fallText(lang, chat.falls);
     if (chat.book) stranger.traded(chat.book, chat.rates, clock);
@@ -259,8 +276,8 @@ function measure(): void {
 
 /** The page is drawn with the numbers of an earlier day, until those of today are known. */
 function showToday(): void {
-  el('today').innerHTML = today(lang, marks);
-  el('few').innerHTML = fewOthers(lang, marks);
+  write('today', today(lang, marks));
+  write('few', fewOthers(lang, marks));
 }
 
 // ---------- drawing the page ----------
@@ -407,6 +424,17 @@ pressAsElsewhere();
 const dark = matchMedia('(prefers-color-scheme: dark)');
 dark.addEventListener('change', () => (root.dataset.theme = dark.matches ? 'dark' : 'light'));
 
+/** The part of the page that a link leads to. What is folded up there is what the link is about, so it opens. */
+function partOf(link: string): HTMLElement | null {
+  const part = document.getElementById(link.slice(1));
+  if (part instanceof HTMLDetailsElement) part.open = true;
+  return part;
+}
+addEventListener('click', (e) => {
+  const link = e.target instanceof Element && e.target.closest('a')?.getAttribute('href');
+  if (link && link.startsWith('#')) partOf(link);
+});
+
 // It comes drawn in English already, but not for a browser that tears numbers in two.
 if (lang === 'en' && el('page').childElementCount && !tears()) begin();
 else draw();
@@ -416,22 +444,28 @@ else draw();
 if (location.hash === '#film') showFilm(false);
 else if (location.hash && root.dataset.again === undefined)
   void document.fonts.ready.then(() => requestAnimationFrame(() => {
-    const part = document.getElementById(location.hash.slice(1));
-    // What is folded up is what the link is about.
-    if (part instanceof HTMLDetailsElement) part.open = true;
-    part?.scrollIntoView({ behavior: 'instant' });
+    partOf(location.hash)?.scrollIntoView({ behavior: 'instant' });
   }));
 
-/** How often others have put money in. The bot in the chat judges by the same marks. */
-async function countOthers(): Promise<void> {
-  marks = await crowd.read();
+/** Shows what was counted last, unless that is not what is so today. */
+function tell(): void {
+  const last = crowd.marks;
+  marks = last && isOfToday(last, Date.now()) ? last : undefined;
   showToday();
 }
+/** How many others have put money in. The bot in the chat judges by the same marks. */
+const countOthers = (): Promise<unknown> => crowd.read().finally(tell);
 /** Does it again and again while somebody is looking. What fails is tried again the next time. */
 const every = (ms: number, job: () => Promise<unknown>) => setInterval(() => void (document.hidden || job().catch(() => undefined)), ms);
 /** The first time nobody waits ten minutes for the next try. */
 const firstCount = (rests: number[]): void => void countOthers().catch(() => rests.length && setTimeout(firstCount, rests[0], rests.slice(1)));
 firstCount([5_000, 20_000, 60_000]);
 every(600_000, countOthers);
+// Whoever comes back to the page after a week must not find the count of then called the one of right now.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  tell();
+  void countOthers().catch(() => undefined);
+});
 // Now and then the bot looks at prices on its own, as it does on its server.
 every(20_000, () => chat.tick());

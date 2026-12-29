@@ -26,7 +26,7 @@ export function alertsOf(desk: Desk, wanted: Pick<ReturnType<typeof wantedOf>, '
     // What the bot says of itself about coins somebody has bought.
     const { stopLossPct: fall, takeProfitPct: rise } = ready(u) ? u.rules : { stopLossPct: null, takeProfitPct: null };
     return {
-      text: w.alerts(list.map((a) => `${w.alertLine(coin(u, a.symbol), a.when, a.price)}${a.then ? ` → ${w.later(a.then)}` : ''}${a.practice ? ' 🧪' : ''}`), fall, rise, waits.map((x) => x.name), hidden && { sum: hidden.sum, putOff: hidden.order && `${coinLabel(coin(u, hidden.order.symbol))}, ${w.later(hidden.order)}` }),
+      text: w.alerts(list.map((a) => `${w.alertLine(coin(u, a.symbol), a.when, a.price)}${a.then ? ` → ${w.later(a.then)}` : ''}${a.practice ? ' 🧪' : ''}`), fall, rise, waits.map((x) => x.name), hidden && { sum: hidden.sum, putOff: hidden.order && w.order(coinLabel(coin(u, hidden.order.symbol)), hidden.order) }),
       buttons: [
         ...rowsThatFit([
           ...list.map((a) => ({ text: `✕ ${w.alertShort(coin(u, a.symbol), a.when, a.price)}`, data: press.dropAlert(a.id) })),

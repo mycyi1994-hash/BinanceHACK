@@ -189,14 +189,20 @@ export function phoneApi({ engine, store, mode, tell, say, botName, onChanged, a
 
   return {
     'GET /api/me': (q) => {
-      if (store.has(q.userId)) {
-        meet(q);
-        engine.visited(q.userId);
-      }
+      if (store.has(q.userId)) meet(q);
       return me(q.userId);
     },
 
+    // Somebody has tapped something in the app, in a browser that may delete the key of whoever does not. Nothing of the account comes along.
+    'POST /api/here': ({ userId }) => {
+      engine.tapped(userId);
+      return [200, {}];
+    },
+
     'GET /api/crowd': () => [200, { marks: engine.marks() }],
+
+    // Practice is booked at these prices. A phone asks for them when none of its own come: many a blocker keeps their source away.
+    'GET /api/prices': async () => [200, { prices: await engine.prices() }],
 
     // Whether money has come to one of the own deposit addresses. Nothing in it: the phone has to look for itself.
     'POST /api/arrived': ({ userId, body }) => [200, arrived?.(userId, stringOf(body.proof, 80) ?? '') ?? {}],

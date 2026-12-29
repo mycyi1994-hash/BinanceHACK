@@ -1,7 +1,8 @@
 // The balance on the screen, with its prices, and the count of what others do. What was read a moment ago is
 // good for a while, so screens that follow each other do not ask for the same thing again.
+import { knowing } from '../../src/core/company';
 import { type ChainSettings, CASH_SYMBOL, isNameless } from '../../src/core/config';
-import { CrowdReader, type Mark } from '../../src/core/crowd';
+import { CrowdReader, type Mark, isOfToday } from '../../src/core/crowd';
 import { type Market, DexScreenerPrices } from '../../src/core/market';
 import { pause } from '../../src/core/patience';
 import { askSoon } from './bot';
@@ -9,17 +10,35 @@ import { ago, now } from './clock';
 import { type Picture, pictureOf } from './holdings';
 import { keptCrowd } from './memory';
 import type { Balances, Purse } from './purse';
-import { purse } from './state';
+import { purse, state } from './state';
 import { withBot } from './telegram';
 
 /** The bot has counted the hidden records already and hands everybody the same list. So this phone need not ask a public node. */
 const countedByBot = async (): Promise<Mark[] | undefined> => (await askSoon<{ marks?: Mark[] }>('/api/crowd'))?.data.marks;
 
 const sources = new WeakMap<ChainSettings, { prices: DexScreenerPrices; crowd: CrowdReader }>();
+/** Whoever shows a count and wants to hear of the next one, or of more. */
+const watching = new Set<() => void>();
 export function sourcesOf(chain: ChainSettings) {
   let found = sources.get(chain);
-  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: withBot ? countedByBot : undefined, keep: keptCrowd }) }));
+  if (!found) sources.set(chain, (found = { prices: new DexScreenerPrices(chain), crowd: new CrowdReader(chain, { first: withBot ? countedByBot : undefined, keep: keptCrowd, onCount: () => watching.forEach((hear) => hear()) }) }));
   return found;
+}
+
+/** The count, and what of it was this account, unless it is about pretend money. The same list again, as long as nothing has changed. */
+let known: { marks: Mark[]; of: string; mine: Mark[] } | undefined;
+function forMe(marks: Mark[], practice: boolean): Mark[] {
+  if (practice) return marks;
+  const own = state.wallet?.depositAddresses ?? [];
+  if (known?.marks !== marks || known.of !== own.join()) known = { marks, of: own.join(), mine: knowing(marks, own) };
+  return known.mine;
+}
+
+/** What others do there, read now, from the bot or a public node. In practice the contracts are those that came with this app. If AnomaPay has left them, what is counted there says nothing about anybody. */
+export async function countNow(chain: ChainSettings, practice: boolean): Promise<Mark[]> {
+  const marks = await sourcesOf(chain).crowd.read();
+  if (practice && !isOfToday(marks, now())) throw new Error('that count is not of today');
+  return forMe(marks, practice);
 }
 
 /**
@@ -28,22 +47,32 @@ export function sourcesOf(chain: ChainSettings) {
  * step stands on the chain. So it is the bot's count, or what this phone has counted before.
  */
 export const countedFor = async (chain: ChainSettings, practice: boolean): Promise<Mark[] | undefined> => {
-  const { crowd } = sourcesOf(chain);
-  const marks = await (practice ? crowd.read().catch(() => undefined) : crowd.quietly());
-  answered.set(practice, marks);
-  return marks;
+  answered.set(practice, await (practice ? countNow(chain, true).catch(() => undefined) : sourcesOf(chain).crowd.quietly()));
+  return lastCount(practice)?.marks;
 };
 const answered = new Map<boolean, Mark[] | undefined>();
 /** What came of it the last time, for a screen that is drawn again: it is to look at once the way it will look. Nothing as long as it was never asked. */
-export const lastCount = (practice: boolean): { marks: Mark[] | undefined } | undefined => (answered.has(practice) ? { marks: answered.get(practice) } : undefined);
+export function lastCount(practice: boolean): { marks: Mark[] | undefined } | undefined {
+  const marks = answered.get(practice);
+  return answered.has(practice) ? { marks: marks && forMe(marks, practice) } : undefined;
+}
 
 /** The same for a step that is about to be made with this money. */
 export const countFor = (money: Purse): Promise<Mark[] | undefined> => money.chain().then((chain) => countedFor(chain, money.practice)).catch(() => undefined);
+/** Tells it to a screen, and again whenever more of it is known, for as long as that screen is there: somebody may read it for minutes, and what nobody could say at first a node may tell in the next one. */
+export function whenCounted(money: Purse, page: { readonly live: boolean }, tell: (marks?: Mark[]) => void): void {
+  const hear = () => {
+    if (!page.live) return void watching.delete(hear);
+    void countFor(money).then((marks) => page.live && tell(marks));
+  };
+  watching.add(hear);
+  hear();
+}
 
 /** Prices are a help, not a condition: without them the screens show amounts only. */
-export const marketOf = (chain: ChainSettings, symbols: string[]): Promise<Record<string, Market>> => sourcesOf(chain).prices.market(symbols).catch(() => ({}));
+export const marketOf = (chain: ChainSettings, symbols: string[], money = purse()): Promise<Record<string, Market>> => (money.market?.(symbols) ?? sourcesOf(chain).prices.market(symbols)).catch(() => ({}));
 /** The same for somebody who does not want to wait: what is there after `ms`. The rest is there the next time. */
-export const marketSoon = (chain: ChainSettings, symbols: string[], ms = 1500): Promise<Record<string, Market>> => Promise.race([marketOf(chain, symbols), pause(ms).then(() => ({}))]);
+export const marketSoon = (chain: ChainSettings, symbols: string[], ms = 1500, money = purse()): Promise<Record<string, Market>> => Promise.race([marketOf(chain, symbols, money), pause(ms).then(() => ({}))]);
 
 export interface Look {
   chain: ChainSettings;

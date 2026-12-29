@@ -3,7 +3,8 @@
 //   npm run check:chain
 //
 // It only reads: nothing is sent or paid, and the keys are made up on the spot. It needs public
-// nodes to answer, so unlike the tests it does not run on every push.
+// nodes to answer, so unlike the tests it does not run on every push, but once a day by itself:
+// see .github/workflows/still-fits.yml.
 import { buildUnwrapNativeCalls, encodeGenericCalls } from '@anomaorg/anoma-app-sdk';
 import { type Hex, BaseError, ContractFunctionRevertedError, createPublicClient, encodeAbiParameters, erc20Abi, fallback, http, keccak256, numberToHex, pad, parseAbi, toBytes } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -12,9 +13,9 @@ import { initSdkNode } from '../src/bot/sdk-node.js';
 import { keyringFromSeed, newSeed } from '../src/core/account.js';
 import { PERMIT2 } from '../src/core/chain.js';
 import { coinOf } from '../src/core/coins.js';
-import { company } from '../src/core/company.js';
+import { counterOf } from '../src/core/company.js';
 import { SNAPSHOT, cashToken, chainOf, toUnits, tokenCalled, tradableTokens } from '../src/core/config.js';
-import { CrowdReader } from '../src/core/crowd.js';
+import { CrowdReader, grownIn } from '../src/core/crowd.js';
 import { depositRequest } from '../src/core/deposit.js';
 import { DexScreenerPrices } from '../src/core/market.js';
 import { ADDRESS_NODES, RECORD_NODES, askNode } from '../src/core/nodes.js';
@@ -186,21 +187,33 @@ const newest = await Promise.all([...new Set(logs.map((l) => l.transactionHash))
 const made = newest.map((receipt) => marksIn(receipt, chain.protocolAdapterAddress));
 check('the marks that this app reads from a transaction are as many as the contract itself has counted', rose > 0 && made.reduce((n, marks) => n + (marks?.size ?? 0), 0) === rose, `${rose} records in the newest one`);
 
-// AnomaPay names its own fee only to an account, and only where it is on offer. The one that was seen with real money was about twice what the
-// network took. So this cannot say that practice is right, but it does say when it can no longer be.
+// AnomaPay names its own fee only to an account, and only where it is on offer. It cannot be less for long than what the network takes. So this
+// does not say that practice is right, but it does say when it can no longer be.
 const bnb = (await new DexScreenerPrices(chain).prices([WRAPPED_SYMBOL]))[WRAPPED_SYMBOL] ?? 0;
 const cost = Math.max(...newest.map((r) => (Number(r.gasUsed) * Number(r.effectiveGasPrice)) / 1e18)) * bnb;
 check('the fee that practice takes is still of the size of what such a transaction costs on the chain', cost > 0 && PRACTICE_FEE > cost && PRACTICE_FEE < cost * 5, `practice ${PRACTICE_FEE}, the newest one ${cost.toFixed(4)} dollars`);
 
-// ---------- how much lies in AnomaPay, and how often others put some in ----------
+// ---------- how much lies in AnomaPay, and how many others put some in ----------
 
-const marks = await new CrowdReader(chain).read();
-const times = (days: number, amount: number) => company(marks, marks.at(-1)!.at - days * 86_400_000, marks.at(-1)!.at, { symbol: usdt.symbol, amount }, []) ?? -1;
-const often = [1, 10, 100].map((amount) => times(28, amount));
-check('how often others put in as much can be counted, and the more it is, the less often they do', often.every((n, i) => n >= 0 && n <= (often[i - 1] ?? Infinity)), `in four weeks at least 1 USDT ${often[0]}×, 10 USDT ${often[1]}× (${times(7, 10)}× in the last seven days), 100 USDT ${often[2]}×`);
+// All of it at once: what a phone leaves for a minute later would be missing here.
+const crowd = new CrowdReader(chain, { closer: Infinity });
+await crowd.read();
+/** How often cash came in, and of how many of these times it is known by now who put it in. */
+const told = () => [grownIn(crowd.marks!).length, grownIn(crowd.marks!).filter((m) => m.by).length] as const;
+// `read` waits six seconds for that. What no machine of that node has told by then is asked for again a minute later.
+for (let i = 0; i < 100 && told()[0] > told()[1]; i++) await pause(1_000);
+const [came, named] = told();
+check('a public node tells from which addresses the cash came that others have put in', named > 0 && named >= came * 0.9, `${named} of ${came} times in five weeks`);
+const marks = crowd.marks!;
+// So many at least: of a few it may still not be known.
+const others = counterOf(marks, [], true);
+const people = (days: number, amount: number) => others(marks.at(-1)!.at - days * 86_400_000, marks.at(-1)!.at, { symbol: usdt.symbol, amount }) ?? -1;
+const many = [1, 10, 100].map((amount) => people(28, amount));
+check('how many others put in as much can be counted, and the more it is, the fewer they are', many.every((n, i) => n >= 0 && n <= (many[i - 1] ?? Infinity)), `in four weeks ${many[0]} at least 1 USDT, ${many[1]} at least 10 USDT (${people(7, 10)} of them in the last seven days), ${many[2]} at least 100 USDT`);
+// Of most coins hardly anybody has any there, and this is read by everybody. So it does not name how much of which.
 const there = marks.at(-1)!.there!;
-const lying = chain.tokens.filter((t) => there[t.symbol] > 0).map((t) => `${there[t.symbol]} ${t.symbol}`);
-check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying.join(', '));
+const lying = `${Math.round(there[usdt.symbol])} USDT, and something of ${chain.tokens.filter((t) => t !== usdt && there[t.symbol] > 0).length} of the ${chain.tokens.length - 1} others`;
+check('so can what lies in AnomaPay in all: every coin now and at an earlier day, and the cash at every mark', [marks.at(-1)!, marks.find((m) => Object.keys(m.there!).length > 1)!].every((m) => chain.tokens.every((t) => m.there![t.symbol] >= 0)) && marks.every((m) => m.there![usdt.symbol] >= 0), lying);
 
 // ---------- what the web page finds out about an address ----------
 

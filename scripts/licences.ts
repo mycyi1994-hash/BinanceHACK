@@ -18,7 +18,8 @@ export const licences = (): Plugin => ({
       const { name, version, license, repository } = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8'));
       const own = readdirSync(home).find((file) => /^licen[cs]e(\.|$)/i.test(file));
       const text = own ? readFileSync(join(home, own), 'utf8').trim() : '';
-      texts.set(text, [...(texts.get(text) ?? []), `${name} ${version} (${license}) ${repository?.url ?? repository ?? ''}`.trim()]);
+      // A choice of two comes in brackets of its own.
+      texts.set(text, [...(texts.get(text) ?? []), `${name} ${version} (${license.replace(/^\((.*)\)$/, '$1')}) ${repository?.url ?? repository ?? ''}`.trim()]);
     }
     if (!texts.size) this.error('This build has no code of others in it, which cannot be right');
     const parts = [...texts].map(([text, names]) => [...names.sort(), ...(text ? ['', text] : [])].join('\n')).sort();

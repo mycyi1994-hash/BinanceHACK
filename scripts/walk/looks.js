@@ -1,6 +1,6 @@
 // Runs in the page. Measures the screen that is open and returns what a person would stumble over, one
 // line each: things at the very edge, cut off, out of the box they stand on, too small to hit, too faint to read,
-// on top of each other, or words torn in two. And for those who listen or go by keyboard: a place that is lost, a screen without a
+// on top of each other, a word torn in two or left alone on a line. And for those who listen or go by keyboard: a place that is lost, a screen without a
 // title, a name that says too much, a ring that cannot be seen.
 // The numbers are those of Apple's Human Interface Guidelines and WCAG 2 AA: a finger needs 44 × 44 points and
 // a mouse 28 × 28, text 4.5 : 1 against its ground (3 : 1 when it is large), and nothing smaller than 11 points.
@@ -204,6 +204,26 @@
     const ratio = poorest(s.color, el);
     if (tooFaint(ratio, s)) found.add(`faint: ${name(el)} has ${ratio.toFixed(2)} : 1`);
   }
+  // Whatever is bold is read at one glance. In two lines, as they come, the last can be one short word: if not here, then on a phone a little wider. So `balance` has to share them out.
+  const looked = new Set();
+  for (const { el } of lines) {
+    let box = el;
+    while (/^(inline|contents)$/.test(getComputedStyle(box).display)) box = box.parentElement;
+    const s = getComputedStyle(box);
+    if (looked.has(box) || Number(s.fontWeight) < 700 || (s.textWrapStyle ?? s.textWrap ?? 'balance') === 'balance' || box.closest('.long, .addr, .words, .me, pre, code')) continue;
+    looked.add(box);
+    // A figure with its name below it is no text of two lines.
+    if ([...box.children].some((x) => !/^(inline|contents|none)/.test(getComputedStyle(x).display))) continue;
+    const all = [], range = document.createRange();
+    range.selectNodeContents(box);
+    for (const r of range.getClientRects()) {
+      if (r.width < 1 || r.height < 2) continue;
+      const line = all.find((x) => Math.abs(x.y - (r.top + r.bottom) / 2) < r.height * 0.6);
+      if (line) [line.from, line.to] = [Math.min(line.from, r.left), Math.max(line.to, r.right)];
+      else all.push({ y: (r.top + r.bottom) / 2, from: r.left, to: r.right });
+    }
+    if (all.length > 1) found.add(`left over: ${name(box)} takes ${all.length} lines as they come, of ${all.map((x) => Math.round(x.to - x.from)).join(', ')} px`);
+  }
   for (const f of top.querySelectorAll('input, textarea')) {
     if (!seen(f) || !f.placeholder || f.value || f.closest('.shut')) continue;
     const ratio = poorest(getComputedStyle(f, '::placeholder').color, f);
@@ -231,7 +251,7 @@
     const code = box.querySelector('svg'), dark = box.querySelector('svg path');
     if (!dark || !seen(box)) continue;
     const [r, c] = [box.getBoundingClientRect(), dark.getBoundingClientRect()];
-    const square = code.getBoundingClientRect().width / (code.viewBox.baseVal.width / 10);
+    const square = code.getBoundingClientRect().width / code.viewBox.baseVal.width;
     const free = Math.min(c.left - r.left, r.right - c.right, c.top - r.top, r.bottom - c.bottom) / square;
     if (free < 3.9) found.add(`code: only ${free.toFixed(1)} squares of white around ${name(box)}`);
   }

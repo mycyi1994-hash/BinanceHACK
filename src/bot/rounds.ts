@@ -5,7 +5,7 @@ import { type LineHit, lineHits, recovered } from '../core/rules.js';
 import { type Plan, alertsReached, asksAt } from '../core/schedule.js';
 import type { alertsOf } from './alerts.js';
 import { type Desk, GAP_MS } from './desk.js';
-import { VISIT_MS } from './eye.js';
+import { TAP_MS } from './eye.js';
 import type { plansOf } from './plans.js';
 import { press } from './presses.js';
 import type { UserData, UserRecord } from './records.js';
@@ -26,12 +26,12 @@ interface Gap {
 interface Asks {
   priceReached: ReturnType<typeof alertsOf>['priceReached'];
   plan: Pick<ReturnType<typeof plansOf>, 'planDue' | 'planMissed' | 'nextTime'>;
-  askToVisit: (u: UserRecord) => Reply;
+  askToTap: (u: UserRecord) => Reply;
   betterMoment: (u: UserRecord) => { reply: Reply; told: (x: UserData) => void } | undefined;
   wantedNews: ReturnType<typeof wantedOf>['news'];
 }
 
-export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToVisit, betterMoment, wantedNews }: Asks) {
+export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, nextTime }, askToTap, betterMoment, wantedNews }: Asks) {
   const { bookTag, books, clock, coin, hasAccount, isApart, laterButtons, moment, money, o, practising, pricesOf, ready, store, tokenOf, toMenu, unpricedSince, words } = desk;
 
   const word = (u: UserRecord, about: string, reply: Reply, told: (x: UserData) => void): Word => ({ userId: u.id, about, reply, told: () => void store.update(u.id, told) });
@@ -94,8 +94,8 @@ export function rounds(desk: Desk, { priceReached, plan: { planDue, planMissed, 
       else say(about, planDue(u, plan, prices[plan.symbol]), next(true));
     }
     for (const { about, reply, told } of wantedNews(u)) say(about, reply, told);
-    // They wait because the bot said so. Then it also looks after what waiting can cost them.
-    if (u.waitForCrowd && hasAccount(u) && !u.visitAsked && now - (u.visitedAt ?? now) > VISIT_MS) say('visit', askToVisit(u), (x) => (x.visitAsked = true));
+    // The bot advises everybody to let money rest. So it also looks after what that can cost them. Of an account that it does not look into, it cannot know whether money is there.
+    if ((isApart(u) || (hasAccount(u) && (u.cash > 0 || u.positions.length || u.waitingTold))) && !u.tapAsked && now - (u.tappedAt ?? now) > TAP_MS) say('tap', askToTap(u), (x) => (x.tapAsked = true));
     const gaps = gapsOf(watchedFor(u), BLIND_MS);
     if (areNews(gaps, blind.get(u.id))) say('blind', cannotSee(u, gaps), () => void blind.set(u.id, gaps));
     return out;

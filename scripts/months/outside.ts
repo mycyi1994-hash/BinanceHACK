@@ -7,6 +7,7 @@ import { initSdkNode } from '../../src/bot/sdk-node.js';
 import { depositAccountFromSeed, keyringFromSeed, payAddressOf, viewKeysOf } from '../../src/core/account.js';
 import { SNAPSHOT, chainOf, toUnits, tokenCalled } from '../../src/core/config.js';
 import { plain } from '../../src/core/format.js';
+import { TRANSFER } from '../../src/core/nodes.js';
 import { CHECKED_WITH } from '../../src/core/outside.js';
 import { MADE_UP_PRICES } from '../../src/core/prices.js';
 import { sealed, slipOf } from '../walk/seal.js';
@@ -121,6 +122,14 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   const timeOf = (block: number) => w.started + (block - FIRST_BLOCK) * BLOCK_MS;
   /** How often others have put something into AnomaPay by a block: every sixteen hours somebody 10 USDT, and in between somebody 1. */
   const timesBy = (block: number) => [0, 0.5].map((later) => Math.floor((timeOf(block) - w.started) / (16 * 3600_000) + later) + 1000) as [tens: number, ones: number];
+  /** Who it was, from one block to another: each time another address. As the coin has written it down. */
+  const paidIn = ({ address, topics, fromBlock, toBlock }: { address: string; topics: Array<string | null>; fromBlock: string; toBlock: string }) =>
+    timesBy(Number(toBlock)).flatMap((n, kind) => {
+      const before = timesBy(Number(fromBlock) - 1)[kind]!;
+      return Array.from({ length: n - before }, (_, i) => ({ address, topics: [topics[0], `0x${(0x10000 * (kind + 1) + before + i).toString(16).padEnd(40, 'c').padStart(64, '0')}`, topics[2]], data: `0x${word(BigInt([10, 1][kind]!) * 10n ** 18n)}` }));
+    });
+  /** Every third machine behind that address turns down a thousand blocks at once. */
+  let searches = 0;
   /** How much lies there. */
   const potAt = (block: number) => {
     const [tens, ones] = timesBy(block);
@@ -130,9 +139,14 @@ export async function outside(w: World, rnd: () => number, onPrices: (now: Recor
   const countAt = (block: number) => 8 * timesBy(block).reduce((n, times) => n + times, 0);
   function node(q: { id: number; method: string; params: any[] }, behindMs: number): object {
     const say = (result: unknown) => ({ jsonrpc: '2.0', id: q.id, result });
+    const refuse = (message: string) => ({ jsonrpc: '2.0', id: q.id, error: { code: -32602, message } });
     // Never by itself does the bot ask a public node about one transaction, for it would learn which of them belong together. Only
     // where somebody has it look up their last trade, and nobody here does.
     if (/transaction/i.test(q.method)) note('stand-in', { why: `a public node was asked for ${q.method}` });
+    if (q.method === 'eth_getLogs' && q.params[0].topics[0] === TRANSFER) {
+      const [{ fromBlock, toBlock }] = q.params;
+      return Number(toBlock) - Number(fromBlock) >= 500 && searches++ % 3 === 0 ? refuse('invalid argument 0: block range exceeds maximum 500') : say(paidIn(q.params[0]));
+    }
     if (q.method !== 'eth_call') return say(q.method === 'eth_chainId' ? '0x38' : '0x0');
     const data: string = q.params[0].data;
     const head = FIRST_BLOCK + Math.floor((now() - behindMs - w.started) / BLOCK_MS);

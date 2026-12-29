@@ -3,12 +3,15 @@
 // "prf" part of WebAuthn (https://w3c.github.io/webauthn/#prf-extension). The key is kept encrypted
 // with that secret. So whoever borrows the phone, or copies what the browser keeps, has nothing.
 //
-// A lock that does not open must never cost anybody their money. So four rules:
+// A lock that does not open must never cost anybody their money. So five rules:
 //  1. It is only for those who have their 24 words. They open the account without any of this.
 //  2. The open key goes only after the locked one was opened once more, from what is written down.
 //  3. An account without a lock is kept exactly as before (keys.ts).
 //  4. Every account has a lock of its own. Whatever is done to one of them leaves the others as they are.
+//  5. A passkey that has locked something stays, also where the lock comes off. What this browser keeps may have been copied to a
+//     new phone or computer. Passkeys go along with it, and what is taken back here is gone there, too.
 import { type Hex, bytesToHex, hexToBytes } from 'viem';
+import { base64 } from '../../src/core/format';
 import { LOCKED_KEY, memory } from './memory';
 import { log } from './log';
 import { Trouble, raw } from './trouble';
@@ -45,10 +48,28 @@ function write(all: unknown[]): boolean {
 const allBut = (of: string) => standing().filter((x) => !(isLocked(x) && x.of === of));
 /** Its key lies open again, or is to go from this phone. */
 export const dropLock = (of: string): void => void write(allBut(of));
+/** Takes a lock off that was put on this moment and is of no use. Nobody else can have it yet, so its passkey goes with it. */
+export function undoLock(of: string): void {
+  const made = standing().filter(isLocked).filter((x) => x.of === of);
+  dropLock(of);
+  for (const { id } of made) takeBack(id);
+}
 /** From now on this is the one that opens here. */
 export function lockedFirst(of: string): void {
   const it = standing().filter((x) => isLocked(x) && x.of === of);
   if (it.length) write([...it, ...allBut(of)]);
+}
+
+/**
+ * A passkey that has never locked anything would stay among the phone's passwords for good, one more with every try, and look like a
+ * way back into the account. So the phone is told that it is of no use. Not every browser can do that.
+ */
+function takeBack(id: Hex): void {
+  // As long as something stands there that it opens, it is somebody's key.
+  if (standing().some((x) => (x as Partial<Locked> | null)?.id === id)) return;
+  const credentialId = base64(bytes(id)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const { PublicKeyCredential: can } = globalThis as { PublicKeyCredential?: { signalUnknownCredential?: (which: { rpId: string; credentialId: string }) => Promise<void> } };
+  can?.signalUnknownCredential?.({ rpId: location.hostname, credentialId }).catch((e) => log(`passkey not taken back: ${raw(e)}`));
 }
 
 /** Whether this phone has something of its own to ask with, and a browser that lets a page use it. */
@@ -99,13 +120,13 @@ export async function lock(seed: Uint8Array<ArrayBuffer>, of: string): Promise<v
     .catch(refused('notLocked')) as PublicKeyCredential | null;
   if (!made) throw new Trouble({ code: 'notLocked' });
   const id = bytesToHex(new Uint8Array(made.rawId));
-  // Some phones give the secret out at once, others only when they are asked for it.
-  const [atOnce, later] = [secretIn(made), made.getClientExtensionResults().prf?.enabled === true];
-  const secret = atOnce ?? (later ? await secretOf({ id, salt: bytesToHex(salt) }).catch(refused('notLocked')) : undefined);
-  if (!secret) throw new Trouble({ code: 'noLock' });
-  const about = { v: 1, of, id, salt: bytesToHex(salt), iv: bytesToHex(random(12)) } as const;
-  const box = bytesToHex(new Uint8Array(await crypto.subtle.encrypt(terms(about), await cipher(secret), seed)));
   try {
+    // Some phones give the secret out at once, others only when they are asked for it.
+    const [atOnce, later] = [secretIn(made), made.getClientExtensionResults().prf?.enabled === true];
+    const secret = atOnce ?? (later ? await secretOf({ id, salt: bytesToHex(salt) }).catch(refused('notLocked')) : undefined);
+    if (!secret) throw new Trouble({ code: 'noLock' });
+    const about = { v: 1, of, id, salt: bytesToHex(salt), iv: bytesToHex(random(12)) } as const;
+    const box = bytesToHex(new Uint8Array(await crypto.subtle.encrypt(terms(about), await cipher(secret), seed)));
     if (!write([{ ...about, box } satisfies Locked, ...allBut(of)])) throw new Trouble({ code: 'noStorage' });
     const kept = keptOf(of);
     const again = await open(kept, atOnce ? ((await secretOf(kept).catch(refused('notLocked'))) ?? new Uint8Array()) : secret);
@@ -113,6 +134,7 @@ export async function lock(seed: Uint8Array<ArrayBuffer>, of: string): Promise<v
   } catch (e) {
     // Only this one. What another window has written in the meantime is not touched.
     write(standing().filter((x) => !(isLocked(x) && x.id === id)));
+    takeBack(id);
     log(`not locked: ${raw(e)}`);
     throw e instanceof Trouble ? e : new Trouble({ code: 'noLock' });
   }

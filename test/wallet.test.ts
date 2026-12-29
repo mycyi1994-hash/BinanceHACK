@@ -680,7 +680,7 @@ describe('the phone wallet against stand-in servers', () => {
       expect([0, 1, 2].map((no) => new Wallet(restored.seed).allowed(no))).toEqual([undefined, undefined, true]);
       // Whatever else stands there counts for nothing.
       const name = [...kept.keys()].find((k) => k.startsWith('addresses-v1-') && kept.get(k)!.startsWith('[3,2'))!;
-      for (const odd of ['[3,2]', '[3,2,true]', '[3,2,["x",1,{}]]']) {
+      for (const odd of ['[3,2]', '[3,2,true]', '[3,2,["x",1,{}]]', '{}', '{"2":[true,true,true]}', '5', '"xyz"', 'null']) {
         kept.set(name, odd);
         expect([0, 1, 2].map((no) => new Wallet(restored.seed).allowed(no)), odd).toEqual([undefined, undefined, undefined]);
       }
@@ -2002,7 +2002,13 @@ describe('the phone wallet against stand-in servers', () => {
     expect(blocked).toBeInstanceOf(ApiError);
     expect(explain(blocked, 'ko')).toContain('지역');
     expect(explain(blocked, 'en')).toContain('region');
-    expect(explain(new TypeError('Failed to fetch'), 'en')).toContain('No connection');
+    // The question got no answer that this browser lets anybody read. Only a phone that has no line itself sends its person to look there.
+    for (const words of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.']) expect(explain(new TypeError(words), 'en')).toMatch(/^AnomaPay’s server cannot be reached right now/);
+    const own = globalThis.navigator;
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(explain(new TypeError('Failed to fetch'), 'en')).toMatch(/^No connection\. Please check your internet/);
+    vi.stubGlobal('navigator', own);
+    expect(explain(new TypeError('Failed to fetch'), 'ko')).toMatch(/^지금 AnomaPay 서버에 연결되지 않습니다/);
 
     // A server that turns something down may repeat what it was sent.
     const parrot = 'ab12'.repeat(16);

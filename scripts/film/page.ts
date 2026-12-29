@@ -41,8 +41,8 @@ const coin = (symbol: string) => coinOf(symbol, 'en', chain.tokens.find((t) => t
 const CANNOT = [
   ['in', 'down', 'Money going in', 'Your deposit is public.'],
   ['out', 'out', 'Money going out', 'So is a payment to an ordinary address.'],
-  // Counted in December 2026, see `THEN` in site/src/page.ts.
-  ['small', 'eye', 'A small crowd', 'In four weeks others put in 1 USDT or more 19 times. Everyone who does helps.'],
+  // Without a number: the film cannot be changed once it is on YouTube. The page counts them anew each time.
+  ['small', 'eye', 'A small crowd', 'So far, few people put money in. Everyone who does helps.'],
 ] as const;
 
 /** An entry of the public record: with the address of whoever traded, or with glass over it. */
@@ -99,7 +99,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       ${big('flip', ['One switch:', 'what others see.'], { out: 'ordinary' })}
       ${big('ordinary', ['An ordinary bot', 'would show', 'all of this.'])}
       <p class="speed" ${at('fast', { out: 'done' })}>${icon('wait', 22)}shown 8 times faster</p>
-      <p class="fine-print" ${at('open')}>The real app and the real bot code. AnomaPay’s servers and Telegram are played by <span class="whole">stand-ins</span> here, and the others are made up, so no money moves. With real money, the app has made one deposit and one trade on BNB Chain. Left out: four digits that connect the app to the chat, writing down 24 words, and a first word from the bot after three others.</p>
+      <p class="fine-print" ${at('open')}>The real app and bot code. <span class="whole">Stand-ins</span> play AnomaPay’s servers, Telegram and the others, so no money moves. With real money, the app has made one deposit and one trade. Left out: four digits that link app and chat, writing down 24 words, and the bot’s first word after three others.</p>
       <div id="phone">
         <div class="chat"><div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small>bot</small></span></div><div class="log" id="log"></div><form id="ask"><input id="line" placeholder="Message" readonly tabindex="-1"><button type="button" id="send">${icon('up', 20)}</button></form></div>
         <div class="mini" id="mini"><div class="mini-top"><span>${icon('x', 20)}</span><b>${icon('lock', 15)}AnomaEASY</b><span>${icon('dots', 22)}</span></div><iframe id="app"></iframe></div>
@@ -114,7 +114,7 @@ const SCENES: Record<string, { on: Ground; html: string | (() => string) }> = {
       ${big('which', ['Which one', 'is you?'])}
       <div class="panel"><p class="put" id="since">${h.since}</p><input type="range" id="others" min="0" max="${START}" value="0" tabindex="-1"><p class="sub">Could a stranger tell that it was you?</p><div id="verdict">${h.say}</div></div>
       <div class="crowd-dots hide" id="crowd">${h.crowd}</div>
-      <p class="fine-print">Each coin is one time that somebody has put in as much. How often that happens on BNB Chain stands on the web page, counted just now.</p>`;
+      <p class="fine-print">Each coin is somebody else who has put in as much. How many there are on BNB Chain stands on the web page, counted just now.</p>`;
     },
   },
   watch: {

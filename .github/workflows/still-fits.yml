@@ -1,0 +1,32 @@
+# Once a day, also while nobody changes anything here: do AnomaPay's contracts and its toolkit still stand as they did when
+# this version was held against them? AnomaPay changes them now and then without telling anybody. The bot tells whoever
+# runs it, but the page and the app are out there without a bot, too. Red means: look at it. Nothing is broken by that alone.
+name: still fits
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/still-fits.yml']
+permissions:
+  contents: read
+jobs:
+  still-fits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Public nodes are silent for a while now and then. That says nothing about AnomaPay.
+      - name: The contracts, Permit2 and the list of coins, on the real chain
+        run: npm run check:chain || { sleep 300; npm run check:chain; } || { sleep 900; npm run check:chain; }
+      - name: No newer toolkit from Anoma
+        run: |
+          ours=$(node -p "require('./package.json').dependencies['@anomaorg/anoma-app-sdk']")
+          theirs=$(npm view @anomaorg/anoma-app-sdk version)
+          echo "ours $ours, theirs $theirs"
+          test "$ours" = "$theirs"

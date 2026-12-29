@@ -3,9 +3,9 @@
 // worked out here from everything that happened, which is more than the marks of the chain show.
 import { describe, expect, it } from 'vitest';
 import { company, daysFor } from '../src/core/company.js';
-import type { Mark } from '../src/core/crowd.js';
+import { FEES, type Mark } from '../src/core/crowd.js';
 import { FEW, type Level } from '../src/core/hiding.js';
-import { type Circumstances, type Step, assess, daysUntil } from '../src/core/trail.js';
+import { type Circumstances, type Step, type Verdict, assess, daysUntil } from '../src/core/trail.js';
 import { type Chance, chanceOf, seeds } from './chance.js';
 import { looksAt } from './counted.js';
 
@@ -19,22 +19,26 @@ interface Moved {
   at: number;
   usdt: number;
   pepe: number;
+  /** Whoever has put money in, as the chain names them. */
+  who?: string;
 }
 /** What everybody else does in five weeks and what one person does among them. */
 function past(chance: Chance) {
   const often = chance.pick([0.05, 0.3, 1, 3, 8]);
   const size = () => chance.pick([0.05, 1, 5, 10, 25, 100, 400]) * (0.8 + 0.4 * chance.next());
+  /** Where they are few, the same ones come again and again. */
+  const people = chance.pick([1, 5, 40, 10_000]);
   const others: Moved[] = [];
   for (let at = T0 - 40 * DAY; at < T0; at += (-Math.log(1 - chance.next()) * DAY) / often) {
     const sum = size();
     others.push(chance.pick([
-      { at, usdt: sum, pepe: 0 }, { at, usdt: -sum, pepe: 0 },
+      { at, usdt: sum, pepe: 0, who: `${chance.whole(1, people)}` }, { at, usdt: -sum, pepe: 0 },
       { at, usdt: -sum, pepe: sum * PEPE }, { at, usdt: sum, pepe: -sum * PEPE },
     ]));
   }
   const own: Array<{ step: Step; moved: Moved }> = [];
   const has = { USDT: 0, PEPE: 0 };
-  const began = T0 - chance.next() * 38 * DAY;
+  const began = T0 - Math.max(6 * MIN, chance.next() * 38 * DAY);
   for (let i = 0, at = began; i < chance.whole(1, 9) && at < T0 - 5 * MIN; i++, at += chance.pick([2 * MIN, 40 * MIN, 6 * HOUR, 2 * DAY, 9 * DAY]) * (0.5 + chance.next())) {
     const heard = at + (chance.some(0.5) ? 0 : chance.next() * 110_000);
     const way = i === 0 || has.USDT < 3 ? 'in' : chance.pick(['in', 'buy', 'buy', 'sell', 'out'] as const);
@@ -42,7 +46,7 @@ function past(chance: Chance) {
     if (way === 'in') {
       const amount = chance.pick([10, 20, 33.7, 100, 250]);
       has.USDT += amount;
-      own.push({ step: { kind: 'in', at: heard, got: { symbol: 'USDT', amount }, open: true }, moved: { at, usdt: amount, pepe: 0 } });
+      own.push({ step: { kind: 'in', at: heard, got: { symbol: 'USDT', amount }, open: true }, moved: { at, usdt: amount, pepe: 0, who: 'me' } });
     } else if (way === 'buy') {
       const net = Math.min(chance.pick([1, 5, 10, 25]), has.USDT - fee);
       has.USDT -= net + fee;
@@ -61,24 +65,44 @@ function past(chance: Chance) {
     }
   }
   const lay = { usdt: chance.pick([50, 2_000]), pepe: chance.pick([0, 5e6, 1e9]) };
-  const markAt = (at: number, all: Moved[]): Mark => {
+  /** What there is at a moment, and where there is more cash than at the one before, who has put some in since. */
+  const markAt = (at: number, before: number, all: Moved[]): Mark => {
     const sum = (what: 'usdt' | 'pepe') => all.reduce((n, m) => n + (m.at <= at ? m[what] : 0), lay[what]);
-    return { at, total: 11_000 + 8 * all.filter((m) => m.at <= at).length, there: { USDT: 10_000 + sum('usdt'), PEPE: 5e9 + sum('pepe') } };
+    const since = all.filter((m) => m.at > before && m.at <= at);
+    const by = since.reduce((n, m) => n + m.usdt, 0) >= FEES ? since.flatMap((m): Array<[string, number]> => (m.who ? [[m.who, m.usdt]] : [])) : undefined;
+    return { at, total: 11_000 + 8 * all.filter((m) => m.at <= at).length, there: { USDT: 10_000 + sum('usdt'), PEPE: 5e9 + sum('pepe') }, by };
   };
   const moved = own.map((o) => o.moved);
   /** What the reader has at hand at a moment, with what has just been done. */
   const marksOf = (to = T0, more: Moved[] = []) => {
     const all = [...others, ...moved, ...more];
-    return looksAt(to, all.map((m) => m.at)).map((at) => markAt(at, all));
+    return looksAt(to, all.map((m) => m.at)).map((at, i, looks) => markAt(at, looks[i - 1] ?? Infinity, all));
   };
-  return { others, has, trail: own.map((o) => o.step), marksOf };
+  /** The same while the node that knows who it was has left some of it open, or all. */
+  const partly = (): Mark[] => {
+    const open = chance.pick([0, 0.1, 0.5, 1]);
+    return marksOf().map((m) => (chance.some(open) ? { ...m, by: undefined } : m));
+  };
+  /**
+   * All that can come out once that is told: what is so, or that those who have no name yet were nobody, or that each of them was
+   * somebody new. What one has put in oneself has one's own name on it, whatever comes out.
+   */
+  const comesOut = (marks: Mark[]): Mark[][] => {
+    const all = marksOf();
+    const as = (name: (m: Mark, i: number) => Mark['by']) => marks.map((m, i) => (m.by || !all[i]!.by ? m : { ...m, by: name(all[i]!, i) }));
+    const own = (m: Mark) => m.by!.filter(([who]) => who === 'me');
+    const rest = (m: Mark, i: number) => m.there!.USDT! - all[i - 1]!.there!.USDT! - own(m).reduce((n, [, sum]) => n + sum, 0);
+    return [all, as(own), as((m, i) => [...own(m), ...(rest(m, i) >= FEES ? [[`new ${i}`, rest(m, i)] as [string, number]] : [])])];
+  };
+  return { others, has, trail: own.map((o) => o.step), marksOf, partly, comesOut };
 }
 
-/** How many times others have put in as much, or with `either` moved it at all, by all that has happened: what the marks can tell of it is no more than that. */
+/** How many others have put in as much, or with `either` how many times they took it out, if that is more, by all that has happened: what the marks can tell of it is no more than that. */
 function shown(others: Moved[], marks: Mark[], from: number, to: number, amount: number, way?: 'in' | 'either'): number {
-  const spans = marks.slice(1).map((b, i) => [marks[i]!.at, b.at] as const).filter(([a, b]) => a >= from && b <= to);
-  const net = spans.map(([a, b]) => others.reduce((n, m) => n + (m.at > a && m.at <= b ? m.usdt : 0), 0));
-  const [came, left] = [net.filter((n) => n >= amount * 0.97 - 1e-6).length, net.filter((n) => -n >= amount * 0.97 - 1e-6).length];
+  const enough = amount * 0.97 - 1e-6;
+  const spans = marks.slice(1).map((b, i) => others.filter((m) => marks[i]!.at >= from && b.at <= to && m.at > marks[i]!.at && m.at <= b.at));
+  const came = new Set(spans.flat().flatMap((m) => (m.who && m.usdt >= enough ? [m.who] : []))).size;
+  const left = spans.filter((all) => -all.reduce((n, m) => n + m.usdt, 0) >= enough).length;
   return way === 'either' ? Math.max(came, left) : came;
 }
 
@@ -101,10 +125,10 @@ function idea(chance: Chance, has: { USDT: number; PEPE: number }): { plan: NonN
 }
 
 describe('whatever somebody has done, and everybody else', () => {
-  it.each(seeds(60))('past %i: others are never counted more often than they have done it, and never oneself', (seed) => {
+  it.each(seeds(60))('past %i: never more others are counted than there are, however much is still open, and never oneself', (seed) => {
     const chance = chanceOf(seed);
     const p = past(chance);
-    const marks = p.marksOf();
+    const marks = p.partly();
     for (let i = 0; i < 40; i++) {
       const [from, to] = [T0 - chance.next() * 36 * DAY, T0 - chance.next() * 20 * DAY].sort((a, b) => a - b) as [number, number];
       const amount = chance.pick([0.3, 1, 5, 10, 25, 100]);
@@ -141,7 +165,7 @@ describe('whatever somebody has done, and everybody else', () => {
   it.each(seeds(100))('past %i: "hard to tell" is only said where ten others have put in as much, or of a payment, have moved it', (seed) => {
     const chance = chanceOf(seed);
     const p = past(chance);
-    const marks = p.marksOf();
+    const marks = p.partly();
     const { plan } = idea(chance, p.has);
     for (const v of [assess(p.trail, T0, { marks, plan })!, assess(p.trail, T0, { marks, plan: { kind: 'trade' } })!, assess(p.trail, T0, { marks })!]) {
       const came = p.trail.findLast((s) => s.kind === 'in' && s.at <= v.asked.at)!;
@@ -149,6 +173,20 @@ describe('whatever somebody has done, and everybody else', () => {
       const others = shown(p.others, marks, came.at, v.asked.at, cash, v.asked.kind === 'out' ? 'either' : 'in');
       if (v.level === 'hard') expect(others).toBeGreaterThanOrEqual(FEW);
       if (v.asked !== came && v.asked.at - came.at < 29 * MIN) expect(v.level).toBe('easy');
+    }
+  });
+
+  it.each(seeds(300))('past %i: as long as somebody has no name yet, nothing better is said than what can come out, or that nobody can say', (seed) => {
+    const chance = chanceOf(seed);
+    const p = past(chance);
+    const marks = p.partly();
+    const { plan } = idea(chance, p.has);
+    const sums = [1, 5, 10, 25, 100].map((amount) => ({ kind: 'trade' as const, paid: { symbol: 'USDT', amount } }));
+    const coin = p.has.PEPE > 0 ? [1, 0.31].map((part) => ({ kind: 'trade' as const, paid: { symbol: 'PEPE', amount: p.has.PEPE * part }, got: { symbol: 'USDT', amount: (p.has.PEPE * part) / PEPE } })) : [];
+    for (const asked of [undefined, plan, ...sums, ...coin]) {
+      const [now, ...then] = [marks, ...p.comesOut(marks)].map((m) => assess(p.trail, T0, { marks: m, plan: asked })!) as [Verdict, ...Verdict[]];
+      const tell = (v: Verdict) => `${v.level} ${v.uncounted ? '(open) ' : ''}${v.way.map((l) => `${l.tie.clue}/${l.tie.level}/${l.tie.others}`).join(' > ')}`;
+      if (!now.uncounted) expect(RANK[now.level], `${JSON.stringify(asked)}\nnow:  ${tell(now)}\nthen: ${then.map(tell).join('\n      ')}`).toBeLessThanOrEqual(Math.min(...then.map((v) => RANK[v.level])));
     }
   });
 

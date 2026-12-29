@@ -1,15 +1,15 @@
 // Adding money. USDT first arrives at an ordinary address of this account, in the open; one tap
 // moves it into the hidden account. Whoever already uses AnomaPay can send it in hidden at once.
-import { renderSVG } from 'uqr';
+import { encodeQR } from 'qr';
 import { ApiError } from '../../../src/core/anomapay';
 import { FORESEEN, daysFor } from '../../../src/core/company';
-import { type TokenInfo, CASH_SYMBOL, atLeast, cashToken, fromUnits, numberOf } from '../../../src/core/config';
+import { type ChainSettings, type TokenInfo, CASH_SYMBOL, atLeast, cashToken, fromUnits, numberOf } from '../../../src/core/config';
 import { shortAddress, tailOf } from '../../../src/core/format';
 import { FEW, SCALE } from '../../../src/core/hiding';
 import { pause } from '../../../src/core/patience';
 import { SHARED, cap } from '../../../src/core/shared-words';
 import { botSays, expectMoney, hasLooked, isDust, knownToBot } from '../arrivals';
-import { countedFor, lastLook } from '../balance-now';
+import { lastLook, whenCounted } from '../balance-now';
 import { ask } from '../bot';
 import { ago, now } from '../clock';
 import { job, start, underWay } from '../job';
@@ -17,8 +17,8 @@ import { botWatches, linkQuietly, wordsChecked } from '../link';
 import { log } from '../log';
 import { type Screen, back, copyText, needsArrow, repeat, sheet, show, toast, turnInto } from '../nav';
 import { movedIn } from '../notes';
-import { turnedAway } from '../session';
-import { state, t } from '../state';
+import { forgetful } from '../opened';
+import { inBrowser, state, t } from '../state';
 import { buzz } from '../telegram';
 import { Trouble, contractsIn, raw } from '../trouble';
 import { coin, disc, facts, group, grouped, icon, kv, note, open, paperToBe, pill, remark, sentences, topRow, wait } from '../ui';
@@ -36,12 +36,17 @@ const BOT_PAYS_MS = 45_000;
 export async function deposit(): Promise<void> {
   if (state.practice) return pretend();
   if (underWay() && job()?.what.kind === 'add') return turnInto(outcome);
+  const w = t().deposit;
+  const { settings } = state.wallet!;
+  /** Better to hear that before sending money than after. */
+  const next = (chain?: ChainSettings): Screen => (!chain ? blocked(w.blockedSub) : chain.enabled ? address() : blocked(w.pausedSub));
   // The balance was read a moment ago. That says nothing about AnomaPay's door as long as only its other server has answered.
-  const chain = state.wallet?.settings.heard ? lastLook()?.chain : undefined;
-  if (chain) return (chain.enabled ? address() : blocked(t().deposit.pausedSub))();
-  const page = show(`${topRow({ back: needsArrow() })}<h1>${t().deposit.head}</h1><div class="waiting">${wait(14)}</div>`);
-  const away = await turnedAway();
-  if (page.live) (away ? blocked(t().deposit.blockedSub) : address())();
+  const known = settings.heard ? lastLook()?.chain : undefined;
+  if (known) return next(known)();
+  const page = show(`${topRow({ back: needsArrow() })}<h1>${w.head}</h1><div class="waiting">${wait(14)}</div>`);
+  // It only fails where AnomaPay turns the whole region away.
+  const chain = await settings.forLooking().catch(() => undefined);
+  if (page.live) next(chain)();
 }
 /** The key can get lost, see `words`. So nobody gets an address to send money to before there is another way back. */
 const address = (anyway = false): Screen => (wordsChecked() ? where(undefined, anyway) : words(true));
@@ -121,15 +126,16 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     <div id="where" class="where">
       <p>${grouped(address)}</p>
       ${pill('copy', w.copy)}
-      <div class="qr" role="img" aria-label="${w.code}">${renderSVG(address, { border: 4, ecc: 'M' })}</div>
+      <div class="qr" role="img" aria-label="${w.code}">${encodeQR(address, 'svg', { border: 4, ecc: 'medium' })}</div>
     </div>
     <p id="looking" class="looking said" aria-live="polite" aria-atomic="true"></p>
     <div id="then"><div id="first"></div><h2 class="part">${w.rest}</h2><p class="said">${w.then}</p><div id="pace"></div>
+      ${forgetful() && inBrowser() ? `<div class="notices">${remark('alert', botWatches() ? `${w.tap} ${w.reminded}` : w.tap)}</div>` : ''}
       <h2 class="part">${w.from}</h2><p class="said">${w.fromSub}</p>
       <div id="ways" class="stack"></div></div>
     <div class="foot" id="foot"></div>`);
   // How long that takes changes from day to day, and with the amount. Said only where the others are counted already.
-  void wallet.chain().then((chain) => countedFor(chain, false)).then((marks) => {
+  whenCounted(wallet, page, (marks) => {
     const all = SCALE.flatMap((amount) => {
       const days = marks && daysFor(FEW, marks, { symbol: CASH_SYMBOL, amount }, lastLook()?.seen.past ?? []);
       return days === undefined ? [] : [{ sum: `${amount} ${CASH_SYMBOL}`, days }];
@@ -141,7 +147,7 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     const long = all.find((x) => x.days > FORESEEN);
     if (long) paces.push(kv(w.toTradeMore(long.sum), cap(w.overMonth)));
     page.fill('pace', paces.length ? `${group(paces)}<p class="said below">${sentences(w.guess)}</p>` : '');
-  }, () => undefined);
+  });
   page.on('copy', () => copyText(address));
   let move: (() => unknown) | undefined;
   /** Set when AnomaPay names contracts that the person has to say yes to first. */
@@ -204,10 +210,13 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     const first = !(given ?? wallet.allowed(at) ?? movedIn(of, address));
     // As long as nothing has come in, there is nothing that a new address would keep apart.
     const used = wallet.depositAddresses.length > 1 || (wallet.extent?.made ?? 0) > 0 || !!given || movedIn(of);
+    // While AnomaPay does not work nothing can be moved in from here. Better to hear that before sending, and nothing else asks for money then.
+    const mute = !arrived && wallet.settings.mute;
     // In this order they are read out, too.
     page.fill('head', arrived ? w.arrived(arrived) : w.head);
-    page.fill('sub', sentences(arrived ? (found ? w.stillOld(shortAddress(address)) : w.still) : w.how));
-    page.fill('state', trouble + html);
+    // As long as the BNB is missing it cannot be moved, and the note below says what to do instead.
+    page.fill('sub', mute ? '' : sentences(arrived ? (found ? w.stillOld(shortAddress(address)) : needed ? w.stillThere : w.still) : w.how));
+    page.fill('state', (mute ? note('alert', w.blocked, { sub: w.downSub, kind: 'warn' }) : trouble) + html);
     page.hide('which', !!arrived);
     page.fill('what', group([kv(w.coin, CASH_SYMBOL), kv(w.network, 'BNB Chain (BEP20)'), ...(first && !botPays() ? [kv(w.forFee, w.someOnce)] : [])]));
     page.fill('first', first ? firstTime(used) : '');
@@ -224,6 +233,8 @@ const where = (found?: { no: number; arrived: string }, anyway = false): Screen 
     if (paying) return 1000;
     try {
       const chain = await wallet.chain();
+      // It may have stopped since this screen was opened.
+      if (!chain.enabled && !anyway && !seen.arrived && page.live) return turnInto(blocked(w.pausedSub)), 1000;
       const token = cashToken(chain);
       const sumOf = (units: bigint) => fromUnits(units, token.decimals, 2);
       if (!found && !wallet.knowsAddresses && (await wallet.findAddresses(token, await knownToBot(wallet))) && page.live) {

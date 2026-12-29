@@ -5,6 +5,7 @@ import type { Rules } from '../../src/core/rules';
 import { type No, api, ask, askMe, problemOf } from './bot';
 import { log } from './log';
 import { memory } from './memory';
+import { forgetful } from './opened';
 import { type Me, inBrowser, state } from './state';
 import { inTelegram, telegramUser, withBot } from './telegram';
 import { Trouble, raw } from './trouble';
@@ -48,6 +49,8 @@ export const setCovered = (covered: boolean): Promise<void> => learn('/api/setti
 /** To hear in the chat of a coin once AnomaPay trades it. `word`: its name or its contract. */
 export const wantCoin = (word: string): Promise<void> => learn('/api/want', { word });
 export const tellsOfCoins = (): boolean => withBot && state.me?.hearsOfCoins === true;
+/** Whether the list of coins is the one of now. In practice only the bot can have read it, and a phone that AnomaPay does not answer goes by an older one. */
+export const isListNew = (): boolean => (state.practice ? tellsOfCoins() : state.wallet?.settings.mute === false);
 export const isWanted = (word: string): boolean => !!state.me?.wanted?.some((x) => x.word.toLowerCase() === word.toLowerCase());
 /** A scheduled buy, a price alert or the wait for a coin is over. */
 export const dropPlanned = (id: string): Promise<void> => learn('/api/planned', { drop: id });
@@ -55,7 +58,6 @@ export const dropPlanned = (id: string): Promise<void> => learn('/api/planned', 
 /** "Tell me when it is a better moment": the bot counts and says so in the chat. `order`: the one from the chat that is dropped for it. `sum`: what the trade is worth that is held back. */
 export const askToBeTold = (o: { order?: string; sum?: number } = {}): Promise<void> => learn('/api/wait', o);
 export const stopWaiting = (): Promise<void> => learn('/api/wait', { stop: true });
-
 
 // ---------- the 24 words ----------
 
@@ -143,6 +145,26 @@ export async function leaveUnlinked(): Promise<boolean> {
   await tellAgain();
   return linkOf(wallet)?.told !== '';
 }
+/** The bot hears no more than once an hour that somebody uses the app, and about which account. */
+const HERE_MS = 3600_000;
+let here = { of: '', at: 0 };
+function tellOfUse(): void {
+  const { wallet } = state;
+  const link = wallet && linkOf(wallet);
+  if (!link || link.user !== telegramUser()?.id || !inBrowser()) return;
+  const of = `${tail(wallet)} ${link.off}`;
+  if (here.of === of && Date.now() - here.at < HERE_MS) return;
+  here = { of, at: Date.now() };
+  ask('/api/here', {}).catch((e) => {
+    log(`bot not told of a tap: ${raw(e)}`);
+    here.at = 0;
+  });
+}
+/** Where a browser may delete the key of whoever taps nothing for a week, the bot reminds its person in time. So it has to hear of a tap, and not of a look. */
+export function tellOfTaps(): void {
+  if (withBot && forgetful()) for (const kind of ['click', 'keydown']) addEventListener(kind, tellOfUse, { capture: true });
+}
+
 /** Whether the bot looks into this very account, whoever may have told it to. */
 export const isLookedInto = (): boolean => !!state.wallet && state.me?.payAddress === state.wallet.payAddress;
 

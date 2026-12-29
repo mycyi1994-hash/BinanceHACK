@@ -4,15 +4,16 @@
 import { barOf, bound, chart, discOf, esc, icon, logo, onPage, slogan, twoPages } from '../../miniapp/src/marks';
 import { WORDS } from '../../src/bot/texts';
 import { coinLabel, coinOf, shelfOf } from '../../src/core/coins';
-import { company } from '../../src/core/company';
+import { FORESEEN, daysFor, inFourWeeks } from '../../src/core/company';
 import { CASH_SYMBOL, SNAPSHOT, chainOf } from '../../src/core/config';
 import type { Mark } from '../../src/core/crowd';
 import { EXAMPLE_ADDRESS, EXAMPLE_TRADE, shortAddress } from '../../src/core/format';
-import { type Level, timeTie } from '../../src/core/hiding';
+import { FEW, type Level, timeTie } from '../../src/core/hiding';
 import { textOf } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
 import { SOURCE } from '../../src/core/places';
 import { DEFAULT_RULES } from '../../src/core/rules';
+import { SHARED } from '../../src/core/shared-words';
 import { look } from './look';
 import { message } from './message';
 import { SITE } from './texts';
@@ -98,6 +99,12 @@ const shelf = (lang: Lang): string => {
   return `<div class="shelf" id="shelf" popover role="dialog" aria-labelledby="shelfhead"><div class="shelf-top"><h2 id="shelfhead">${w.head(countOf(lang))}</h2><button type="button" class="round" popovertarget="shelf" popovertargetaction="hide" aria-label="${w.close}">${icon('x', 22)}</button></div><p>${w.sub}</p>${rows.join('')}</div>`;
 };
 
+/** Each sentence can have a line of its own. */
+const apart = (text: string): string => text.split('. ').map((x, i, all) => `<span>${x}${i < all.length - 1 ? '.' : ''}</span>`).join(' ');
+
+/** What a part is called. Two sentences are balanced each on its own: across a forced break no browser does it, and one word would be left alone. */
+const headOf = (head: string): string => `<h2>${head.split('<br>').map((x, _i, all) => (all.length > 1 ? `<span>${x}</span>` : x)).join(' ')}</h2>`;
+
 const hero = (lang: Lang, bot: Bot): string => {
   const w = SITE[lang];
   const [before, struck, after] = w.hero.two;
@@ -108,9 +115,9 @@ const hero = (lang: Lang, bot: Bot): string => {
   <div class="out">
     <div class="say-it">
       ${slogan(`${w.hero.one}<br>${before}<span class="mine secret">${struck}</span>${after}`)}
-      <p class="lead what">${w.hero.what(countOf(lang))} <button type="button" popovertarget="shelf">${w.hero.all}${icon('chev', 17)}</button></p>
+      <p class="lead what">${apart(w.hero.what)}</p>
       <div class="sametrade">${exampleSlip(lang)}<p class="told"><b>${w.hero.out}</b></p></div>
-      <p class="lead">${w.hero.sub.split(/(?<=\.) /).map((sentence) => `<span>${sentence}</span>`).join(' ')}</p>
+      <p class="lead">${apart(w.hero.sub)} <button type="button" class="all" popovertarget="shelf">${w.hero.all(countOf(lang))}${icon('chev', 17)}</button></p>
       <div class="begin"><div class="ways">${ways(lang, bot)}</div>${bot.on ? '' : `<p class="small sub note">${w.hero.soon}</p>`}</div>
     </div>
     <div class="slot">
@@ -124,7 +131,7 @@ const hero = (lang: Lang, bot: Bot): string => {
     <div class="in-top"><p class="own" id="own">${w.hero.own}</p>${eyes(lang, 'eyes')}</div>
     <section class="chat" id="try" aria-label="${w.chat.label}">
       <div class="chat-top">${logo(38)}<span><b>AnomaEASY</b><small id="prices">${w.chat.prices.none}</small></span><button type="button" class="round" id="again" aria-label="${w.chat.again}" title="${w.chat.again}">${icon('again', 20)}</button></div>
-      <div class="log" id="log" role="log" aria-live="off"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 채팅창은 자바스크립트를 켜야 움직입니다.</p></noscript></div>
+      <div class="log" id="log" role="log" aria-live="off"><noscript><p class="m bot">The bot in this window needs JavaScript. Everything else on this page can be read without it.</p><p class="m bot" lang="ko">이 채팅창은 자바스크립트를 켜야 움직입니다.</p></noscript><p class="m bot late">The bot in this window has not started yet. The connection may be slow, or this browser too old: on an iPhone it takes iOS 16.4 or later. Everything else on this page can be read without it.</p><p class="m bot late" lang="ko">이 채팅창이 아직 열리지 않았습니다. 인터넷이 느리거나 브라우저가 오래된 것일 수 있습니다. 아이폰은 iOS 16.4 이상이어야 합니다.</p></div>
       <p class="guide" id="guide" aria-live="off"></p>
       <div class="chips" id="chips"></div>
       <form id="ask" autocomplete="off"><input id="line" type="text" maxlength="200" enterkeyhint="send" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${w.chat.placeholder}" aria-label="${w.chat.placeholder}"><button aria-label="${w.chat.send}">${icon('up', 20)}</button></form>
@@ -149,12 +156,19 @@ const DAYS = 3 * 1440;
 const FOUR_WEEKS_MS = 28 * 86_400_000;
 /** What was put into AnomaPay on BNB Chain in four weeks is told for trades of these sums. */
 const SUMS = [1, 2, 5, 10, 25];
-/** For when no public node answers: how often others had put in as much in the four weeks up to December 26, 2026, and how much lay there then. */
-const THEN = { times: [19, 10, 3, 0, 0], cash: 1_827 };
-function lately(marks?: Mark[]): { times: number[]; cash: number } {
-  const last = marks?.at(-1);
-  if (!marks || !last?.there) return THEN;
-  return { times: SUMS.map((amount) => company(marks, last.at - FOUR_WEEKS_MS, last.at, { symbol: CASH_SYMBOL, amount }, []) ?? 0), cash: last.there[CASH_SYMBOL]! };
+interface Lately {
+  /** How many people have put in as much in four weeks, in how many days ten more will have at that pace, and how much lies there. */
+  people: number[];
+  days: Array<number | undefined>;
+  cash: number;
+  /** It is what is so today. */
+  now: boolean;
+}
+/** For when no public node answers, and until one has told who put the money in: what was so on December 28, 2026. */
+const THEN: Lately = { people: [28, 17, 9, 4, 0], days: [10, 16.5, Infinity, Infinity, Infinity], cash: 1_837, now: false };
+function lately(marks: Mark[] = []): Lately {
+  const people = inFourWeeks(marks, SUMS, []);
+  return people ? { people, days: SUMS.map((amount) => daysFor(FEW, marks, { symbol: CASH_SYMBOL, amount }, [])), cash: marks.at(-1)!.there![CASH_SYMBOL]!, now: true } : THEN;
 }
 
 /** The colours that light leaves on a rim of black glass. */
@@ -165,7 +179,7 @@ const RIM = [['0', '#63dcff'], ['.24', '#c4fc50'], ['.42', '#ff7f6a'], ['.56', '
 const LIT = [['0', '#85858e'], ['.34', '#38383d'], ['.72', '#17171a'], ['1', '#0b0b0c']].map(([at, colour]) => `<stop offset="${at}" stop-color="${colour}"/>`).join('');
 
 /**
- * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each time that others have put in as much, in
+ * The crowd as coins of black glass, laid out like a sunflower's seeds: one for each of the others who have put in as much, in
  * the order in which they came. Yours is the lime one and the last, so that it lies above whatever it passes.
  */
 function crowd(others: number): string {
@@ -195,13 +209,17 @@ export function hiding(lang: Lang, at: number): { level: Level; since: string; s
     crowd: crowd(others),
   };
 }
-/** How well trades of some sums would be hidden today by whoever put money in four weeks ago. Without marks it is what was so on an earlier day. */
+/** How well trades of some sums would be hidden today by whoever put money in four weeks ago. As long as nobody can tell, it is what was so on an earlier day. */
 export function today(lang: Lang, marks?: Mark[]): string {
   const w = SITE[lang].hide;
-  const { times, cash } = lately(marks);
-  const columns = SUMS.map((amount, i) => ({ amount, others: times[i]!, level: timeTie(FOUR_WEEKS_MS / 60_000, times[i]).level }));
-  const said = columns.map(({ amount, others }) => `${amount} ${CASH_SYMBOL}: ${w.times(others)}`).join('. ');
-  return bound(`<h3>${marks ? w.today : w.then}</h3>${chart(columns, said)}<p class="small sub">${(marks ? w.counted : w.older)(Math.round(cash).toLocaleString('en-US'))}</p>`);
+  const { people, days, cash, now } = lately(marks);
+  const columns = SUMS.map((amount, i) => ({ amount, others: people[i]!, level: timeTie(FOUR_WEEKS_MS / 60_000, people[i]).level }));
+  const said = columns.map(({ amount, others }) => `${amount} ${CASH_SYMBOL}: ${w.people(others)}`).join('. ');
+  // Of sums that take as long, the largest says enough. As in the app, see deposit.ts.
+  const soon = new Map(SUMS.flatMap((amount, i): Array<[string, string]> => (days[i] !== undefined && days[i] <= FORESEEN ? [[SHARED[lang].span(days[i]), `${amount} ${CASH_SYMBOL}`]] : [])));
+  // More than a month is said only where that is known of the smallest one: as long as no node has told who the last ones were, it may be shorter.
+  const spans = soon.size || days[0] !== undefined ? [...soon].map(([span, sum]): [string, string] => [sum, span]) : undefined;
+  return bound(`<h3>${now ? w.today : w.then}</h3>${chart(columns, said)}<p class="pace">${w.pace(spans)}</p><p class="small sub">${(now ? w.counted : w.older)(Math.round(cash).toLocaleString('en-US'))}</p>`);
 }
 /**
  * Everything that can stand in a place whose text changes with the slider. It lies there unseen, so
@@ -219,7 +237,7 @@ const hide = (lang: Lang): string => {
 <section class="hide" id="hidden">
   <div class="wrap split">
     <div class="ask-it">
-      <h2>${w.head}</h2>
+      ${headOf(w.head)}
       <p class="lead">${w.sub}</p>
       <div class="panel">
         <label for="others">${place('since', h.since, all.map((x) => x.since))}</label>
@@ -227,6 +245,7 @@ const hide = (lang: Lang): string => {
         <div class="ends small sub" aria-hidden="true"><span>${w.ends[0]}</span><span>${w.ends[1]}</span></div>
         <div class="verdict"><p class="sub">${w.ask}</p>${place('verdict', h.say, all.map((x) => x.say))}<div class="how-well" aria-hidden="true"><small class="sub">${w.meter}</small><div class="meter" id="meter" data-level="${h.level}"><i></i><i></i><i></i></div></div></div>
       </div>
+      <div class="worst"><h3>${w.worst(WORDS[lang].eye.level.easy.replace(/\.$/, ''))}</h3><p>${w.worstSub}</p></div>
       <p class="small sub">${w.rule}</p>
     </div>
     <div class="crowd-side">
@@ -250,9 +269,9 @@ const steps = (lang: Lang): string => {
     `<picture><source srcset="./shots/${lang}-${name}-dark.webp" media="(prefers-color-scheme: dark)"><img src="./shots/${lang}-${name}.webp" width="${PIECE.width}" height="${PIECE.height}" loading="lazy" decoding="async" alt="${esc(alt)}"></picture>`;
   return `
 <section class="steps" id="how">
-  <div class="wrap"><div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div></div>
+  <div class="wrap"><div class="two">${headOf(w.head)}<p class="lead">${w.sub}</p></div></div>
   <ol class="pieces wrap">${w.list.map(([title, text], i) => `<li><div><h3><i aria-hidden="true">${i + 1}</i>${title}</h3><p>${text}</p></div>${shot(PIECES[i]!, w.alt[i]!)}</li>`).join('')}</ol>
-  <div class="wrap"><p class="care">${icon('alert', 24)}<span>${w.care.split(/(?<=\.) /).map((x) => `<span>${x}</span>`).join(' ')}</span></p></div>
+  <div class="wrap"><p class="care">${icon('alert', 24)}<span>${apart(w.care)}</span></p></div>
 </section>`;
 };
 
@@ -271,11 +290,11 @@ const who = (lang: Lang): string => {
   return `
 <section class="who" id="who">
   <div class="wrap">
-    <div class="two"><h2>${w.head}</h2><p class="lead">${w.sub}</p></div>
+    <div class="two">${headOf(w.head)}<p class="lead">${w.sub}</p></div>
     ${cards}
     <table><thead><tr><td><small>${w.sees}</small></td>${w.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
     <tbody>${w.rows.map(([name, sees, ...cells], r) => `<tr><th scope="row">${name}<small>${sees}</small><small class="spend">${w.cols[3]}: <b>${cells[3]}</b></small></th>${cells.map((c, i) => `<td>${r === 0 && i === 3 ? `<b class="mine">${c}</b>` : cell(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-    <div class="broken" id="broken"><h3>${w.broken.head}</h3><dl>${w.broken.list.map(([where, text]) => `<div><dt>${where}</dt><dd>${text}</dd></div>`).join('')}</dl></div>
+    <details class="asked" id="broken"><summary>${w.broken.head}${icon('plus', 22)}</summary><dl>${w.broken.list.map(([where, text]) => `<div><dt>${where}</dt><dd>${text}</dd></div>`).join('')}</dl></details>
     <details class="asked" id="keeps"><summary>${w.keepsHead}${icon('plus', 22)}</summary><p>${w.keeps}</p></details>
   </div>
 </section>`;
@@ -317,7 +336,7 @@ const first = (lang: Lang): string => {
   return `
 <section class="first">
   <div class="wrap split">
-    <div class="says"><h2>${w.head}</h2><p class="lead">${w.sub}</p><button type="button" class="pill" id="fall">${fallText(lang, FALL)}</button><p class="small">${w.note}</p></div>
+    <div class="says">${headOf(w.head)}<p class="lead">${w.sub}</p><button type="button" class="pill" id="fall">${fallText(lang, FALL)}</button><p class="small">${w.note}</p></div>
     ${locked(lang)}
   </div>
 </section>`;
@@ -328,8 +347,8 @@ const first = (lang: Lang): string => {
 /** How few they are, in the number of the last seven days. */
 export const fewOthers = (lang: Lang, marks?: Mark[]): string => {
   const w = SITE[lang].limits;
-  const { times } = lately(marks);
-  return bound((marks ? w.few : w.fewThen)(times[SUMS.indexOf(1)]!, times[SUMS.indexOf(10)]!));
+  const { people, now } = lately(marks);
+  return bound((now ? w.few : w.fewThen)(people[SUMS.indexOf(1)]!, people[SUMS.indexOf(10)]!));
 };
 
 const limits = (lang: Lang): string => {
@@ -337,7 +356,7 @@ const limits = (lang: Lang): string => {
   return `
 <section class="limits" id="limits">
   <div class="wrap">
-    <h2>${w.head}</h2>
+    ${headOf(w.head)}
     <dl>${w.list.map(([name, text]) => `<div><dt>${name}</dt><dd>${text.replace('#', `<span id="few">${fewOthers(lang)}</span>`)}</dd></div>`).join('')}</dl>
   </div>
 </section>`;
@@ -348,8 +367,9 @@ const questions = (lang: Lang): string => {
   return `
 <section class="questions" id="questions">
   <div class="wrap split">
-    <div><h2>${w.head}</h2>${discOf('?')}</div>
-    <div>${w.list.map(([q, a], i) => `<details class="asked"${i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}<button type="button" class="else" id="askbot">${w.bot}${icon('up', 20)}</button><a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
+    <div>${headOf(w.head)}${discOf('?')}</div>
+    <div>${w.list.map(([about, all], no) => `<h3>${about}</h3>${all.map(([q, a], i) => `<details class="asked"${no + i ? '' : ' open'}><summary>${q}${icon('plus', 22)}</summary><p>${a}</p></details>`).join('')}`).join('')}
+      <h3>${w.not}</h3><button type="button" class="else" id="askbot">${w.bot}${icon('up', 20)}</button><a class="else" href="${SOURCE}/issues" rel="noopener" target="_blank">${w.else}${icon('out', 20)}</a></div>
   </div>
 </section>`;
 };

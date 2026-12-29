@@ -15,7 +15,7 @@ import { uncover } from '../src/core/html.js';
 import { parseIntent } from '../src/core/intent.js';
 import type { Book } from '../src/core/practice.js';
 import { MadeUpPrices } from '../src/core/prices.js';
-import { type Step, follow } from '../src/core/trail.js';
+import { type Step, follow, linksAmong } from '../src/core/trail.js';
 import type { Intent } from '../src/core/wishes.js';
 
 const chain = chainOf(SNAPSHOT);
@@ -156,7 +156,8 @@ describe('the same thing worked out twice', () => {
     const book = (): Book => store.user(1).practice!;
     const known = new Map<string, number>();
     const market = async (symbols: string[]) => Object.fromEntries(symbols.filter((s) => known.has(s)).map((s) => [s, { price: known.get(s)! }]));
-    const phone = new PracticeWallet({ read: async () => structuredClone(book()), top: async () => {}, trade: async () => 0, send: async () => {} } as never, () => ({ market }) as never);
+    const books: ConstructorParameters<typeof PracticeWallet>[0] = { read: async () => structuredClone(book()), top: async () => {}, join: async () => {}, trade: async () => 0, send: async () => {}, priced: async (_symbols, real) => real };
+    const phone = new PracticeWallet(books, () => ({ market }) as never);
     phone.pace = 0;
     const texts = (replies: Reply[]) => replies.map((r) => `${uncover(r.text).replace(/<[^>]+>/g, '')}\n${r.buttons?.flat().map((b) => b.data).join(' ')}`).join('\n');
     return {
@@ -279,7 +280,7 @@ describe('how easily somebody can be recognised', () => {
         { kind: 'trade', at: next(), paid: { symbol: 'PEPE', amount: sold }, got: { symbol: CASH_SYMBOL, amount: spend * (sold / bought) } },
       ].slice(0, 2 + Math.round(chance())) as Step[];
       const perDay = spread(chance, -1, 3);
-      const levels = [0, 1, 3, 30].map((k) => rank[follow(steps, steps.at(-1)!, (from, to) => Math.floor(((to - from) / DAY) * perDay * k)).level]);
+      const levels = [0, 1, 3, 30].map((k) => rank[follow(steps, steps.at(-1)!, linksAmong(steps, (from, to) => Math.floor(((to - from) / DAY) * perDay * k))).level]);
       expect(levels, JSON.stringify(steps)).toEqual([...levels].sort());
     }
   });

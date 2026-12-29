@@ -12,7 +12,7 @@ import { ago, now } from './clock';
 import { letGo, resume, underWay } from './job';
 import { forget, keep, others, recall, setAside, wake, wakeOthers } from './keys';
 import { askBot, dropLink, learn, tail } from './link';
-import { dropLock, lock, lockable, lockedFirst, lockedOnes, unlock } from './lock';
+import { dropLock, lock, lockable, lockedFirst, lockedOnes, undoLock, unlock } from './lock';
 import { log, loggedFetch } from './log';
 import { LANG_KEY, SEED_KEY, memory } from './memory';
 import { dropNotes } from './notes';
@@ -202,6 +202,9 @@ export const secondAccount = async (): Promise<Wallet> => (await openWallet(newS
 /** Whether this phone can put a lock on the account. Where Telegram keeps the key, the phone guards it already. */
 export const canLock = async (): Promise<boolean> => inBrowser() && (state.kept === 'locked' || (await lockable()));
 
+/** Whether to offer a lock without being asked: where the key lies open, and this phone has something to lock it with. */
+export const couldLock = async (): Promise<boolean> => state.kept === 'browser' && (await canLock().catch(() => false));
+
 /** Locks the account that is open. From then on this phone asks who is there each time it is opened. */
 export async function lockAccount(): Promise<void> {
   settled();
@@ -211,7 +214,7 @@ export async function lockAccount(): Promise<void> {
   // Proved to open. Only now does the open key go, wherever it lies.
   await forget(SEED_KEY, bytesToHex(wallet.seed)).catch((e) => {
     log(`open key not removed: ${raw(e)}`);
-    dropLock(tail(wallet));
+    undoLock(tail(wallet));
     throw new Trouble({ code: 'keySilent' });
   });
   state.kept = 'locked';

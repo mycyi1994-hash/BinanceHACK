@@ -6,7 +6,7 @@ import type { Later, Plan, PriceAlert } from '../../src/core/schedule';
 import type { Kept } from './keys';
 import type { PracticeWallet } from './practice';
 import type { Purse } from './purse';
-import { PHONE, type PhoneWords } from './texts';
+import { type PhoneWords, wordsIn } from './texts';
 import type { Wallet } from './wallet';
 
 /** What the bot knows about the person, where there is one behind this page. */
@@ -64,6 +64,6 @@ export const state = {
 /** Whether the key lies in a browser, and not in a place that Telegram has for it. */
 export const inBrowser = (): boolean => state.kept === 'browser' || state.kept === 'locked';
 
-export const t = (): PhoneWords => PHONE[state.lang];
+export const t = (): PhoneWords => wordsIn(state.lang);
 /** The money the screens work with now: pretend or real. */
 export const purse = (): Purse => (state.practice ?? state.wallet)!;

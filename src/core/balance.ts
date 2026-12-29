@@ -104,8 +104,10 @@ export const EVER = {
   contracts: ['0x4902fdf89caa9f5957892367fe6ef2fa65daa607'],
 };
 function genuine(chain: ChainSettings): (r: Content) => boolean {
-  const programs = new Set([chain.transferLogicVerifyingKey, ...EVER.programs].map((hex) => base64(hexToBytes(`0x${bare(hex)}`))));
-  const contracts = new Set([chain.forwarderAddress, ...EVER.contracts].map((address) => address.toLowerCase()));
+  // A program's name is longer than a contract's address, so none of `earlier` can be taken for the other.
+  const { earlier = [] } = chain;
+  const programs = new Set([chain.transferLogicVerifyingKey, ...earlier, ...EVER.programs].map((hex) => base64(hexToBytes(`0x${bare(hex)}`))));
+  const contracts = new Set([chain.forwarderAddress, ...earlier, ...EVER.contracts].map((address) => address.toLowerCase()));
   return (r) => contracts.has(r.forwarder.toLowerCase()) && programs.has(r.encoded.logicRef);
 }
 
@@ -301,6 +303,8 @@ export interface Extent {
   /** The indexer is showing less than this: how much, and since when that and nothing else. */
   less?: readonly [made: number, used: number];
   lessSince?: number;
+  /** At that moment something was on its way: what it used up was listed, and what it made was not. So as many used as made does not mean that nothing is there. */
+  open?: true;
 }
 
 const DAY_MS = 86_400_000;

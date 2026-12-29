@@ -51,7 +51,7 @@ export interface Tie {
   clue: Clue;
   /** Minutes between the two steps. */
   minutes: number;
-  /** So many times others have put in as much in that time, as far as it could be counted. Of a payment: put in or paid out. */
+  /** So many others have put in as much in that time, as far as it could be counted. Of a payment: so many times it was taken out, where that is more. */
   others?: number;
   /** For `number`. */
   part?: Part;
@@ -72,7 +72,7 @@ export function mostTie(able: number): Omit<Tie, 'minutes'> | undefined {
   return able < FEW ? { level: able ? 'possible' : 'easy', clue: 'most', able } : undefined;
 }
 
-/** What the time between a step and one with an address gives away. `others`: so many times others have put in as much in it, if known. */
+/** What the time between a step and one with an address gives away. `others`: so many others have put in as much in it, if known. */
 export function timeTie(minutes: number, others?: number): Tie {
   const tie = (level: Level, clue: Clue): Tie => ({ level, clue, minutes, others });
   if (minutes < (others === undefined ? SOON_ALONE : SOON)) return tie('easy', 'soon');

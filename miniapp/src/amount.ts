@@ -236,7 +236,8 @@ export function wantedOf({ amount, have }: Entry): Wanted {
 export function entryHtml({ amount: { token }, have, quick, later }: Entry, o: { title: string; token: string; get?: string; next: string; nothing: { text: string; act: string } }): string {
   // The coin itself stands right below. Whoever listens hears it here.
   const says = later ? t().home.free : t().trade.have;
-  const all = `<button id="have" class="link have num"${have ? ` aria-label="${esc(says(textOf(owned(numberOf(have, token), token.symbol))))}"` : ' disabled'}>${have ? says(heldInRow(numberOf(have, token), token.symbol)) : (later ?? o.nothing.text)}</button>`;
+  // Where nothing of it can be given away yet, the button below says why, from the start and only there.
+  const all = !have && later ? '' : `<button id="have" class="link have num"${have ? ` aria-label="${esc(says(textOf(owned(numberOf(have, token), token.symbol))))}"` : ' disabled'}>${have ? says(heldInRow(numberOf(have, token), token.symbol)) : o.nothing.text}</button>`;
   // How many amounts there are to choose from, how many stand in the first of two rows, and how wide the widest is.
   const chips = `--n:${quick.length};--half:${Math.ceil(quick.length / 2)};--signs:${Math.max(...quick.map((q) => signsOf(q.text)))}`;
   // What cash is worth goes without saying. An empty line for it would hold the number up in the middle of its box.
@@ -271,7 +272,7 @@ export function attachEntry(page: Page, e: Entry): () => void {
     fit(page.el('about'));
     // What is wrong turns red, and the button that cannot be pressed says why. So nothing moves, and no label has to go.
     // Where it only takes a moment nothing is wrong: the button says what is being waited for.
-    const waits = !amount.odd && units > have && e.later;
+    const waits = !amount.odd && (units > have || !have) && e.later;
     const wrong = amount.odd ? 'odd' : units > have && !waits ? 'much' : '';
     const why = waits || { odd: t().trade.number, much: t().trade.notEnough, '': '' }[wrong];
     page.fill('hint', why);

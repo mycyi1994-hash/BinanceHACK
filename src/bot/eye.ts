@@ -1,7 +1,9 @@
 // The stranger's view: what the public record gives away about this person, and how easily it
 // could be put together.
 import { coinLabel } from '../core/coins.js';
+import { knowing } from '../core/company.js';
 import { type Leg, CASH_SYMBOL } from '../core/config.js';
+import type { Mark } from '../core/crowd.js';
 import { FEW, ROUND_AMOUNTS, SCALE, SOME } from '../core/hiding.js';
 import { esc } from '../core/html.js';
 import { recordOf } from '../core/places.js';
@@ -20,8 +22,8 @@ const NEWEST = 5;
 const LINGER_MS = 12 * 3600_000;
 /** When nobody has been able to count them for so long, those who wait for a better moment are told so. */
 const UNCOUNTED_MS = 86_400_000;
-/** Some browsers forget a page that nobody has opened for a week, and the key that lies there with it. Whoever waits on the bot's advice is asked for a visit before that. */
-export const VISIT_MS = 6 * 86_400_000;
+/** A browser may delete the key once nobody has tapped anything in the app for a week. After so long without a tap its person is reminded, and has two days left. */
+export const TAP_MS = 5 * 86_400_000;
 
 /** What is worth knowing about an order before the yes, and what would be better than it stands. */
 export interface Ahead {
@@ -37,7 +39,9 @@ export function eyeView(desk: Desk) {
   const { bookTag, clock, coin, hasAccount, laterButtons, moment, money, o, practising, random, screen, some, store, toDeposit, tokenOf, toMenu, unread, words } = desk;
 
   const trailOf = (u: UserRecord, practice: boolean): readonly Step[] => (practice ? (u.practice?.trail ?? []) : hasAccount(u) ? pastOf(u) : []);
-  const around = (u: UserRecord, practice: boolean): Omit<Circumstances, 'plan'> => ({ marks: o.crowd?.marks, practice, guests: practice ? u.practice?.guests : undefined, have: haveOf(u) });
+  /** What was counted, and what of it was this person. */
+  const marksFor = (u: UserRecord, practice: boolean): Mark[] | undefined => o.crowd?.marks && knowing(o.crowd.marks, practice || !u.account ? [] : addressesOf(u.account));
+  const around = (u: UserRecord, practice: boolean): Omit<Circumstances, 'plan'> => ({ marks: marksFor(u, practice), practice, guests: practice ? u.practice?.guests : undefined, have: haveOf(u) });
   /** What a stranger could make of that, or of a step that is only being thought of. */
   const judge = (u: UserRecord, practice: boolean, plan?: Circumstances['plan'], trail = trailOf(u, practice)) => assess(trail, clock(), { ...around(u, practice), plan });
   /** How well purchases of all kinds of sums would be hidden right now, up to all there is. */
@@ -165,10 +169,11 @@ export function eyeView(desk: Desk) {
   function waitForCrowd(u: UserRecord, sum = nextOf(places(u, false)) ?? SCALE[0], putOff?: UserRecord['putOff']): Reply {
     const { b, waitCrowdSet } = words(u);
     const now = forNow(u, sum);
-    const waitLonger = shownTo(now) >= SOME || undefined;
-    store.update(u.id, (x) => Object.assign(x, { waitForCrowd: true, waitSum: sum, waitLonger, putOff, visitedAt: x.visitedAt ?? clock() }));
+    // Where nobody can say how many there are, only those count who are certain: when it is known, there may be no more of them.
+    const waitLonger = (now.others ?? now.atLeast ?? 0) >= SOME || undefined;
+    store.update(u.id, (x) => Object.assign(x, { waitForCrowd: true, waitSum: sum, waitLonger, putOff }));
     const days = daysTo(u, now, waitLonger ? FEW : SOME);
-    return { text: waitCrowdSet(sum, days, !!putOff, days === undefined || days * 86_400_000 > VISIT_MS), buttons: [[{ text: b.stopWaiting, data: press.stopWaiting }], toMenu(u)] };
+    return { text: waitCrowdSet(sum, days, !!putOff, u.tappedAt !== undefined && (days === undefined || days * 86_400_000 > TAP_MS)), buttons: [[{ text: b.stopWaiting, data: press.stopWaiting }], toMenu(u)] };
   }
 
   /** For how much somebody waits to be better hidden, and the order that is to come back then. */
@@ -181,10 +186,8 @@ export function eyeView(desk: Desk) {
 
   /** How a trade of this worth would be hidden that is made right now: as much as they wait for. */
   const forNow = (u: UserRecord, sum: number = u.waitSum ?? SCALE[0]): Verdict => judge(u, false, { kind: 'trade', paid: { symbol: CASH_SYMBOL, amount: sum } })!;
-  /** So many times others have put in as much since this person's money came in. */
-  const shownTo = (v: Verdict): number => v.others ?? 0;
   /** About how many days it takes until they have done so often enough. Nothing if nobody can say. */
-  const daysTo = (u: UserRecord, v: Verdict, enough: number): number | undefined => daysUntil(v, o.crowd?.marks, pastOf(u), enough);
+  const daysTo = (u: UserRecord, v: Verdict, enough: number): number | undefined => daysUntil(v, marksFor(u, false), pastOf(u), enough);
   /** Whether there is a sum that would be hidden better later on. */
   const waitingHelps = (u: UserRecord): boolean => hasAccount(u) && nextOf(places(u, false)) !== undefined;
 
@@ -194,19 +197,20 @@ export function eyeView(desk: Desk) {
 
   /** For someone who asked to be told: have others put in as much often enough since their money came in, and would a trade still be easy to connect with it? */
   function betterMoment(u: UserRecord): { reply: Reply; told: (x: UserData) => void } | undefined {
-    if (!o.crowd?.marks) {
-      // They hold back a trade because of this. So they are not left waiting for something that may never come.
-      const since = o.crowd?.countedAt ?? clock();
+    const now = forNow(u);
+    const others = o.crowd?.marks && now.others;
+    if (others === undefined) {
+      // They hold back a trade because of this. So they are not left waiting for something that may never come: that
+      // somebody counts, or tells who has put something in since their money came in.
+      const came = clock() - (now.since ?? 0) * 60_000;
+      const since = Math.min(o.crowd?.countedAt ?? clock(), o.crowd?.untoldSince?.(came) ?? Infinity);
       if (clock() - since < UNCOUNTED_MS || heard.get(u.id) === since) return undefined;
       return { reply: { text: words(u).noCount(moment(u, since)), buttons: [[{ text: words(u).b.stopWaiting, data: press.stopWaiting }], toMenu(u)], quiet: true }, told: () => void heard.set(u.id, since) };
     }
-    const now = forNow(u);
-    const { others } = now;
-    if (now.level === 'easy' || Number(others) < (u.waitLonger ? FEW : SOME)) {
+    if (now.level === 'easy' || others < (u.waitLonger ? FEW : SOME)) {
       if (u.waitForCrowd !== true) store.update(u.id, (x) => (x.waitForCrowd = true));
       return undefined;
     }
-    if (others === undefined) return undefined;
     if (u.waitForCrowd === true) store.update(u.id, (x) => (x.waitForCrowd = clock() + Math.floor(random() * LINGER_MS)));
     if (Number(u.waitForCrowd) > clock()) return undefined;
     const w = words(u);
@@ -215,7 +219,7 @@ export function eyeView(desk: Desk) {
     const off = u.putOff && tokenOf(u.putOff.symbol) ? u.putOff : undefined;
     return {
       reply: {
-        text: w.goodMoment(now.asked.paid!.amount, others, then, daysTo(u, now, FEW), off && `${esc(coinLabel(coin(u, off.symbol)))}, ${w.later(off)}`),
+        text: w.goodMoment(now.asked.paid!.amount, others, then, daysTo(u, now, FEW), off && w.order(esc(coinLabel(coin(u, off.symbol))), off)),
         buttons: [off ? laterButtons(u, off.symbol, off, false).map((x) => ({ ...x, text: w.b.putOff })) : [{ text: w.b.buy, data: press.buy() }, { text: w.b.eye, data: press.eye }], ...(then === 'better' ? [[{ text: w.b.waitMore, data: press.waitOn }]] : [])],
         quiet: true,
       },

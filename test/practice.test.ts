@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkClock } from '../miniapp/src/clock.js';
 import { costOf } from '../miniapp/src/holdings.js';
 import { executeTrade, prepareOrder, prepareTrade } from '../miniapp/src/live.js';
-import { BrowserBooks, PracticeWallet, ServerBooks } from '../miniapp/src/practice.js';
+import { BrowserBooks, PracticeWallet, ServerBooks, isExample } from '../miniapp/src/practice.js';
 import { type ChainSettings, CASH_SYMBOL, SNAPSHOT, chainOf, findToken, toUnits, tokenCalled } from '../src/core/config.js';
 import { PRACTICE_FEE, PRACTICE_GRANT, newBook, practiceTrade, topUp } from '../src/core/practice.js';
+import { MADE_UP_PRICES } from '../src/core/prices.js';
 import { DEFAULT_RULES } from '../src/core/rules.js';
+import { KEEP } from '../src/core/trail.js';
 
 const kept = new Map<string, string>();
 const market = { price: 0.000005 };
@@ -34,10 +36,20 @@ describe('the practice account in a browser', () => {
 
   it('says what a trade has brought, and lies in the browser under a name that stays', async () => {
     const books = new BrowserBooks();
-    expect(await books.trade('buy', 'PEPE', 10, 0.000005)).toBeCloseTo(2_000_000, 3);
-    expect(await books.trade('sell', 'PEPE', 1_000_000, 0.000006)).toBeCloseTo(6, 6);
+    expect(await books.trade('buy', 'PEPE', 10, 0.000005, false)).toBeCloseTo(2_000_000, 3);
+    expect(await books.trade('sell', 'PEPE', 1_000_000, 0.000006, false)).toBeCloseTo(6, 6);
     // Under another one everybody would begin anew after the next version.
     expect([...kept.keys()]).toEqual(['practice-v1']);
+  });
+
+  it('begins anew where what lies there is no account any more', async () => {
+    const [cash, positions] = [40, [{ symbol: 'PEPE', amount: 1, cost: 1 }]];
+    for (const odd of [{ cash: 'x', positions }, { cash, positions: {} }, { cash, positions, trail: 3 }, { cash, positions, guests: {} }, { cash, positions, examples: 'PEPE' }]) {
+      kept.set('practice-v1', JSON.stringify(odd));
+      expect((await new BrowserBooks().read()).cash, JSON.stringify(odd)).toBe(100);
+    }
+    kept.set('practice-v1', JSON.stringify({ cash, positions }));
+    expect((await new BrowserBooks().read()).cash).toBe(40);
   });
 
   it('starts with 100 pretend USDT, buys at the real price with a fee, and remembers it', async () => {
@@ -111,8 +123,47 @@ describe('the practice account in a browser', () => {
     // The fee comes on top, as with AnomaPay: exactly what there is does not leave enough for it.
     const have = (await w.balances()).bySymbol.get('USDT')!;
     await expect(prepareTrade(w, 'buy', 'PEPE', have)).rejects.toMatchObject({ problem: { code: 'feeShort' } });
+    // Bought at a real price: it is not sold at a made-up one.
+    await executeTrade(w, await prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18)), step);
     market.price = 0;
-    await expect(prepareTrade(w, 'buy', 'PEPE', toUnits('1', 18))).rejects.toMatchObject({ problem: { code: 'noQuote' } });
+    for (const side of ['buy', 'sell'] as const) await expect(prepareTrade(w, side, 'PEPE', toUnits('1', 18)), side).rejects.toMatchObject({ problem: { code: 'noQuote' } });
+  });
+
+  it('goes on with an example price where no real one comes, and a coin keeps the kind of price it was bought at', async () => {
+    const example = (symbol: string) => ({ price: MADE_UP_PRICES[symbol], example: true });
+    market.price = 0;
+    const w = purse();
+    const p = await prepareTrade(w, 'buy', 'PEPE', toUnits('10', 18));
+    expect([p.received, isExample(p.quote)]).toEqual([expect.closeTo(10 / MADE_UP_PRICES.PEPE!, 0), true]);
+    await executeTrade(w, p, step);
+    expect(await w.market(['PEPE', 'FLOKI', 'NOWHERE'])).toEqual({ PEPE: example('PEPE'), FLOKI: example('FLOKI') });
+    // The source is back, on another day. What was not bought has its real price, and what was did not jump.
+    market.price = 0.000005;
+    const later = purse();
+    expect(await later.market(['PEPE', 'FLOKI'])).toEqual({ PEPE: example('PEPE'), FLOKI: { price: 0.000005 } });
+    const real = await prepareTrade(later, 'buy', 'FLOKI', toUnits('10', 18));
+    expect(isExample(real.quote)).toBe(false);
+    await executeTrade(later, real, step);
+    // Half of it goes: the rest is still counted as before. With the last of it the example goes, too.
+    const units = async (symbol: string) => (await later.balances()).bySymbol.get(symbol)!;
+    await executeTrade(later, await prepareTrade(later, 'sell', 'PEPE', (await units('PEPE')) / 2n), step);
+    expect((await later.market(['PEPE'])).PEPE).toEqual(example('PEPE'));
+    const rest = await prepareTrade(later, 'sell', 'PEPE', 'all');
+    expect(isExample(rest.quote)).toBe(true);
+    await executeTrade(later, rest, step);
+    expect((await later.market(['PEPE'])).PEPE).toEqual({ price: 0.000005 });
+    // Gone again: a coin that was bought at a real price gets none that is made up.
+    market.price = 0;
+    expect(await later.market(['PEPE', 'FLOKI'])).toEqual({ PEPE: example('PEPE') });
+    // A source that breaks off is the same as one that has nothing to say.
+    const broken = new PracticeWallet(new BrowserBooks(), () => ({ market: async () => Promise.reject(new Error('blocked')) }));
+    expect(await broken.market(['TSLAB'])).toEqual({ TSLAB: example('TSLAB') });
+  });
+
+  it('has an example for every coin that this version knows', async () => {
+    market.price = 0;
+    const symbols = chainOf(SNAPSHOT).tokens.map((x) => x.symbol).filter((s) => s !== CASH_SYMBOL);
+    expect(symbols.filter((s) => !MADE_UP_PRICES[s])).toEqual([]);
   });
 
   it('neither sells nor sends what is worth less than the fee', async () => {
@@ -194,9 +245,9 @@ describe('the practice account in a browser', () => {
 describe('the practice book', () => {
   it('knows how much pretend money it ever gave, also after the list of steps has forgotten it', () => {
     let book = topUp(newBook(0), 1);
-    for (let i = 0; i < 40; i++) {
-      const bought = practiceTrade(book, 'buy', 'PEPE', 1, 0.5, i * 2 + 2);
-      book = practiceTrade(bought.book, 'sell', 'PEPE', 0.5, 0.5, i * 2 + 3).book;
+    for (let i = 0; i < KEEP; i += 2) {
+      const bought = practiceTrade(book, 'buy', 'PEPE', 0.2, 0.5, i + 2);
+      book = practiceTrade(bought.book, 'sell', 'PEPE', 0.3, 0.5, i + 3).book;
     }
     // Without that number, winning or losing would be counted from the last grant alone.
     expect(book.trail!.filter((s) => s.kind === 'in')).toHaveLength(1);
@@ -276,6 +327,28 @@ describe('the practice account inside Telegram', () => {
       const other = purse(new ServerBooks() as never);
       expect([...(await other.balances()).bySymbol.keys()], JSON.stringify(coins)).toEqual(['USDT', 'PEPE']);
       expect((await prepareTrade(other, 'sell', 'PEPE', toUnits('1000', 18))).received, JSON.stringify(coins)).toBeGreaterThan(0);
+    }
+  });
+
+  it('takes a price that does not come to this phone from the bot, which books at it, and makes none up', async () => {
+    const asked: string[] = [];
+    let answer: () => Response = () => new Response(JSON.stringify({ prices: { PEPE: 0.000004, FLOKI: 'x', TUT: 0 } }));
+    vi.stubGlobal('fetch', async (path: string) => (asked.push(path), answer()));
+    const books = new ServerBooks();
+    const w = purse(books as never);
+    market.price = 0.000005;
+    expect(await w.market(['PEPE', 'FLOKI'])).toEqual({ PEPE: { price: 0.000005 }, FLOKI: { price: 0.000005 } });
+    // Cash needs no price, and nothing is missing: the bot is not asked.
+    expect(await books.priced([CASH_SYMBOL, 'PEPE'], { PEPE: { price: 1, day: 3 } })).toEqual({ PEPE: { price: 1, day: 3 } });
+    expect(asked).toEqual([]);
+    market.price = 0;
+    expect(await w.market(['PEPE', 'FLOKI', 'TUT', 'UNI'])).toEqual({ PEPE: { price: 0.000004 } });
+    expect(await books.priced(['PEPE', 'UNI'], { UNI: { price: 9 } })).toEqual({ PEPE: { price: 0.000004 }, UNI: { price: 9 } });
+    expect(asked).toEqual(['/api/prices', '/api/prices']);
+    // One of an older version does not know the question, and one that is silent does not take away what is there.
+    for (answer of [() => new Response('{"error":"not-found"}', { status: 404 }), () => new Response('<h1>Bad gateway</h1>', { status: 502 })]) {
+      expect(await w.market(['PEPE'])).toEqual({});
+      expect(await new PracticeWallet(books, () => ({ market: async () => ({ UNI: { price: 9 } }) })).market(['PEPE', 'UNI'])).toEqual({ UNI: { price: 9 } });
     }
   });
 

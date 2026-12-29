@@ -93,7 +93,7 @@ describe('the bot, all of it together', () => {
   it('knows right after a new start what it had counted on the chain before, and asks for the newest block alone', async () => {
     const [head, began] = [140_980_500, Date.now()];
     const headNow = () => head + Math.floor((Date.now() - began) / 450);
-    const chain = nodes({ head: headNow, at: (block) => began + (block - head) * 450, total: (block) => 8 * Math.floor(block / 30_000) });
+    const chain = nodes({ head: headNow, at: (block) => began + (block - head) * 450, total: (block) => 8 * Math.floor(block / 300_000) });
     const others = fetch;
     vi.stubGlobal('fetch', async (to: string, init: { body: string }) => ((RECORD_NODES as readonly string[]).includes(to) ? chain.fetchFn(to, init) : others(to)));
     let kept: unknown;
@@ -118,11 +118,40 @@ describe('the bot, all of it together', () => {
     const begins = () => heard(OPERATOR).filter((text) => /No answer from the price list \(DexScreener\) for ten minutes\nAlerts, stop lines and orders wait for it\./.test(text));
     expect(await until(() => begins().length, 15_000)).toBe(true);
     // Nor does any node tell how much lies in AnomaPay.
-    expect(await until(() => heard(OPERATOR).some((text) => /How often others move money cannot be counted\nNo public node tells/.test(text)), 15_000)).toBe(true);
+    expect(await until(() => heard(OPERATOR).some((text) => /How many others put money in cannot be counted\nNo public node tells/.test(text)), 15_000)).toBe(true);
     world.noPrices = false;
     const ends = () => heard(OPERATOR).filter((text) => /There are answers again from the price list \(DexScreener\)\nIt was silent for \d+ minutes\./.test(text));
     expect(await until(() => ends().length)).toBe(true);
     expect([begins().length, ends().length]).toEqual([1, 1]);
+  });
+
+  it('tells whoever runs it when no node has said for an hour who put money in, and that it is known again', { timeout: 30_000 }, async () => {
+    const clock = Date.now.bind(Date);
+    let [later, isSilent] = [0, true];
+    vi.spyOn(Date, 'now').mockImplementation(() => clock() + later);
+    const [head, began] = [140_980_500, Date.now()];
+    // A day ago somebody has put five dollars in.
+    const then = head - 192_500;
+    const chain = nodes({
+      head: () => head + Math.floor((Date.now() - began) / 450), at: (block) => began + (block - head) * 450, total: (block) => 100 + Number(block >= then), there: (_, block) => 1_000 + 5 * Number(block >= then),
+      paid: (from, to) => (isSilent ? undefined : then >= from && then <= to ? [{ from: 'ab'.repeat(20), amount: 5 }] : []),
+    });
+    const others = fetch;
+    vi.stubGlobal('fetch', async (to: string, init: { body: string }) => ((RECORD_NODES as readonly string[]).includes(to) ? chain.fetchFn(to, init) : others(to)));
+    const { engine } = bot();
+    const said = () => heard(OPERATOR).filter((text) => /who put money in/.test(text));
+    expect(await until(() => engine.marks().length)).toBe(true);
+    // It is asked again and again, and now and then a node is silent for some minutes. That is no news.
+    later = 50 * 60_000;
+    await new Promise((ok) => setTimeout(ok, 3_000));
+    expect(said()).toEqual([]);
+    later = 61 * 60_000;
+    expect(await until(() => said().length)).toBe(true);
+    expect(said()).toEqual([expect.stringMatching(/No public node tells who put money in\nOnly one public node knows that of the last weeks, and it does not say it\./)]);
+    isSilent = false;
+    later = 71 * 60_000;
+    expect(await until(() => said().length > 1)).toBe(true);
+    expect(said()[1]).toMatch(/It is known again who put money in/);
   });
 
   it('with real money leads to the phone, and also names AnomaPay’s reading server and the public nodes when they are silent', { timeout: 30_000 }, async () => {
@@ -177,13 +206,20 @@ describe('the bot, all of it together', () => {
         request({ host: '127.0.0.1', port, path: '/api/me', headers: { 'x-telegram-init-data': signInitData({ id: 7 }, '123456:played') } }, (res) => { let text = ''; res.on('data', (x) => (text += x)).on('end', () => ok((JSON.parse(text) as { hearsOfCoins: boolean }).hearsOfCoins)); }).on('error', no).end();
       });
     const waits = async () => (await engine.onText(7, 'tell me when WIF is listed'))[0]!.text;
+    // Somebody who practises asks for a coin that is on no list.
+    store.meet(8);
+    await engine.onStart(8, 'practice');
+    await engine.onButton(8, 'menu');
+    const list = async () => /AnomaPay’s list[^.]*/.exec((await engine.onText(8, 'wumbology'))[0]!.text)?.[0];
     expect(await until(() => asked === 1)).toBe(true);
     expect([await waits(), await hears(), store.user(7).wanted]).toEqual([expect.stringMatching(/^I cannot read AnomaPay’s list from here right now/), false, undefined]);
+    expect(await list()).toBe('AnomaPay’s list of December 22, 2026, the newest I have, and not a word I know');
     // Nobody waits, and still it is asked again soon.
     reads = true;
     expect(await until(() => asked >= 2)).toBe(true);
     expect(await until(() => engine.hearsOfCoins())).toBe(true);
     expect([await hears(), await waits()]).toEqual([true, expect.stringMatching(/I will tell you when you can buy it/)]);
+    expect(await list()).toBe('AnomaPay’s list, and not a word I know');
     // And when it falls silent later on, that is noticed as well.
     reads = false;
     expect(await until(() => !engine.hearsOfCoins())).toBe(true);

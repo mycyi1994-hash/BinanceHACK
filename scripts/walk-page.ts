@@ -8,9 +8,11 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
-import { type Bot, page } from '../site/src/page.js';
+import { type Bot, fewOthers, page, today } from '../site/src/page.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
+import { TRIED } from '../src/bot/texts.js';
 import { findToken } from '../src/core/config.js';
+import { textOf } from '../src/core/html.js';
 import { PAST_NODE, RECORD_NODES } from '../src/core/nodes.js';
 import { TOPICS } from '../src/core/questions.js';
 import { heard, listen, listenAhead } from './walk/heard.js';
@@ -42,6 +44,18 @@ const browser = await openBrowser(COARSE);
 const worlds: World[] = [];
 /** With plain spaces, whatever holds the words together. */
 const plain = (x: string) => x.replace(/\s+/g, ' ').trim();
+/** What the page says of the others as long as nobody has counted them today: the numbers of the day it was written. In one word, for a page puts a space between two boxes. */
+const inOne = (x: string) => x.replace(/\s/g, '');
+const [OF_THEN, FEW_THEN] = [today('en'), fewOthers('en')].map((html) => inOne(textOf(html)));
+const saysThen = async (p: any): Promise<boolean> => inOne(await text(p, '#today')) === OF_THEN && inOne(await text(p, '#few')) === FEW_THEN;
+/** Lies behind another tab until somebody looks at it. Then `look()`, and `leave()` once they are gone again. */
+const behindATab = (p: any): Promise<void> =>
+  p.addInitScript(() => {
+    let behind = true;
+    Object.defineProperty(document, 'hidden', { get: () => behind });
+    const turn = (to: boolean) => () => document.dispatchEvent(new Event(((behind = to), 'visibilitychange')));
+    Object.assign(window, { look: turn(false), leave: turn(true) });
+  });
 /** A visitor's browser window, and every host it talks to. `outside`: how the world there differs from the usual one. */
 async function visitor(o: Look, outside: Partial<World> = {}): Promise<{ p: any; hosts: Set<string>; world: World }> {
   const world = newWorld(outside);
@@ -135,17 +149,40 @@ const KNOWN: Record<string, Known> = {
   [POT]: { holds: [['USDT', '1800'], ['NVDAB', '3'], ['XAN', '30000']], deeds: [{ ago: 5, gave: ['USDT', '77'], got: ['XAN', '555'] }] },
 };
 
+/** Runs in the page: headings of which one short word is left over for a line of its own, and names in a slip of paper that take two lines. */
+const leftOver = (): string[] => {
+  const linesOf = (e: Element): Array<{ top: number; width: number; words: string[] }> => {
+    const lines: Array<{ top: number; width: number; words: string[] }> = [];
+    for (const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); walk.nextNode(); )
+      for (const m of (walk.currentNode as Text).data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(walk.currentNode, m.index);
+        range.setEnd(walk.currentNode, m.index + m[0].length);
+        const { top, width, height } = range.getBoundingClientRect();
+        const line = lines.at(-1);
+        if (!width) continue;
+        if (line && Math.abs(line.top - top) < height / 2) (line.words.push(m[0]), (line.width += width));
+        else lines.push({ top, width, words: [m[0]] });
+      }
+    return lines;
+  };
+  const out: string[] = [];
+  const said = (lines: Array<{ words: string[] }>) => lines.map((l) => l.words.join(' ')).join(' / ');
+  for (const e of document.querySelectorAll('h1, h2:not(:has(> span)), h2 > span, h3, dt, summary, .else')) {
+    const lines = linesOf(e);
+    if (lines.length > 1 && lines.at(-1)!.words.length === 1 && lines.at(-1)!.width < 0.45 * Math.max(...lines.map((l) => l.width))) out.push(`one word is left over, ${said(lines)}`);
+  }
+  for (const e of document.querySelectorAll('.kv > :first-child')) if (getComputedStyle(e.parentElement!).flexDirection === 'row' && linesOf(e).length > 1) out.push(`a name on two lines, ${said(linesOf(e))}`);
+  return out;
+};
+
 const acts: Record<string, () => Promise<void>> = {
   async 'reading the page'() {
     const file = readFileSync(`${ROOT}/docs/index.html`, 'utf8');
     check('the file itself holds the whole English page, for link previews and slow connections', /Everyone sees the trade\./.test(file) && /What it cannot hide/.test(file) && /og:image" content="https:\/\//.test(file));
     const { p, hosts } = await visitor({ lang: 'en' });
     // Whoever opens many pages at once has this one lie behind another tab for a while.
-    await p.addInitScript(() => {
-      let behind = true;
-      Object.defineProperty(document, 'hidden', { get: () => behind });
-      Object.assign(window, { look: () => document.dispatchEvent(new Event((behind = false, 'visibilitychange'))) });
-    });
+    await behindATab(p);
     await arrive(p);
     check('first screen: what it is, and the bot already talking in practice', /Everyone sees the trade\./.test(await text(p, 'h1')) && /Practice is on/.test(await text(p, '#log')), (await text(p, '#log')).slice(0, 90));
     // Of the claim's own word and of the trader on the record: how much is still open, in percent.
@@ -163,18 +200,31 @@ const acts: Record<string, () => Promise<void>> = {
     check('no wallet in this browser: nothing is said about one', !(await p.locator('#have').isVisible()));
     await until(async () => /just now/.test(await text(p, '#today')));
     const said = await p.locator('#today .sums').getAttribute('aria-label');
-    check('how often others have put in as much comes from the chain, for five sums', /^On BNB Chain right now 32 \$1 14 \$2 14 \$5 14 \$10 0 \$25 .*just now: AnomaPay holds 1,840 USDT\./.test(await text(p, '#today')) && plain(said) === '1 USDT: 32 times. 2 USDT: 14 times. 5 USDT: 14 times. 10 USDT: 14 times. 25 USDT: never', `${await text(p, '#today')} | ${said}`);
+    check('how many others have put in as much comes from the chain, for five sums', /^On BNB Chain right now 32 \$1 14 \$2 14 \$5 14 \$10 0 \$25 .*just now\. AnomaPay holds 1,840 USDT, and other coins as well\./.test(await text(p, '#today')) && plain(said) === '1 USDT: 32 people. 2 USDT: 14 people. 5 USDT: 14 people. 10 USDT: 14 people. 25 USDT: nobody', `${await text(p, '#today')} | ${said}`);
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
       await drawn(img);
     }
     const shown = await p.evaluate(() => [...document.images].map((i) => `${i.currentSrc.split('/').at(-1)} ${i.naturalWidth}`));
     check('each of the four steps shows its piece of the app', shown.join() === 'en-open.webp 680,en-deposit.webp 680,en-approve.webp 680,en-others.webp 680', shown.join(', '));
-    check('the limits name how few others there are, in the number of now', /young\. In the last 4 weeks others put in 1 USDT or more 32×, and 10 USDT or more only 14×\. /.test(await text(p, '.limits')), await text(p, '#few'));
+    check('the limits name how few others there are, in the number of now', /young\. In the last 4 weeks 32 people put in 1 USDT or more, only 14 of them as much as 10 USDT\. /.test(await text(p, '.limits')), await text(p, '#few'));
     // The page says that this test runs whenever the code changes, and links to it.
     const proof: string[] = await p.locator('.proof p:last-child a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => a.href.replace(/^.*BinanceHACK\//, '')));
     const runs = readFileSync(`${ROOT}/.github/workflows/checks.yml`, 'utf8');
     check('"Do not take our word for it" leads to the test and to its runs, and it does run on every change', proof.join() === 'blob/HEAD/scripts/prove-server.ts,actions/workflows/checks.yml' && existsSync(`${ROOT}/scripts/prove-server.ts`) && /^on:\s*\n\s+push:/m.test(runs) && /npm run prove:server/.test(runs), proof.join(' '));
+    // What an intruder could do lies folded. The card that names it leads there, and so does a link from somewhere else.
+    const unfolds = (q: any): Promise<boolean> => until(() => q.locator('#broken').evaluate((e: HTMLDetailsElement) => {
+      const { top, bottom } = e.querySelector('dl')!.getBoundingClientRect();
+      return e.open && top > 56 && bottom < innerHeight;
+    }), 4_000);
+    const folded = await p.locator('#broken').evaluate((e: HTMLDetailsElement) => !e.open);
+    await p.locator('.proof a[href="#broken"]').click();
+    const below = await unfolds(p);
+    const { p: sent } = await visitor({ lang: 'ko', width: 390, height: 844 });
+    await arrive(sent, `${HOME}?lang=ko#broken`);
+    check('"below" opens what an intruder could still do, which lies folded until then, and a link from outside to it does so, too', folded && below && (await unfolds(sent)) && /They could read your balance, but not pay\./.test(await text(p, '#broken')), `${folded} ${below} ${await sent.locator('#broken').evaluate((e: HTMLElement) => [scrollY, e.getBoundingClientRect().top, innerHeight].map(Math.round).join())}`);
+    const rows = await p.evaluate(() => [...document.querySelectorAll('.questions .split > :last-child > *')].map((e) => (e.tagName === 'H3' ? e.textContent : (e as HTMLDetailsElement).open ? '+' : '-')).join(' '));
+    check('the questions stand in groups, each below a line that says what it is about, and only the first answer lies open', rows === 'The bot + - - - - - Trading - - - - Safety - - - - - Not here? - -', rows);
     const dead = await p.evaluate(() => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].filter((a) => !document.querySelector(a.hash)).map((a) => a.hash));
     check('the links in the menu lead somewhere', dead.length === 0, dead.join(' '));
     const allowed = [new URL(HOME).host, 'api.dexscreener.com', 'bsc.rpc.sentio.xyz', 'bsc.api.pocket.network'];
@@ -199,13 +249,79 @@ const acts: Record<string, () => Promise<void>> = {
     const dark = await browser.window({ lang: 'ko', script: false });
     await dark.goto(HOME);
     check('without JavaScript: the whole page can be read, and the chat says what it needs', /Everyone sees the trade/.test(await text(dark, 'h1')) && /needs JavaScript.*자바스크립트/.test(await text(dark, '#log')) && (await dark.locator('.questions details').count()) === 15, await text(dark, '#log'));
-    await dark.locator('.what [popovertarget=shelf]').click();
+    // Safari before iOS 16.4 understands not a line of the page's program, and shows no word of what stands there for browsers without one.
+    const old = await browser.window({ lang: 'en' }, newWorld());
+    await old.route(/\/assets\/index-[^/]+\.js$/, (r: any) => r.fulfill({ contentType: 'text/javascript', body: 'const (' }));
+    await old.goto(HOME);
+    const before = await old.locator('#log .late').first().isVisible();
+    // It comes after twelve seconds. Nobody waits for them here.
+    for (const q of [old, dark]) await q.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    check('where the browser cannot read the program: the chat says after a while why it is empty', !before && (await old.locator('#log .late').first().isVisible()) && /iOS 16\.4 or later.*iOS 16\.4 이상/.test(await text(old, '#log')), await text(old, '#log'));
+    check('without JavaScript: that is not said there as well', !(await dark.locator('#log .late').first().isVisible()));
+    await dark.locator('.say-it [popovertarget=shelf]').click();
     check('without JavaScript: the list of all that can be traded still opens', (await dark.locator('#shelf [data-coin]').filter({ visible: true }).count()) === 31);
     await dark.goto(`${HOME}app/`);
     // With a single one of these in it, a program means nothing to Safari before iOS 16.4: not one line of it runs.
     const unread = readdirSync(`${ROOT}/docs/app/assets`).filter((f) => f.endsWith('.js') && /\(\?<[=!]/.test(readFileSync(`${ROOT}/docs/app/assets/${f}`, 'utf8')));
     check('the app holds nothing that an iPhone of some years ago could not even read', unread.length === 0, unread.join(' '));
     check('without JavaScript: the app says so at once, and nothing else', /^This app makes your keys.*자바스크립트가 필요합니다/.test(await text(dark)) && !/longer than usual/.test(await text(dark)), await text(dark));
+  },
+
+  async 'a count that is not of today'() {
+    const WEEK = 7 * 86_400_000;
+    // A node may stand still for days. It goes on answering, with what was so then.
+    const { p: still, world: old } = await visitor({ lang: 'en' }, { now: () => Date.now() - WEEK });
+    await arrive(still);
+    const asked = () => old.requests.filter((r) => r.includes('sentio')).length;
+    await until(async () => asked() > 5);
+    await pause(3_000);
+    check('a node that has stood still for a week: what it says is not called the count of right now', asked() > 5 && (await saysThen(still)), await text(still, '#today'));
+
+    // Somebody leaves the page open behind another tab, and comes back a week later.
+    let ahead = 0;
+    const { p, world } = await visitor({ lang: 'en' }, { now: () => Date.now() + ahead });
+    await behindATab(p);
+    await p.clock.install();
+    await arrive(p);
+    await p.evaluate('look()');
+    const [now, ofNow] = [() => text(p, '#today'), async () => /^On BNB Chain right now .*just now/.test(await text(p, '#today'))];
+    const first = await until(ofNow);
+    // Who put the money in may be told a little later than how much it was. By then that has been looked at, too.
+    await p.clock.fastForward(20_000);
+    await p.evaluate('leave()');
+    ahead = WEEK;
+    await p.clock.fastForward(WEEK);
+    const [quiet, before] = [world.requests.length, await now()];
+    let go!: () => void;
+    world.late = [['eth_call', new Promise<void>((ok) => (go = ok))]];
+    await p.evaluate('look()');
+    const [back, now_] = [await saysThen(p), await now()];
+    go();
+    check('a page that was left open for a week: whoever comes back does not find the count of then called the one of right now', first && /right now/.test(before) && back, now_);
+    check('and others are counted again at once, not at the next turn of the clock', (await until(ofNow)) && world.requests.length > quiet, await now());
+
+    // Six people put money in again and again, 32 times in four weeks. The one node that knows who it was takes its time.
+    const { p: early, world: slow } = await visitor({ lang: 'en' });
+    slow.crowd = { ...slow.crowd, people: 3 };
+    let answer!: () => void;
+    slow.late = [['eth_getlogs', new Promise<void>((ok) => (answer = ok))]];
+    await behindATab(early);
+    await arrive(early);
+    // By then the page has counted, and has waited for that node as long as it waits for it.
+    const counted = await until(() => slow.requests.some((r) => /eth_getLogs/.test(r)), 30_000);
+    await pause(7_500);
+    const stays = await saysThen(early);
+    answer();
+    const [ofADollar, few] = [async () => (/^On BNB Chain right now (\d+) \$1/.exec(await text(early, '#today')) ?? [])[1], () => text(early, '#few')];
+    // Where that node was silent too often in a row, the page leaves it alone for a minute, and then asks for the rest.
+    const told = await until(async () => (await ofADollar()) !== undefined, 80_000);
+    check('as long as nobody tells who put money in, the numbers of that one day stay, and are called so. Once it is told, the page puts it right by itself', counted && stays && told && (await ofADollar()) === '6' && /6 people/.test(await few()), `${stays ? 'as then' : 'not as then'}, and later ${await ofADollar()}: ${await few()}`);
+    // Whoever marks a number to copy it looks away for a moment. What stands there is counted again, and is the same.
+    const marked = (): Promise<string> => early.evaluate('String(getSelection())');
+    await early.evaluate("getSelection().selectAllChildren(document.querySelector('#today .pace'))");
+    const mine = await marked();
+    await early.evaluate('leave(), look()');
+    check('and what somebody has marked there stays marked when the others are counted again and are as many as before', mine.length > 20 && (await marked()) === mine, `${mine} -> ${await marked()}`);
   },
 
   async 'when nothing outside answers'() {
@@ -215,14 +331,14 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#chips button').first().click();
     await p.locator('.keys .go').waitFor();
     check('the price source is silent: it says that these are example prices, over the chat and in it', (await text(p, '#prices')) === 'example prices, pretend money' && (await p.locator('#log .aside', { hasText: 'example prices' }).count()) === 1);
-    check('no chain node answers: the chart says from which day its numbers are', /^On BNB Chain in December 2026 19 \$1 10 \$2 3 \$5 0 \$10 0 \$25 .*up to December 26, 2026\. AnomaPay held 1,827 USDT then\./.test(await text(p, '#today')) && !/just now/.test(await text(p, '#today')), await text(p, '#today'));
+    check('no chain node answers: the chart says from which day its numbers are', (await saysThen(p)) && /^On BNB Chain in December 2026 .* up to December \d+, 2026\. AnomaPay held /.test(await text(p, '#today')), await text(p, '#today'));
     await press(p.locator('#log .keys button', { hasText: JOIN }));
     check('no chain node answers: with ten others in between the bot finds the order well hidden all the same', await until(async () => JOINED.test(await last(p))), await last(p));
     const slider = p.locator('#others');
     await slider.scrollIntoViewIfNeeded();
     await p.waitForTimeout(900);
     check('as little movement as possible: the slider does not walk by itself, the page does not glide', (await slider.inputValue()) === '6' && (await p.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)) === 'auto');
-    check('and the limits name how few others there were, in the number of that day', /In the 4 weeks up to December 26, 2026, others put in 1 USDT or more 19×, and 10 USDT or more not once\./.test(await text(p, '#few')), await text(p, '#few'));
+    check('and the limits name how few others there were, in the number of that day', (await saysThen(p)) && /^In the 4 weeks up to December /.test(await text(p, '#few')), await text(p, '#few'));
     check('dark: the page follows the device', await p.evaluate(() => document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.body).backgroundColor !== 'rgb(255, 255, 255)'));
     for (const img of await p.locator('img').all()) {
       await img.scrollIntoViewIfNeeded();
@@ -243,7 +359,7 @@ const acts: Record<string, () => Promise<void>> = {
   async 'with the bot switched on, and off'() {
     const { p } = await visitor({ lang: 'en' });
     const ways = async () => (await p.locator('.hero .ways a').evaluateAll((all: HTMLAnchorElement[]) => all.map((a) => `${a.innerText} ${a.getAttribute('href')}`))).map(plain).join(' | ');
-    for (const lang of ['en', 'ko']) {
+    for (const lang of ['en', 'ko'] as const) {
       await arrive(p, `${HOME}on/?lang=${lang}`);
       const on = await ways();
       const bar = async () => plain(await p.locator('#bar a.later').evaluate((a: HTMLAnchorElement) => `${a.textContent} ${a.getAttribute('href')}`));
@@ -253,6 +369,9 @@ const acts: Record<string, () => Promise<void>> = {
       const off = await ways();
       check(`${lang}, off: the app comes first, and it says that the server is off`, /^(Open the app|앱 열기) /.test(off) && !/t\.me/.test(off) && (await p.locator('.hero .note').count()) === 1, off);
       const barOff = await bar();
+      await type(p, lang === 'en' ? 'Are you live on Telegram?' : '지금 텔레그램에서 되나요?');
+      const live = lang === 'en' ? /Does it really work\? I am not in Telegram yet\. This chat on the web page runs my real code, with pretend money\./ : /정말 되는 건가요\? 텔레그램에는 아직 열지 않았습니다\./;
+      check(`${lang}, off: asked whether it is live, the bot says that it is not, too, and what was done with real money`, (await until(async () => live.test(await last(p)))) && (await last(p)).includes(TRIED[lang]), await last(p));
       check(`${lang}: the bar at the top leads to the same place, on and off`, /^(Open in Telegram|텔레그램에서 열기) https:\/\/t\.me\/\w+\?start=practice$/.test(barOn) && /^(Open the app|앱 열기) \.\/app\/$/.test(barOff), `${barOn}, ${barOff}`);
     }
   },
@@ -296,7 +415,7 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#eyes [data-at="1"]').click();
     check('"Others see": that side is struck out and cannot be pressed', (await p.locator('#in.shut').count()) === 1 && (await p.locator('#log').evaluate((e: HTMLElement) => e.inert)) && /^Others do not see this\. Press to come back\.$/.test(await text(p, '#own')) && (await until(() => p.locator('#in .coins .disc > i').first().evaluate((e: Element) => getComputedStyle(e).opacity === '0'))));
     await shot(p, 'others');
-    await p.locator('.what [popovertarget=shelf]').click();
+    await p.locator('.say-it [popovertarget=shelf]').click();
     await p.locator('#shelf [data-coin="TSLAB"]').click();
     const asked = await until(async () => /Tesla/.test(await last(p)));
     check('a coin from the list of all opens that side again and is asked about in the chat', asked && (await p.locator('#in.shut').count()) === 0, (await last(p)).slice(0, 110));
@@ -308,6 +427,8 @@ const acts: Record<string, () => Promise<void>> = {
     check('typed "cancel": the order is closed, on its own card too', await until(async () => /Cancelled/.test(await last(p)) && /Cancelled/.test(await text(p, `#log .msg[data-id="${id}"]`))), await last(p));
     await type(p, 'buy 10 pepe pronto');
     check('a word it does not know: it asks, and makes no order', await until(async () => /Did I read that right\?/.test(await last(p))) && (await p.locator('#log .msg:last-child .go').count()) === 0, await last(p));
+    await type(p, 'buy $10 WIF');
+    check('a coin that is not on its list: it says of which day that list is, for it never reads a newer one', await until(async () => /is not on AnomaPay’s list of December 22, 2026, the newest I have\. It may have been added since\./.test(await last(p))), await last(p));
     await type(p, 'are you official?');
     check('a question: it is answered in the chat', await until(async () => /I am unofficial and open source/.test(await last(p))), await last(p));
     // The chat is still gliding there. What a press meets may be another button by then.
@@ -644,7 +765,7 @@ const acts: Record<string, () => Promise<void>> = {
     // All that can be traded, on demand.
     const coins = async () => (await r.locator('#shelf [data-coin]').evaluateAll((all: HTMLElement[]) => all.filter((b) => b.checkVisibility()).map((b) => b.dataset.coin!)));
     const none = await coins();
-    await r.locator('.what [popovertarget=shelf]').click();
+    await r.locator('.say-it [popovertarget=shelf]').click();
     const all = await coins();
     check('one press shows all that can be traded, as many as it says', none.length === 0 && all.includes('PEPE') && all.includes('TSLAB') && (await text(r, '#shelfhead')) === `${all.length} things to trade` && new Set(all).size === all.length, `${none.length}, then ${all.length}: ${await text(r, '#shelfhead')}`);
     await r.locator('#shelf [data-coin="XAUM"]').click();
@@ -659,8 +780,8 @@ const acts: Record<string, () => Promise<void>> = {
     /** The first of the chips, if it is the one the line above them speaks of. */
     const offered = async (q = p): Promise<string[]> => (await q.locator('#chips button.now').allInnerTexts()).map(plain);
     const kinds: number[] = await p.locator('#shelf .row').evaluateAll((all: Element[]) => all.map((row) => row.querySelectorAll('[data-coin]').length));
-    const what = await text(p, '.say-it .what');
-    check('the first sentence says how many things there are to trade, as many as the list of them has', what.startsWith(`A Telegram bot for ${kinds.reduce((a, b) => a + b, 0)} `) && kinds.length === 3 && kinds.every((n) => n > 1), `${kinds.join()} | ${what}`);
+    const all = await text(p, '.say-it [popovertarget=shelf]');
+    check('the first screen says how many things there are to trade, as many as the list of them has', all === `${kinds.reduce((a, b) => a + b, 0)} memecoins, stock tokens and coins` && kinds.length === 3 && kinds.every((n) => n > 1), `${kinds.join()} | ${all}`);
     check('the line above the chips says what to try first, and that chip stands out', (await guide()) === 'Try it: press “buy $10 PEPE”' && (await offered()).join() === 'buy $10 PEPE', `${await guide()} ${await offered()}`);
     // As in the app: a press on the red line that looks out lays its page on top, and one on the black line puts it back.
     const newest = () => p.locator('#slips > .twice').last();
@@ -794,6 +915,8 @@ const acts: Record<string, () => Promise<void>> = {
     await q.setViewportSize({ width: 390, height: 664 });
     await q.locator('#eyes').scrollIntoViewIfNeeded();
     await q.locator('#eyes [data-at="1"]').click();
+    const gone: number = await q.evaluate(`new Promise((ok) => { const from = scrollY; setTimeout(() => ok(Math.abs(scrollY - from)), 500); })`);
+    check('a phone: the chat stays in sight until it is struck out', gone < 2, `${gone} px after half a second`);
     const slip = () => q.locator('#slips > :last-child').evaluate((e: Element) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight]; });
     check('a phone: "Others see" brings the slip of one\'s own trade into the window', await until(async () => { const [from, to, high] = await slip(); return from > 60 && to < high; }, 4_000), (await slip()).join(' '));
     // A press on what lies under the glass leads back.
@@ -818,6 +941,16 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(side);
     await side.waitForTimeout(400);
     check('a phone held sideways: what is still below is not offered in the bar yet', (await top(side, '.hero .ways')) > 390 && (await later(side)) === '' && (await side.locator('#lang').isVisible()), `${await top(side, '.hero .ways')} px down, ${await later(side)}`);
+
+    // The window of a phone's browser, with its bars. Nobody scrolls to find out what this is.
+    const unseen: string[] = [];
+    for (const lang of ['en', 'ko'] as const) for (const [width, height] of [[390, 664], [360, 640]]) {
+      const { p: small } = await visitor({ lang, width, height, calm: true });
+      await arrive(small);
+      const ends: number[] = await small.evaluate("['h1', '.say-it .what', '.ways .pill'].map((x) => Math.round(innerHeight - Math.max(...[...document.querySelectorAll('.say-it')].flatMap((e) => [...e.querySelectorAll(x)]).map((e) => e.getBoundingClientRect().bottom))))");
+      if (!ends.every((left) => left > 0)) unseen.push(`${lang} ${width}×${height}: ${ends.join(' ')}`);
+    }
+    check('in the first window of a phone stand the claim, what this is, that it warns, and the way in', !unseen.length, unseen.join(', '));
 
     // Low windows: what is said begins at its beginning, and the button that approves must not lie below the edge of the chat.
     const hidden: string[] = [];
@@ -937,7 +1070,7 @@ const acts: Record<string, () => Promise<void>> = {
     await arrive(q);
     check('a Korean browser gets Korean at once', /거래는 보여도/.test(await text(q, 'h1')));
     // On a phone the first coin to be seen is one in the list of all that can be traded.
-    await q.locator('.what [popovertarget=shelf]').click();
+    await q.locator('.say-it [popovertarget=shelf]').click();
     await until(async () => (await letters(q)).includes('coin-faces'));
     await q.keyboard.press('Escape');
     const forKorean = await letters(q);
@@ -974,7 +1107,7 @@ const acts: Record<string, () => Promise<void>> = {
     check('and it stands still for whoever has the page read out', stands.join() === '6,6,6,6', stands.join());
     await slider.fill('0');
     const meter = () => p.locator('#meter').getAttribute('data-level');
-    check('nobody else: easy to guess, and the bar below says so too', (await level()) === 'easy' && /only you can have made this trade/.test(await text(p, '#verdict')) && (await meter()) === 'easy' && (await dots()) === 1, await text(p, '#verdict'));
+    check('nobody else: easy to guess, and the bar below says so too', (await level()) === 'easy' && /You are anybody’s first guess\./.test(await text(p, '#verdict')) && (await meter()) === 'easy' && (await dots()) === 1, await text(p, '#verdict'));
     await slider.fill('3');
     check('three others: down to four people, one of them oneself', (await level()) === 'possible' && /down to 4 people, and you are one of them/.test(await text(p, '#verdict')) && (await meter()) === 'possible' && (await dots()) === 4, await text(p, '#verdict'));
     await slider.fill('8');
@@ -990,8 +1123,12 @@ const acts: Record<string, () => Promise<void>> = {
     check('and nothing about it is different any more. All of them have changed places as well, so that nobody knows it from before', (await until(own)) && [...lie].sort().join() === [...lay].sort().join() && stayed < lay.length / 2, `${stayed} of ${lay.length} where they were`);
     await p.locator('#crowdeyes [data-at="0"]').click();
     check('there is a dot for each of the others, and one for oneself', /^The lime one is you\. The 20 others have put in as much, too\.$/.test(await text(p, '#dots')) && (await dots()) === 21, `${await dots()} dots: ${await text(p, '#dots')}`);
+    const worst = await text(p, '.worst');
+    check('what the worst answer means stands right below the card, under the very words of that answer', /^What if it says “Yes, easily”\? Then a stranger gets as far as a deposit address that only you use\./.test(worst), worst);
     // What the chart below says of each sum is what the bot in the chat says of a trade for as much.
+    const pace = async () => /At this pace, .*?\.(?= )/.exec(await text(p, '#today'))?.[0];
     await until(async () => /just now/.test(await text(p, '#today')));
+    check('and how long it takes at the pace of the last four weeks, from the same count', (await pace()) === 'At this pace, trades up to 1 USDT are well hidden after about 9 days, up to 10 USDT after about 20 days.', await pace());
     const told = await p.locator('#today .sums > span').evaluateAll((all: HTMLElement[]) => all.map((x) => `${x.innerText.replace(/\s+/g, ' ')} ${x.dataset.level}`));
     check('the chart below: each sum with its number of others and what that means, black glass over those that are hidden', told.join(', ') === '32 $1 hard, 14 $2 hard, 14 $5 hard, 14 $10 hard, 0 $25 easy' && (await p.locator('#today .sums [data-level=hard] i').first().evaluate((e: Element) => getComputedStyle(e).backgroundImage.includes('conic-gradient'))), told.join(', '));
   },
@@ -1014,12 +1151,12 @@ const acts: Record<string, () => Promise<void>> = {
     await p.locator('#later').click();
     await p.locator('[data-do=settings]').click();
     const [list] = await Promise.all([p.waitForEvent('popup'), p.locator('[data-do=licences]').click()]);
-    const licences = async (at: string): Promise<string[]> => (await (await fetch(at)).text()).match(/^\S+ \d\S* \(\S+\)/gm) ?? [];
+    const licences = async (at: string): Promise<string[]> => (await (await fetch(at)).text()).match(/^\S+ \d\S* \([^()\n]+\)/gm) ?? [];
     await list.waitForURL('**/licences.txt');
     const inApp = await licences(list.url());
     await list.close();
     const inPage = await licences(await p.goto(HOME).then(() => p.locator('.fine a[href$="licences.txt"]').evaluate((a: HTMLAnchorElement) => a.href)));
-    check('the app and the page name the code of others in them, with its licences', ['@anomaorg/anoma-app-sdk', 'viem'].every((name) => inApp.some((l) => l.startsWith(`${name} `))) && inPage.some((l) => l.startsWith('@scure/bip39 ')), `${inApp.length} and ${inPage.length}`);
+    check('the app and the page name the code of others in them, with its licences', ['@anomaorg/anoma-app-sdk', 'qr', 'viem'].every((name) => inApp.some((l) => l.startsWith(`${name} `))) && inPage.some((l) => l.startsWith('@scure/bip39 ')), `${inApp.length} and ${inPage.length}`);
     await arrive(p);
     check('back on the page: it says that a wallet is here', await p.locator('#have').isVisible(), await text(p, '#have'));
     // Under a lock its key stands under another name.
@@ -1066,13 +1203,13 @@ const acts: Record<string, () => Promise<void>> = {
     const inChat = () => p.evaluate("document.activeElement.id === 'try' || !!document.activeElement.closest('#try')");
     const lost: string[] = [];
     for (const from of ['#tryit', '#fall', '#shelf [data-coin="TSLAB"]', '#back']) {
-      if (from.startsWith('#shelf')) await p.locator('.what [popovertarget=shelf]').press('Enter');
+      if (from.startsWith('#shelf')) await p.locator('.say-it [popovertarget=shelf]').press('Enter');
       await p.locator(from).first().press('Enter');
       if (!(await until(inChat, 3_000))) lost.push(from);
       await p.waitForTimeout(900);
     }
     // The list opens over the page. The next stop of the keyboard is in it, and Escape leads back to the button that opened it.
-    const opener = p.locator('.what [popovertarget=shelf]');
+    const opener = p.locator('.say-it [popovertarget=shelf]');
     await opener.press('Enter');
     await p.keyboard.press('Tab');
     const inside = await p.evaluate("!!document.activeElement.closest('#shelf')");
@@ -1200,6 +1337,7 @@ const acts: Record<string, () => Promise<void>> = {
           if (name > claim * 0.96) bad.push(`${lang} ${width}: the claim stands in ${Math.round(claim)} px, and what a part is called in ${Math.round(name)}`);
           const last = await p.locator('.end h2').evaluate((e: Element) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
           if (last > 1) bad.push(`${lang} ${width}: the last words take ${last} lines`);
+          bad.push(...(await p.evaluate(leftOver)).map((x: string) => `${lang} ${width}: ${x}`));
           const heights: number[] = await p.evaluate(() => {
             const slider = document.querySelector<HTMLInputElement>('#others')!;
             const seen = new Set<number>();

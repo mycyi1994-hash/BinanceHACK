@@ -89,8 +89,7 @@ pressed them. Before a page gets to show an account to the bot, the bot writes f
 to be typed on the page: anybody could send your people a link that carries their own sign-in.
 
 **Inside Telegram** (`MINI_APP=on`). The screens open as a Mini App. That is nicer: no sign-in, no digits, a button beside
-the message box, a camera that reads addresses. And the key lies in the phone's secure storage, which Telegram lends to
-Mini Apps only.
+the message box. And the key lies in the phone's secure storage, which Telegram lends to Mini Apps only.
 
 Then why is it off? [Telegram's terms](https://telegram.org/tos/bot-developers) (part 7) want every Mini App that has to do with
 crypto to be based on the TON blockchain, and AnomaPay runs on BNB Chain. The

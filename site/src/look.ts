@@ -5,7 +5,7 @@ import { dateText } from '../../src/bot/texts';
 import { coinLabel, coinOf, quantity } from '../../src/core/coins';
 import { type Leg, CASH_SYMBOL } from '../../src/core/config';
 import { EXAMPLE_TRADE, cash, held, shortAddress } from '../../src/core/format';
-import { type Lang, datesIn } from '../../src/core/lang';
+import { type Lang, datesIn, yearOf } from '../../src/core/lang';
 import type { Found } from '../../src/core/onlooker';
 import type { Deed } from '../../src/core/past';
 import { addressPage } from '../../src/core/places';
@@ -101,7 +101,7 @@ export function ownTrades(lang: Lang, own: Own): Seen {
 
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 /** "Dec 24, 07:18" in the last months, "Mar 3, 2023" before that. */
-const dayOf = (at: number, lang: Lang): string => (Date.now() - at < 300 * 86_400_000 ? dateText(at, zone(), lang) : datesIn(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(at));
+const dayOf = (at: number, lang: Lang): string => (yearOf(at, Date.now()).year ? datesIn(lang, { year: 'numeric', month: 'short', day: 'numeric' }).format(at) : dateText(at, zone(), lang));
 
 /** The largest first; what has no price stands at the end, in the order of the list. */
 function holding(found: Found, prices: Record<string, number>, w: (typeof SITE)[Lang]['look'], lang: Lang): Row[] {

@@ -2,7 +2,7 @@
 // ends it: main.ts does. So a test can have all of it, with stand-ins for what is outside.
 import type { Hex } from 'viem';
 import { AnomaPayBackend, AnomaPayIndexer } from '../core/anomapay.js';
-import { type LiveChain, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings } from '../core/config.js';
+import { type LiveChain, NETWORK, SNAPSHOT, cashToken, chainOf, keptSettings, listedAt } from '../core/config.js';
 import { CrowdReader } from '../core/crowd.js';
 import { DexScreenerPrices } from '../core/market.js';
 import { behind, foundIn, marksIn } from '../core/outside.js';
@@ -76,6 +76,7 @@ export function assemble({ token, mode, appUrl, miniApp, gasFunder, operatorChat
     crowd,
     lookUp: foundIn,
     hearsOfCoins: () => list.read,
+    oldList: () => (list.read ? undefined : listedAt(store.settings)),
     onTrouble: (what, why) => operator.report(what, why),
   });
   const { bot, announce, idle, moved } = createBot(token, engine, store, {
@@ -142,16 +143,19 @@ function byTheClock({ list, chain, crowd, engine, operator, post, prices, pulse,
     if (!prices.troubledSince) pulse.answered(PRICES);
     for (const who of pulse.newlySilent()) if (who !== TELEGRAM) operator.report(silenceOf(who), `${WAITS[who]} You need not do anything. I tell you when it is over.`);
   });
-  // How often others move money is counted by the clock and never because somebody asks: a public node
+  // How many others put money in is counted by the clock and never because somebody asks: a public node
   // does not learn that anybody did, or when.
   crowd.read().catch((e) => console.warn(`others not counted yet: ${reasonOf(e)}`));
   /** So many rounds in a row found no count at all. The last one made is good for an hour. */
   let uncounted = 0;
-  pulse.every(TEN_MINUTES, 'How often others move money could not be looked after', async () => {
+  pulse.every(TEN_MINUTES, 'How many others put money in could not be looked after', async () => {
     const counted = await crowd.read().then(() => true, (e) => (uncounted || console.warn(`others not counted: ${reasonOf(e)}`), false));
     uncounted = counted ? 0 : uncounted + 1;
     const why = 'No public node tells how much lies in AnomaPay. Until one does, I go by time and amount alone and call nobody hard to link. You need not do anything. I tell you when it is over.';
-    operator.lasting('How often others move money cannot be counted', uncounted > 1 ? why : undefined, 'How often others move money is counted again');
+    operator.lasting('How many others put money in cannot be counted', uncounted > 1 ? why : undefined, 'How many others put money in is counted again');
+    const untold = crowd.untoldSince(0);
+    const who = 'Only one public node knows that of the last weeks, and it does not say it. Until it does, I count only those I know of. Where that does not decide it, I say that I cannot tell. You need not do anything. I tell you when it is over.';
+    operator.lasting('No public node tells who put money in', untold !== undefined && Date.now() - untold > HOUR ? who : undefined, 'It is known again who put money in');
     post.say(engine.moments());
   });
   pulse.every(HALF_A_MINUTE, 'What waits for its chat could not be tried again', async () => post.round());

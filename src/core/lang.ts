@@ -22,5 +22,8 @@ export function datesIn(lang: Lang, how: Intl.DateTimeFormatOptions): Intl.DateT
   return made;
 }
 
+/** A day names its year only when one could take it for another: "Dec 31" is said of last week in January, too. */
+export const yearOf = (at: number, now: number): Intl.DateTimeFormatOptions => (Math.abs(now - at) > 300 * 86_400_000 ? { year: 'numeric' } : {});
+
 /** Where a person's day starts, until the phone tells their real time zone. */
 export const zoneOf = (lang: Lang): string => (lang === 'ko' ? 'Asia/Seoul' : 'UTC');

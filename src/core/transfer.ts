@@ -53,6 +53,15 @@ export function addressInCode(text: string, chainId: number): string {
   return (!on || Number(on) === chainId ? to : undefined) ?? text.trim();
 }
 
+/** What an address of Tron, Bitcoin, Solana and TON looks like, and a code that names another network itself. */
+const ELSEWHERE = [/^T[1-9A-HJ-NP-Za-km-z]{33}$/, /^bc1[a-z\d]{39,59}$/i, /^[1-9A-HJ-NP-Za-km-z]{43,44}$/, /^[EUk0]Q[\w-]{46}$/, /^(?!https?:|mailto:|tel:|tg:|wc:)[a-z][a-z\d+.-]*:[\w-]{25,}/i];
+
+/** Whether this is an address after all, only of a network to which nothing can be sent from here. Whoever copied it at an exchange chose the wrong one there. */
+export function isElsewhere(text: string, chainId: number): boolean {
+  const [code, , on] = CODE.exec(text.trim()) ?? [];
+  return code ? on !== undefined && Number(on) !== chainId : ELSEWHERE.some((x) => x.test(inOnePiece(text)));
+}
+
 /** Addresses that take money and never give it back: nobody holds a key to them. */
 const NOBODY = ['0x0000000000000000000000000000000000000000', '0x000000000000000000000000000000000000dead'];
 

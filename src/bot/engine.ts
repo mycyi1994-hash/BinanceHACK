@@ -110,7 +110,7 @@ export class Engine {
     this.wanted = wantedOf(this.desk);
     this.alerts = alertsOf(this.desk, this.wanted, this.look);
     this.plans = plansOf(this.desk, this.orders);
-    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, askToVisit: this.menus.askToVisit, betterMoment: this.look.betterMoment, wantedNews: this.wanted.news });
+    this.rounds = rounds(this.desk, { priceReached: this.alerts.priceReached, plan: this.plans, askToTap: this.menus.askToTap, betterMoment: this.look.betterMoment, wantedNews: this.wanted.news });
     const way = underWay(this.desk);
     this.phone = phoneNews(this.desk, this.orders, told, way);
     this.chain = chainNews(this.desk, told, way);
@@ -136,11 +136,11 @@ export class Engine {
     this.setZone(userId, zone);
   }
 
-  /** The app is open on their phone. Kept to the hour: that is all it takes to know when the browser there may forget the key. */
-  visited(userId: number): void {
-    const { visitedAt = 0, visitAsked } = this.desk.store.user(userId);
+  /** They have tapped something in the app, in a browser that may delete the key a week later. Kept to the hour: that is all it takes to remind them in time. */
+  tapped(userId: number): void {
+    const { tappedAt = 0, tapAsked } = this.desk.store.user(userId);
     const now = this.desk.clock();
-    if (now - visitedAt > HOUR_MS || visitAsked) this.desk.store.update(userId, (x) => Object.assign(x, { visitedAt: now, visitAsked: undefined }));
+    if (now - tappedAt > HOUR_MS || tapAsked) this.desk.store.update(userId, (x) => Object.assign(x, { tappedAt: now, tapAsked: undefined }));
   }
 
   /** The phone reports its time zone, so "every day at 9" means the person's nine o'clock. */
@@ -570,6 +570,8 @@ export class Engine {
   search = (userId: number): ReturnType<ReturnType<typeof eyeView>['search']> => this.look.search(this.desk.store.user(userId));
   /** What this version's own list of coins has to be changed by: the phone comes with that list, and in practice it asks nobody but the bot. */
   coins = (): TokenInfo[] => changedCoins(this.desk.chain);
+  /** What every coin costs, as it is booked here. Always all of them: the question for one would tell which. */
+  prices = (): Promise<Record<string, number>> => this.desk.pricesOf(this.desk.chain.tokens.map((token) => token.symbol));
   /** How much money lay in AnomaPay at certain moments: the same list for everybody. */
   marks = (): Mark[] => this.desk.o.crowd?.marks ?? [];
 

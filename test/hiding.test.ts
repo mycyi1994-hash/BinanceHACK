@@ -4,7 +4,7 @@ import { ROUND_AMOUNTS, amountTie, asTyped, isRound, nearlyAll, restTie, timeTie
 import { type Lang, datesIn } from '../src/core/lang.js';
 import { foundIn, standsIn } from '../src/core/outside.js';
 import { alertsReached, clockIn, dayBegan, dayIn, isZone, nextDue } from '../src/core/schedule.js';
-import { type Step, missingIn, recent } from '../src/core/trail.js';
+import { KEEP, type Step, missingIn, recent } from '../src/core/trail.js';
 
 const chain = chainOf(SNAPSHOT);
 
@@ -246,24 +246,25 @@ describe('the trail of an account', () => {
   const came = (i: number): Step => ({ kind: 'in', at: i * minute, got: { symbol: 'USDT', amount: 100 }, hash: `0x${i}` });
   const hashes = (steps: Step[]) => steps.map((s) => s.hash);
 
-  it('keeps the thirty newest steps, and the last money that came in however long ago that was', () => {
-    const busy = Array.from({ length: 40 }, (_, i) => trade(i + 10));
-    expect(hashes(recent([...busy].reverse()))).toEqual(hashes(busy.slice(-30)));
+  it('keeps the newest steps, a thousand of them, and the last money that had come in before, however long ago that was', () => {
+    const busy = Array.from({ length: KEEP + 10 }, (_, i) => trade(i + 10));
+    expect(KEEP).toBe(1000);
+    expect(hashes(recent([...busy].reverse()))).toEqual(hashes(busy.slice(-KEEP)));
     // How well a trade is hidden is worked out from that arrival. Without it the answer would be a guess.
     const kept = recent([came(1), came(2), ...busy]);
-    expect([kept.length, kept[0].hash, kept[1].hash, kept.at(-1)!.hash]).toEqual([30, '0x2', '0x21', '0x49']);
-    // One that is among the newest anyway takes nobody's place.
-    expect(hashes(recent([came(1), ...busy, came(50)]))).toEqual([...hashes(busy.slice(-29)), '0x50']);
+    expect([kept.length, kept[0].hash, kept[1].hash, kept.at(-1)!.hash]).toEqual([KEEP + 1, '0x2', '0x20', `0x${KEEP + 19}`]);
+    // Also where more has come in since: the trades before that are held against it.
+    expect(hashes(recent([came(1), ...busy, came(5000)]))).toEqual(['0x1', ...hashes(busy.slice(1 - KEEP)), '0x5000']);
   });
 
   it('knows which steps on the chain are new to it, also when it has dropped older ones', () => {
-    const steps = [came(1), ...Array.from({ length: 40 }, (_, i) => trade(i + 10))];
+    const steps = [came(1), ...Array.from({ length: KEEP + 10 }, (_, i) => trade(i + 10))];
     expect(missingIn([], steps)).toEqual(steps);
     expect(missingIn(steps.slice(0, 5), steps.slice(0, 7))).toEqual(steps.slice(5, 7));
-    // A full trail has forgotten steps 10 to 20. They are old, not new.
+    // A full trail has forgotten steps 10 to 19. They are old, not new.
     const full = recent(steps);
     expect(missingIn(full, steps)).toEqual([]);
-    expect(hashes(missingIn(full, [...steps, trade(60)]))).toEqual(['0x60']);
+    expect(hashes(missingIn(full, [...steps, trade(5000)]))).toEqual(['0x5000']);
     // One that was known as money coming in, and now it turns out that something was paid for it. Not the other way round.
     expect(missingIn([came(1), came(2)], [came(1), trade(2)])).toEqual([trade(2)]);
     expect(missingIn([came(1), trade(2)], [came(1), came(2)])).toEqual([]);

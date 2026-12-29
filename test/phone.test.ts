@@ -10,7 +10,9 @@ import { leg } from '../miniapp/src/ui.js';
 import type { Wallet } from '../miniapp/src/wallet.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { newSeed } from '../src/core/account.js';
+import { company } from '../src/core/company.js';
 import { SNAPSHOT, chainOf, findToken, toUnits } from '../src/core/config.js';
+import type { Mark } from '../src/core/crowd.js';
 
 /** `login`: the page is open in the phone's browser, and Telegram has signed that it is this person. `forgotten`: the app has dropped that. */
 const phone = vi.hoisted(() => ({ inTelegram: true, login: undefined as string | undefined, forgotten: false, user: '7', tag: 'ko-KR', stores: [] as unknown[] }));
@@ -1235,6 +1237,42 @@ describe('the balance on the screen', () => {
   });
 });
 
+describe('the count of the others', () => {
+  it('does not take this account for one of them, whichever of its addresses the money came from, and tells nobody', async () => {
+    const [HOUR, T0] = [3600_000, 1_800_000_000_000];
+    vi.useFakeTimers({ now: T0 });
+    const app = await open();
+    const wallet = await app.newAccount();
+    const name = (no: number) => wallet.depositAddresses[no]!.slice(2, 10).toLowerCase();
+    await wallet.newAddress(usdt, []);
+    /** Somebody else has put 100 in once, and this account from each of its addresses. */
+    const list = (...whose: string[]): Mark[] => [[], ...whose.map((who): Array<[string, number]> => [[who, 100]])].map((by, i, all) => ({ at: T0 - (all.length - 1 - i) * 30 * HOUR, total: 100 + i, there: { USDT: 5_000 + 100 * i }, by }));
+    let marks = list(name(0), '0000aaaa', name(1));
+    bot.answer = () => [200, { marks }];
+    const others = (told?: Mark[]) => told && company(told, 0, T0, { symbol: 'USDT', amount: 100 }, []);
+    const said = await app.countNow(chain, false);
+    expect(others(said)).toBe(1);
+    // For a last look, too. As long as nothing has changed it is the very same list: whoever has it already need not draw anew.
+    expect(await app.countedFor(chain, false)).toBe(said);
+    expect(app.lastCount(false)?.marks).toBe(said);
+    // The pretend account has none of these addresses.
+    expect(others(await app.countNow(chain, true))).toBe(3);
+    // One that is taken into use later is known from then on. The bot is asked for the list, and hears nothing of whose they are.
+    await wallet.newAddress(usdt, []);
+    expect(wallet.depositAddresses).toHaveLength(3);
+    marks = list(name(2), '0000aaaa', '0000bbbb');
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(others(await app.countNow(chain, false))).toBe(2);
+    const asked = bot.asked.filter((q) => q.path === '/api/crowd');
+    expect([asked.length, asked.some((q) => q.method !== 'GET' || q.body)]).toEqual([2, false]);
+    // For another account on this phone the first one is somebody else, from its first look at the same list.
+    expect(others(app.lastCount(false)?.marks)).toBe(1);
+    await app.secondAccount();
+    await app.newAccount();
+    expect(others(app.lastCount(false)?.marks)).toBe(3);
+  });
+});
+
 describe('an account that the bot is not to look into', () => {
   it('is all that the bot hears of it: that there is one', async () => {
     const app = await open();
@@ -1362,7 +1400,12 @@ describe('the lock on the account', () => {
     Object.assign(phone, { inTelegram: false });
     Object.assign(guard, { secrets: new Map(), asked: [], says: () => true, atOnce: true, has: true });
     vi.stubGlobal('navigator', { credentials, language: 'ko-KR' });
-    vi.stubGlobal('PublicKeyCredential', { isUserVerifyingPlatformAuthenticatorAvailable: async () => true });
+    // It has a list of all passkeys, takes out what it is told is of no use, and hands the list on to the next phone.
+    vi.stubGlobal('PublicKeyCredential', {
+      isUserVerifyingPlatformAuthenticatorAvailable: async () => true,
+      signalUnknownCredential: async ({ rpId, credentialId }: { rpId: string; credentialId: string }) => void (rpId === location.hostname && guard.secrets.delete(hex(Buffer.from(credentialId, 'base64url')))),
+    });
+    vi.stubGlobal('location', { hostname: 'app.example' });
   });
   /** Everything that this browser keeps, to look for a key that lies open. */
   const all = () => [...kept].map(([k, v]) => `${k}=${v}`).join('\n');
@@ -1411,6 +1454,8 @@ describe('the lock on the account', () => {
     const refuses = async (code: string) => {
       await expect(app.lockAccount(), code).rejects.toEqual(problem(code));
       expect([all(), app.state.kept, app.state.wallet]).toEqual([before, 'browser', wallet]);
+      // Nor is a passkey left among the phone's passwords that opens nothing.
+      expect(guard.secrets.size, code).toBe(0);
       guard.asked = [];
     };
     guard.says = () => false;
@@ -1434,6 +1479,11 @@ describe('the lock on the account', () => {
     credentials.get = async (q) => (guard.secrets.forEach((_, id) => guard.secrets.set(id, crypto.getRandomValues(new Uint8Array(32)))), get(q));
     await refuses('noLock');
     credentials.get = get;
+    // The lock is on, but the open key cannot be taken away.
+    const { removeItem } = localStorage;
+    Object.assign(localStorage, { removeItem: (k: string) => void (k === 'seed-v1' || removeItem(k)) });
+    await refuses('keySilent');
+    Object.assign(localStorage, { removeItem });
     vi.stubGlobal('PublicKeyCredential', undefined);
     expect(await app.canLock()).toBe(false);
   });
@@ -1533,6 +1583,28 @@ describe('the lock on the account', () => {
     await later.removeAccount(later.state.wallet!);
     expect(await both()).toEqual({ lying: [keyOf(second)], locked: [] });
     expect(later.state).toMatchObject({ wallet: null, missing: undefined });
+  });
+
+  it('opens on a new phone that has got everything from the old one, whatever is done to the old one afterwards', async () => {
+    const what: Record<string, (app: App, wallet: Wallet) => Promise<unknown>> = {
+      'taken off this phone': (app, wallet) => app.removeAccount(wallet),
+      'its lock taken off': (app) => app.unlockForGood(),
+      'opened with its 24 words': async (app, wallet) => app.secondAccount().then(() => app.openWallet(wordsOf(wallet))),
+    };
+    for (const [name, does] of Object.entries(what)) {
+      const old = (kept = new Map());
+      const app = await open();
+      const wallet = await app.newAccount();
+      await app.lockAccount();
+      const handedOn = new Map(old);
+      await does(app, wallet);
+      expect(old.has('locked-v1'), name).toBe(false);
+      kept = handedOn;
+      const next = await again();
+      expect(next.state.missing, name).toBe('locked');
+      await next.unlockAccount();
+      expect(next.state, name).toMatchObject({ kept: 'locked', wallet: { payAddress: wallet.payAddress } });
+    }
   });
 
   it('is not put on a second time, and gives back an account that was only covered while a step went on', async () => {

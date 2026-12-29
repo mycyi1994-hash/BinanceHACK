@@ -188,7 +188,7 @@ export function people(w: World, rnd: () => number, tg: Telegram, out: Outside, 
     limit: { practice: 1, trader: 0.8, does: types(() => `buy $10 ${pick(MEMES)} if it falls ${pick([2, 4, 6])}%`) },
     plan: { practice: 0.6, trader: 0.5, does: types(() => `buy $${pick([5, 10])} ${coin()} ${pick(['every day at 9', 'every day at 21:30', 'every Monday at 8am', 'every day at 0:15', 'every month on the 1st', 'every Friday at 23:45'])}`) },
     drop: { practice: 1, trader: 1, does: async (p) => void (await press(p, await write(p, pick(['plans', 'alerts'])), (d) => /^(plan|alert):del:/.test(d))) },
-    look: { practice: 3, trader: 4, does: async (p) => void (await ask(p, '/api/me'), await ask(p, '/api/crowd')) },
+    look: { practice: 3, trader: 4, does: async (p) => void (await ask(p, '/api/me'), await ask(p, '/api/crowd'), await ask(p, '/api/prices')) },
     deposit: { practice: 0, trader: 0.7, does: async (p) => void (p.account && !p.practising && !p.account.waiting && (await deposit(p))) },
     /** A trade on the phone's own screens. */
     own: { practice: 0, trader: 2, does: async (p) => {

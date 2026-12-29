@@ -20,12 +20,14 @@ export interface Book {
   guests?: readonly Guests[];
   /** All the pretend money that was ever handed out. The trail forgets what is long past. */
   given?: number;
+  /** Coins that were bought at a made-up price, and keep it as long as some of them are left. Only in a browser: the bot books nothing without a real one. */
+  examples?: readonly string[];
 }
 
 /** Whether what was read from somewhere can be such an account. */
 export function isBook(x: unknown): x is Book {
-  const { cash, positions, trail = [], guests = [] } = (x ?? {}) as Partial<Book>;
-  return Number.isFinite(cash) && Array.isArray(positions) && Array.isArray(trail) && Array.isArray(guests);
+  const { cash, positions, trail = [], guests = [], examples = [] } = (x ?? {}) as Partial<Book>;
+  return Number.isFinite(cash) && [positions, trail, guests, examples].every(Array.isArray);
 }
 
 export const newBook = (at: number): Book => topUp({ cash: 0, positions: [], trail: [] }, at);

@@ -39,7 +39,7 @@ function pieces(line: string, most: number): string[] {
   return out;
 }
 
-export interface Caption {
+interface Caption {
   from: number;
   to: number;
   text: string;

@@ -551,15 +551,39 @@ export function toast(html: string, long = false): void {
   }, long ? 7000 : 3200);
 }
 
-/** Copies a text and says so. Some in-app browsers refuse the clipboard: then the text is shown to be selected by hand. */
+/** Copies a text and says so. Where a page may not do that at all, the text is shown to be copied by hand. */
 export async function copyText(text: string, said = t().copied): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`${icon('check', 18, true)} ${said}`);
   } catch {
-    const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copyByHand);
-    const field = s.el<HTMLTextAreaElement>('byhand');
-    grow(field);
-    field.select();
+    if (!copyMarked(text)) return copyByHand(text);
   }
+  toast(`${icon('check', 18, true)} ${said}`);
+}
+
+/**
+ * The way from before pages had a clipboard, which many a browser inside another app still lets through: what is marked in
+ * a field is copied. An address that is typed off, or marked but for its last letter, is money gone.
+ */
+function copyMarked(text: string): boolean {
+  const before = document.activeElement as HTMLElement | null;
+  const field = document.createElement('textarea');
+  field.className = 'marked';
+  // Or a phone brings up its keyboard.
+  field.readOnly = true;
+  field.value = text;
+  document.body.append(field);
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(0, text.length);
+  const done = document.execCommand('copy');
+  field.remove();
+  before?.focus({ preventScroll: true });
+  return done;
+}
+
+function copyByHand(text: string): void {
+  const s = sheet(`<h2>${t().copyByHand}</h2><textarea id="byhand" class="field" rows="5" readonly>${esc(text)}</textarea>`, t().copyByHand);
+  const field = s.el<HTMLTextAreaElement>('byhand');
+  grow(field);
+  field.select();
 }

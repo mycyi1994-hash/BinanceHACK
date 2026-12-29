@@ -558,6 +558,12 @@ describe('the server behind the phone screens', () => {
     expect(looked.at(-1)).toEqual([hash, body.depositAddress, ...older]);
   });
 
+  it('says what every coin costs, whatever somebody holds', async () => {
+    const { status, body } = await call(82, 'prices');
+    expect([status, Object.keys(body.prices).sort()]).toEqual([200, chainOf(SNAPSHOT).tokens.map((x) => x.symbol).sort()]);
+    expect(body.prices.PEPE).toBe(MADE_UP_PRICES.PEPE);
+  });
+
   it('tells somebody later when it is a better moment, and drops the order that was open on the phone', async () => {
     expect(await call(83, 'wait', {})).toEqual({ status: 409, body: { error: 'no-account' } });
     await call(83, 'account', account().body);

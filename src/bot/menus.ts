@@ -20,7 +20,7 @@ const SOON_MS = 10 * 60_000;
 const NAMED = 5;
 
 export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
-  const { bookTag, chain, clock, coin, hasAccount, isApart, lang, appUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, tokenOf, toMenu, toSend, unread, words } = desk;
+  const { bookTag, chain, clock, coin, hasAccount, isApart, lang, listOf, appUrl, mode, money, o, practising, pricesOf, ready, screen, store, toDeposit, tokenOf, toMenu, toSend, unread, words } = desk;
 
   function setLang(userId: number, lang: Lang): void {
     store.update(userId, (x) => (x.lang = lang));
@@ -123,7 +123,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
 
   /** The answer to one of them, and a way on where there is one. */
   function answer(u: UserRecord, topic: Topic): Reply {
-    const { answers, b } = words(u);
+    const { answers, b, realOnPage } = words(u);
     const practice = practising(u);
     const history = screen({ place: 'records', practice });
     const on: Button[] = !ready(u)
@@ -136,7 +136,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       : topic === 'advice' ? [{ text: b.tradeList, data: press.tokens }, { text: b.newAlert, data: press.pick('alert') }]
       : topic === 'history' && history ? [{ text: b.history, webApp: history }]
       : [];
-    return { text: answers[topic], buttons: [...rowsThatFit(on), [{ text: b.moreQuestions, data: press.questions() }, ...toMenu(u)]] };
+    return { text: topic === 'real' && o.onPage ? realOnPage(o.onPage.bot) : answers[topic], buttons: [...rowsThatFit(on), [{ text: b.moreQuestions, data: press.questions() }, ...toMenu(u)]] };
   }
 
   /** "What do others buy?" Nobody can see that. But how much of each coin lies in AnomaPay in all is there for everybody to count. */
@@ -175,7 +175,7 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   }
 
   /** To somebody who waits because the bot said so, and whose browser may soon forget the key. */
-  const askToVisit = (u: UserRecord): Reply => ({ text: words(u).askToVisit, buttons: [...toWallet(u, 'primary'), toMenu(u)] });
+  const askToTap = (u: UserRecord): Reply => ({ text: words(u).askToTap, buttons: [...toWallet(u, 'primary'), toMenu(u)] });
 
   /** The answer to "Was that you?", when the account did something that nobody has told the bot of. */
   const wasMe = (u: UserRecord): Reply => ({ text: words(u).wasMe, buttons: [toMenu(u)] });
@@ -188,9 +188,9 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
     const ways = [[{ text: w.b.help, data: press.help }, { text: w.b.questions, data: press.questions() }], toMenu(u)];
     switch (reason) {
       case 'no-token':
-        return { text: w.noToken(word), buttons: rowsThatFit([...list, ...offer]) };
+        return { text: w.noToken(word, listOf(u)), buttons: rowsThatFit([...list, ...offer]) };
       case 'not-tradable':
-        return { text: w.notTradable(word ?? ''), buttons: rowsThatFit([...list, ...offer]) };
+        return { text: w.notTradable(word ?? '', listOf(u)), buttons: rowsThatFit([...list, ...offer]) };
       case 'cash-token':
         return { text: w.cashToken, buttons: [list] };
       case 'no-amount':
@@ -206,10 +206,10 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
       case 'alone':
         return { text: w.alone, buttons: [[{ text: w.b.newAlert, data: press.pick('alert') }, { text: w.b.newPlan, data: press.pick('plan') }]] };
       case 'word':
-        return { text: w.noWord(word ?? ''), buttons: [...rowsThatFit([...list, ...offer]), ...ways] };
+        return { text: w.noWord(word ?? '', listOf(u)), buttons: [...rowsThatFit([...list, ...offer]), ...ways] };
       case 'address': {
         const send = screen();
-        return { text: w.noAddress(word ?? '', Boolean(send)), buttons: [...rowsThatFit([...list, ...offer]), ...(send ? [[{ text: w.b.out, data: press.withdraw }]] : []), toMenu(u)] };
+        return { text: w.noAddress(word ?? '', Boolean(send), listOf(u)), buttons: [...rowsThatFit([...list, ...offer]), ...(send ? [[{ text: w.b.out, data: press.withdraw }]] : []), toMenu(u)] };
       }
       case 'link':
         return { text: w.noLink, buttons: [list, toMenu(u)] };
@@ -337,5 +337,5 @@ export function menus(desk: Desk, { pickCoin }: ReturnType<typeof choosing>) {
   /** The person has said on the phone that the bot is not to look into the account there. */
   const stayApart = (u: UserRecord): void => void (hasAccount(u) || store.update(u.id, (x) => (x.apart = true)));
 
-  return { others, stayApart, setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letOthersJoin, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, askToVisit, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
+  return { others, stayApart, setLang, welcome, changeLang, startPractice, leavePractice, addPretendMoney, letOthersJoin, menu, more, help, questions, answer, offerClaude, claudeSet, secretSeen, maybeWords, askToTap, wasMe, notMe, unknown, balance, deposit, withdraw, settings, setCover, ruleChoices, setRule, askForget, forget, stopWatching };
 }

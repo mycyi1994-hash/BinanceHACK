@@ -6,7 +6,7 @@ import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { initSdkNode } from '../src/bot/sdk-node.js';
 import { Sealer, Store } from '../src/bot/store.js';
 import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKeysOf } from '../src/core/account.js';
-import { type TokenInfo, SNAPSHOT, chainOf } from '../src/core/config.js';
+import { type TokenInfo, SNAPSHOT, SNAPSHOT_AT, chainOf } from '../src/core/config.js';
 import { MADE_UP_PRICES, MadeUpPrices } from '../src/core/prices.js';
 import { asksAt } from '../src/core/schedule.js';
 import { PlayedAccount } from './played-account.js';
@@ -181,7 +181,8 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
   });
 
   it('has plain words behind every button that wanted to trade it', async () => {
-    const { engine, open, press, say, store, traded } = setup();
+    let day: number | undefined;
+    const { engine, open, press, say, store, traded } = setup({ oldList: () => day });
     await open({ PEPE: 1_000_000 });
     const order = new URL((await engine.onText(7, 'sell all pepe'))[0].buttons![0][0].webApp!).searchParams.get('order')!;
     await say('buy 5 pepe every day at 9');
@@ -193,6 +194,9 @@ describe('a coin that AnomaPay does not trade at the moment', () => {
     for (const words of ['buy 10 pepe', 'sell all pepe', 'buy 5 pepe every day', 'is pepe safe?']) expect((await say(words)).text, words).toBe(NOT_NOW);
     // The same on the phone, when it opens one of the chat's links.
     for (const ask of [{ sell: 'PEPE', share: 50 }, { plan: plan.id }, { less: order }]) expect(await engine.offer(7, ask), JSON.stringify(ask)).toMatchObject({ reply: { text: NOT_NOW } });
+    // Of a list that is old by now it says from which day it is.
+    day = SNAPSHOT_AT;
+    for (const text of [(await press('sell:c:PEPE')).text, (await say('buy 10 pepe')).text]) expect(text).toBe('PEPE can be held and sent inside AnomaPay, but not traded there. So it was on December 22, 2026, on the newest list I have.');
     // A button for a coin that never was one is simply old, and so is one for the cash.
     for (const data of ['sell:c:NOPE', 'sell:c:USDT']) expect((await press(data)).text, data).toBe('That button no longer works.');
   });

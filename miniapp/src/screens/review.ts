@@ -11,7 +11,7 @@ import { type Rules, limitBroken } from '../../../src/core/rules';
 import { SHARED } from '../../../src/core/shared-words';
 import { quoteIsFresh } from '../../../src/core/swap';
 import { mostOf } from '../amount';
-import { countFor, marketSoon } from '../balance-now';
+import { marketSoon, whenCounted } from '../balance-now';
 import { askSoon } from '../bot';
 import { now } from '../clock';
 import { orderNow } from '../closing';
@@ -76,7 +76,7 @@ export const review = (ask: Ask): Screen => () => {
     <div id="warn" class="notices" aria-live="assertive"></div>
     <div id="paper" class="after">${glance(t().paper.openTrade, t().paper.trader, 5.4)}</div>
     <div id="rows" class="after"></div>
-    <div class="foot stick">${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
+    <div class="foot stick"><p id="early" class="guide gone"></p>${pill('approve', w.getting, 'go', true)}${pill('no', w.no, 'bare')}</div>`);
 
   if (toBot) page.on('back', () => toChat().go());
 
@@ -146,6 +146,10 @@ export const review = (ask: Ask): Screen => () => {
   const ahead = () => {
     found = p && foretell(p.balances, { kind: 'trade', paid: { symbol: give, amount: p.given }, got: { symbol: get, amount: p.received }, pieces: p.pieces }, practice, counted);
     page.fill('tell', found ? found.html : p && counted ? '' : foretelling(practice));
+    // Pretend money has only just come in, so the first answer is always the bad one. What turns it is one press away, and until somebody has pressed that once it is said, as in the chat on the web page.
+    const early = practice && !!found?.better.wait && !found.better.less && !p?.balances.guests?.length;
+    page.fill('early', early ? w.tooSoon : '');
+    page.hide('early', !early);
     instead(found?.better.less === true && !most() ? { ...found, better: { wait: found.better.wait } } : found);
   };
   const draw = () => {
@@ -177,7 +181,7 @@ export const review = (ask: Ask): Screen => () => {
 
   /** Takes in a price, and next to it what the coin costs elsewhere. */
   const take = async (work: Promise<Prepared>): Promise<Prepared> => {
-    const elsewhere = practice ? undefined : money.chain().then((chain) => marketSoon(chain, [symbol], 4000)).then((m) => m[symbol]?.price, () => undefined);
+    const elsewhere = practice ? undefined : money.chain().then((chain) => marketSoon(chain, [symbol], 4000, money)).then((m) => m[symbol]?.price, () => undefined);
     const [found, price] = await Promise.all([work, elsewhere]);
     market = price;
     return (p = found);
@@ -266,8 +270,8 @@ export const review = (ask: Ask): Screen => () => {
 
   page.acts({ log: logSheet, explain: () => found?.explain() });
   void load();
-  void countFor(money).then((marks) => {
+  whenCounted(money, page, (marks) => {
     counted = { marks };
-    if (page.live) draw();
+    draw();
   });
 };

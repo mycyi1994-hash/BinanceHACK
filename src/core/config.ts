@@ -39,6 +39,11 @@ export interface ChainSettings {
   settings?: { maxResources?: number };
   /** AnomaPay does not send this: `checkedSettings` names here the contracts that this version of the app does not know. */
   strange?: string;
+  /**
+   * Nor this: the programs, and the contracts that hold the money, which it has named to this device before those of now.
+   * What was made with them is still somebody's money, see `genuine` in balance.ts.
+   */
+  earlier?: string[];
 }
 
 /** The one that all parts of the bot look at. It is brought up to date in place (renew.ts), so nothing may be remembered by this object there. */
@@ -61,6 +66,8 @@ export const CASH_SYMBOL = 'USDT';
 
 /** The settings that this version came with: for tests, for practice, and as long as AnomaPay does not hand out newer ones. A phone moves no money on them. */
 export const SNAPSHOT = snapshot as unknown as Settings;
+/** When AnomaPay has named them. */
+export const SNAPSHOT_AT = Date.parse(snapshot.at);
 
 export function chainOf(settings: Settings, network: string = NETWORK): ChainSettings {
   const chain = settings.configurations.find((c) => c.chain === network && c.enabled);
@@ -83,6 +90,8 @@ const ADDRESS = /^0x[0-9a-f]{40}$/i;
 const HEX = /^(0x)?([0-9a-f]{2})+$/i;
 /** More coins than this are not taken from a list: one that never ends must not fill up a phone. */
 const MOST_COINS = 500;
+/** Nor are more programs and contracts kept from before. */
+const MOST_EARLIER = 20;
 
 const same = (a: string, b: string) => a.toLowerCase().replace(/^0x/, '') === b.toLowerCase().replace(/^0x/, '');
 /** What a coin may be called. The name ends up on buttons and in messages, so it is one short word. Telegram counts in bytes what a button sends back. */
@@ -131,13 +140,16 @@ export const tokenCalled = (chain: ChainSettings, symbol: string): TokenInfo | u
  * - A coin keeps its name and its contract, and its decimals too if this version came with it. Otherwise "PEPE" could suddenly mean another coin.
  * - One that is no longer on the list stays known, so that nobody's money vanishes from sight. It just cannot be traded.
  * - Contracts that this version does not know are named in `strange`: nobody signs for them unasked.
+ * - Those that hold the money, and the programs it is made with, are kept in `earlier` once there are others. This version knows the ones it came with. What came after them and is gone again only this device has heard of.
  * - When BNB Chain is switched off there, everything stays as it was, but for `enabled`.
- * Throws `OddSettings` when the answer cannot be right.
+ * Throws `OddSettings` when the answer cannot be right, or is written in a way that this version cannot read.
  */
 export function checkedSettings(answer: unknown, known: ChainSettings = chainOf(SNAPSHOT)): ChainSettings {
   const networks = (answer as Partial<Settings> | null)?.configurations;
   if (!Array.isArray(networks) || !networks.length) throw new OddSettings('no networks');
   const now = networks.find((c) => c?.chain === known.chain);
+  // Without the word that says whether it is on, or while a network without a name or one under another name may be this one: that is another way of writing, and no pause.
+  if (now ? typeof now.enabled !== 'boolean' : networks.some((c) => typeof c?.chain !== 'string' || c.chainId === known.chainId)) throw new OddSettings('the network');
   if (!now?.enabled) return { ...known, enabled: false };
   if (now.chainId !== known.chainId) throw new OddSettings('another chain');
   for (const k of CONTRACTS) if (!(k.endsWith('Address') ? ADDRESS : HEX).test(String(now[k]))) throw new OddSettings(k);
@@ -148,10 +160,18 @@ export function checkedSettings(answer: unknown, known: ChainSettings = chainOf(
   const fits = (t: TokenInfo) => coinAt(listed, t.address)?.decimals === t.decimals;
   // A list that has lost half of its coins, or the dollars that everything is paid in, is not a list.
   if (!fits(cashToken(bundled)) || bundled.tokens.filter(fits).length * 2 < bundled.tokens.length) throw new OddSettings('the list of coins');
+  // One coin may come without those who trade it. When not one names them in a way that can be read, that is not "nobody trades anything".
+  const trading = now.tokens.map((t) => t?.swapProviders as unknown).filter(Array.isArray);
+  const names: unknown[] = trading.flat();
+  if (!trading.length || (names.length && !names.some((x) => typeof x === 'string'))) throw new OddSettings('who trades the coins');
 
   const most = now.settings?.maxResources;
+  const holding = (c: ChainSettings) => [c.transferLogicVerifyingKey, c.forwarderAddress];
+  const still = [now, bundled].flatMap(holding);
+  const earlier = [...new Set([...(known.earlier ?? []), ...holding(known)].map((x) => x.toLowerCase()))].filter((x) => !still.some((y) => same(x, y))).slice(-MOST_EARLIER);
   return {
     ...known,
+    earlier: earlier.length ? earlier : undefined,
     ...(Object.fromEntries([...CONTRACTS, ...FEE_KEYS].map((k) => [k, now[k]])) as Pick<ChainSettings, (typeof CONTRACTS | typeof FEE_KEYS)[number]>),
     enabled: true,
     settings: Number.isInteger(most) && most! >= 10 ? { maxResources: most } : known.settings,
@@ -169,13 +189,16 @@ export function checkedSettings(answer: unknown, known: ChainSettings = chainOf(
 export function keptSettings(kept: unknown): ChainSettings | undefined {
   try {
     const { at, chain } = kept as Heard;
-    const heard = checkedSettings({ configurations: [chain] });
+    const earlier = Array.isArray(chain.earlier) ? chain.earlier.filter((x) => HEX.test(String(x))) : [];
+    const heard = checkedSettings({ configurations: [chain] }, { ...chainOf(SNAPSHOT), earlier });
     if (!heard.enabled) return undefined;
-    return at > Date.parse(snapshot.at) ? heard : checkedSettings(SNAPSHOT, heard);
+    return at > SNAPSHOT_AT ? heard : checkedSettings(SNAPSHOT, heard);
   } catch {
     return undefined;
   }
 }
+/** Of which day the list of coins is that comes from there: of nothing, or of nothing that can be used, it is this version's own. */
+export const listedAt = (kept: unknown): number => Math.max(SNAPSHOT_AT, keptSettings(kept) ? Number((kept as Heard).at) || 0 : 0);
 
 /** The coins that are new since this version was made, or that can be traded now and could not then, or the other way round. */
 export function changedCoins(chain: ChainSettings): TokenInfo[] {

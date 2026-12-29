@@ -6,9 +6,9 @@ import { SITE } from '../site/src/texts.js';
 import { Engine, type EngineOptions, type Reply } from '../src/bot/engine.js';
 import { ORDER_LIFETIME_MS } from '../src/bot/records.js';
 import { Sealer, Store } from '../src/bot/store.js';
-import { WORDS } from '../src/bot/texts.js';
+import { TRIED, WORDS } from '../src/bot/texts.js';
 import { seedToWords } from '../src/core/backup.js';
-import { SNAPSHOT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
+import { SNAPSHOT, SNAPSHOT_AT, chainOf, findToken, tradableTokens } from '../src/core/config.js';
 import { textOf } from '../src/core/html.js';
 import { parseIntent } from '../src/core/intent.js';
 import { DexScreenerPrices } from '../src/core/market.js';
@@ -41,7 +41,11 @@ const all = (understood: string, texts: string[]) => expect(texts.map((t) => [t,
 
 describe('a question', () => {
   it.each<[Topic, string[]]>([
-    ['what', ['is this a demo?', 'is it live', 'hackathon?', 'who is the team', 'roadmap', 'how does anoma work', '데모야?', '개발자 누구야', 'what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
+    ['what', ['are you real?', 'are you a real person', 'hackathon?', 'who is the team', 'roadmap', 'how does anoma work', '개발자 누구야', '오픈소스야?', '진짜 사람이야?', 'what is this?', 'what’s this', 'who made you', 'Are you official?', 'are you binance?', 'is this open source', 'what is anoma', 'what is AnomaPay?', 'why should I use this', '이 봇 뭐야', '너 누구야', '공식이야?', '누가 만든 거야', '아노마가 뭐야', '다른 봇이랑 뭐가 달라']],
+    ['real', [
+      'Are you live on Telegram?', 'Did you test this with real money?', 'are you live?', 'is it live', 'is the bot live yet?', 'is this a demo?', 'is this only a mockup', 'does it really work?', 'does this work with real money', 'has anyone used this with real money?', 'has it been tested', 'when does it launch?', 'is it in production?', 'mainnet?', 'testnet?', 'can I use it now?', 'can i find you on telegram', 'where is the telegram bot?', 'how many real trades have you done?', 'is this real?', 'is this for real',
+      '데모야?', '텔레그램에서 돼?', '텔레그램에 정말 열려 있어?', '텔레그램 봇 어디 있어?', '진짜 돈으로 해 봤어?', '진짜 돈으로 거래해 봤나요?', '실제로 작동해?', '정말 되는 거야?', '지금 쓸 수 있어?', '출시했어?', '언제 열려?', '베타야?', '메인넷이야?', '테스트 해 봤어?', '이거 진짜야?', '이거 실화냐',
+    ]],
     ['private', ['zk?', 'is it zero knowledge', 'are my trades public', 'do you log my ip', '영지식이야?', '내 정보 보여?', '내 거래 숨겨졌어?', 'is it really private?', 'can binance see my trades', 'can others see that I bought PEPE?', 'does the tax office know', 'is this traceable', '진짜 익명이야?', '남들이 내 거래 볼 수 있어?', '페페 산 거 남이 볼 수 있어?', '추적당해?', '내 주소 보여?']],
     ['others', [
       'what are others buying', 'what do whales buy?', 'what is everyone trading right now', 'copy trade', 'copy trading', 'can I copy a whale', 'follow smart money', 'can others copy my trades?', 'most traded coins', 'top held tokens',
@@ -52,12 +56,12 @@ describe('a question', () => {
     ['safe', ['what if you run away', '너네 튀면 어떡해', 'is it safe?', 'got scammed', 'can you steal my money', 'Can you spend my money?', 'is this a scam', 'what if your server gets hacked', 'who holds my keys', 'should I use a lot of money', '안전해?', '사기 아니야?', '봇이 내 돈 가져갈 수 있어?', '해킹당하면 어떻게 돼', '열쇠는 어디 있어']],
     ['words', ['I lost my phone', 'seed phrase', 'how do I restore my account', 'i got a new phone', 'where are my 24 words?', '폰 잃어버리면', '개인키', '새 폰으로 옮기려면', '비밀번호 까먹었어']],
     ['cost', ['how do you make money', 'what’s your business model', 'mev', 'can i be front run?', '수익 모델', '프론트러닝 막아줘?', 'what is the minimum?', 'minimum trade', '최소 금액 있어?', '최소 얼마부터 살 수 있어', 'fees?', 'what does it cost', 'how much do you charge', 'is it free?', 'what does it cost to buy 10 USDT of PEPE', '수수료 얼마야', '공짜야?', '가스비', '페페 10달러 사면 수수료 얼마야', '페페 살 때 수수료']],
-    ['time', ['how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
+    ['time', ['is my trade live?', 'how long does it take', 'How long does it take to buy PEPE?', 'why is it so slow', 'my trade is stuck', '얼마나 걸려', '페페 사는데 얼마나 걸려', '거래가 안 끝나요', '왜 이렇게 느려']],
     ['where', ['do I need kyc', 'does it work in the US', 'is this legal', 'does telegram allow this', '텔레그램이 이런 봇 허용해?', 'do I have to sign up', '가입해야 돼?', '미국에서 돼?', '본인인증 해야 돼?', '미성년자도 돼?']],
     ['law', ['is this tornado cash', '토네이도 캐시 같은 거야?', 'is this a way around the rules?', 'is this for money laundering', 'can criminals use it', 'does it help with tax evasion', 'is it a mixer', '규제 피하는 거야?', '자금세탁 아니야?', '범죄에 쓰이는 거 아냐?', '탈세 되는 거야?']],
     ['gone', ['what if the bot disappears', 'what happens when AnomaPay stops', 'is anomapay down?', '봇이 멈추면', '아노마페이가 망하면', '서비스 종료되면']],
     ['stocks', ['are the stocks real?', 'do I get dividends', '진짜 주식이야?', '배당 나와?']],
-    ['advice', ['what’s hot', 'what is pumping', 'popular coins', '요즘 핫한 코인', '제일 많이 오른 코인 뭐야', '뭐가 제일 잘 나가', '오늘 장 어때', 'how is the market', 'when moon', '100배 갈 코인', 'what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까']],
+    ['advice', ['what’s hot', 'what is pumping', 'popular coins', '요즘 핫한 코인', '제일 많이 오른 코인 뭐야', '뭐가 제일 잘 나가', '오늘 장 어때', 'how is the market', 'when moon', '100배 갈 코인', 'what should I buy?', 'recommend a coin', 'which coin is best', 'top gainers', 'buy me something good', 'not sure what to buy', 'should I buy PEPE or Tesla?', '뭐 살까', '뭐 사야 돼', '추천해줘', '추천 코인 10달러 사줘', '좋은 코인 알려줘', '지금 사도 될까', '언제 사야 돼', '언제 팔면 돼?', 'when should i sell', 'when can i sell?']],
     ['history', ['my last trade', '마지막 거래', 'history', 'my trades', 'where can I see my trades', 'taxes', '거래내역', '내 거래 보여줘', '세금 신고 어떻게 해']],
   ])('about "%s" is known in many words', (topic, texts) => all(`about ${topic}`, texts));
 
@@ -81,7 +85,7 @@ describe('a question', () => {
         const heading = /<b>(.*?)<\/b>/.exec(answers[topic])![1];
         expect(read(heading), heading).toBe(`about ${topic}`);
       }
-      for (const [question] of SITE[lang].ask.list) expect(read(question), question).toMatch(/^about/);
+      for (const [question] of SITE[lang].ask.list.flatMap(([, all]) => all)) expect(read(question), question).toMatch(/^about/);
     }
   });
 
@@ -103,7 +107,7 @@ describe('a question', () => {
     all('eye', ['prove it', '증거 있어?', 'am I hidden?', 'how private am I', 'who can see my trades']);
     all('forget', ['계좌 지우고 싶어', '탈퇴하고 싶어', '데이터 지우면 돈은?', 'I want to delete my account', 'stop watching me', 'how do I delete my data?', '계정 삭제', '내 계좌 지워줘']);
     all('rules', ['how much can I spend per day', '하루에 얼마까지 살 수 있어', '한 번에 얼마까지 돼', '한도 있어?', 'max per day 500', 'tp 50% sl 10%', 'sl 5', 'how do I change my limits']);
-    all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어', 'new coins', "what's new", 'any new listings', 'newest coins', '새 코인', '신규 코인', '새로 나온 코인', '갓 나온 코인 있어?', '새로 상장된 코인 뭐야']);
+    all('tokens', ['what coins do you have', 'which stocks can I buy', '어떤 코인 있어', '뭐 살 수 있어', 'new coins', "what's new", 'any new listings', 'newest coins', '새 코인', '신규 코인', '새로 나온 코인', '갓 나온 코인 있어?', '새로 상장된 코인 뭐야', '새로 출시된 코인']);
     all('help', ['support', 'I need help', 'can you help me', '고객센터', '도와줘요']);
     all('questions', ['questions', 'FAQ', 'I have a question', 'can I ask you something?', 'what can I ask you?', '질문', '질문 있어요', '질문이요!', '뭐 물어봐도 돼?', '물어볼 게 있어요', '궁금한 게 있어요', '자주 묻는 질문']);
     // Where the way to an account of one's own stands.
@@ -112,7 +116,7 @@ describe('a question', () => {
     expect(read('내 지갑 열기')).toMatch(/^\?/);
     all('practice', ['paper trading', '모의투자', 'test', 'try it out', '테스트 해볼래']);
     // Whoever practises leaves it so, and everybody else gets the menu, where the button for it stands.
-    all('leave', ['real money', '진짜 돈으로 할래', '진짜로 할래', 'real account', 'create an account', 'open an account', 'i want to open a real account', '계좌 만들어줘', '계좌 어떻게 만들어', '진짜 계좌 만들래', '계좌 열고 싶어', '진짜 계좌']);
+    all('leave', ['real money', 'I want to trade with real money', 'use real money', '진짜 돈으로 할래', '진짜로 할래', 'real account', 'create an account', 'open an account', 'i want to open a real account', '계좌 만들어줘', '계좌 어떻게 만들어', '진짜 계좌 만들래', '계좌 열고 싶어', '진짜 계좌']);
     all('alerts', ['내 알림', '알림 목록', '알림 뭐 있어', 'my alerts']);
     all('plans', ['내 예약 보여줘', '예약 뭐 있어', '예약 목록', 'my plans']);
     all('language', ['speak korean', '한국말로 해줘']);
@@ -171,7 +175,7 @@ describe('a question', () => {
 
 describe('a question about what the bot itself says', () => {
   it('how long to wait is not how long a trade takes, and "hard to link" is about no coin', () => {
-    all('about wait', ['how long do I have to wait?', 'how long after a deposit?', 'when should I trade?', 'why should i wait a week?', 'how long until i am hidden?', 'what does hard to link mean?', 'what is a lucky guess?', 'how do you count the others?', 'do I have to wait before every trade?', 'tell me when I am better hidden']);
+    all('about wait', ['how long do I have to wait?', 'how long after a deposit?', 'when should I trade?', 'when can I trade?', 'why should i wait a week?', 'how long until i am hidden?', 'what does hard to link mean?', 'what is a lucky guess?', 'how do you count the others?', 'do I have to wait before every trade?', 'tell me when I am better hidden']);
     all('about wait', ['얼마나 기다려야 해?', '며칠 기다려야 돼?', '언제 거래하면 돼?', '입금하고 얼마나 있다가 사야 돼?', '돈 넣고 바로 사면 어떻게 돼?', '왜 기다려야 해?', '언제 숨겨져?', '어떻게 셌어?', '짐작으로 맞힌다는 게 뭐야', '더 잘 숨을 때 알려줘']);
     all('about time', ['how long does a trade take?', 'how long do I wait until it is done?', '입금하면 얼마나 걸려?', '거래 언제 끝나?']);
     all('deposit', ['입금하고 기다리는데 안 들어와요', '3일 전에 입금했는데 안 보여']);
@@ -206,8 +210,10 @@ describe('a question about the person’s own affairs', () => {
   });
 
   it('gets the place where it can be seen', () => {
-    all('balance', ['what’s in my wallet?', 'is this real money?', 'is it pretend money', '진짜 돈이야?', '이거 진짜 돈이야?']);
-    all('about safe', ['is this real?', 'is this for real', '이거 진짜야?', '이거 실화냐']);
+    all('balance', ['what’s in my wallet?', 'is this real money?', 'is it pretend money', 'is it real cash', 'is that actually real dollars?', 'is it real money or pretend?', 'is my balance real?', 'are these USDT real', '진짜 돈이야?', '이거 진짜 돈이야?']);
+    // Whether it can be used at all, and not whether money is safe in it.
+    all('about real', ['is this real?', 'is this for real', '이거 진짜야?', '이거 실화냐']);
+    all('about safe', ['is this legit?', 'can you really not take my money', '사기 아니야?']);
     all('about cost', ['how much?', 'how much is it', '얼마야?', '얼마예요?']);
     all('menu', ['start over', 'start again', 'restart', 'reset', '처음부터 다시', '다시 시작', '초기화']);
     all('help', ['how do I use this?', 'how to use this bot', 'how does the bot work', '어떻게 작동해?', '어떻게 써?']);
@@ -349,13 +355,26 @@ describe('the answers', () => {
 
   it('say the same as the web page', () => {
     const facts = {
-      en: ['0.03 USDT', 'when we traded for real', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'racing others to a coin', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'each is backed by one real share', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
-      ko: ['0.03 USDT쯤', '진짜 돈으로 거래해 봤을 때', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
+      en: [TRIED.en, 'usually a few cents', 'a little worse than the market’s', 'bout a minute', 'hide who did it', 'racing others to a coin', 'November 2026', 'the United States', '24 words bring everything back', 'nobody has audited it', 'each is backed by one real share', 'Put in only what you can wait for', 'not made by Anoma, AnomaPay, Binance or Telegram'],
+      ko: [TRIED.ko, '보통 몇 센트', '시장보다 조금 나쁠', '1분쯤 걸립니다', '누가 했는지 가리는 데', '남보다 먼저 사는', '2026년 11월', '미국에서는 안 됩니다', '24개 단어가 있으면', '보안 감사를 받지 않았습니다', '토큰마다 진짜 주식 한 주를 수탁 기관이 보관합니다', '기다릴 수 있는 돈만 넣으세요', 'Anoma, AnomaPay, Binance, Telegram이 만든 것이 아닙니다'],
     };
     for (const lang of ['en', 'ko'] as const) {
       const [bot, page] = [JSON.stringify(WORDS[lang].answers), JSON.stringify(SITE[lang])];
       for (const fact of facts[lang]) expect([bot.includes(fact), page.includes(fact)], fact).toEqual([true, true]);
     }
+  });
+
+  it('to "are you live?" depend on where that is asked', async () => {
+    const [chat, page, both] = [await talk(), await talk({ onPage: {} }), await talk({ onPage: { bot: 'https://t.me/AnomaEASYbot' } })];
+    const [here, onPage, inBoth] = await Promise.all([chat, page, both].map(async ({ say }) => said(await say('Are you live on Telegram?'))));
+    expect(here).toMatch(/^Does it really work\?\n\nYes\. You are talking to me in Telegram/);
+    expect(onPage).toMatch(/I am not in Telegram yet\. This chat on the web page runs my real code, with pretend money\./);
+    expect(inBoth).toMatch(/Yes, and in Telegram, too: t\.me\/AnomaEASYbot\s+This chat on the web page runs the same code, with pretend money\./);
+    for (const answer of [here, onPage, inBoth]) expect(answer).toContain(TRIED.en);
+    // Behind its button, too, and in the other language.
+    expect(said(await page.press('ask:real'))).toBe(onPage);
+    await page.press('lang:ko');
+    expect(said(await page.say('진짜 돈으로 해 봤어?'))).toMatch(/텔레그램에는 아직 열지 않았습니다[^]*한 번 입금하고 한 번 거래해 봤습니다/);
   });
 
   it('come for a link to a chart, too, by the pool that its price came from', async () => {
@@ -394,6 +413,26 @@ describe('a word that nobody knows', () => {
     await say('buy 10 usdt');
     expect(said(await say('wumbology'))).toMatch(/^“wumbology” is not on AnomaPay’s list, so it cannot be traded there/);
     expect(said(await say('/wumbology'))).toMatch(/^I did not understand that/);
+  });
+
+  it('may be a coin that was added since, for a bot that has an older list only', async () => {
+    const oldList = () => SNAPSHOT_AT;
+    const { say } = await talk({ oldList });
+    const day = 'December 22, 2026, the newest I have';
+    expect(said(await say('wumbology'))).toMatch(`“wumbology” is not a coin on AnomaPay’s list of ${day}, and not a word I know.`);
+    expect(said(await say('buy $10 WIF'))).toBe(`“wif” is not on AnomaPay’s list of ${day}. It may have been added since.`);
+    expect(said(await say(STRANGER))).toBe(`0x1111…1111 is not the address of a coin on AnomaPay’s list of ${day}. It may have been added since.`);
+    expect(said(await say('what can I buy?'))).toMatch(new RegExp(`This is AnomaPay’s list of ${day}\\.$`));
+    const { say: ko } = await talk({ lang: 'ko', oldList });
+    const list = '제가 가진 가장 새로운 AnomaPay 목록(2026년 12월 22일)';
+    expect(said(await ko('WIF 10달러 사'))).toBe(`“wif”: ${list}에는 없습니다. 그 뒤에 추가되었을 수도 있습니다.`);
+    expect(said(await ko(STRANGER))).toBe(`0x1111…1111: ${list}에는 이 주소의 코인이 없습니다. 그 뒤에 추가되었을 수도 있습니다.`);
+    expect(said(await ko('뭐 살 수 있어?'))).toMatch(`${list}입니다.`);
+    // As soon as it can be read there is no day to it any more.
+    let at: number | undefined = SNAPSHOT_AT;
+    const both = await talk({ oldList: () => at });
+    at = undefined;
+    expect(said(await both.say('buy $10 WIF'))).toBe('“wif” is not on AnomaPay’s list, so it cannot be traded there.');
   });
 
   it('but never one of the 2,048 that the 24 words of an account are made of', async () => {

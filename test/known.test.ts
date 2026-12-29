@@ -51,6 +51,8 @@ afterEach(() => vi.useRealTimers());
 const LOOKS: Record<string, object[]> = {
   'GET /api/me': [{}],
   'GET /api/crowd': [{}],
+  'GET /api/prices': [{}],
+  'POST /api/here': [{}],
   'POST /api/arrived': [{}, { proof: 'x' }],
   'POST /api/want': [{}, { word: 'no coin' }, { word: 'a:b' }],
   'POST /api/wait': [{}, { order: 'x' }, { stop: true }],
@@ -101,9 +103,12 @@ describe('a phone', () => {
     expect((await ask(route, sent)).status).toBe(200);
     expect(store.user(HER)).toMatchObject({ lang: 'lang' in sent ? 'en' : 'ko', tz: 'Asia/Seoul' });
     // From now on merely looking counts as being there: the time zone goes with them.
-    expect(store.user(HER).visitedAt).toBeUndefined();
     await ask('GET /api/me', {}, { zone: 'Europe/Berlin' });
-    expect(store.user(HER)).toMatchObject({ tz: 'Europe/Berlin', visitedAt: expect.closeTo(Date.now(), -4) });
+    expect(store.user(HER).tz).toBe('Europe/Berlin');
+    // But a browser that deletes the key of whoever does nothing there does not take a look for something. So nor does the bot: it wants to hear of a tap.
+    expect(store.user(HER).tappedAt).toBeUndefined();
+    await ask('POST /api/here');
+    expect(store.user(HER).tappedAt).toBeCloseTo(Date.now(), -4);
   });
 
   it('puts the chat into practice and out of it, as the phone says', async () => {

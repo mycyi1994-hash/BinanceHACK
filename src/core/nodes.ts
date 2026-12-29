@@ -23,10 +23,13 @@ export type Fetch = typeof fetch;
 /** Too much was asked at the moment, or something that has not got around yet. The same question may be answered a little later. */
 export class Busy extends Error {}
 
-/** Several questions to one node in one go, answered in the order they were asked in. One answer that is missing makes all of them worthless. */
-export async function askNode(url: string, questions: NodeCall[], fetchFn: Fetch): Promise<unknown[]> {
-  type Answer = { id?: number | null; result?: unknown; error?: { code?: number; message?: string } };
-  const answers = await inTime(8_000, async (signal) => {
+interface Answer {
+  id?: number | null;
+  result?: unknown;
+  error?: { code?: number; message?: string };
+}
+async function answersOf(url: string, questions: NodeCall[], fetchFn: Fetch, ms: number): Promise<Answer[]> {
+  return inTime(ms, async (signal) => {
     const body = JSON.stringify(questions.map((q, id) => ({ jsonrpc: '2.0', id, ...q })));
     const res = await fetchFn(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal });
     if (res.status === 429) throw new Busy('a node refused: 429');
@@ -34,6 +37,11 @@ export async function askNode(url: string, questions: NodeCall[], fetchFn: Fetch
     // One question alone may be answered without a list around it.
     return [(await res.json()) as Answer | Answer[]].flat();
   });
+}
+
+/** Several questions to one node in one go, answered in the order they were asked in. One answer that is missing makes all of them worthless. */
+export async function askNode(url: string, questions: NodeCall[], fetchFn: Fetch): Promise<unknown[]> {
+  const answers = await answersOf(url, questions, fetchFn, 8_000);
   // Some say so in the answer instead, for one question or for all of them. And behind one address
   // stand many machines: one of them tells the newest block, and the next has not heard of it.
   const busy = answers.find((a) => a?.error && (a.error.code === 429 || /rate.limit|header not found/i.test(String(a.error.message))));
@@ -44,6 +52,17 @@ export async function askNode(url: string, questions: NodeCall[], fetchFn: Fetch
     return answer.result;
   });
 }
+/**
+ * The same where each answer is good for something alone: what the node has not answered is left open. It gets four seconds,
+ * for behind one address stand many machines, and the next one may know at once what this one is still looking for.
+ */
+export async function askSome(url: string, questions: NodeCall[], fetchFn: Fetch): Promise<unknown[]> {
+  const answers = await answersOf(url, questions, fetchFn, 4_000);
+  return questions.map((_, id) => answers.find((a) => a?.id === id)?.result ?? undefined);
+}
+
+/** What every coin writes down of a payment: this, whom it came from, whom it went to, and how much it was. */
+export const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
 // ---------- several questions in one ----------
 

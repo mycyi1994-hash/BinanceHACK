@@ -11,7 +11,7 @@
 // The phone runs on stand-ins (see scripts/walk/stage.ts), so no account in a picture is real. The
 // page runs the bot's own code, as it does for a visitor. Needs Playwright with Chromium.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { renderSVG } from 'uqr';
+import { encodeQR } from 'qr';
 import { createServer } from 'vite';
 import { BUBBLE, LINE, icon, logo as logoMark } from '../miniapp/src/marks.js';
 import { EXAMPLE_SLIP, PIECE, PIECES, slip } from '../site/src/page.js';
@@ -112,7 +112,7 @@ async function phone(look: Look & { lang: Lang }, take: (screen: Screen, p: any)
   await p.locator('[data-do=deposit]').click();
   await p.locator('.qr').waitFor();
   // An example, as the address below it, so this code opens the web page.
-  await p.evaluate((code: string) => void (document.querySelector('.qr')!.innerHTML = code), renderSVG(HOME_PAGE, { border: 4, ecc: 'M' }));
+  await p.evaluate((code: string) => void (document.querySelector('.qr')!.innerHTML = code), encodeQR(HOME_PAGE, 'svg', { border: 4, ecc: 'medium' }));
   await shot('deposit');
   if (world.errors.length) console.log(`phone ${look.lang}:`, world.errors);
   await p.context().close();
@@ -229,13 +229,15 @@ async function sections(): Promise<void> {
     main > section { height: 822px; padding: 0 !important; display: grid; align-content: center; overflow: hidden; }
     main > .first { align-content: end; }
     .first .split { zoom: 1.24; }
-    .bar-top, .hero, .whose, .answer .small, .shelf, .hide .ask-it .small, .cards { display: none; }
+    .bar-top, .hero, .whose, .answer .small, .shelf, .hide .ask-it .small, .worst, .cards { display: none; }
     .find, .answers { margin-top: 36px; }
     .room { display: none; }
-    .crowd-dots { width: 340px; }
+    .crowd-dots { width: 264px; }
     .today { margin-top: 20px; }`);
   const take = async (selector: string, name: string) => {
-    await p.locator(selector).evaluate((e: Element) => e.scrollIntoView({ block: 'start' }));
+    const above = await p.locator(selector).evaluate((e: Element) => (e.scrollIntoView({ block: 'start' }), e.firstElementChild!.getBoundingClientRect().top - e.getBoundingClientRect().top));
+    // Too much of it stands out at the upper end, where the title is, and a title needs air above it.
+    if (above < 24) throw new Error(`${selector} leaves ${Math.round(above)} pixels above its title`);
     await p.waitForTimeout(1_600);
     await p.screenshot({ path: `${WIDE}/${name}.png` });
   };
@@ -265,12 +267,16 @@ async function cover(): Promise<void> {
   await p.context().close();
 }
 
+/** Whoever sees such a picture alone cannot know it otherwise: on BNB Chain fewer others put money in than here. */
+const MADE_UP = '<p class="made-up">The real app. The others and the money are made up.</p>';
+
 /** Three phones side by side, each on a ground of its own. */
 async function three(name: string, phones: Array<[head: string, ground: 'mine' | 'night' | 'naked', shot: Buffer]>): Promise<void> {
   const p = await window_(1440, 810, 4 / 3);
   await css(p, `
     .three { display: grid; grid-template-columns: repeat(3, 1fr); height: 810px; overflow: hidden; }
-    .three section { display: grid; justify-items: center; align-content: start; padding-top: 44px; color: #fff; }
+    .three section { display: grid; justify-items: center; align-content: start; padding-top: 24px; color: #fff; }
+    .made-up { position: absolute; inset: auto 0 0; padding: 8px; background: #131313; color: #fff; font-size: 17px; font-weight: 600; text-align: center; }
     .three .mine { background: var(--mine); color: #131313; }
     .three .night { background: #000; }
     .three .naked { background: var(--naked); }
@@ -280,6 +286,7 @@ async function three(name: string, phones: Array<[head: string, ground: 'mine' |
   await p.evaluate((all: string[][]) => {
     document.body.innerHTML = `<div class="three">${all.map(([head, ground, shot]) => `<section class="${ground}"><h2>${head}</h2><img src="${shot}"></section>`).join('')}</div>`;
   }, phones.map(([head, ground, shot]) => [head, ground, inline(shot)]));
+  await p.evaluate((note: string) => document.body.insertAdjacentHTML('beforeend', note), MADE_UP);
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${WIDE}/${name}.png` });
   await p.context().close();
@@ -292,13 +299,15 @@ async function way(): Promise<void> {
     .way { height: 810px; display: grid; grid-template-columns: repeat(4, 300px); justify-content: space-between; align-content: center; gap: 14px 0; padding: 0 72px; background: var(--panel); }
     .way h3 { display: flex; gap: 10px; align-self: end; font-size: 22px; }
     .way i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #131313; color: #fff; font-size: 14px; }
-    .way img { display: block; width: 300px; border: 7px solid #131313; border-radius: 42px; }`);
+    .way img { display: block; width: 300px; border: 7px solid #131313; border-radius: 42px; }
+    .made-up { position: absolute; left: 72px; bottom: 16px; font-size: 17px; font-weight: 600; color: var(--grey); }`);
   await p.evaluate(
     ([titles, shots]: string[][]) => {
       document.body.innerHTML = `<div class="way">${titles.map((t, i) => `<h3><i>${i + 1}</i>${t}</h3>`).join('')}${shots.map((s) => `<img src="${s}">`).join('')}</div>`;
     },
     [SITE.en.steps.list.map(([title]) => title), PIECES.map((name) => inline(whole[name]!))],
   );
+  await p.evaluate((note: string) => document.body.insertAdjacentHTML('beforeend', note), MADE_UP);
   await p.waitForTimeout(500);
   await p.screenshot({ path: `${WIDE}/9-from-start-to-trade.png` });
   await p.context().close();

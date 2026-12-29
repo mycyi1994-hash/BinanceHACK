@@ -128,7 +128,8 @@ export class Wallet implements Purse {
   }
   /** Of each address: whether AnomaPay was given the permission to take money from there, for which it needs a fee in BNB once. Nothing: this phone does not know. */
   private permissions(): Array<boolean | null> {
-    const [, , list] = (memory.read(this.addresses) ?? []) as unknown[];
+    const kept: unknown = memory.read(this.addresses);
+    const list: unknown = Array.isArray(kept) ? kept[2] : undefined;
     return Array.isArray(list) ? list.map((x) => (typeof x === 'boolean' ? x : null)) : [];
   }
   allowed(no: number): boolean | undefined {
@@ -278,6 +279,7 @@ export class Wallet implements Purse {
     const synced = found.synced ?? owned.size > 0;
     // Another phone with the same 24 words may have traded a moment ago. This one knows nothing of it.
     const half = partly.size > 0 || halfWritten(records, now());
+    if (settling || half) memory.write(this.seen, { ...extent, open: true } satisfies Extent);
     return {
       chain,
       silent: this.settings.silent,

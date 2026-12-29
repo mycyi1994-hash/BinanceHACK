@@ -16,6 +16,19 @@ const telegramAround = () => window.TelegramWebviewProxy !== undefined || 'notif
 
 export const byTelegram = Boolean(script) && /[#&]tgWebAppData=/.test(location.hash) && telegramAround();
 
+/**
+ * Opened with a sign on the home screen of an iPhone. Since iOS 26 every page that is put there becomes an app of its own,
+ * and that has a storage of its own as well: what this page keeps in Safari is not there.
+ */
+export const fromHomeScreen = (): boolean => (navigator as { standalone?: boolean }).standalone === true;
+
+/**
+ * Whether this browser may delete what a page has stored, and the key with it, once nobody has tapped or typed anything there for
+ * a week. Safari does, and so does every browser on an iPhone, but not an app on the home screen. Opening the page or scrolling in
+ * it changes nothing about that: https://webkit.org/tracking-prevention/ . The three kinds of browsers name themselves in `vendor`.
+ */
+export const forgetful = (): boolean => navigator.vendor.startsWith('Apple') && !fromHomeScreen();
+
 const LOGIN_KEY = 'login-v1';
 
 /**

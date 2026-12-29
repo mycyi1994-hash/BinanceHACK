@@ -8,6 +8,7 @@ import { depositAccountFromSeed, keyringFromSeed, newSeed, payAddressOf, viewKey
 import { SNAPSHOT, chainOf } from '../src/core/config.js';
 import type { Mark } from '../src/core/crowd.js';
 import { MADE_UP_PRICES } from '../src/core/prices.js';
+import { withNames } from './counted.js';
 import { PlayedAccount } from './played-account.js';
 import { told } from './told.js';
 
@@ -31,16 +32,18 @@ function setup(extra: Partial<EngineOptions> = {}) {
   };
   const trouble: string[] = [];
   const engine = new Engine({ store, sealer: new Sealer(), chain, prices, mode: 'live', appUrl: 'https://example.test/', now: () => now, random: () => 0, onTrouble: (what) => void trouble.push(what), ...extra });
-  /** Somebody with a real account who has bought these coins for 10 USDT each. */
+  /** Somebody with a real account who has bought these coins for 10 USDT each. Tells where their money comes in: at the address in use, and at one that was before it. */
   const person = async (id: number, ...symbols: string[]) => {
     const seed = newSeed();
     const keyring = keyringFromSeed(seed);
+    const [depositAddress, before] = [1, 0].map((no) => depositAccountFromSeed(seed, no).address);
     engine.see(id, 'en');
-    engine.onAccount(id, { payAddress: payAddressOf(keyring), depositAddress: depositAccountFromSeed(seed).address, viewKeys: viewKeysOf(keyring) });
+    engine.onAccount(id, { payAddress: payAddressOf(keyring), depositAddress: depositAddress!, older: [before!], viewKeys: viewKeysOf(keyring) });
     const account = new PlayedAccount(() => now);
     account.receive('USDT', 1000, now - HOUR);
     for (const symbol of symbols) account.trade(['USDT', 10], [symbol, 10 / MADE_UP_PRICES[symbol]], 0, now - HOUR);
     await engine.onBalances(id, ...account.look());
+    return [depositAddress!, before!];
   };
   /** One round of the bot. What it wants to say is delivered, unless Telegram does not take it. */
   const round = async (taken = true) => {
@@ -177,7 +180,7 @@ describe('a coin whose price stays away while all the others have one', () => {
 
 describe('a count of the others that nobody can give', () => {
   it('is told after a day to those who wait for a better moment, once per gap, and they go on waiting', async () => {
-    const crowd: { marks?: Mark[]; countedAt?: number } = { countedAt: START };
+    const crowd: { marks?: Mark[]; countedAt?: number; untoldSince?: (from: number) => number } = { countedAt: START };
     const { engine, person, round, store, wait, at } = setup({ crowd: crowd as EngineOptions['crowd'] });
     await person(1);
     await person(2);
@@ -185,7 +188,7 @@ describe('a count of the others that nobody can give', () => {
     wait(23 * HOUR);
     expect(await round()).toEqual([]);
     wait(HOUR);
-    const TOLD = [expect.stringMatching(/^1 crowd: 👁️ <b>I cannot tell yet when you will be better hidden<\/b>\n\nSince .*Dec 22, 03:00.* no public server has answered me[^]*I keep trying/)];
+    const TOLD = [expect.stringMatching(/^1 crowd: 👁️ <b>I cannot tell yet when you will be better hidden<\/b>\n\nSince .*Dec 22, 03:00.* no public server has told me who puts in how much, so I cannot count the other users\. I keep trying/)];
     expect(await round(false)).toEqual(TOLD);
     expect(await round()).toEqual(TOLD);
     wait(40 * HOUR);
@@ -204,10 +207,67 @@ describe('a count of the others that nobody can give', () => {
     expect(await round()).toEqual([]);
     wait(2 * HOUR);
     expect(await round()).toEqual([expect.stringMatching(/Since Dec 24, 19:00 no public server/)]);
-    // And when it can be counted, they hear what they have waited for.
-    crowd.marks = Array.from({ length: 24 * 7 }, (_, i) => ({ at: at() - i * HOUR, total: 1, there: { USDT: 2_800 - 25 * Math.floor(i / 5) } })).reverse();
-    expect(await round()).toEqual([expect.stringMatching(/^1 crowd: /)]);
+    // They are counted again: five have put something in since. But nobody tells who that was, and it may have been one person. After a day that is told, too.
+    const nameless = Array.from({ length: 24 * 7 }, (_, i): Mark => ({ at: at() - i * HOUR, total: 1, there: { USDT: 2_800 - 25 * Math.floor(i / 5) } })).reverse();
+    let [since, asked] = [at() - 23 * HOUR, 0];
+    Object.assign(crowd, { marks: nameless, countedAt: at(), untoldSince: (from: number) => ((asked = from), since) });
+    expect(await round()).toEqual([]);
+    since -= HOUR;
+    expect(await round()).toEqual([expect.stringMatching(/Since Dec 24, 20:00 no public server has told me who puts in how much/)]);
+    // It is about what has come since their own money came in, and nothing before that.
+    expect([await round(), asked]).toEqual([[], START + 63 * HOUR]);
+    expect(store.user(1).waitForCrowd).toBe(true);
+    // And when it is known, they hear what they have waited for.
+    crowd.marks = withNames(nameless);
+    expect(await round()).toEqual([expect.stringMatching(/^1 crowd: 👁️ <b>You are better hidden now<\/b>\n\nSince your money came in, 5 other users have put in/)]);
     expect(store.user(1).waitForCrowd).toBeUndefined();
+  });
+});
+
+describe('a count of which only a part is certain', () => {
+  it('is no reason to tell somebody who waits that it is better now, when it turns out that there are no more of them than before', async () => {
+    const crowd: { marks?: Mark[]; untoldSince?: () => number | undefined } = {};
+    const { engine, person, round, store, wait, at } = setup({ crowd: crowd as EngineOptions['crowd'] });
+    await person(1);
+    wait(40 * HOUR);
+    /** Every three hours somebody puts in 100. Of the first ones it is certain that they were different people. Who the last five were stands in `last`. */
+    const marks = (certain: number, last: (i: number) => Mark['by']): Mark[] =>
+      Array.from({ length: certain + 6 }, (_, i): Mark => ({ at: START + i * 3 * HOUR, total: 100 + i, there: { USDT: 5_000 + 100 * i }, by: i === 0 ? undefined : i <= certain ? [[`p${i}`, 100]] : last(i) }));
+    const press = async (certain: number) => {
+      await engine.onButton(1, 'unwait');
+      Object.assign(crowd, { marks: marks(certain, () => undefined), untoldSince: at });
+      const { text } = (await engine.onButton(1, 'wait'))[0]!;
+      expect(text).toContain('How long that takes cannot be said right now.');
+      expect(await round()).toEqual([]);
+      crowd.untoldSince = () => undefined;
+    };
+    // Five for certain, and five more of whom nobody knows. Then a node tells that these were sales. Whoever pressed the button had those five already, and waits for more.
+    await press(5);
+    crowd.marks = marks(5, () => []);
+    expect([await round(), store.user(1).waitForCrowd]).toEqual([[], true]);
+    crowd.marks = marks(5, (i) => [[`p${i}`, 100]]);
+    expect(await round()).toEqual([expect.stringMatching(/^1 crowd: 👁️ <b>You are well hidden now<\/b>\n\nSince your money came in, 10 other users have put in/)]);
+    // Two for certain: with three of them it is better, and that may be as soon as it is known.
+    await press(2);
+    crowd.marks = marks(2, () => []);
+    expect([await round(), store.user(1).waitForCrowd]).toEqual([[], true]);
+    crowd.marks = marks(2, () => [['p9', 100]]);
+    expect(await round()).toEqual([expect.stringMatching(/^1 crowd: 👁️ <b>You are better hidden now<\/b>\n\nSince your money came in, 3 other users have put in/)]);
+  });
+});
+
+describe('a count that one stands in oneself', () => {
+  it('names as others only those who are, whichever of the own addresses the money came from, and also before the account shows it', async () => {
+    const crowd: { marks?: Mark[] } = {};
+    const { engine, person, wait } = setup({ crowd: crowd as EngineOptions['crowd'] });
+    const [inUse, before] = (await person(1)).map((address) => address.slice(2, 10).toLowerCase());
+    await person(2);
+    wait(36 * HOUR);
+    // Both had put money in an hour before. Since then it was the first one alone, once from each address.
+    crowd.marks = [[-2], [0], [12, before!], [36, inUse!]].map(([hours, who], i): Mark => ({ at: START + Number(hours) * HOUR, total: 100 + i, there: { USDT: who ? 5_000 + 100 * i : 5_000 }, by: who ? [[String(who), 100]] : undefined }));
+    const answer = async (id: number) => told((await engine.onButton(id, 'eye'))!);
+    expect(await answer(1)).toContain('<b>A trade now would be easy to link to you.</b>\nSince your deposit, nobody else has put in even 1 USDT.');
+    expect(await answer(2)).toContain('<b>Up to 100 USDT, a trade now could be narrowed down to a few people.</b>\nSince your deposit, 2 others have put in 100 USDT or more.');
   });
 });
 

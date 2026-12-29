@@ -3,6 +3,7 @@
 // any step costs, how long it takes and what it brings at the least.
 import { CASH_SYMBOL } from '../../../src/core/config';
 import { type Prepared, gapOf } from '../live';
+import { isExample } from '../practice';
 import { t } from '../state';
 import { dotted, esc, figure, group, kv, remark, share, small, wait } from '../ui';
 import { HIGH_FEE, handedEarly, openBefore, staysBehind } from './answers';
@@ -64,7 +65,9 @@ interface SmallPrint {
 }
 export function smallPrint({ fee, given, symbol, named, network, practice, first = '', last = '' }: SmallPrint): string {
   const w = t().review;
-  const takes = fee === undefined ? wait(8) : fee > 0 ? dotted(small(fee, symbol, named), share(fee / given)) : w.noFee;
+  // It is as much for a large trade as for a small one. How large a part of it that is only matters where it is one.
+  const part = (fee ?? 0) / given;
+  const takes = fee === undefined ? wait(8) : fee > 0 ? dotted(small(fee, symbol, named), part >= 0.01 ? share(part) : '') : w.noFee;
   return group([first, kv(w.fee, takes), network ? kv(w.network, network) : '', practice ? '' : kv(w.takes, w.aMinute), last], 'print');
 }
 /** The sum with the fee in it, where there is one. */
@@ -82,6 +85,6 @@ export function warnings(deal: Deal): string[] {
   const says = [moved ? w.moved : '', price, fee, moved ? w.lookAgain : ''].filter(Boolean);
   const lost = says.length ? remark('alert', says.join(' '), much ? 'bad' : 'warn') : '';
   const first = much || moved;
-  const blind = !price && !practice && !market ? remark('alert', w.noMarket) : '';
+  const blind = isExample(p.quote) ? remark('alert', w.example) : !price && !practice && !market ? remark('alert', w.noMarket) : '';
   return [first ? lost : '', ...openBefore(practice), over ? remark('alert', `${esc(over)} ${w.over}`, 'warn') : '', first ? '' : lost, blind, handedEarly(p.early), ...staysBehind(p.rest, p.sell)];
 }

@@ -33,7 +33,7 @@ export const chooseAccount = (next?: Screen): Screen => () => {
   // The account itself is the button, and below it stands what the choice means.
   const one = (id: string, name: string, address: string, means: string) => `<button id="${id}" class="row"><span><b>${name}</b><small class="num">${shortAddress(address)}</small><small>${means}</small></span>${icon('chev', 18)}</button>`;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${w.which}</h1>
-    <div class="stack">${group([one('restore', w.theirs, theirs, w.theirsSub), one('use', w.mine, state.wallet!.payAddress, w.mineSub)])}${whose(w.chooseWhose)}</div>`);
+    <div class="stack">${group([one('restore', w.theirs, theirs, w.theirsSub), one('use', w.mine, state.wallet!.payAddress, w.mineSub)])}${whose((name) => w.chooseWhose(name, w.mine))}</div>`);
   page.on('restore', () => go(restore()));
   page.on('use', async () => {
     if (needsDigits) return turnInto(typeDigits(true, next));
@@ -113,7 +113,7 @@ export const askToWatch = (next?: Screen): Screen => () => {
   const { forgets, silent, stays } = t().settings;
   const page = show(`${topRow({ back: needsArrow() })}<h1>${still ? w.stillHead : w.askHead}</h1>${
     still
-      ? `<p class="sub">${w.stillSub}</p><div class="stack">${whose(w.stillWhose)}</div><h2 class="part">${w.ifNot}</h2>${facts([['blind', ...forgets], ['bell', ...silent], ['lock', ...stays]])}`
+      ? `<p class="sub">${w.stillSub}</p><div class="stack">${whose(w.stillWhose)}</div><h2 class="part">${w.ifNot}</h2>${facts([['blind', ...forgets], ['mute', ...silent], ['lock', ...stays]])}`
       : `${facts([['bell', w.tells], ['eye', w.sees], ['lock', w.never]])}<div class="stack">${theirs ? `${group([kv(w.mine, shortAddress(state.wallet!.payAddress)), kv(w.theirs, shortAddress(theirs))])}<p class="said">${w.askInstead}</p>` : ''}${whose(w.askWhose)}</div><p class="said below">${w.elseNot}</p>`
   }
     <div class="foot stick whole">${pill('yes', still ? w.stillYes : w.yes)}${pill('no', still ? w.stillNo : w.no, 'bare')}</div>`);

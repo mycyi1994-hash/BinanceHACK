@@ -19,6 +19,7 @@ const PATHS = {
   eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
   blind: 'M9.8 5.8A8.7 8.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a16 16 0 0 1-2.5 3.2M6.2 7.7A15.4 15.4 0 0 0 2.5 12S6 18.5 12 18.5c1.8 0 3.3-.6 4.6-1.4M10.2 10.3a2.5 2.5 0 0 0 3.5 3.5M4 4l16 16',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2.2 2.2 0 0 0 4 0',
+  mute: 'M8.2 6.4A6 6 0 0 1 18 11v3.5M6.6 8.4A6 6 0 0 0 6 11v5l-1.5 2H16M10 20.5a2.2 2.2 0 0 0 4 0M4 4l16 16',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
   set: 'M4 7.5h7.5M16.5 7.5H20M4 16.5h3.5M12.5 16.5H20M14 5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM10 14a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z',
   lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
@@ -33,6 +34,7 @@ const PATHS = {
   again: 'M19 12a7 7 0 1 1-2.2-5.1M19 4v4.5h-4.5',
   play: 'M8 5.8v12.4L18 12z',
   menu: 'M4 8.5h16M4 15.5h16',
+  share: 'M12 15V4m0 0L8.2 7.8M12 4l3.8 3.8M8 10.5H6V20h12v-9.5h-2',
   scan: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M4 12h16',
 } as const;
 export type Icon = keyof typeof PATHS;
@@ -105,7 +107,7 @@ export const bound = (html: string): string =>
 export const slogan = (html: string, className = ''): string => `<h1${className && ` class="${className}"`} aria-label="${esc(textOf(html))}">${html}</h1>`;
 
 /** What only shows the way on is drawn finer than what says something. */
-const FINE: Icon[] = ['chev', 'dn', 'out'];
+const FINE: Icon[] = ['chev', 'dn', 'out', 'share'];
 /**
  * `size`: beside text of the usual size. Whoever has set larger text gets larger signs, too. However large it is, its line is as
  * strong as those of the bold words next to it. `stamp`: it stands for itself, on a ground of its own, and is stronger.
@@ -120,8 +122,9 @@ export const icon = (name: Icon, size = 24, stamp = false) => {
  * With enough of them black glass lies over all of it. `said`: the same for whoever listens. Then the columns are large and
  * have their numbers above them.
  */
-export function chart(columns: ReadonlyArray<{ amount: number; level: Level; others?: number }>, said?: string): string {
-  const each = columns.map(({ amount, level, others }) => `<span data-level="${level}" style="--part:${(Math.min(others ?? 0, FEW) / FEW) * 100}%">${said ? `<b>${others ?? '–'}</b>` : ''}<i></i>$${amount}</span>`);
+export function chart(columns: ReadonlyArray<{ amount: number; level: Level; others?: number; uncounted?: true }>, said?: string): string {
+  // As long as nobody can say how full a column is, it is no empty one: it has no line at its foot.
+  const each = columns.map(({ amount, level, others, uncounted }) => `<span data-level="${uncounted ? 'unknown' : level}" style="--part:${(Math.min(others ?? 0, FEW) / FEW) * 100}%">${said ? `<b>${others ?? '–'}</b>` : ''}<i></i>$${amount}</span>`);
   return `<span class="sums${said ? ' large' : ''}" style="--of:${columns.length}" ${said ? `role="img" aria-label="${said}"` : 'aria-hidden="true"'}>${each.join('')}</span>`;
 }
 

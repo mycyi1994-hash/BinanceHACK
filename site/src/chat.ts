@@ -8,6 +8,7 @@ import { sameAgain } from '../../src/bot/ordering';
 import { press } from '../../src/bot/presses.js';
 import { type Order, Records } from '../../src/bot/records';
 import { coinLabel, coinOf } from '../../src/core/coins';
+import { SNAPSHOT_AT } from '../../src/core/config';
 import type { CrowdReader } from '../../src/core/crowd';
 import { uncover } from '../../src/core/html';
 import type { Lang } from '../../src/core/lang';
@@ -115,6 +116,8 @@ export class Chat {
     private at: { log: HTMLElement; guide: HTMLElement; chips: HTMLElement; prices: HTMLElement },
     lang: Lang,
     crowd: Pick<CrowdReader, 'marks'>,
+    /** Where the bot is in Telegram, once somebody answers there. */
+    bot: string | undefined,
     /** Called after every answer. */
     private changed: () => void,
     /** The chat before the page was drawn in another language. The same person goes on, with their money, trades and alerts. */
@@ -130,7 +133,7 @@ export class Chat {
     this.wished = same?.wished ?? false;
     // An answer that chat is still working on may be a trade: this one speaks after it.
     if (same) this.line = same.line;
-    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s }, chain, prices: this.prices, mode: 'practice', crowd });
+    this.engine = new Engine({ store: this.store, sealer: { seal: (s) => s }, chain, prices: this.prices, mode: 'practice', crowd, onPage: { bot }, oldList: () => SNAPSHOT_AT });
     this.engine.see(ME, lang, Intl.DateTimeFormat().resolvedOptions().timeZone);
     // Drawn again in the other language.
     this.engine.setLang(ME, lang);
